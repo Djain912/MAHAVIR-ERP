@@ -7,6 +7,7 @@ export default {
   theme: {
     extend: {
       colors: {
+        // Modern ERP Color Palette
         primary: {
           50: '#fef2f2',
           100: '#fee2e2',
@@ -19,6 +20,25 @@ export default {
           800: '#991b1b',
           900: '#7f1d1d',
         },
+        accent: {
+          pink: '#FDECEC',      // Soft pink/red for highlights
+          green: '#EAFBE7',     // Success/stock elements
+          yellow: '#FFF6E5',    // Warnings/alerts
+          blue: '#E5F3FF',      // Info elements
+          purple: '#F3E5FF',    // Special actions
+        },
+        sidebar: {
+          bg: '#FFFFFF',
+          hover: '#F7F8FA',
+          active: '#F0F2F5',
+          text: '#1F2937',
+          textMuted: '#6B7280',
+        },
+      },
+      boxShadow: {
+        'card': '0 1px 3px 0 rgba(0, 0, 0, 0.08)',
+        'card-hover': '0 4px 6px -1px rgba(0, 0, 0, 0.1)',
+        'soft': '0 2px 8px rgba(0, 0, 0, 0.05)',
       },
     },
   },

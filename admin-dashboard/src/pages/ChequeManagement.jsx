@@ -44,6 +44,22 @@ const ChequeManagement = () => {
   const [bulkStatus, setBulkStatus] = useState('Cleared');
   const [bulkRemarks, setBulkRemarks] = useState('');
 
+  // Bounce recovery modal
+  const [showRecoveryModal, setShowRecoveryModal] = useState(false);
+  const [selectedChequeForRecovery, setSelectedChequeForRecovery] = useState(null);
+  const [recoveryData, setRecoveryData] = useState({
+    recoveryMethod: 'Cash',
+    recoveryAmount: '',
+    recoveryDate: new Date().toISOString().split('T')[0],
+    chequeNumber: '',
+    chequeDate: '',
+    bankName: '',
+    remarks: ''
+  });
+  
+  // Expanded rows for tree view
+  const [expandedRows, setExpandedRows] = useState(new Set());
+
   // Load initial data
   useEffect(() => {
     loadDrivers();
@@ -152,12 +168,16 @@ const ChequeManagement = () => {
   };
 
   const handleSelectCheque = (chequeId) => {
+    console.log('🔵 Selecting cheque:', chequeId);
     const newSelected = new Set(selectedCheques);
     if (newSelected.has(chequeId)) {
       newSelected.delete(chequeId);
+      console.log('❌ Removed from selection');
     } else {
       newSelected.add(chequeId);
+      console.log('✅ Added to selection');
     }
+    console.log('📊 Total selected:', newSelected.size);
     setSelectedCheques(newSelected);
     setSelectAll(newSelected.size === cheques.length);
   };
@@ -174,6 +194,11 @@ const ChequeManagement = () => {
   };
 
   const handleBulkUpdate = async () => {
+    console.log('🚀 Starting bulk update...');
+    console.log('Selected cheques:', Array.from(selectedCheques));
+    console.log('New status:', bulkStatus);
+    console.log('Remarks:', bulkRemarks);
+    
     if (selectedCheques.size === 0) {
       alert('Please select cheques to update');
       return;
@@ -186,6 +211,8 @@ const ChequeManagement = () => {
         bulkStatus,
         bulkRemarks
       );
+      
+      console.log('✅ Bulk update result:', result);
       
       const success = result?.success || 0;
       const failed = result?.failed || 0;
@@ -200,8 +227,9 @@ const ChequeManagement = () => {
       loadCheques();
       loadSummary();
     } catch (error) {
-      console.error('Error bulk updating:', error);
-      alert('Failed to update cheques: ' + (error.message || 'Unknown error'));
+      console.error('❌ Error bulk updating:', error);
+      console.error('Error details:', error.response?.data);
+      alert('Failed to update cheques: ' + (error.response?.data?.error || error.message || 'Unknown error'));
     } finally {
       setLoading(false);
     }
@@ -240,6 +268,112 @@ const ChequeManagement = () => {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleRecordRecovery = (cheque) => {
+    setSelectedChequeForRecovery(cheque);
+    setRecoveryData({
+      recoveryMethod: 'Cash',
+      recoveryAmount: '',
+      recoveryDate: new Date().toISOString().split('T')[0],
+      chequeNumber: '',
+      chequeDate: '',
+      bankName: '',
+      remarks: ''
+    });
+    setShowRecoveryModal(true);
+  };
+
+  const handleSaveRecovery = async () => {
+    if (!recoveryData.recoveryAmount || parseFloat(recoveryData.recoveryAmount) <= 0) {
+      alert('Please enter a valid recovery amount');
+      return;
+    }
+
+    const amount = parseFloat(recoveryData.recoveryAmount);
+    const outstandingAmount = selectedChequeForRecovery.amount - (selectedChequeForRecovery.totalRecovered || 0);
+    
+    if (amount > outstandingAmount) {
+      alert(`Recovery amount cannot exceed outstanding amount of ₹${outstandingAmount.toLocaleString()}`);
+      return;
+    }
+
+    if (recoveryData.recoveryMethod === 'Cheque' && !recoveryData.chequeNumber) {
+      alert('Please enter cheque number for cheque recovery');
+      return;
+    }
+
+    try {
+      setLoading(true);
+      
+      // Update parent cheque with recovery tracking
+      const newTotalRecovered = (selectedChequeForRecovery.totalRecovered || 0) + amount;
+      const newOutstanding = selectedChequeForRecovery.amount - newTotalRecovered;
+      
+      await chequeService.updateCheque(selectedChequeForRecovery._id, {
+        totalRecovered: newTotalRecovered,
+        outstandingAmount: newOutstanding,
+        status: newOutstanding === 0 ? 'Cleared' : 'Bounced'
+      });
+      
+      // If recovery by cheque, create a new cheque entry
+      if (recoveryData.recoveryMethod === 'Cheque') {
+        const recoveryChequeData = {
+          parentChequeId: selectedChequeForRecovery._id,
+          isRecoveryCheque: true,
+          bounceRecoveryMethod: recoveryData.recoveryMethod,
+          recoveryAmount: amount,
+          recoveryDate: recoveryData.recoveryDate,
+          recoveryCollectionId: selectedChequeForRecovery.collectionId,
+          
+          // New cheque details
+          chequeNumber: recoveryData.chequeNumber,
+          chequeDate: recoveryData.chequeDate,
+          bankName: recoveryData.bankName,
+          depositDate: recoveryData.chequeDate || recoveryData.recoveryDate,
+          status: 'Pending',
+          
+          // Copy parent cheque details
+          retailerId: selectedChequeForRecovery.retailerId?._id || selectedChequeForRecovery.retailerId,
+          retailerName: selectedChequeForRecovery.retailerName,
+          shopType: selectedChequeForRecovery.shopType,
+          driverId: selectedChequeForRecovery.driverId?._id || selectedChequeForRecovery.driverId,
+          collectionId: selectedChequeForRecovery.collectionId,
+          source: 'Bounce Recovery',
+          amount: amount,
+          remarks: recoveryData.remarks || `Recovery for bounced cheque ${selectedChequeForRecovery.chequeNumber}`
+        };
+
+        // Create the recovery cheque
+        await chequeService.createCheque(recoveryChequeData);
+      }
+      // For Cash/Online/Credit Adjustment, we just update the parent (already done above)
+      
+      alert(`Recovery recorded successfully! ${newOutstanding > 0 ? `Remaining outstanding: ₹${newOutstanding.toLocaleString()}` : 'Cheque fully recovered!'}`);
+      setShowRecoveryModal(false);
+      setSelectedChequeForRecovery(null);
+      loadCheques();
+      loadSummary();
+    } catch (error) {
+      console.error('Error recording recovery:', error);
+      alert('Failed to record recovery: ' + (error.response?.data?.error || error.message || 'Unknown error'));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const toggleRowExpansion = (chequeId) => {
+    const newExpanded = new Set(expandedRows);
+    if (newExpanded.has(chequeId)) {
+      newExpanded.delete(chequeId);
+    } else {
+      newExpanded.add(chequeId);
+    }
+    setExpandedRows(newExpanded);
+  };
+
+  const getRecoveryCheques = (parentChequeId) => {
+    return cheques.filter(c => c.parentChequeId === parentChequeId);
   };
 
   const getStatusColor = (status) => {
@@ -476,44 +610,178 @@ const ChequeManagement = () => {
                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">
                   Driver
                 </th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">
+                  Actions
+                </th>
               </tr>
             </thead>
             <tbody className="bg-white divide-y divide-gray-200">
-              {cheques.map(cheque => (
-                <tr key={cheque._id} className="hover:bg-gray-50">
-                  <td className="px-4 py-3">
-                    <input
-                      type="checkbox"
-                      checked={selectedCheques.has(cheque._id)}
-                      onChange={() => handleSelectCheque(cheque._id)}
-                      className="rounded border-gray-300"
-                    />
-                  </td>
-                  <td className="px-4 py-3 text-sm">
-                    {new Date(cheque.depositDate).toLocaleDateString()}
-                  </td>
-                  <td className="px-4 py-3 text-sm font-medium">
-                    {cheque.chequeNumber}
-                  </td>
-                  <td className="px-4 py-3 text-sm">
-                    {cheque.retailerId?.name || 'N/A'}
-                  </td>
-                  <td className="px-4 py-3 text-sm">
-                    {cheque.bankName}
-                  </td>
-                  <td className="px-4 py-3 text-sm font-medium">
-                    ₹{cheque.amount.toLocaleString()}
-                  </td>
-                  <td className="px-4 py-3">
-                    <span className={`px-2 py-1 text-xs font-semibold rounded-full ${getStatusColor(cheque.status)}`}>
-                      {cheque.status}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 text-sm">
-                    {cheque.driverId?.name || 'N/A'}
-                  </td>
-                </tr>
-              ))}
+              {cheques.filter(c => !c.isRecoveryCheque).map(cheque => {
+                const recoveryCheques = getRecoveryCheques(cheque._id);
+                const hasRecoveries = recoveryCheques.length > 0;
+                const isExpanded = expandedRows.has(cheque._id);
+                const outstandingAmount = cheque.amount - (cheque.totalRecovered || 0);
+                
+                return (
+                  <React.Fragment key={cheque._id}>
+                    {/* Main Cheque Row */}
+                    <tr className={`hover:bg-gray-50 ${cheque.status === 'Bounced' ? 'bg-red-50' : ''}`}>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center space-x-2">
+                          {hasRecoveries && (
+                            <button
+                              onClick={() => toggleRowExpansion(cheque._id)}
+                              className="text-gray-500 hover:text-gray-700"
+                            >
+                              {isExpanded ? '▼' : '▶'}
+                            </button>
+                          )}
+                          <input
+                            type="checkbox"
+                            checked={selectedCheques.has(cheque._id)}
+                            onChange={() => handleSelectCheque(cheque._id)}
+                            className="rounded border-gray-300"
+                          />
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-sm">
+                        {new Date(cheque.depositDate).toLocaleDateString()}
+                      </td>
+                      <td className="px-4 py-3 text-sm font-medium">
+                        {cheque.chequeNumber}
+                        {cheque.source && (
+                          <div className="text-xs text-gray-500 mt-1">{cheque.source}</div>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-sm">
+                        {cheque.retailerName || cheque.retailerId?.name || 'N/A'}
+                      </td>
+                      <td className="px-4 py-3 text-sm">
+                        {cheque.bankName}
+                      </td>
+                      <td className="px-4 py-3 text-sm">
+                        <div className="font-medium">₹{cheque.amount.toLocaleString()}</div>
+                        {cheque.status === 'Bounced' && cheque.totalRecovered > 0 && (
+                          <div className="text-xs text-green-600 mt-1">
+                            Recovered: ₹{cheque.totalRecovered.toLocaleString()}
+                          </div>
+                        )}
+                        {cheque.status === 'Bounced' && outstandingAmount > 0 && (
+                          <div className="text-xs text-red-600 mt-1">
+                            Outstanding: ₹{outstandingAmount.toLocaleString()}
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-4 py-3">
+                        <span className={`px-2 py-1 text-xs font-semibold rounded-full ${getStatusColor(cheque.status)}`}>
+                          {cheque.status}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-sm">
+                        {cheque.driverId?.name || 'N/A'}
+                      </td>
+                      <td className="px-4 py-3">
+                        {cheque.status === 'Bounced' && outstandingAmount > 0 && (
+                          <Button
+                            onClick={() => handleRecordRecovery(cheque)}
+                            size="sm"
+                            className="bg-green-600 hover:bg-green-700"
+                          >
+                            Record Recovery
+                          </Button>
+                        )}
+                      </td>
+                    </tr>
+                    
+                    {/* Recovery Cheques (Nested Tree) */}
+                    {isExpanded && hasRecoveries && recoveryCheques.map((recovery, idx) => {
+                      const recoveryOutstanding = recovery.amount - (recovery.totalRecovered || 0);
+                      return (
+                        <tr key={recovery._id} className={`hover:bg-green-100 ${recovery.status === 'Bounced' ? 'bg-red-50' : 'bg-green-50'}`}>
+                          <td className="px-4 py-3">
+                            <div className="ml-8 flex items-center">
+                              <span className={`${recovery.status === 'Bounced' ? 'text-red-600' : 'text-green-600'} mr-2`}>└─</span>
+                              {recovery.bounceRecoveryMethod === 'Cheque' && (
+                                <input
+                                  type="checkbox"
+                                  checked={selectedCheques.has(recovery._id)}
+                                  onChange={() => handleSelectCheque(recovery._id)}
+                                  className="rounded border-gray-300 ml-2"
+                                />
+                              )}
+                            </div>
+                          </td>
+                          <td className="px-4 py-3 text-sm">
+                            {new Date(recovery.recoveryDate || recovery.depositDate).toLocaleDateString()}
+                          </td>
+                          <td className="px-4 py-3 text-sm">
+                            <div className="flex items-center">
+                              <span className={`${recovery.status === 'Bounced' ? 'text-red-600' : 'text-green-600'} mr-2`}>↳</span>
+                              <div>
+                                <div className={`font-medium ${recovery.status === 'Bounced' ? 'text-red-700' : 'text-green-700'}`}>
+                                  Recovery #{idx + 1}
+                                </div>
+                                <div className={`text-xs ${recovery.status === 'Bounced' ? 'text-red-600' : 'text-green-600'}`}>
+                                  {recovery.bounceRecoveryMethod}
+                                  {recovery.chequeNumber && ` - ${recovery.chequeNumber}`}
+                                </div>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="px-4 py-3 text-sm text-gray-500">
+                            {recovery.retailerName || recovery.retailerId?.name || 'Same'}
+                          </td>
+                          <td className="px-4 py-3 text-sm text-gray-500">
+                            {recovery.bankName || 'N/A'}
+                          </td>
+                          <td className="px-4 py-3 text-sm">
+                            <div className={`font-medium ${recovery.status === 'Bounced' ? 'text-red-700' : 'text-green-700'}`}>
+                              ₹{recovery.recoveryAmount?.toLocaleString() || recovery.amount.toLocaleString()}
+                            </div>
+                            {recovery.status === 'Bounced' && recovery.totalRecovered > 0 && (
+                              <div className="text-xs text-green-600 mt-1">
+                                Recovered: ₹{recovery.totalRecovered.toLocaleString()}
+                              </div>
+                            )}
+                            {recovery.status === 'Bounced' && recoveryOutstanding > 0 && (
+                              <div className="text-xs text-red-600 mt-1">
+                                Outstanding: ₹{recoveryOutstanding.toLocaleString()}
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-4 py-3">
+                            {recovery.bounceRecoveryMethod === 'Cheque' ? (
+                              <span className={`px-2 py-1 text-xs font-semibold rounded-full ${getStatusColor(recovery.status)}`}>
+                                {recovery.status}
+                              </span>
+                            ) : (
+                              <span className="px-2 py-1 text-xs font-semibold rounded-full bg-green-100 text-green-800">
+                                Received
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-4 py-3 text-sm text-gray-500">
+                            {recovery.driverId?.name || 'Same'}
+                          </td>
+                          <td className="px-4 py-3">
+                            {recovery.bounceRecoveryMethod === 'Cheque' && recovery.status === 'Bounced' && recoveryOutstanding > 0 ? (
+                              <Button
+                                onClick={() => handleRecordRecovery(recovery)}
+                                size="sm"
+                                className="bg-green-600 hover:bg-green-700 text-xs"
+                              >
+                                Record Recovery
+                              </Button>
+                            ) : (
+                              <span className="text-sm text-gray-500">{recovery.remarks}</span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </React.Fragment>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -594,6 +862,170 @@ const ChequeManagement = () => {
                 </Button>
                 <Button
                   onClick={() => setShowBulkModal(false)}
+                  variant="secondary"
+                  className="flex-1"
+                >
+                  Cancel
+                </Button>
+              </div>
+            </div>
+          </Card>
+        </div>
+      )}
+
+      {/* Bounce Recovery Modal */}
+      {showRecoveryModal && selectedChequeForRecovery && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <Card className="w-full max-w-2xl p-6 max-h-[90vh] overflow-y-auto">
+            <h3 className="text-lg font-semibold mb-4">
+              Record Bounce Recovery
+            </h3>
+            
+            {/* Original Cheque Info */}
+            <div className="bg-red-50 p-4 rounded-lg mb-4">
+              <h4 className="font-semibold text-red-800 mb-2">Bounced Cheque Details</h4>
+              <div className="grid grid-cols-2 gap-2 text-sm">
+                <div>
+                  <span className="text-gray-600">Cheque #:</span>
+                  <span className="ml-2 font-medium">{selectedChequeForRecovery.chequeNumber}</span>
+                </div>
+                <div>
+                  <span className="text-gray-600">Bank:</span>
+                  <span className="ml-2 font-medium">{selectedChequeForRecovery.bankName}</span>
+                </div>
+                <div>
+                  <span className="text-gray-600">Original Amount:</span>
+                  <span className="ml-2 font-medium">₹{selectedChequeForRecovery.amount.toLocaleString()}</span>
+                </div>
+                <div>
+                  <span className="text-gray-600">Total Recovered:</span>
+                  <span className="ml-2 font-medium text-green-600">
+                    ₹{(selectedChequeForRecovery.totalRecovered || 0).toLocaleString()}
+                  </span>
+                </div>
+                <div className="col-span-2">
+                  <span className="text-gray-600">Outstanding Amount:</span>
+                  <span className="ml-2 font-bold text-red-600">
+                    ₹{(selectedChequeForRecovery.amount - (selectedChequeForRecovery.totalRecovered || 0)).toLocaleString()}
+                  </span>
+                </div>
+              </div>
+            </div>
+            
+            {/* Recovery Form */}
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <Select
+                  label="Recovery Method"
+                  value={recoveryData.recoveryMethod}
+                  onChange={(e) => setRecoveryData({...recoveryData, recoveryMethod: e.target.value})}
+                  options={[
+                    { value: 'Cash', label: 'Cash' },
+                    { value: 'Cheque', label: 'Cheque' },
+                    { value: 'Online', label: 'Online Transfer' },
+                    { value: 'Credit Adjustment', label: 'Credit Adjustment' }
+                  ]}
+                />
+                
+                <Input
+                  label="Recovery Date"
+                  type="date"
+                  value={recoveryData.recoveryDate}
+                  onChange={(e) => setRecoveryData({...recoveryData, recoveryDate: e.target.value})}
+                />
+              </div>
+              
+              <Input
+                label="Recovery Amount"
+                type="number"
+                placeholder="Enter amount received"
+                value={recoveryData.recoveryAmount}
+                onChange={(e) => setRecoveryData({...recoveryData, recoveryAmount: e.target.value})}
+                min="0"
+                max={selectedChequeForRecovery.amount - (selectedChequeForRecovery.totalRecovered || 0)}
+              />
+              
+              {/* Cheque Details (shown only if recovery method is Cheque) */}
+              {recoveryData.recoveryMethod === 'Cheque' && (
+                <div className="bg-blue-50 p-4 rounded-lg space-y-4">
+                  <h4 className="font-semibold text-blue-800">New Cheque Details</h4>
+                  <div className="grid grid-cols-2 gap-4">
+                    <Input
+                      label="Cheque Number"
+                      type="text"
+                      placeholder="Enter cheque number"
+                      value={recoveryData.chequeNumber}
+                      onChange={(e) => setRecoveryData({...recoveryData, chequeNumber: e.target.value})}
+                    />
+                    
+                    <Input
+                      label="Cheque Date"
+                      type="date"
+                      value={recoveryData.chequeDate}
+                      onChange={(e) => setRecoveryData({...recoveryData, chequeDate: e.target.value})}
+                    />
+                  </div>
+                  
+                  <Input
+                    label="Bank Name"
+                    type="text"
+                    placeholder="Enter bank name"
+                    value={recoveryData.bankName}
+                    onChange={(e) => setRecoveryData({...recoveryData, bankName: e.target.value})}
+                  />
+                </div>
+              )}
+              
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Remarks (Optional)
+                </label>
+                <textarea
+                  value={recoveryData.remarks}
+                  onChange={(e) => setRecoveryData({...recoveryData, remarks: e.target.value})}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md"
+                  rows="3"
+                  placeholder="Enter any additional remarks..."
+                />
+              </div>
+              
+              {/* Recovery Summary */}
+              {recoveryData.recoveryAmount && (
+                <div className="bg-green-50 p-4 rounded-lg">
+                  <h4 className="font-semibold text-green-800 mb-2">Recovery Summary</h4>
+                  <div className="space-y-1 text-sm">
+                    <div className="flex justify-between">
+                      <span className="text-gray-600">Recovery Amount:</span>
+                      <span className="font-medium">₹{parseFloat(recoveryData.recoveryAmount).toLocaleString()}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-gray-600">New Total Recovered:</span>
+                      <span className="font-medium text-green-600">
+                        ₹{((selectedChequeForRecovery.totalRecovered || 0) + parseFloat(recoveryData.recoveryAmount)).toLocaleString()}
+                      </span>
+                    </div>
+                    <div className="flex justify-between border-t pt-1">
+                      <span className="text-gray-600">Remaining Outstanding:</span>
+                      <span className="font-bold text-red-600">
+                        ₹{(selectedChequeForRecovery.amount - (selectedChequeForRecovery.totalRecovered || 0) - parseFloat(recoveryData.recoveryAmount)).toLocaleString()}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              )}
+              
+              <div className="flex space-x-2 pt-4">
+                <Button
+                  onClick={handleSaveRecovery}
+                  className="flex-1 bg-green-600 hover:bg-green-700"
+                >
+                  Save Recovery
+                </Button>
+                <Button
+                  onClick={() => {
+                    setShowRecoveryModal(false);
+                    setSelectedChequeForRecovery(null);
+                  }}
                   variant="secondary"
                   className="flex-1"
                 >

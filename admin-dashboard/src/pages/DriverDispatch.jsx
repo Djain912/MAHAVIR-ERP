@@ -223,10 +223,13 @@ const DriverDispatch = () => {
         items: formData.items.map(item => ({
           productId: item.productId,
           quantity: item.quantity,
-          ratePerUnit: item.ratePerUnit
+          ratePerUnit: item.ratePerUnit,
+          itemType: item.itemType || 'Retail'
         })),
         cashDenominations: [] // No cash denominations
       };
+
+      console.log('📤 Dispatch data being sent:', dispatchData);
 
       await createDriverDispatch(dispatchData);
       

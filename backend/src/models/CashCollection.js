@@ -149,18 +149,37 @@ const cashCollectionSchema = new mongoose.Schema({
     default: 0,
     min: [0, 'Returned empty crates cannot be negative']
   },
-  // NEW FIELDS - Invoice and Outlet Details
-  invoiceNumber: {
-    type: String,
-    trim: true
-  },
-  outletName: {
-    type: String,
-    trim: true
-  },
-  salesmanName: {
-    type: String,
-    trim: true
+  // NEW FIELDS - Bill Cancelled Items (Products from Products table)
+  billCancelItems: [{
+    productId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Product',
+      required: true
+    },
+    productName: {
+      type: String,
+      required: true
+    },
+    quantity: {
+      type: Number,
+      required: true,
+      min: [0, 'Quantity cannot be negative']
+    },
+    price: {
+      type: Number,
+      required: true,
+      min: [0, 'Price cannot be negative']
+    },
+    total: {
+      type: Number,
+      required: true,
+      min: [0, 'Total cannot be negative']
+    }
+  }],
+  totalBillCancelAmount: {
+    type: Number,
+    default: 0,
+    min: [0, 'Total bill cancel amount cannot be negative']
   },
   // NEW FIELD - Daily Expense
   dailyExpenseAmount: {
@@ -216,6 +235,88 @@ const cashCollectionSchema = new mongoose.Schema({
     type: String,
     enum: ['Submitted', 'Verified', 'Reconciled'],
     default: 'Submitted'
+  },
+  // Bifurcation/Allocation Arrays
+  // These arrays store how the total amounts are split/allocated to different retailers/wholesalers
+  // This enables detailed tracking of which shop received what amount and in what form (cash/cheque/credit)
+  cashAllocations: [{
+    shopId: { type: mongoose.Schema.Types.ObjectId },
+    shopName: { type: String },
+    shopType: { type: String, enum: ['Retailer', 'Wholesaler'] },
+    shopPhone: { type: String },
+    amount: { type: Number, min: 0 },
+    remarks: { type: String }
+  }],
+  chequeAllocations: [{
+    shopId: { type: mongoose.Schema.Types.ObjectId },
+    shopName: { type: String },
+    shopType: { type: String, enum: ['Retailer', 'Wholesaler'] },
+    shopPhone: { type: String },
+    chequeNumber: { type: String },
+    chequeDate: { type: Date },
+    bankName: { type: String },
+    amount: { type: Number, min: 0 },
+    status: { type: String, enum: ['Pending', 'Cleared', 'Bounced'], default: 'Pending' },
+    remarks: { type: String }
+  }],
+  creditAllocations: [{
+    shopId: { type: mongoose.Schema.Types.ObjectId },
+    shopName: { type: String },
+    shopType: { type: String, enum: ['Retailer', 'Wholesaler'] },
+    shopPhone: { type: String },
+    creditAmount: { type: Number, min: 0 },
+    receivedAmount: { type: Number, min: 0, default: 0 },
+    remarks: { type: String }
+  }],
+  previousCredits: [{
+    shopId: { type: mongoose.Schema.Types.ObjectId },
+    shopName: { type: String },
+    shopType: { type: String, enum: ['Retailer', 'Wholesaler'] },
+    shopPhone: { type: String },
+    creditAmount: { type: Number, min: 0 },
+    dateGiven: { type: Date },
+    remarks: { type: String }
+  }],
+  creditReceivedAllocations: [{
+    shopId: { type: mongoose.Schema.Types.ObjectId },
+    shopName: { type: String },
+    shopType: { type: String, enum: ['Retailer', 'Wholesaler'] },
+    shopPhone: { type: String },
+    cashAmount: { type: Number, min: 0, default: 0 },
+    chequeAmount: { type: Number, min: 0, default: 0 },
+    chequeNumber: { type: String },
+    chequeDate: { type: Date },
+    bankName: { type: String },
+    totalAmount: { type: Number, min: 0 },
+    status: { type: String, enum: ['Pending', 'Cleared'], default: 'Pending' },
+    remarks: { type: String }
+  }],
+  bounceReceivedAllocations: [{
+    shopId: { type: mongoose.Schema.Types.ObjectId },
+    shopName: { type: String },
+    shopType: { type: String, enum: ['Retailer', 'Wholesaler'] },
+    shopPhone: { type: String },
+    cashAmount: { type: Number, min: 0, default: 0 },
+    chequeAmount: { type: Number, min: 0, default: 0 },
+    chequeNumber: { type: String },
+    chequeDate: { type: Date },
+    bankName: { type: String },
+    totalAmount: { type: Number, min: 0 },
+    status: { type: String, enum: ['Bounce', 'Cleared'], default: 'Bounce' },
+    remarks: { type: String }
+  }],
+  // Segregation tracking
+  segregationStatus: {
+    type: String,
+    enum: ['Pending', 'Partially Segregated', 'Fully Segregated'],
+    default: 'Pending'
+  },
+  segregatedBy: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User'
+  },
+  segregatedAt: {
+    type: Date
   },
   verifiedBy: {
     type: mongoose.Schema.Types.ObjectId,

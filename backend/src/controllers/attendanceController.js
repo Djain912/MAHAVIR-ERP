@@ -12,7 +12,7 @@ import Driver from '../models/Driver.js';
  */
 export const markAttendance = async (req, res) => {
   try {
-    const { employeeId, date, status, remarks, shift = 'Single', shiftStartTime, shiftEndTime } = req.body;
+    const { employeeId, date, status, remarks, shift } = req.body;
     const markedBy = req.user.id;
     
     // Validate employee exists
@@ -21,15 +21,18 @@ export const markAttendance = async (req, res) => {
       return res.status(404).json({ error: 'Employee not found' });
     }
     
+    // Validate shift
+    if (!shift || !['Shift-1', 'Shift-2'].includes(shift)) {
+      return res.status(400).json({ error: 'Valid shift is required (Shift-1 or Shift-2)' });
+    }
+    
     const attendance = await Attendance.markAttendance(
       employeeId,
       date,
       status,
       markedBy,
       remarks,
-      shift,
-      shiftStartTime,
-      shiftEndTime
+      shift
     );
     
     res.json(attendance);
@@ -46,22 +49,30 @@ export const markAttendance = async (req, res) => {
 export const bulkMarkAttendance = async (req, res) => {
   try {
     const { date, attendanceRecords } = req.body;
-    // attendanceRecords = [{ employeeId, status, remarks, shift, shiftStartTime, shiftEndTime }, ...]
+    // attendanceRecords = [{ employeeId, status, remarks, shift }, ...]
     
     const markedBy = req.user.id;
     const results = [];
     
     for (const record of attendanceRecords) {
       try {
+        // Validate shift
+        if (!record.shift || !['Shift-1', 'Shift-2'].includes(record.shift)) {
+          results.push({ 
+            success: false, 
+            employeeId: record.employeeId, 
+            error: 'Valid shift is required (Shift-1 or Shift-2)' 
+          });
+          continue;
+        }
+        
         const attendance = await Attendance.markAttendance(
           record.employeeId,
           date,
           record.status,
           markedBy,
           record.remarks || '',
-          record.shift || 'Single',
-          record.shiftStartTime || null,
-          record.shiftEndTime || null
+          record.shift
         );
         results.push({ success: true, attendance });
       } catch (error) {
@@ -119,8 +130,6 @@ export const getDailyAttendance = async (req, res) => {
         checkInTime: a.checkInTime,
         checkOutTime: a.checkOutTime,
         workingHours: a.workingHours,
-        shiftStartTime: a.shiftStartTime,
-        shiftEndTime: a.shiftEndTime,
         remarks: a.remarks,
         _id: a._id
       });
@@ -149,8 +158,7 @@ export const getDailyAttendance = async (req, res) => {
         leave: attendance.filter(a => a.status === 'Leave').length,
         holiday: attendance.filter(a => a.status === 'Holiday').length,
         shift1: attendance.filter(a => a.shift === 'Shift-1').length,
-        shift2: attendance.filter(a => a.shift === 'Shift-2').length,
-        singleShift: attendance.filter(a => a.shift === 'Single').length
+        shift2: attendance.filter(a => a.shift === 'Shift-2').length
       }
     });
   } catch (error) {
@@ -222,12 +230,15 @@ export const getMonthlyReport = async (req, res) => {
 export const updateAttendance = async (req, res) => {
   try {
     const { id } = req.params;
-    const { status, remarks, shift, shiftStartTime, shiftEndTime } = req.body;
+    const { status, remarks, shift } = req.body;
     
     const updateData = { status, remarks };
-    if (shift) updateData.shift = shift;
-    if (shiftStartTime) updateData.shiftStartTime = shiftStartTime;
-    if (shiftEndTime) updateData.shiftEndTime = shiftEndTime;
+    if (shift) {
+      if (!['Shift-1', 'Shift-2'].includes(shift)) {
+        return res.status(400).json({ error: 'Valid shift is required (Shift-1 or Shift-2)' });
+      }
+      updateData.shift = shift;
+    }
     
     const attendance = await Attendance.findByIdAndUpdate(
       id,

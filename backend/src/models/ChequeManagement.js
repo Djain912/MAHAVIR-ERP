@@ -9,8 +9,7 @@ const chequeManagementSchema = new mongoose.Schema({
   chequeNumber: {
     type: String,
     required: [true, 'Cheque number is required'],
-    trim: true,
-    index: true
+    trim: true
   },
   amount: {
     type: Number,
@@ -19,8 +18,7 @@ const chequeManagementSchema = new mongoose.Schema({
   },
   depositDate: {
     type: Date,
-    required: [true, 'Deposit date is required'],
-    index: true
+    required: [true, 'Deposit date is required']
   },
   bankName: {
     type: String,
@@ -44,39 +42,63 @@ const chequeManagementSchema = new mongoose.Schema({
   // Reference data
   saleId: {
     type: mongoose.Schema.Types.ObjectId,
-    ref: 'Sale',
-    required: true
+    ref: 'Sale'
   },
   retailerId: {
     type: mongoose.Schema.Types.ObjectId,
-    ref: 'Retailer',
-    required: true
+    ref: 'Retailer'
+  },
+  wholesalerId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Wholesaler'
+  },
+  retailerName: {
+    type: String,
+    trim: true
+  },
+  shopType: {
+    type: String,
+    enum: ['Retailer', 'Wholesaler'],
+    trim: true
   },
   driverId: {
     type: mongoose.Schema.Types.ObjectId,
-    ref: 'Driver',
-    required: true
+    ref: 'Driver'
+  },
+  collectionId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'CashCollection'
+  },
+  source: {
+    type: String,
+    enum: ['Direct Collection', 'Bounce Recovery', 'Credit Recovery', 'Manual Entry', 'Sale'],
+    default: 'Manual Entry'
+  },
+  autoCreated: {
+    type: Boolean,
+    default: false
+  },
+  createdFrom: {
+    type: String,
+    default: 'Manual Entry'
   },
   
   // Cheque status tracking
   status: {
     type: String,
     enum: ['Pending', 'Deposited', 'Cleared', 'Bounced', 'Cancelled'],
-    default: 'Pending',
-    index: true
+    default: 'Pending'
   },
   
   // Photo evidence
   chequePhotoUrl: {
     type: String,
-    required: [true, 'Cheque photo is required'],
     trim: true
   },
   
   // Status tracking
   depositedAt: {
-    type: Date,
-    index: true
+    type: Date
   },
   depositedBy: {
     type: mongoose.Schema.Types.ObjectId,
@@ -101,6 +123,42 @@ const chequeManagementSchema = new mongoose.Schema({
   bounceReason: {
     type: String,
     trim: true
+  },
+  
+  // Bounce Recovery Tree Structure
+  parentChequeId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'ChequeManagement'
+  },
+  isRecoveryCheque: {
+    type: Boolean,
+    default: false
+  },
+  bounceRecoveryMethod: {
+    type: String,
+    enum: ['Cash', 'Cheque', 'Online', 'Credit Adjustment'],
+    trim: true
+  },
+  recoveryAmount: {
+    type: Number,
+    min: [0, 'Recovery amount cannot be negative']
+  },
+  recoveryDate: {
+    type: Date
+  },
+  recoveryCollectionId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'CashCollection'
+  },
+  totalRecovered: {
+    type: Number,
+    default: 0,
+    min: [0, 'Total recovered cannot be negative']
+  },
+  outstandingAmount: {
+    type: Number,
+    default: 0,
+    min: [0, 'Outstanding amount cannot be negative']
   },
   
   // Notes and remarks
@@ -143,7 +201,7 @@ chequeManagementSchema.index({ depositDate: -1, status: 1 }); // Date filtering 
 chequeManagementSchema.index({ status: 1, depositDate: -1 }); // Status reports
 chequeManagementSchema.index({ retailerId: 1, depositDate: -1 }); // Retailer cheque history
 chequeManagementSchema.index({ driverId: 1, depositDate: -1 }); // Driver cheque collection
-chequeManagementSchema.index({ chequeNumber: 1 }, { unique: true }); // Unique cheque number
+chequeManagementSchema.index({ chequeNumber: 1 }); // Cheque number search (removed unique constraint)
 chequeManagementSchema.index({ bankName: 1, depositDate: -1 }); // Bank-wise reports
 chequeManagementSchema.index({ createdAt: -1 }); // Recent cheques
 

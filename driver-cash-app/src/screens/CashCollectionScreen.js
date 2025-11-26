@@ -9,6 +9,7 @@ import {
   Alert,
   ActivityIndicator,
 } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getStoredUser } from '../services/authService';
 import { submitCashCollection } from '../services/cashCollectionService';
 
@@ -46,16 +47,16 @@ export default function CashCollectionScreen({ route, navigation }) {
   const [emptyBottlesReceived, setEmptyBottlesReceived] = useState('');
   const [coins, setCoins] = useState(''); // Single field for all coins (₹1, ₹2, ₹5)
   
-  // RGB (Returnable Glass Bottles) tracking
-  const [returnedFullCrates, setReturnedFullCrates] = useState('');
-  const [returnedEmptyCrates, setReturnedEmptyCrates] = useState('');
-  
-  // NEW FIELDS - Invoice, Outlet, Salesman, Expense
-  const [invoiceNumber, setInvoiceNumber] = useState('');
-  const [outletName, setOutletName] = useState('');
-  const [salesmanName, setSalesmanName] = useState('');
+  // NEW FIELDS - Daily Expense
   const [dailyExpenseAmount, setDailyExpenseAmount] = useState('');
   const [expenseNotes, setExpenseNotes] = useState('');
+  
+  // Bill Cancel Items with Product Search
+  const [billCancelItems, setBillCancelItems] = useState([]);
+  const [totalBillCancelAmount, setTotalBillCancelAmount] = useState(0);
+  const [productSearch, setProductSearch] = useState('');
+  const [showProductSearch, setShowProductSearch] = useState(false);
+  const [products, setProducts] = useState([]);
   
   const [expectedCash, setExpectedCash] = useState('');
   const [notes, setNotes] = useState('');
@@ -67,6 +68,8 @@ export default function CashCollectionScreen({ route, navigation }) {
 
   useEffect(() => {
     loadUser();
+    // Don't load products on mount - load when user opens product search
+    // This prevents errors if API is not reachable on app start
     // Set expected cash from dispatch stock value (value of products dispatched)
     if (dispatch?.totalStockValue) {
       setExpectedCash(dispatch.totalStockValue.toString());
@@ -80,6 +83,107 @@ export default function CashCollectionScreen({ route, navigation }) {
   const loadUser = async () => {
     const userData = await getStoredUser();
     setUser(userData);
+  };
+
+  const loadProducts = async () => {
+    try {
+      const apiUrl = process.env.EXPO_PUBLIC_API_URL;
+      if (!apiUrl) {
+        Alert.alert('Configuration Error', 'API URL is not configured. Please check .env file.');
+        return;
+      }
+      
+      // Get auth token
+      const token = await AsyncStorage.getItem('authToken');
+      if (!token) {
+        Alert.alert('Authentication Error', 'Please login again to load products.');
+        return;
+      }
+      
+      // Load products from products endpoint with authentication
+      const response = await fetch(`${apiUrl}/products?limit=1000`, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+        },
+      });
+      
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+      
+      const data = await response.json();
+      if (data.success) {
+        // Handle both paginated and non-paginated responses
+        const productsList = data.data?.products || data.data || [];
+        console.log('Raw API response:', JSON.stringify(data).substring(0, 500));
+        console.log('First product:', productsList[0]);
+        setProducts(productsList);
+        console.log('Products loaded:', productsList.length);
+      } else {
+        Alert.alert('Error', 'Failed to load products. Please try again.');
+      }
+    } catch (error) {
+      console.error('Error loading products:', error);
+      Alert.alert(
+        'Network Error',
+        'Unable to load products. Please check:\n\n1. Backend server is running\n2. .env file has correct API URL (no spaces)\n3. Your device is on the same network\n\nYou can still submit collection without products.',
+        [{ text: 'OK' }]
+      );
+    }
+  };
+
+  const addCancelledItem = (product) => {
+    const newItem = {
+      id: Date.now(),
+      productId: product._id,
+      productName: product.brandFullName || product.brand,
+      quantity: '',
+      price: product.purchaseRate || '',
+      total: 0
+    };
+    setBillCancelItems([...billCancelItems, newItem]);
+    setShowProductSearch(false);
+    setProductSearch('');
+  };
+
+  const updateCancelledItem = (id, field, value) => {
+    const updated = billCancelItems.map(item => {
+      if (item.id === id) {
+        const updatedItem = { ...item, [field]: value };
+        if (field === 'quantity' || field === 'price') {
+          const qty = parseFloat(field === 'quantity' ? value : item.quantity) || 0;
+          const price = parseFloat(field === 'price' ? value : item.price) || 0;
+          updatedItem.total = qty * price;
+        }
+        return updatedItem;
+      }
+      return item;
+    });
+    setBillCancelItems(updated);
+    
+    const total = updated.reduce((sum, item) => sum + (item.total || 0), 0);
+    setTotalBillCancelAmount(total);
+  };
+
+  const removeCancelledItem = (id) => {
+    const updated = billCancelItems.filter(item => item.id !== id);
+    setBillCancelItems(updated);
+    const total = updated.reduce((sum, item) => sum + (item.total || 0), 0);
+    setTotalBillCancelAmount(total);
+  };
+
+  const getFilteredProducts = () => {
+    if (!products || products.length === 0) return [];
+    if (!productSearch || productSearch.trim() === '') return products;
+    
+    const searchTerm = productSearch.toLowerCase();
+    return products.filter(p => {
+      const name = (p?.brandFullName || p?.brand || '').toLowerCase();
+      const code = (p?.code || '').toLowerCase();
+      return name.includes(searchTerm) || code.includes(searchTerm);
+    });
   };
 
   const calculateTotals = () => {
@@ -178,20 +282,25 @@ export default function CashCollectionScreen({ route, navigation }) {
         bounceReceivedCash: parseFloat(bounceReceivedCash || 0),
         bounceReceivedCheque: parseFloat(bounceReceivedCheque || 0),
         emptyBottlesReceived: parseInt(emptyBottlesReceived || 0),
-        // NEW FIELDS - Invoice, Outlet, Salesman
-        invoiceNumber: invoiceNumber.trim(),
-        outletName: outletName.trim(),
-        salesmanName: salesmanName.trim() || user?.name || '', // Auto-fill with driver name if empty
         // NEW FIELDS - Daily Expense
         dailyExpenseAmount: parseFloat(dailyExpenseAmount || 0),
         expenseNotes: expenseNotes.trim(),
-        // RGB (Returnable Glass Bottles) fields
-        returnedFullCrates: parseInt(returnedFullCrates || 0),
-        returnedEmptyCrates: parseInt(returnedEmptyCrates || 0),
+        // Bill Cancel Items
+        billCancelItems: billCancelItems.filter(item => item.productId && item.quantity && item.price).map(item => ({
+          productId: item.productId,
+          productName: item.productName,
+          quantity: parseFloat(item.quantity),
+          price: parseFloat(item.price),
+          total: item.total
+        })),
+        totalBillCancelAmount: totalBillCancelAmount,
         expectedCash: parseFloat(expectedCash),
         notes: notes.trim(),
       };
 
+      console.log('📤 Raw billCancelItems before filter:', billCancelItems);
+      console.log('📤 Filtered billCancelItems:', collectionData.billCancelItems);
+      console.log('📤 Total Bill Cancel Amount:', collectionData.totalBillCancelAmount);
       console.log('📤 Submitting collection:', JSON.stringify(collectionData, null, 2));
 
       await submitCashCollection(collectionData);
@@ -242,44 +351,117 @@ export default function CashCollectionScreen({ route, navigation }) {
         </View>
       </View>
 
-      {/* Bill Details Section - NEW */}
+      {/* Bill Cancelled Items Section */}
       <View style={styles.card}>
-        <Text style={styles.cardTitle}>📄 Bill Details</Text>
-        <Text style={styles.subtitle}>Enter invoice and outlet information</Text>
+        <Text style={styles.cardTitle}>❌ Bill Cancelled Items</Text>
+        <Text style={styles.subtitle}>Products returned/cancelled during delivery</Text>
         
-        <View style={styles.inputGroup}>
-          <Text style={styles.inputLabel}>Invoice Number</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="Enter invoice/bill number"
-            value={invoiceNumber}
-            onChangeText={setInvoiceNumber}
-            maxLength={50}
-          />
-        </View>
+        {/* Add Product Button */}
+        {!showProductSearch && (
+          <TouchableOpacity 
+            style={styles.addCancelBtn}
+            onPress={async () => {
+              setShowProductSearch(true);
+              if (products.length === 0) {
+                await loadProducts();
+              }
+            }}
+          >
+            <Text style={styles.addCancelBtnText}>+ Add Cancelled Product</Text>
+          </TouchableOpacity>
+        )}
 
-        <View style={styles.inputGroup}>
-          <Text style={styles.inputLabel}>Outlet Name</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="Enter outlet/shop name"
-            value={outletName}
-            onChangeText={setOutletName}
-            maxLength={100}
-          />
-        </View>
+        {/* Product Search */}
+        {showProductSearch && (
+          <View style={styles.productSearchContainer}>
+            <TextInput
+              style={styles.searchInput}
+              placeholder="Search products..."
+              value={productSearch}
+              onChangeText={setProductSearch}
+              autoFocus
+            />
+            <TouchableOpacity 
+              style={styles.cancelSearchBtn}
+              onPress={() => {
+                setShowProductSearch(false);
+                setProductSearch('');
+              }}
+            >
+              <Text style={styles.cancelSearchText}>Cancel</Text>
+            </TouchableOpacity>
+            
+            <ScrollView style={styles.productList} nestedScrollEnabled>
+              {getFilteredProducts().length === 0 ? (
+                <View style={styles.noProductsContainer}>
+                  <Text style={styles.noProductsText}>
+                    {products.length === 0 ? 'Loading products...' : `No products found. Total products: ${products.length}`}
+                  </Text>
+                </View>
+              ) : (
+                <>
+                  {console.log('Rendering products:', getFilteredProducts().length)}
+                  {console.log('Sample product for render:', getFilteredProducts()[0])}
+                  {getFilteredProducts().slice(0, 10).map((product, index) => (
+                    <TouchableOpacity
+                      key={product._id || index}
+                      style={styles.productItem}
+                      onPress={() => addCancelledItem(product)}
+                    >
+                      <Text style={styles.productName}>{product.brandFullName || product.brand}</Text>
+                      {product.code && <Text style={styles.productSku}>Code: {product.code}</Text>}
+                      {product.purchaseRate && <Text style={styles.productSku}>Price: ₹{product.purchaseRate}</Text>}
+                    </TouchableOpacity>
+                  ))}
+                </>
+              )}
+            </ScrollView>
+          </View>
+        )}
+        
+        {billCancelItems.map(item => (
+          <View key={item.id} style={styles.cancelItemCard}>
+            <View style={styles.billItemHeader}>
+              <Text style={styles.billItemName}>{item.productName}</Text>
+              <TouchableOpacity onPress={() => removeCancelledItem(item.id)}>
+                <Text style={styles.removeBtn}>✕</Text>
+              </TouchableOpacity>
+            </View>
+            <View style={styles.billItemInputs}>
+              <View style={styles.billItemInputGroup}>
+                <Text style={styles.billItemLabel}>Qty</Text>
+                <TextInput
+                  style={styles.billItemInput}
+                  placeholder="0"
+                  keyboardType="numeric"
+                  value={item.quantity}
+                  onChangeText={(val) => updateCancelledItem(item.id, 'quantity', val)}
+                />
+              </View>
+              <View style={styles.billItemInputGroup}>
+                <Text style={styles.billItemLabel}>Price</Text>
+                <TextInput
+                  style={styles.billItemInput}
+                  placeholder="₹0"
+                  keyboardType="numeric"
+                  value={item.price}
+                  onChangeText={(val) => updateCancelledItem(item.id, 'price', val)}
+                />
+              </View>
+              <View style={styles.billItemInputGroup}>
+                <Text style={styles.billItemLabel}>Total</Text>
+                <Text style={styles.billItemTotal}>₹{item.total.toLocaleString()}</Text>
+              </View>
+            </View>
+          </View>
+        ))}
 
-        <View style={styles.inputGroup}>
-          <Text style={styles.inputLabel}>Salesman Name</Text>
-          <TextInput
-            style={styles.input}
-            placeholder={user?.name || "Enter salesman name"}
-            value={salesmanName}
-            onChangeText={setSalesmanName}
-            maxLength={100}
-          />
-          <Text style={styles.helperText}>Auto-filled with your name. You can change it if needed.</Text>
-        </View>
+        {totalBillCancelAmount > 0 && (
+          <View style={styles.cancelTotalRow}>
+            <Text style={styles.cancelTotalLabel}>Total Cancelled Amount:</Text>
+            <Text style={styles.cancelTotalValue}>₹{totalBillCancelAmount.toLocaleString()}</Text>
+          </View>
+        )}
       </View>
 
       {/* Daily Expense Section - NEW */}
@@ -502,93 +684,6 @@ export default function CashCollectionScreen({ route, navigation }) {
             <Text style={[styles.infoValue, { color: '#16A34A', fontSize: 18, fontWeight: 'bold' }]}>
               {parseFloat(emptyBottlesReceived || 0)} bottles
             </Text>
-          </View>
-        )}
-      </View>
-
-      {/* RGB (Returnable Glass Bottles) Tracking Section */}
-      <View style={styles.card}>
-        <Text style={styles.cardTitle}>📦 RGB Returns (Returnable Glass Bottles)</Text>
-        <Text style={styles.subtitle}>Track full and empty crate returns</Text>
-        
-        <View style={styles.inputGroup}>
-          <Text style={styles.inputLabel}>Full Crates Returned (Unsold)</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="e.g., 2"
-            keyboardType="numeric"
-            value={returnedFullCrates}
-            onChangeText={setReturnedFullCrates}
-          />
-          <Text style={styles.helpText}>Crates with full bottles that were not sold</Text>
-        </View>
-
-        <View style={styles.inputGroup}>
-          <Text style={styles.inputLabel}>Empty Crates Returned</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="e.g., 45"
-            keyboardType="numeric"
-            value={returnedEmptyCrates}
-            onChangeText={setReturnedEmptyCrates}
-          />
-          <Text style={styles.helpText}>Empty crates returned after sales</Text>
-        </View>
-
-        {/* RGB Calculation Display */}
-        {dispatch?.totalStockValue && (returnedFullCrates || returnedEmptyCrates) && (
-          <View style={styles.rgbCalculation}>
-            <Text style={styles.rgbTitle}>📊 RGB Calculation</Text>
-            
-            <View style={styles.rgbRow}>
-              <Text style={styles.rgbLabel}>Total Loaded:</Text>
-              <Text style={styles.rgbValue}>52 crates</Text>
-            </View>
-            
-            {returnedFullCrates && (
-              <>
-                <View style={styles.rgbRow}>
-                  <Text style={styles.rgbLabel}>Returned Full:</Text>
-                  <Text style={styles.rgbValue}>{returnedFullCrates} crates</Text>
-                </View>
-                <View style={styles.rgbRow}>
-                  <Text style={styles.rgbLabel}>Actual Sold:</Text>
-                  <Text style={[styles.rgbValue, { color: '#16A34A', fontWeight: 'bold' }]}>
-                    {52 - parseInt(returnedFullCrates || 0)} crates
-                  </Text>
-                </View>
-              </>
-            )}
-            
-            {returnedEmptyCrates && (
-              <>
-                <View style={[styles.rgbRow, { marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: '#E5E7EB' }]}>
-                  <Text style={styles.rgbLabel}>Expected Empties:</Text>
-                  <Text style={styles.rgbValue}>{52 - parseInt(returnedFullCrates || 0)} crates</Text>
-                </View>
-                <View style={styles.rgbRow}>
-                  <Text style={styles.rgbLabel}>Returned Empties:</Text>
-                  <Text style={styles.rgbValue}>{returnedEmptyCrates} crates</Text>
-                </View>
-                <View style={styles.rgbRow}>
-                  <Text style={styles.rgbLabel}>Missing Empties:</Text>
-                  <Text style={[styles.rgbValue, { 
-                    color: (52 - parseInt(returnedFullCrates || 0) - parseInt(returnedEmptyCrates || 0)) > 0 ? '#DC2626' : '#16A34A',
-                    fontWeight: 'bold'
-                  }]}>
-                    {Math.max(0, 52 - parseInt(returnedFullCrates || 0) - parseInt(returnedEmptyCrates || 0))} crates
-                  </Text>
-                </View>
-                {(52 - parseInt(returnedFullCrates || 0) - parseInt(returnedEmptyCrates || 0)) > 0 && (
-                  <View style={styles.warningBox}>
-                    <Text style={styles.warningText}>
-                      ⚠️ Missing empties penalty: ₹{(52 - parseInt(returnedFullCrates || 0) - parseInt(returnedEmptyCrates || 0)) * 50}
-                      {'\n'}(₹50 per missing crate)
-                    </Text>
-                  </View>
-                )}
-              </>
-            )}
           </View>
         )}
       </View>
@@ -973,5 +1068,203 @@ const styles = StyleSheet.create({
     color: '#6B7280',
     marginTop: 4,
     fontStyle: 'italic',
+  },
+  // Product Selection Styles
+  productsSection: {
+    marginTop: 16,
+  },
+  addProductBtn: {
+    backgroundColor: '#000',
+    padding: 12,
+    borderRadius: 8,
+    alignItems: 'center',
+    marginTop: 8,
+  },
+  addProductBtnText: {
+    color: '#FFF',
+    fontWeight: 'bold',
+    fontSize: 15,
+  },
+  productSearchContainer: {
+    backgroundColor: '#F3F4F6',
+    padding: 12,
+    borderRadius: 8,
+    marginTop: 8,
+  },
+  searchInput: {
+    backgroundColor: '#FFF',
+    padding: 10,
+    borderRadius: 6,
+    marginBottom: 8,
+    borderWidth: 1,
+    borderColor: '#D1D5DB',
+    fontSize: 15,
+  },
+  cancelSearchBtn: {
+    alignSelf: 'flex-end',
+    padding: 8,
+    marginBottom: 8,
+  },
+  cancelSearchText: {
+    color: '#DC2626',
+    fontWeight: '600',
+    fontSize: 14,
+  },
+  productList: {
+    flex: 1,
+  },
+  productItem: {
+    padding: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#E5E7EB',
+    backgroundColor: '#FFF',
+    borderRadius: 6,
+    marginBottom: 4,
+  },
+  productName: {
+    fontWeight: '600',
+    fontSize: 15,
+    color: '#111827',
+  },
+  productSku: {
+    fontSize: 12,
+    color: '#6B7280',
+    marginTop: 4,
+  },
+  // Bill Item Styles
+  billItemCard: {
+    backgroundColor: '#F9FAFB',
+    padding: 12,
+    borderRadius: 8,
+    marginBottom: 8,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+  },
+  billItemHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+    alignItems: 'center',
+  },
+  billItemName: {
+    fontWeight: '600',
+    fontSize: 15,
+    flex: 1,
+    color: '#111827',
+  },
+  removeBtn: {
+    color: '#DC2626',
+    fontSize: 20,
+    fontWeight: 'bold',
+    paddingHorizontal: 8,
+  },
+  billItemInputs: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  billItemInputGroup: {
+    flex: 1,
+  },
+  billItemLabel: {
+    fontSize: 12,
+    color: '#6B7280',
+    marginBottom: 4,
+  },
+  billItemInput: {
+    backgroundColor: '#FFF',
+    padding: 8,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#D1D5DB',
+    fontSize: 14,
+  },
+  billItemTotal: {
+    fontWeight: 'bold',
+    fontSize: 16,
+    color: '#16A34A',
+    paddingTop: 8,
+    textAlign: 'right',
+  },
+  billTotalRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: 12,
+    paddingTop: 12,
+    borderTopWidth: 2,
+    borderTopColor: '#000',
+  },
+  billTotalLabel: {
+    fontWeight: 'bold',
+    fontSize: 16,
+    color: '#111827',
+  },
+  billTotalValue: {
+    fontWeight: 'bold',
+    fontSize: 18,
+    color: '#16A34A',
+  },
+  // Cancel Item Styles
+  cancelItemCard: {
+    backgroundColor: '#FEF2F2',
+    padding: 12,
+    borderRadius: 8,
+    marginBottom: 8,
+    borderWidth: 1,
+    borderColor: '#FCA5A5',
+  },
+  cancelItemHeader: {
+    flexDirection: 'row',
+    marginBottom: 8,
+    alignItems: 'center',
+    gap: 8,
+  },
+  cancelItemNameInput: {
+    flex: 1,
+    backgroundColor: '#FFF',
+    padding: 8,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#D1D5DB',
+    fontSize: 14,
+  },
+  addCancelBtn: {
+    backgroundColor: '#DC2626',
+    padding: 12,
+    borderRadius: 8,
+    alignItems: 'center',
+    marginTop: 8,
+  },
+  addCancelBtnText: {
+    color: '#FFF',
+    fontWeight: 'bold',
+    fontSize: 15,
+  },
+  cancelTotalRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: 12,
+    paddingTop: 12,
+    borderTopWidth: 2,
+    borderTopColor: '#DC2626',
+  },
+  cancelTotalLabel: {
+    fontWeight: 'bold',
+    fontSize: 16,
+    color: '#DC2626',
+  },
+  cancelTotalValue: {
+    fontWeight: 'bold',
+    fontSize: 18,
+    color: '#DC2626',
+  },
+  noProductsContainer: {
+    padding: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  noProductsText: {
+    fontSize: 14,
+    color: '#6B7280',
+    textAlign: 'center',
   },
 });

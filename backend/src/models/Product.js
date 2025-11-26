@@ -72,6 +72,17 @@ const productSchema = new mongoose.Schema({
     default: 0,
     min: [0, 'Purchase rate cannot be negative']
   },
+  gstRate: {
+    type: Number,
+    default: 0,
+    min: [0, 'GST rate cannot be negative'],
+    max: [100, 'GST rate cannot exceed 100%']
+  },
+  hsnCode: {
+    type: String,
+    trim: true,
+    maxlength: [20, 'HSN code cannot exceed 20 characters']
+  },
   active: {
     type: Boolean,
     default: true

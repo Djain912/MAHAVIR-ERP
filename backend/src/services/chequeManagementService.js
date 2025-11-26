@@ -185,15 +185,63 @@ export const updateChequeStatus = async (chequeId, status, userId, remarks = '')
 
   // Validate status transition
   const validTransitions = {
-    'Pending': ['Deposited', 'Cancelled'],
+    'Pending': ['Deposited', 'Cleared', 'Bounced', 'Cancelled'],
     'Deposited': ['Cleared', 'Bounced', 'Cancelled'],
-    'Cleared': [], // Final state
-    'Bounced': ['Deposited'], // Can re-deposit
+    'Cleared': ['Bounced'], // Can re-bounce if needed
+    'Bounced': ['Deposited', 'Cleared'], // Can re-deposit or mark as cleared
     'Cancelled': [] // Final state
   };
 
   if (!validTransitions[cheque.status].includes(status)) {
     throw new Error(`Cannot change status from ${cheque.status} to ${status}`);
+  }
+
+  // CRITICAL: If this is a recovery cheque (paid by cheque) and it bounces
+  // Add its amount back to parent's outstanding amount
+  if (status === 'Bounced' && cheque.isRecoveryCheque && cheque.parentChequeId && cheque.bounceRecoveryMethod === 'Cheque') {
+    const parentCheque = await ChequeManagement.findById(cheque.parentChequeId);
+    
+    if (parentCheque) {
+      // Subtract this recovery amount from parent's totalRecovered
+      const newTotalRecovered = Math.max(0, (parentCheque.totalRecovered || 0) - cheque.recoveryAmount);
+      
+      // Add this amount back to parent's outstanding
+      const newOutstanding = parentCheque.amount - newTotalRecovered;
+      
+      await ChequeManagement.findByIdAndUpdate(parentCheque._id, {
+        $set: {
+          totalRecovered: newTotalRecovered,
+          outstandingAmount: newOutstanding,
+          status: newOutstanding > 0 ? 'Bounced' : 'Cleared'
+        }
+      });
+      
+      console.log(`🔄 Recovery cheque ${cheque.chequeNumber} bounced - Added ₹${cheque.recoveryAmount} back to parent's outstanding`);
+    }
+  }
+
+  // REVERSE: If this recovery cheque was bounced and is now being cleared
+  // Add its amount back to parent's totalRecovered
+  if (status === 'Cleared' && cheque.status === 'Bounced' && cheque.isRecoveryCheque && cheque.parentChequeId && cheque.bounceRecoveryMethod === 'Cheque') {
+    const parentCheque = await ChequeManagement.findById(cheque.parentChequeId);
+    
+    if (parentCheque) {
+      // Add this recovery amount back to parent's totalRecovered
+      const newTotalRecovered = (parentCheque.totalRecovered || 0) + cheque.recoveryAmount;
+      
+      // Reduce parent's outstanding
+      const newOutstanding = Math.max(0, parentCheque.amount - newTotalRecovered);
+      
+      await ChequeManagement.findByIdAndUpdate(parentCheque._id, {
+        $set: {
+          totalRecovered: newTotalRecovered,
+          outstandingAmount: newOutstanding,
+          status: newOutstanding === 0 ? 'Cleared' : 'Bounced'
+        }
+      });
+      
+      console.log(`✅ Recovery cheque ${cheque.chequeNumber} cleared - Added ₹${cheque.recoveryAmount} to parent's recovered amount`);
+    }
   }
 
   // Set modifier for pre-save hook
@@ -203,9 +251,29 @@ export const updateChequeStatus = async (chequeId, status, userId, remarks = '')
   
   if (status === 'Bounced') {
     cheque.bounceReason = remarks;
+    // Initialize recovery tracking for bounced cheques
+    if (!cheque.totalRecovered) cheque.totalRecovered = 0;
+    if (!cheque.outstandingAmount) cheque.outstandingAmount = cheque.amount;
   }
 
   await cheque.save();
+  return cheque;
+};
+
+/**
+ * Update cheque data (for bounce recovery tracking)
+ */
+export const updateCheque = async (chequeId, updateData) => {
+  const cheque = await ChequeManagement.findByIdAndUpdate(
+    chequeId,
+    { $set: updateData },
+    { new: true, runValidators: true }
+  );
+  
+  if (!cheque) {
+    throw new Error('Cheque not found');
+  }
+
   return cheque;
 };
 
@@ -223,20 +291,26 @@ export const bulkUpdateChequeStatus = async (chequeIds, status, userId, remarks 
       errors: []
     };
 
+    console.log(`🔄 Processing ${chequeIds.length} cheques for bulk update...`);
+
     for (const chequeId of chequeIds) {
       try {
+        console.log(`  Processing cheque: ${chequeId}`);
         await updateChequeStatus(chequeId, status, userId, remarks);
         results.success++;
+        console.log(`  ✅ Success`);
       } catch (error) {
         results.failed++;
         results.errors.push({
           chequeId,
           error: error.message
         });
+        console.log(`  ❌ Failed: ${error.message}`);
       }
     }
 
     await session.commitTransaction();
+    console.log(`📊 Bulk update complete: ${results.success} success, ${results.failed} failed`);
     return results;
   } catch (error) {
     await session.abortTransaction();
@@ -250,13 +324,30 @@ export const bulkUpdateChequeStatus = async (chequeIds, status, userId, remarks 
  * Create new cheque entry
  */
 export const createCheque = async (chequeData) => {
-  // Verify sale exists
-  const sale = await Sale.findById(chequeData.saleId);
-  if (!sale) {
-    throw new Error('Sale not found');
+  // Verify sale exists if saleId provided
+  if (chequeData.saleId) {
+    const sale = await Sale.findById(chequeData.saleId);
+    if (!sale) {
+      throw new Error('Sale not found');
+    }
+  }
+
+  // Check for duplicate: same cheque number + same collection
+  if (chequeData.collectionId && chequeData.chequeNumber) {
+    const existingCheque = await ChequeManagement.findOne({
+      collectionId: chequeData.collectionId,
+      chequeNumber: chequeData.chequeNumber
+    });
+    
+    if (existingCheque) {
+      console.log(`⚠️ Cheque ${chequeData.chequeNumber} already exists for this collection`);
+      // Return existing cheque instead of creating duplicate
+      return existingCheque;
+    }
   }
 
   const cheque = await ChequeManagement.create(chequeData);
+  console.log(`✅ Created new cheque: ${cheque.chequeNumber} (${cheque.source})`);
   return cheque;
 };
 

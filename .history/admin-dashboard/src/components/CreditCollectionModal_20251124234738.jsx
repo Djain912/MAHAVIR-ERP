@@ -1,0 +1,292 @@
+/**
+ * Credit Collection Modal
+ * Modal for recording credit collection from shops
+ */
+
+import React, { useState } from 'react';
+import { FaTimes, FaMoneyBillWave, FaCheckCircle } from 'react-icons/fa';
+import { toast } from 'react-toastify';
+
+const CreditCollectionModal = ({ shop, creditItems = [], onClose, onSubmit }) => {
+  const [formData, setFormData] = useState({
+    amount: '',
+    paymentMode: 'Cash',
+    chequeNumber: '',
+    bankName: '',
+    chequeDate: '',
+    notes: '',
+    selectedCredits: creditItems.filter(c => c.outstanding > 0).map(c => c.id)
+  });
+
+  const getTotalOutstanding = () => {
+    return creditItems
+      .filter(c => formData.selectedCredits.includes(c.id))
+      .reduce((sum, c) => sum + c.outstanding, 0);
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+
+    const amount = parseFloat(formData.amount);
+    
+    if (!amount || amount <= 0) {
+      toast.error('Please enter a valid amount');
+      return;
+    }
+
+    if (amount > getTotalOutstanding()) {
+      toast.error(`Amount cannot exceed outstanding balance of ₹${getTotalOutstanding()}`);
+      return;
+    }
+
+    if (formData.paymentMode === 'Cheque') {
+      if (!/^\d{6}$/.test(formData.chequeNumber)) {
+        toast.error('Cheque number must be exactly 6 digits');
+        return;
+      }
+      if (!formData.bankName) {
+        toast.error('Bank name is required for cheque payment');
+        return;
+      }
+      if (!formData.chequeDate) {
+        toast.error('Cheque date is required');
+        return;
+      }
+    }
+
+    const collectionData = {
+      shopId: shop.shopId || shop._id,
+      shopName: shop.shopName || shop.name,
+      shopType: shop.shopType,
+      shopPhone: shop.shopPhone || shop.phone,
+      amount,
+      paymentMode: formData.paymentMode,
+      selectedCredits: formData.selectedCredits,
+      notes: formData.notes,
+      ...(formData.paymentMode === 'Cheque' && {
+        chequeNumber: formData.chequeNumber,
+        bankName: formData.bankName,
+        chequeDate: formData.chequeDate
+      })
+    };
+
+    onSubmit(collectionData);
+  };
+
+  const toggleCredit = (creditId) => {
+    setFormData(prev => ({
+      ...prev,
+      selectedCredits: prev.selectedCredits.includes(creditId)
+        ? prev.selectedCredits.filter(id => id !== creditId)
+        : [...prev.selectedCredits, creditId]
+    }));
+  };
+
+  if (!shop) return null;
+
+  return (
+    <div className="fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center z-50 p-4">
+      <div className="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+        {/* Header */}
+        <div className="bg-gradient-to-r from-green-600 to-green-700 px-6 py-4 flex items-center justify-between sticky top-0">
+          <h3 className="text-xl font-bold text-white flex items-center gap-2">
+            <FaMoneyBillWave />
+            Collect Credit from {shop.shopName || shop.name}
+          </h3>
+          <button
+            onClick={onClose}
+            className="text-white hover:text-green-200 transition-colors"
+          >
+            <FaTimes className="text-xl" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="p-6">
+          {/* Outstanding Summary */}
+          <div className="bg-red-50 border-l-4 border-red-500 rounded-lg p-4 mb-6">
+            <div className="flex justify-between items-center">
+              <span className="text-gray-700 font-semibold">Total Outstanding:</span>
+              <span className="text-3xl font-bold text-red-600">
+                ₹{getTotalOutstanding().toLocaleString()}
+              </span>
+            </div>
+          </div>
+
+          {/* Select Credits */}
+          {creditItems.length > 0 && (
+            <div className="mb-6">
+              <label className="block text-sm font-semibold text-gray-700 mb-3">
+                Collecting Against:
+              </label>
+              <div className="space-y-2 max-h-48 overflow-y-auto bg-gray-50 rounded-lg p-3">
+                {creditItems.filter(c => c.outstanding > 0).map(credit => (
+                  <label
+                    key={credit.id}
+                    className="flex items-center gap-3 p-3 bg-white rounded border border-gray-200 hover:border-green-500 cursor-pointer transition-colors"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={formData.selectedCredits.includes(credit.id)}
+                      onChange={() => toggleCredit(credit.id)}
+                      className="w-4 h-4 text-green-600"
+                    />
+                    <div className="flex-1">
+                      <div className="flex justify-between items-start">
+                        <span className="text-sm text-gray-700">
+                          {new Date(credit.date).toLocaleDateString('en-IN')}
+                        </span>
+                        <span className="text-sm font-bold text-red-600">
+                          ₹{credit.outstanding.toLocaleString()}
+                        </span>
+                      </div>
+                      {credit.received > 0 && (
+                        <span className="text-xs text-gray-500">
+                          (₹{credit.received} already received)
+                        </span>
+                      )}
+                    </div>
+                  </label>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Amount */}
+          <div className="mb-6">
+            <label className="block text-sm font-semibold text-gray-700 mb-2">
+              Amount Received <span className="text-red-500">*</span>
+            </label>
+            <input
+              type="number"
+              value={formData.amount}
+              onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
+              className="w-full border border-gray-300 rounded-lg px-4 py-3 text-lg font-semibold focus:ring-2 focus:ring-green-500 focus:border-green-500"
+              placeholder="0.00"
+              min="0"
+              step="0.01"
+              required
+            />
+            <p className="text-xs text-gray-500 mt-1">
+              Maximum: ₹{getTotalOutstanding().toLocaleString()}
+            </p>
+          </div>
+
+          {/* Payment Mode */}
+          <div className="mb-6">
+            <label className="block text-sm font-semibold text-gray-700 mb-3">
+              Payment Mode <span className="text-red-500">*</span>
+            </label>
+            <div className="grid grid-cols-3 gap-3">
+              {['Cash', 'Cheque', 'Online'].map(mode => (
+                <label
+                  key={mode}
+                  className={`flex items-center justify-center gap-2 p-4 border-2 rounded-lg cursor-pointer transition-all ${
+                    formData.paymentMode === mode
+                      ? 'border-green-500 bg-green-50 text-green-700'
+                      : 'border-gray-200 hover:border-green-300'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="paymentMode"
+                    value={mode}
+                    checked={formData.paymentMode === mode}
+                    onChange={(e) => setFormData({ ...formData, paymentMode: e.target.value })}
+                    className="sr-only"
+                  />
+                  <span className="font-semibold">{mode}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+
+          {/* Cheque Details */}
+          {formData.paymentMode === 'Cheque' && (
+            <div className="mb-6 p-4 bg-blue-50 rounded-lg border border-blue-200">
+              <h4 className="font-semibold text-blue-900 mb-4">Cheque Details</h4>
+              
+              <div className="grid grid-cols-2 gap-4 mb-4">
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">
+                    Cheque Number <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.chequeNumber}
+                    onChange={(e) => setFormData({ ...formData, chequeNumber: e.target.value })}
+                    className="w-full border border-gray-300 rounded-lg px-4 py-2 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                    placeholder="6 digits"
+                    maxLength="6"
+                    pattern="\d{6}"
+                    required
+                  />
+                </div>
+                
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">
+                    Cheque Date <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="date"
+                    value={formData.chequeDate}
+                    onChange={(e) => setFormData({ ...formData, chequeDate: e.target.value })}
+                    className="w-full border border-gray-300 rounded-lg px-4 py-2 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-sm font-semibold text-gray-700 mb-2">
+                  Bank Name <span className="text-red-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  value={formData.bankName}
+                  onChange={(e) => setFormData({ ...formData, bankName: e.target.value })}
+                  className="w-full border border-gray-300 rounded-lg px-4 py-2 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                  placeholder="Enter bank name"
+                  required
+                />
+              </div>
+            </div>
+          )}
+
+          {/* Notes */}
+          <div className="mb-6">
+            <label className="block text-sm font-semibold text-gray-700 mb-2">
+              Notes (Optional)
+            </label>
+            <textarea
+              value={formData.notes}
+              onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
+              className="w-full border border-gray-300 rounded-lg px-4 py-2 focus:ring-2 focus:ring-green-500 focus:border-green-500"
+              rows="3"
+              placeholder="Any additional notes..."
+            />
+          </div>
+
+          {/* Actions */}
+          <div className="flex gap-3">
+            <button
+              type="button"
+              onClick={onClose}
+              className="flex-1 px-6 py-3 border border-gray-300 rounded-lg text-gray-700 font-semibold hover:bg-gray-50 transition-colors"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="flex-1 flex items-center justify-center gap-2 px-6 py-3 bg-green-600 text-white rounded-lg font-semibold hover:bg-green-700 transition-colors"
+            >
+              <FaCheckCircle />
+              Record Collection
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};
+
+export default CreditCollectionModal;

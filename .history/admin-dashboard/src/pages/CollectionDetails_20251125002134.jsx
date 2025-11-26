@@ -1,0 +1,2582 @@
+/**
+ * Collection Details Page
+ * Manage cash, cheque, and credit details for driver collections
+ */
+
+import React, { useState, useEffect, useRef } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
+import { toast } from 'react-toastify';
+import { 
+  FaArrowLeft, FaMoneyBillWave, FaFileInvoiceDollar, 
+  FaCreditCard, FaStore, FaPlus, FaEdit, FaTrash,
+  FaCheckCircle, FaTimesCircle, FaSave, FaTimes, FaSearch,
+  FaHandHoldingUsd, FaExclamationTriangle
+} from 'react-icons/fa';
+import Card from '../components/Card';
+import { getCashCollectionById, updateCollectionDetails } from '../services/cashCollectionService';
+import { getAllRetailers } from '../services/retailerService';
+import { getAllWholesalers } from '../services/wholesalerService';
+
+const CollectionDetails = () => {
+  const { collectionId } = useParams();
+  const navigate = useNavigate();
+  
+  const [loading, setLoading] = useState(false);
+  const [activeTab, setActiveTab] = useState('cash'); // cash, cheque, credit, creditReceived, bounceReceived
+  const [collection, setCollection] = useState(null);
+  
+  // Shop search
+  const [shops, setShops] = useState([]);
+  const [shopSearchTerm, setShopSearchTerm] = useState('');
+  const [showShopDropdown, setShowShopDropdown] = useState(false);
+  const [filteredShops, setFilteredShops] = useState([]);
+  const shopDropdownRef = useRef(null);
+  
+  // Cash allocations
+  const [cashAllocations, setCashAllocations] = useState([]);
+  const [showAddCashModal, setShowAddCashModal] = useState(false);
+  const [cashForm, setCashForm] = useState({
+    shopId: '',
+    shopName: '',
+    amount: '',
+    remarks: ''
+  });
+  
+  // Cheque allocations
+  const [chequeAllocations, setChequeAllocations] = useState([]);
+  const [showAddChequeModal, setShowAddChequeModal] = useState(false);
+  const [chequeForm, setChequeForm] = useState({
+    shopId: '',
+    shopName: '',
+    chequeNumber: '',
+    chequeDate: '',
+    bankName: '',
+    amount: '',
+    status: 'Pending',
+    remarks: ''
+  });
+  
+  // Credit allocations
+  const [creditAllocations, setCreditAllocations] = useState([]);
+  const [showAddCreditModal, setShowAddCreditModal] = useState(false);
+  const [creditForm, setCreditForm] = useState({
+    shopId: '',
+    shopName: '',
+    creditAmount: '',
+    receivedAmount: '',
+    remarks: ''
+  });
+  
+  // Previous credits (for shop-wise credit history)
+  const [previousCredits, setPreviousCredits] = useState([]);
+  const [showPreviousCreditModal, setShowPreviousCreditModal] = useState(false);
+  const [previousCreditForm, setPreviousCreditForm] = useState({
+    shopId: '',
+    shopName: '',
+    creditAmount: '',
+    dateGiven: '',
+    remarks: ''
+  });
+
+  // Credit Received allocations
+  const [creditReceivedAllocations, setCreditReceivedAllocations] = useState([]);
+  const [showAddCreditReceivedModal, setShowAddCreditReceivedModal] = useState(false);
+  const [creditReceivedForm, setCreditReceivedForm] = useState({
+    shopId: '',
+    shopName: '',
+    cashAmount: '',
+    chequeAmount: '',
+    chequeNumber: '',
+    chequeDate: '',
+    bankName: '',
+    remarks: ''
+  });
+
+  // Bounce Received allocations
+  const [bounceReceivedAllocations, setBounceReceivedAllocations] = useState([]);
+  const [showAddBounceReceivedModal, setShowAddBounceReceivedModal] = useState(false);
+  const [bounceReceivedForm, setBounceReceivedForm] = useState({
+    shopId: '',
+    shopName: '',
+    cashAmount: '',
+    chequeAmount: '',
+    chequeNumber: '',
+    chequeDate: '',
+    bankName: '',
+    remarks: ''
+  });
+
+  useEffect(() => {
+    fetchCollectionDetails();
+    fetchShops();
+  }, [collectionId]);
+
+  useEffect(() => {
+    // Close dropdown when clicking outside
+    const handleClickOutside = (event) => {
+      if (shopDropdownRef.current && !shopDropdownRef.current.contains(event.target)) {
+        setShowShopDropdown(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  useEffect(() => {
+    // Filter shops based on search term
+    if (shopSearchTerm.trim()) {
+      const filtered = shops.filter(shop => 
+        shop.name.toLowerCase().includes(shopSearchTerm.toLowerCase()) ||
+        shop.phone?.toLowerCase().includes(shopSearchTerm.toLowerCase()) ||
+        shop.shopName?.toLowerCase().includes(shopSearchTerm.toLowerCase())
+      );
+      setFilteredShops(filtered);
+      setShowShopDropdown(true);
+    } else {
+      setFilteredShops([]);
+      setShowShopDropdown(false);
+    }
+  }, [shopSearchTerm, shops]);
+
+  const fetchCollectionDetails = async () => {
+    try {
+      setLoading(true);
+      const response = await getCashCollectionById(collectionId);
+      console.log('Collection response:', response);
+      
+      if (response.success) {
+        const collectionData = response.data;
+        console.log('Bill Cancel Items:', collectionData.billCancelItems);
+        console.log('Total Bill Cancel Amount:', collectionData.totalBillCancelAmount);
+        setCollection(collectionData);
+        
+        // Load existing allocations if they exist
+        if (collectionData.cashAllocations) {
+          setCashAllocations(collectionData.cashAllocations.map((item, idx) => ({ ...item, id: Date.now() + idx })));
+        }
+        if (collectionData.chequeAllocations) {
+          setChequeAllocations(collectionData.chequeAllocations.map((item, idx) => ({ ...item, id: Date.now() + idx })));
+        }
+        if (collectionData.creditAllocations) {
+          setCreditAllocations(collectionData.creditAllocations.map((item, idx) => ({ ...item, id: Date.now() + idx })));
+        }
+        if (collectionData.previousCredits) {
+          setPreviousCredits(collectionData.previousCredits.map((item, idx) => ({ ...item, id: Date.now() + idx })));
+        }
+        if (collectionData.creditReceivedAllocations) {
+          console.log('✅ Loading Credit Received Allocations:', collectionData.creditReceivedAllocations);
+          setCreditReceivedAllocations(collectionData.creditReceivedAllocations.map((item, idx) => ({ ...item, id: Date.now() + idx })));
+        } else {
+          console.log('❌ No Credit Received Allocations found');
+        }
+        if (collectionData.bounceReceivedAllocations) {
+          console.log('✅ Loading Bounce Received Allocations:', collectionData.bounceReceivedAllocations);
+          setBounceReceivedAllocations(collectionData.bounceReceivedAllocations.map((item, idx) => ({ ...item, id: Date.now() + idx })));
+        } else {
+          console.log('❌ No Bounce Received Allocations found');
+        }
+      }
+    } catch (error) {
+      console.error('Error fetching collection:', error);
+      toast.error('Failed to load collection details');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const fetchShops = async () => {
+    try {
+      const [retailersResponse, wholesalersResponse] = await Promise.all([
+        getAllRetailers({ limit: 1000 }),
+        getAllWholesalers({ limit: 1000 })
+      ]);
+      
+      console.log('Retailers response:', retailersResponse);
+      console.log('Wholesalers response:', wholesalersResponse);
+      
+      // Handle retailers - response is directly an array
+      const retailers = (Array.isArray(retailersResponse) ? retailersResponse : []).map(r => ({
+        ...r,
+        type: 'Retailer',
+        displayName: `${r.shopName || r.name} (${r.phone}) - Retailer`
+      }));
+      
+      // Handle wholesalers - response has nested data structure
+      let wholesalersData = [];
+      if (wholesalersResponse) {
+        if (Array.isArray(wholesalersResponse.data)) {
+          wholesalersData = wholesalersResponse.data;
+        } else if (wholesalersResponse.data && Array.isArray(wholesalersResponse.data.data)) {
+          wholesalersData = wholesalersResponse.data.data;
+        } else if (Array.isArray(wholesalersResponse)) {
+          wholesalersData = wholesalersResponse;
+        }
+      }
+      
+      const wholesalers = wholesalersData.map(w => ({
+        ...w,
+        type: 'Wholesaler',
+        displayName: `${w.name} (${w.phone}) - Wholesaler`
+      }));
+      
+      console.log('Processed retailers:', retailers.length);
+      console.log('Processed wholesalers:', wholesalers.length);
+      
+      setShops([...retailers, ...wholesalers]);
+    } catch (error) {
+      console.error('Error fetching shops:', error);
+      toast.error('Failed to load shops');
+    }
+  };
+
+  // Helper function to get shop payment history
+  const getShopPaymentHistory = (shopId, shopName) => {
+    const cashHistory = cashAllocations.filter(c => c.shopId === shopId || c.shopName === shopName);
+    const chequeHistory = chequeAllocations.filter(c => c.shopId === shopId || c.shopName === shopName);
+    const creditHistory = creditAllocations.filter(c => c.shopId === shopId || c.shopName === shopName);
+    
+    const totalCash = cashHistory.reduce((sum, c) => sum + parseFloat(c.amount || 0), 0);
+    const totalCheque = chequeHistory.reduce((sum, c) => sum + parseFloat(c.amount || 0), 0);
+    const totalCredit = creditHistory.reduce((sum, c) => sum + parseFloat(c.creditAmount || 0), 0);
+    const totalReceived = creditHistory.reduce((sum, c) => sum + parseFloat(c.receivedAmount || 0), 0);
+    
+    return {
+      cashHistory,
+      chequeHistory,
+      creditHistory,
+      totalCash,
+      totalCheque,
+      totalCredit,
+      totalReceived,
+      totalOutstanding: totalCredit - totalReceived
+    };
+  };
+
+  // Helper function to select shop from dropdown
+  const handleSelectShop = (shop, formType) => {
+    const shopData = {
+      shopId: shop._id,
+      shopName: shop.shopName || shop.name,
+      shopType: shop.type,
+      shopPhone: shop.phone
+    };
+    
+    if (formType === 'cash') {
+      setCashForm({ ...cashForm, ...shopData });
+    } else if (formType === 'cheque') {
+      setChequeForm({ ...chequeForm, ...shopData });
+    } else if (formType === 'credit') {
+      setCreditForm({ ...creditForm, ...shopData });
+    } else if (formType === 'previousCredit') {
+      setPreviousCreditForm({ ...previousCreditForm, ...shopData });
+    } else if (formType === 'creditReceived') {
+      setCreditReceivedForm({ ...creditReceivedForm, ...shopData });
+    } else if (formType === 'bounceReceived') {
+      setBounceReceivedForm({ ...bounceReceivedForm, ...shopData });
+    }
+    
+    setShopSearchTerm('');
+    setShowShopDropdown(false);
+  };
+
+  // Calculate totals
+  const getTotalAllocatedCash = () => {
+    return cashAllocations.reduce((sum, item) => sum + parseFloat(item.amount || 0), 0);
+  };
+
+  const getTotalAllocatedCheque = () => {
+    return chequeAllocations.reduce((sum, item) => sum + parseFloat(item.amount || 0), 0);
+  };
+
+  const getTotalAllocatedCredit = () => {
+    return creditAllocations.reduce((sum, item) => sum + parseFloat(item.creditAmount || 0), 0);
+  };
+
+  const getRemainingCash = () => {
+    return (collection?.totalCashCollected || 0) - getTotalAllocatedCash();
+  };
+
+  const getRemainingCheque = () => {
+    return (collection?.totalChequeReceived || 0) - getTotalAllocatedCheque();
+  };
+
+  const getRemainingCredit = () => {
+    return (collection?.totalCreditGiven || 0) - getTotalAllocatedCredit();
+  };
+
+  // Check if all amounts are fully bifurcated
+  const isFullyBifurcated = () => {
+    const creditReceivedTotal = (collection?.creditReceivedCash || 0) + (collection?.creditReceivedCheque || 0);
+    const bounceReceivedTotal = (collection?.bounceReceivedCash || 0) + (collection?.bounceReceivedCheque || 0);
+    
+    return getRemainingCash() === 0 && 
+           getRemainingCheque() === 0 && 
+           getRemainingCredit() === 0 &&
+           (creditReceivedTotal === 0 || getRemainingCreditReceived() === 0) &&
+           (bounceReceivedTotal === 0 || getRemainingBounceReceived() === 0);
+  };
+
+  // Cash handlers
+  const handleAddCash = () => {
+    if (!cashForm.shopName || !cashForm.amount) {
+      toast.error('Please fill shop name and amount');
+      return;
+    }
+
+    const amount = parseFloat(cashForm.amount);
+    
+    // Validate amount is positive
+    if (amount <= 0) {
+      toast.error('Amount must be greater than 0');
+      return;
+    }
+
+    const remaining = getRemainingCash();
+    if (amount > remaining) {
+      toast.error(`Amount exceeds remaining cash (₹${remaining})`);
+      return;
+    }
+
+    setCashAllocations([...cashAllocations, { ...cashForm, amount, id: Date.now() }]);
+    setCashForm({ shopId: '', shopName: '', shopType: '', shopPhone: '', amount: '', remarks: '' });
+    setShowAddCashModal(false);
+    toast.success('Cash allocation added');
+  };
+
+  const handleDeleteCash = (id) => {
+    setCashAllocations(cashAllocations.filter(item => item.id !== id));
+    toast.success('Cash allocation removed');
+  };
+
+  // Cheque handlers
+  const handleAddCheque = () => {
+    if (!chequeForm.shopName || !chequeForm.amount || !chequeForm.chequeNumber) {
+      toast.error('Please fill all required fields');
+      return;
+    }
+
+    // Validate cheque number (6 digits)
+    if (!/^\d{6}$/.test(chequeForm.chequeNumber)) {
+      toast.error('Cheque number must be exactly 6 digits');
+      return;
+    }
+
+    const amount = parseFloat(chequeForm.amount);
+    
+    // Validate amount is positive
+    if (amount <= 0) {
+      toast.error('Amount must be greater than 0');
+      return;
+    }
+
+    const remaining = getRemainingCheque();
+    if (amount > remaining) {
+      toast.error(`Amount exceeds remaining cheque (₹${remaining})`);
+      return;
+    }
+
+    setChequeAllocations([...chequeAllocations, { ...chequeForm, amount, id: Date.now() }]);
+    setChequeForm({
+      shopId: '',
+      shopName: '',
+      shopType: '',
+      shopPhone: '',
+      chequeNumber: '',
+      chequeDate: '',
+      bankName: '',
+      amount: '',
+      status: 'Pending',
+      remarks: ''
+    });
+    setShowAddChequeModal(false);
+    toast.success('Cheque allocation added');
+  };
+
+  const handleDeleteCheque = (id) => {
+    setChequeAllocations(chequeAllocations.filter(item => item.id !== id));
+    toast.success('Cheque allocation removed');
+  };
+
+  const handleUpdateChequeStatus = (id, newStatus) => {
+    setChequeAllocations(
+      chequeAllocations.map(item =>
+        item.id === id ? { ...item, status: newStatus } : item
+      )
+    );
+    toast.success(`Cheque status updated to ${newStatus}`);
+  };
+
+  // Credit handlers
+  const handleAddCredit = () => {
+    if (!creditForm.shopName || !creditForm.creditAmount) {
+      toast.error('Please fill shop name and credit amount');
+      return;
+    }
+
+    const creditAmount = parseFloat(creditForm.creditAmount);
+    const receivedAmount = parseFloat(creditForm.receivedAmount || 0);
+    
+    // Validate amounts are positive
+    if (creditAmount <= 0) {
+      toast.error('Credit amount must be greater than 0');
+      return;
+    }
+    
+    if (receivedAmount < 0) {
+      toast.error('Received amount cannot be negative');
+      return;
+    }
+    
+    if (receivedAmount > creditAmount) {
+      toast.error('Received amount cannot exceed credit amount');
+      return;
+    }
+
+    const remaining = getRemainingCredit();
+    if (creditAmount > remaining) {
+      toast.error(`Amount exceeds remaining credit (₹${remaining})`);
+      return;
+    }
+
+    setCreditAllocations([...creditAllocations, { ...creditForm, creditAmount, receivedAmount, id: Date.now() }]);
+    setCreditForm({ shopId: '', shopName: '', shopType: '', shopPhone: '', creditAmount: '', receivedAmount: '', remarks: '' });
+    setShowAddCreditModal(false);
+    toast.success('Credit allocation added');
+  };
+
+  const handleDeleteCredit = (id) => {
+    setCreditAllocations(creditAllocations.filter(item => item.id !== id));
+    toast.success('Credit allocation removed');
+  };
+
+  // Previous credit handlers
+  const handleAddPreviousCredit = () => {
+    if (!previousCreditForm.shopName || !previousCreditForm.creditAmount) {
+      toast.error('Please fill shop name and credit amount');
+      return;
+    }
+
+    const creditAmount = parseFloat(previousCreditForm.creditAmount);
+    
+    // Validate amount is positive
+    if (creditAmount <= 0) {
+      toast.error('Credit amount must be greater than 0');
+      return;
+    }
+
+    setPreviousCredits([...previousCredits, { ...previousCreditForm, creditAmount, id: Date.now() }]);
+    setPreviousCreditForm({ shopId: '', shopName: '', shopType: '', shopPhone: '', creditAmount: '', dateGiven: '', remarks: '' });
+    setShowPreviousCreditModal(false);
+    toast.success('Previous credit added');
+  };
+
+  const handleDeletePreviousCredit = (id) => {
+    setPreviousCredits(previousCredits.filter(item => item.id !== id));
+    toast.success('Previous credit removed');
+  };
+
+  // Credit Received calculation functions
+  const getTotalAllocatedCreditReceived = () => {
+    return creditReceivedAllocations.reduce((sum, item) => 
+      sum + parseFloat(item.cashAmount || 0) + parseFloat(item.chequeAmount || 0), 0
+    );
+  };
+
+  const getRemainingCreditReceived = () => {
+    const total = (collection?.creditReceivedCash || 0) + (collection?.creditReceivedCheque || 0);
+    return total - getTotalAllocatedCreditReceived();
+  };
+
+  // Bounce Received calculation functions
+  const getTotalAllocatedBounceReceived = () => {
+    return bounceReceivedAllocations.reduce((sum, item) => 
+      sum + parseFloat(item.cashAmount || 0) + parseFloat(item.chequeAmount || 0), 0
+    );
+  };
+
+  const getRemainingBounceReceived = () => {
+    const total = (collection?.bounceReceivedCash || 0) + (collection?.bounceReceivedCheque || 0);
+    return total - getTotalAllocatedBounceReceived();
+  };
+
+  // Credit Received handlers
+  const handleAddCreditReceived = () => {
+    if (!creditReceivedForm.shopName) {
+      toast.error('Please select a shop');
+      return;
+    }
+
+    const cashAmount = parseFloat(creditReceivedForm.cashAmount || 0);
+    const chequeAmount = parseFloat(creditReceivedForm.chequeAmount || 0);
+    const totalAmount = cashAmount + chequeAmount;
+
+    if (totalAmount <= 0) {
+      toast.error('Please enter at least cash or cheque amount');
+      return;
+    }
+
+    if (chequeAmount > 0 && !creditReceivedForm.chequeNumber) {
+      toast.error('Please enter cheque number');
+      return;
+    }
+
+    const remaining = getRemainingCreditReceived();
+    if (totalAmount > remaining) {
+      toast.error(`Amount exceeds remaining credit received (₹${remaining})`);
+      return;
+    }
+
+    const newAllocation = { 
+      ...creditReceivedForm, 
+      cashAmount, 
+      chequeAmount,
+      totalAmount,
+      status: 'Pending',
+      id: Date.now() 
+    };
+    
+    console.log('➕ Adding Credit Received Allocation:', newAllocation);
+    const updatedAllocations = [...creditReceivedAllocations, newAllocation];
+    console.log('📊 Total Credit Received Allocations after add:', updatedAllocations.length);
+    setCreditReceivedAllocations(updatedAllocations);
+    
+    setCreditReceivedForm({
+      shopId: '',
+      shopName: '',
+      shopType: '',
+      shopPhone: '',
+      cashAmount: '',
+      chequeAmount: '',
+      chequeNumber: '',
+      chequeDate: '',
+      bankName: '',
+      remarks: ''
+    });
+    
+    setShowAddCreditReceivedModal(false);
+    toast.success('Credit received allocation added');
+  };
+
+  const handleDeleteCreditReceived = (id) => {
+    setCreditReceivedAllocations(creditReceivedAllocations.filter(item => item.id !== id));
+    toast.success('Credit received allocation removed');
+  };
+
+  // Bounce Received handlers
+  const handleAddBounceReceived = () => {
+    if (!bounceReceivedForm.shopName) {
+      toast.error('Please select a shop');
+      return;
+    }
+
+    const cashAmount = parseFloat(bounceReceivedForm.cashAmount || 0);
+    const chequeAmount = parseFloat(bounceReceivedForm.chequeAmount || 0);
+    const totalAmount = cashAmount + chequeAmount;
+
+    if (totalAmount <= 0) {
+      toast.error('Please enter at least cash or cheque amount');
+      return;
+    }
+
+    if (chequeAmount > 0 && !bounceReceivedForm.chequeNumber) {
+      toast.error('Please enter cheque number');
+      return;
+    }
+
+    const remaining = getRemainingBounceReceived();
+    if (totalAmount > remaining) {
+      toast.error(`Amount exceeds remaining bounce received (₹${remaining})`);
+      return;
+    }
+
+    const newAllocation = { 
+      ...bounceReceivedForm, 
+      cashAmount, 
+      chequeAmount,
+      totalAmount,
+      status: 'Bounce',
+      id: Date.now() 
+    };
+    
+    console.log('➕ Adding Bounce Received Allocation:', newAllocation);
+    const updatedAllocations = [...bounceReceivedAllocations, newAllocation];
+    console.log('📊 Total Bounce Received Allocations after add:', updatedAllocations.length);
+    setBounceReceivedAllocations(updatedAllocations);
+    
+    setBounceReceivedForm({
+      shopId: '',
+      shopName: '',
+      shopType: '',
+      shopPhone: '',
+      cashAmount: '',
+      chequeAmount: '',
+      chequeNumber: '',
+      chequeDate: '',
+      bankName: '',
+      remarks: ''
+    });
+    
+    setShowAddBounceReceivedModal(false);
+    toast.success('Bounce received allocation added');
+  };
+
+  const handleDeleteBounceReceived = (id) => {
+    setBounceReceivedAllocations(bounceReceivedAllocations.filter(item => item.id !== id));
+    toast.success('Bounce received allocation removed');
+  };
+
+  const handleSaveAllAllocations = async () => {
+    try {
+      setLoading(true);
+      
+      console.log('🔍 Current State Before Save:');
+      console.log('  Cash Allocations:', cashAllocations.length);
+      console.log('  Cheque Allocations:', chequeAllocations.length);
+      console.log('  Credit Allocations:', creditAllocations.length);
+      console.log('  Previous Credits:', previousCredits.length);
+      console.log('  Credit Received Allocations:', creditReceivedAllocations.length, creditReceivedAllocations);
+      console.log('  Bounce Received Allocations:', bounceReceivedAllocations.length, bounceReceivedAllocations);
+      
+      // VALIDATION: Check if all amounts are fully bifurcated
+      const remainingCash = getRemainingCash();
+      const remainingCheque = getRemainingCheque();
+      const remainingCredit = getRemainingCredit();
+      
+      if (remainingCash > 0) {
+        toast.error(`Please bifurcate all cash amount. ₹${remainingCash.toLocaleString()} remaining`);
+        setLoading(false);
+        return;
+      }
+      
+      if (remainingCheque > 0) {
+        toast.error(`Please bifurcate all cheque amount. ₹${remainingCheque.toLocaleString()} remaining`);
+        setLoading(false);
+        return;
+      }
+      
+      if (remainingCredit > 0) {
+        toast.error(`Please bifurcate all credit amount. ₹${remainingCredit.toLocaleString()} remaining`);
+        setLoading(false);
+        return;
+      }
+
+      const remainingCreditReceived = getRemainingCreditReceived();
+      const creditReceivedTotal = (collection?.creditReceivedCash || 0) + (collection?.creditReceivedCheque || 0);
+      if (creditReceivedTotal > 0 && remainingCreditReceived > 0) {
+        toast.error(`Please bifurcate all credit received amount. ₹${remainingCreditReceived.toLocaleString()} remaining`);
+        setLoading(false);
+        return;
+      }
+
+      const remainingBounceReceived = getRemainingBounceReceived();
+      const bounceReceivedTotal = (collection?.bounceReceivedCash || 0) + (collection?.bounceReceivedCheque || 0);
+      if (bounceReceivedTotal > 0 && remainingBounceReceived > 0) {
+        toast.error(`Please bifurcate all bounce received amount. ₹${remainingBounceReceived.toLocaleString()} remaining`);
+        setLoading(false);
+        return;
+      }
+      
+      // Validation: Check if at least one allocation exists
+      if (cashAllocations.length === 0 && chequeAllocations.length === 0 && creditAllocations.length === 0) {
+        toast.error('Please add at least one allocation before saving');
+        setLoading(false);
+        return;
+      }
+      
+      const data = {
+        cashAllocations,
+        chequeAllocations,
+        creditAllocations,
+        previousCredits,
+        creditReceivedAllocations,
+        bounceReceivedAllocations
+      };
+      
+      console.log('💾 Saving allocations:', data);
+      console.log('💵 Credit Received Count:', creditReceivedAllocations.length);
+      console.log('⚠️ Bounce Received Count:', bounceReceivedAllocations.length);
+      console.log('💵 Credit Received Data:', JSON.stringify(creditReceivedAllocations, null, 2));
+      console.log('⚠️ Bounce Received Data:', JSON.stringify(bounceReceivedAllocations, null, 2));
+      
+      const response = await updateCollectionDetails(collectionId, data);
+      
+      if (response.success) {
+        toast.success('All allocations saved successfully! Collection fully segregated.');
+        navigate('/driver-collections');
+      } else {
+        toast.error(response.message || 'Failed to save allocations');
+      }
+    } catch (error) {
+      console.error('Error saving allocations:', error);
+      toast.error(error.message || 'Failed to save allocations');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (!collection) {
+    return (
+      <div className="flex items-center justify-center h-screen">
+        <div className="text-xl text-gray-600">Loading collection details...</div>
+      </div>
+    );
+  }
+
+  const isAlreadySegregated = collection.segregationStatus === 'Fully Segregated';
+
+  return (
+    <div className="min-h-screen bg-gray-50 pb-8">
+      {/* Header */}
+      <div className="bg-white shadow-sm border-b border-gray-200 px-6 py-4">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-4">
+            <button
+              onClick={() => navigate('/driver-collections')}
+              className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
+            >
+              <FaArrowLeft className="text-gray-600" />
+            </button>
+            <div>
+              <h1 className="text-2xl font-bold text-gray-900">Collection Details</h1>
+              <p className="text-sm text-gray-600">
+                Driver: <span className="font-semibold">{collection.driverId?.name || collection.driverName || 'N/A'}</span> | 
+                Phone: <span className="font-semibold">{collection.driverId?.phone || 'N/A'}</span> | 
+                Date: {new Date(collection.collectionDate || collection.date).toLocaleDateString()}
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-col items-end gap-2">
+            {isAlreadySegregated ? (
+              <div className="flex items-center gap-2 px-6 py-3 bg-green-100 text-green-800 rounded-lg border-2 border-green-300">
+                <FaCheckCircle className="text-xl" />
+                <span className="font-bold">Already Submitted</span>
+              </div>
+            ) : (
+              <>
+                <button
+                  onClick={handleSaveAllAllocations}
+                  disabled={loading || !isFullyBifurcated()}
+                  className={`flex items-center gap-2 px-6 py-3 rounded-lg transition-colors ${
+                    isFullyBifurcated()
+                      ? 'bg-gray-900 text-white hover:bg-black'
+                      : 'bg-gray-300 text-gray-500 cursor-not-allowed'
+                  } disabled:opacity-50`}
+                >
+                  <FaSave /> {loading ? 'Saving...' : 'Save All Allocations'}
+                </button>
+                {!isFullyBifurcated() && (
+                  <p className="text-xs text-red-600 font-semibold">
+                    ⚠️ Please bifurcate all amounts before saving
+                  </p>
+                )}
+                {isFullyBifurcated() && (
+                  <p className="text-xs text-green-600 font-semibold">
+                    ✓ All amounts bifurcated - Ready to save
+                  </p>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <div className="max-w-7xl mx-auto px-6 py-6">
+        {/* Summary Cards - Row 1: Main Collection Amounts */}
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4">
+          <Card className="bg-gradient-to-br from-indigo-500 to-indigo-600 text-white">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm opacity-90">Total Collection</p>
+                <p className="text-2xl font-bold mt-1">
+                  ₹{((collection.totalCashCollected || 0) + (collection.totalChequeReceived || 0) + (collection.totalCreditGiven || 0)).toLocaleString()}
+                </p>
+                <p className="text-xs mt-1 opacity-75">Dispatch: ₹{(collection.dispatchValue || 0).toLocaleString()}</p>
+              </div>
+              <FaFileInvoiceDollar className="text-4xl opacity-50" />
+            </div>
+          </Card>
+
+          <Card className="bg-gradient-to-br from-green-500 to-green-600 text-white">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm opacity-90">Cash Collected</p>
+                <p className="text-2xl font-bold mt-1">₹{(collection.totalCashCollected || 0).toLocaleString()}</p>
+                <p className={`text-xs mt-1 font-semibold ${getRemainingCash() === 0 ? 'text-green-200' : 'text-yellow-200'}`}>
+                  {getRemainingCash() === 0 ? '✓ Fully Bifurcated' : `Remaining: ₹${getRemainingCash().toLocaleString()}`}
+                </p>
+              </div>
+              <FaMoneyBillWave className="text-4xl opacity-50" />
+            </div>
+          </Card>
+
+          <Card className="bg-gradient-to-br from-blue-500 to-blue-600 text-white">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm opacity-90">Cheque Collected</p>
+                <p className="text-2xl font-bold mt-1">₹{(collection.totalChequeReceived || 0).toLocaleString()}</p>
+                <p className={`text-xs mt-1 font-semibold ${getRemainingCheque() === 0 ? 'text-blue-200' : 'text-yellow-200'}`}>
+                  {getRemainingCheque() === 0 ? '✓ Fully Bifurcated' : `Remaining: ₹${getRemainingCheque().toLocaleString()}`}
+                </p>
+              </div>
+              <FaFileInvoiceDollar className="text-4xl opacity-50" />
+            </div>
+          </Card>
+
+          <Card className="bg-gradient-to-br from-orange-500 to-orange-600 text-white">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm opacity-90">Credit Given</p>
+                <p className="text-2xl font-bold mt-1">₹{(collection.totalCreditGiven || 0).toLocaleString()}</p>
+                <p className={`text-xs mt-1 font-semibold ${getRemainingCredit() === 0 ? 'text-orange-200' : 'text-yellow-200'}`}>
+                  {getRemainingCredit() === 0 ? '✓ Fully Bifurcated' : `Remaining: ₹${getRemainingCredit().toLocaleString()}`}
+                </p>
+              </div>
+              <FaHandHoldingUsd className="text-4xl opacity-50" />
+            </div>
+          </Card>
+        </div>
+
+        {/* Summary Cards - Row 2: Credit & Bounce Received */}
+        {(((collection.creditReceivedCash || 0) + (collection.creditReceivedCheque || 0)) > 0 || 
+          ((collection.bounceReceivedCash || 0) + (collection.bounceReceivedCheque || 0)) > 0) && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+            {((collection.creditReceivedCash || 0) + (collection.creditReceivedCheque || 0)) > 0 && (
+              <Card className="bg-gradient-to-br from-purple-500 to-purple-600 text-white">
+                <div className="flex items-center justify-between">
+                  <div className="flex-1">
+                    <p className="text-sm opacity-90 font-semibold">💵 Credit Received (Old Credits Cleared)</p>
+                    <p className="text-2xl font-bold mt-1">
+                      ₹{((collection.creditReceivedCash || 0) + (collection.creditReceivedCheque || 0)).toLocaleString()}
+                    </p>
+                    <div className="flex gap-4 mt-2 text-xs">
+                      <span>Cash: ₹{(collection.creditReceivedCash || 0).toLocaleString()}</span>
+                      <span>Cheque: ₹{(collection.creditReceivedCheque || 0).toLocaleString()}</span>
+                    </div>
+                    <p className={`text-xs mt-1 font-semibold ${getRemainingCreditReceived() === 0 ? 'text-purple-200' : 'text-yellow-200'}`}>
+                      {getRemainingCreditReceived() === 0 ? '✓ Fully Bifurcated' : `Remaining: ₹${getRemainingCreditReceived().toLocaleString()}`}
+                    </p>
+                  </div>
+                  <FaCheckCircle className="text-4xl opacity-50" />
+                </div>
+              </Card>
+            )}
+
+            {((collection.bounceReceivedCash || 0) + (collection.bounceReceivedCheque || 0)) > 0 && (
+              <Card className="bg-gradient-to-br from-red-500 to-red-600 text-white">
+                <div className="flex items-center justify-between">
+                  <div className="flex-1">
+                    <p className="text-sm opacity-90 font-semibold">⚠️ Bounce Received (Bounce Recovery)</p>
+                    <p className="text-2xl font-bold mt-1">
+                      ₹{((collection.bounceReceivedCash || 0) + (collection.bounceReceivedCheque || 0)).toLocaleString()}
+                    </p>
+                    <div className="flex gap-4 mt-2 text-xs">
+                      <span>Cash: ₹{(collection.bounceReceivedCash || 0).toLocaleString()}</span>
+                      <span>Cheque: ₹{(collection.bounceReceivedCheque || 0).toLocaleString()}</span>
+                    </div>
+                    <p className={`text-xs mt-1 font-semibold ${getRemainingBounceReceived() === 0 ? 'text-red-200' : 'text-yellow-200'}`}>
+                      {getRemainingBounceReceived() === 0 ? '✓ Fully Bifurcated' : `Remaining: ₹${getRemainingBounceReceived().toLocaleString()}`}
+                    </p>
+                  </div>
+                  <FaExclamationTriangle className="text-4xl opacity-50" />
+                </div>
+              </Card>
+            )}
+          </div>
+        )}
+
+        {/* Additional Collection Details Cards */}
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+                </button>
+              )}
+            </div>
+          </Card>
+
+          {((collection.totalBillCancelAmount || 0) > 0 || (collection.billCancelItems?.length || 0) > 0) && (
+            <Card className="bg-gradient-to-br from-red-500 to-red-600 text-white">
+              <div>
+                <p className="text-sm opacity-90">❌ Bill Cancel</p>
+                <p className="text-xl font-bold mt-1">₹{(collection.totalBillCancelAmount || 0).toLocaleString()}</p>
+                <p className="text-xs mt-1 opacity-75">{(collection.billCancelItems?.length || 0)} items</p>
+              </div>
+            </Card>
+          )}
+
+          <Card className="bg-gradient-to-br from-yellow-500 to-yellow-600 text-white">
+            <div>
+              <p className="text-sm opacity-90">🍾 Empty Bottles</p>
+              <p className="text-xl font-bold mt-1">{(collection.emptyBottlesReceived || 0)} bottles</p>
+              <p className="text-xs mt-1 opacity-75">{collection.bottlesNotes || 'No notes'}</p>
+            </div>
+          </Card>
+        </div>
+
+        {/* Collection Details & Breakdown */}
+        <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 mb-6">
+          <h2 className="text-lg font-bold text-gray-900 mb-4">Collection Breakdown</h2>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {/* Left Column - Collection Info */}
+            <div className="space-y-3">
+              <div className="flex justify-between py-2 border-b border-gray-100">
+                <span className="text-gray-600 font-medium">Driver:</span>
+                <span className="text-gray-900 font-semibold">{collection.driverId?.name || 'N/A'}</span>
+              </div>
+              <div className="flex justify-between py-2 border-b border-gray-100">
+                <span className="text-gray-600 font-medium">Phone:</span>
+                <span className="text-gray-900 font-semibold">{collection.driverId?.phone || 'N/A'}</span>
+              </div>
+              <div className="flex justify-between py-2 border-b border-gray-100">
+                <span className="text-gray-600 font-medium">Collection Date:</span>
+                <span className="text-gray-900 font-semibold">
+                  {new Date(collection.collectionDate || collection.date).toLocaleString()}
+                </span>
+              </div>
+              <div className="flex justify-between py-2 border-b border-gray-100">
+                <span className="text-gray-600 font-medium">Status:</span>
+                <span className={`px-3 py-1 rounded-full text-xs font-bold ${
+                  collection.status === 'Verified' ? 'bg-green-100 text-green-800' : 
+                  collection.status === 'Reconciled' ? 'bg-gray-100 text-gray-800' : 
+                  'bg-yellow-100 text-yellow-800'
+                }`}>
+                  {collection.status || 'Submitted'}
+                </span>
+              </div>
+
+              {/* Credit Received Details */}
+              {((collection.creditReceivedCash || 0) > 0 || (collection.creditReceivedCheque || 0) > 0) && (
+                <div className="mt-4 p-3 bg-teal-50 rounded-lg border border-teal-200">
+                  <h4 className="text-sm font-semibold text-teal-800 mb-2">💵 Credit Received</h4>
+                  <div className="space-y-1 text-sm">
+                    <div className="flex justify-between">
+                      <span className="text-teal-700">Cash:</span>
+                      <span className="font-bold text-teal-900">₹{(collection.creditReceivedCash || 0).toLocaleString()}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-teal-700">Cheque:</span>
+                      <span className="font-bold text-teal-900">₹{(collection.creditReceivedCheque || 0).toLocaleString()}</span>
+                    </div>
+                    <div className="flex justify-between pt-1 border-t border-teal-300">
+                      <span className="text-teal-800 font-semibold">Total:</span>
+                      <span className="font-bold text-teal-900">₹{((collection.creditReceivedCash || 0) + (collection.creditReceivedCheque || 0)).toLocaleString()}</span>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Bounce Received Details */}
+              {((collection.bounceReceivedCash || 0) > 0 || (collection.bounceReceivedCheque || 0) > 0) && (
+                <div className="mt-4 p-3 bg-purple-50 rounded-lg border border-purple-200">
+                  <h4 className="text-sm font-semibold text-purple-800 mb-2">⚠️ Bounce Received</h4>
+                  <div className="space-y-1 text-sm">
+                    <div className="flex justify-between">
+                      <span className="text-purple-700">Cash:</span>
+                      <span className="font-bold text-purple-900">₹{(collection.bounceReceivedCash || 0).toLocaleString()}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-purple-700">Cheque:</span>
+                      <span className="font-bold text-purple-900">₹{(collection.bounceReceivedCheque || 0).toLocaleString()}</span>
+                    </div>
+                    <div className="flex justify-between pt-1 border-t border-purple-300">
+                      <span className="text-purple-800 font-semibold">Total:</span>
+                      <span className="font-bold text-purple-900">₹{((collection.bounceReceivedCash || 0) + (collection.bounceReceivedCheque || 0)).toLocaleString()}</span>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Empty Bottles */}
+              {(collection.emptyBottlesReceived || 0) > 0 && (
+                <div className="mt-4 p-3 bg-yellow-50 rounded-lg border border-yellow-200">
+                  <h4 className="text-sm font-semibold text-yellow-800 mb-2">🍾 Empty Bottles</h4>
+                  <div className="text-sm">
+                    <div className="flex justify-between">
+                      <span className="text-yellow-700">Quantity:</span>
+                      <span className="font-bold text-yellow-900">{collection.emptyBottlesReceived} bottles</span>
+                    </div>
+                    {collection.bottlesNotes && (
+                      <div className="mt-2 text-xs text-yellow-700">
+                        <span className="font-semibold">Notes:</span> {collection.bottlesNotes}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Right Column - Amount Breakdown */}
+            <div className="space-y-3">
+              <div className="bg-gray-50 p-4 rounded-lg">
+                <h3 className="text-sm font-semibold text-gray-700 mb-3">Amount to Bifurcate:</h3>
+                <div className="space-y-2">
+                  <div className="flex justify-between items-center">
+                    <span className="text-sm text-gray-600">💵 Cash:</span>
+                    <div className="text-right">
+                      <span className="text-lg font-bold text-green-600">
+                        ₹{(collection.totalCashCollected || 0).toLocaleString()}
+                      </span>
+                      <span className="text-xs text-gray-500 ml-2">
+                        (Allocated: ₹{getTotalAllocatedCash().toLocaleString()})
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex justify-between items-center">
+                    <span className="text-sm text-gray-600">📄 Cheque:</span>
+                    <div className="text-right">
+                      <span className="text-lg font-bold text-blue-600">
+                        ₹{(collection.totalChequeReceived || 0).toLocaleString()}
+                      </span>
+                      <span className="text-xs text-gray-500 ml-2">
+                        (Allocated: ₹{getTotalAllocatedCheque().toLocaleString()})
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex justify-between items-center">
+                    <span className="text-sm text-gray-600">💳 Credit:</span>
+                    <div className="text-right">
+                      <span className="text-lg font-bold text-orange-600">
+                        ₹{(collection.totalCreditGiven || 0).toLocaleString()}
+                      </span>
+                      <span className="text-xs text-gray-500 ml-2">
+                        (Allocated: ₹{getTotalAllocatedCredit().toLocaleString()})
+                      </span>
+                    </div>
+                  </div>
+                  <div className="pt-2 mt-2 border-t-2 border-gray-300">
+                    <div className="flex justify-between items-center">
+                      <span className="text-sm font-bold text-gray-900">Total Collection:</span>
+                      <span className="text-xl font-bold text-gray-900">
+                        ₹{((collection.totalCashCollected || 0) + (collection.totalChequeReceived || 0) + (collection.totalCreditGiven || 0)).toLocaleString()}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Bill Cancel Details */}
+              {collection.billCancelItems && collection.billCancelItems.length > 0 && (
+                <div className="bg-red-50 p-4 rounded-lg border border-red-200">
+                  <h3 className="text-sm font-semibold text-red-800 mb-3">❌ Bill Cancel Items</h3>
+                  <div className="space-y-2 max-h-64 overflow-y-auto">
+                    {collection.billCancelItems.map((item, index) => (
+                      <div key={index} className="bg-white p-2 rounded border border-red-100">
+                        <div className="flex justify-between items-start">
+                          <div className="flex-1">
+                            <div className="text-sm font-semibold text-gray-900">{item.productName}</div>
+                            <div className="text-xs text-gray-600 mt-1">
+                              ₹{item.price} × {item.quantity} qty
+                            </div>
+                          </div>
+                          <div className="text-sm font-bold text-red-600">
+                            ₹{item.totalAmount.toLocaleString()}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="mt-3 pt-3 border-t-2 border-red-300 flex justify-between items-center">
+                    <span className="text-sm font-bold text-red-900">Total Bill Cancel:</span>
+                    <span className="text-lg font-bold text-red-900">₹{(collection.totalBillCancelAmount || 0).toLocaleString()}</span>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Tabs */}
+        <div className="bg-white rounded-lg shadow-sm border border-gray-200">
+          <div className="flex border-b border-gray-200">
+            <button
+              onClick={() => setActiveTab('cash')}
+              className={`flex-1 px-6 py-4 font-semibold transition-colors ${
+                activeTab === 'cash'
+                  ? 'text-gray-900 border-b-2 border-gray-900 bg-gray-50'
+                  : 'text-gray-500 hover:text-gray-700 hover:bg-gray-50'
+              }`}
+            >
+              <FaMoneyBillWave className="inline mr-2" />
+              Cash Allocations
+            </button>
+            <button
+              onClick={() => setActiveTab('cheque')}
+              className={`flex-1 px-6 py-4 font-semibold transition-colors ${
+                activeTab === 'cheque'
+                  ? 'text-gray-900 border-b-2 border-gray-900 bg-gray-50'
+                  : 'text-gray-500 hover:text-gray-700 hover:bg-gray-50'
+              }`}
+            >
+              <FaFileInvoiceDollar className="inline mr-2" />
+              Cheque Details
+            </button>
+            <button
+              onClick={() => setActiveTab('credit')}
+              className={`flex-1 px-6 py-4 font-semibold transition-colors ${
+                activeTab === 'credit'
+                  ? 'text-gray-900 border-b-2 border-gray-900 bg-gray-50'
+                  : 'text-gray-500 hover:text-gray-700 hover:bg-gray-50'
+              }`}
+            >
+              <FaCreditCard className="inline mr-2" />
+              Credit Management
+            </button>
+            <button
+              onClick={() => setActiveTab('creditReceived')}
+              className={`flex-1 px-6 py-4 font-semibold transition-colors ${
+                activeTab === 'creditReceived'
+                  ? 'text-teal-900 border-b-2 border-teal-900 bg-teal-50'
+                  : 'text-gray-500 hover:text-gray-700 hover:bg-gray-50'
+              }`}
+            >
+              💵 Credit Received
+            </button>
+            <button
+              onClick={() => setActiveTab('bounceReceived')}
+              className={`flex-1 px-6 py-4 font-semibold transition-colors ${
+                activeTab === 'bounceReceived'
+                  ? 'text-purple-900 border-b-2 border-purple-900 bg-purple-50'
+                  : 'text-gray-500 hover:text-gray-700 hover:bg-gray-50'
+              }`}
+            >
+              ⚠️ Bounce Received
+            </button>
+          </div>
+
+          <div className="p-6">
+            {/* Segregation Status Notice */}
+            {isAlreadySegregated && (
+              <div className="mb-6 p-4 bg-green-50 border-2 border-green-200 rounded-lg">
+                <div className="flex items-center gap-3">
+                  <FaCheckCircle className="text-2xl text-green-600" />
+                  <div>
+                    <h4 className="font-bold text-green-900">Collection Already Submitted</h4>
+                    <p className="text-sm text-green-700">All allocations have been saved and segregated. This is a read-only view.</p>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Cash Tab */}
+            {activeTab === 'cash' && (
+              <div>
+                <div className="flex justify-between items-center mb-4">
+                  <h3 className="text-lg font-semibold text-gray-900">Cash Allocations by Shop</h3>
+                  {!isAlreadySegregated && (
+                    <button
+                      onClick={() => setShowAddCashModal(true)}
+                      className="flex items-center gap-2 bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700"
+                    >
+                      <FaPlus /> Add Cash Allocation
+                    </button>
+                  )}
+                </div>
+
+                {cashAllocations.length === 0 ? (
+                  <div className="text-center py-12 text-gray-500">
+                    <FaMoneyBillWave className="text-6xl mx-auto mb-4 opacity-30" />
+                    <p className="text-lg font-semibold mb-2">No cash allocations yet</p>
+                    <p className="text-sm mb-4">
+                      Bifurcate the cash amount of <span className="font-bold text-green-600">₹{(collection?.totalCashCollected || 0).toLocaleString()}</span> to different shops
+                    </p>
+                    <p className="text-xs text-gray-400">Click "Add Cash Allocation" to start allocating cash to shops</p>
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="min-w-full divide-y divide-gray-200">
+                      <thead className="bg-gray-50">
+                        <tr>
+                          <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase">Shop Details</th>
+                          <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase">Type</th>
+                          <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase">Amount</th>
+                          <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase">Remarks</th>
+                          <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="bg-white divide-y divide-gray-200">
+                        {cashAllocations.map((item) => (
+                          <tr key={item.id} className="hover:bg-gray-50">
+                            <td className="px-4 py-3 text-sm text-gray-900">
+                              <div className="flex items-center">
+                                <FaStore className="text-gray-400 mr-2" />
+                                <div>
+                                  <div className="font-semibold">{item.shopName}</div>
+                                  {item.shopPhone && <div className="text-xs text-gray-500">{item.shopPhone}</div>}
+                                </div>
+                              </div>
+                            </td>
+                            <td className="px-4 py-3 text-sm">
+                              <span className={`px-2 py-1 rounded text-xs font-semibold ${
+                                item.shopType === 'Retailer' ? 'bg-blue-100 text-blue-800' : 'bg-purple-100 text-purple-800'
+                              }`}>
+                                {item.shopType || 'N/A'}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3 text-sm font-semibold text-green-600">
+                              ₹{parseFloat(item.amount).toLocaleString()}
+                            </td>
+                            <td className="px-4 py-3 text-sm text-gray-600">{item.remarks || '-'}</td>
+                            <td className="px-4 py-3 text-sm">
+                              {!isAlreadySegregated && (
+                                <button
+                                  onClick={() => handleDeleteCash(item.id)}
+                                  className="text-red-600 hover:text-red-800"
+                                >
+                                  <FaTrash />
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                      <tfoot className="bg-gray-50">
+                        <tr>
+                          <td className="px-4 py-3 text-sm font-bold text-gray-900">Total Allocated</td>
+                          <td className="px-4 py-3 text-sm font-bold text-green-600">
+                            ₹{getTotalAllocatedCash().toLocaleString()}
+                          </td>
+                          <td colSpan="2"></td>
+                        </tr>
+                      </tfoot>
+                    </table>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Cheque Tab */}
+            {activeTab === 'cheque' && (
+              <div>
+                <div className="flex justify-between items-center mb-4">
+                  <h3 className="text-lg font-semibold text-gray-900">Cheque Details by Shop</h3>
+                  {!isAlreadySegregated && (
+                    <button
+                      onClick={() => setShowAddChequeModal(true)}
+                      className="flex items-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700"
+                    >
+                      <FaPlus /> Add Cheque Details
+                    </button>
+                  )}
+                </div>
+
+                {chequeAllocations.length === 0 ? (
+                  <div className="text-center py-12 text-gray-500">
+                    <FaFileInvoiceDollar className="text-6xl mx-auto mb-4 opacity-30" />
+                    <p className="text-lg font-semibold mb-2">No cheque details yet</p>
+                    <p className="text-sm mb-4">
+                      Record cheque details for the total amount of <span className="font-bold text-blue-600">₹{(collection?.totalChequeReceived || 0).toLocaleString()}</span>
+                    </p>
+                    <p className="text-xs text-gray-400">Click "Add Cheque Details" to record cheque information from different shops</p>
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="min-w-full divide-y divide-gray-200">
+                      <thead className="bg-gray-50">
+                        <tr>
+                          <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase">Shop Details</th>
+                          <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase">Type</th>
+                          <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase">Cheque No.</th>
+                          <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase">Bank</th>
+                          <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase">Date</th>
+                          <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase">Amount</th>
+                          <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase">Status</th>
+                          <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="bg-white divide-y divide-gray-200">
+                        {chequeAllocations.map((item) => (
+                          <tr key={item.id} className="hover:bg-gray-50">
+                            <td className="px-4 py-3 text-sm text-gray-900">
+                              <div className="flex items-center">
+                                <FaStore className="text-gray-400 mr-2" />
+                                <div>
+                                  <div className="font-semibold">{item.shopName}</div>
+                                  {item.shopPhone && <div className="text-xs text-gray-500">{item.shopPhone}</div>}
+                                </div>
+                              </div>
+                            </td>
+                            <td className="px-4 py-3 text-sm">
+                              <span className={`px-2 py-1 rounded text-xs font-semibold ${
+                                item.shopType === 'Retailer' ? 'bg-blue-100 text-blue-800' : 'bg-purple-100 text-purple-800'
+                              }`}>
+                                {item.shopType || 'N/A'}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3 text-sm text-gray-900 font-mono">{item.chequeNumber}</td>
+                            <td className="px-4 py-3 text-sm text-gray-600">{item.bankName || '-'}</td>
+                            <td className="px-4 py-3 text-sm text-gray-600">
+                              {item.chequeDate ? new Date(item.chequeDate).toLocaleDateString() : '-'}
+                            </td>
+                            <td className="px-4 py-3 text-sm font-semibold text-blue-600">
+                              ₹{parseFloat(item.amount).toLocaleString()}
+                            </td>
+                            <td className="px-4 py-3 text-sm">
+                              <select
+                                value={item.status}
+                                onChange={(e) => handleUpdateChequeStatus(item.id, e.target.value)}
+                                className={`px-2 py-1 rounded text-xs font-semibold ${
+                                  item.status === 'Cleared'
+                                    ? 'bg-green-100 text-green-800'
+                                    : item.status === 'Bounced'
+                                    ? 'bg-red-100 text-red-800'
+                                    : 'bg-yellow-100 text-yellow-800'
+                                }`}
+                              >
+                                <option value="Pending">Pending</option>
+                                <option value="Cleared">Cleared</option>
+                                <option value="Bounced">Bounced</option>
+                              </select>
+                            </td>
+                            <td className="px-4 py-3 text-sm">
+                              {!isAlreadySegregated && (
+                                <button
+                                  onClick={() => handleDeleteCheque(item.id)}
+                                  className="text-red-600 hover:text-red-800"
+                                >
+                                  <FaTrash />
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                      <tfoot className="bg-gray-50">
+                        <tr>
+                          <td colSpan="4" className="px-4 py-3 text-sm font-bold text-gray-900">Total Allocated</td>
+                          <td className="px-4 py-3 text-sm font-bold text-blue-600">
+                            ₹{getTotalAllocatedCheque().toLocaleString()}
+                          </td>
+                          <td colSpan="2"></td>
+                        </tr>
+                      </tfoot>
+                    </table>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Credit Tab */}
+            {activeTab === 'credit' && (
+              <div>
+                {/* Current Collection Credits */}
+                <div className="mb-8">
+                  <div className="flex justify-between items-center mb-4">
+                    <h3 className="text-lg font-semibold text-gray-900">Current Collection Credits</h3>
+                    {!isAlreadySegregated && (
+                      <button
+                        onClick={() => setShowAddCreditModal(true)}
+                        className="flex items-center gap-2 bg-orange-600 text-white px-4 py-2 rounded-lg hover:bg-orange-700"
+                      >
+                        <FaPlus /> Add Credit Entry
+                      </button>
+                    )}
+                  </div>
+
+                  {creditAllocations.length === 0 ? (
+                    <div className="text-center py-12 text-gray-500 bg-gray-50 rounded-lg">
+                      <FaCreditCard className="text-6xl mx-auto mb-4 opacity-30" />
+                      <p className="text-lg font-semibold mb-2">No credit entries yet</p>
+                      <p className="text-sm mb-4">
+                        Allocate credit amount of <span className="font-bold text-orange-600">₹{(collection?.totalCreditGiven || 0).toLocaleString()}</span> to shops
+                      </p>
+                      <p className="text-xs text-gray-400">Click "Add Credit Entry" to record credit given to different shops</p>
+                    </div>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="min-w-full divide-y divide-gray-200 border border-gray-200 rounded-lg">
+                        <thead className="bg-gray-50">
+                          <tr>
+                            <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase">Shop Details</th>
+                            <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase">Type</th>
+                            <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase">Credit Given</th>
+                            <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase">Amount Received</th>
+                            <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase">Balance</th>
+                            <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase">Remarks</th>
+                            <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase">Actions</th>
+                          </tr>
+                        </thead>
+                        <tbody className="bg-white divide-y divide-gray-200">
+                          {creditAllocations.map((item) => {
+                            const balance = parseFloat(item.creditAmount) - parseFloat(item.receivedAmount || 0);
+                            return (
+                              <tr key={item.id} className="hover:bg-gray-50">
+                                <td className="px-4 py-3 text-sm text-gray-900">
+                                  <div className="flex items-center">
+                                    <FaStore className="text-gray-400 mr-2" />
+                                    <div>
+                                      <div className="font-semibold">{item.shopName}</div>
+                                      {item.shopPhone && <div className="text-xs text-gray-500">{item.shopPhone}</div>}
+                                    </div>
+                                  </div>
+                                </td>
+                                <td className="px-4 py-3 text-sm">
+                                  <span className={`px-2 py-1 rounded text-xs font-semibold ${
+                                    item.shopType === 'Retailer' ? 'bg-blue-100 text-blue-800' : 'bg-purple-100 text-purple-800'
+                                  }`}>
+                                    {item.shopType || 'N/A'}
+                                  </span>
+                                </td>
+                                <td className="px-4 py-3 text-sm font-semibold text-orange-600">
+                                  ₹{parseFloat(item.creditAmount).toLocaleString()}
+                                </td>
+                                <td className="px-4 py-3 text-sm font-semibold text-green-600">
+                                  ₹{parseFloat(item.receivedAmount || 0).toLocaleString()}
+                                </td>
+                                <td className="px-4 py-3 text-sm font-semibold text-red-600">
+                                  ₹{balance.toLocaleString()}
+                                </td>
+                                <td className="px-4 py-3 text-sm text-gray-600">{item.remarks || '-'}</td>
+                                <td className="px-4 py-3 text-sm">
+                                  {!isAlreadySegregated && (
+                                    <button
+                                      onClick={() => handleDeleteCredit(item.id)}
+                                      className="text-red-600 hover:text-red-800"
+                                    >
+                                      <FaTrash />
+                                    </button>
+                                  )}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                        <tfoot className="bg-gray-50">
+                          <tr>
+                            <td colSpan="2" className="px-4 py-3 text-sm font-bold text-gray-900">Total</td>
+                            <td className="px-4 py-3 text-sm font-bold text-orange-600">
+                              ₹{getTotalAllocatedCredit().toLocaleString()}
+                            </td>
+                            <td className="px-4 py-3 text-sm font-bold text-green-600">
+                              ₹{creditAllocations.reduce((sum, item) => sum + parseFloat(item.receivedAmount || 0), 0).toLocaleString()}
+                            </td>
+                            <td className="px-4 py-3 text-sm font-bold text-red-600">
+                              ₹{creditAllocations.reduce((sum, item) => sum + (parseFloat(item.creditAmount) - parseFloat(item.receivedAmount || 0)), 0).toLocaleString()}
+                            </td>
+                            <td colSpan="2"></td>
+                          </tr>
+                        </tfoot>
+                      </table>
+                    </div>
+                  )}
+                </div>
+
+                {/* Previous Credits */}
+                <div>
+                  <div className="flex justify-between items-center mb-4">
+                    <div>
+                      <h3 className="text-lg font-semibold text-gray-900">Previous Credits History</h3>
+                      <p className="text-sm text-gray-600">Track outstanding credits from previous transactions</p>
+                    </div>
+                    {!isAlreadySegregated && (
+                      <button
+                        onClick={() => setShowPreviousCreditModal(true)}
+                        className="flex items-center gap-2 bg-red-600 text-white px-4 py-2 rounded-lg hover:bg-red-700"
+                      >
+                        <FaPlus /> Add Previous Credit
+                      </button>
+                    )}
+                  </div>
+
+                  {previousCredits.length === 0 ? (
+                    <div className="text-center py-12 text-gray-500 bg-gray-50 rounded-lg">
+                      <FaCreditCard className="text-6xl mx-auto mb-4 opacity-30" />
+                      <p>No previous credits recorded.</p>
+                    </div>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="min-w-full divide-y divide-gray-200 border border-gray-200 rounded-lg">
+                        <thead className="bg-red-50">
+                          <tr>
+                            <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase">Shop Details</th>
+                            <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase">Type</th>
+                            <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase">Credit Amount</th>
+                            <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase">Date Given</th>
+                            <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase">Status</th>
+                            <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase">Remarks</th>
+                            <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase">Actions</th>
+                          </tr>
+                        </thead>
+                        <tbody className="bg-white divide-y divide-gray-200">
+                          {previousCredits.map((item) => (
+                            <tr key={item.id} className="hover:bg-gray-50">
+                              <td className="px-4 py-3 text-sm text-gray-900">
+                                <div className="flex items-center">
+                                  <FaStore className="text-gray-400 mr-2" />
+                                  <div>
+                                    <div className="font-semibold">{item.shopName}</div>
+                                    {item.shopPhone && <div className="text-xs text-gray-500">{item.shopPhone}</div>}
+                                  </div>
+                                </div>
+                              </td>
+                              <td className="px-4 py-3 text-sm">
+                                <span className={`px-2 py-1 rounded text-xs font-semibold ${
+                                  item.shopType === 'Retailer' ? 'bg-blue-100 text-blue-800' : 'bg-purple-100 text-purple-800'
+                                }`}>
+                                  {item.shopType || 'N/A'}
+                                </span>
+                              </td>
+                              <td className="px-4 py-3 text-sm font-semibold text-red-600">
+                                ₹{parseFloat(item.creditAmount).toLocaleString()}
+                              </td>
+                              <td className="px-4 py-3 text-sm text-gray-600">
+                                {item.dateGiven ? new Date(item.dateGiven).toLocaleDateString() : '-'}
+                              </td>
+                              <td className="px-4 py-3 text-sm">
+                                <span className="px-2 py-1 bg-red-100 text-red-800 rounded text-xs font-semibold">
+                                  Outstanding
+                                </span>
+                              </td>
+                              <td className="px-4 py-3 text-sm text-gray-600">{item.remarks || '-'}</td>
+                              <td className="px-4 py-3 text-sm">
+                                {!isAlreadySegregated && (
+                                  <button
+                                    onClick={() => handleDeletePreviousCredit(item.id)}
+                                    className="text-red-600 hover:text-red-800"
+                                  >
+                                    <FaTrash />
+                                  </button>
+                                )}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                        <tfoot className="bg-red-50">
+                          <tr>
+                            <td colSpan="2" className="px-4 py-3 text-sm font-bold text-gray-900">Total Outstanding</td>
+                            <td className="px-4 py-3 text-sm font-bold text-red-600">
+                              ₹{previousCredits.reduce((sum, item) => sum + parseFloat(item.creditAmount), 0).toLocaleString()}
+                            </td>
+                            <td colSpan="4"></td>
+                          </tr>
+                        </tfoot>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Credit Received Tab */}
+            {activeTab === 'creditReceived' && (
+              <div>
+                <div className="flex justify-between items-center mb-4">
+                  <div>
+                    <h3 className="text-lg font-semibold text-teal-900">💵 Credit Received Allocations</h3>
+                    <p className="text-sm text-teal-600">
+                      Total to bifurcate: <span className="font-bold">₹{((collection?.creditReceivedCash || 0) + (collection?.creditReceivedCheque || 0)).toLocaleString()}</span>
+                      {' • '}
+                      Remaining: <span className="font-bold">₹{getRemainingCreditReceived().toLocaleString()}</span>
+                    </p>
+                  </div>
+                  {!isAlreadySegregated && getRemainingCreditReceived() > 0 && (
+                    <button
+                      onClick={() => setShowAddCreditReceivedModal(true)}
+                      className="flex items-center gap-2 bg-teal-600 text-white px-4 py-2 rounded-lg hover:bg-teal-700"
+                    >
+                      <FaPlus /> Add Allocation
+                    </button>
+                  )}
+                </div>
+
+                {creditReceivedAllocations.length === 0 ? (
+                  <div className="text-center py-12 text-gray-500 bg-teal-50 rounded-lg">
+                    <FaCreditCard className="text-6xl mx-auto mb-4 opacity-30 text-teal-400" />
+                    <p className="text-lg font-semibold mb-2">No credit received allocations yet</p>
+                    <p className="text-sm mb-4">
+                      Bifurcate the credit received amount of <span className="font-bold text-teal-600">₹{((collection?.creditReceivedCash || 0) + (collection?.creditReceivedCheque || 0)).toLocaleString()}</span> to shops
+                    </p>
+                    <p className="text-xs text-gray-400">Click "Add Allocation" to record credit received from different shops</p>
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="min-w-full divide-y divide-gray-200 border border-teal-200 rounded-lg">
+                      <thead className="bg-teal-50">
+                        <tr>
+                          <th className="px-4 py-3 text-left text-xs font-semibold text-teal-800 uppercase">Shop Details</th>
+                          <th className="px-4 py-3 text-left text-xs font-semibold text-teal-800 uppercase">Type</th>
+                          <th className="px-4 py-3 text-left text-xs font-semibold text-teal-800 uppercase">Cash</th>
+                          <th className="px-4 py-3 text-left text-xs font-semibold text-teal-800 uppercase">Cheque</th>
+                          <th className="px-4 py-3 text-left text-xs font-semibold text-teal-800 uppercase">Cheque No.</th>
+                          <th className="px-4 py-3 text-left text-xs font-semibold text-teal-800 uppercase">Status</th>
+                          <th className="px-4 py-3 text-left text-xs font-semibold text-teal-800 uppercase">Total</th>
+                          <th className="px-4 py-3 text-left text-xs font-semibold text-teal-800 uppercase">Remarks</th>
+                          <th className="px-4 py-3 text-left text-xs font-semibold text-teal-800 uppercase">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="bg-white divide-y divide-gray-200">
+                        {creditReceivedAllocations.map((item) => (
+                          <tr key={item.id} className="hover:bg-teal-50">
+                            <td className="px-4 py-3 text-sm text-gray-900">
+                              <div className="flex items-center">
+                                <FaStore className="text-teal-400 mr-2" />
+                                <div>
+                                  <div className="font-semibold">{item.shopName}</div>
+                                  {item.shopPhone && <div className="text-xs text-gray-500">{item.shopPhone}</div>}
+                                </div>
+                              </div>
+                            </td>
+                            <td className="px-4 py-3 text-sm">
+                              <span className={`px-2 py-1 rounded text-xs font-semibold ${
+                                item.shopType === 'Retailer' ? 'bg-blue-100 text-blue-800' : 'bg-purple-100 text-purple-800'
+                              }`}>
+                                {item.shopType || 'N/A'}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3 text-sm font-semibold text-green-600">
+                              {item.cashAmount > 0 ? `₹${parseFloat(item.cashAmount).toLocaleString()}` : '-'}
+                            </td>
+                            <td className="px-4 py-3 text-sm font-semibold text-blue-600">
+                              {item.chequeAmount > 0 ? `₹${parseFloat(item.chequeAmount).toLocaleString()}` : '-'}
+                            </td>
+                            <td className="px-4 py-3 text-sm text-gray-600 font-mono">
+                              {item.chequeNumber || '-'}
+                            </td>
+                            <td className="px-4 py-3 text-sm">
+                              <span className="px-2 py-1 bg-yellow-100 text-yellow-800 rounded text-xs font-semibold">
+                                {item.status || 'Pending'}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3 text-sm font-semibold text-teal-600">
+                              ₹{parseFloat(item.totalAmount || 0).toLocaleString()}
+                            </td>
+                            <td className="px-4 py-3 text-sm text-gray-600 max-w-xs truncate" title={item.remarks}>
+                              {item.remarks || '-'}
+                            </td>
+                            <td className="px-4 py-3 text-sm">
+                              {!isAlreadySegregated && (
+                                <button
+                                  onClick={() => handleDeleteCreditReceived(item.id)}
+                                  className="text-red-600 hover:text-red-800"
+                                  title="Delete allocation"
+                                >
+                                  <FaTrash />
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                      <tfoot className="bg-teal-50">
+                        <tr>
+                          <td colSpan="2" className="px-4 py-3 text-sm font-bold text-teal-900">Total Allocated</td>
+                          <td className="px-4 py-3 text-sm font-bold text-green-600">
+                            ₹{creditReceivedAllocations.reduce((sum, item) => sum + parseFloat(item.cashAmount || 0), 0).toLocaleString()}
+                          </td>
+                          <td className="px-4 py-3 text-sm font-bold text-blue-600">
+                            ₹{creditReceivedAllocations.reduce((sum, item) => sum + parseFloat(item.chequeAmount || 0), 0).toLocaleString()}
+                          </td>
+                          <td colSpan="2"></td>
+                          <td className="px-4 py-3 text-sm font-bold text-teal-600">
+                            ₹{getTotalAllocatedCreditReceived().toLocaleString()}
+                          </td>
+                          <td colSpan="2"></td>
+                        </tr>
+                      </tfoot>
+                    </table>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Bounce Received Tab */}
+            {activeTab === 'bounceReceived' && (
+              <div>
+                <div className="flex justify-between items-center mb-4">
+                  <div>
+                    <h3 className="text-lg font-semibold text-purple-900">⚠️ Bounce Received Allocations</h3>
+                    <p className="text-sm text-purple-600">
+                      Total to bifurcate: <span className="font-bold">₹{((collection?.bounceReceivedCash || 0) + (collection?.bounceReceivedCheque || 0)).toLocaleString()}</span>
+                      {' • '}
+                      Remaining: <span className="font-bold">₹{getRemainingBounceReceived().toLocaleString()}</span>
+                    </p>
+                  </div>
+                  {!isAlreadySegregated && getRemainingBounceReceived() > 0 && (
+                    <button
+                      onClick={() => setShowAddBounceReceivedModal(true)}
+                      className="flex items-center gap-2 bg-purple-600 text-white px-4 py-2 rounded-lg hover:bg-purple-700"
+                    >
+                      <FaPlus /> Add Allocation
+                    </button>
+                  )}
+                </div>
+
+                {bounceReceivedAllocations.length === 0 ? (
+                  <div className="text-center py-12 text-gray-500 bg-purple-50 rounded-lg">
+                    <FaCreditCard className="text-6xl mx-auto mb-4 opacity-30 text-purple-400" />
+                    <p className="text-lg font-semibold mb-2">No bounce received allocations yet</p>
+                    <p className="text-sm mb-4">
+                      Bifurcate the bounce received amount of <span className="font-bold text-purple-600">₹{((collection?.bounceReceivedCash || 0) + (collection?.bounceReceivedCheque || 0)).toLocaleString()}</span> to shops
+                    </p>
+                    <p className="text-xs text-gray-400">Click "Add Allocation" to record bounce recovery from different shops</p>
+                    <p className="text-xs text-orange-600 mt-2">⚠️ Cheques will be automatically marked with "Bounce" status</p>
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="min-w-full divide-y divide-gray-200 border border-purple-200 rounded-lg">
+                      <thead className="bg-purple-50">
+                        <tr>
+                          <th className="px-4 py-3 text-left text-xs font-semibold text-purple-800 uppercase">Shop Details</th>
+                          <th className="px-4 py-3 text-left text-xs font-semibold text-purple-800 uppercase">Type</th>
+                          <th className="px-4 py-3 text-left text-xs font-semibold text-purple-800 uppercase">Cash</th>
+                          <th className="px-4 py-3 text-left text-xs font-semibold text-purple-800 uppercase">Cheque</th>
+                          <th className="px-4 py-3 text-left text-xs font-semibold text-purple-800 uppercase">Cheque No.</th>
+                          <th className="px-4 py-3 text-left text-xs font-semibold text-purple-800 uppercase">Status</th>
+                          <th className="px-4 py-3 text-left text-xs font-semibold text-purple-800 uppercase">Total</th>
+                          <th className="px-4 py-3 text-left text-xs font-semibold text-purple-800 uppercase">Remarks</th>
+                          <th className="px-4 py-3 text-left text-xs font-semibold text-purple-800 uppercase">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="bg-white divide-y divide-gray-200">
+                        {bounceReceivedAllocations.map((item) => (
+                          <tr key={item.id} className="hover:bg-purple-50">
+                            <td className="px-4 py-3 text-sm text-gray-900">
+                              <div className="flex items-center">
+                                <FaStore className="text-purple-400 mr-2" />
+                                <div>
+                                  <div className="font-semibold">{item.shopName}</div>
+                                  {item.shopPhone && <div className="text-xs text-gray-500">{item.shopPhone}</div>}
+                                </div>
+                              </div>
+                            </td>
+                            <td className="px-4 py-3 text-sm">
+                              <span className={`px-2 py-1 rounded text-xs font-semibold ${
+                                item.shopType === 'Retailer' ? 'bg-blue-100 text-blue-800' : 'bg-purple-100 text-purple-800'
+                              }`}>
+                                {item.shopType || 'N/A'}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3 text-sm font-semibold text-green-600">
+                              {item.cashAmount > 0 ? `₹${parseFloat(item.cashAmount).toLocaleString()}` : '-'}
+                            </td>
+                            <td className="px-4 py-3 text-sm font-semibold text-blue-600">
+                              {item.chequeAmount > 0 ? `₹${parseFloat(item.chequeAmount).toLocaleString()}` : '-'}
+                            </td>
+                            <td className="px-4 py-3 text-sm text-gray-600 font-mono">
+                              {item.chequeNumber || '-'}
+                            </td>
+                            <td className="px-4 py-3 text-sm">
+                              <span className="px-2 py-1 bg-red-100 text-red-800 rounded text-xs font-semibold">
+                                {item.status || 'Bounce'}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3 text-sm font-semibold text-purple-600">
+                              ₹{parseFloat(item.totalAmount || 0).toLocaleString()}
+                            </td>
+                            <td className="px-4 py-3 text-sm text-gray-600 max-w-xs truncate" title={item.remarks}>
+                              {item.remarks || '-'}
+                            </td>
+                            <td className="px-4 py-3 text-sm">
+                              {!isAlreadySegregated && (
+                                <button
+                                  onClick={() => handleDeleteBounceReceived(item.id)}
+                                  className="text-red-600 hover:text-red-800"
+                                  title="Delete allocation"
+                                >
+                                  <FaTrash />
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                      <tfoot className="bg-purple-50">
+                        <tr>
+                          <td colSpan="2" className="px-4 py-3 text-sm font-bold text-purple-900">Total Allocated</td>
+                          <td className="px-4 py-3 text-sm font-bold text-green-600">
+                            ₹{bounceReceivedAllocations.reduce((sum, item) => sum + parseFloat(item.cashAmount || 0), 0).toLocaleString()}
+                          </td>
+                          <td className="px-4 py-3 text-sm font-bold text-blue-600">
+                            ₹{bounceReceivedAllocations.reduce((sum, item) => sum + parseFloat(item.chequeAmount || 0), 0).toLocaleString()}
+                          </td>
+                          <td colSpan="2"></td>
+                          <td className="px-4 py-3 text-sm font-bold text-purple-600">
+                            ₹{getTotalAllocatedBounceReceived().toLocaleString()}
+                          </td>
+                          <td colSpan="2"></td>
+                        </tr>
+                      </tfoot>
+                    </table>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Add Cash Modal */}
+      {showAddCashModal && (
+        <div className="fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-xl shadow-2xl max-w-md w-full">
+            <div className="px-6 py-4 border-b border-gray-200 flex items-center justify-between bg-gradient-to-r from-green-600 to-green-700">
+              <h3 className="text-xl font-bold text-white">Add Cash Allocation</h3>
+              <button
+                onClick={() => setShowAddCashModal(false)}
+                className="text-white hover:text-gray-200"
+              >
+                <FaTimes />
+              </button>
+            </div>
+            <div className="p-6">
+              <div className="space-y-4">
+                <div className="relative" ref={shopDropdownRef}>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">
+                    Search Shop <span className="text-red-500">*</span>
+                  </label>
+                  <div className="relative">
+                    <FaSearch className="absolute left-3 top-3 text-gray-400" />
+                    <input
+                      type="text"
+                      value={shopSearchTerm || cashForm.shopName}
+                      onChange={(e) => setShopSearchTerm(e.target.value)}
+                      onFocus={() => shopSearchTerm && setShowShopDropdown(true)}
+                      className="w-full border border-gray-300 rounded-lg pl-10 pr-4 py-2 focus:ring-2 focus:ring-green-500 focus:border-green-500"
+                      placeholder="Search by shop name or phone..."
+                    />
+                  </div>
+                  {showShopDropdown && filteredShops.length > 0 && (
+                    <div className="absolute z-10 w-full mt-1 bg-white border border-gray-300 rounded-lg shadow-lg max-h-60 overflow-y-auto">
+                      {filteredShops.map((shop) => (
+                        <div
+                          key={shop._id}
+                          onClick={() => handleSelectShop(shop, 'cash')}
+                          className="px-4 py-3 hover:bg-gray-50 cursor-pointer border-b border-gray-100 last:border-b-0"
+                        >
+                          <div className="font-semibold text-gray-900">{shop.shopName || shop.name}</div>
+                          <div className="text-xs text-gray-500">{shop.phone} • {shop.type}</div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {cashForm.shopName && (
+                    <div className="mt-2 p-2 bg-green-50 rounded border border-green-200">
+                      <div className="text-sm font-semibold text-green-900">{cashForm.shopName}</div>
+                      <div className="text-xs text-green-600">{cashForm.shopPhone} • {cashForm.shopType}</div>
+                    </div>
+                  )}
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">
+                    Amount <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={cashForm.amount}
+                    onChange={(e) => setCashForm({ ...cashForm, amount: e.target.value })}
+                    className="w-full border border-gray-300 rounded-lg px-4 py-2 focus:ring-2 focus:ring-green-500 focus:border-green-500"
+                    placeholder="0.00"
+                  />
+                  <p className="text-xs text-gray-500 mt-1">
+                    Remaining: ₹{getRemainingCash().toLocaleString()}
+                  </p>
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">Remarks</label>
+                  <textarea
+                    value={cashForm.remarks}
+                    onChange={(e) => setCashForm({ ...cashForm, remarks: e.target.value })}
+                    className="w-full border border-gray-300 rounded-lg px-4 py-2 focus:ring-2 focus:ring-green-500 focus:border-green-500"
+                    rows="3"
+                    placeholder="Optional remarks"
+                  />
+                </div>
+              </div>
+              <div className="flex gap-3 mt-6">
+                <button
+                  onClick={() => setShowAddCashModal(false)}
+                  className="flex-1 px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleAddCash}
+                  className="flex-1 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700"
+                >
+                  Add Allocation
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Add Cheque Modal */}
+      {showAddChequeModal && (
+        <div className="fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-xl shadow-2xl max-w-md w-full max-h-[90vh] overflow-y-auto">
+            <div className="px-6 py-4 border-b border-gray-200 flex items-center justify-between bg-gradient-to-r from-blue-600 to-blue-700 sticky top-0">
+              <h3 className="text-xl font-bold text-white">Add Cheque Details</h3>
+              <button
+                onClick={() => setShowAddChequeModal(false)}
+                className="text-white hover:text-gray-200"
+              >
+                <FaTimes />
+              </button>
+            </div>
+            <div className="p-6">
+              <div className="space-y-4">
+                <div className="relative" ref={shopDropdownRef}>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">
+                    Search Shop <span className="text-red-500">*</span>
+                  </label>
+                  <div className="relative">
+                    <FaSearch className="absolute left-3 top-3 text-gray-400" />
+                    <input
+                      type="text"
+                      value={shopSearchTerm || chequeForm.shopName}
+                      onChange={(e) => setShopSearchTerm(e.target.value)}
+                      onFocus={() => shopSearchTerm && setShowShopDropdown(true)}
+                      className="w-full border border-gray-300 rounded-lg pl-10 pr-4 py-2 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                      placeholder="Search by shop name or phone..."
+                    />
+                  </div>
+                  
+                  {/* Dropdown with filtered results */}
+                  {showShopDropdown && filteredShops.length > 0 && (
+                    <div className="absolute z-10 w-full mt-1 bg-white border border-gray-300 rounded-lg shadow-lg max-h-60 overflow-y-auto">
+                      {filteredShops.map(shop => (
+                        <div
+                          key={shop._id}
+                          onClick={() => handleSelectShop(shop, 'cheque')}
+                          className="px-4 py-3 hover:bg-gray-50 cursor-pointer border-b last:border-b-0"
+                        >
+                          <div className="font-semibold text-gray-900">
+                            {shop.shopName || shop.name}
+                          </div>
+                          <div className="text-xs text-gray-500">
+                            {shop.phone} • {shop.type}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  
+                  {/* Selected shop confirmation display */}
+                  {chequeForm.shopName && (
+                    <div className="mt-2 p-2 bg-green-50 rounded border border-green-200">
+                      <div className="text-sm font-semibold text-green-900">
+                        {chequeForm.shopName}
+                      </div>
+                      <div className="text-xs text-green-600">
+                        {chequeForm.shopPhone} • {chequeForm.shopType}
+                      </div>
+                    </div>
+                  )}
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">
+                    Cheque Number <span className="text-red-500">*</span> <span className="text-xs text-gray-500">(6 digits)</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={chequeForm.chequeNumber}
+                    onChange={(e) => {
+                      const value = e.target.value.replace(/\D/g, '').slice(0, 6);
+                      setChequeForm({ ...chequeForm, chequeNumber: value });
+                    }}
+                    className="w-full border border-gray-300 rounded-lg px-4 py-2 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                    placeholder="Enter 6-digit cheque number"
+                    maxLength={6}
+                    pattern="\d{6}"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">Bank Name</label>
+                  <input
+                    type="text"
+                    value={chequeForm.bankName}
+                    onChange={(e) => setChequeForm({ ...chequeForm, bankName: e.target.value })}
+                    className="w-full border border-gray-300 rounded-lg px-4 py-2 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                    placeholder="Enter bank name"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">Cheque Date</label>
+                  <input
+                    type="date"
+                    value={chequeForm.chequeDate}
+                    onChange={(e) => setChequeForm({ ...chequeForm, chequeDate: e.target.value })}
+                    className="w-full border border-gray-300 rounded-lg px-4 py-2 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">
+                    Amount <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="number"
+                    value={chequeForm.amount}
+                    onChange={(e) => setChequeForm({ ...chequeForm, amount: e.target.value })}
+                    className="w-full border border-gray-300 rounded-lg px-4 py-2 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                    placeholder="0.00"
+                  />
+                  <p className="text-xs text-gray-500 mt-1">
+                    Remaining: ₹{getRemainingCheque().toLocaleString()}
+                  </p>
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">Remarks</label>
+                  <textarea
+                    value={chequeForm.remarks}
+                    onChange={(e) => setChequeForm({ ...chequeForm, remarks: e.target.value })}
+                    className="w-full border border-gray-300 rounded-lg px-4 py-2 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                    rows="2"
+                    placeholder="Optional remarks"
+                  />
+                </div>
+              </div>
+              <div className="flex gap-3 mt-6">
+                <button
+                  onClick={() => setShowAddChequeModal(false)}
+                  className="flex-1 px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleAddCheque}
+                  className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+                >
+                  Add Cheque
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Add Credit Modal */}
+      {showAddCreditModal && (
+        <div className="fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-xl shadow-2xl max-w-md w-full">
+            <div className="px-6 py-4 border-b border-gray-200 flex items-center justify-between bg-gradient-to-r from-orange-600 to-orange-700">
+              <h3 className="text-xl font-bold text-white">Add Credit Entry</h3>
+              <button
+                onClick={() => setShowAddCreditModal(false)}
+                className="text-white hover:text-gray-200"
+              >
+                <FaTimes />
+              </button>
+            </div>
+            <div className="p-6">
+              <div className="space-y-4">
+                <div className="relative" ref={shopDropdownRef}>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">
+                    Search Shop <span className="text-red-500">*</span>
+                  </label>
+                  <div className="relative">
+                    <FaSearch className="absolute left-3 top-3 text-gray-400" />
+                    <input
+                      type="text"
+                      value={shopSearchTerm || creditForm.shopName}
+                      onChange={(e) => setShopSearchTerm(e.target.value)}
+                      onFocus={() => shopSearchTerm && setShowShopDropdown(true)}
+                      className="w-full border border-gray-300 rounded-lg pl-10 pr-4 py-2 focus:ring-2 focus:ring-orange-500 focus:border-orange-500"
+                      placeholder="Search by shop name or phone..."
+                    />
+                  </div>
+                  
+                  {/* Dropdown with filtered results */}
+                  {showShopDropdown && filteredShops.length > 0 && (
+                    <div className="absolute z-10 w-full mt-1 bg-white border border-gray-300 rounded-lg shadow-lg max-h-60 overflow-y-auto">
+                      {filteredShops.map(shop => (
+                        <div
+                          key={shop._id}
+                          onClick={() => handleSelectShop(shop, 'credit')}
+                          className="px-4 py-3 hover:bg-gray-50 cursor-pointer border-b last:border-b-0"
+                        >
+                          <div className="font-semibold text-gray-900">
+                            {shop.shopName || shop.name}
+                          </div>
+                          <div className="text-xs text-gray-500">
+                            {shop.phone} • {shop.type}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  
+                  {/* Selected shop confirmation display */}
+                  {creditForm.shopName && (
+                    <div className="mt-2 p-2 bg-green-50 rounded border border-green-200">
+                      <div className="text-sm font-semibold text-green-900">
+                        {creditForm.shopName}
+                      </div>
+                      <div className="text-xs text-green-600">
+                        {creditForm.shopPhone} • {creditForm.shopType}
+                      </div>
+                    </div>
+                  )}
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">
+                    Credit Amount <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="number"
+                    value={creditForm.creditAmount}
+                    onChange={(e) => setCreditForm({ ...creditForm, creditAmount: e.target.value })}
+                    className="w-full border border-gray-300 rounded-lg px-4 py-2 focus:ring-2 focus:ring-orange-500 focus:border-orange-500"
+                    placeholder="0.00"
+                  />
+                  <p className="text-xs text-gray-500 mt-1">
+                    Remaining: ₹{getRemainingCredit().toLocaleString()}
+                  </p>
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">
+                    Amount Received (if any)
+                  </label>
+                  <input
+                    type="number"
+                    value={creditForm.receivedAmount}
+                    onChange={(e) => setCreditForm({ ...creditForm, receivedAmount: e.target.value })}
+                    className="w-full border border-gray-300 rounded-lg px-4 py-2 focus:ring-2 focus:ring-orange-500 focus:border-orange-500"
+                    placeholder="0.00"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">Remarks</label>
+                  <textarea
+                    value={creditForm.remarks}
+                    onChange={(e) => setCreditForm({ ...creditForm, remarks: e.target.value })}
+                    className="w-full border border-gray-300 rounded-lg px-4 py-2 focus:ring-2 focus:ring-orange-500 focus:border-orange-500"
+                    rows="3"
+                    placeholder="Optional remarks"
+                  />
+                </div>
+              </div>
+              <div className="flex gap-3 mt-6">
+                <button
+                  onClick={() => setShowAddCreditModal(false)}
+                  className="flex-1 px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleAddCredit}
+                  className="flex-1 px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700"
+                >
+                  Add Credit
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Add Previous Credit Modal */}
+      {showPreviousCreditModal && (
+        <div className="fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-xl shadow-2xl max-w-md w-full">
+            <div className="px-6 py-4 border-b border-gray-200 flex items-center justify-between bg-gradient-to-r from-red-600 to-red-700">
+              <h3 className="text-xl font-bold text-white">Add Previous Credit</h3>
+              <button
+                onClick={() => setShowPreviousCreditModal(false)}
+                className="text-white hover:text-gray-200"
+              >
+                <FaTimes />
+              </button>
+            </div>
+            <div className="p-6">
+              <div className="space-y-4">
+                <div className="relative" ref={shopDropdownRef}>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">
+                    Search Shop <span className="text-red-500">*</span>
+                  </label>
+                  <div className="relative">
+                    <FaSearch className="absolute left-3 top-3 text-gray-400" />
+                    <input
+                      type="text"
+                      value={shopSearchTerm || previousCreditForm.shopName}
+                      onChange={(e) => setShopSearchTerm(e.target.value)}
+                      onFocus={() => shopSearchTerm && setShowShopDropdown(true)}
+                      className="w-full border border-gray-300 rounded-lg pl-10 pr-4 py-2 focus:ring-2 focus:ring-red-500 focus:border-red-500"
+                      placeholder="Search by shop name or phone..."
+                    />
+                  </div>
+                  
+                  {/* Dropdown with filtered results */}
+                  {showShopDropdown && filteredShops.length > 0 && (
+                    <div className="absolute z-10 w-full mt-1 bg-white border border-gray-300 rounded-lg shadow-lg max-h-60 overflow-y-auto">
+                      {filteredShops.map(shop => (
+                        <div
+                          key={shop._id}
+                          onClick={() => handleSelectShop(shop, 'previousCredit')}
+                          className="px-4 py-3 hover:bg-gray-50 cursor-pointer border-b last:border-b-0"
+                        >
+                          <div className="font-semibold text-gray-900">
+                            {shop.shopName || shop.name}
+                          </div>
+                          <div className="text-xs text-gray-500">
+                            {shop.phone} • {shop.type}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  
+                  {/* Selected shop confirmation display */}
+                  {previousCreditForm.shopName && (
+                    <div className="mt-2 p-2 bg-green-50 rounded border border-green-200">
+                      <div className="text-sm font-semibold text-green-900">
+                        {previousCreditForm.shopName}
+                      </div>
+                      <div className="text-xs text-green-600">
+                        {previousCreditForm.shopPhone} • {previousCreditForm.shopType}
+                      </div>
+                    </div>
+                  )}
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">
+                    Credit Amount <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="number"
+                    value={previousCreditForm.creditAmount}
+                    onChange={(e) => setPreviousCreditForm({ ...previousCreditForm, creditAmount: e.target.value })}
+                    className="w-full border border-gray-300 rounded-lg px-4 py-2 focus:ring-2 focus:ring-red-500 focus:border-red-500"
+                    placeholder="0.00"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">Date Given</label>
+                  <input
+                    type="date"
+                    value={previousCreditForm.dateGiven}
+                    onChange={(e) => setPreviousCreditForm({ ...previousCreditForm, dateGiven: e.target.value })}
+                    className="w-full border border-gray-300 rounded-lg px-4 py-2 focus:ring-2 focus:ring-red-500 focus:border-red-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">Remarks</label>
+                  <textarea
+                    value={previousCreditForm.remarks}
+                    onChange={(e) => setPreviousCreditForm({ ...previousCreditForm, remarks: e.target.value })}
+                    className="w-full border border-gray-300 rounded-lg px-4 py-2 focus:ring-2 focus:ring-red-500 focus:border-red-500"
+                    rows="3"
+                    placeholder="Optional remarks"
+                  />
+                </div>
+              </div>
+              <div className="flex gap-3 mt-6">
+                <button
+                  onClick={() => setShowPreviousCreditModal(false)}
+                  className="flex-1 px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleAddPreviousCredit}
+                  className="flex-1 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700"
+                >
+                  Add Previous Credit
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Add Credit Received Modal */}
+      {showAddCreditReceivedModal && (
+        <div className="fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-xl shadow-2xl max-w-md w-full max-h-[90vh] overflow-y-auto">
+            <div className="px-6 py-4 border-b border-gray-200 flex items-center justify-between bg-gradient-to-r from-teal-600 to-teal-700 sticky top-0">
+              <h3 className="text-xl font-bold text-white">💵 Bifurcate Credit Received</h3>
+              <button
+                onClick={() => setShowAddCreditReceivedModal(false)}
+                className="text-white hover:text-gray-200"
+              >
+                <FaTimes />
+              </button>
+            </div>
+            <div className="p-6">
+              <div className="mb-4 p-3 bg-teal-50 rounded-lg border border-teal-200">
+                <p className="text-sm text-teal-800">
+                  <span className="font-bold">Total Credit Received:</span> ₹{((collection?.creditReceivedCash || 0) + (collection?.creditReceivedCheque || 0)).toLocaleString()}
+                </p>
+                <p className="text-sm text-teal-800">
+                  <span className="font-bold">Remaining to Bifurcate:</span> ₹{getRemainingCreditReceived().toLocaleString()}
+                </p>
+              </div>
+              <div className="space-y-4">
+                <div className="relative" ref={shopDropdownRef}>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">
+                    Search Shop <span className="text-red-500">*</span>
+                  </label>
+                  <div className="relative">
+                    <FaSearch className="absolute left-3 top-3 text-gray-400" />
+                    <input
+                      type="text"
+                      value={shopSearchTerm || creditReceivedForm.shopName}
+                      onChange={(e) => setShopSearchTerm(e.target.value)}
+                      onFocus={() => shopSearchTerm && setShowShopDropdown(true)}
+                      className="w-full border border-gray-300 rounded-lg pl-10 pr-4 py-2 focus:ring-2 focus:ring-teal-500 focus:border-teal-500"
+                      placeholder="Search by shop name or phone..."
+                    />
+                  </div>
+                  {showShopDropdown && filteredShops.length > 0 && (
+                    <div className="absolute z-10 w-full mt-1 bg-white border border-gray-300 rounded-lg shadow-lg max-h-60 overflow-y-auto">
+                      {filteredShops.map((shop) => (
+                        <div
+                          key={shop._id}
+                          onClick={() => handleSelectShop(shop, 'creditReceived')}
+                          className="px-4 py-3 hover:bg-gray-50 cursor-pointer border-b border-gray-100 last:border-b-0"
+                        >
+                          <div className="font-semibold text-gray-900">{shop.shopName || shop.name}</div>
+                          <div className="text-xs text-gray-500">{shop.phone} • {shop.type}</div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {creditReceivedForm.shopName && (
+                    <div className="mt-2 p-2 bg-green-50 rounded border border-green-200">
+                      <div className="text-sm font-semibold text-green-900">{creditReceivedForm.shopName}</div>
+                      <div className="text-xs text-green-600">{creditReceivedForm.shopPhone} • {creditReceivedForm.shopType}</div>
+                    </div>
+                  )}
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">Cash Amount</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={creditReceivedForm.cashAmount}
+                    onChange={(e) => setCreditReceivedForm({ ...creditReceivedForm, cashAmount: e.target.value })}
+                    className="w-full border border-gray-300 rounded-lg px-4 py-2 focus:ring-2 focus:ring-teal-500 focus:border-teal-500"
+                    placeholder="0.00"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">Cheque Amount</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={creditReceivedForm.chequeAmount}
+                    onChange={(e) => setCreditReceivedForm({ ...creditReceivedForm, chequeAmount: e.target.value })}
+                    className="w-full border border-gray-300 rounded-lg px-4 py-2 focus:ring-2 focus:ring-teal-500 focus:border-teal-500"
+                    placeholder="0.00"
+                  />
+                </div>
+                {parseFloat(creditReceivedForm.chequeAmount || 0) > 0 && (
+                  <>
+                    <div>
+                      <label className="block text-sm font-semibold text-gray-700 mb-2">
+                        Cheque Number <span className="text-red-500">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={creditReceivedForm.chequeNumber}
+                        onChange={(e) => setCreditReceivedForm({ ...creditReceivedForm, chequeNumber: e.target.value })}
+                        className="w-full border border-gray-300 rounded-lg px-4 py-2 focus:ring-2 focus:ring-teal-500 focus:border-teal-500"
+                        placeholder="Enter cheque number"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-semibold text-gray-700 mb-2">Cheque Date</label>
+                      <input
+                        type="date"
+                        value={creditReceivedForm.chequeDate}
+                        onChange={(e) => setCreditReceivedForm({ ...creditReceivedForm, chequeDate: e.target.value })}
+                        className="w-full border border-gray-300 rounded-lg px-4 py-2 focus:ring-2 focus:ring-teal-500 focus:border-teal-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-semibold text-gray-700 mb-2">Bank Name</label>
+                      <input
+                        type="text"
+                        value={creditReceivedForm.bankName}
+                        onChange={(e) => setCreditReceivedForm({ ...creditReceivedForm, bankName: e.target.value })}
+                        className="w-full border border-gray-300 rounded-lg px-4 py-2 focus:ring-2 focus:ring-teal-500 focus:border-teal-500"
+                        placeholder="Enter bank name"
+                      />
+                    </div>
+                  </>
+                )}
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">Remarks</label>
+                  <textarea
+                    value={creditReceivedForm.remarks}
+                    onChange={(e) => setCreditReceivedForm({ ...creditReceivedForm, remarks: e.target.value })}
+                    className="w-full border border-gray-300 rounded-lg px-4 py-2 focus:ring-2 focus:ring-teal-500 focus:border-teal-500"
+                    rows="2"
+                    placeholder="Optional remarks"
+                  />
+                </div>
+              </div>
+              <div className="flex gap-3 mt-6">
+                <button
+                  onClick={() => setShowAddCreditReceivedModal(false)}
+                  className="flex-1 px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleAddCreditReceived}
+                  className="flex-1 px-4 py-2 bg-teal-600 text-white rounded-lg hover:bg-teal-700"
+                >
+                  Add Allocation
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Add Bounce Received Modal */}
+      {showAddBounceReceivedModal && (
+        <div className="fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-xl shadow-2xl max-w-md w-full max-h-[90vh] overflow-y-auto">
+            <div className="px-6 py-4 border-b border-gray-200 flex items-center justify-between bg-gradient-to-r from-purple-600 to-purple-700 sticky top-0">
+              <h3 className="text-xl font-bold text-white">⚠️ Bifurcate Bounce Received</h3>
+              <button
+                onClick={() => setShowAddBounceReceivedModal(false)}
+                className="text-white hover:text-gray-200"
+              >
+                <FaTimes />
+              </button>
+            </div>
+            <div className="p-6">
+              <div className="mb-4 p-3 bg-purple-50 rounded-lg border border-purple-200">
+                <p className="text-sm text-purple-800">
+                  <span className="font-bold">Total Bounce Received:</span> ₹{((collection?.bounceReceivedCash || 0) + (collection?.bounceReceivedCheque || 0)).toLocaleString()}
+                </p>
+                <p className="text-sm text-purple-800">
+                  <span className="font-bold">Remaining to Bifurcate:</span> ₹{getRemainingBounceReceived().toLocaleString()}
+                </p>
+                <p className="text-xs text-purple-600 mt-2">
+                  ⚠️ Cheques will be automatically marked with "Bounce" status
+                </p>
+              </div>
+              <div className="space-y-4">
+                <div className="relative" ref={shopDropdownRef}>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">
+                    Search Shop <span className="text-red-500">*</span>
+                  </label>
+                  <div className="relative">
+                    <FaSearch className="absolute left-3 top-3 text-gray-400" />
+                    <input
+                      type="text"
+                      value={shopSearchTerm || bounceReceivedForm.shopName}
+                      onChange={(e) => setShopSearchTerm(e.target.value)}
+                      onFocus={() => shopSearchTerm && setShowShopDropdown(true)}
+                      className="w-full border border-gray-300 rounded-lg pl-10 pr-4 py-2 focus:ring-2 focus:ring-purple-500 focus:border-purple-500"
+                      placeholder="Search by shop name or phone..."
+                    />
+                  </div>
+                  {showShopDropdown && filteredShops.length > 0 && (
+                    <div className="absolute z-10 w-full mt-1 bg-white border border-gray-300 rounded-lg shadow-lg max-h-60 overflow-y-auto">
+                      {filteredShops.map((shop) => (
+                        <div
+                          key={shop._id}
+                          onClick={() => handleSelectShop(shop, 'bounceReceived')}
+                          className="px-4 py-3 hover:bg-gray-50 cursor-pointer border-b border-gray-100 last:border-b-0"
+                        >
+                          <div className="font-semibold text-gray-900">{shop.shopName || shop.name}</div>
+                          <div className="text-xs text-gray-500">{shop.phone} • {shop.type}</div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {bounceReceivedForm.shopName && (
+                    <div className="mt-2 p-2 bg-green-50 rounded border border-green-200">
+                      <div className="text-sm font-semibold text-green-900">{bounceReceivedForm.shopName}</div>
+                      <div className="text-xs text-green-600">{bounceReceivedForm.shopPhone} • {bounceReceivedForm.shopType}</div>
+                    </div>
+                  )}
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">Cash Amount</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={bounceReceivedForm.cashAmount}
+                    onChange={(e) => setBounceReceivedForm({ ...bounceReceivedForm, cashAmount: e.target.value })}
+                    className="w-full border border-gray-300 rounded-lg px-4 py-2 focus:ring-2 focus:ring-purple-500 focus:border-purple-500"
+                    placeholder="0.00"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">Cheque Amount</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={bounceReceivedForm.chequeAmount}
+                    onChange={(e) => setBounceReceivedForm({ ...bounceReceivedForm, chequeAmount: e.target.value })}
+                    className="w-full border border-gray-300 rounded-lg px-4 py-2 focus:ring-2 focus:ring-purple-500 focus:border-purple-500"
+                    placeholder="0.00"
+                  />
+                </div>
+                {parseFloat(bounceReceivedForm.chequeAmount || 0) > 0 && (
+                  <>
+                    <div>
+                      <label className="block text-sm font-semibold text-gray-700 mb-2">
+                        Cheque Number <span className="text-red-500">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={bounceReceivedForm.chequeNumber}
+                        onChange={(e) => setBounceReceivedForm({ ...bounceReceivedForm, chequeNumber: e.target.value })}
+                        className="w-full border border-gray-300 rounded-lg px-4 py-2 focus:ring-2 focus:ring-purple-500 focus:border-purple-500"
+                        placeholder="Enter cheque number"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-semibold text-gray-700 mb-2">Cheque Date</label>
+                      <input
+                        type="date"
+                        value={bounceReceivedForm.chequeDate}
+                        onChange={(e) => setBounceReceivedForm({ ...bounceReceivedForm, chequeDate: e.target.value })}
+                        className="w-full border border-gray-300 rounded-lg px-4 py-2 focus:ring-2 focus:ring-purple-500 focus:border-purple-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-semibold text-gray-700 mb-2">Bank Name</label>
+                      <input
+                        type="text"
+                        value={bounceReceivedForm.bankName}
+                        onChange={(e) => setBounceReceivedForm({ ...bounceReceivedForm, bankName: e.target.value })}
+                        className="w-full border border-gray-300 rounded-lg px-4 py-2 focus:ring-2 focus:ring-purple-500 focus:border-purple-500"
+                        placeholder="Enter bank name"
+                      />
+                    </div>
+                  </>
+                )}
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">Remarks</label>
+                  <textarea
+                    value={bounceReceivedForm.remarks}
+                    onChange={(e) => setBounceReceivedForm({ ...bounceReceivedForm, remarks: e.target.value })}
+                    className="w-full border border-gray-300 rounded-lg px-4 py-2 focus:ring-2 focus:ring-purple-500 focus:border-purple-500"
+                    rows="2"
+                    placeholder="Optional remarks"
+                  />
+                </div>
+              </div>
+              <div className="flex gap-3 mt-6">
+                <button
+                  onClick={() => setShowAddBounceReceivedModal(false)}
+                  className="flex-1 px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleAddBounceReceived}
+                  className="flex-1 px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700"
+                >
+                  Add Allocation
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default CollectionDetails;

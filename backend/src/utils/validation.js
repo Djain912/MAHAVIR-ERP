@@ -52,15 +52,43 @@ export const retailerValidation = {
 // Product Validation Schemas
 export const productValidation = {
   create: Joi.object({
-    name: Joi.string().max(200).required(),
-    size: Joi.string().max(50).required(),
-    pricePerUnit: Joi.number().min(0).required()
+    name: Joi.string().max(200),
+    size: Joi.string().max(50),
+    pricePerUnit: Joi.number().min(0),
+    headBrand: Joi.string().allow('').optional(),
+    serialNumber: Joi.alternatives().try(Joi.number(), Joi.string()).allow('').optional(),
+    brandName: Joi.string().allow('').optional(),
+    subSrNo: Joi.alternatives().try(Joi.number(), Joi.string()).allow('').optional(),
+    code: Joi.string().allow('').optional(),
+    brandFullName: Joi.string().allow('').optional(),
+    ml: Joi.string().allow('').optional(),
+    type: Joi.string().allow('').optional(),
+    brand: Joi.string().allow('').optional(),
+    mrp: Joi.alternatives().try(Joi.number(), Joi.string()).allow('').optional(),
+    packSize: Joi.alternatives().try(Joi.number(), Joi.string()).allow('').optional(),
+    purchaseRate: Joi.number().min(0).allow('').optional(),
+    gstRate: Joi.number().min(0).max(100).allow('').optional(),
+    hsnCode: Joi.string().max(20).allow('').optional()
   }),
   
   update: Joi.object({
     name: Joi.string().max(200),
     size: Joi.string().max(50),
     pricePerUnit: Joi.number().min(0),
+    headBrand: Joi.string().allow('').optional(),
+    serialNumber: Joi.alternatives().try(Joi.number(), Joi.string()).allow('').optional(),
+    brandName: Joi.string().allow('').optional(),
+    subSrNo: Joi.alternatives().try(Joi.number(), Joi.string()).allow('').optional(),
+    code: Joi.string().allow('').optional(),
+    brandFullName: Joi.string().allow('').optional(),
+    ml: Joi.string().allow('').optional(),
+    type: Joi.string().allow('').optional(),
+    brand: Joi.string().allow('').optional(),
+    mrp: Joi.alternatives().try(Joi.number(), Joi.string()).allow('').optional(),
+    packSize: Joi.alternatives().try(Joi.number(), Joi.string()).allow('').optional(),
+    purchaseRate: Joi.number().min(0).allow('').optional(),
+    gstRate: Joi.number().min(0).max(100).allow('').optional(),
+    hsnCode: Joi.string().max(20).allow('').optional(),
     active: Joi.boolean()
   }).min(1)
 };
@@ -116,7 +144,9 @@ export const driverDispatchValidation = {
     items: Joi.array().items(
       Joi.object({
         productId: Joi.string().regex(/^[0-9a-fA-F]{24}$/).required(),
-        quantity: Joi.number().integer().min(1).required()
+        quantity: Joi.number().integer().min(1).required(),
+        ratePerUnit: Joi.number().min(0).optional(), // Optional - will use product's price if not provided
+        itemType: Joi.string().valid('Retail', 'Wholesale').optional().default('Retail')
       })
     ).min(1).required(),
     cashDenominations: Joi.array().items(

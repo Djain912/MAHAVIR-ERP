@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { getCashCollections, updateCollectionDetails } from '../services/cashCollectionService';
 import { createCheque } from '../services/chequeService';
 import { getAllRetailers } from '../services/retailerService';
@@ -7,6 +8,7 @@ import Button from '../components/Button';
 import Input from '../components/Input';
 
 export default function DriverCollectionsManagement() {
+  const navigate = useNavigate();
   const [collections, setCollections] = useState([]);
   const [filteredCollections, setFilteredCollections] = useState([]);
   const [retailers, setRetailers] = useState([]);
@@ -427,6 +429,13 @@ export default function DriverCollectionsManagement() {
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm">
                         <div className="flex space-x-2">
+                          <button
+                            onClick={() => navigate(`/collection-details/${collection._id}`)}
+                            className="px-3 py-1 bg-black text-white rounded hover:bg-gray-800 font-medium text-xs"
+                            title="View & Bifurcate Details"
+                          >
+                            📋 View Details
+                          </button>
                           {collection.totalChequeReceived > 0 && (
                             <button
                               onClick={() => handleAddCheque(collection)}

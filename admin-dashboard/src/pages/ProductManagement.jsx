@@ -35,7 +35,9 @@ const ProductManagement = () => {
     brand: '',
     mrp: '',
     packSize: '',
-    purchaseRate: ''
+    purchaseRate: '',
+    gstRate: '',
+    hsnCode: ''
   });
   const [errors, setErrors] = useState({});
 
@@ -120,7 +122,9 @@ const ProductManagement = () => {
         brand: formData.brand.trim(),
         mrp: parseFloat(formData.mrp),
         packSize: formData.packSize ? parseInt(formData.packSize) : undefined,
-        purchaseRate: formData.purchaseRate ? parseFloat(formData.purchaseRate) : undefined
+        purchaseRate: formData.purchaseRate ? parseFloat(formData.purchaseRate) : undefined,
+        gstRate: formData.gstRate ? parseFloat(formData.gstRate) : undefined,
+        hsnCode: formData.hsnCode ? formData.hsnCode.trim() : undefined
       };
       
       if (editingProduct) {
@@ -156,7 +160,9 @@ const ProductManagement = () => {
       brand: product.brand || '',
       mrp: product.mrp?.toString() || '',
       packSize: product.packSize?.toString() || '',
-      purchaseRate: product.purchaseRate?.toString() || ''
+      purchaseRate: product.purchaseRate?.toString() || '',
+      gstRate: product.gstRate?.toString() || '',
+      hsnCode: product.hsnCode || ''
     });
     setShowModal(true);
   };
@@ -208,7 +214,9 @@ const ProductManagement = () => {
       brand: '',
       mrp: '',
       packSize: '',
-      purchaseRate: ''
+      purchaseRate: '',
+      gstRate: '',
+      hsnCode: ''
     });
     setEditingProduct(null);
     setErrors({});
@@ -383,6 +391,12 @@ const ProductManagement = () => {
                   Pack Size
                 </th>
                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                  GST %
+                </th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                  HSN Code
+                </th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                   Actions
                 </th>
               </tr>
@@ -390,13 +404,13 @@ const ProductManagement = () => {
             <tbody className="bg-white divide-y divide-gray-200">
               {loading ? (
                 <tr>
-                  <td colSpan="9" className="px-6 py-4 text-center text-gray-500">
+                  <td colSpan="11" className="px-6 py-4 text-center text-gray-500">
                     Loading products...
                   </td>
                 </tr>
               ) : filteredProducts.length === 0 ? (
                 <tr>
-                  <td colSpan="9" className="px-6 py-4 text-center text-gray-500">
+                  <td colSpan="11" className="px-6 py-4 text-center text-gray-500">
                     No products found
                   </td>
                 </tr>
@@ -429,6 +443,12 @@ const ProductManagement = () => {
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">
                       <div className="text-sm text-gray-700">{product.packSize}</div>
+                    </td>
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      <div className="text-sm text-gray-700">{product.gstRate ? `${product.gstRate}%` : '-'}</div>
+                    </td>
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      <div className="text-sm text-gray-700">{product.hsnCode || '-'}</div>
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap text-sm font-medium">
                       <div className="flex space-x-2">
@@ -572,6 +592,28 @@ const ProductManagement = () => {
               placeholder="Enter purchase rate"
               step="0.01"
               min="0"
+            />
+            
+            <Input
+              label="GST Rate (%)"
+              type="number"
+              name="gstRate"
+              value={formData.gstRate}
+              onChange={handleInputChange}
+              placeholder="e.g., 18"
+              step="0.01"
+              min="0"
+              max="100"
+            />
+            
+            <Input
+              label="HSN Code"
+              type="text"
+              name="hsnCode"
+              value={formData.hsnCode}
+              onChange={handleInputChange}
+              placeholder="e.g., 22021010"
+              maxLength="20"
             />
           </div>
           

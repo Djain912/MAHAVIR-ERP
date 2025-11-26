@@ -27,6 +27,7 @@ router.post('/import-from-sales', chequeController.importChequesFromSales);
 // PUT routes
 router.put('/bulk-status', chequeController.bulkUpdateChequeStatus);
 router.put('/:id/status', chequeController.updateChequeStatus);
+router.put('/:id', chequeController.updateCheque);
 
 // DELETE routes
 router.delete('/:id', chequeController.deleteCheque);

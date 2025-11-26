@@ -60,6 +60,14 @@ export const updateChequeStatus = async (chequeId, status, remarks = '') => {
 };
 
 /**
+ * Update cheque data
+ */
+export const updateCheque = async (chequeId, updateData) => {
+  const response = await api.put(`/cheques/${chequeId}`, updateData);
+  return response.data;
+};
+
+/**
  * Bulk update cheque status
  */
 export const bulkUpdateChequeStatus = async (chequeIds, status, remarks = '') => {
@@ -153,6 +161,7 @@ export default {
   getAllCheques,
   getChequeById,
   createCheque,
+  updateCheque,
   updateChequeStatus,
   bulkUpdateChequeStatus,
   deleteCheque,

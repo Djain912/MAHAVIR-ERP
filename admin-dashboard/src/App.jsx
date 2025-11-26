@@ -25,12 +25,14 @@ import CashReconciliation from './pages/CashReconciliation';
 import PickListExtraction from './pages/PickListExtraction';
 import RGBReconciliation from './pages/RGBReconciliation';
 import ChequeManagement from './pages/ChequeManagement';
+import CreditManagement from './pages/CreditManagement';
 import AttendanceMarking from './pages/AttendanceMarking';
 import SalaryManagement from './pages/SalaryManagement';
 import SalaryManagementNew from './pages/SalaryManagementNew';
 import ExpenseTracking from './pages/ExpenseTracking';
 import CounterSales from './pages/CounterSales';
 import DriverCollectionsManagement from './pages/DriverCollectionsManagement';
+import CollectionDetails from './pages/CollectionDetails';
 
 // Layout
 import Layout from './components/Layout';
@@ -68,13 +70,17 @@ function App() {
           <Route path="picklist-extraction" element={<PickListExtraction />} />
           <Route path="rgb-reconciliation" element={<RGBReconciliation />} />
           <Route path="cheques" element={<ChequeManagement />} />
+          <Route path="credit-management" element={<CreditManagement />} />
           <Route path="attendance" element={<AttendanceMarking />} />
           <Route path="salary" element={<SalaryManagement />} />
           <Route path="salary-new" element={<SalaryManagementNew />} />
           <Route path="expenses" element={<ExpenseTracking />} />
           <Route path="counter-sales" element={<CounterSales />} />
           <Route path="driver-collections" element={<DriverCollectionsManagement />} />
+          <Route path="collection-details/:collectionId" element={<CollectionDetails />} />
           <Route path="reports" element={<Reports />} />
+          <Route path="collections/:collectionId" element={<CollectionDetails />} />
+        
         </Route>
         
         <Route path="*" element={<Navigate to="/" replace />} />

@@ -86,6 +86,20 @@ export const updateChequeStatus = async (req, res) => {
 };
 
 /**
+ * Update cheque data
+ * PUT /api/cheques/:id
+ */
+export const updateCheque = async (req, res) => {
+  try {
+    const cheque = await chequeService.updateCheque(req.params.id, req.body);
+    res.json(cheque);
+  } catch (error) {
+    console.error('Error updating cheque:', error);
+    res.status(400).json({ error: error.message });
+  }
+};
+
+/**
  * Bulk update cheque status (for select all → mark cleared)
  * PUT /api/cheques/bulk-status
  */
@@ -94,11 +108,19 @@ export const bulkUpdateChequeStatus = async (req, res) => {
     const { chequeIds, status, remarks } = req.body;
     const userId = req.user?._id;
     
+    console.log('🔵 Bulk update request received:');
+    console.log('- Cheque IDs:', chequeIds);
+    console.log('- Status:', status);
+    console.log('- User ID:', userId);
+    console.log('- Remarks:', remarks);
+    
     if (!chequeIds || !Array.isArray(chequeIds) || chequeIds.length === 0) {
+      console.log('❌ Invalid chequeIds');
       return res.status(400).json({ error: 'chequeIds array is required' });
     }
 
     if (!status) {
+      console.log('❌ Status missing');
       return res.status(400).json({ error: 'status is required' });
     }
 
@@ -109,9 +131,10 @@ export const bulkUpdateChequeStatus = async (req, res) => {
       remarks
     );
     
+    console.log('✅ Bulk update completed:', results);
     res.json(results);
   } catch (error) {
-    console.error('Error bulk updating cheque status:', error);
+    console.error('❌ Error bulk updating cheque status:', error);
     res.status(500).json({ error: error.message });
   }
 };

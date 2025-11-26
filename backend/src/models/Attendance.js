@@ -19,11 +19,11 @@ const attendanceSchema = new mongoose.Schema({
     required: true
   },
   
-  // Shift information (for employees who work 2 shifts)
+  // Shift information (Shift-1 or Shift-2)
   shift: {
     type: String,
-    enum: ['Single', 'Shift-1', 'Shift-2'],
-    default: 'Single'
+    enum: ['Shift-1', 'Shift-2'],
+    required: true
   },
   
   // Status: Present, Absent, Half-Day, Leave
@@ -48,17 +48,6 @@ const attendanceSchema = new mongoose.Schema({
   workingHours: {
     type: Number,
     default: 0
-  },
-  
-  // Shift timings for reference
-  shiftStartTime: {
-    type: String, // Format: "HH:MM" (e.g., "06:00")
-    default: null
-  },
-  
-  shiftEndTime: {
-    type: String, // Format: "HH:MM" (e.g., "14:00")
-    default: null
   },
   
   // Leave type if status is Leave
@@ -101,8 +90,12 @@ attendanceSchema.index({ date: 1 });
 // Index for shift-based queries
 attendanceSchema.index({ shift: 1 });
 
-// Static method to mark attendance (Updated for multi-shift support)
-attendanceSchema.statics.markAttendance = async function(employeeId, date, status, markedBy, remarks = '', shift = 'Single', shiftStartTime = null, shiftEndTime = null) {
+// Static method to mark attendance (Two-shift support)
+attendanceSchema.statics.markAttendance = async function(employeeId, date, status, markedBy, remarks = '', shift) {
+  if (!shift) {
+    throw new Error('Shift is required (Shift-1 or Shift-2)');
+  }
+  
   const startOfDay = new Date(date);
   startOfDay.setHours(0, 0, 0, 0);
   
@@ -116,9 +109,7 @@ attendanceSchema.statics.markAttendance = async function(employeeId, date, statu
       markedBy,
       remarks,
       date: startOfDay,
-      shift,
-      shiftStartTime,
-      shiftEndTime
+      shift
     },
     { upsert: true, new: true }
   ).populate('employeeId', 'name phone role');

@@ -158,39 +158,38 @@ const Dashboard = () => {
     { id: 'performance', label: 'Performance' }
   ];
 
-  const StatCard = ({ title, value, icon: Icon, color, subtitle, trend }) => (
-    <Card className="hover:shadow-xl transition-all duration-300 border border-gray-100 animate-fadeIn">
-      <div className="flex items-center justify-between">
-        <div className="flex-1">
-          <p className="text-xs font-medium text-gray-500 uppercase tracking-wider mb-2">{title}</p>
-          <p className="text-3xl font-bold text-black mb-1">{value}</p>
-          {subtitle && <p className="text-sm text-gray-400 font-medium">{subtitle}</p>}
-          {trend && (
-            <div className={`flex items-center mt-2 text-sm font-semibold ${trend > 0 ? 'text-green-600' : 'text-rose-600'}`}>
-              {trend > 0 ? <FaArrowUp className="mr-1" /> : <FaArrowDown className="mr-1" />}
-              {Math.abs(trend)}% {trend > 0 ? 'increase' : 'decrease'}
-            </div>
-          )}
+  const StatCard = ({ title, value, icon: Icon, bgColor, subtitle, trend }) => (
+    <div className="bg-white rounded-xl p-4 border border-gray-100 hover:shadow-md transition-all duration-200">
+      <div className="flex items-start justify-between mb-3">
+        <div className={`p-2.5 rounded-lg ${bgColor}`}>
+          <Icon className="text-white" size={18} />
         </div>
-        <div className={`p-4 rounded-2xl ${color}`}>
-          <Icon className="text-white" size={28} />
-        </div>
+        {trend && (
+          <div className={`flex items-center text-xs font-semibold ${trend > 0 ? 'text-green-600' : 'text-red-600'}`}>
+            {trend > 0 ? <FaArrowUp className="mr-0.5" size={10} /> : <FaArrowDown className="mr-0.5" size={10} />}
+            {Math.abs(trend)}%
+          </div>
+        )}
       </div>
-    </Card>
+      <p className="text-xs font-medium text-gray-500 mb-1">{title}</p>
+      <p className="text-2xl font-bold text-gray-900 mb-0.5">{value}</p>
+      {subtitle && <p className="text-xs text-gray-400">{subtitle}</p>}
+    </div>
   );
 
   // Colors for charts
   const COLORS = {
-    primary: '#000000',
-    secondary: '#f43f5e',
-    tertiary: '#6b7280',
-    success: '#10b981',
-    warning: '#f59e0b',
-    danger: '#ef4444',
-    info: '#3b82f6'
+    primary: '#ef4444',      // Red
+    secondary: '#10b981',    // Green
+    tertiary: '#f59e0b',     // Yellow
+    success: '#22c55e',      // Green
+    warning: '#eab308',      // Yellow
+    danger: '#ef4444',       // Red
+    info: '#3b82f6',         // Blue
+    purple: '#a855f7'        // Purple
   };
 
-  const CHART_COLORS = ['#000000', '#f43f5e', '#6b7280', '#10b981', '#f59e0b', '#3b82f6'];
+  const CHART_COLORS = ['#ef4444', '#10b981', '#f59e0b', '#3b82f6', '#a855f7', '#ec4899'];
 
   // Prepare chart data
   const stockChartData = stats.availableStock.slice(0, 8).map(item => ({
@@ -231,19 +230,19 @@ const Dashboard = () => {
     <div className="min-h-screen bg-white">
       <div className="max-w-7xl mx-auto px-6 py-8">
         {/* Header */}
-        <div className="mb-8 animate-fadeIn">
-          <h1 className="text-4xl font-bold text-black mb-2">Dashboard</h1>
-          <p className="text-gray-500 font-medium">Welcome back! Here's your business overview</p>
+        <div className="mb-6 animate-fadeIn">
+          <h1 className="text-3xl font-bold text-gray-900 mb-1">Dashboard</h1>
+          <p className="text-sm text-gray-500">Welcome back! Here's your business overview</p>
         </div>
 
         {/* Statistics Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
           <StatCard
             title="Total Drivers"
             value={stats.drivers?.totalDrivers || 0}
             subtitle={`${stats.drivers?.activeDrivers || 0} active`}
             icon={FaUsers}
-            color="bg-black"
+            bgColor="bg-gradient-to-br from-blue-500 to-blue-600"
             trend={12}
           />
           <StatCard
@@ -251,7 +250,7 @@ const Dashboard = () => {
             value={`₹${(stats.stock?.totalStockValue || 0).toLocaleString()}`}
             subtitle={`${stats.stock?.totalQuantityRemaining || 0} items`}
             icon={FaBox}
-            color="bg-black"
+            bgColor="bg-gradient-to-br from-green-500 to-green-600"
             trend={8}
           />
           <StatCard
@@ -259,7 +258,7 @@ const Dashboard = () => {
             value={stats.dispatches?.active?.count || 0}
             subtitle={`₹${(stats.dispatches?.active?.totalStockValue || 0).toLocaleString()}`}
             icon={FaTruck}
-            color="bg-black"
+            bgColor="bg-gradient-to-br from-purple-500 to-purple-600"
             trend={-3}
           />
           <StatCard
@@ -267,16 +266,16 @@ const Dashboard = () => {
             value={`₹${(stats.sales?.totalAmount || 0).toLocaleString()}`}
             subtitle={`${stats.sales?.totalSales || 0} transactions`}
             icon={FaChartLine}
-            color="bg-rose-500"
+            bgColor="bg-gradient-to-br from-red-500 to-red-600"
             trend={15}
           />
         </div>
 
         {/* Analytics Charts Row 1 */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">
           {/* Sales Trend Chart */}
           <Card title="Sales Trend Analysis" className="border border-gray-100">
-            <ResponsiveContainer width="100%" height={300}>
+            <ResponsiveContainer width="100%" height={240}>
               <AreaChart data={salesTrendData}>
                 <defs>
                   <linearGradient id="colorSales" x1="0" y1="0" x2="0" y2="1">
@@ -308,7 +307,7 @@ const Dashboard = () => {
 
           {/* Stock Distribution Chart */}
           <Card title="Top Stock Products" className="border border-gray-100">
-            <ResponsiveContainer width="100%" height={300}>
+            <ResponsiveContainer width="100%" height={240}>
               <BarChart data={stockChartData}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
                 <XAxis dataKey="name" stroke="#6b7280" style={{ fontSize: '11px', fontWeight: '600' }} angle={-45} textAnchor="end" height={80} />
@@ -329,10 +328,10 @@ const Dashboard = () => {
         </div>
 
         {/* Analytics Charts Row 2 */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
           {/* Dispatch Status Pie Chart */}
           <Card title="Dispatch Status" className="border border-gray-100">
-            <ResponsiveContainer width="100%" height={280}>
+            <ResponsiveContainer width="100%" height={220}>
               <PieChart>
                 <Pie
                   data={dispatchStatusData}
@@ -361,7 +360,7 @@ const Dashboard = () => {
 
           {/* Customer Distribution */}
           <Card title="Customer Distribution" className="border border-gray-100">
-            <ResponsiveContainer width="100%" height={280}>
+            <ResponsiveContainer width="100%" height={220}>
               <PieChart>
                 <Pie
                   data={customerDistributionData}
@@ -390,7 +389,7 @@ const Dashboard = () => {
 
           {/* Driver Performance */}
           <Card title="Driver Performance" className="border border-gray-100">
-            <ResponsiveContainer width="100%" height={280}>
+            <ResponsiveContainer width="100%" height={220}>
               <BarChart data={driverPerformanceData} layout="horizontal">
                 <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
                 <XAxis type="number" stroke="#6b7280" style={{ fontSize: '11px', fontWeight: '600' }} />
@@ -411,45 +410,45 @@ const Dashboard = () => {
         </div>
 
       {/* Available Stock */}
-      <Card title="Available Stock Summary" className="mb-8 border border-gray-100 animate-fadeIn">
+      <Card title="Available Stock Summary" className="mb-6 border border-gray-100 animate-fadeIn">
         {stats.availableStock.length === 0 ? (
-          <div className="text-center py-12">
-            <FaWarehouse className="mx-auto text-gray-300 mb-4" size={48} />
-            <p className="text-gray-400 font-medium">No stock available</p>
+          <div className="text-center py-8">
+            <FaWarehouse className="mx-auto text-gray-300 mb-3" size={40} />
+            <p className="text-gray-400 text-sm">No stock available</p>
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="min-w-full divide-y divide-gray-100">
               <thead className="bg-gray-50">
                 <tr>
-                  <th className="px-6 py-4 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Product</th>
-                  <th className="px-6 py-4 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Quantity</th>
-                  <th className="px-6 py-4 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Value</th>
-                  <th className="px-6 py-4 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Batches</th>
+                  <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wide">Product</th>
+                  <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wide">Quantity</th>
+                  <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wide">Value</th>
+                  <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wide">Batches</th>
                 </tr>
               </thead>
               <tbody className="bg-white divide-y divide-gray-50">
                 {Array.isArray(stats.availableStock) && stats.availableStock.length > 0 ? (
                   stats.availableStock.map((item, index) => (
                     <tr key={index} className="hover:bg-gray-50 transition-colors">
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <div className="text-sm font-semibold text-black">{item.productName}</div>
-                        <div className="text-xs text-gray-500 font-medium">{item.productSize}</div>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <div className="text-sm font-semibold text-gray-900">{item.productName}</div>
+                        <div className="text-xs text-gray-500">{item.productSize}</div>
                       </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-black">
+                      <td className="px-4 py-3 whitespace-nowrap text-sm font-semibold text-gray-900">
                         {item.totalQuantity}
                       </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-black">
+                      <td className="px-4 py-3 whitespace-nowrap text-sm font-semibold text-gray-900">
                         ₹{item.totalValue?.toLocaleString() || 0}
                       </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-black">
+                      <td className="px-4 py-3 whitespace-nowrap text-sm font-semibold text-gray-900">
                         {item.batches}
                       </td>
                     </tr>
                   ))
                 ) : (
                   <tr>
-                    <td colSpan="4" className="px-6 py-8 text-center text-gray-400 font-medium">
+                    <td colSpan="4" className="px-4 py-6 text-center text-gray-400 text-sm">
                       No stock data available
                     </td>
                   </tr>
@@ -461,64 +460,68 @@ const Dashboard = () => {
       </Card>
 
       {/* Customers Overview */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
         {/* Wholesalers */}
         <Card title="Wholesalers Summary" className="border border-gray-100 animate-fadeIn">
-          <div className="mb-6 p-4 bg-gray-50 rounded-xl">
+          <div className="mb-4 p-3 bg-accent-green rounded-lg border border-green-200">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-xs font-semibold text-gray-600 uppercase tracking-wider mb-1">Total Wholesalers</p>
-                <span className="text-3xl font-bold text-black">{stats.wholesalers?.length || 0}</span>
+                <p className="text-xs font-medium text-gray-600 mb-0.5">Total Wholesalers</p>
+                <span className="text-2xl font-bold text-gray-900">{stats.wholesalers?.length || 0}</span>
               </div>
-              <FaStore className="text-gray-600" size={36} />
+              <div className="p-2 bg-green-500 rounded-lg">
+                <FaStore className="text-white" size={20} />
+              </div>
             </div>
           </div>
           {stats.wholesalers && stats.wholesalers.length > 0 ? (
-            <div className="space-y-3 max-h-80 overflow-y-auto pr-2">
+            <div className="space-y-2 max-h-80 overflow-y-auto pr-2">
               {stats.wholesalers.slice(0, 5).map((wholesaler) => (
-                <div key={wholesaler._id} className="flex items-center justify-between p-4 bg-gray-50 hover:bg-gray-100 rounded-xl transition-colors border border-gray-100">
+                <div key={wholesaler._id} className="flex items-center justify-between p-3 bg-gray-50 hover:bg-gray-100 rounded-lg transition-colors">
                   <div className="flex-1">
-                    <div className="font-semibold text-sm text-black">{wholesaler.businessName || wholesaler.name}</div>
-                    <div className="text-xs text-gray-500 font-medium mt-1">{wholesaler.phone}</div>
+                    <div className="font-semibold text-sm text-gray-900">{wholesaler.businessName || wholesaler.name}</div>
+                    <div className="text-xs text-gray-500 mt-0.5">{wholesaler.phone}</div>
                   </div>
                   <div className="text-right ml-4">
-                    <div className="text-xs text-gray-500 font-medium uppercase tracking-wide">Credit Limit</div>
-                    <div className="text-sm font-bold text-black">₹{(wholesaler.creditLimit || 0).toLocaleString()}</div>
+                    <div className="text-xs text-gray-500 uppercase">Credit</div>
+                    <div className="text-sm font-bold text-gray-900">₹{(wholesaler.creditLimit || 0).toLocaleString()}</div>
                   </div>
                 </div>
               ))}
               {stats.wholesalers.length > 5 && (
-                <a href="/wholesalers" className="block text-center text-sm font-semibold text-rose-500 hover:text-rose-600 py-3 px-4 bg-rose-50 hover:bg-rose-100 rounded-xl transition-colors">
+                <a href="/wholesalers" className="block text-center text-sm font-semibold text-red-600 hover:text-red-700 py-2 px-3 bg-red-50 hover:bg-red-100 rounded-lg transition-colors">
                   View all {stats.wholesalers.length} wholesalers →
                 </a>
               )}
             </div>
           ) : (
-            <div className="text-center py-12">
-              <FaStore className="mx-auto text-gray-300 mb-3" size={40} />
-              <p className="text-gray-400 font-medium text-sm">No wholesalers found</p>
+            <div className="text-center py-8">
+              <FaStore className="mx-auto text-gray-300 mb-2" size={32} />
+              <p className="text-gray-400 text-sm">No wholesalers found</p>
             </div>
           )}
         </Card>
 
         {/* Retailers */}
         <Card title="Retailers Summary" className="border border-gray-100 animate-fadeIn">
-          <div className="mb-6 p-4 bg-gray-50 rounded-xl">
+          <div className="mb-4 p-3 bg-accent-yellow rounded-lg border border-yellow-200">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-xs font-semibold text-gray-600 uppercase tracking-wider mb-1">Total Retailers</p>
-                <span className="text-3xl font-bold text-black">{stats.retailers?.length || 0}</span>
+                <p className="text-xs font-medium text-gray-600 mb-0.5">Total Retailers</p>
+                <span className="text-2xl font-bold text-gray-900">{stats.retailers?.length || 0}</span>
               </div>
-              <FaStore className="text-gray-600" size={36} />
+              <div className="p-2 bg-yellow-500 rounded-lg">
+                <FaStore className="text-white" size={20} />
+              </div>
             </div>
           </div>
           {stats.retailers && stats.retailers.length > 0 ? (
-            <div className="space-y-3 max-h-80 overflow-y-auto pr-2">
+            <div className="space-y-2 max-h-80 overflow-y-auto pr-2">
               {stats.retailers.slice(0, 5).map((retailer) => (
-                <div key={retailer._id} className="flex items-center justify-between p-4 bg-gray-50 hover:bg-gray-100 rounded-xl transition-colors border border-gray-100">
+                <div key={retailer._id} className="flex items-center justify-between p-3 bg-gray-50 hover:bg-gray-100 rounded-lg transition-colors">
                   <div className="flex-1">
-                    <div className="font-semibold text-sm text-black">{retailer.shopName || retailer.name}</div>
-                    <div className="text-xs text-gray-500 font-medium mt-1">{retailer.phone}</div>
+                    <div className="font-semibold text-sm text-gray-900">{retailer.shopName || retailer.name}</div>
+                    <div className="text-xs text-gray-500 mt-0.5">{retailer.phone}</div>
                   </div>
                   <div className="text-right ml-4">
                     <div className="text-xs text-gray-500 font-medium uppercase tracking-wide">Credit Limit</div>

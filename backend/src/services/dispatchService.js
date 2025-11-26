@@ -21,6 +21,21 @@ export const createDriverDispatch = async (dispatchData) => {
   try {
     const { driverId, date, items, cashDenominations } = dispatchData;
     
+    // Validate required fields
+    if (!driverId || !items || !Array.isArray(items) || items.length === 0) {
+      throw new Error('Invalid dispatch data: driverId and items are required');
+    }
+    
+    // Validate items have required fields
+    for (const item of items) {
+      if (!item.productId) {
+        throw new Error('Each item must have a productId');
+      }
+      if (!item.quantity || isNaN(item.quantity) || item.quantity <= 0) {
+        throw new Error(`Invalid quantity for product ${item.productId}`);
+      }
+    }
+    
     // Verify driver exists and is active
     const driver = await Driver.findById(driverId);
     if (!driver) {
@@ -35,12 +50,25 @@ export const createDriverDispatch = async (dispatchData) => {
     let totalStockValue = 0;
     const dispatchItems = [];
     
+    console.log('📦 Creating dispatch for driver:', driver.name, 'with', items.length, 'items');
+    
     // Process each item and validate stock availability
     for (const item of items) {
+      console.log('🔍 Processing item:', { productId: item.productId, quantity: item.quantity, ratePerUnit: item.ratePerUnit });
+      
       const product = await Product.findById(item.productId);
       if (!product) {
         throw new Error(`Product not found: ${item.productId}`);
       }
+      
+      console.log('📦 Product found:', { 
+        id: product._id, 
+        name: product.name, 
+        code: product.code,
+        pricePerUnit: product.pricePerUnit,
+        active: product.active 
+      });
+      
       if (!product.active) {
         throw new Error(`Cannot dispatch inactive product: ${product.name}`);
       }
@@ -69,10 +97,26 @@ export const createDriverDispatch = async (dispatchData) => {
         remainingToDeduct -= deductAmount;
       }
       
-      // Use product's current price
-      const ratePerUnit = product.pricePerUnit;
-      const itemValue = item.quantity * ratePerUnit;
+      // Use provided ratePerUnit or product's current price with validation
+      const ratePerUnit = item.ratePerUnit 
+        ? parseFloat(item.ratePerUnit) 
+        : (parseFloat(product.pricePerUnit) || 0);
+        
+      if (ratePerUnit <= 0) {
+        console.warn(`⚠️ Product ${product.name} has invalid price. Provided: ${item.ratePerUnit}, Product price: ${product.pricePerUnit}. Using 0.`);
+      }
+      
+      const itemValue = parseFloat(item.quantity) * ratePerUnit;
       totalStockValue += itemValue;
+      
+      console.log('💵 Item pricing:', {
+        product: product.name,
+        providedRate: item.ratePerUnit,
+        productPrice: product.pricePerUnit,
+        usedRate: ratePerUnit,
+        quantity: item.quantity,
+        itemValue
+      });
       
       dispatchItems.push({
         productId: item.productId,
@@ -82,11 +126,21 @@ export const createDriverDispatch = async (dispatchData) => {
       });
     }
     
+    // Ensure totalStockValue is a valid number
+    totalStockValue = parseFloat(totalStockValue) || 0;
+    
     // Calculate total cash value from denominations
     let totalCashValue = 0;
     for (const denom of cashDenominations) {
-      totalCashValue += denom.noteValue * denom.noteCount;
+      const noteValue = parseFloat(denom.noteValue) || 0;
+      const noteCount = parseFloat(denom.noteCount) || 0;
+      totalCashValue += noteValue * noteCount;
     }
+    
+    // Ensure totalCashValue is a valid number
+    totalCashValue = parseFloat(totalCashValue) || 0;
+    
+    console.log('💰 Dispatch totals calculated:', { totalStockValue, totalCashValue });
     
     // Create driver dispatch record
     const dispatch = new DriverDispatch({
@@ -181,7 +235,22 @@ export const getAllDispatches = async (filters = {}) => {
     .populate('driverId', 'name phone role')
     .sort({ date: -1 });
   
-  return dispatches;
+  // Populate items for each dispatch
+  const dispatchesWithItems = await Promise.all(
+    dispatches.map(async (dispatch) => {
+      const items = await DriverDispatchItem.find({ dispatchId: dispatch._id })
+        .populate('productId', 'name code size pricePerUnit')
+        .lean();
+      
+      return {
+        ...dispatch.toObject(),
+        items,
+        itemCount: items.length
+      };
+    })
+  );
+  
+  return dispatchesWithItems;
 };
 
 /**

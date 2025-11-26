@@ -1,0 +1,304 @@
+/**
+ * Credit Management Service
+ * Business logic for credit tracking and payment management
+ */
+
+import CreditManagement from '../models/CreditManagement.js';
+import Retailer from '../models/Retailer.js';
+import Wholesaler from '../models/Wholesaler.js';
+import mongoose from 'mongoose';
+
+/**
+ * Initialize or get credit record for a party
+ */
+export const getOrCreateCreditRecord = async (partyType, partyId) => {
+  try {
+    // Check if record exists
+    let creditRecord = await CreditManagement.findOne({ partyType, partyId });
+    
+    if (creditRecord) {
+      return creditRecord;
+    }
+    
+    // Fetch party details
+    const Model = partyType === 'Retailer' ? Retailer : Wholesaler;
+    const party = await Model.findById(partyId);
+    
+    if (!party) {
+      console.warn(`⚠️ ${partyType} with ID ${partyId} not found - skipping credit record creation`);
+      return null;
+    }
+    
+    // Create new credit record
+    creditRecord = await CreditManagement.create({
+      partyType,
+      partyId,
+      partyName: party.name,
+      partyCode: party.code || party.retailerCode || party.wholesalerCode,
+      contactNumber: party.contactNumber,
+      address: party.address,
+      creditLimit: party.creditLimit || 0,
+      paymentTermsDays: party.paymentTermsDays || 30
+    });
+    
+    console.log(`✅ Created credit record for ${partyType}: ${party.name}`);
+    return creditRecord;
+  } catch (error) {
+    console.error('Error in getOrCreateCreditRecord:', error);
+    throw error;
+  }
+};
+
+/**
+ * Add credit transaction (credit given or payment received)
+ */
+export const addCreditTransaction = async (partyType, partyId, transactionData, userId) => {
+  try {
+    const creditRecord = await getOrCreateCreditRecord(partyType, partyId);
+    
+    // If party not found, skip transaction
+    if (!creditRecord) {
+      console.warn(`⚠️ Skipping credit transaction - ${partyType} with ID ${partyId} not found`);
+      return null;
+    }
+    
+    // Add transaction to history
+    const transaction = {
+      ...transactionData,
+      createdBy: userId,
+      date: transactionData.date || new Date()
+    };
+    
+    creditRecord.transactions.push(transaction);
+    
+    // Update totals based on transaction type
+    if (transactionData.transactionType === 'Credit Given') {
+      creditRecord.totalCreditGiven += transactionData.amount;
+      creditRecord.lastCreditDate = transaction.date;
+    } else if (transactionData.transactionType === 'Payment Received') {
+      creditRecord.totalPaymentReceived += transactionData.amount;
+      creditRecord.lastPaymentDate = transaction.date;
+    } else if (transactionData.transactionType === 'Credit Adjustment') {
+      // Can be positive or negative
+      creditRecord.totalCreditGiven += transactionData.amount;
+    }
+    
+    // Calculate days past due
+    if (creditRecord.lastCreditDate) {
+      const daysSinceCredit = Math.floor(
+        (new Date() - new Date(creditRecord.lastCreditDate)) / (1000 * 60 * 60 * 24)
+      );
+      creditRecord.daysPastDue = Math.max(0, daysSinceCredit - creditRecord.paymentTermsDays);
+      
+      // Calculate overdue amount
+      if (creditRecord.daysPastDue > 0) {
+        creditRecord.overdueAmount = creditRecord.outstandingBalance;
+      } else {
+        creditRecord.overdueAmount = 0;
+      }
+    }
+    
+    creditRecord.modifiedBy = userId;
+    await creditRecord.save();
+    
+    console.log(`✅ Added ${transactionData.transactionType}: ₹${transactionData.amount} for ${creditRecord.partyName}`);
+    return creditRecord;
+  } catch (error) {
+    console.error('Error adding credit transaction:', error);
+    throw error;
+  }
+};
+
+/**
+ * Get all credit records with filters
+ */
+export const getAllCreditRecords = async (filters = {}) => {
+  const query = {};
+  
+  if (filters.partyType) {
+    query.partyType = filters.partyType;
+  }
+  
+  if (filters.creditStatus) {
+    query.creditStatus = filters.creditStatus;
+  }
+  
+  if (filters.search) {
+    query.$or = [
+      { partyName: { $regex: filters.search, $options: 'i' } },
+      { partyCode: { $regex: filters.search, $options: 'i' } }
+    ];
+  }
+  
+  // Outstanding balance filter
+  if (filters.minOutstanding) {
+    query.outstandingBalance = { $gte: parseFloat(filters.minOutstanding) };
+  }
+  
+  const page = parseInt(filters.page) || 1;
+  const limit = parseInt(filters.limit) || 50;
+  const skip = (page - 1) * limit;
+  
+  const sortBy = filters.sortBy || 'outstandingBalance';
+  const sortOrder = filters.sortOrder === 'asc' ? 1 : -1;
+  
+  const [records, total] = await Promise.all([
+    CreditManagement.find(query)
+      .populate('partyId')
+      .sort({ [sortBy]: sortOrder })
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+    CreditManagement.countDocuments(query)
+  ]);
+  
+  return {
+    creditRecords: records,
+    pagination: {
+      total,
+      page,
+      limit,
+      pages: Math.ceil(total / limit)
+    }
+  };
+};
+
+/**
+ * Get credit record by ID
+ */
+export const getCreditRecordById = async (recordId) => {
+  return await CreditManagement.findById(recordId)
+    .populate('partyId')
+    .populate('transactions.createdBy', 'name')
+    .populate('transactions.collectionId')
+    .populate('transactions.chequeId');
+};
+
+/**
+ * Update credit limit
+ */
+export const updateCreditLimit = async (recordId, newLimit, userId) => {
+  const record = await CreditManagement.findById(recordId);
+  
+  if (!record) {
+    throw new Error('Credit record not found');
+  }
+  
+  record.creditLimit = newLimit;
+  record.modifiedBy = userId;
+  
+  await record.save();
+  return record;
+};
+
+/**
+ * Get credit summary
+ */
+export const getCreditSummary = async (filters = {}) => {
+  const summary = await CreditManagement.getSummary(filters);
+  
+  const totals = {
+    totalRecords: 0,
+    totalOutstanding: 0,
+    totalCreditGiven: 0,
+    totalPaymentReceived: 0,
+    active: { count: 0, outstanding: 0 },
+    overdue: { count: 0, outstanding: 0 },
+    blocked: { count: 0, outstanding: 0 },
+    cleared: { count: 0, outstanding: 0 }
+  };
+  
+  summary.forEach(item => {
+    totals.totalRecords += item.count;
+    totals.totalOutstanding += item.totalOutstanding;
+    totals.totalCreditGiven += item.totalCreditGiven;
+    totals.totalPaymentReceived += item.totalPaymentReceived;
+    
+    const status = item._id.toLowerCase();
+    if (totals[status]) {
+      totals[status].count = item.count;
+      totals[status].outstanding = item.totalOutstanding;
+    }
+  });
+  
+  return totals;
+};
+
+/**
+ * Get top debtors
+ */
+export const getTopDebtors = async (limit = 10) => {
+  return await CreditManagement.getTopDebtors(limit);
+};
+
+/**
+ * Sync all retailers and wholesalers to credit management
+ */
+export const syncAllParties = async () => {
+  try {
+    const retailers = await Retailer.find({ active: true });
+    const wholesalers = await Wholesaler.find({ active: true });
+    
+    let created = 0;
+    let skipped = 0;
+    
+    // Sync retailers
+    for (const retailer of retailers) {
+      try {
+        const existing = await CreditManagement.findOne({ 
+          partyType: 'Retailer', 
+          partyId: retailer._id 
+        });
+        
+        if (!existing) {
+          await getOrCreateCreditRecord('Retailer', retailer._id);
+          created++;
+        } else {
+          skipped++;
+        }
+      } catch (error) {
+        console.error(`Error syncing retailer ${retailer.name}:`, error.message);
+      }
+    }
+    
+    // Sync wholesalers
+    for (const wholesaler of wholesalers) {
+      try {
+        const existing = await CreditManagement.findOne({ 
+          partyType: 'Wholesaler', 
+          partyId: wholesaler._id 
+        });
+        
+        if (!existing) {
+          await getOrCreateCreditRecord('Wholesaler', wholesaler._id);
+          created++;
+        } else {
+          skipped++;
+        }
+      } catch (error) {
+        console.error(`Error syncing wholesaler ${wholesaler.name}:`, error.message);
+      }
+    }
+    
+    return {
+      message: 'Sync completed',
+      created,
+      skipped,
+      total: created + skipped
+    };
+  } catch (error) {
+    console.error('Error in syncAllParties:', error);
+    throw error;
+  }
+};
+
+export default {
+  getOrCreateCreditRecord,
+  addCreditTransaction,
+  getAllCreditRecords,
+  getCreditRecordById,
+  updateCreditLimit,
+  getCreditSummary,
+  getTopDebtors,
+  syncAllParties
+};
