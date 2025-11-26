@@ -1,0 +1,741 @@
+/**
+ * PickList Management Page
+ * Upload, view, and manage picklist PDFs
+ */
+
+import { useState, useEffect } from 'react';
+import * as pickListService from '../services/pickListService';
+import Button from '../components/Button';
+import Card from '../components/Card';
+import Input from '../components/Input';
+import Select from '../components/Select';
+import Modal from '../components/Modal';
+import Loading from '../components/Loading';
+import RGBReconciliationModal from '../components/RGBReconciliationModal';
+
+const PickListManagement = () => {
+  const [pickLists, setPickLists] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [selectedFile, setSelectedFile] = useState(null);
+  const [selectedPickList, setSelectedPickList] = useState(null);
+  const [showDetailsModal, setShowDetailsModal] = useState(false);
+  const [showUploadModal, setShowUploadModal] = useState(false);
+  const [showRGBModal, setShowRGBModal] = useState(false);
+  const [showConfirmModal, setShowConfirmModal] = useState(false);
+  const [pickListToConfirm, setPickListToConfirm] = useState(null);
+  const [rgbData, setRgbData] = useState(null);
+  const [stats, setStats] = useState(null);
+  
+  const [filter, setFilter] = useState({
+    salesMan: '',
+    status: '',
+    startDate: '',
+    endDate: ''
+  });
+
+  const [pagination, setPagination] = useState({
+    page: 1,
+    limit: 20,
+    total: 0,
+    pages: 0
+  });
+
+  useEffect(() => {
+    fetchPickLists();
+    fetchStats();
+  }, [searchTerm, filter, pagination.page]);
+
+  const fetchPickLists = async () => {
+    try {
+      setLoading(true);
+      const response = await pickListService.getAllPickLists({
+        search: searchTerm,
+        ...filter,
+        page: pagination.page,
+        limit: pagination.limit
+      });
+
+      setPickLists(response.data || []);
+      if (response.pagination) {
+        setPagination(response.pagination);
+      }
+    } catch (error) {
+      console.error('Error fetching picklists:', error);
+      alert('Failed to fetch picklists');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const fetchStats = async () => {
+    try {
+      const data = await pickListService.getPickListStats();
+      setStats(data);
+    } catch (error) {
+      console.error('Error fetching stats:', error);
+    }
+  };
+
+  const handleFileSelect = (e) => {
+    const file = e.target.files[0];
+    if (file) {
+      if (file.type !== 'application/pdf') {
+        alert('Please select a PDF file');
+        return;
+      }
+      if (file.size > 10 * 1024 * 1024) {
+        alert('File size should not exceed 10MB');
+        return;
+      }
+      setSelectedFile(file);
+    }
+  };
+
+  const handleUpload = async () => {
+    if (!selectedFile) {
+      alert('Please select a PDF file');
+      return;
+    }
+
+    try {
+      setUploading(true);
+      await pickListService.uploadPickList(selectedFile);
+      alert('PickList uploaded and processed successfully!');
+      setSelectedFile(null);
+      setShowUploadModal(false);
+      fetchPickLists();
+      fetchStats();
+      
+      // Reset file input
+      const fileInput = document.querySelector('input[type="file"]');
+      if (fileInput) fileInput.value = '';
+    } catch (error) {
+      console.error('Upload error:', error);
+      alert(error.message || 'Failed to upload picklist');
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleViewDetails = async (pickList) => {
+    try {
+      const fullData = await pickListService.getPickListById(pickList._id);
+      setSelectedPickList(fullData);
+      setShowDetailsModal(true);
+    } catch (error) {
+      console.error('Error fetching details:', error);
+      alert('Failed to fetch picklist details');
+    }
+  };
+
+  const handleDelete = async (id) => {
+    if (!window.confirm('Are you sure you want to delete this picklist?')) {
+      return;
+    }
+
+    try {
+      await pickListService.deletePickList(id);
+      alert('PickList deleted successfully');
+      fetchPickLists();
+      fetchStats();
+    } catch (error) {
+      console.error('Delete error:', error);
+      alert('Failed to delete picklist');
+    }
+  };
+
+  const handleDownload = async (pickList) => {
+    try {
+      await pickListService.downloadPickList(pickList._id, pickList.fileName);
+    } catch (error) {
+      console.error('Download error:', error);
+      alert('Failed to download PDF');
+    }
+  };
+
+  const handleConfirm = async (pickList) => {
+    if (pickList.status === 'confirmed') {
+      return;
+    }
+
+    // Open confirmation modal
+    setPickListToConfirm(pickList);
+    setShowConfirmModal(true);
+  };
+
+  const confirmPickListAction = async () => {
+    if (!pickListToConfirm) return;
+
+    try {
+      // Send the items that user sees and confirms from the frontend
+      const result = await pickListService.confirmPickList(
+        pickListToConfirm._id, 
+        pickListToConfirm.items
+      );
+      
+      console.log('✅ Confirmation result:', result);
+      
+      // Close modals
+      setShowConfirmModal(false);
+      setShowDetailsModal(false);
+      setPickListToConfirm(null);
+      
+      // Refresh the list
+      fetchPickLists();
+    } catch (error) {
+      console.error('❌ Confirm error:', error);
+      setShowConfirmModal(false);
+      setPickListToConfirm(null);
+    }
+  };
+
+  const handleViewRGBReconciliation = async (pickList) => {
+    if (pickList.status !== 'confirmed') {
+      return;
+    }
+
+    try {
+      const data = await pickListService.getRGBReconciliation(pickList._id);
+      setRgbData(data);
+      setShowRGBModal(true);
+    } catch (error) {
+      console.error('RGB reconciliation error:', error);
+    }
+  };
+
+  const formatDate = (dateString) => {
+    return new Date(dateString).toLocaleDateString('en-IN', {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit'
+    });
+  };
+
+  return (
+    <div className="p-6">
+      <div className="flex justify-between items-center mb-6">
+        <h1 className="text-2xl font-bold">PickList Management</h1>
+        <Button onClick={() => setShowUploadModal(true)}>
+          📤 Upload PDF
+        </Button>
+      </div>
+
+      {/* Statistics Cards */}
+      {stats && (
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+          <Card>
+            <div className="text-sm text-gray-600">Total PickLists</div>
+            <div className="text-2xl font-bold">{stats.totalPickLists}</div>
+          </Card>
+          <Card>
+            <div className="text-sm text-gray-600">Total Items</div>
+            <div className="text-2xl font-bold">{stats.totalItems}</div>
+          </Card>
+          <Card>
+            <div className="text-sm text-gray-600">Total LO Qty</div>
+            <div className="text-2xl font-bold">{stats.totalLOQty?.toFixed(2) || 0}</div>
+          </Card>
+          <Card>
+            <div className="text-sm text-gray-600">Total Sales Qty</div>
+            <div className="text-2xl font-bold">{stats.totalSalesQty?.toFixed(2) || 0}</div>
+          </Card>
+        </div>
+      )}
+
+      {/* Filters */}
+      <Card className="mb-6">
+        <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
+          <Input
+            placeholder="Search Loadout No, Sales Man, Vehicle..."
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+          />
+          <Input
+            type="text"
+            placeholder="Sales Man"
+            value={filter.salesMan}
+            onChange={(e) => setFilter({ ...filter, salesMan: e.target.value })}
+          />
+          <Select
+            value={filter.status}
+            onChange={(e) => setFilter({ ...filter, status: e.target.value })}
+          >
+            <option value="">All Status</option>
+            <option value="pending">Pending</option>
+            <option value="processed">Processed</option>
+            <option value="verified">Verified</option>
+            <option value="confirmed">Confirmed</option>
+            <option value="completed">Completed</option>
+          </Select>
+          <Input
+            type="date"
+            placeholder="Start Date"
+            value={filter.startDate}
+            onChange={(e) => setFilter({ ...filter, startDate: e.target.value })}
+          />
+          <Input
+            type="date"
+            placeholder="End Date"
+            value={filter.endDate}
+            onChange={(e) => setFilter({ ...filter, endDate: e.target.value })}
+          />
+        </div>
+      </Card>
+
+      {/* PickLists Table */}
+      <Card>
+        {loading ? (
+          <Loading />
+        ) : (
+          <>
+            <div className="overflow-x-auto">
+              <table className="min-w-full divide-y divide-gray-200">
+                <thead className="bg-gray-50">
+                  <tr>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      Loadout No
+                    </th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      Sales Man
+                    </th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      Vehicle No
+                    </th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      Route
+                    </th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      Load Out Date
+                    </th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      Items
+                    </th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      LO Qty
+                    </th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      Sales Qty
+                    </th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      Status
+                    </th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      Actions
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="bg-white divide-y divide-gray-200">
+                  {pickLists.length === 0 ? (
+                    <tr>
+                      <td colSpan="9" className="px-6 py-4 text-center text-gray-500">
+                        No picklists found. Upload a PDF to get started.
+                      </td>
+                    </tr>
+                  ) : (
+                    pickLists.map((pickList) => (
+                      <tr key={pickList._id} className="hover:bg-gray-50">
+                        <td className="px-6 py-4 whitespace-nowrap">
+                          <div className="text-sm font-medium text-gray-900">
+                            {pickList.loadoutNo}
+                          </div>
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap">
+                          <div className="text-sm text-gray-900">{pickList.salesMan || '-'}</div>
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap">
+                          <div className="text-sm text-gray-900">{pickList.vehicleNo || '-'}</div>
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap">
+                          <div className="text-sm text-gray-900">{pickList.route || '-'}</div>
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap">
+                          <div className="text-sm text-gray-900">{formatDate(pickList.loadOutDate)}</div>
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap">
+                          <div className="text-sm text-gray-900">{pickList.totalItems}</div>
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap">
+                          <div className="text-sm text-gray-900">{pickList.totalLOQty?.toFixed(2) || '0'}</div>
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap">
+                          <div className="text-sm text-gray-900">{pickList.totalSalesQty?.toFixed(2) || '0'}</div>
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap">
+                          <span className={`px-2 py-1 text-xs rounded-full ${
+                            pickList.status === 'confirmed' ? 'bg-green-100 text-green-800' :
+                            pickList.status === 'completed' ? 'bg-blue-100 text-blue-800' :
+                            pickList.status === 'verified' ? 'bg-purple-100 text-purple-800' :
+                            pickList.status === 'processed' ? 'bg-yellow-100 text-yellow-800' :
+                            'bg-gray-100 text-gray-800'
+                          }`}>
+                            {pickList.status}
+                          </span>
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium space-x-2">
+                          <button
+                            onClick={() => handleViewDetails(pickList)}
+                            className="text-blue-600 hover:text-blue-900"
+                          >
+                            View
+                          </button>
+                          {pickList.status !== 'confirmed' && (
+                            <button
+                              onClick={() => handleConfirm(pickList)}
+                              className="text-green-600 hover:text-green-900"
+                            >
+                              Confirm
+                            </button>
+                          )}
+                          {pickList.status === 'confirmed' && (
+                            <button
+                              onClick={() => handleViewRGBReconciliation(pickList)}
+                              className="text-purple-600 hover:text-purple-900"
+                            >
+                              RGB
+                            </button>
+                          )}
+                          <button
+                            onClick={() => handleDownload(pickList)}
+                            className="text-indigo-600 hover:text-indigo-900"
+                          >
+                            Download
+                          </button>
+                          <button
+                            onClick={() => handleDelete(pickList._id)}
+                            className="text-red-600 hover:text-red-900"
+                          >
+                            Delete
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Pagination */}
+            {pagination.pages > 1 && (
+              <div className="flex justify-between items-center mt-4 px-6">
+                <div className="text-sm text-gray-700">
+                  Showing {((pagination.page - 1) * pagination.limit) + 1} to{' '}
+                  {Math.min(pagination.page * pagination.limit, pagination.total)} of{' '}
+                  {pagination.total} results
+                </div>
+                <div className="flex space-x-2">
+                  <Button
+                    variant="outline"
+                    onClick={() => setPagination({ ...pagination, page: pagination.page - 1 })}
+                    disabled={pagination.page === 1}
+                  >
+                    Previous
+                  </Button>
+                  <Button
+                    variant="outline"
+                    onClick={() => setPagination({ ...pagination, page: pagination.page + 1 })}
+                    disabled={pagination.page === pagination.pages}
+                  >
+                    Next
+                  </Button>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </Card>
+
+      {/* Upload Modal */}
+      <Modal
+        isOpen={showUploadModal}
+        onClose={() => {
+          setShowUploadModal(false);
+          setSelectedFile(null);
+        }}
+        title="Upload PickList PDF"
+      >
+        <div className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2">
+              Select PDF File
+            </label>
+            <input
+              type="file"
+              accept="application/pdf"
+              onChange={handleFileSelect}
+              className="block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100"
+            />
+            {selectedFile && (
+              <p className="mt-2 text-sm text-gray-600">
+                Selected: {selectedFile.name} ({(selectedFile.size / 1024).toFixed(2)} KB)
+              </p>
+            )}
+          </div>
+          
+          <div className="bg-yellow-50 border border-yellow-200 rounded-md p-4">
+            <div className="text-sm text-yellow-800">
+              <p className="font-medium mb-2">📋 The system will automatically extract:</p>
+              <ul className="list-disc list-inside ml-2">
+                <li>Loadout Number (PL-XXXXX)</li>
+                <li>Sales Man, Vehicle Number, Route</li>
+                <li>Load Out Date</li>
+                <li>Item Details (Code, Name, MRP, LO Qty, Category1, Category2, Sell Qty, Load In Qty)</li>
+                <li>Expected Collection & Total Collected</li>
+              </ul>
+            </div>
+          </div>
+
+          <div className="flex justify-end space-x-3">
+            <Button
+              variant="outline"
+              onClick={() => {
+                setShowUploadModal(false);
+                setSelectedFile(null);
+              }}
+            >
+              Cancel
+            </Button>
+            <Button onClick={handleUpload} disabled={!selectedFile || uploading}>
+              {uploading ? 'Uploading...' : 'Upload & Process'}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Details Modal */}
+      <Modal
+        isOpen={showDetailsModal}
+        onClose={() => {
+          setShowDetailsModal(false);
+          setSelectedPickList(null);
+        }}
+        title={`PickList Details - ${selectedPickList?.loadoutNo}`}
+        size="large"
+      >
+        {selectedPickList && (
+          <div className="space-y-6">
+            {/* Header Info */}
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 bg-gray-50 p-4 rounded-lg">
+              <div>
+                <div className="text-xs text-gray-500">Loadout No</div>
+                <div className="font-medium">{selectedPickList.loadoutNo}</div>
+              </div>
+              <div>
+                <div className="text-xs text-gray-500">Sales Man</div>
+                <div className="font-medium">{selectedPickList.salesMan || '-'}</div>
+              </div>
+              <div>
+                <div className="text-xs text-gray-500">Vehicle No</div>
+                <div className="font-medium">{selectedPickList.vehicleNo || '-'}</div>
+              </div>
+              <div>
+                <div className="text-xs text-gray-500">Load Out Date</div>
+                <div className="font-medium">{formatDate(selectedPickList.loadOutDate)}</div>
+              </div>
+              <div>
+                <div className="text-xs text-gray-500">Route</div>
+                <div className="font-medium">{selectedPickList.route || '-'}</div>
+              </div>
+              <div>
+                <div className="text-xs text-gray-500">Total LO Qty</div>
+                <div className="font-medium">{selectedPickList.totalLOQty?.toFixed(2)}</div>
+              </div>
+              <div>
+                <div className="text-xs text-gray-500">Total Sales Qty</div>
+                <div className="font-medium">{selectedPickList.totalSalesQty?.toFixed(2)}</div>
+              </div>
+              <div>
+                <div className="text-xs text-gray-500">Expected Collection</div>
+                <div className="font-medium">₹{selectedPickList.expectedCollection?.toFixed(2) || 0}</div>
+              </div>
+            </div>
+
+            {/* Items Table */}
+            <div>
+              <h3 className="font-semibold mb-3">Items ({selectedPickList.totalItems})</h3>
+              <div className="overflow-x-auto max-h-96 border rounded-lg">
+                <table className="min-w-full divide-y divide-gray-200">
+                  <thead className="bg-gray-50 sticky top-0">
+                    <tr>
+                      <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">
+                        Item Code
+                      </th>
+                      <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">
+                        Item Name
+                      </th>
+                      <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">
+                        MRP
+                      </th>
+                      <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">
+                        LO Qty
+                      </th>
+                      <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">
+                        Category1
+                      </th>
+                      <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">
+                        Category2
+                      </th>
+                      <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">
+                        Sell Qty
+                      </th>
+                      <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">
+                        Tot Load In Qty
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="bg-white divide-y divide-gray-200">
+                    {selectedPickList.items.map((item, index) => (
+                      <tr key={index} className="hover:bg-gray-50">
+                        <td className="px-4 py-2 text-sm">{item.itemCode}</td>
+                        <td className="px-4 py-2 text-sm">{item.itemName}</td>
+                        <td className="px-4 py-2 text-sm text-right">₹{item.mrp?.toFixed(2) || '-'}</td>
+                        <td className="px-4 py-2 text-sm text-right">{item.loQty?.toFixed(2) || 0}</td>
+                        <td className="px-4 py-2 text-sm">{item.category1 || '-'}</td>
+                        <td className="px-4 py-2 text-sm">{item.category2 || '-'}</td>
+                        <td className="px-4 py-2 text-sm text-right">{item.sellQty?.toFixed(2) || 0}</td>
+                        <td className="px-4 py-2 text-sm text-right">{item.totLoadInQty?.toFixed(2) || 0}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot className="bg-gray-50 font-semibold">
+                    <tr>
+                      <td colSpan="3" className="px-4 py-2 text-sm text-right">Total:</td>
+                      <td className="px-4 py-2 text-sm text-right">{selectedPickList.totalLOQty?.toFixed(2)}</td>
+                      <td colSpan="2"></td>
+                      <td className="px-4 py-2 text-sm text-right">{selectedPickList.totalSalesQty?.toFixed(2)}</td>
+                      <td className="px-4 py-2 text-sm text-right">{selectedPickList.totalLIQty?.toFixed(2)}</td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            </div>
+
+            {/* Actions */}
+            <div className="flex justify-between items-center pt-4 border-t">
+              <div>
+                {selectedPickList.status === 'confirmed' ? (
+                  <span className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-green-100 text-green-800">
+                    ✓ Confirmed
+                  </span>
+                ) : (
+                  <Button 
+                    variant="primary" 
+                    onClick={() => {
+                      setPickListToConfirm(selectedPickList);
+                      setShowConfirmModal(true);
+                    }}
+                    className="bg-green-600 hover:bg-green-700"
+                  >
+                    ✓ Confirm & Deduct Stock
+                  </Button>
+                )}
+              </div>
+              <div className="flex space-x-3">
+                <Button variant="outline" onClick={() => handleDownload(selectedPickList)}>
+                  📥 Download PDF
+                </Button>
+                <Button variant="outline" onClick={() => setShowDetailsModal(false)}>
+                  Close
+                </Button>
+              </div>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* RGB Reconciliation Modal */}
+      <RGBReconciliationModal
+        isOpen={showRGBModal}
+        onClose={() => {
+          setShowRGBModal(false);
+          setRgbData(null);
+        }}
+        data={rgbData}
+      />
+
+      {/* Confirmation Modal */}
+      <Modal
+        isOpen={showConfirmModal}
+        onClose={() => {
+          setShowConfirmModal(false);
+          setPickListToConfirm(null);
+        }}
+        title="Confirm PickList"
+        size="md"
+      >
+        {pickListToConfirm && (
+          <div className="space-y-4">
+            <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
+              <div className="flex items-start">
+                <div className="flex-shrink-0">
+                  <svg className="h-6 w-6 text-yellow-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                  </svg>
+                </div>
+                <div className="ml-3">
+                  <h3 className="text-sm font-medium text-yellow-800">
+                    Confirm Stock Deduction
+                  </h3>
+                  <div className="mt-2 text-sm text-yellow-700">
+                    <p>This action will deduct stock and cannot be undone.</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-white border border-gray-200 rounded-lg p-4 space-y-3">
+              <div className="flex justify-between">
+                <span className="text-sm font-medium text-gray-600">Loadout No:</span>
+                <span className="text-sm font-semibold text-gray-900">{pickListToConfirm.loadoutNo}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-sm font-medium text-gray-600">Sales Man:</span>
+                <span className="text-sm text-gray-900">{pickListToConfirm.salesMan}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-sm font-medium text-gray-600">Total Items:</span>
+                <span className="text-sm text-gray-900">{pickListToConfirm.items?.length || 0}</span>
+              </div>
+              <div className="flex justify-between border-t pt-2">
+                <span className="text-sm font-medium text-gray-600">Total Sell Qty to Deduct:</span>
+                <span className="text-sm font-bold text-red-600">
+                  {pickListToConfirm.totalSalesQty?.toFixed(2)} units
+                </span>
+              </div>
+            </div>
+
+            <div className="bg-red-50 border border-red-200 rounded-lg p-3">
+              <p className="text-sm text-red-700 font-medium">
+                ⚠️ Stock will be deducted using FIFO method based on Sell Qty values
+              </p>
+            </div>
+
+            <div className="flex justify-end space-x-3 pt-4">
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setShowConfirmModal(false);
+                  setPickListToConfirm(null);
+                }}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                onClick={confirmPickListAction}
+                className="bg-green-600 hover:bg-green-700"
+              >
+                Yes, Confirm & Deduct Stock
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+    </div>
+  );
+};
+
+export default PickListManagement;

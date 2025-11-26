@@ -4,6 +4,7 @@
  */
 
 import Product from '../models/Product.js';
+import StockIn from '../models/StockIn.js';
 
 /**
  * Create a new product
@@ -31,8 +32,36 @@ export const getAllProducts = async (activeOnly = false, page = 1, limit = 100) 
     Product.countDocuments(query)
   ]);
   
+  // Get stock quantities for all products
+  const productIds = products.map(p => p._id);
+  const stockAggregation = await StockIn.aggregate([
+    {
+      $match: {
+        productId: { $in: productIds }
+      }
+    },
+    {
+      $group: {
+        _id: '$productId',
+        totalQuantity: { $sum: '$remainingQuantity' }
+      }
+    }
+  ]);
+  
+  // Create a map of productId to quantity
+  const stockMap = new Map();
+  stockAggregation.forEach(item => {
+    stockMap.set(item._id.toString(), item.totalQuantity);
+  });
+  
+  // Add quantity to each product
+  const productsWithStock = products.map(product => ({
+    ...product,
+    availableQuantity: stockMap.get(product._id.toString()) || 0
+  }));
+  
   return {
-    products,
+    products: productsWithStock,
     pagination: {
       currentPage: page,
       totalPages: Math.ceil(total / limit),

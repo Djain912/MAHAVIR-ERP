@@ -11,6 +11,7 @@ import Input from '../components/Input';
 import Select from '../components/Select';
 import Modal from '../components/Modal';
 import Loading from '../components/Loading';
+import RGBReconciliationModal from '../components/RGBReconciliationModal';
 
 const PickListManagement = () => {
   const [pickLists, setPickLists] = useState([]);
@@ -21,6 +22,11 @@ const PickListManagement = () => {
   const [selectedPickList, setSelectedPickList] = useState(null);
   const [showDetailsModal, setShowDetailsModal] = useState(false);
   const [showUploadModal, setShowUploadModal] = useState(false);
+  const [showRGBModal, setShowRGBModal] = useState(false);
+  const [showConfirmModal, setShowConfirmModal] = useState(false);
+  const [pickListToConfirm, setPickListToConfirm] = useState(null);
+  const [confirmationResult, setConfirmationResult] = useState(null);
+  const [rgbData, setRgbData] = useState(null);
   const [stats, setStats] = useState(null);
   
   const [filter, setFilter] = useState({
@@ -52,13 +58,22 @@ const PickListManagement = () => {
         limit: pagination.limit
       });
 
-      setPickLists(response.data || []);
-      if (response.pagination) {
-        setPagination(response.pagination);
+      console.log('📋 Fetched picklists response:', response);
+      
+      // Handle different response formats - response.data is the axios response data
+      // Backend returns: { success, message, data: pickLists[], pagination }
+      const pickListsData = response.data?.data || response.data || [];
+      console.log('📋 PickLists data:', pickListsData);
+      console.log('📋 Number of picklists:', Array.isArray(pickListsData) ? pickListsData.length : 'Not an array');
+      
+      setPickLists(Array.isArray(pickListsData) ? pickListsData : []);
+      
+      if (response.data?.pagination) {
+        setPagination(response.data.pagination);
       }
     } catch (error) {
       console.error('Error fetching picklists:', error);
-      alert('Failed to fetch picklists');
+      setPickLists([]); // Ensure it's always an array
     } finally {
       setLoading(false);
     }
@@ -77,11 +92,11 @@ const PickListManagement = () => {
     const file = e.target.files[0];
     if (file) {
       if (file.type !== 'application/pdf') {
-        alert('Please select a PDF file');
+        console.error('Invalid file type');
         return;
       }
       if (file.size > 10 * 1024 * 1024) {
-        alert('File size should not exceed 10MB');
+        console.error('File too large');
         return;
       }
       setSelectedFile(file);
@@ -90,25 +105,42 @@ const PickListManagement = () => {
 
   const handleUpload = async () => {
     if (!selectedFile) {
-      alert('Please select a PDF file');
+      console.error('No file selected');
       return;
     }
 
     try {
       setUploading(true);
-      await pickListService.uploadPickList(selectedFile);
-      alert('PickList uploaded and processed successfully!');
+      const response = await pickListService.uploadPickList(selectedFile);
+      console.log('✅ PickList uploaded successfully:', response);
+      
       setSelectedFile(null);
       setShowUploadModal(false);
-      fetchPickLists();
-      fetchStats();
+      
+      // Show success notification
+      setConfirmationResult({
+        success: true,
+        loadoutNo: response.data?.loadoutNo || 'N/A',
+        message: 'PickList uploaded and extracted successfully!'
+      });
+      
+      // Refresh lists
+      await fetchPickLists();
+      await fetchStats();
       
       // Reset file input
       const fileInput = document.querySelector('input[type="file"]');
       if (fileInput) fileInput.value = '';
+      
+      // Auto-hide notification after 5 seconds
+      setTimeout(() => setConfirmationResult(null), 5000);
     } catch (error) {
       console.error('Upload error:', error);
-      alert(error.message || 'Failed to upload picklist');
+      setConfirmationResult({
+        success: false,
+        error: error.response?.data?.message || error.message || 'Failed to upload picklist'
+      });
+      setTimeout(() => setConfirmationResult(null), 5000);
     } finally {
       setUploading(false);
     }
@@ -121,23 +153,19 @@ const PickListManagement = () => {
       setShowDetailsModal(true);
     } catch (error) {
       console.error('Error fetching details:', error);
-      alert('Failed to fetch picklist details');
     }
   };
 
   const handleDelete = async (id) => {
-    if (!window.confirm('Are you sure you want to delete this picklist?')) {
-      return;
-    }
+    // Delete directly - can add confirmation modal later if needed
 
     try {
       await pickListService.deletePickList(id);
-      alert('PickList deleted successfully');
+      console.log('✅ PickList deleted');
       fetchPickLists();
       fetchStats();
     } catch (error) {
       console.error('Delete error:', error);
-      alert('Failed to delete picklist');
     }
   };
 
@@ -147,6 +175,67 @@ const PickListManagement = () => {
     } catch (error) {
       console.error('Download error:', error);
       alert('Failed to download PDF');
+    }
+  };
+
+  const handleConfirm = async (pickList) => {
+    if (pickList.status === 'confirmed') {
+      return;
+    }
+
+    // Open confirmation modal
+    setPickListToConfirm(pickList);
+    setShowConfirmModal(true);
+  };
+
+  const confirmPickListAction = async () => {
+    if (!pickListToConfirm) return;
+
+    try {
+      // Send the items that user sees and confirms from the frontend
+      const result = await pickListService.confirmPickList(
+        pickListToConfirm._id, 
+        pickListToConfirm.items
+      );
+      
+      console.log('✅ Confirmation result:', result);
+      
+      // Store result and close modals
+      setConfirmationResult(result);
+      setShowConfirmModal(false);
+      setShowDetailsModal(false);
+      setPickListToConfirm(null);
+      
+      // Refresh the list
+      fetchPickLists();
+      
+      // Auto-hide result after 5 seconds
+      setTimeout(() => setConfirmationResult(null), 5000);
+    } catch (error) {
+      console.error('❌ Confirm error:', error);
+      setConfirmationResult({
+        success: false,
+        error: error.response?.data?.message || 'Failed to confirm picklist'
+      });
+      setShowConfirmModal(false);
+      setPickListToConfirm(null);
+      
+      // Auto-hide error after 5 seconds
+      setTimeout(() => setConfirmationResult(null), 5000);
+    }
+  };
+
+  const handleViewRGBReconciliation = async (pickList) => {
+    if (pickList.status !== 'confirmed') {
+      return;
+    }
+
+    try {
+      const data = await pickListService.getRGBReconciliation(pickList._id);
+      setRgbData(data);
+      setShowRGBModal(true);
+    } catch (error) {
+      console.error('RGB reconciliation error:', error);
     }
   };
 
@@ -168,6 +257,72 @@ const PickListManagement = () => {
           📤 Upload PDF
         </Button>
       </div>
+
+      {/* Confirmation Result Notification */}
+      {confirmationResult && (
+        <div className={`mb-4 p-4 rounded-lg ${
+          confirmationResult.success 
+            ? confirmationResult.errors?.length > 0
+              ? 'bg-yellow-50 border border-yellow-200'
+              : 'bg-green-50 border border-green-200'
+            : 'bg-red-50 border border-red-200'
+        }`}>
+          <div className="flex items-start justify-between">
+            <div className="flex-1">
+              {confirmationResult.success ? (
+                <>
+                  <h3 className={`font-semibold ${
+                    confirmationResult.errors?.length > 0 ? 'text-yellow-800' : 'text-green-800'
+                  }`}>
+                    {confirmationResult.errors?.length > 0 ? '⚠️' : '✅'} {confirmationResult.message}
+                  </h3>
+                  <div className="mt-2 text-sm text-gray-700">
+                    <p>📦 Loadout No: <strong>{confirmationResult.loadoutNo}</strong></p>
+                    <p>✅ Items Processed: <strong>{confirmationResult.totalItemsProcessed}</strong></p>
+                    <p>📉 Total Qty Deducted: <strong>{confirmationResult.totalQtyDeducted}</strong></p>
+                    
+                    {confirmationResult.errors?.length > 0 && (
+                      <div className="mt-3 p-3 bg-white rounded border border-yellow-300">
+                        <p className="font-semibold text-yellow-800 mb-2">
+                          ⚠️ {confirmationResult.errors.length} Items Need Stock
+                        </p>
+                        <div className="max-h-40 overflow-y-auto text-xs space-y-1">
+                          {confirmationResult.errors.map((err, idx) => (
+                            <div key={idx} className="p-2 bg-yellow-50 rounded">
+                              <strong>{err.itemCode}</strong> - {err.itemName || 'Unknown'}
+                              <br />
+                              <span className="text-red-600">{err.error}</span>
+                              {err.required && (
+                                <span className="text-gray-600">
+                                  {' '}(Need: {err.required}, Available: {err.available || 0})
+                                </span>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                        <p className="mt-2 text-xs text-gray-600">
+                          💡 Tip: Add stock for these products via <strong>StockIn/Purchase</strong> module first
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <h3 className="font-semibold text-red-800">❌ Confirmation Failed</h3>
+                  <p className="mt-1 text-sm text-red-700">{confirmationResult.error}</p>
+                </>
+              )}
+            </div>
+            <button
+              onClick={() => setConfirmationResult(null)}
+              className="text-gray-400 hover:text-gray-600 ml-4"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Statistics Cards */}
       {stats && (
@@ -213,6 +368,7 @@ const PickListManagement = () => {
             <option value="pending">Pending</option>
             <option value="processed">Processed</option>
             <option value="verified">Verified</option>
+            <option value="confirmed">Confirmed</option>
             <option value="completed">Completed</option>
           </Select>
           <Input
@@ -310,24 +466,41 @@ const PickListManagement = () => {
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap">
                           <span className={`px-2 py-1 text-xs rounded-full ${
-                            pickList.status === 'completed' ? 'bg-green-100 text-green-800' :
-                            pickList.status === 'verified' ? 'bg-blue-100 text-blue-800' :
+                            pickList.status === 'confirmed' ? 'bg-green-100 text-green-800' :
+                            pickList.status === 'completed' ? 'bg-blue-100 text-blue-800' :
+                            pickList.status === 'verified' ? 'bg-purple-100 text-purple-800' :
                             pickList.status === 'processed' ? 'bg-yellow-100 text-yellow-800' :
                             'bg-gray-100 text-gray-800'
                           }`}>
                             {pickList.status}
                           </span>
                         </td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium space-x-2">
                           <button
                             onClick={() => handleViewDetails(pickList)}
-                            className="text-blue-600 hover:text-blue-900 mr-3"
+                            className="text-blue-600 hover:text-blue-900"
                           >
                             View
                           </button>
+                          {pickList.status !== 'confirmed' && (
+                            <button
+                              onClick={() => handleConfirm(pickList)}
+                              className="text-green-600 hover:text-green-900"
+                            >
+                              Confirm
+                            </button>
+                          )}
+                          {pickList.status === 'confirmed' && (
+                            <button
+                              onClick={() => handleViewRGBReconciliation(pickList)}
+                              className="text-purple-600 hover:text-purple-900"
+                            >
+                              RGB
+                            </button>
+                          )}
                           <button
                             onClick={() => handleDownload(pickList)}
-                            className="text-green-600 hover:text-green-900 mr-3"
+                            className="text-indigo-600 hover:text-indigo-900"
                           >
                             Download
                           </button>
@@ -541,12 +714,121 @@ const PickListManagement = () => {
             </div>
 
             {/* Actions */}
-            <div className="flex justify-end space-x-3 pt-4 border-t">
-              <Button variant="outline" onClick={() => handleDownload(selectedPickList)}>
-                📥 Download PDF
+            <div className="flex justify-between items-center pt-4 border-t">
+              <div>
+                {selectedPickList.status === 'confirmed' ? (
+                  <span className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-green-100 text-green-800">
+                    ✓ Confirmed
+                  </span>
+                ) : (
+                  <Button 
+                    variant="primary" 
+                    onClick={() => {
+                      setPickListToConfirm(selectedPickList);
+                      setShowConfirmModal(true);
+                    }}
+                    className="bg-green-600 hover:bg-green-700"
+                  >
+                    ✓ Confirm & Deduct Stock
+                  </Button>
+                )}
+              </div>
+              <div className="flex space-x-3">
+                <Button variant="outline" onClick={() => handleDownload(selectedPickList)}>
+                  📥 Download PDF
+                </Button>
+                <Button variant="outline" onClick={() => setShowDetailsModal(false)}>
+                  Close
+                </Button>
+              </div>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* RGB Reconciliation Modal */}
+      <RGBReconciliationModal
+        isOpen={showRGBModal}
+        onClose={() => {
+          setShowRGBModal(false);
+          setRgbData(null);
+        }}
+        data={rgbData}
+      />
+
+      {/* Confirmation Modal */}
+      <Modal
+        isOpen={showConfirmModal}
+        onClose={() => {
+          setShowConfirmModal(false);
+          setPickListToConfirm(null);
+        }}
+        title="Confirm PickList"
+        size="md"
+      >
+        {pickListToConfirm && (
+          <div className="space-y-4">
+            <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
+              <div className="flex items-start">
+                <div className="flex-shrink-0">
+                  <svg className="h-6 w-6 text-yellow-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                  </svg>
+                </div>
+                <div className="ml-3">
+                  <h3 className="text-sm font-medium text-yellow-800">
+                    Confirm Stock Deduction
+                  </h3>
+                  <div className="mt-2 text-sm text-yellow-700">
+                    <p>This action will deduct stock and cannot be undone.</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-white border border-gray-200 rounded-lg p-4 space-y-3">
+              <div className="flex justify-between">
+                <span className="text-sm font-medium text-gray-600">Loadout No:</span>
+                <span className="text-sm font-semibold text-gray-900">{pickListToConfirm.loadoutNo}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-sm font-medium text-gray-600">Sales Man:</span>
+                <span className="text-sm text-gray-900">{pickListToConfirm.salesMan}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-sm font-medium text-gray-600">Total Items:</span>
+                <span className="text-sm text-gray-900">{pickListToConfirm.items?.length || 0}</span>
+              </div>
+              <div className="flex justify-between border-t pt-2">
+                <span className="text-sm font-medium text-gray-600">Total Sell Qty to Deduct:</span>
+                <span className="text-sm font-bold text-red-600">
+                  {pickListToConfirm.totalSalesQty?.toFixed(2)} units
+                </span>
+              </div>
+            </div>
+
+            <div className="bg-red-50 border border-red-200 rounded-lg p-3">
+              <p className="text-sm text-red-700 font-medium">
+                ⚠️ Stock will be deducted using FIFO method based on Sell Qty values
+              </p>
+            </div>
+
+            <div className="flex justify-end space-x-3 pt-4">
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setShowConfirmModal(false);
+                  setPickListToConfirm(null);
+                }}
+              >
+                Cancel
               </Button>
-              <Button variant="outline" onClick={() => setShowDetailsModal(false)}>
-                Close
+              <Button
+                variant="primary"
+                onClick={confirmPickListAction}
+                className="bg-green-600 hover:bg-green-700"
+              >
+                Yes, Confirm & Deduct Stock
               </Button>
             </div>
           </div>

@@ -91,18 +91,20 @@ class PickListExtractor:
             self.data['salesMan'] = salesman_match.group(1).strip()
     
     def parse_item_code_name(self, item_str):
-        """Parse item code and name from string like '1.00.DKO300'"""
+        """Parse item code and name from string like '1.00.DKO300'
+        Strips the prefix (e.g., '8.00.PRE300' -> 'PRE300')"""
         if not item_str or item_str == 'Total':
             return None, None
         
-        # Pattern: number.number.NAME or just NAME
-        match = re.match(r'(?:\d+\.)?(?:\d+\.)?(.+)', item_str.strip())
+        # Pattern: Strip prefix like "1.00." or "8.00." from item code
+        # Examples: "1.00.DKO300" -> "DKO300", "8.00.PRE300" -> "PRE300"
+        match = re.match(r'(?:\d+\.\d+\.)?(.+)', item_str.strip())
         if match:
-            item_name = match.group(1).strip()
-            # Item code is the full string
-            item_code = item_str.strip()
+            # Item code is without the numeric prefix
+            item_code = match.group(1).strip()
+            item_name = item_code  # Name same as code
             return item_code, item_name
-        return item_str, item_str
+        return item_str.strip(), item_str.strip()
     
     def extract_items_from_tables(self, pdf):
         """Extract all items from tables across all pages"""

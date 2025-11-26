@@ -48,7 +48,7 @@ export const getAllPickLists = async (filters = {}) => {
  */
 export const getPickListById = async (id) => {
   const response = await api.get(`/picklists/${id}`);
-  return response.data;
+  return response.data.data; // Extract pickList from { success, message, data: pickList }
 };
 
 /**
@@ -92,4 +92,22 @@ export const downloadPickList = async (id, fileName) => {
   link.click();
   link.remove();
   window.URL.revokeObjectURL(url);
+};
+
+/**
+ * Confirm picklist and deduct stock
+ */
+export const confirmPickList = async (id, items) => {
+  const response = await api.post(`/picklists/${id}/confirm`, {
+    items: items // Send the items that user sees and confirms
+  });
+  return response.data;
+};
+
+/**
+ * Get RGB reconciliation data
+ */
+export const getRGBReconciliation = async (id) => {
+  const response = await api.get(`/picklists/${id}/rgb-reconciliation`);
+  return response.data;
 };

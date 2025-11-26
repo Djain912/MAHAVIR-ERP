@@ -182,3 +182,49 @@ export const downloadPickList = async (req, res, next) => {
     next(error);
   }
 };
+
+/**
+ * Confirm picklist and deduct stock
+ * POST /api/picklists/:id/confirm
+ */
+export const confirmPickList = async (req, res, next) => {
+  try {
+    console.log('✅ Confirm picklist:', req.params.id);
+    console.log('📦 Items from frontend:', req.body.items?.length || 0);
+
+    // Accept items from frontend (what user sees and confirms)
+    const result = await pickListService.confirmPickList(req.params.id, req.body.items);
+    
+    return successResponse(
+      res, 
+      200, 
+      result.message,
+      result
+    );
+  } catch (error) {
+    console.error('❌ Confirm picklist error:', error);
+    next(error);
+  }
+};
+
+/**
+ * Get RGB items for reconciliation
+ * GET /api/picklists/:id/rgb-reconciliation
+ */
+export const getRGBReconciliation = async (req, res, next) => {
+  try {
+    console.log('🔄 Get RGB reconciliation:', req.params.id);
+
+    const rgbData = await pickListService.getRGBItemsForReconciliation(req.params.id);
+    
+    return successResponse(
+      res, 
+      200, 
+      'RGB reconciliation data retrieved successfully',
+      rgbData
+    );
+  } catch (error) {
+    console.error('❌ Get RGB reconciliation error:', error);
+    next(error);
+  }
+};

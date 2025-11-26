@@ -33,6 +33,12 @@ router.get('/:id', pickListController.getPickListById);
 // Download picklist PDF
 router.get('/:id/download', pickListController.downloadPickList);
 
+// Confirm picklist and deduct stock - Admin and Supervisor only
+router.post('/:id/confirm', authorize('Admin', 'Supervisor'), pickListController.confirmPickList);
+
+// Get RGB reconciliation data - All authenticated users
+router.get('/:id/rgb-reconciliation', pickListController.getRGBReconciliation);
+
 // Update picklist - Admin and Supervisor only
 router.put('/:id', authorize('Admin', 'Supervisor'), pickListController.updatePickList);
 

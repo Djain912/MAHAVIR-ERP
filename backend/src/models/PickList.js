@@ -115,8 +115,15 @@ const pickListSchema = new mongoose.Schema({
   },
   status: {
     type: String,
-    enum: ['pending', 'processed', 'verified', 'completed'],
+    enum: ['pending', 'processed', 'verified', 'confirmed', 'completed'],
     default: 'processed'
+  },
+  confirmedAt: {
+    type: Date
+  },
+  stockDeducted: {
+    type: Boolean,
+    default: false
   }
 }, {
   timestamps: true,

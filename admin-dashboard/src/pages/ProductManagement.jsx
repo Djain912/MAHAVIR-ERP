@@ -397,6 +397,9 @@ const ProductManagement = () => {
                   HSN Code
                 </th>
                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                  Available Qty
+                </th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                   Actions
                 </th>
               </tr>
@@ -404,13 +407,13 @@ const ProductManagement = () => {
             <tbody className="bg-white divide-y divide-gray-200">
               {loading ? (
                 <tr>
-                  <td colSpan="11" className="px-6 py-4 text-center text-gray-500">
+                  <td colSpan="12" className="px-6 py-4 text-center text-gray-500">
                     Loading products...
                   </td>
                 </tr>
               ) : filteredProducts.length === 0 ? (
                 <tr>
-                  <td colSpan="11" className="px-6 py-4 text-center text-gray-500">
+                  <td colSpan="12" className="px-6 py-4 text-center text-gray-500">
                     No products found
                   </td>
                 </tr>
@@ -449,6 +452,15 @@ const ProductManagement = () => {
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">
                       <div className="text-sm text-gray-700">{product.hsnCode || '-'}</div>
+                    </td>
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      <div className={`text-sm font-semibold ${
+                        product.availableQuantity === 0 ? 'text-red-600' : 
+                        product.availableQuantity < 100 ? 'text-yellow-600' : 
+                        'text-green-600'
+                      }`}>
+                        {product.availableQuantity || 0}
+                      </div>
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap text-sm font-medium">
                       <div className="flex space-x-2">

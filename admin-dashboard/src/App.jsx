@@ -23,6 +23,7 @@ import ProductManagement from './pages/ProductManagement';
 import WholesalerManagement from './pages/WholesalerManagement';
 import CashReconciliation from './pages/CashReconciliation';
 import PickListExtraction from './pages/PickListExtraction';
+import PickListManagement from './pages/PickListManagement';
 import RGBReconciliation from './pages/RGBReconciliation';
 import ChequeManagement from './pages/ChequeManagement';
 import CreditManagement from './pages/CreditManagement';
@@ -68,6 +69,7 @@ function App() {
           <Route path="products" element={<ProductManagement />} />
           <Route path="cash-reconciliation" element={<CashReconciliation />} />
           <Route path="picklist-extraction" element={<PickListExtraction />} />
+          <Route path="picklist-management" element={<PickListManagement />} />
           <Route path="rgb-reconciliation" element={<RGBReconciliation />} />
           <Route path="cheques" element={<ChequeManagement />} />
           <Route path="credit-management" element={<CreditManagement />} />
