@@ -242,15 +242,15 @@ const ProductManagement = () => {
       label: 'Total Products',
       count: products.length,
       icon: FaBoxes,
-      bgColor: 'bg-blue-100',
-      textColor: 'text-blue-600'
+      bgColor: 'bg-slate-100',
+      textColor: 'text-slate-600'
     },
     {
       label: 'Active Products',
       count: products.filter(p => p.active !== false).length,
       icon: FaCheckCircle,
-      bgColor: 'bg-green-100',
-      textColor: 'text-green-600'
+      bgColor: 'bg-emerald-100',
+      textColor: 'text-emerald-600'
     },
     {
       label: 'Brands',
@@ -265,8 +265,8 @@ const ProductManagement = () => {
         ? `₹${(products.reduce((sum, p) => sum + (p.mrp || 0), 0) / products.length).toFixed(2)}`
         : '₹0',
       icon: FaRupeeSign,
-      bgColor: 'bg-green-100',
-      textColor: 'text-green-600'
+      bgColor: 'bg-emerald-100',
+      textColor: 'text-emerald-600'
     }
   ];
 
@@ -274,7 +274,7 @@ const ProductManagement = () => {
     <div className="space-y-6">
       {/* Header */}
       <div className="flex justify-between items-center">
-        <h1 className="text-3xl font-bold text-gray-900">Product Management</h1>
+        <h1 className="text-3xl font-bold text-slate-800">Product Management</h1>
         <Button
           variant="primary"
           icon={FaPlus}
@@ -298,8 +298,8 @@ const ProductManagement = () => {
                   <Icon className={`h-6 w-6 ${stat.textColor}`} />
                 </div>
                 <div className="ml-4">
-                  <p className="text-sm font-medium text-gray-600">{stat.label}</p>
-                  <p className="text-2xl font-bold text-gray-900">{stat.count}</p>
+                  <p className="text-sm font-medium text-slate-600">{stat.label}</p>
+                  <p className="text-2xl font-bold text-slate-800">{stat.count}</p>
                 </div>
               </div>
             </Card>
@@ -308,21 +308,24 @@ const ProductManagement = () => {
       </div>
 
       {/* Filters */}
-      <Card>
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-          <Input
-            label="Search"
-            type="text"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Search by code, name, brand..."
-          />
+      <div className="mb-6">
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">Brand</label>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Search</label>
+            <input
+              type="text"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Search by code, name, brand..."
+              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-slate-500"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Brand</label>
             <select
               value={filterBrand}
               onChange={(e) => setFilterBrand(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-slate-500 bg-white"
             >
               <option value="">All Brands</option>
               {brands.map(brand => (
@@ -331,11 +334,11 @@ const ProductManagement = () => {
             </select>
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">Type</label>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Type</label>
             <select
               value={filterType}
               onChange={(e) => setFilterType(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-slate-500 bg-white"
             >
               <option value="">All Types</option>
               {types.map(type => (
@@ -343,137 +346,138 @@ const ProductManagement = () => {
               ))}
             </select>
           </div>
-          <div className="flex items-end">
-            <label className="flex items-center cursor-pointer">
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1 invisible">Action</label>
+            <label className="flex items-center cursor-pointer h-[38px] px-3 border border-slate-200 rounded-lg bg-white">
               <input
                 type="checkbox"
                 checked={showInactive}
                 onChange={(e) => setShowInactive(e.target.checked)}
-                className="mr-2 h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
+                className="mr-2 h-4 w-4 text-slate-600 focus:ring-slate-500 border-slate-300 rounded"
               />
-              <span className="text-sm font-medium text-gray-700">Show Inactive</span>
+              <span className="text-sm text-slate-600">Show Inactive</span>
             </label>
           </div>
         </div>
-        <div className="mt-4 text-sm text-gray-600">
+        <div className="mt-2 text-xs text-slate-500">
           Showing {filteredProducts.length} of {products.length} products
         </div>
-      </Card>
+      </div>
 
       {/* Products Table */}
       <Card title="Products List">
         <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-gray-200">
-            <thead className="bg-gray-50">
+          <table className="min-w-full divide-y divide-slate-200">
+            <thead className="bg-slate-50">
               <tr>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
                   Code
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
                   Brand Name
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
                   Full Name
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
                   ML
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
                   Type
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
                   Brand
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
                   MRP
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
                   Pack Size
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
                   GST %
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
                   HSN Code
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
                   Available Qty
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
                   Actions
                 </th>
               </tr>
             </thead>
-            <tbody className="bg-white divide-y divide-gray-200">
+            <tbody className="bg-white divide-y divide-slate-200">
               {loading ? (
                 <tr>
-                  <td colSpan="12" className="px-6 py-4 text-center text-gray-500">
+                  <td colSpan="12" className="px-6 py-4 text-center text-slate-500">
                     Loading products...
                   </td>
                 </tr>
               ) : filteredProducts.length === 0 ? (
                 <tr>
-                  <td colSpan="12" className="px-6 py-4 text-center text-gray-500">
+                  <td colSpan="12" className="px-6 py-4 text-center text-slate-500">
                     No products found
                   </td>
                 </tr>
               ) : (
                 filteredProducts.map((product) => (
-                  <tr key={product._id} className="hover:bg-gray-50">
+                  <tr key={product._id} className="hover:bg-slate-50">
                     <td className="px-4 py-3 whitespace-nowrap">
-                      <div className="text-sm font-medium text-gray-900">{product.code || '-'}</div>
+                      <div className="text-sm font-medium text-slate-800">{product.code || '-'}</div>
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">
-                      <div className="text-sm text-gray-700">{product.brandName}</div>
+                      <div className="text-sm text-slate-700">{product.brandName}</div>
                     </td>
-                    <td className="px-4 py-3 text-sm text-gray-700 max-w-md">
+                    <td className="px-4 py-3 text-sm text-slate-700 max-w-md">
                       {product.brandFullName}
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">
-                      <div className="text-sm text-gray-700">{product.ml}</div>
+                      <div className="text-sm text-slate-700">{product.ml}</div>
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">
-                      <div className="text-sm text-gray-700">{product.type}</div>
+                      <div className="text-sm text-slate-700">{product.type}</div>
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">
-                      <div className="text-sm text-gray-700">{product.brand}</div>
+                      <div className="text-sm text-slate-700">{product.brand}</div>
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">
-                      <div className="flex items-center text-sm font-semibold text-gray-900">
+                      <div className="flex items-center text-sm font-semibold text-slate-800">
                         <FaRupeeSign className="h-3 w-3 mr-1" />
                         {product.mrp}
                       </div>
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">
-                      <div className="text-sm text-gray-700">{product.packSize}</div>
+                      <div className="text-sm text-slate-700">{product.packSize}</div>
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">
-                      <div className="text-sm text-gray-700">{product.gstRate ? `${product.gstRate}%` : '-'}</div>
+                      <div className="text-sm text-slate-700">{product.gstRate ? `${product.gstRate}%` : '-'}</div>
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">
-                      <div className="text-sm text-gray-700">{product.hsnCode || '-'}</div>
+                      <div className="text-sm text-slate-700">{product.hsnCode || '-'}</div>
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">
                       <div className={`text-sm font-semibold ${
-                        product.availableQuantity === 0 ? 'text-red-600' : 
-                        product.availableQuantity < 100 ? 'text-yellow-600' : 
-                        'text-green-600'
+                        product.availableQuantity === 0 ? 'text-rose-600' : 
+                        product.availableQuantity < 100 ? 'text-amber-500' : 
+                        'text-emerald-600'
                       }`}>
                         {product.availableQuantity || 0}
                       </div>
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap text-sm font-medium">
-                      <div className="flex space-x-2">
+                      <div className="flex gap-2">
                         <button
                           onClick={() => handleEdit(product)}
-                          className="text-blue-600 hover:text-blue-900"
+                          className="text-slate-600 hover:text-slate-800"
                           title="Edit product"
                         >
                           <FaEdit />
                         </button>
                         <button
                           onClick={() => openDeleteModal(product)}
-                          className="text-red-600 hover:text-red-900"
+                          className="text-rose-600 hover:text-rose-800"
                           title="Delete product"
                         >
                           <FaTrash />
@@ -639,7 +643,7 @@ const ProductManagement = () => {
             placeholder="e.g., 200ML RGB Coca Cola RS. 10 (Pack of 24)"
           />
           
-          <div className="flex justify-end space-x-3 mt-6">
+          <div className="flex justify-end gap-3 mt-6">
             <Button
               type="button"
               variant="outline"
@@ -672,11 +676,11 @@ const ProductManagement = () => {
         size="md"
       >
         <div className="space-y-4">
-          <p className="text-gray-600">Are you sure you want to delete this product?</p>
+          <p className="text-slate-600">Are you sure you want to delete this product?</p>
           {deletingProduct && (
-            <p className="text-gray-800 font-medium">{deletingProduct.brandFullName}</p>
+            <p className="text-slate-800 font-medium">{deletingProduct.brandFullName}</p>
           )}
-          <div className="flex justify-end space-x-3 mt-6">
+          <div className="flex justify-end gap-3 mt-6">
             <Button
               type="button"
               variant="outline"

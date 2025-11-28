@@ -1,0 +1,84 @@
+import mongoose from 'mongoose';
+
+const counterSaleOrderSchema = new mongoose.Schema({
+  orderNumber: {
+    type: String,
+    unique: true,
+    sparse: true // Allow null temporarily until pre-save hook sets it
+  },
+  customerId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'CounterSaleCustomer',
+    required: true
+  },
+  customerName: String,
+  customerPhone: String,
+  customerType: {
+    type: String,
+    enum: ['Wholesaler', 'Retailer']
+  },
+  items: [{
+    productId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Product',
+      required: true
+    },
+    productCode: String,
+    productName: String,
+    quantity: {
+      type: Number,
+      required: true,
+      min: 1
+    },
+    pricePerUnit: {
+      type: Number,
+      default: 0
+    }
+  }],
+  totalAmount: {
+    type: Number,
+    default: 0
+  },
+  status: {
+    type: String,
+    enum: ['Pending', 'Approved', 'Cancelled'],
+    default: 'Pending'
+  },
+  paymentStatus: {
+    type: String,
+    enum: ['Credited', 'Paid'],
+    default: 'Credited' // Unpaid by default
+  },
+  paymentMethod: {
+    type: String,
+    enum: ['Cash', 'Cheque', 'Online', null],
+    default: null
+  },
+  paymentDate: Date,
+  approvedBy: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User'
+  },
+  approvedAt: Date,
+  notes: String
+}, {
+  timestamps: true
+});
+
+// Auto-generate order number
+counterSaleOrderSchema.pre('save', async function(next) {
+  if (this.isNew && !this.orderNumber) {
+    const count = await mongoose.model('CounterSaleOrder').countDocuments();
+    this.orderNumber = `CS-${String(count + 1).padStart(6, '0')}`;
+  }
+  next();
+});
+
+// Indexes
+counterSaleOrderSchema.index({ orderNumber: 1 });
+counterSaleOrderSchema.index({ customerId: 1 });
+counterSaleOrderSchema.index({ status: 1 });
+counterSaleOrderSchema.index({ paymentStatus: 1 });
+counterSaleOrderSchema.index({ createdAt: -1 });
+
+export default mongoose.model('CounterSaleOrder', counterSaleOrderSchema);

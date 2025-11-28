@@ -33,6 +33,7 @@ import salarySlipRoutes from './routes/salarySlipRoutes.js';
 import salaryRoutes from './routes/salaryRoutes.js';
 import expenseRoutes from './routes/expenseRoutes.js';
 import counterSaleRoutes from './routes/counterSaleRoutes.js';
+import counterSaleOrderRoutes from './routes/counterSaleOrderRoutes.js';
 
 // Load environment variables
 dotenv.config();
@@ -89,6 +90,7 @@ app.use('/api/salary-slips', salarySlipRoutes);
 app.use('/api/salary', salaryRoutes);
 app.use('/api/expenses', expenseRoutes);
 app.use('/api/counter-sales', counterSaleRoutes);
+app.use('/api/counter-sale', counterSaleOrderRoutes);
 
 // Root route
 app.get('/', (req, res) => {

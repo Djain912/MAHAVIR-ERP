@@ -167,6 +167,24 @@ const chequeManagementSchema = new mongoose.Schema({
     maxlength: [500, 'Remarks cannot exceed 500 characters']
   },
   
+  // Counter Sale Order Reference
+  counterSaleOrderId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'CounterSaleOrder'
+  },
+  
+  // Credit Management Reference (for updating when cleared)
+  creditManagementId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'CreditManagement'
+  },
+  
+  // Flag to track if credit has been updated for this cheque
+  creditUpdated: {
+    type: Boolean,
+    default: false
+  },
+  
   // Audit trail
   statusHistory: [{
     status: {

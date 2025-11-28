@@ -1,105 +1,73 @@
 /**
  * Dashboard Page
- * Comprehensive ERP Analytics Dashboard with nested tabs and filters
+ * Business-focused analytics dashboard with actionable insights
  */
 
 import React, { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { 
-  FaBox, FaTruck, FaUsers, FaStore, FaChartLine, FaDollarSign, 
-  FaMoneyBillWave, FaCalendarAlt, FaFileInvoice, FaWarehouse,
-  FaChartBar, FaChartPie, FaFilter, FaDownload, FaReceipt,
-  FaCashRegister, FaMoneyCheck, FaFileInvoiceDollar, FaArrowUp, FaArrowDown
+  FaTruck, FaStore, FaChartLine, 
+  FaMoneyBillWave, FaExclamationTriangle,
+  FaArrowUp, FaArrowDown, FaRupeeSign,
+  FaFileInvoice, FaCalendarAlt, FaBoxOpen
 } from 'react-icons/fa';
 import { 
-  BarChart, Bar, LineChart, Line, PieChart, Pie, AreaChart, Area,
-  XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, Cell
+  PieChart, Pie, Cell, ResponsiveContainer, Tooltip
 } from 'recharts';
 import Card from '../components/Card';
 import Loading from '../components/Loading';
-import Input from '../components/Input';
-import Select from '../components/Select';
-import Button from '../components/Button';
-import { getDriverStats } from '../services/driverService';
-import { getStockStats, getAvailableStockSummary } from '../services/stockService';
 import { getDispatchStats } from '../services/dispatchService';
-import { getSaleStats } from '../services/saleService';
-import { getAllRetailers } from '../services/retailerService';
-import { getAllWholesalers } from '../services/wholesalerService';
+import { getCreditSummary, getOverdueCredits } from '../services/creditManagementService';
+import { getChequeSummary } from '../services/chequeService';
 import { getDailySummary as getExpenseSummary } from '../services/expenseService';
 import { getDailySummary as getCounterSaleSummary } from '../services/counterSaleService';
-import { getDailyAttendance as getAttendanceSummary } from '../services/attendanceService';
 import { toast } from 'react-toastify';
 
 const Dashboard = () => {
+  const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState('overview');
-  const [activeSubTab, setActiveSubTab] = useState('sales');
-  const [dateFilter, setDateFilter] = useState({
-    startDate: new Date(new Date().setDate(new Date().getDate() - 30)).toISOString().split('T')[0],
-    endDate: new Date().toISOString().split('T')[0]
-  });
-  
   const [stats, setStats] = useState({
-    drivers: null,
-    stock: null,
     dispatches: null,
-    sales: null,
-    availableStock: [],
-    retailers: [],
-    wholesalers: [],
-    expenses: null,
+    creditSummary: null,
+    overdueCredits: [],
+    chequeSummary: null,
     counterSales: null,
-    attendance: null
+    expenses: null
   });
 
   useEffect(() => {
     fetchDashboardData();
-  }, [dateFilter]);
+  }, []);
 
   const fetchDashboardData = async () => {
     try {
       setLoading(true);
       const today = new Date().toISOString().split('T')[0];
+      const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
       
       const [
-        drivers, 
-        stock, 
         dispatches, 
-        sales, 
-        availableStock,
-        retailersResponse,
-        wholesalersResponse,
-        expenses,
+        creditSummary,
+        overdueCredits,
+        chequeSummary,
         counterSales,
-        attendance
+        expenses
       ] = await Promise.all([
-        getDriverStats(),
-        getStockStats(),
-        getDispatchStats(),
-        getSaleStats(),
-        getAvailableStockSummary(),
-        getAllRetailers().catch(() => ({ data: { data: [] } })),
-        getAllWholesalers().catch(() => ({ data: { data: [] } })),
-        getExpenseSummary(today).catch(() => null),
+        getDispatchStats().catch(() => null),
+        getCreditSummary().catch(() => null),
+        getOverdueCredits().catch(() => []),
+        getChequeSummary(thirtyDaysAgo, today).catch(() => null),
         getCounterSaleSummary(today).catch(() => null),
-        getAttendanceSummary(today).catch(() => null)
+        getExpenseSummary(today).catch(() => null)
       ]);
 
-      // Extract actual arrays from response.data.data structure
-      const retailers = retailersResponse?.data?.data || retailersResponse?.data || [];
-      const wholesalers = wholesalersResponse?.data?.data || wholesalersResponse?.data || [];
-
       setStats({ 
-        drivers, 
-        stock, 
         dispatches, 
-        sales, 
-        availableStock: Array.isArray(availableStock) ? availableStock : [],
-        retailers: Array.isArray(retailers) ? retailers : [],
-        wholesalers: Array.isArray(wholesalers) ? wholesalers : [],
-        expenses,
+        creditSummary,
+        overdueCredits: overdueCredits?.data || overdueCredits || [],
+        chequeSummary,
         counterSales,
-        attendance
+        expenses
       });
     } catch (error) {
       toast.error('Failed to load dashboard data');
@@ -109,468 +77,321 @@ const Dashboard = () => {
     }
   };
 
-  if (loading) return <Loading message="Loading analytics..." />;
+  if (loading) return <Loading message="Loading dashboard..." />;
 
-  // Main Tabs Configuration
-  const mainTabs = [
-    { id: 'overview', label: 'Overview', icon: FaChartLine },
-    { id: 'sales', label: 'Sales Analytics', icon: FaDollarSign },
-    { id: 'operations', label: 'Operations', icon: FaTruck },
-    { id: 'inventory', label: 'Inventory', icon: FaBox },
-    { id: 'financial', label: 'Financial', icon: FaMoneyBillWave },
-    { id: 'hr', label: 'HR & Attendance', icon: FaUsers }
-  ];
+  // Calculate key metrics
+  const totalOutstanding = stats.creditSummary?.totalOutstanding || 0;
+  const totalOverdue = Array.isArray(stats.overdueCredits) ? stats.overdueCredits.length : 0;
+  const pendingCheques = stats.chequeSummary?.pending?.count || 0;
+  const pendingChequeAmount = stats.chequeSummary?.pending?.amount || 0;
+  const activeDispatches = stats.dispatches?.active?.count || 0;
+  const todayCounterSales = stats.counterSales?.summary?.totalAmount || 0;
+  const todayExpenses = stats.expenses?.totalExpenses || 0;
 
-  // Sub Tabs for Sales Analytics
-  const salesSubTabs = [
-    { id: 'sales', label: 'Sales Overview' },
-    { id: 'wholesaler', label: 'Wholesaler Sales' },
-    { id: 'retailer', label: 'Retailer Sales' },
-    { id: 'counter', label: 'Counter Sales' }
-  ];
+  // Cheque status data for pie chart
+  const chequeStatusData = [
+    { name: 'Pending', value: stats.chequeSummary?.pending?.count || 0, color: '#f59e0b' },
+    { name: 'Cleared', value: stats.chequeSummary?.cleared?.count || 0, color: '#10b981' },
+    { name: 'Bounced', value: stats.chequeSummary?.bounced?.count || 0, color: '#ef4444' }
+  ].filter(d => d.value > 0);
 
-  // Sub Tabs for Operations
-  const operationsSubTabs = [
-    { id: 'dispatch', label: 'Dispatch' },
-    { id: 'drivers', label: 'Drivers' },
-    { id: 'routes', label: 'Routes' }
-  ];
+  // Dispatch status data
+  const dispatchStatusData = [
+    { name: 'Active', value: stats.dispatches?.active?.count || 0, color: '#3b82f6' },
+    { name: 'Completed', value: stats.dispatches?.completed?.count || 0, color: '#10b981' },
+    { name: 'Pending', value: stats.dispatches?.pending?.count || 0, color: '#f59e0b' }
+  ].filter(d => d.value > 0);
 
-  // Sub Tabs for Inventory
-  const inventorySubTabs = [
-    { id: 'stock', label: 'Stock Levels' },
-    { id: 'movements', label: 'Stock Movements' },
-    { id: 'products', label: 'Product Analysis' }
-  ];
-
-  // Sub Tabs for Financial
-  const financialSubTabs = [
-    { id: 'revenue', label: 'Revenue' },
-    { id: 'expenses', label: 'Expenses' },
-    { id: 'collections', label: 'Collections' },
-    { id: 'cheques', label: 'Cheques' }
-  ];
-
-  // Sub Tabs for HR
-  const hrSubTabs = [
-    { id: 'attendance', label: 'Attendance' },
-    { id: 'salary', label: 'Salary' },
-    { id: 'performance', label: 'Performance' }
-  ];
-
-  const StatCard = ({ title, value, icon: Icon, bgColor, subtitle, trend }) => (
-    <div className="bg-white rounded-xl p-4 border border-gray-100 hover:shadow-md transition-all duration-200">
+  const StatCard = ({ title, value, icon: Icon, bgColor, subtitle, trend, onClick, alert }) => (
+    <div 
+      onClick={onClick}
+      className={`bg-white rounded-xl p-5 border ${alert ? 'border-rose-200 bg-rose-50' : 'border-slate-200'} hover:shadow-lg transition-all duration-200 ${onClick ? 'cursor-pointer' : ''}`}
+    >
       <div className="flex items-start justify-between mb-3">
-        <div className={`p-2.5 rounded-lg ${bgColor}`}>
-          <Icon className="text-white" size={18} />
+        <div className={`p-3 rounded-xl ${bgColor}`}>
+          <Icon className="text-white" size={20} />
         </div>
-        {trend && (
-          <div className={`flex items-center text-xs font-semibold ${trend > 0 ? 'text-green-600' : 'text-red-600'}`}>
-            {trend > 0 ? <FaArrowUp className="mr-0.5" size={10} /> : <FaArrowDown className="mr-0.5" size={10} />}
+        {trend !== undefined && (
+          <div className={`flex items-center text-xs font-bold ${trend >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
+            {trend >= 0 ? <FaArrowUp className="mr-0.5" size={10} /> : <FaArrowDown className="mr-0.5" size={10} />}
             {Math.abs(trend)}%
           </div>
         )}
+        {alert && <FaExclamationTriangle className="text-rose-500" size={16} />}
       </div>
-      <p className="text-xs font-medium text-gray-500 mb-1">{title}</p>
-      <p className="text-2xl font-bold text-gray-900 mb-0.5">{value}</p>
-      {subtitle && <p className="text-xs text-gray-400">{subtitle}</p>}
+      <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1">{title}</p>
+      <p className="text-2xl font-bold text-slate-800">{value}</p>
+      {subtitle && <p className="text-xs text-slate-400 mt-1">{subtitle}</p>}
     </div>
   );
 
-  // Colors for charts
-  const COLORS = {
-    primary: '#ef4444',      // Red
-    secondary: '#10b981',    // Green
-    tertiary: '#f59e0b',     // Yellow
-    success: '#22c55e',      // Green
-    warning: '#eab308',      // Yellow
-    danger: '#ef4444',       // Red
-    info: '#3b82f6',         // Blue
-    purple: '#a855f7'        // Purple
-  };
-
-  const CHART_COLORS = ['#ef4444', '#10b981', '#f59e0b', '#3b82f6', '#a855f7', '#ec4899'];
-
-  // Prepare chart data
-  const stockChartData = stats.availableStock.slice(0, 8).map(item => ({
-    name: item.productName?.substring(0, 15) || 'Unknown',
-    quantity: item.totalQuantity || 0,
-    value: item.totalValue || 0
-  }));
-
-  const salesTrendData = [
-    { month: 'Jan', sales: 45000, target: 50000 },
-    { month: 'Feb', sales: 52000, target: 55000 },
-    { month: 'Mar', sales: 48000, target: 50000 },
-    { month: 'Apr', sales: 61000, target: 60000 },
-    { month: 'May', sales: 55000, target: 58000 },
-    { month: 'Jun', sales: 67000, target: 65000 }
-  ];
-
-  const dispatchStatusData = [
-    { name: 'Completed', value: stats.dispatches?.completed?.count || 0, color: COLORS.success },
-    { name: 'Active', value: stats.dispatches?.active?.count || 0, color: COLORS.warning },
-    { name: 'Pending', value: stats.dispatches?.pending?.count || 0, color: COLORS.tertiary }
-  ];
-
-  const customerDistributionData = [
-    { name: 'Wholesalers', value: stats.wholesalers?.length || 0, color: COLORS.primary },
-    { name: 'Retailers', value: stats.retailers?.length || 0, color: COLORS.secondary }
-  ];
-
-  const driverPerformanceData = [
-    { name: 'Driver A', deliveries: 45, revenue: 125000 },
-    { name: 'Driver B', deliveries: 38, revenue: 98000 },
-    { name: 'Driver C', deliveries: 52, revenue: 142000 },
-    { name: 'Driver D', deliveries: 41, revenue: 110000 },
-    { name: 'Driver E', deliveries: 35, revenue: 87000 }
-  ];
+  const ActionCard = ({ title, description, icon: Icon, color, onClick }) => (
+    <div 
+      onClick={onClick}
+      className="bg-white rounded-xl p-4 border border-slate-200 hover:shadow-lg hover:border-slate-300 transition-all duration-200 cursor-pointer group"
+    >
+      <div className="flex items-center gap-3">
+        <div className={`p-3 rounded-xl ${color} group-hover:scale-110 transition-transform`}>
+          <Icon className="text-white" size={18} />
+        </div>
+        <div>
+          <h3 className="font-semibold text-slate-800">{title}</h3>
+          <p className="text-xs text-slate-500">{description}</p>
+        </div>
+      </div>
+    </div>
+  );
 
   return (
-    <div className="min-h-screen bg-white">
-      <div className="max-w-7xl mx-auto px-6 py-8">
+    <div className="min-h-screen bg-slate-50">
+      <div className="max-w-7xl mx-auto px-6 py-6">
         {/* Header */}
-        <div className="mb-6 animate-fadeIn">
-          <h1 className="text-3xl font-bold text-gray-900 mb-1">Dashboard</h1>
-          <p className="text-sm text-gray-500">Welcome back! Here's your business overview</p>
+        <div className="mb-6">
+          <h1 className="text-2xl font-bold text-slate-800">Dashboard</h1>
+          <p className="text-sm text-slate-500">
+            {new Date().toLocaleDateString('en-IN', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
+          </p>
         </div>
 
-        {/* Statistics Grid */}
+        {/* Key Metrics - What needs attention */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
           <StatCard
-            title="Total Drivers"
-            value={stats.drivers?.totalDrivers || 0}
-            subtitle={`${stats.drivers?.activeDrivers || 0} active`}
-            icon={FaUsers}
-            bgColor="bg-gradient-to-br from-blue-500 to-blue-600"
-            trend={12}
+            title="Total Outstanding"
+            value={`₹${totalOutstanding.toLocaleString('en-IN')}`}
+            icon={FaRupeeSign}
+            bgColor="bg-gradient-to-br from-amber-500 to-amber-600"
+            subtitle="Credit to collect"
+            onClick={() => navigate('/credit-management')}
           />
           <StatCard
-            title="Total Stock Value"
-            value={`₹${(stats.stock?.totalStockValue || 0).toLocaleString()}`}
-            subtitle={`${stats.stock?.totalQuantityRemaining || 0} items`}
-            icon={FaBox}
-            bgColor="bg-gradient-to-br from-green-500 to-green-600"
-            trend={8}
+            title="Overdue Credits"
+            value={totalOverdue}
+            icon={FaExclamationTriangle}
+            bgColor="bg-gradient-to-br from-rose-500 to-rose-600"
+            subtitle="Need immediate attention"
+            onClick={() => navigate('/credit-management')}
+            alert={totalOverdue > 0}
+          />
+          <StatCard
+            title="Pending Cheques"
+            value={pendingCheques}
+            icon={FaFileInvoice}
+            bgColor="bg-gradient-to-br from-violet-500 to-violet-600"
+            subtitle={`₹${pendingChequeAmount.toLocaleString('en-IN')}`}
+            onClick={() => navigate('/cheques')}
           />
           <StatCard
             title="Active Dispatches"
-            value={stats.dispatches?.active?.count || 0}
-            subtitle={`₹${(stats.dispatches?.active?.totalStockValue || 0).toLocaleString()}`}
+            value={activeDispatches}
             icon={FaTruck}
-            bgColor="bg-gradient-to-br from-purple-500 to-purple-600"
-            trend={-3}
-          />
-          <StatCard
-            title="Total Sales"
-            value={`₹${(stats.sales?.totalAmount || 0).toLocaleString()}`}
-            subtitle={`${stats.sales?.totalSales || 0} transactions`}
-            icon={FaChartLine}
-            bgColor="bg-gradient-to-br from-red-500 to-red-600"
-            trend={15}
+            bgColor="bg-gradient-to-br from-sky-500 to-sky-600"
+            subtitle="On the road"
+            onClick={() => navigate('/dispatch')}
           />
         </div>
 
-        {/* Analytics Charts Row 1 */}
+        {/* Today's Summary */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+          <Card className="border border-slate-200">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="font-semibold text-slate-700">Today's Counter Sales</h3>
+              <FaCalendarAlt className="text-slate-400" />
+            </div>
+            <div className="text-3xl font-bold text-emerald-600 mb-2">
+              ₹{todayCounterSales.toLocaleString('en-IN')}
+            </div>
+            <div className="text-sm text-slate-500">
+              {stats.counterSales?.summary?.totalOrders || 0} orders • {stats.counterSales?.summary?.paidOrders || 0} paid
+            </div>
+            <button 
+              onClick={() => navigate('/counter-sales')}
+              className="mt-3 text-sm font-medium text-slate-600 hover:text-slate-800"
+            >
+              View Details →
+            </button>
+          </Card>
+
+          <Card className="border border-slate-200">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="font-semibold text-slate-700">Today's Expenses</h3>
+              <FaMoneyBillWave className="text-slate-400" />
+            </div>
+            <div className="text-3xl font-bold text-rose-600 mb-2">
+              ₹{todayExpenses.toLocaleString('en-IN')}
+            </div>
+            <div className="text-sm text-slate-500">
+              {stats.expenses?.count || 0} expense entries
+            </div>
+            <button 
+              onClick={() => navigate('/expenses')}
+              className="mt-3 text-sm font-medium text-slate-600 hover:text-slate-800"
+            >
+              View Details →
+            </button>
+          </Card>
+
+          <Card className="border border-slate-200">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="font-semibold text-slate-700">Net Position (Today)</h3>
+              <FaChartLine className="text-slate-400" />
+            </div>
+            <div className={`text-3xl font-bold mb-2 ${(todayCounterSales - todayExpenses) >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
+              ₹{(todayCounterSales - todayExpenses).toLocaleString('en-IN')}
+            </div>
+            <div className="text-sm text-slate-500">
+              Sales minus Expenses
+            </div>
+          </Card>
+        </div>
+
+        {/* Charts Row */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">
-          {/* Sales Trend Chart */}
-          <Card title="Sales Trend Analysis" className="border border-gray-100">
-            <ResponsiveContainer width="100%" height={240}>
-              <AreaChart data={salesTrendData}>
-                <defs>
-                  <linearGradient id="colorSales" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor={COLORS.primary} stopOpacity={0.3}/>
-                    <stop offset="95%" stopColor={COLORS.primary} stopOpacity={0}/>
-                  </linearGradient>
-                  <linearGradient id="colorTarget" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor={COLORS.secondary} stopOpacity={0.3}/>
-                    <stop offset="95%" stopColor={COLORS.secondary} stopOpacity={0}/>
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
-                <XAxis dataKey="month" stroke="#6b7280" style={{ fontSize: '12px', fontWeight: '600' }} />
-                <YAxis stroke="#6b7280" style={{ fontSize: '12px', fontWeight: '600' }} />
-                <Tooltip 
-                  contentStyle={{ 
-                    backgroundColor: '#fff', 
-                    border: '1px solid #e5e7eb', 
-                    borderRadius: '12px',
-                    boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)'
-                  }} 
-                />
-                <Legend wrapperStyle={{ fontSize: '12px', fontWeight: '600' }} />
-                <Area type="monotone" dataKey="sales" stroke={COLORS.primary} strokeWidth={2} fill="url(#colorSales)" name="Actual Sales" />
-                <Area type="monotone" dataKey="target" stroke={COLORS.secondary} strokeWidth={2} fill="url(#colorTarget)" name="Target" />
-              </AreaChart>
-            </ResponsiveContainer>
+          {/* Cheque Status */}
+          <Card title="Cheque Status (Last 30 Days)" className="border border-slate-200">
+            {chequeStatusData.length > 0 ? (
+              <div className="flex items-center">
+                <ResponsiveContainer width="50%" height={180}>
+                  <PieChart>
+                    <Pie
+                      data={chequeStatusData}
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={45}
+                      outerRadius={70}
+                      paddingAngle={3}
+                      dataKey="value"
+                    >
+                      {chequeStatusData.map((entry, index) => (
+                        <Cell key={`cell-${index}`} fill={entry.color} />
+                      ))}
+                    </Pie>
+                    <Tooltip />
+                  </PieChart>
+                </ResponsiveContainer>
+                <div className="flex-1 space-y-3">
+                  {chequeStatusData.map((item, idx) => (
+                    <div key={idx} className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <div className="w-3 h-3 rounded-full" style={{ backgroundColor: item.color }}></div>
+                        <span className="text-sm font-medium text-slate-600">{item.name}</span>
+                      </div>
+                      <span className="text-sm font-bold text-slate-800">{item.value}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div className="text-center py-8 text-slate-400">No cheque data available</div>
+            )}
           </Card>
 
-          {/* Stock Distribution Chart */}
-          <Card title="Top Stock Products" className="border border-gray-100">
-            <ResponsiveContainer width="100%" height={240}>
-              <BarChart data={stockChartData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
-                <XAxis dataKey="name" stroke="#6b7280" style={{ fontSize: '11px', fontWeight: '600' }} angle={-45} textAnchor="end" height={80} />
-                <YAxis stroke="#6b7280" style={{ fontSize: '12px', fontWeight: '600' }} />
-                <Tooltip 
-                  contentStyle={{ 
-                    backgroundColor: '#fff', 
-                    border: '1px solid #e5e7eb', 
-                    borderRadius: '12px',
-                    boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)'
-                  }} 
-                />
-                <Legend wrapperStyle={{ fontSize: '12px', fontWeight: '600' }} />
-                <Bar dataKey="quantity" fill={COLORS.primary} name="Quantity" radius={[8, 8, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
+          {/* Dispatch Status */}
+          <Card title="Dispatch Status" className="border border-slate-200">
+            {dispatchStatusData.length > 0 ? (
+              <div className="flex items-center">
+                <ResponsiveContainer width="50%" height={180}>
+                  <PieChart>
+                    <Pie
+                      data={dispatchStatusData}
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={45}
+                      outerRadius={70}
+                      paddingAngle={3}
+                      dataKey="value"
+                    >
+                      {dispatchStatusData.map((entry, index) => (
+                        <Cell key={`cell-${index}`} fill={entry.color} />
+                      ))}
+                    </Pie>
+                    <Tooltip />
+                  </PieChart>
+                </ResponsiveContainer>
+                <div className="flex-1 space-y-3">
+                  {dispatchStatusData.map((item, idx) => (
+                    <div key={idx} className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <div className="w-3 h-3 rounded-full" style={{ backgroundColor: item.color }}></div>
+                        <span className="text-sm font-medium text-slate-600">{item.name}</span>
+                      </div>
+                      <span className="text-sm font-bold text-slate-800">{item.value}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div className="text-center py-8 text-slate-400">No dispatch data available</div>
+            )}
           </Card>
         </div>
 
-        {/* Analytics Charts Row 2 */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
-          {/* Dispatch Status Pie Chart */}
-          <Card title="Dispatch Status" className="border border-gray-100">
-            <ResponsiveContainer width="100%" height={220}>
-              <PieChart>
-                <Pie
-                  data={dispatchStatusData}
-                  cx="50%"
-                  cy="50%"
-                  labelLine={false}
-                  label={({ name, percent }) => `${name}: ${(percent * 100).toFixed(0)}%`}
-                  outerRadius={80}
-                  fill="#8884d8"
-                  dataKey="value"
+        {/* Overdue Credits Alert */}
+        {Array.isArray(stats.overdueCredits) && stats.overdueCredits.length > 0 && (
+          <Card title="⚠️ Overdue Credits - Needs Attention" className="border border-rose-200 bg-rose-50 mb-6">
+            <div className="space-y-2 max-h-60 overflow-y-auto">
+              {stats.overdueCredits.slice(0, 5).map((credit, idx) => (
+                <div key={idx} className="flex items-center justify-between p-3 bg-white rounded-lg border border-rose-100">
+                  <div>
+                    <div className="font-semibold text-slate-800">{credit.partyName || 'Unknown'}</div>
+                    <div className="text-xs text-slate-500">{credit.partyType} • {credit.daysPastDue || 0} days overdue</div>
+                  </div>
+                  <div className="text-right">
+                    <div className="font-bold text-rose-600">₹{(credit.outstandingBalance || 0).toLocaleString('en-IN')}</div>
+                    <button 
+                      onClick={() => navigate('/credit-management')}
+                      className="text-xs text-slate-500 hover:text-slate-700"
+                    >
+                      View →
+                    </button>
+                  </div>
+                </div>
+              ))}
+              {stats.overdueCredits.length > 5 && (
+                <button 
+                  onClick={() => navigate('/credit-management')}
+                  className="w-full py-2 text-sm font-medium text-rose-600 hover:text-rose-700"
                 >
-                  {dispatchStatusData.map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={entry.color} />
-                  ))}
-                </Pie>
-                <Tooltip contentStyle={{ 
-                  backgroundColor: '#fff', 
-                  border: '1px solid #e5e7eb', 
-                  borderRadius: '12px',
-                  fontSize: '12px',
-                  fontWeight: '600'
-                }} />
-              </PieChart>
-            </ResponsiveContainer>
+                  View all {stats.overdueCredits.length} overdue credits →
+                </button>
+              )}
+            </div>
           </Card>
-
-          {/* Customer Distribution */}
-          <Card title="Customer Distribution" className="border border-gray-100">
-            <ResponsiveContainer width="100%" height={220}>
-              <PieChart>
-                <Pie
-                  data={customerDistributionData}
-                  cx="50%"
-                  cy="50%"
-                  labelLine={false}
-                  label={({ name, value }) => `${name}: ${value}`}
-                  outerRadius={80}
-                  fill="#8884d8"
-                  dataKey="value"
-                >
-                  {customerDistributionData.map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={entry.color} />
-                  ))}
-                </Pie>
-                <Tooltip contentStyle={{ 
-                  backgroundColor: '#fff', 
-                  border: '1px solid #e5e7eb', 
-                  borderRadius: '12px',
-                  fontSize: '12px',
-                  fontWeight: '600'
-                }} />
-              </PieChart>
-            </ResponsiveContainer>
-          </Card>
-
-          {/* Driver Performance */}
-          <Card title="Driver Performance" className="border border-gray-100">
-            <ResponsiveContainer width="100%" height={220}>
-              <BarChart data={driverPerformanceData} layout="horizontal">
-                <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
-                <XAxis type="number" stroke="#6b7280" style={{ fontSize: '11px', fontWeight: '600' }} />
-                <YAxis type="category" dataKey="name" stroke="#6b7280" style={{ fontSize: '11px', fontWeight: '600' }} width={70} />
-                <Tooltip 
-                  contentStyle={{ 
-                    backgroundColor: '#fff', 
-                    border: '1px solid #e5e7eb', 
-                    borderRadius: '12px',
-                    fontSize: '12px',
-                    fontWeight: '600'
-                  }} 
-                />
-                <Bar dataKey="deliveries" fill={COLORS.secondary} radius={[0, 8, 8, 0]} name="Deliveries" />
-              </BarChart>
-            </ResponsiveContainer>
-          </Card>
-        </div>
-
-      {/* Available Stock */}
-      <Card title="Available Stock Summary" className="mb-6 border border-gray-100 animate-fadeIn">
-        {stats.availableStock.length === 0 ? (
-          <div className="text-center py-8">
-            <FaWarehouse className="mx-auto text-gray-300 mb-3" size={40} />
-            <p className="text-gray-400 text-sm">No stock available</p>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-gray-100">
-              <thead className="bg-gray-50">
-                <tr>
-                  <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wide">Product</th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wide">Quantity</th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wide">Value</th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wide">Batches</th>
-                </tr>
-              </thead>
-              <tbody className="bg-white divide-y divide-gray-50">
-                {Array.isArray(stats.availableStock) && stats.availableStock.length > 0 ? (
-                  stats.availableStock.map((item, index) => (
-                    <tr key={index} className="hover:bg-gray-50 transition-colors">
-                      <td className="px-4 py-3 whitespace-nowrap">
-                        <div className="text-sm font-semibold text-gray-900">{item.productName}</div>
-                        <div className="text-xs text-gray-500">{item.productSize}</div>
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-sm font-semibold text-gray-900">
-                        {item.totalQuantity}
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-sm font-semibold text-gray-900">
-                        ₹{item.totalValue?.toLocaleString() || 0}
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-sm font-semibold text-gray-900">
-                        {item.batches}
-                      </td>
-                    </tr>
-                  ))
-                ) : (
-                  <tr>
-                    <td colSpan="4" className="px-4 py-6 text-center text-gray-400 text-sm">
-                      No stock data available
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
         )}
-      </Card>
 
-      {/* Customers Overview */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
-        {/* Wholesalers */}
-        <Card title="Wholesalers Summary" className="border border-gray-100 animate-fadeIn">
-          <div className="mb-4 p-3 bg-accent-green rounded-lg border border-green-200">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-xs font-medium text-gray-600 mb-0.5">Total Wholesalers</p>
-                <span className="text-2xl font-bold text-gray-900">{stats.wholesalers?.length || 0}</span>
-              </div>
-              <div className="p-2 bg-green-500 rounded-lg">
-                <FaStore className="text-white" size={20} />
-              </div>
-            </div>
+        {/* Quick Actions */}
+        <Card title="Quick Actions" className="border border-slate-200">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <ActionCard
+              title="New Dispatch"
+              description="Create dispatch"
+              icon={FaTruck}
+              color="bg-sky-500"
+              onClick={() => navigate('/dispatch')}
+            />
+            <ActionCard
+              title="Stock Intake"
+              description="Add new stock"
+              icon={FaBoxOpen}
+              color="bg-emerald-500"
+              onClick={() => navigate('/stock-intake')}
+            />
+            <ActionCard
+              title="Counter Sales"
+              description="Process orders"
+              icon={FaStore}
+              color="bg-violet-500"
+              onClick={() => navigate('/counter-sales')}
+            />
+            <ActionCard
+              title="Add Expense"
+              description="Record expense"
+              icon={FaMoneyBillWave}
+              color="bg-rose-500"
+              onClick={() => navigate('/expenses')}
+            />
           </div>
-          {stats.wholesalers && stats.wholesalers.length > 0 ? (
-            <div className="space-y-2 max-h-80 overflow-y-auto pr-2">
-              {stats.wholesalers.slice(0, 5).map((wholesaler) => (
-                <div key={wholesaler._id} className="flex items-center justify-between p-3 bg-gray-50 hover:bg-gray-100 rounded-lg transition-colors">
-                  <div className="flex-1">
-                    <div className="font-semibold text-sm text-gray-900">{wholesaler.businessName || wholesaler.name}</div>
-                    <div className="text-xs text-gray-500 mt-0.5">{wholesaler.phone}</div>
-                  </div>
-                  <div className="text-right ml-4">
-                    <div className="text-xs text-gray-500 uppercase">Credit</div>
-                    <div className="text-sm font-bold text-gray-900">₹{(wholesaler.creditLimit || 0).toLocaleString()}</div>
-                  </div>
-                </div>
-              ))}
-              {stats.wholesalers.length > 5 && (
-                <a href="/wholesalers" className="block text-center text-sm font-semibold text-red-600 hover:text-red-700 py-2 px-3 bg-red-50 hover:bg-red-100 rounded-lg transition-colors">
-                  View all {stats.wholesalers.length} wholesalers →
-                </a>
-              )}
-            </div>
-          ) : (
-            <div className="text-center py-8">
-              <FaStore className="mx-auto text-gray-300 mb-2" size={32} />
-              <p className="text-gray-400 text-sm">No wholesalers found</p>
-            </div>
-          )}
-        </Card>
-
-        {/* Retailers */}
-        <Card title="Retailers Summary" className="border border-gray-100 animate-fadeIn">
-          <div className="mb-4 p-3 bg-accent-yellow rounded-lg border border-yellow-200">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-xs font-medium text-gray-600 mb-0.5">Total Retailers</p>
-                <span className="text-2xl font-bold text-gray-900">{stats.retailers?.length || 0}</span>
-              </div>
-              <div className="p-2 bg-yellow-500 rounded-lg">
-                <FaStore className="text-white" size={20} />
-              </div>
-            </div>
-          </div>
-          {stats.retailers && stats.retailers.length > 0 ? (
-            <div className="space-y-2 max-h-80 overflow-y-auto pr-2">
-              {stats.retailers.slice(0, 5).map((retailer) => (
-                <div key={retailer._id} className="flex items-center justify-between p-3 bg-gray-50 hover:bg-gray-100 rounded-lg transition-colors">
-                  <div className="flex-1">
-                    <div className="font-semibold text-sm text-gray-900">{retailer.shopName || retailer.name}</div>
-                    <div className="text-xs text-gray-500 mt-0.5">{retailer.phone}</div>
-                  </div>
-                  <div className="text-right ml-4">
-                    <div className="text-xs text-gray-500 font-medium uppercase tracking-wide">Credit Limit</div>
-                    <div className="text-sm font-bold text-black">₹{(retailer.creditLimit || 0).toLocaleString()}</div>
-                  </div>
-                </div>
-              ))}
-              {stats.retailers.length > 5 && (
-                <a href="/retailers" className="block text-center text-sm font-semibold text-rose-500 hover:text-rose-600 py-3 px-4 bg-rose-50 hover:bg-rose-100 rounded-xl transition-colors">
-                  View all {stats.retailers.length} retailers →
-                </a>
-              )}
-            </div>
-          ) : (
-            <div className="text-center py-12">
-              <FaStore className="mx-auto text-gray-300 mb-3" size={40} />
-              <p className="text-gray-400 font-medium text-sm">No retailers found</p>
-            </div>
-          )}
         </Card>
       </div>
-
-      {/* Quick Actions */}
-      <Card title="Quick Actions" className="border border-gray-100 animate-fadeIn">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <a
-            href="/stock-intake"
-            className="group flex items-center justify-center space-x-3 p-6 border-2 border-gray-200 rounded-2xl hover:border-black hover:bg-gray-50 transition-all duration-300"
-          >
-            <FaBox className="text-black group-hover:scale-110 transition-transform" size={24} />
-            <span className="font-semibold text-black">Add Stock</span>
-          </a>
-          <a
-            href="/dispatch"
-            className="group flex items-center justify-center space-x-3 p-6 border-2 border-gray-200 rounded-2xl hover:border-black hover:bg-gray-50 transition-all duration-300"
-          >
-            <FaTruck className="text-black group-hover:scale-110 transition-transform" size={24} />
-            <span className="font-semibold text-black">Create Dispatch</span>
-          </a>
-          <a
-            href="/reports"
-            className="group flex items-center justify-center space-x-3 p-6 border-2 border-gray-200 rounded-2xl hover:border-rose-500 hover:bg-rose-50 transition-all duration-300"
-          >
-            <FaChartLine className="text-rose-500 group-hover:scale-110 transition-transform" size={24} />
-            <span className="font-semibold text-black group-hover:text-rose-500">View Reports</span>
-          </a>
-        </div>
-      </Card>
-    </div>
     </div>
   );
 };

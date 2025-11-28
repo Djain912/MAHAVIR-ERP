@@ -85,17 +85,17 @@ const CreditCollectionModal = ({ shop, creditItems = [], onClose, onSubmit }) =>
   if (!shop) return null;
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+    <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-4 animate-fade-in">
+      <div className="bg-white rounded-2xl shadow-modal w-full max-w-2xl max-h-[90vh] overflow-y-auto border border-slate-200 animate-scale-in">
         {/* Header */}
-        <div className="bg-gradient-to-r from-green-600 to-green-700 px-6 py-4 flex items-center justify-between sticky top-0">
+        <div className="bg-gradient-to-r from-emerald-600 to-emerald-700 px-6 py-4 flex items-center justify-between sticky top-0">
           <h3 className="text-xl font-bold text-white flex items-center gap-2">
             <FaMoneyBillWave />
             Collect Credit from {shop.shopName || shop.name}
           </h3>
           <button
             onClick={onClose}
-            className="text-white hover:text-green-200 transition-colors"
+            className="text-white hover:text-emerald-200 transition-colors p-2 rounded-xl hover:bg-white/10"
           >
             <FaTimes className="text-xl" />
           </button>
@@ -103,10 +103,10 @@ const CreditCollectionModal = ({ shop, creditItems = [], onClose, onSubmit }) =>
 
         <form onSubmit={handleSubmit} className="p-6">
           {/* Outstanding Summary */}
-          <div className="bg-red-50 border-l-4 border-red-500 rounded-lg p-4 mb-6">
+          <div className="bg-rose-50 border-l-4 border-rose-500 rounded-xl p-4 mb-6">
             <div className="flex justify-between items-center">
-              <span className="text-gray-700 font-semibold">Total Outstanding:</span>
-              <span className="text-3xl font-bold text-red-600">
+              <span className="text-slate-700 font-semibold">Total Outstanding:</span>
+              <span className="text-3xl font-bold text-rose-600">
                 ₹{getTotalOutstanding().toLocaleString()}
               </span>
             </div>
@@ -115,32 +115,32 @@ const CreditCollectionModal = ({ shop, creditItems = [], onClose, onSubmit }) =>
           {/* Select Credits */}
           {creditItems.length > 0 && (
             <div className="mb-6">
-              <label className="block text-sm font-semibold text-gray-700 mb-3">
+              <label className="block text-sm font-semibold text-slate-700 mb-3">
                 Collecting Against:
               </label>
-              <div className="space-y-2 max-h-48 overflow-y-auto bg-gray-50 rounded-lg p-3">
+              <div className="space-y-2 max-h-48 overflow-y-auto bg-slate-50 rounded-xl p-3 border border-slate-200">
                 {creditItems.filter(c => c.outstanding > 0).map(credit => (
                   <label
                     key={credit.id}
-                    className="flex items-center gap-3 p-3 bg-white rounded border border-gray-200 hover:border-green-500 cursor-pointer transition-colors"
+                    className="flex items-center gap-3 p-3 bg-white rounded-xl border border-slate-200 hover:border-emerald-500 cursor-pointer transition-colors"
                   >
                     <input
                       type="checkbox"
                       checked={formData.selectedCredits.includes(credit.id)}
                       onChange={() => toggleCredit(credit.id)}
-                      className="w-4 h-4 text-green-600"
+                      className="w-4 h-4 text-emerald-600 rounded border-slate-300 focus:ring-emerald-500"
                     />
                     <div className="flex-1">
                       <div className="flex justify-between items-start">
-                        <span className="text-sm text-gray-700">
+                        <span className="text-sm text-slate-700">
                           {new Date(credit.date).toLocaleDateString('en-IN')}
                         </span>
-                        <span className="text-sm font-bold text-red-600">
+                        <span className="text-sm font-bold text-rose-600">
                           ₹{credit.outstanding.toLocaleString()}
                         </span>
                       </div>
                       {credit.received > 0 && (
-                        <span className="text-xs text-gray-500">
+                        <span className="text-xs text-slate-500">
                           (₹{credit.received} already received)
                         </span>
                       )}
@@ -153,37 +153,37 @@ const CreditCollectionModal = ({ shop, creditItems = [], onClose, onSubmit }) =>
 
           {/* Amount */}
           <div className="mb-6">
-            <label className="block text-sm font-semibold text-gray-700 mb-2">
-              Amount Received <span className="text-red-500">*</span>
+            <label className="block text-sm font-semibold text-slate-700 mb-2">
+              Amount Received <span className="text-rose-500">*</span>
             </label>
             <input
               type="number"
               value={formData.amount}
               onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
-              className="w-full border border-gray-300 rounded-lg px-4 py-3 text-lg font-semibold focus:ring-2 focus:ring-green-500 focus:border-green-500"
+              className="w-full border-2 border-slate-200 rounded-xl px-4 py-3 text-lg font-semibold focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition-all"
               placeholder="0.00"
               min="0"
               step="0.01"
               required
             />
-            <p className="text-xs text-gray-500 mt-1">
+            <p className="text-xs text-slate-500 mt-1.5">
               Maximum: ₹{getTotalOutstanding().toLocaleString()}
             </p>
           </div>
 
           {/* Payment Mode */}
           <div className="mb-6">
-            <label className="block text-sm font-semibold text-gray-700 mb-3">
-              Payment Mode <span className="text-red-500">*</span>
+            <label className="block text-sm font-semibold text-slate-700 mb-3">
+              Payment Mode <span className="text-rose-500">*</span>
             </label>
             <div className="grid grid-cols-3 gap-3">
               {['Cash', 'Cheque', 'Online'].map(mode => (
                 <label
                   key={mode}
-                  className={`flex items-center justify-center gap-2 p-4 border-2 rounded-lg cursor-pointer transition-all ${
+                  className={`flex items-center justify-center gap-2 p-4 border-2 rounded-xl cursor-pointer transition-all ${
                     formData.paymentMode === mode
-                      ? 'border-green-500 bg-green-50 text-green-700'
-                      : 'border-gray-200 hover:border-green-300'
+                      ? 'border-emerald-500 bg-emerald-50 text-emerald-700'
+                      : 'border-slate-200 hover:border-emerald-300'
                   }`}
                 >
                   <input
@@ -202,19 +202,19 @@ const CreditCollectionModal = ({ shop, creditItems = [], onClose, onSubmit }) =>
 
           {/* Cheque Details */}
           {formData.paymentMode === 'Cheque' && (
-            <div className="mb-6 p-4 bg-blue-50 rounded-lg border border-blue-200">
-              <h4 className="font-semibold text-blue-900 mb-4">Cheque Details</h4>
+            <div className="mb-6 p-4 bg-slate-50 rounded-xl border border-slate-200">
+              <h4 className="font-semibold text-slate-800 mb-4">Cheque Details</h4>
               
               <div className="grid grid-cols-2 gap-4 mb-4">
                 <div>
-                  <label className="block text-sm font-semibold text-gray-700 mb-2">
-                    Cheque Number <span className="text-red-500">*</span>
+                  <label className="block text-sm font-semibold text-slate-700 mb-2">
+                    Cheque Number <span className="text-rose-500">*</span>
                   </label>
                   <input
                     type="text"
                     value={formData.chequeNumber}
                     onChange={(e) => setFormData({ ...formData, chequeNumber: e.target.value })}
-                    className="w-full border border-gray-300 rounded-lg px-4 py-2 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                    className="w-full border-2 border-slate-200 rounded-xl px-4 py-2.5 focus:ring-2 focus:ring-slate-500 focus:border-slate-500 transition-all"
                     placeholder="6 digits"
                     maxLength="6"
                     pattern="\d{6}"
@@ -223,28 +223,28 @@ const CreditCollectionModal = ({ shop, creditItems = [], onClose, onSubmit }) =>
                 </div>
                 
                 <div>
-                  <label className="block text-sm font-semibold text-gray-700 mb-2">
-                    Cheque Date <span className="text-red-500">*</span>
+                  <label className="block text-sm font-semibold text-slate-700 mb-2">
+                    Cheque Date <span className="text-rose-500">*</span>
                   </label>
                   <input
                     type="date"
                     value={formData.chequeDate}
                     onChange={(e) => setFormData({ ...formData, chequeDate: e.target.value })}
-                    className="w-full border border-gray-300 rounded-lg px-4 py-2 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                    className="w-full border-2 border-slate-200 rounded-xl px-4 py-2.5 focus:ring-2 focus:ring-slate-500 focus:border-slate-500 transition-all"
                     required
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-2">
-                  Bank Name <span className="text-red-500">*</span>
+                <label className="block text-sm font-semibold text-slate-700 mb-2">
+                  Bank Name <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="text"
                   value={formData.bankName}
                   onChange={(e) => setFormData({ ...formData, bankName: e.target.value })}
-                  className="w-full border border-gray-300 rounded-lg px-4 py-2 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                  className="w-full border-2 border-slate-200 rounded-xl px-4 py-2.5 focus:ring-2 focus:ring-slate-500 focus:border-slate-500 transition-all"
                   placeholder="Enter bank name"
                   required
                 />
@@ -254,13 +254,13 @@ const CreditCollectionModal = ({ shop, creditItems = [], onClose, onSubmit }) =>
 
           {/* Notes */}
           <div className="mb-6">
-            <label className="block text-sm font-semibold text-gray-700 mb-2">
+            <label className="block text-sm font-semibold text-slate-700 mb-2">
               Notes (Optional)
             </label>
             <textarea
               value={formData.notes}
               onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-              className="w-full border border-gray-300 rounded-lg px-4 py-2 focus:ring-2 focus:ring-green-500 focus:border-green-500"
+              className="w-full border-2 border-slate-200 rounded-xl px-4 py-2.5 focus:ring-2 focus:ring-slate-500 focus:border-slate-500 transition-all"
               rows="3"
               placeholder="Any additional notes..."
             />
@@ -271,13 +271,13 @@ const CreditCollectionModal = ({ shop, creditItems = [], onClose, onSubmit }) =>
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 px-6 py-3 border border-gray-300 rounded-lg text-gray-700 font-semibold hover:bg-gray-50 transition-colors"
+              className="flex-1 px-6 py-3 border-2 border-slate-200 rounded-xl text-slate-700 font-semibold hover:bg-slate-50 transition-colors"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="flex-1 flex items-center justify-center gap-2 px-6 py-3 bg-green-600 text-white rounded-lg font-semibold hover:bg-green-700 transition-colors"
+              className="flex-1 flex items-center justify-center gap-2 px-6 py-3 bg-emerald-600 text-white rounded-xl font-semibold hover:bg-emerald-700 transition-colors shadow-soft hover:shadow-card"
             >
               <FaCheckCircle />
               Record Collection

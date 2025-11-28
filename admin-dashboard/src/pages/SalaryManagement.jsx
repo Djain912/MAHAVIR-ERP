@@ -150,20 +150,20 @@ const SalaryManagement = () => {
 
   const getStatusColor = (status) => {
     switch (status) {
-      case 'Draft': return 'bg-gray-100 text-gray-800';
-      case 'Approved': return 'bg-blue-100 text-blue-800';
-      case 'Paid': return 'bg-green-100 text-green-800';
-      case 'Cancelled': return 'bg-red-100 text-red-800';
-      default: return 'bg-gray-100 text-gray-800';
+      case 'Draft': return 'bg-slate-100 text-slate-800';
+      case 'Approved': return 'bg-slate-200 text-slate-800';
+      case 'Paid': return 'bg-emerald-100 text-emerald-800';
+      case 'Cancelled': return 'bg-rose-100 text-rose-800';
+      default: return 'bg-slate-100 text-slate-800';
     }
   };
 
   const getPaymentStatusColor = (status) => {
     switch (status) {
-      case 'Pending': return 'bg-yellow-100 text-yellow-800';
+      case 'Pending': return 'bg-amber-100 text-amber-800';
       case 'Partially-Paid': return 'bg-orange-100 text-orange-800';
-      case 'Paid': return 'bg-green-100 text-green-800';
-      default: return 'bg-gray-100 text-gray-800';
+      case 'Paid': return 'bg-emerald-100 text-emerald-800';
+      default: return 'bg-slate-100 text-slate-800';
     }
   };
 
@@ -172,7 +172,7 @@ const SalaryManagement = () => {
   return (
     <div className="space-y-6">
       <div className="flex justify-between items-center">
-        <h1 className="text-2xl font-bold text-gray-900">Salary Management</h1>
+        <h1 className="text-2xl font-bold text-slate-800">Salary Management</h1>
         <div className="flex gap-2">
           <Button onClick={() => setShowGenerateModal(true)} variant="secondary">
             Generate Single
@@ -186,108 +186,117 @@ const SalaryManagement = () => {
       {/* Summary */}
       {summary && (
         <Card className="p-4">
-          <h3 className="font-semibold mb-3">Summary</h3>
+          <h3 className="font-semibold mb-3 text-slate-800">Summary</h3>
           <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
             <div>
-              <div className="text-sm text-gray-600">Total Slips</div>
-              <div className="text-2xl font-bold">{summary.totalSlips}</div>
+              <div className="text-sm text-slate-600">Total Slips</div>
+              <div className="text-2xl font-bold text-slate-800">{summary.totalSlips}</div>
             </div>
             <div>
-              <div className="text-sm text-gray-600">Gross Salary</div>
-              <div className="text-2xl font-bold text-green-600">₹{summary.totalGross.toLocaleString()}</div>
+              <div className="text-sm text-slate-600">Gross Salary</div>
+              <div className="text-2xl font-bold text-emerald-600">₹{summary.totalGross.toLocaleString()}</div>
             </div>
             <div>
-              <div className="text-sm text-gray-600">Deductions</div>
-              <div className="text-2xl font-bold text-red-600">₹{summary.totalDeductions.toLocaleString()}</div>
+              <div className="text-sm text-slate-600">Deductions</div>
+              <div className="text-2xl font-bold text-rose-600">₹{summary.totalDeductions.toLocaleString()}</div>
             </div>
             <div>
-              <div className="text-sm text-gray-600">Net Salary</div>
-              <div className="text-2xl font-bold text-blue-600">₹{summary.totalNet.toLocaleString()}</div>
+              <div className="text-sm text-slate-600">Net Salary</div>
+              <div className="text-2xl font-bold text-slate-700">₹{summary.totalNet.toLocaleString()}</div>
             </div>
             <div>
-              <div className="text-sm text-gray-600">Pending</div>
-              <div className="text-2xl font-bold text-orange-600">₹{summary.totalPending.toLocaleString()}</div>
+              <div className="text-sm text-slate-600">Pending</div>
+              <div className="text-2xl font-bold text-amber-500">₹{summary.totalPending.toLocaleString()}</div>
             </div>
           </div>
         </Card>
       )}
 
       {/* Filters */}
-      <Card className="p-4">
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-          <Select
-            label="Month"
-            value={filters.month}
-            onChange={(e) => setFilters({ ...filters, month: parseInt(e.target.value) })}
-            options={[
-              { value: 1, label: 'January' },
-              { value: 2, label: 'February' },
-              { value: 3, label: 'March' },
-              { value: 4, label: 'April' },
-              { value: 5, label: 'May' },
-              { value: 6, label: 'June' },
-              { value: 7, label: 'July' },
-              { value: 8, label: 'August' },
-              { value: 9, label: 'September' },
-              { value: 10, label: 'October' },
-              { value: 11, label: 'November' },
-              { value: 12, label: 'December' }
-            ]}
-          />
-          <Input
-            label="Year"
-            type="number"
-            value={filters.year}
-            onChange={(e) => setFilters({ ...filters, year: parseInt(e.target.value) })}
-          />
-          <Select
-            label="Status"
-            value={filters.status}
-            onChange={(e) => setFilters({ ...filters, status: e.target.value })}
-            options={[
-              { value: '', label: 'All Status' },
-              { value: 'Draft', label: 'Draft' },
-              { value: 'Approved', label: 'Approved' },
-              { value: 'Paid', label: 'Paid' }
-            ]}
-          />
-          <Select
-            label="Payment Status"
-            value={filters.paymentStatus}
-            onChange={(e) => setFilters({ ...filters, paymentStatus: e.target.value })}
-            options={[
-              { value: '', label: 'All Payments' },
-              { value: 'Pending', label: 'Pending' },
-              { value: 'Partially-Paid', label: 'Partially Paid' },
-              { value: 'Paid', label: 'Paid' }
-            ]}
-          />
+      <div className="mb-6">
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Month</label>
+            <select
+              value={filters.month}
+              onChange={(e) => setFilters({ ...filters, month: parseInt(e.target.value) })}
+              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500 bg-white"
+            >
+              <option value="1">January</option>
+              <option value="2">February</option>
+              <option value="3">March</option>
+              <option value="4">April</option>
+              <option value="5">May</option>
+              <option value="6">June</option>
+              <option value="7">July</option>
+              <option value="8">August</option>
+              <option value="9">September</option>
+              <option value="10">October</option>
+              <option value="11">November</option>
+              <option value="12">December</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Year</label>
+            <input
+              type="number"
+              value={filters.year}
+              onChange={(e) => setFilters({ ...filters, year: parseInt(e.target.value) })}
+              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Status</label>
+            <select
+              value={filters.status}
+              onChange={(e) => setFilters({ ...filters, status: e.target.value })}
+              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500 bg-white"
+            >
+              <option value="">All Status</option>
+              <option value="Draft">Draft</option>
+              <option value="Approved">Approved</option>
+              <option value="Paid">Paid</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Payment Status</label>
+            <select
+              value={filters.paymentStatus}
+              onChange={(e) => setFilters({ ...filters, paymentStatus: e.target.value })}
+              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500 bg-white"
+            >
+              <option value="">All Payments</option>
+              <option value="Pending">Pending</option>
+              <option value="Partially-Paid">Partially Paid</option>
+              <option value="Paid">Paid</option>
+            </select>
+          </div>
         </div>
-      </Card>
+      </div>
 
       {/* Salary Slips Table */}
-      <Card className="overflow-hidden">
+      <Card className="overflow-hidden rounded-xl">
         <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-gray-200">
-            <thead className="bg-gray-50">
+          <table className="min-w-full divide-y divide-slate-200">
+            <thead className="bg-slate-50">
               <tr>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Employee</th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Period</th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Working Days</th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Gross</th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Deductions</th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Net Salary</th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Status</th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Payment</th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Actions</th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Employee</th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Period</th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Working Days</th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Gross</th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Deductions</th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Net Salary</th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Status</th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Payment</th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Actions</th>
               </tr>
             </thead>
-            <tbody className="bg-white divide-y divide-gray-200">
+            <tbody className="bg-white divide-y divide-slate-200">
               {salarySlips.map(slip => (
-                <tr key={slip._id} className="hover:bg-gray-50">
+                <tr key={slip._id} className="hover:bg-slate-50">
                   <td className="px-4 py-3">
-                    <div className="font-medium">{slip.employeeId?.name}</div>
-                    <div className="text-xs text-gray-600">{slip.employeeId?.role}</div>
+                    <div className="font-medium text-slate-800">{slip.employeeId?.name}</div>
+                    <div className="text-xs text-slate-600">{slip.employeeId?.role}</div>
                   </td>
                   <td className="px-4 py-3 text-sm">
                     {getMonthName(slip.month)} {slip.year}
@@ -295,13 +304,13 @@ const SalaryManagement = () => {
                   <td className="px-4 py-3 text-sm">
                     {slip.attendance.workingDays} / {slip.attendance.totalDays}
                   </td>
-                  <td className="px-4 py-3 text-sm font-medium text-green-600">
+                  <td className="px-4 py-3 text-sm font-medium text-emerald-600">
                     ₹{slip.grossSalary.toLocaleString()}
                   </td>
-                  <td className="px-4 py-3 text-sm font-medium text-red-600">
+                  <td className="px-4 py-3 text-sm font-medium text-rose-600">
                     ₹{slip.totalDeductions.toLocaleString()}
                   </td>
-                  <td className="px-4 py-3 text-sm font-bold text-blue-600">
+                  <td className="px-4 py-3 text-sm font-bold text-slate-700">
                     ₹{slip.netSalary.toLocaleString()}
                   </td>
                   <td className="px-4 py-3">
@@ -318,14 +327,14 @@ const SalaryManagement = () => {
                     <div className="flex gap-2">
                       <button
                         onClick={() => handleViewSlip(slip)}
-                        className="text-blue-600 hover:text-blue-800 text-sm"
+                        className="text-slate-600 hover:text-slate-800 text-sm"
                       >
                         View
                       </button>
                       {slip.status === 'Draft' && (
                         <button
                           onClick={() => handleApproveSlip(slip._id)}
-                          className="text-green-600 hover:text-green-800 text-sm"
+                          className="text-emerald-600 hover:text-emerald-800 text-sm"
                         >
                           Approve
                         </button>
@@ -410,17 +419,17 @@ const SalaryManagement = () => {
         <Modal onClose={() => setShowPaymentModal(false)} title="Record Payment">
           <div className="space-y-4">
             <div>
-              <div className="text-sm text-gray-600">Employee</div>
-              <div className="font-medium">{selectedSlip.employeeId?.name}</div>
+              <div className="text-sm text-slate-600">Employee</div>
+              <div className="font-medium text-slate-800">{selectedSlip.employeeId?.name}</div>
             </div>
             <div>
-              <div className="text-sm text-gray-600">Net Salary</div>
-              <div className="text-lg font-bold text-blue-600">₹{selectedSlip.netSalary.toLocaleString()}</div>
+              <div className="text-sm text-slate-600">Net Salary</div>
+              <div className="text-lg font-bold text-slate-700">₹{selectedSlip.netSalary.toLocaleString()}</div>
             </div>
             {selectedSlip.paidAmount > 0 && (
               <div>
-                <div className="text-sm text-gray-600">Already Paid</div>
-                <div className="font-medium text-green-600">₹{selectedSlip.paidAmount.toLocaleString()}</div>
+                <div className="text-sm text-slate-600">Already Paid</div>
+                <div className="font-medium text-emerald-600">₹{selectedSlip.paidAmount.toLocaleString()}</div>
               </div>
             )}
             <Select
@@ -462,36 +471,36 @@ const SalaryManagement = () => {
       {showSlipModal && selectedSlip && (
         <Modal onClose={() => setShowSlipModal(false)} title="Salary Slip Details">
           <div className="space-y-4">
-            <div className="bg-gray-50 p-4 rounded">
-              <h3 className="font-bold text-lg mb-2">{selectedSlip.employeeId?.name}</h3>
-              <div className="text-sm text-gray-600">{selectedSlip.employeeId?.role} | {selectedSlip.employeeId?.phone}</div>
-              <div className="text-sm font-medium mt-1">{getMonthName(selectedSlip.month)} {selectedSlip.year}</div>
+            <div className="bg-slate-50 p-4 rounded-xl">
+              <h3 className="font-bold text-lg mb-2 text-slate-800">{selectedSlip.employeeId?.name}</h3>
+              <div className="text-sm text-slate-600">{selectedSlip.employeeId?.role} | {selectedSlip.employeeId?.phone}</div>
+              <div className="text-sm font-medium mt-1 text-slate-700">{getMonthName(selectedSlip.month)} {selectedSlip.year}</div>
             </div>
 
             <div>
-              <h4 className="font-semibold mb-2">Attendance</h4>
+              <h4 className="font-semibold mb-2 text-slate-800">Attendance</h4>
               <div className="grid grid-cols-3 gap-2 text-sm">
-                <div><span className="text-gray-600">Total Days:</span> {selectedSlip.attendance.totalDays}</div>
-                <div><span className="text-gray-600">Present:</span> {selectedSlip.attendance.presentDays}</div>
-                <div><span className="text-gray-600">Absent:</span> {selectedSlip.attendance.absentDays}</div>
-                <div><span className="text-gray-600">Half Days:</span> {selectedSlip.attendance.halfDays}</div>
-                <div><span className="text-gray-600">Leave:</span> {selectedSlip.attendance.leaveDays}</div>
-                <div><span className="text-gray-600">Working:</span> <strong>{selectedSlip.attendance.workingDays}</strong></div>
+                <div><span className="text-slate-600">Total Days:</span> {selectedSlip.attendance.totalDays}</div>
+                <div><span className="text-slate-600">Present:</span> {selectedSlip.attendance.presentDays}</div>
+                <div><span className="text-slate-600">Absent:</span> {selectedSlip.attendance.absentDays}</div>
+                <div><span className="text-slate-600">Half Days:</span> {selectedSlip.attendance.halfDays}</div>
+                <div><span className="text-slate-600">Leave:</span> {selectedSlip.attendance.leaveDays}</div>
+                <div><span className="text-slate-600">Working:</span> <strong>{selectedSlip.attendance.workingDays}</strong></div>
               </div>
             </div>
 
             <div>
-              <h4 className="font-semibold mb-2">Earnings</h4>
+              <h4 className="font-semibold mb-2 text-slate-800">Earnings</h4>
               <div className="space-y-1 text-sm">
                 <div className="flex justify-between">
-                  <span className="text-gray-600">Basic Salary:</span>
+                  <span className="text-slate-600">Basic Salary:</span>
                   <span>₹{selectedSlip.earnings.basicAmount.toLocaleString()}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-gray-600">Commission:</span>
+                  <span className="text-slate-600">Commission:</span>
                   <span>₹{selectedSlip.earnings.commission.toLocaleString()}</span>
                 </div>
-                <div className="flex justify-between font-bold text-green-600 border-t pt-1">
+                <div className="flex justify-between font-bold text-emerald-600 border-t pt-1">
                   <span>Gross Salary:</span>
                   <span>₹{selectedSlip.grossSalary.toLocaleString()}</span>
                 </div>
@@ -499,23 +508,23 @@ const SalaryManagement = () => {
             </div>
 
             <div>
-              <h4 className="font-semibold mb-2">Deductions</h4>
+              <h4 className="font-semibold mb-2 text-slate-800">Deductions</h4>
               <div className="space-y-1 text-sm">
                 <div className="flex justify-between">
-                  <span className="text-gray-600">Absent Deduction:</span>
+                  <span className="text-slate-600">Absent Deduction:</span>
                   <span>₹{selectedSlip.deductions.absentDeduction.toLocaleString()}</span>
                 </div>
-                <div className="flex justify-between font-bold text-red-600 border-t pt-1">
+                <div className="flex justify-between font-bold text-rose-600 border-t pt-1">
                   <span>Total Deductions:</span>
                   <span>₹{selectedSlip.totalDeductions.toLocaleString()}</span>
                 </div>
               </div>
             </div>
 
-            <div className="bg-blue-50 p-4 rounded">
+            <div className="bg-slate-100 p-4 rounded-xl">
               <div className="flex justify-between items-center">
-                <span className="font-bold text-lg">Net Salary:</span>
-                <span className="font-bold text-2xl text-blue-600">₹{selectedSlip.netSalary.toLocaleString()}</span>
+                <span className="font-bold text-lg text-slate-800">Net Salary:</span>
+                <span className="font-bold text-2xl text-slate-700">₹{selectedSlip.netSalary.toLocaleString()}</span>
               </div>
             </div>
           </div>

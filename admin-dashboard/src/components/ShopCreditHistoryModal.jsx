@@ -111,27 +111,27 @@ const ShopCreditHistoryModal = ({ shop, onClose, onCollect }) => {
 
   const getStatusColor = (status) => {
     switch (status) {
-      case 'Paid': return 'text-green-600 bg-green-50';
-      case 'Partial': return 'text-blue-600 bg-blue-50';
-      case 'Pending': return 'text-red-600 bg-red-50';
-      default: return 'text-gray-600 bg-gray-50';
+      case 'Paid': return 'text-emerald-600 bg-emerald-50';
+      case 'Partial': return 'text-slate-600 bg-slate-100';
+      case 'Pending': return 'text-rose-600 bg-rose-50';
+      default: return 'text-slate-600 bg-slate-50';
     }
   };
 
   const getStatusIcon = (status) => {
     switch (status) {
-      case 'Paid': return <FaCheckCircle className="text-green-600" />;
-      case 'Partial': return <FaClock className="text-blue-600" />;
-      case 'Pending': return <FaExclamationCircle className="text-red-600" />;
+      case 'Paid': return <FaCheckCircle className="text-emerald-600" />;
+      case 'Partial': return <FaClock className="text-slate-600" />;
+      case 'Pending': return <FaExclamationCircle className="text-rose-600" />;
       default: return null;
     }
   };
 
   const getDaysColor = (days) => {
-    if (days > 30) return 'text-red-600 font-bold';
-    if (days > 15) return 'text-orange-600 font-semibold';
-    if (days > 7) return 'text-yellow-600';
-    return 'text-green-600';
+    if (days > 30) return 'text-rose-600 font-bold';
+    if (days > 15) return 'text-amber-600 font-semibold';
+    if (days > 7) return 'text-amber-500';
+    return 'text-emerald-600';
   };
 
   const handleSendReminder = () => {
@@ -154,27 +154,27 @@ const ShopCreditHistoryModal = ({ shop, onClose, onCollect }) => {
     Math.floor((new Date() - new Date(paymentHistory[0].date)) / (1000 * 60 * 60 * 24)) : 0;
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-xl shadow-2xl w-full max-w-5xl max-h-[90vh] overflow-hidden flex flex-col">
+    <div className="fixed inset-0 bg-slate-900/60 flex items-center justify-center z-50 p-4">
+      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-5xl max-h-[90vh] overflow-hidden flex flex-col border border-slate-200">
         {/* Header */}
-        <div className="bg-gradient-to-r from-indigo-600 to-indigo-700 px-6 py-5 flex items-center justify-between">
+        <div className="bg-gradient-to-r from-slate-800 to-slate-900 px-6 py-5 flex items-center justify-between">
           <div className="flex items-center gap-4 flex-1">
-            <div className="bg-white bg-opacity-20 p-3 rounded-lg">
+            <div className="bg-white/20 p-3 rounded-xl">
               <FaStore className="text-3xl text-white" />
             </div>
             <div className="flex-1">
               <h2 className="text-2xl font-bold text-white mb-1">
                 {shop.shopName || shop.name}
               </h2>
-              <div className="flex items-center gap-4 text-sm text-indigo-100">
+              <div className="flex items-center gap-4 text-sm text-slate-300">
                 <span className="flex items-center gap-1">
                   <FaPhone className="text-xs" />
                   {shop.shopPhone || shop.phone}
                 </span>
                 <span className={`px-3 py-1 rounded-full text-xs font-semibold ${
                   shop.shopType === 'Retailer' 
-                    ? 'bg-blue-500 text-white' 
-                    : 'bg-purple-500 text-white'
+                    ? 'bg-slate-600 text-white' 
+                    : 'bg-slate-500 text-white'
                 }`}>
                   {shop.shopType || 'Retailer'}
                 </span>
@@ -183,36 +183,36 @@ const ShopCreditHistoryModal = ({ shop, onClose, onCollect }) => {
           </div>
           <button
             onClick={onClose}
-            className="text-white hover:text-indigo-200 transition-colors p-2"
+            className="text-white hover:text-slate-300 transition-colors p-2"
           >
             <FaTimes className="text-2xl" />
           </button>
         </div>
 
         {/* Summary Cards */}
-        <div className="bg-gray-50 px-6 py-4 border-b border-gray-200">
+        <div className="bg-slate-50 px-6 py-4 border-b border-slate-200">
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-            <div className="bg-white rounded-lg p-4 shadow-sm border-l-4 border-red-500">
-              <p className="text-xs text-gray-600 mb-1">Total Outstanding</p>
-              <p className="text-2xl font-bold text-red-600">
+            <div className="bg-white rounded-xl p-4 shadow-sm border-l-4 border-rose-500">
+              <p className="text-xs text-slate-600 mb-1">Total Outstanding</p>
+              <p className="text-2xl font-bold text-rose-600">
                 ₹{totalOutstanding.toLocaleString()}
               </p>
             </div>
-            <div className="bg-white rounded-lg p-4 shadow-sm border-l-4 border-green-500">
-              <p className="text-xs text-gray-600 mb-1">Total Received</p>
-              <p className="text-2xl font-bold text-green-600">
+            <div className="bg-white rounded-xl p-4 shadow-sm border-l-4 border-emerald-500">
+              <p className="text-xs text-slate-600 mb-1">Total Received</p>
+              <p className="text-2xl font-bold text-emerald-600">
                 ₹{getTotalReceived().toLocaleString()}
               </p>
             </div>
-            <div className="bg-white rounded-lg p-4 shadow-sm border-l-4 border-blue-500">
-              <p className="text-xs text-gray-600 mb-1">First Credit</p>
-              <p className="text-2xl font-bold text-blue-600">
+            <div className="bg-white rounded-xl p-4 shadow-sm border-l-4 border-slate-500">
+              <p className="text-xs text-slate-600 mb-1">First Credit</p>
+              <p className="text-2xl font-bold text-slate-700">
                 {firstCreditDays} days ago
               </p>
             </div>
-            <div className="bg-white rounded-lg p-4 shadow-sm border-l-4 border-orange-500">
-              <p className="text-xs text-gray-600 mb-1">Last Payment</p>
-              <p className="text-2xl font-bold text-orange-600">
+            <div className="bg-white rounded-xl p-4 shadow-sm border-l-4 border-amber-500">
+              <p className="text-xs text-slate-600 mb-1">Last Payment</p>
+              <p className="text-2xl font-bold text-amber-600">
                 {lastPaymentDays > 0 ? `${lastPaymentDays} days ago` : 'No payments'}
               </p>
             </div>
@@ -220,13 +220,13 @@ const ShopCreditHistoryModal = ({ shop, onClose, onCollect }) => {
         </div>
 
         {/* Tabs */}
-        <div className="flex border-b border-gray-200 px-6">
+        <div className="flex border-b border-slate-200 px-6">
           <button
             onClick={() => setActiveTab('timeline')}
             className={`px-6 py-3 font-semibold transition-colors ${
               activeTab === 'timeline'
-                ? 'text-indigo-600 border-b-2 border-indigo-600'
-                : 'text-gray-500 hover:text-gray-700'
+                ? 'text-slate-800 border-b-2 border-slate-800'
+                : 'text-slate-500 hover:text-slate-700'
             }`}
           >
             <FaHistory className="inline mr-2" />
@@ -236,8 +236,8 @@ const ShopCreditHistoryModal = ({ shop, onClose, onCollect }) => {
             onClick={() => setActiveTab('payments')}
             className={`px-6 py-3 font-semibold transition-colors ${
               activeTab === 'payments'
-                ? 'text-indigo-600 border-b-2 border-indigo-600'
-                : 'text-gray-500 hover:text-gray-700'
+                ? 'text-slate-800 border-b-2 border-slate-800'
+                : 'text-slate-500 hover:text-slate-700'
             }`}
           >
             <FaMoneyBillWave className="inline mr-2" />
@@ -249,7 +249,7 @@ const ShopCreditHistoryModal = ({ shop, onClose, onCollect }) => {
         <div className="flex-1 overflow-y-auto p-6">
           {loading ? (
             <div className="flex items-center justify-center h-64">
-              <div className="text-gray-500">Loading credit history...</div>
+              <div className="text-slate-500">Loading credit history...</div>
             </div>
           ) : (
             <>
@@ -257,7 +257,7 @@ const ShopCreditHistoryModal = ({ shop, onClose, onCollect }) => {
               {activeTab === 'timeline' && (
                 <div className="space-y-4">
                   {creditHistory.length === 0 ? (
-                    <div className="text-center py-12 text-gray-500">
+                    <div className="text-center py-12 text-slate-500">
                       <FaCreditCard className="text-6xl mx-auto mb-4 opacity-30" />
                       <p>No credit history found</p>
                     </div>
@@ -266,23 +266,23 @@ const ShopCreditHistoryModal = ({ shop, onClose, onCollect }) => {
                       <div
                         key={credit.id}
                         className={`border-l-4 ${
-                          credit.status === 'Pending' ? 'border-red-500' :
-                          credit.status === 'Partial' ? 'border-blue-500' :
-                          'border-green-500'
-                        } bg-white rounded-lg p-4 shadow-sm hover:shadow-md transition-shadow`}
+                          credit.status === 'Pending' ? 'border-rose-500' :
+                          credit.status === 'Partial' ? 'border-slate-500' :
+                          'border-emerald-500'
+                        } bg-white rounded-xl p-4 shadow-sm hover:shadow-md transition-shadow`>
                       >
                         <div className="flex items-start justify-between mb-3">
                           <div className="flex items-center gap-3">
                             {getStatusIcon(credit.status)}
                             <div>
-                              <p className="font-semibold text-gray-900">
+                              <p className="font-semibold text-slate-900">
                                 {new Date(credit.date).toLocaleDateString('en-IN', {
                                   day: '2-digit',
                                   month: 'short',
                                   year: 'numeric'
                                 })}
                               </p>
-                              <p className="text-xs text-gray-500">
+                              <p className="text-xs text-slate-500">
                                 {credit.daysOld} days ago • Driver: {credit.driverName}
                               </p>
                             </div>
@@ -294,21 +294,21 @@ const ShopCreditHistoryModal = ({ shop, onClose, onCollect }) => {
 
                         <div className="grid grid-cols-3 gap-4 mb-3">
                           <div>
-                            <p className="text-xs text-gray-600">Credit Amount</p>
-                            <p className="text-lg font-bold text-gray-900">
+                            <p className="text-xs text-slate-600">Credit Amount</p>
+                            <p className="text-lg font-bold text-slate-900">
                               ₹{credit.amount.toLocaleString()}
                             </p>
                           </div>
                           <div>
-                            <p className="text-xs text-gray-600">Received</p>
-                            <p className="text-lg font-bold text-green-600">
+                            <p className="text-xs text-slate-600">Received</p>
+                            <p className="text-lg font-bold text-emerald-600">
                               ₹{credit.received.toLocaleString()}
                             </p>
                           </div>
                           <div>
-                            <p className="text-xs text-gray-600">Outstanding</p>
+                            <p className="text-xs text-slate-600">Outstanding</p>
                             <p className={`text-lg font-bold ${
-                              credit.outstanding > 0 ? 'text-red-600' : 'text-gray-400'
+                              credit.outstanding > 0 ? 'text-rose-600' : 'text-slate-400'
                             }`}>
                               ₹{credit.outstanding.toLocaleString()}
                             </p>
@@ -316,15 +316,15 @@ const ShopCreditHistoryModal = ({ shop, onClose, onCollect }) => {
                         </div>
 
                         {credit.outstanding > 0 && (
-                          <div className="flex items-center gap-2 pt-3 border-t border-gray-100">
+                          <div className="flex items-center gap-2 pt-3 border-t border-slate-100">
                             <span className={`text-xs ${getDaysColor(credit.daysOld)}`}>
                               <FaClock className="inline mr-1" />
                               {credit.daysOld > 30 ? '⚠️ Overdue' : 
                                credit.daysOld > 15 ? 'Due soon' : 
                                'Recent'}
                             </span>
-                            <span className="text-xs text-gray-400">•</span>
-                            <span className="text-xs text-gray-600">
+                            <span className="text-xs text-slate-400">•</span>
+                            <span className="text-xs text-slate-600">
                               Collection ID: {credit.collectionId}
                             </span>
                           </div>
@@ -339,7 +339,7 @@ const ShopCreditHistoryModal = ({ shop, onClose, onCollect }) => {
               {activeTab === 'payments' && (
                 <div className="space-y-4">
                   {paymentHistory.length === 0 ? (
-                    <div className="text-center py-12 text-gray-500">
+                    <div className="text-center py-12 text-slate-500">
                       <FaMoneyBillWave className="text-6xl mx-auto mb-4 opacity-30" />
                       <p>No payment history found</p>
                     </div>
@@ -347,13 +347,13 @@ const ShopCreditHistoryModal = ({ shop, onClose, onCollect }) => {
                     paymentHistory.map((payment) => (
                       <div
                         key={payment.id}
-                        className="bg-green-50 border-l-4 border-green-500 rounded-lg p-4 shadow-sm"
+                        className="bg-emerald-50 border-l-4 border-emerald-500 rounded-xl p-4 shadow-sm"
                       >
                         <div className="flex items-start justify-between mb-3">
                           <div className="flex items-center gap-3">
-                            <FaCheckCircle className="text-2xl text-green-600" />
+                            <FaCheckCircle className="text-2xl text-emerald-600" />
                             <div>
-                              <p className="font-semibold text-gray-900">
+                              <p className="font-semibold text-slate-900">
                                 {new Date(payment.date).toLocaleDateString('en-IN', {
                                   day: '2-digit',
                                   month: 'short',
@@ -362,19 +362,19 @@ const ShopCreditHistoryModal = ({ shop, onClose, onCollect }) => {
                                   minute: '2-digit'
                                 })}
                               </p>
-                              <p className="text-xs text-gray-600">
+                              <p className="text-xs text-slate-600">
                                 Received by: {payment.receivedBy}
                               </p>
                             </div>
                           </div>
                           <div className="text-right">
-                            <p className="text-2xl font-bold text-green-600">
+                            <p className="text-2xl font-bold text-emerald-600">
                               ₹{payment.amount.toLocaleString()}
                             </p>
-                            <span className={`text-xs px-2 py-1 rounded ${
-                              payment.mode === 'Cash' ? 'bg-green-100 text-green-800' :
-                              payment.mode === 'Cheque' ? 'bg-blue-100 text-blue-800' :
-                              'bg-purple-100 text-purple-800'
+                            <span className={`text-xs px-2 py-1 rounded-lg ${
+                              payment.mode === 'Cash' ? 'bg-emerald-100 text-emerald-800' :
+                              payment.mode === 'Cheque' ? 'bg-slate-100 text-slate-800' :
+                              'bg-slate-200 text-slate-800'
                             }`}>
                               {payment.mode}
                             </span>
@@ -382,15 +382,15 @@ const ShopCreditHistoryModal = ({ shop, onClose, onCollect }) => {
                         </div>
 
                         {payment.mode === 'Cheque' && (
-                          <div className="bg-white rounded p-3 text-sm">
-                            <p className="text-gray-600">
+                          <div className="bg-white rounded-lg p-3 text-sm">
+                            <p className="text-slate-600">
                               <strong>Cheque No:</strong> {payment.chequeNumber} • 
                               <strong> Bank:</strong> {payment.bankName}
                             </p>
                           </div>
                         )}
 
-                        <div className="mt-2 text-xs text-gray-600">
+                        <div className="mt-2 text-xs text-slate-600">
                           Against: {payment.againstCredit}
                         </div>
                       </div>
@@ -403,12 +403,12 @@ const ShopCreditHistoryModal = ({ shop, onClose, onCollect }) => {
         </div>
 
         {/* Footer Actions */}
-        <div className="bg-gray-50 px-6 py-4 border-t border-gray-200">
+        <div className="bg-slate-50 px-6 py-4 border-t border-slate-200">
           <div className="flex flex-wrap gap-3">
             {totalOutstanding > 0 && (
               <button
                 onClick={() => onCollect(shop)}
-                className="flex-1 flex items-center justify-center gap-2 bg-green-600 text-white px-6 py-3 rounded-lg hover:bg-green-700 font-semibold transition-colors"
+                className="flex-1 flex items-center justify-center gap-2 bg-emerald-600 text-white px-6 py-3 rounded-xl hover:bg-emerald-700 font-semibold transition-colors"
               >
                 <FaMoneyBillWave />
                 Collect ₹{totalOutstanding.toLocaleString()}
@@ -416,14 +416,14 @@ const ShopCreditHistoryModal = ({ shop, onClose, onCollect }) => {
             )}
             <button
               onClick={handleSendReminder}
-              className="flex items-center gap-2 bg-green-500 text-white px-4 py-3 rounded-lg hover:bg-green-600 transition-colors"
+              className="flex items-center gap-2 bg-emerald-500 text-white px-4 py-3 rounded-xl hover:bg-emerald-600 transition-colors"
             >
               <FaWhatsapp />
               Send Reminder
             </button>
             <button
               onClick={handleGenerateStatement}
-              className="flex items-center gap-2 bg-blue-600 text-white px-4 py-3 rounded-lg hover:bg-blue-700 transition-colors"
+              className="flex items-center gap-2 bg-slate-700 text-white px-4 py-3 rounded-xl hover:bg-slate-800 transition-colors"
             >
               <FaFileInvoiceDollar />
               Statement
@@ -431,7 +431,7 @@ const ShopCreditHistoryModal = ({ shop, onClose, onCollect }) => {
             {totalOutstanding > 1000 && (
               <button
                 onClick={handleBlockCredit}
-                className="flex items-center gap-2 bg-red-600 text-white px-4 py-3 rounded-lg hover:bg-red-700 transition-colors"
+                className="flex items-center gap-2 bg-rose-600 text-white px-4 py-3 rounded-xl hover:bg-rose-700 transition-colors"
               >
                 <FaBan />
                 Block Credit

@@ -1,6 +1,6 @@
 /**
  * Select Component
- * Reusable select dropdown component
+ * Reusable select with consistent theme styling
  */
 
 import React from 'react';
@@ -16,12 +16,13 @@ const Select = ({
   error,
   placeholder = 'Select an option',
   className = '',
-  children, // Support for children prop
+  children,
+  noMargin = false,
 }) => {
   return (
-    <div className={`mb-4 ${className}`}>
+    <div className={`${noMargin ? '' : 'mb-4'} ${className}`}>
       {label && (
-        <label className="block text-sm font-semibold text-black mb-2">
+        <label className="block text-xs font-medium text-slate-600 mb-1">
           {label}
           {required && <span className="text-rose-500 ml-1">*</span>}
         </label>
@@ -32,12 +33,11 @@ const Select = ({
         onChange={onChange}
         required={required}
         disabled={disabled}
-        className={`w-full px-4 py-2.5 border-2 rounded-xl focus:ring-2 focus:ring-black focus:border-black transition-all ${
-          error ? 'border-rose-500' : 'border-gray-200'
-        } disabled:bg-gray-50 disabled:cursor-not-allowed text-black font-medium`}
+        className={`w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:ring-2 focus:ring-slate-500 focus:border-slate-500 transition-all ${
+          error ? 'border-rose-500' : 'border-slate-200'
+        } disabled:bg-slate-50 disabled:cursor-not-allowed text-slate-800 bg-white`}
       >
         {!children && <option value="">{placeholder}</option>}
-        {/* Support both options prop and children */}
         {options && Array.isArray(options) ? (
           options.map((option) => (
             <option key={option.value} value={option.value}>
@@ -48,7 +48,7 @@ const Select = ({
           children
         )}
       </select>
-      {error && <p className="text-sm text-rose-500 mt-1 font-medium">{error}</p>}
+      {error && <p className="text-sm text-rose-500 mt-1.5 font-medium">{error}</p>}
     </div>
   );
 };

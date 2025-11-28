@@ -291,12 +291,12 @@ const DriverDispatch = () => {
 
   const getStatusBadge = (status) => {
     const colors = {
-      Active: 'bg-green-100 text-green-800',
-      Completed: 'bg-blue-100 text-blue-800',
-      Settled: 'bg-gray-100 text-gray-800'
+      Active: 'bg-emerald-100 text-emerald-800',
+      Completed: 'bg-slate-100 text-slate-800',
+      Settled: 'bg-slate-200 text-slate-700'
     };
     return (
-      <span className={`px-2 py-1 rounded-full text-xs font-semibold ${colors[status] || 'bg-gray-100 text-gray-800'}`}>
+      <span className={`px-2 py-1 rounded-full text-xs font-semibold ${colors[status] || 'bg-slate-100 text-slate-800'}`}>
         {status}
       </span>
     );
@@ -305,10 +305,10 @@ const DriverDispatch = () => {
   return (
     <div>
       <div className="flex justify-between items-center mb-6">
-        <h1 className="text-3xl font-bold text-gray-900">Driver Dispatch</h1>
+        <h1 className="text-3xl font-bold text-slate-800">Driver Dispatch</h1>
         <button
           onClick={() => setShowCreateModal(true)}
-          className="flex items-center gap-2 bg-red-600 text-white px-4 py-2 rounded-lg hover:bg-red-700 transition-colors"
+          className="flex items-center gap-2 bg-slate-800 text-white px-4 py-2 rounded-xl hover:bg-slate-700 transition-colors"
         >
           <FaPlus /> Create New Dispatch
         </button>
@@ -319,53 +319,53 @@ const DriverDispatch = () => {
         <Card>
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-gray-500 text-sm">Total Dispatches</p>
-              <p className="text-2xl font-bold text-gray-900">{stats.totalDispatches}</p>
+              <p className="text-slate-500 text-sm">Total Dispatches</p>
+              <p className="text-2xl font-bold text-slate-800">{stats.totalDispatches}</p>
             </div>
-            <FaTruck className="text-3xl text-red-600" />
+            <FaTruck className="text-3xl text-slate-600" />
           </div>
         </Card>
 
         <Card>
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-gray-500 text-sm">Active Dispatches</p>
-              <p className="text-2xl font-bold text-green-600">{stats.activeDispatches}</p>
+              <p className="text-slate-500 text-sm">Active Dispatches</p>
+              <p className="text-2xl font-bold text-emerald-600">{stats.activeDispatches}</p>
             </div>
-            <FaTruck className="text-3xl text-green-600" />
+            <FaTruck className="text-3xl text-emerald-600" />
           </div>
         </Card>
 
         <Card>
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-gray-500 text-sm">Completed Today</p>
-              <p className="text-2xl font-bold text-blue-600">{stats.completedToday}</p>
+              <p className="text-slate-500 text-sm">Completed Today</p>
+              <p className="text-2xl font-bold text-slate-700">{stats.completedToday}</p>
             </div>
-            <FaCheck className="text-3xl text-blue-600" />
+            <FaCheck className="text-3xl text-slate-700" />
           </div>
         </Card>
 
         <Card>
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-gray-500 text-sm">Stock Value (Active)</p>
-              <p className="text-2xl font-bold text-gray-900">₹{stats.totalStockValue.toFixed(2)}</p>
+              <p className="text-slate-500 text-sm">Stock Value (Active)</p>
+              <p className="text-2xl font-bold text-slate-800">₹{stats.totalStockValue.toFixed(2)}</p>
             </div>
-            <FaTruck className="text-3xl text-gray-600" />
+            <FaTruck className="text-3xl text-slate-600" />
           </div>
         </Card>
       </div>
 
       {/* Filters */}
-      <Card className="mb-6">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className="mb-6">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Status</label>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Status</label>
             <select
               value={filterStatus}
               onChange={(e) => setFilterStatus(e.target.value)}
-              className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-red-500 focus:border-transparent"
+              className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-slate-500 focus:border-transparent bg-white"
             >
               <option value="">All Statuses</option>
               <option value="Active">Active</option>
@@ -375,11 +375,11 @@ const DriverDispatch = () => {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Driver</label>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Driver</label>
             <select
               value={filterDriver}
               onChange={(e) => setFilterDriver(e.target.value)}
-              className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-red-500 focus:border-transparent"
+              className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-slate-500 focus:border-transparent bg-white"
             >
               <option value="">All Drivers</option>
               {drivers.map(driver => (
@@ -390,51 +390,51 @@ const DriverDispatch = () => {
             </select>
           </div>
         </div>
-      </Card>
+      </div>
 
       {/* Dispatches Table */}
       <Card title="All Dispatches">
         <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-gray-200">
-            <thead className="bg-gray-50">
+          <table className="min-w-full divide-y divide-slate-200">
+            <thead className="bg-slate-50">
               <tr>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Driver</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Stock Value</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Cash Value</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">Date</th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">Driver</th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">Stock Value</th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">Cash Value</th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">Status</th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">Actions</th>
               </tr>
             </thead>
-            <tbody className="bg-white divide-y divide-gray-200">
+            <tbody className="bg-white divide-y divide-slate-200">
               {loading ? (
                 <tr>
-                  <td colSpan="6" className="px-6 py-4 text-center text-gray-500">Loading...</td>
+                  <td colSpan="6" className="px-6 py-4 text-center text-slate-500">Loading...</td>
                 </tr>
               ) : dispatches.length === 0 ? (
                 <tr>
-                  <td colSpan="6" className="px-6 py-4 text-center text-gray-500">No dispatches found</td>
+                  <td colSpan="6" className="px-6 py-4 text-center text-slate-500">No dispatches found</td>
                 </tr>
               ) : (
                 dispatches.map(dispatch => (
-                  <tr key={dispatch._id} className="hover:bg-gray-50">
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                  <tr key={dispatch._id} className="hover:bg-slate-50">
+                    <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-800">
                       {new Date(dispatch.date).toLocaleDateString()}
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                    <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-800">
                       <div className="font-medium">
                         {dispatch.driverId?.name || dispatch.driver?.name || 'Unknown Driver'}
                       </div>
                       {(dispatch.driverId?.phone || dispatch.driver?.phone) && (
-                        <div className="text-xs text-gray-500">
+                        <div className="text-xs text-slate-500">
                           {dispatch.driverId?.phone || dispatch.driver?.phone}
                         </div>
                       )}
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                    <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-800">
                       ₹{dispatch.totalStockValue?.toFixed(2) || '0.00'}
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                    <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-800">
                       ₹{dispatch.totalCashValue?.toFixed(2) || '0.00'}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
@@ -443,7 +443,7 @@ const DriverDispatch = () => {
                     <td className="px-6 py-4 whitespace-nowrap text-sm">
                       <button
                         onClick={() => handleViewDetails(dispatch)}
-                        className="text-blue-600 hover:text-blue-900 mr-3"
+                        className="text-slate-600 hover:text-slate-900 mr-3"
                         title="View Details"
                       >
                         <FaEye className="inline" />
@@ -451,7 +451,7 @@ const DriverDispatch = () => {
                       {dispatch.status === 'Active' && (
                         <button
                           onClick={() => handleUpdateStatus(dispatch._id, 'Completed')}
-                          className="text-green-600 hover:text-green-900"
+                          className="text-emerald-600 hover:text-emerald-900"
                           title="Mark as Completed"
                         >
                           <FaCheck className="inline" />
@@ -472,13 +472,13 @@ const DriverDispatch = () => {
     <div className="bg-white rounded-lg shadow-xl max-w-4xl w-full max-h-[90vh] overflow-visible">
             <div className="p-6">
               <div className="flex justify-between items-center mb-4">
-                <h2 className="text-2xl font-bold text-gray-900">Create New Dispatch</h2>
+                <h2 className="text-2xl font-bold text-slate-800">Create New Dispatch</h2>
                 <button
                   onClick={() => {
                     setShowCreateModal(false);
                     resetForm();
                   }}
-                  className="text-gray-400 hover:text-gray-600"
+                  className="text-slate-400 hover:text-slate-600"
                 >
                   <FaTimes className="text-2xl" />
                 </button>
@@ -488,13 +488,13 @@ const DriverDispatch = () => {
                 {/* Driver, Dispatch Type, and Date Selection */}
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">
-                      Driver <span className="text-red-500">*</span>
+                    <label className="block text-sm font-medium text-slate-700 mb-1">
+                      Driver <span className="text-rose-500">*</span>
                     </label>
                     <select
                       value={formData.driverId}
                       onChange={(e) => setFormData({ ...formData, driverId: e.target.value })}
-                      className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-red-500"
+                      className="w-full border border-slate-200 rounded-xl px-3 py-2 focus:ring-2 focus:ring-slate-500"
                       required
                     >
                       <option value="">Select Driver</option>
@@ -507,14 +507,14 @@ const DriverDispatch = () => {
                   </div>
 
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">
-                      Date <span className="text-red-500">*</span>
+                    <label className="block text-sm font-medium text-slate-700 mb-1">
+                      Date <span className="text-rose-500">*</span>
                     </label>
                     <input
                       type="date"
                       value={formData.date}
                       onChange={(e) => setFormData({ ...formData, date: e.target.value })}
-                      className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-red-500"
+                      className="w-full border border-slate-200 rounded-xl px-3 py-2 focus:ring-2 focus:ring-slate-500"
                       required
                     />
                   </div>
@@ -522,10 +522,10 @@ const DriverDispatch = () => {
 
                 {/* Product Selection */}
                 <div className="mb-6">
-                  <h3 className="text-lg font-semibold mb-3">Add Products</h3>
+                  <h3 className="text-lg font-semibold text-slate-800 mb-3">Add Products</h3>
                   <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-3">
                     <div className="md:col-span-2 relative" ref={productDropdownRef}>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">Product</label>
+                      <label className="block text-sm font-medium text-slate-700 mb-1">Product</label>
                       <div className="relative">
                         <input
                           type="text"
@@ -537,32 +537,32 @@ const DriverDispatch = () => {
                           }}
                           onFocus={() => setShowProductDropdown(true)}
                           placeholder="Search by brand, name, or type..."
-                          className="w-full border border-gray-300 rounded-lg px-3 py-2 pr-10 focus:ring-2 focus:ring-red-500"
+                          className="w-full border border-slate-200 rounded-xl px-3 py-2 pr-10 focus:ring-2 focus:ring-slate-500"
                         />
                         {selectedProduct ? (
-                          <div className="absolute right-3 top-2.5 text-green-600 text-xl">
+                          <div className="absolute right-3 top-2.5 text-emerald-600 text-xl">
                             ✓
                           </div>
                         ) : (
-                          <FaSearch className="absolute right-3 top-3 text-gray-400" />
+                          <FaSearch className="absolute right-3 top-3 text-slate-400" />
                         )}
                       </div>
                       
                       {/* Dropdown */}
                       {showProductDropdown && filteredProducts.length > 0 && (
-                        <div className="absolute z-60 w-full mt-1 bg-white border border-gray-300 rounded-lg shadow-lg max-h-60 overflow-y-auto">
+                        <div className="absolute z-60 w-full mt-1 bg-white border border-slate-200 rounded-xl shadow-lg max-h-60 overflow-y-auto">
                           {filteredProducts.map(product => {
                             const stock = stockSummary.find(s => s.productId === product._id);
                             return (
                               <div
                                 key={product._id}
                                 onClick={() => handleProductSelect(product)}
-                                className="px-4 py-3 hover:bg-red-50 cursor-pointer border-b border-gray-100 last:border-b-0"
+                                className="px-4 py-3 hover:bg-slate-50 cursor-pointer border-b border-slate-100 last:border-b-0"
                               >
-                                <div className="font-medium text-gray-900">
+                                <div className="font-medium text-slate-800">
                                   {product.brandFullName || `${product.name} - ${product.size}`}
                                 </div>
-                                <div className="text-sm text-gray-600 mt-1 flex justify-between">
+                                <div className="text-sm text-slate-600 mt-1 flex justify-between">
                                   <span>
                                     {product.brand && <span>{product.brand}</span>}
                                     {product.type && <span> • {product.type}</span>}
@@ -570,12 +570,12 @@ const DriverDispatch = () => {
                                     {product.size && <span> • {product.size}</span>}
                                   </span>
                                   {product.purchaseRate && (
-                                    <span className="font-semibold text-green-600">
+                                    <span className="font-semibold text-emerald-600">
                                       ₹{product.purchaseRate}
                                     </span>
                                   )}
                                 </div>
-                                <div className="text-xs text-gray-500 mt-1">
+                                <div className="text-xs text-slate-500 mt-1">
                                   Stock: {stock?.totalQuantity || 0}
                                 </div>
                               </div>
@@ -586,24 +586,24 @@ const DriverDispatch = () => {
                     </div>
 
                     <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">Quantity</label>
+                      <label className="block text-sm font-medium text-slate-700 mb-1">Quantity</label>
                       <input
                         type="number"
                         value={selectedQuantity}
                         onChange={(e) => setSelectedQuantity(e.target.value)}
-                        className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-red-500"
+                        className="w-full border border-slate-200 rounded-xl px-3 py-2 focus:ring-2 focus:ring-slate-500"
                         min="1"
                         placeholder="0"
                       />
                     </div>
 
                     <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">Rate (₹)</label>
+                      <label className="block text-sm font-medium text-slate-700 mb-1">Rate (₹)</label>
                       <input
                         type="number"
                         value={selectedRate}
                         onChange={(e) => setSelectedRate(e.target.value)}
-                        className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-red-500"
+                        className="w-full border border-slate-200 rounded-xl px-3 py-2 focus:ring-2 focus:ring-slate-500"
                         min="0"
                         step="0.01"
                         placeholder="0.00"
@@ -611,11 +611,11 @@ const DriverDispatch = () => {
                     </div>
 
                     <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">Type</label>
+                      <label className="block text-sm font-medium text-slate-700 mb-1">Type</label>
                       <select
                         value={selectedItemType}
                         onChange={(e) => setSelectedItemType(e.target.value)}
-                        className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-red-500"
+                        className="w-full border border-slate-200 rounded-xl px-3 py-2 focus:ring-2 focus:ring-slate-500"
                       >
                         <option value="Retail">Retail</option>
                         <option value="Wholesale">Wholesale</option>
@@ -626,44 +626,44 @@ const DriverDispatch = () => {
                   <button
                     type="button"
                     onClick={handleAddProduct}
-                    className="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 transition-colors"
+                    className="bg-emerald-600 text-white px-4 py-2 rounded-xl hover:bg-emerald-700 transition-colors"
                   >
                     <FaPlus className="inline mr-2" /> Add Product
                   </button>
 
                   {/* Added Products Table */}
                   {formData.items.length > 0 && (
-                    <div className="mt-4 border border-gray-200 rounded-lg overflow-hidden">
-                      <table className="min-w-full divide-y divide-gray-200">
-                        <thead className="bg-gray-50">
+                    <div className="mt-4 border border-slate-200 rounded-xl overflow-hidden">
+                      <table className="min-w-full divide-y divide-slate-200">
+                        <thead className="bg-slate-50">
                           <tr>
-                            <th className="px-4 py-2 text-left text-xs font-medium text-gray-500">Product</th>
-                            <th className="px-4 py-2 text-left text-xs font-medium text-gray-500">Type</th>
-                            <th className="px-4 py-2 text-left text-xs font-medium text-gray-500">Quantity</th>
-                            <th className="px-4 py-2 text-left text-xs font-medium text-gray-500">Rate</th>
-                            <th className="px-4 py-2 text-left text-xs font-medium text-gray-500">Total</th>
-                            <th className="px-4 py-2 text-left text-xs font-medium text-gray-500">Action</th>
+                            <th className="px-4 py-2 text-left text-xs font-medium text-slate-500">Product</th>
+                            <th className="px-4 py-2 text-left text-xs font-medium text-slate-500">Type</th>
+                            <th className="px-4 py-2 text-left text-xs font-medium text-slate-500">Quantity</th>
+                            <th className="px-4 py-2 text-left text-xs font-medium text-slate-500">Rate</th>
+                            <th className="px-4 py-2 text-left text-xs font-medium text-slate-500">Total</th>
+                            <th className="px-4 py-2 text-left text-xs font-medium text-slate-500">Action</th>
                           </tr>
                         </thead>
-                        <tbody className="bg-white divide-y divide-gray-200">
+                        <tbody className="bg-white divide-y divide-slate-200">
                           {formData.items.map((item, index) => (
                             <tr key={index}>
-                              <td className="px-4 py-2 text-sm">{item.productName}</td>
+                              <td className="px-4 py-2 text-sm text-slate-800">{item.productName}</td>
                               <td className="px-4 py-2 text-sm">
                                 <span className={`px-2 py-1 rounded text-xs ${
-                                  item.itemType === 'Retail' ? 'bg-blue-100 text-blue-800' : 'bg-purple-100 text-purple-800'
+                                  item.itemType === 'Retail' ? 'bg-slate-100 text-slate-800' : 'bg-purple-100 text-purple-800'
                                 }`}>
                                   {item.itemType}
                                 </span>
                               </td>
-                              <td className="px-4 py-2 text-sm">{item.quantity}</td>
-                              <td className="px-4 py-2 text-sm">₹{item.ratePerUnit.toFixed(2)}</td>
-                              <td className="px-4 py-2 text-sm">₹{item.totalValue.toFixed(2)}</td>
+                              <td className="px-4 py-2 text-sm text-slate-800">{item.quantity}</td>
+                              <td className="px-4 py-2 text-sm text-slate-800">₹{item.ratePerUnit.toFixed(2)}</td>
+                              <td className="px-4 py-2 text-sm text-slate-800">₹{item.totalValue.toFixed(2)}</td>
                               <td className="px-4 py-2 text-sm">
                                 <button
                                   type="button"
                                   onClick={() => handleRemoveProduct(index)}
-                                  className="text-red-600 hover:text-red-900"
+                                  className="text-rose-600 hover:text-rose-900"
                                 >
                                   <FaTrash />
                                 </button>
@@ -677,12 +677,12 @@ const DriverDispatch = () => {
                 </div>
 
                 {/* Summary */}
-                <div className="bg-gray-50 rounded-lg p-4 mb-6">
-                  <h3 className="text-lg font-semibold mb-3">Dispatch Summary</h3>
+                <div className="bg-slate-50 rounded-xl p-4 mb-6">
+                  <h3 className="text-lg font-semibold text-slate-800 mb-3">Dispatch Summary</h3>
                   <div className="grid grid-cols-1 gap-4">
                     <div>
-                      <p className="text-sm text-gray-600">Total Stock Value:</p>
-                      <p className="text-xl font-bold text-gray-900">₹{calculateTotalStock().toFixed(2)}</p>
+                      <p className="text-sm text-slate-600">Total Stock Value:</p>
+                      <p className="text-xl font-bold text-slate-800">₹{calculateTotalStock().toFixed(2)}</p>
                     </div>
                   </div>
                 </div>
@@ -695,14 +695,14 @@ const DriverDispatch = () => {
                       setShowCreateModal(false);
                       resetForm();
                     }}
-                    className="px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50"
+                    className="px-4 py-2 border border-slate-200 rounded-xl text-slate-700 hover:bg-slate-50"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
                     disabled={loading}
-                    className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 disabled:bg-gray-400"
+                    className="px-4 py-2 bg-slate-800 text-white rounded-xl hover:bg-slate-700 disabled:bg-slate-400"
                   >
                     {loading ? 'Creating...' : 'Create Dispatch'}
                   </button>
@@ -719,10 +719,10 @@ const DriverDispatch = () => {
           <div className="bg-white rounded-lg shadow-xl max-w-4xl w-full max-h-[90vh] overflow-y-auto">
             <div className="p-6">
               <div className="flex justify-between items-center mb-4">
-                <h2 className="text-2xl font-bold text-gray-900">Dispatch Details</h2>
+                <h2 className="text-2xl font-bold text-slate-800">Dispatch Details</h2>
                 <button
                   onClick={() => setShowDetailsModal(false)}
-                  className="text-gray-400 hover:text-gray-600"
+                  className="text-slate-400 hover:text-slate-600"
                 >
                   <FaTimes className="text-2xl" />
                 </button>
@@ -731,39 +731,39 @@ const DriverDispatch = () => {
               {/* Dispatch Info */}
               <div className="grid grid-cols-2 gap-4 mb-6">
                 <div>
-                  <p className="text-sm text-gray-600">Driver:</p>
-                  <p className="text-lg font-semibold">{selectedDispatch.driverId?.name || selectedDispatch.driver?.name || 'Unknown Driver'}</p>
-                  <p className="text-sm text-gray-500">{selectedDispatch.driverId?.phone || selectedDispatch.driver?.phone || 'N/A'}</p>
+                  <p className="text-sm text-slate-600">Driver:</p>
+                  <p className="text-lg font-semibold text-slate-800">{selectedDispatch.driverId?.name || selectedDispatch.driver?.name || 'Unknown Driver'}</p>
+                  <p className="text-sm text-slate-500">{selectedDispatch.driverId?.phone || selectedDispatch.driver?.phone || 'N/A'}</p>
                 </div>
                 <div>
-                  <p className="text-sm text-gray-600">Date:</p>
-                  <p className="text-lg font-semibold">{new Date(selectedDispatch.date).toLocaleDateString()}</p>
+                  <p className="text-sm text-slate-600">Date:</p>
+                  <p className="text-lg font-semibold text-slate-800">{new Date(selectedDispatch.date).toLocaleDateString()}</p>
                 </div>
                 <div>
-                  <p className="text-sm text-gray-600">Status:</p>
+                  <p className="text-sm text-slate-600">Status:</p>
                   <p className="text-lg">{getStatusBadge(selectedDispatch.status)}</p>
                 </div>
                 <div>
-                  <p className="text-sm text-gray-600">Total Stock Value:</p>
-                  <p className="text-lg font-semibold">₹{selectedDispatch.totalStockValue?.toFixed(2)}</p>
+                  <p className="text-sm text-slate-600">Total Stock Value:</p>
+                  <p className="text-lg font-semibold text-slate-800">₹{selectedDispatch.totalStockValue?.toFixed(2)}</p>
                 </div>
               </div>
 
               {/* Products */}
               <div className="mb-6">
-                <h3 className="text-lg font-semibold mb-3">Products</h3>
-                <div className="border border-gray-200 rounded-lg overflow-hidden">
-                  <table className="min-w-full divide-y divide-gray-200">
-                    <thead className="bg-gray-50">
+                <h3 className="text-lg font-semibold text-slate-800 mb-3">Products</h3>
+                <div className="border border-slate-200 rounded-xl overflow-hidden">
+                  <table className="min-w-full divide-y divide-slate-200">
+                    <thead className="bg-slate-50">
                       <tr>
-                        <th className="px-4 py-2 text-left text-xs font-medium text-gray-500">Product</th>
-                        <th className="px-4 py-2 text-left text-xs font-medium text-gray-500">Quantity</th>
-                        <th className="px-4 py-2 text-left text-xs font-medium text-gray-500">Remaining</th>
-                        <th className="px-4 py-2 text-left text-xs font-medium text-gray-500">Rate</th>
-                        <th className="px-4 py-2 text-left text-xs font-medium text-gray-500">Total</th>
+                        <th className="px-4 py-2 text-left text-xs font-medium text-slate-500">Product</th>
+                        <th className="px-4 py-2 text-left text-xs font-medium text-slate-500">Quantity</th>
+                        <th className="px-4 py-2 text-left text-xs font-medium text-slate-500">Remaining</th>
+                        <th className="px-4 py-2 text-left text-xs font-medium text-slate-500">Rate</th>
+                        <th className="px-4 py-2 text-left text-xs font-medium text-slate-500">Total</th>
                       </tr>
                     </thead>
-                    <tbody className="bg-white divide-y divide-gray-200">
+                    <tbody className="bg-white divide-y divide-slate-200">
                       {selectedDispatch.items?.map((item, index) => (
                         <tr key={index}>
                           <td className="px-4 py-2 text-sm">{item.productId?.name}</td>
@@ -781,19 +781,19 @@ const DriverDispatch = () => {
               {/* Cash Denominations */}
               {selectedDispatch.cashDenominations && selectedDispatch.cashDenominations.length > 0 && (
                 <div className="mb-6">
-                  <h3 className="text-lg font-semibold mb-3">Cash Denominations</h3>
+                  <h3 className="text-lg font-semibold text-slate-800 mb-3">Cash Denominations</h3>
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                     {selectedDispatch.cashDenominations.map((denom, index) => (
-                      <div key={index} className="border border-gray-200 rounded-lg p-3">
-                        <p className="text-sm text-gray-600">₹{denom.noteValue} Notes</p>
-                        <p className="text-lg font-semibold">{denom.noteCount}</p>
-                        <p className="text-xs text-gray-500">Total: ₹{denom.totalValue?.toFixed(2)}</p>
+                      <div key={index} className="border border-slate-200 rounded-xl p-3">
+                        <p className="text-sm text-slate-600">₹{denom.noteValue} Notes</p>
+                        <p className="text-lg font-semibold text-slate-800">{denom.noteCount}</p>
+                        <p className="text-xs text-slate-500">Total: ₹{denom.totalValue?.toFixed(2)}</p>
                       </div>
                     ))}
                   </div>
-                  <div className="mt-3 p-3 bg-gray-50 rounded-lg">
-                    <p className="text-sm text-gray-600">Total Cash Value:</p>
-                    <p className="text-xl font-bold">₹{selectedDispatch.totalCashValue?.toFixed(2)}</p>
+                  <div className="mt-3 p-3 bg-slate-50 rounded-xl">
+                    <p className="text-sm text-slate-600">Total Cash Value:</p>
+                    <p className="text-xl font-bold text-slate-800">₹{selectedDispatch.totalCashValue?.toFixed(2)}</p>
                   </div>
                 </div>
               )}
@@ -804,7 +804,7 @@ const DriverDispatch = () => {
                   <>
                     <button
                       onClick={() => handleUpdateStatus(selectedDispatch._id, 'Completed')}
-                      className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700"
+                      className="px-4 py-2 bg-emerald-600 text-white rounded-xl hover:bg-emerald-700"
                     >
                       Mark as Completed
                     </button>
@@ -813,14 +813,14 @@ const DriverDispatch = () => {
                 {selectedDispatch.status === 'Completed' && (
                   <button
                     onClick={() => handleUpdateStatus(selectedDispatch._id, 'Settled')}
-                    className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+                    className="px-4 py-2 bg-slate-800 text-white rounded-xl hover:bg-slate-700"
                   >
                     Mark as Settled
                   </button>
                 )}
                 <button
                   onClick={() => setShowDetailsModal(false)}
-                  className="px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50"
+                  className="px-4 py-2 border border-slate-200 rounded-xl text-slate-700 hover:bg-slate-50"
                 >
                   Close
                 </button>

@@ -104,7 +104,7 @@ const creditManagementSchema = new mongoose.Schema({
     remarks: String,
     createdBy: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: 'User'
+      ref: 'Driver'
     }
   }],
   
@@ -143,12 +143,12 @@ const creditManagementSchema = new mongoose.Schema({
   // Audit fields
   createdBy: {
     type: mongoose.Schema.Types.ObjectId,
-    ref: 'User'
+    ref: 'Driver'
   },
   
   modifiedBy: {
     type: mongoose.Schema.Types.ObjectId,
-    ref: 'User'
+    ref: 'Driver'
   }
 }, {
   timestamps: true

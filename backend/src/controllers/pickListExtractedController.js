@@ -1,14 +1,17 @@
 /**
- * PickList Extracted Controller
+ * PickList Extracted Controller v2.0
  * Handles HTTP requests for extracted pick list operations
+ * Updated: Added approval workflow before stock deduction
  */
 
 import { spawn } from 'child_process';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import PickListExtracted from '../models/PickListExtracted.js';
+import PickList from '../models/PickList.js';
+import Product from '../models/Product.js';
 import { successResponse, errorResponse } from '../utils/response.js';
-import { reduceStockForPickList, reverseStockReduction } from '../services/stockService.js';
+import { reduceStockForPickList, reverseStockReduction, reduceStockBySellQty } from '../services/stockService.js';
 import { processRGBReturns, getRGBTrackingRecords, getRGBTrackingById, verifyRGBReturns, settleRGBReturns, getRGBStatistics } from '../services/rgbTrackingService.js';
 import { reconcilePickList, getReconciliationReports, getReconciliationStatistics, getVarianceBreakdown } from '../services/reconciliationService.js';
 
@@ -16,8 +19,9 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 /**
- * Extract and save pick list from PDF
+ * Extract and save pick list from PDF (v2.0)
  * POST /api/picklists-extracted/upload
+ * CHANGE: No longer auto-reduces stock - requires admin approval
  */
 export const extractAndSavePickList = async (req, res, next) => {
   try {
@@ -26,9 +30,10 @@ export const extractAndSavePickList = async (req, res, next) => {
     }
 
     const pdfPath = req.file.path;
-    const pythonScript = path.join(__dirname, '../../extract_picklist_advanced.py');
+    // Use v2 extraction script
+    const pythonScript = path.join(__dirname, '../../extract_picklist_v2.py');
 
-    console.log('📄 Extracting PDF:', pdfPath);
+    console.log('📄 Extracting PDF (v2):', pdfPath);
 
     // Execute Python extraction script
     const python = spawn('python', [pythonScript, pdfPath]);
@@ -54,6 +59,17 @@ export const extractAndSavePickList = async (req, res, next) => {
         const extractedData = JSON.parse(dataString);
         console.log('✅ Extracted data:', extractedData.pickListNumber);
 
+        // Enrich items with isRgb flag based on product category
+        if (extractedData.items && extractedData.items.length > 0) {
+          const enrichedItems = await enrichItemsWithRGBStatus(extractedData.items);
+          extractedData.items = enrichedItems;
+          
+          // Calculate RGB summary
+          const rgbItems = enrichedItems.filter(item => item.isRgb);
+          extractedData.totalRgbItems = rgbItems.length;
+          extractedData.totalNonRgbItems = enrichedItems.length - rgbItems.length;
+        }
+
         // Check if pick list already exists
         const existing = await PickListExtracted.findOne({ 
           pickListNumber: extractedData.pickListNumber 
@@ -62,35 +78,35 @@ export const extractAndSavePickList = async (req, res, next) => {
         if (existing) {
           // Update existing picklist instead of throwing error
           console.log('⚠️ Pick list already exists, updating:', extractedData.pickListNumber);
+          
+          // Reset approval status if re-uploading
+          extractedData.approvalStatus = 'pending';
+          extractedData.approvedAt = null;
+          extractedData.approvedBy = null;
+          extractedData.stockReduced = false;
+          extractedData.stockReducedAt = null;
+          
           Object.assign(existing, extractedData);
           await existing.save();
           
-          return successResponse(res, 200, 'Pick list updated successfully', existing);
+          return successResponse(res, 200, 'Pick list updated successfully (pending approval)', existing);
         }
 
-        // Save to database
-        const pickList = new PickListExtracted(extractedData);
+        // Save to database with pending approval status
+        const pickList = new PickListExtracted({
+          ...extractedData,
+          approvalStatus: 'pending'
+        });
         await pickList.save();
 
-        // AUTO-REDUCE STOCK ✅
-        try {
-          const stockResult = await reduceStockForPickList(pickList._id);
-          console.log('✅ Stock reduced for pick list:', pickList.pickListNumber, stockResult.message);
-          
-          return successResponse(res, 201, 'Pick list extracted and stock reduced', {
-            pickList,
-            stockReduction: stockResult
-          });
-        } catch (stockError) {
-          console.error('❌ Stock reduction failed:', stockError.message);
-          pickList.stockReductionError = stockError.message;
-          await pickList.save();
-          
-          return successResponse(res, 201, 'Pick list extracted but stock reduction failed', {
-            pickList,
-            stockReductionError: stockError.message
-          });
-        }
+        // NOTE: Stock is NOT reduced here anymore
+        // Admin must approve first via /approve endpoint
+        console.log('📋 Pick list saved with PENDING approval status');
+        
+        return successResponse(res, 201, 'Pick list extracted successfully. Awaiting admin approval before stock deduction.', {
+          pickList,
+          note: 'Stock will be deducted only after admin approval'
+        });
       } catch (error) {
         console.error('❌ Error saving pick list:', error);
         return errorResponse(res, 500, 'Failed to save extracted data', { error: error.message });
@@ -103,6 +119,269 @@ export const extractAndSavePickList = async (req, res, next) => {
 };
 
 /**
+ * Approve pick list and reduce stock
+ * POST /api/picklists-extracted/:id/approve
+ */
+export const approvePickList = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const { notes } = req.body;
+    const userId = req.user?._id || req.body.approvedBy;
+
+    const pickList = await PickListExtracted.findById(id);
+    
+    if (!pickList) {
+      return errorResponse(res, 404, 'Pick list not found');
+    }
+
+    if (pickList.approvalStatus === 'approved') {
+      return errorResponse(res, 400, 'Pick list is already approved');
+    }
+
+    // Update approval status
+    pickList.approvalStatus = 'approved';
+    pickList.approvedAt = new Date();
+    pickList.approvedBy = userId;
+    pickList.approvalNotes = notes || '';
+
+    // Reduce stock based on SELL QTY (not LO QTY)
+    try {
+      const stockResult = await reduceStockBySellQty(pickList._id);
+      
+      pickList.stockReduced = true;
+      pickList.stockReducedAt = new Date();
+      pickList.stockReductionError = null;
+
+      await pickList.save();
+
+      console.log('✅ Pick list approved and stock reduced:', pickList.pickListNumber);
+
+      return successResponse(res, 200, 'Pick list approved and stock reduced successfully', {
+        pickList,
+        stockReduction: stockResult
+      });
+    } catch (stockError) {
+      console.error('❌ Stock reduction failed during approval:', stockError.message);
+      
+      // Still approve but mark stock reduction as failed
+      pickList.stockReductionError = stockError.message;
+      await pickList.save();
+
+      return successResponse(res, 200, 'Pick list approved but stock reduction failed', {
+        pickList,
+        stockReductionError: stockError.message
+      });
+    }
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Reject pick list
+ * POST /api/picklists-extracted/:id/reject
+ */
+export const rejectPickList = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const { reason } = req.body;
+    const userId = req.user?._id || req.body.rejectedBy;
+
+    const pickList = await PickListExtracted.findById(id);
+    
+    if (!pickList) {
+      return errorResponse(res, 404, 'Pick list not found');
+    }
+
+    if (pickList.approvalStatus === 'approved') {
+      return errorResponse(res, 400, 'Cannot reject an already approved pick list');
+    }
+
+    pickList.approvalStatus = 'rejected';
+    pickList.approvedBy = userId;
+    pickList.approvalNotes = reason || 'Rejected by admin';
+    
+    await pickList.save();
+
+    console.log('❌ Pick list rejected:', pickList.pickListNumber);
+
+    return successResponse(res, 200, 'Pick list rejected', pickList);
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Get RGB items from pick lists (for RGB Reconciliation)
+ * GET /api/picklists-extracted/rgb-items
+ * RGB items are identified by Category1 === 'RGB' in the extracted PDF data
+ */
+export const getRGBItemsForReconciliation = async (req, res, next) => {
+  try {
+    const { startDate, endDate } = req.query;
+
+    // Build query for date range
+    const dateQuery = {};
+    if (startDate && endDate) {
+      dateQuery.loadOutDate = {
+        $gte: new Date(startDate),
+        $lte: new Date(endDate)
+      };
+    }
+
+    // Fetch from PickList collection (where confirmed PDFs are stored)
+    const pickLists = await PickList.find(dateQuery)
+      .sort({ loadOutDate: -1, createdAt: -1 })
+      .lean();
+
+    console.log(`[RGB] Found ${pickLists.length} pick lists`);
+
+    // Helper function to check if item is RGB based on category1 field from PDF
+    const isRgbItem = (item) => {
+      const category1 = (item.category1 || '').toUpperCase().trim();
+      return category1 === 'RGB';
+    };
+
+    // Filter pick lists that have RGB items and extract only RGB items
+    const rgbPickLists = pickLists
+      .filter(pl => pl.items?.some(item => isRgbItem(item)))
+      .map(pl => {
+        // Get only RGB items from this pick list
+        const rgbItems = pl.items.filter(item => isRgbItem(item));
+        
+        // Calculate totals for RGB items only
+        const totalLoQty = rgbItems.reduce((sum, item) => sum + (parseFloat(item.loQty) || 0), 0);
+        const totalSellQty = rgbItems.reduce((sum, item) => sum + (parseFloat(item.sellQty) || 0), 0);
+        const totalLoadInQty = rgbItems.reduce((sum, item) => sum + (parseFloat(item.totLoadInQty) || 0), 0);
+        
+        return {
+          _id: pl._id,
+          pickListNumber: pl.loadoutNo || pl.pickListNumber,
+          vehicleNumber: pl.vehicleNo || pl.vehicleNumber,
+          loadOutDate: pl.loadOutDate,
+          salesMan: pl.salesMan,
+          route: pl.route,
+          status: pl.status || 'confirmed',
+          isReconciled: pl.isReconciled || false,
+          // Only include RGB items (category1 === 'RGB')
+          items: rgbItems.map(item => ({
+            ...item,
+            isRgb: true
+          })),
+          totalRgbItems: rgbItems.length,
+          totalLoQty: totalLoQty,
+          totalSellQty: totalSellQty,
+          totalLoadInQty: totalLoadInQty
+        };
+      });
+
+    console.log(`[RGB] Found ${rgbPickLists.length} pick lists with RGB category items`);
+    
+    // Log first pick list RGB items for debugging
+    if (rgbPickLists.length > 0) {
+      console.log(`[RGB] First pick list RGB items:`, rgbPickLists[0].items.map(i => i.itemCode));
+    }
+
+    return successResponse(res, 200, 'RGB items retrieved successfully', rgbPickLists);
+  } catch (error) {
+    console.error('[RGB] Error:', error);
+    next(error);
+  }
+};;
+
+/**
+ * Get pending pick lists for approval
+ * GET /api/picklists-extracted/pending
+ */
+export const getPendingPickLists = async (req, res, next) => {
+  try {
+    const page = parseInt(req.query.page) || 1;
+    const limit = parseInt(req.query.limit) || 50;
+    const skip = (page - 1) * limit;
+
+    const [pickLists, total] = await Promise.all([
+      PickListExtracted.find({ approvalStatus: 'pending' })
+        .sort({ extractedAt: -1 })
+        .skip(skip)
+        .limit(limit)
+        .lean(),
+      PickListExtracted.countDocuments({ approvalStatus: 'pending' })
+    ]);
+
+    const pagination = {
+      page,
+      limit,
+      total,
+      pages: Math.ceil(total / limit)
+    };
+
+    return res.status(200).json({
+      success: true,
+      message: 'Pending pick lists retrieved',
+      data: pickLists,
+      pagination
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Helper: Enrich items with RGB status based on product category
+ */
+async function enrichItemsWithRGBStatus(items) {
+  const enrichedItems = [];
+  
+  // RGB categories/keywords
+  const rgbKeywords = ['rgb', 'returnable', 'glass', 'bottle', 'refillable'];
+  
+  for (const item of items) {
+    let isRgb = item.isRgb || false;
+    
+    // Check if already marked as RGB
+    if (!isRgb && item.itemCode) {
+      // Try to find product in database
+      const product = await Product.findOne({
+        $or: [
+          { code: item.itemCode },
+          { code: new RegExp(item.itemCode, 'i') }
+        ]
+      });
+      
+      if (product) {
+        // Check product type/category for RGB
+        const productType = (product.type || '').toLowerCase();
+        const productCategory = (product.category || '').toLowerCase();
+        const productName = (product.brandFullName || product.name || '').toLowerCase();
+        
+        isRgb = rgbKeywords.some(keyword => 
+          productType.includes(keyword) || 
+          productCategory.includes(keyword) ||
+          productName.includes(keyword)
+        );
+      }
+    }
+    
+    // Also check item categories from PDF
+    if (!isRgb) {
+      const cat1 = (item.category1 || '').toLowerCase();
+      const cat2 = (item.category2 || '').toLowerCase();
+      
+      isRgb = rgbKeywords.some(keyword => 
+        cat1.includes(keyword) || cat2.includes(keyword)
+      );
+    }
+    
+    enrichedItems.push({
+      ...item,
+      isRgb
+    });
+  }
+  
+  return enrichedItems;
+}
+
+/**
  * Get all extracted pick lists
  * GET /api/picklists-extracted
  */
@@ -113,6 +392,7 @@ export const getAllPickLists = async (req, res, next) => {
       vehicleNumber: req.query.vehicleNumber,
       salesMan: req.query.salesMan,
       loadoutType: req.query.loadoutType,
+      approvalStatus: req.query.approvalStatus,
       search: req.query.search
     };
 
@@ -137,6 +417,11 @@ export const getAllPickLists = async (req, res, next) => {
 
     if (filters.loadoutType) {
       query.loadoutType = new RegExp(filters.loadoutType, 'i');
+    }
+
+    // Filter by approval status
+    if (filters.approvalStatus && ['pending', 'approved', 'rejected'].includes(filters.approvalStatus)) {
+      query.approvalStatus = filters.approvalStatus;
     }
 
     if (filters.search) {
@@ -260,6 +545,7 @@ export const deletePickList = async (req, res, next) => {
  */
 export const getPickListStats = async (req, res, next) => {
   try {
+    // Get totals
     const stats = await PickListExtracted.aggregate([
       {
         $group: {
@@ -269,6 +555,9 @@ export const getPickListStats = async (req, res, next) => {
           totalLoQty: { $sum: '$totalLoQty' },
           totalSellQty: { $sum: '$totalSellQty' },
           totalLoadInQty: { $sum: '$totalLoadInQty' },
+          totalMRP: { $sum: '$totalMRP' },
+          totalExpectedCollection: { $sum: '$expectedCollection' },
+          totalCollected: { $sum: '$totalCollected' },
           uniqueVehicles: { $addToSet: '$vehicleNumber' },
           uniqueSalesMen: { $addToSet: '$salesMan' }
         }
@@ -281,13 +570,44 @@ export const getPickListStats = async (req, res, next) => {
           totalLoQty: { $round: ['$totalLoQty', 2] },
           totalSellQty: { $round: ['$totalSellQty', 2] },
           totalLoadInQty: { $round: ['$totalLoadInQty', 2] },
+          totalMRP: { $round: ['$totalMRP', 2] },
+          totalExpectedCollection: { $round: ['$totalExpectedCollection', 2] },
+          totalCollected: { $round: ['$totalCollected', 2] },
           uniqueVehicles: { $size: '$uniqueVehicles' },
           uniqueSalesMen: { $size: '$uniqueSalesMen' }
         }
       }
     ]);
 
-    return successResponse(res, 200, 'Statistics retrieved successfully', stats[0] || {});
+    // Get approval status counts
+    const statusCounts = await PickListExtracted.aggregate([
+      {
+        $group: {
+          _id: '$approvalStatus',
+          count: { $sum: 1 }
+        }
+      }
+    ]);
+
+    const approvalStats = {
+      pending: 0,
+      approved: 0,
+      rejected: 0
+    };
+    
+    statusCounts.forEach(item => {
+      if (item._id && approvalStats.hasOwnProperty(item._id)) {
+        approvalStats[item._id] = item.count;
+      } else if (!item._id) {
+        // Old records without approvalStatus are considered pending
+        approvalStats.pending += item.count;
+      }
+    });
+
+    return successResponse(res, 200, 'Statistics retrieved successfully', {
+      ...(stats[0] || {}),
+      approvalStats
+    });
   } catch (error) {
     next(error);
   }

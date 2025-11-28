@@ -1,38 +1,33 @@
 /**
  * Reports Page
- * Comprehensive analytics and reporting for ERP
+ * Business Reports - Credit, Collections, Expenses, Dispatches
  */
 
 import React, { useState, useEffect } from 'react';
 import { toast } from 'react-toastify';
 import { 
-  BarChart, Bar, LineChart, Line, PieChart, Pie, AreaChart, Area, RadarChart, Radar, PolarGrid, PolarAngleAxis, PolarRadiusAxis,
-  XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, Cell, ComposedChart
+  BarChart, Bar, PieChart, Pie,
+  XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, Cell
 } from 'recharts';
 import Card from '../components/Card';
-import Button from '../components/Button';
-import Input from '../components/Input';
-import Select from '../components/Select';
+import Loading from '../components/Loading';
 import { 
   FaFileDownload, 
   FaChartLine, 
   FaMoneyBillWave, 
   FaTruck,
-  FaStore,
-  FaBoxes,
   FaCalendarAlt,
   FaRupeeSign,
   FaCheckCircle,
   FaClock,
-  FaArrowUp,
-  FaArrowDown,
-  FaChartPie,
-  FaChartBar
+  FaExclamationTriangle,
+  FaFileInvoice
 } from 'react-icons/fa';
-import * as saleService from '../services/saleService';
-import * as driverService from '../services/driverService';
-import * as retailerService from '../services/retailerService';
-import * as productService from '../services/productService';
+import { getCreditSummary, getOverdueCredits, getCreditHistory } from '../services/creditManagementService';
+import { getChequeSummary } from '../services/chequeService';
+import { getExpenseSummary } from '../services/expenseService';
+import { getDispatchStats } from '../services/dispatchService';
+import { getCounterSaleSummary } from '../services/counterSaleService';
 
 const Reports = () => {
   const [loading, setLoading] = useState(false);
@@ -239,17 +234,17 @@ const Reports = () => {
 
   // Chart colors
   const COLORS = {
-    primary: '#000000',
+    primary: '#1e293b',
     secondary: '#f43f5e',
-    tertiary: '#6b7280',
-    success: '#10b981',
+    tertiary: '#64748b',
+    success: '#059669',
     warning: '#f59e0b',
-    danger: '#ef4444',
+    danger: '#e11d48',
     info: '#3b82f6',
     purple: '#8b5cf6'
   };
 
-  const CHART_COLORS = ['#000000', '#f43f5e', '#10b981', '#f59e0b', '#3b82f6', '#8b5cf6'];
+  const CHART_COLORS = ['#1e293b', '#f43f5e', '#059669', '#f59e0b', '#3b82f6', '#8b5cf6'];
 
   // Prepare advanced chart data
   const salesComparisonData = getDriverWiseReport().map((driver, index) => ({
@@ -297,7 +292,7 @@ const Reports = () => {
       label: 'Total Sales',
       value: `₹${stats.totalSales.toFixed(2)}`,
       icon: FaChartLine,
-      bgColor: 'bg-black',
+      bgColor: 'bg-slate-800',
       textColor: 'text-white',
       trend: 15.3,
       trendUp: true
@@ -306,7 +301,7 @@ const Reports = () => {
       label: 'Cash Collection',
       value: `₹${stats.totalCash.toFixed(2)}`,
       icon: FaMoneyBillWave,
-      bgColor: 'bg-black',
+      bgColor: 'bg-slate-800',
       textColor: 'text-white',
       trend: 8.7,
       trendUp: true
@@ -315,7 +310,7 @@ const Reports = () => {
       label: 'Credit Outstanding',
       value: `₹${stats.totalCredit.toFixed(2)}`,
       icon: FaClock,
-      bgColor: 'bg-black',
+      bgColor: 'bg-slate-800',
       textColor: 'text-white',
       trend: 3.2,
       trendUp: false
@@ -336,8 +331,8 @@ const Reports = () => {
       {/* Header */}
       <div className="flex justify-between items-center">
         <div>
-          <h1 className="text-4xl font-bold text-black mb-2">Reports & Analytics</h1>
-          <p className="text-gray-500 font-medium">Comprehensive business insights and performance metrics</p>
+          <h1 className="text-4xl font-bold text-slate-800 mb-2">Reports & Analytics</h1>
+          <p className="text-slate-500 font-medium">Comprehensive business insights and performance metrics</p>
         </div>
         <Button
           variant="primary"
@@ -349,56 +344,64 @@ const Reports = () => {
       </div>
 
       {/* Date Range & Report Type Selector */}
-      <Card className="border border-gray-100">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <Input
-            label="Start Date"
-            type="date"
-            name="startDate"
-            value={dateRange.startDate}
-            onChange={handleDateChange}
-          />
-          <Input
-            label="End Date"
-            type="date"
-            name="endDate"
-            value={dateRange.endDate}
-            onChange={handleDateChange}
-          />
-          <Select
-            label="Report Type"
-            value={reportType}
-            onChange={(e) => setReportType(e.target.value)}
-            options={[
-              { value: 'overview', label: '📊 Overview Dashboard' },
-              { value: 'driver', label: '🚗 Driver-wise Sales' },
-              { value: 'retailer', label: '🏪 Retailer-wise Sales' },
-              { value: 'product', label: '📦 Product-wise Sales' },
-              { value: 'payment', label: '💳 Payment Analysis' }
-            ]}
-          />
+      <div className="mb-6">
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Start Date</label>
+            <input
+              type="date"
+              name="startDate"
+              value={dateRange.startDate}
+              onChange={handleDateChange}
+              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:ring-2 focus:ring-slate-500 focus:border-transparent"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">End Date</label>
+            <input
+              type="date"
+              name="endDate"
+              value={dateRange.endDate}
+              onChange={handleDateChange}
+              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:ring-2 focus:ring-slate-500 focus:border-transparent"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Report Type</label>
+            <select
+              value={reportType}
+              onChange={(e) => setReportType(e.target.value)}
+              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:ring-2 focus:ring-slate-500 focus:border-transparent bg-white"
+            >
+              <option value="overview">📊 Overview Dashboard</option>
+              <option value="driver">🚗 Driver-wise Sales</option>
+              <option value="retailer">🏪 Retailer-wise Sales</option>
+              <option value="product">📦 Product-wise Sales</option>
+              <option value="payment">💳 Payment Analysis</option>
+            </select>
+          </div>
         </div>
-      </Card>
+      </div>
 
       {/* Overview Statistics */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
         {overviewStats.map((stat, idx) => {
           const Icon = stat.icon;
           return (
-            <Card key={idx} className="border border-gray-100 hover:shadow-xl transition-all duration-300">
+            <Card key={idx} className="border border-slate-200 hover:shadow-xl transition-all duration-300">
               <div className="flex items-center justify-between mb-4">
                 <div className={`${stat.bgColor} rounded-2xl p-4`}>
                   <Icon className={`h-7 w-7 ${stat.textColor}`} />
                 </div>
                 {stat.trend && (
-                  <div className={`flex items-center text-sm font-semibold ${stat.trendUp ? 'text-green-600' : 'text-rose-600'}`}>
+                  <div className={`flex items-center text-sm font-semibold ${stat.trendUp ? 'text-emerald-600' : 'text-rose-600'}`}>
                     {stat.trendUp ? <FaArrowUp className="mr-1" /> : <FaArrowDown className="mr-1" />}
                     {stat.trend}%
                   </div>
                 )}
               </div>
-              <p className="text-xs font-semibold text-gray-600 uppercase tracking-wider mb-2">{stat.label}</p>
-              <p className="text-2xl font-bold text-black">{stat.value}</p>
+              <p className="text-xs font-semibold text-slate-600 uppercase tracking-wider mb-2">{stat.label}</p>
+              <p className="text-2xl font-bold text-slate-800">{stat.value}</p>
             </Card>
           );
         })}
@@ -407,14 +410,14 @@ const Reports = () => {
       {/* Report Content Based on Type */}
       {loading ? (
         <Card>
-          <div className="text-center py-8 text-gray-500">Loading report data...</div>
+          <div className="text-center py-8 text-slate-500">Loading report data...</div>
         </Card>
       ) : reportType === 'overview' ? (
         <>
           {/* Advanced Analytics Charts */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* Payment Trend Analysis */}
-            <Card title="Payment Method Trends" icon={FaChartLine} className="border border-gray-100">
+            <Card title="Payment Method Trends" icon={FaChartLine} className="border border-slate-200">
               <ResponsiveContainer width="100%" height={300}>
                 <AreaChart data={paymentTrendData}>
                   <defs>
@@ -444,7 +447,7 @@ const Reports = () => {
             </Card>
 
             {/* Performance Metrics Radar */}
-            <Card title="Business Performance Metrics" icon={FaChartPie} className="border border-gray-100">
+            <Card title="Business Performance Metrics" icon={FaChartPie} className="border border-slate-200">
               <ResponsiveContainer width="100%" height={300}>
                 <RadarChart data={performanceMetricsData}>
                   <PolarGrid stroke="#e5e7eb" />
@@ -461,7 +464,7 @@ const Reports = () => {
           {/* Product Performance & Retailer Analytics */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* Top Products */}
-            <Card title="Top Performing Products" icon={FaBoxes} className="border border-gray-100">
+            <Card title="Top Performing Products" icon={FaBoxes} className="border border-slate-200">
               <ResponsiveContainer width="100%" height={320}>
                 <ComposedChart data={productPerformanceData}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
@@ -477,7 +480,7 @@ const Reports = () => {
             </Card>
 
             {/* Retailer Analytics */}
-            <Card title="Top Retailers Analysis" icon={FaStore} className="border border-gray-100">
+            <Card title="Top Retailers Analysis" icon={FaStore} className="border border-slate-200">
               <ResponsiveContainer width="100%" height={320}>
                 <BarChart data={retailerAnalyticsData}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
@@ -494,40 +497,40 @@ const Reports = () => {
 
           {/* Quick Stats Grid */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <Card title="Quick Stats" className="border border-gray-100">
+            <Card title="Quick Stats" className="border border-slate-200">
               <div className="space-y-4">
-                <div className="flex justify-between items-center p-3 bg-gray-50 rounded-xl">
+                <div className="flex justify-between items-center p-3 bg-slate-50 rounded-xl">
                   <div className="flex items-center">
-                    <FaTruck className="h-5 w-5 text-black mr-3" />
-                    <span className="text-sm font-semibold text-gray-700">Active Drivers</span>
+                    <FaTruck className="h-5 w-5 text-slate-800 mr-3" />
+                    <span className="text-sm font-semibold text-slate-700">Active Drivers</span>
                   </div>
-                  <span className="text-xl font-bold text-black">{stats.totalDrivers}</span>
+                  <span className="text-xl font-bold text-slate-800">{stats.totalDrivers}</span>
                 </div>
-                <div className="flex justify-between items-center p-3 bg-gray-50 rounded-xl">
+                <div className="flex justify-between items-center p-3 bg-slate-50 rounded-xl">
                   <div className="flex items-center">
-                    <FaStore className="h-5 w-5 text-black mr-3" />
-                    <span className="text-sm font-semibold text-gray-700">Retailers</span>
+                    <FaStore className="h-5 w-5 text-slate-800 mr-3" />
+                    <span className="text-sm font-semibold text-slate-700">Retailers</span>
                   </div>
-                  <span className="text-xl font-bold text-black">{stats.totalRetailers}</span>
+                  <span className="text-xl font-bold text-slate-800">{stats.totalRetailers}</span>
                 </div>
-                <div className="flex justify-between items-center p-3 bg-gray-50 rounded-xl">
+                <div className="flex justify-between items-center p-3 bg-slate-50 rounded-xl">
                   <div className="flex items-center">
-                    <FaBoxes className="h-5 w-5 text-black mr-3" />
-                    <span className="text-sm font-semibold text-gray-700">Products</span>
+                    <FaBoxes className="h-5 w-5 text-slate-800 mr-3" />
+                    <span className="text-sm font-semibold text-slate-700">Products</span>
                   </div>
-                  <span className="text-xl font-bold text-black">{stats.totalProducts}</span>
+                  <span className="text-xl font-bold text-slate-800">{stats.totalProducts}</span>
                 </div>
-                <div className="flex justify-between items-center p-3 bg-gray-50 rounded-xl">
+                <div className="flex justify-between items-center p-3 bg-slate-50 rounded-xl">
                   <div className="flex items-center">
-                    <FaCalendarAlt className="h-5 w-5 text-black mr-3" />
-                    <span className="text-sm font-semibold text-gray-700">Total Sales</span>
+                    <FaCalendarAlt className="h-5 w-5 text-slate-800 mr-3" />
+                    <span className="text-sm font-semibold text-slate-700">Total Sales</span>
                   </div>
-                  <span className="text-xl font-bold text-black">{stats.activeSales}</span>
+                  <span className="text-xl font-bold text-slate-800">{stats.activeSales}</span>
                 </div>
               </div>
             </Card>
 
-            <Card title="Payment Distribution" className="border border-gray-100">
+            <Card title="Payment Distribution" className="border border-slate-200">
               <ResponsiveContainer width="100%" height={240}>
                 <PieChart>
                   <Pie
@@ -549,46 +552,46 @@ const Reports = () => {
               </ResponsiveContainer>
             </Card>
 
-            <Card title="Collection Summary" className="border border-gray-100">
+            <Card title="Collection Summary" className="border border-slate-200">
               <div className="space-y-4">
                 <div>
                   <div className="flex justify-between mb-2">
-                    <span className="text-sm font-semibold text-gray-700">Cash Collection</span>
-                    <span className="text-sm font-bold text-green-600">
+                    <span className="text-sm font-semibold text-slate-700">Cash Collection</span>
+                    <span className="text-sm font-bold text-emerald-600">
                       {stats.totalSales > 0 ? ((stats.totalCash / stats.totalSales) * 100).toFixed(1) : 0}%
                     </span>
                   </div>
-                  <div className="w-full bg-gray-200 rounded-full h-3">
+                  <div className="w-full bg-slate-200 rounded-full h-3">
                     <div
-                      className="bg-green-600 h-3 rounded-full transition-all duration-500"
+                      className="bg-emerald-600 h-3 rounded-full transition-all duration-500"
                       style={{ width: `${stats.totalSales > 0 ? (stats.totalCash / stats.totalSales) * 100 : 0}%` }}
                     ></div>
                   </div>
                 </div>
                 <div>
                   <div className="flex justify-between mb-2">
-                    <span className="text-sm font-semibold text-gray-700">Credit Outstanding</span>
-                    <span className="text-sm font-bold text-orange-600">
+                    <span className="text-sm font-semibold text-slate-700">Credit Outstanding</span>
+                    <span className="text-sm font-bold text-amber-600">
                       {stats.totalSales > 0 ? ((stats.totalCredit / stats.totalSales) * 100).toFixed(1) : 0}%
                     </span>
                   </div>
-                  <div className="w-full bg-gray-200 rounded-full h-3">
+                  <div className="w-full bg-slate-200 rounded-full h-3">
                     <div
-                      className="bg-orange-600 h-3 rounded-full transition-all duration-500"
+                      className="bg-amber-500 h-3 rounded-full transition-all duration-500"
                       style={{ width: `${stats.totalSales > 0 ? (stats.totalCredit / stats.totalSales) * 100 : 0}%` }}
                     ></div>
                   </div>
                 </div>
                 <div>
                   <div className="flex justify-between mb-2">
-                    <span className="text-sm font-semibold text-gray-700">Cheque Payments</span>
-                    <span className="text-sm font-bold text-purple-600">
+                    <span className="text-sm font-semibold text-slate-700">Cheque Payments</span>
+                    <span className="text-sm font-bold text-violet-600">
                       {stats.totalSales > 0 ? ((stats.totalCheque / stats.totalSales) * 100).toFixed(1) : 0}%
                     </span>
                   </div>
-                  <div className="w-full bg-gray-200 rounded-full h-3">
+                  <div className="w-full bg-slate-200 rounded-full h-3">
                     <div
-                      className="bg-purple-600 h-3 rounded-full transition-all duration-500"
+                      className="bg-violet-600 h-3 rounded-full transition-all duration-500"
                       style={{ width: `${stats.totalSales > 0 ? (stats.totalCheque / stats.totalSales) * 100 : 0}%` }}
                     ></div>
                   </div>
@@ -600,7 +603,7 @@ const Reports = () => {
       ) : reportType === 'driver' ? (
         <>
           {/* Driver Sales Comparison Chart */}
-          <Card title="Driver Sales Comparison" icon={FaTruck} className="border border-gray-100 mb-6">
+          <Card title="Driver Sales Comparison" icon={FaTruck} className="border border-slate-200 mb-6">
             <ResponsiveContainer width="100%" height={350}>
               <BarChart data={salesComparisonData}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
@@ -616,33 +619,33 @@ const Reports = () => {
           </Card>
           
           {/* Driver Details Table */}
-          <Card title="Driver-wise Sales Report" className="border border-gray-100">
+          <Card title="Driver-wise Sales Report" className="border border-slate-200">
             <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-gray-100">
-                <thead className="bg-gray-50">
+              <table className="min-w-full divide-y divide-slate-200">
+                <thead className="bg-slate-50">
                   <tr>
-                    <th className="px-6 py-4 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Driver Name</th>
-                    <th className="px-6 py-4 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Sales Count</th>
-                    <th className="px-6 py-4 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Total Amount</th>
-                    <th className="px-6 py-4 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Cash</th>
-                    <th className="px-6 py-4 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Credit</th>
-                    <th className="px-6 py-4 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Cheque</th>
+                    <th className="px-6 py-4 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">Driver Name</th>
+                    <th className="px-6 py-4 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">Sales Count</th>
+                    <th className="px-6 py-4 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">Total Amount</th>
+                    <th className="px-6 py-4 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">Cash</th>
+                    <th className="px-6 py-4 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">Credit</th>
+                    <th className="px-6 py-4 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">Cheque</th>
                   </tr>
                 </thead>
-                <tbody className="bg-white divide-y divide-gray-50">
+                <tbody className="bg-white divide-y divide-slate-100">
                   {getDriverWiseReport().length === 0 ? (
                     <tr>
-                      <td colSpan="6" className="px-6 py-8 text-center text-gray-400 font-medium">No data available</td>
+                      <td colSpan="6" className="px-6 py-8 text-center text-slate-400 font-medium">No data available</td>
                     </tr>
                   ) : (
                     getDriverWiseReport().map((driver, idx) => (
-                      <tr key={idx} className="hover:bg-gray-50 transition-colors">
-                        <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-black">{driver.name}</td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-gray-600">{driver.salesCount}</td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm font-bold text-black">₹{driver.totalAmount.toFixed(2)}</td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-green-600">₹{driver.cash.toFixed(2)}</td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-orange-600">₹{driver.credit.toFixed(2)}</td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-purple-600">₹{driver.cheque.toFixed(2)}</td>
+                      <tr key={idx} className="hover:bg-slate-50 transition-colors">
+                        <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-slate-800">{driver.name}</td>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-slate-600">{driver.salesCount}</td>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm font-bold text-slate-800">₹{driver.totalAmount.toFixed(2)}</td>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-emerald-600">₹{driver.cash.toFixed(2)}</td>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-amber-600">₹{driver.credit.toFixed(2)}</td>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-violet-600">₹{driver.cheque.toFixed(2)}</td>
                       </tr>
                     ))
                   )}
@@ -652,29 +655,29 @@ const Reports = () => {
           </Card>
         </>
       ) : reportType === 'retailer' ? (
-        <Card title="Retailer-wise Sales Report" className="border border-gray-100">
+        <Card title="Retailer-wise Sales Report" className="border border-slate-200">
           <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-gray-100">
-              <thead className="bg-gray-50">
+            <table className="min-w-full divide-y divide-slate-200">
+              <thead className="bg-slate-50">
                 <tr>
-                  <th className="px-6 py-4 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Retailer Name</th>
-                  <th className="px-6 py-4 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Sales Count</th>
-                  <th className="px-6 py-4 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Total Amount</th>
-                  <th className="px-6 py-4 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Outstanding Credit</th>
+                  <th className="px-6 py-4 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">Retailer Name</th>
+                  <th className="px-6 py-4 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">Sales Count</th>
+                  <th className="px-6 py-4 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">Total Amount</th>
+                  <th className="px-6 py-4 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">Outstanding Credit</th>
                 </tr>
               </thead>
-              <tbody className="bg-white divide-y divide-gray-50">
+              <tbody className="bg-white divide-y divide-slate-100">
                 {getRetailerWiseReport().length === 0 ? (
                   <tr>
-                    <td colSpan="4" className="px-6 py-8 text-center text-gray-400 font-medium">No data available</td>
+                    <td colSpan="4" className="px-6 py-8 text-center text-slate-400 font-medium">No data available</td>
                   </tr>
                 ) : (
                   getRetailerWiseReport().map((retailer, idx) => (
-                    <tr key={idx} className="hover:bg-gray-50 transition-colors">
-                      <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-black">{retailer.name}</td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-gray-600">{retailer.salesCount}</td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm font-bold text-black">₹{retailer.totalAmount.toFixed(2)}</td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-orange-600">₹{retailer.outstanding.toFixed(2)}</td>
+                    <tr key={idx} className="hover:bg-slate-50 transition-colors">
+                      <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-slate-800">{retailer.name}</td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-slate-600">{retailer.salesCount}</td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm font-bold text-slate-800">₹{retailer.totalAmount.toFixed(2)}</td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-amber-600">₹{retailer.outstanding.toFixed(2)}</td>
                     </tr>
                   ))
                 )}
@@ -683,31 +686,31 @@ const Reports = () => {
           </div>
         </Card>
       ) : reportType === 'product' ? (
-        <Card title="Product-wise Sales Report" className="border border-gray-100">
+        <Card title="Product-wise Sales Report" className="border border-slate-200">
           <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-gray-100">
-              <thead className="bg-gray-50">
+            <table className="min-w-full divide-y divide-slate-200">
+              <thead className="bg-slate-50">
                 <tr>
-                  <th className="px-6 py-4 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Product Name</th>
-                  <th className="px-6 py-4 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Size</th>
-                  <th className="px-6 py-4 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Total Quantity</th>
-                  <th className="px-6 py-4 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Total Amount</th>
-                  <th className="px-6 py-4 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Avg Price/Unit</th>
+                  <th className="px-6 py-4 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">Product Name</th>
+                  <th className="px-6 py-4 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">Size</th>
+                  <th className="px-6 py-4 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">Total Quantity</th>
+                  <th className="px-6 py-4 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">Total Amount</th>
+                  <th className="px-6 py-4 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">Avg Price/Unit</th>
                 </tr>
               </thead>
-              <tbody className="bg-white divide-y divide-gray-50">
+              <tbody className="bg-white divide-y divide-slate-100">
                 {getProductWiseReport().length === 0 ? (
                   <tr>
-                    <td colSpan="5" className="px-6 py-8 text-center text-gray-400 font-medium">No data available</td>
+                    <td colSpan="5" className="px-6 py-8 text-center text-slate-400 font-medium">No data available</td>
                   </tr>
                 ) : (
                   getProductWiseReport().map((product, idx) => (
-                    <tr key={idx} className="hover:bg-gray-50 transition-colors">
-                      <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-black">{product.name}</td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-gray-600">{product.size}</td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-gray-600">{product.totalQuantity}</td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm font-bold text-black">₹{product.totalAmount.toFixed(2)}</td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-gray-600">
+                    <tr key={idx} className="hover:bg-slate-50 transition-colors">
+                      <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-slate-800">{product.name}</td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-slate-600">{product.size}</td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-slate-600">{product.totalQuantity}</td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm font-bold text-slate-800">₹{product.totalAmount.toFixed(2)}</td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-slate-600">
                         ₹{(product.totalAmount / product.totalQuantity).toFixed(2)}
                       </td>
                     </tr>
@@ -718,24 +721,24 @@ const Reports = () => {
           </div>
         </Card>
       ) : (
-        <Card title="Payment Method Analysis" className="border border-gray-100">
+        <Card title="Payment Method Analysis" className="border border-slate-200">
           <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-gray-100">
-              <thead className="bg-gray-50">
+            <table className="min-w-full divide-y divide-slate-200">
+              <thead className="bg-slate-50">
                 <tr>
-                  <th className="px-6 py-4 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Payment Method</th>
-                  <th className="px-6 py-4 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Transaction Count</th>
-                  <th className="px-6 py-4 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Total Amount</th>
-                  <th className="px-6 py-4 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Percentage</th>
+                  <th className="px-6 py-4 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">Payment Method</th>
+                  <th className="px-6 py-4 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">Transaction Count</th>
+                  <th className="px-6 py-4 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">Total Amount</th>
+                  <th className="px-6 py-4 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">Percentage</th>
                 </tr>
               </thead>
-              <tbody className="bg-white divide-y divide-gray-50">
+              <tbody className="bg-white divide-y divide-slate-100">
                 {getPaymentMethodReport().map((payment, idx) => (
-                  <tr key={idx} className="hover:bg-gray-50 transition-colors">
-                    <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-black">{payment.method}</td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-gray-600">{payment.count}</td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm font-bold text-black">₹{payment.amount.toFixed(2)}</td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-gray-600">
+                  <tr key={idx} className="hover:bg-slate-50 transition-colors">
+                    <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-slate-800">{payment.method}</td>
+                    <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-slate-600">{payment.count}</td>
+                    <td className="px-6 py-4 whitespace-nowrap text-sm font-bold text-slate-800">₹{payment.amount.toFixed(2)}</td>
+                    <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-slate-600">
                       {stats.totalSales > 0 ? ((payment.amount / stats.totalSales) * 100).toFixed(1) : 0}%
                     </td>
                   </tr>

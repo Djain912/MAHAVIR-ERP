@@ -157,12 +157,12 @@ const AttendanceMarking = () => {
 
   const getStatusColor = (status) => {
     switch (status) {
-      case 'Present': return 'bg-green-100 text-green-800';
-      case 'Absent': return 'bg-red-100 text-red-800';
-      case 'Half-Day': return 'bg-yellow-100 text-yellow-800';
-      case 'Leave': return 'bg-blue-100 text-blue-800';
+      case 'Present': return 'bg-emerald-100 text-emerald-800';
+      case 'Absent': return 'bg-rose-100 text-rose-800';
+      case 'Half-Day': return 'bg-amber-100 text-amber-800';
+      case 'Leave': return 'bg-slate-100 text-slate-800';
       case 'Holiday': return 'bg-purple-100 text-purple-800';
-      default: return 'bg-gray-100 text-gray-800';
+      default: return 'bg-slate-100 text-slate-800';
     }
   };
 
@@ -171,12 +171,12 @@ const AttendanceMarking = () => {
   return (
     <div className="space-y-6">
       <div className="flex justify-between items-center">
-        <h1 className="text-2xl font-bold text-gray-900">Daily Attendance</h1>
+        <h1 className="text-2xl font-bold text-slate-800">Daily Attendance</h1>
         <input
           type="date"
           value={selectedDate}
           onChange={(e) => setSelectedDate(e.target.value)}
-          className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+          className="px-4 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-slate-500"
           max={new Date().toISOString().split('T')[0]}
         />
       </div>
@@ -184,39 +184,39 @@ const AttendanceMarking = () => {
       {/* Summary */}
       {summary && (
         <Card className="p-4">
-          <h3 className="font-semibold mb-3">Today's Summary</h3>
+          <h3 className="font-semibold mb-3 text-slate-800">Today's Summary</h3>
           <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-4">
             <div className="text-center">
-              <div className="text-2xl font-bold text-gray-900">{summary.total}</div>
-              <div className="text-xs text-gray-600">Total Employees</div>
+              <div className="text-2xl font-bold text-slate-800">{summary.total}</div>
+              <div className="text-xs text-slate-600">Total Employees</div>
             </div>
             <div className="text-center">
-              <div className="text-2xl font-bold text-indigo-600">{summary.markedEmployees}</div>
-              <div className="text-xs text-gray-600">Marked</div>
+              <div className="text-2xl font-bold text-slate-700">{summary.markedEmployees}</div>
+              <div className="text-xs text-slate-600">Marked</div>
             </div>
             <div className="text-center">
-              <div className="text-2xl font-bold text-green-600">{summary.present}</div>
-              <div className="text-xs text-gray-600">Present</div>
+              <div className="text-2xl font-bold text-emerald-600">{summary.present}</div>
+              <div className="text-xs text-slate-600">Present</div>
             </div>
             <div className="text-center">
-              <div className="text-2xl font-bold text-red-600">{summary.absent}</div>
-              <div className="text-xs text-gray-600">Absent</div>
+              <div className="text-2xl font-bold text-rose-600">{summary.absent}</div>
+              <div className="text-xs text-slate-600">Absent</div>
             </div>
             <div className="text-center">
-              <div className="text-2xl font-bold text-yellow-600">{summary.halfDay}</div>
-              <div className="text-xs text-gray-600">Half Day</div>
+              <div className="text-2xl font-bold text-amber-500">{summary.halfDay}</div>
+              <div className="text-xs text-slate-600">Half Day</div>
             </div>
             <div className="text-center">
-              <div className="text-2xl font-bold text-blue-600">{summary.leave}</div>
-              <div className="text-xs text-gray-600">Leave</div>
+              <div className="text-2xl font-bold text-slate-600">{summary.leave}</div>
+              <div className="text-xs text-slate-600">Leave</div>
             </div>
             <div className="text-center">
               <div className="text-2xl font-bold text-cyan-600">{summary.shift1}</div>
-              <div className="text-xs text-gray-600">Shift-1</div>
+              <div className="text-xs text-slate-600">Shift-1</div>
             </div>
             <div className="text-center">
               <div className="text-2xl font-bold text-orange-600">{summary.shift2}</div>
-              <div className="text-xs text-gray-600">Shift-2</div>
+              <div className="text-xs text-slate-600">Shift-2</div>
             </div>
           </div>
         </Card>
@@ -238,17 +238,17 @@ const AttendanceMarking = () => {
       </Card>
 
       {/* Attendance Table */}
-      <Card className="overflow-hidden">
+      <Card className="overflow-hidden rounded-xl">
         <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-gray-200">
-            <thead className="bg-gray-50">
+          <table className="min-w-full divide-y divide-slate-200">
+            <thead className="bg-slate-50">
               <tr>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase" rowSpan="2">#</th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase" rowSpan="2">Employee</th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase" rowSpan="2">Phone</th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase" rowSpan="2">Role</th>
-                <th className="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase" colSpan="3">Shift-1 (Morning)</th>
-                <th className="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase" colSpan="3">Shift-2 (Evening)</th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase" rowSpan="2">#</th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase" rowSpan="2">Employee</th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase" rowSpan="2">Phone</th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase" rowSpan="2">Role</th>
+                <th className="px-4 py-3 text-center text-xs font-medium text-slate-500 uppercase" colSpan="3">Shift-1 (Morning)</th>
+                <th className="px-4 py-3 text-center text-xs font-medium text-slate-500 uppercase" colSpan="3">Shift-2 (Evening)</th>
               </tr>
               <tr>
                 <th className="px-2 py-2 text-center text-xs font-medium text-cyan-600 bg-cyan-50">Status</th>
@@ -257,18 +257,18 @@ const AttendanceMarking = () => {
                 <th className="px-2 py-2 text-center text-xs font-medium text-orange-600 bg-orange-50">Remarks</th>
               </tr>
             </thead>
-            <tbody className="bg-white divide-y divide-gray-200">
+            <tbody className="bg-white divide-y divide-slate-200">
               {employees.map((employee, index) => {
                 const empData = attendanceData[employee._id] || {};
                 return (
-                  <tr key={employee._id} className="hover:bg-gray-50">
+                  <tr key={employee._id} className="hover:bg-slate-50">
                     <td className="px-4 py-3 text-sm">{index + 1}</td>
                     <td className="px-4 py-3">
-                      <div className="font-medium text-gray-900">{employee.name}</div>
+                      <div className="font-medium text-slate-800">{employee.name}</div>
                     </td>
-                    <td className="px-4 py-3 text-sm text-gray-600">{employee.phone}</td>
+                    <td className="px-4 py-3 text-sm text-slate-600">{employee.phone}</td>
                     <td className="px-4 py-3 text-sm">
-                      <span className="px-2 py-1 text-xs rounded-full bg-blue-100 text-blue-800">
+                      <span className="px-2 py-1 text-xs rounded-full bg-slate-100 text-slate-800">
                         {employee.role}
                       </span>
                     </td>
@@ -331,7 +331,7 @@ const AttendanceMarking = () => {
           </table>
         </div>
 
-        <div className="px-4 py-3 bg-gray-50 border-t border-gray-200 flex justify-end">
+        <div className="px-4 py-3 bg-slate-50 border-t border-slate-200 flex justify-end">
           <Button
             onClick={handleSaveAttendance}
             disabled={saving}

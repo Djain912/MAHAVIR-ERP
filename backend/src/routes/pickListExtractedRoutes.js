@@ -1,6 +1,7 @@
 /**
- * PickList Extracted Routes
+ * PickList Extracted Routes v2.0
  * API endpoints for extracted pick list operations
+ * Updated: Added approval workflow endpoints
  */
 
 import express from 'express';
@@ -41,7 +42,7 @@ router.use(authenticate);
 
 /**
  * @route   POST /api/picklists-extracted/upload
- * @desc    Upload and extract pick list from PDF
+ * @desc    Upload and extract pick list from PDF (no auto stock reduction)
  * @access  Private
  */
 router.post('/upload', upload.single('pdf'), pickListExtractedController.extractAndSavePickList);
@@ -54,6 +55,20 @@ router.post('/upload', upload.single('pdf'), pickListExtractedController.extract
 router.get('/', pickListExtractedController.getAllPickLists);
 
 /**
+ * @route   GET /api/picklists-extracted/pending
+ * @desc    Get pick lists pending approval
+ * @access  Private
+ */
+router.get('/pending', pickListExtractedController.getPendingPickLists);
+
+/**
+ * @route   GET /api/picklists-extracted/rgb-items
+ * @desc    Get RGB items from approved pick lists for reconciliation
+ * @access  Private
+ */
+router.get('/rgb-items', pickListExtractedController.getRGBItemsForReconciliation);
+
+/**
  * @route   GET /api/picklists-extracted/stats/summary
  * @desc    Get pick list statistics
  * @access  Private
@@ -61,11 +76,60 @@ router.get('/', pickListExtractedController.getAllPickLists);
 router.get('/stats/summary', pickListExtractedController.getPickListStats);
 
 /**
+ * @route   GET /api/picklists-extracted/rgb-tracking
+ * @desc    Get RGB tracking records
+ * @access  Private
+ */
+router.get('/rgb-tracking', pickListExtractedController.getRGBTracking);
+
+/**
+ * @route   GET /api/picklists-extracted/rgb-tracking/stats/summary
+ * @desc    Get RGB statistics
+ * @access  Private
+ */
+router.get('/rgb-tracking/stats/summary', pickListExtractedController.getRGBStats);
+
+/**
+ * @route   GET /api/picklists-extracted/rgb-tracking/:id
+ * @desc    Get RGB tracking by ID
+ * @access  Private
+ */
+router.get('/rgb-tracking/:id', pickListExtractedController.getRGBTrackingByIdHandler);
+
+/**
+ * @route   POST /api/picklists-extracted/rgb-tracking/:id/verify
+ * @desc    Verify RGB returns
+ * @access  Private
+ */
+router.post('/rgb-tracking/:id/verify', pickListExtractedController.verifyRGBReturnsHandler);
+
+/**
+ * @route   POST /api/picklists-extracted/rgb-tracking/:id/settle
+ * @desc    Settle RGB returns
+ * @access  Private
+ */
+router.post('/rgb-tracking/:id/settle', pickListExtractedController.settleRGBReturnsHandler);
+
+/**
  * @route   GET /api/picklists-extracted/number/:pickListNumber
  * @desc    Get pick list by pick list number
  * @access  Private
  */
 router.get('/number/:pickListNumber', pickListExtractedController.getPickListByNumber);
+
+/**
+ * @route   POST /api/picklists-extracted/:id/approve
+ * @desc    Approve pick list and reduce stock (by sell qty)
+ * @access  Private (Admin)
+ */
+router.post('/:id/approve', pickListExtractedController.approvePickList);
+
+/**
+ * @route   POST /api/picklists-extracted/:id/reject
+ * @desc    Reject pick list
+ * @access  Private (Admin)
+ */
+router.post('/:id/reject', pickListExtractedController.rejectPickList);
 
 /**
  * @route   GET /api/picklists-extracted/:id
@@ -108,41 +172,6 @@ router.post('/:id/reverse-stock', pickListExtractedController.reverseStock);
  * @access  Private
  */
 router.post('/:id/rgb-returns', pickListExtractedController.processRGBReturnsHandler);
-
-/**
- * @route   GET /api/picklists-extracted/rgb-tracking
- * @desc    Get RGB tracking records
- * @access  Private
- */
-router.get('/rgb-tracking', pickListExtractedController.getRGBTracking);
-
-/**
- * @route   GET /api/picklists-extracted/rgb-tracking/stats/summary
- * @desc    Get RGB statistics
- * @access  Private
- */
-router.get('/rgb-tracking/stats/summary', pickListExtractedController.getRGBStats);
-
-/**
- * @route   GET /api/picklists-extracted/rgb-tracking/:id
- * @desc    Get RGB tracking by ID
- * @access  Private
- */
-router.get('/rgb-tracking/:id', pickListExtractedController.getRGBTrackingByIdHandler);
-
-/**
- * @route   POST /api/picklists-extracted/rgb-tracking/:id/verify
- * @desc    Verify RGB returns
- * @access  Private
- */
-router.post('/rgb-tracking/:id/verify', pickListExtractedController.verifyRGBReturnsHandler);
-
-/**
- * @route   POST /api/picklists-extracted/rgb-tracking/:id/settle
- * @desc    Settle RGB returns
- * @access  Private
- */
-router.post('/rgb-tracking/:id/settle', pickListExtractedController.settleRGBReturnsHandler);
 
 /**
  * @route   POST /api/picklists-extracted/:id/reconcile

@@ -1,0 +1,32 @@
+import express from 'express';
+import {
+  customerLogin,
+  getAvailableProducts,
+  createOrder,
+  getCustomerOrders,
+  updateOrder,
+  cancelOrder,
+  getAllOrders,
+  approveOrder,
+  markOrderPaid,
+  getCounterSaleStats
+} from '../controllers/counterSaleOrderController.js';
+import { authenticate, authorize } from '../middleware/auth.js';
+
+const router = express.Router();
+
+// Public routes (for customers)
+router.post('/login', customerLogin);
+router.get('/products', getAvailableProducts);
+router.post('/orders', createOrder);
+router.get('/orders/customer/:customerId', getCustomerOrders);
+router.put('/orders/:id', updateOrder);
+router.delete('/orders/:id', cancelOrder);
+
+// Admin routes
+router.get('/admin/orders', authenticate, authorize('Admin', 'Supervisor'), getAllOrders);
+router.post('/admin/orders/:id/approve', authenticate, authorize('Admin', 'Supervisor'), approveOrder);
+router.post('/admin/orders/:id/payment', authenticate, authorize('Admin', 'Supervisor', 'Cashier'), markOrderPaid);
+router.get('/admin/stats', authenticate, authorize('Admin', 'Supervisor'), getCounterSaleStats);
+
+export default router;

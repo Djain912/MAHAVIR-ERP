@@ -1,0 +1,122 @@
+import mongoose from 'mongoose';
+
+const counterSaleOrderSchema = new mongoose.Schema({
+  orderNumber: {
+    type: String,
+    unique: true,
+    sparse: true // Allow null temporarily until pre-save hook sets it
+  },
+  customerId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'CounterSaleCustomer',
+    required: true
+  },
+  customerName: String,
+  customerPhone: String,
+  customerType: {
+    type: String,
+    enum: ['Wholesaler', 'Retailer']
+  },
+  items: [{
+    productId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Product',
+      required: true
+    },
+    productCode: String,
+    productName: String,
+    quantity: {
+      type: Number,
+      required: true,
+      min: 1
+    },
+    pricePerUnit: {
+      type: Number,
+      default: 0
+    }
+  }],
+  totalAmount: {
+    type: Number,
+    default: 0
+  },
+  status: {
+    type: String,
+    enum: ['Pending', 'Approved', 'Cancelled'],
+    default: 'Pending'
+  },
+  paymentStatus: {
+    type: String,
+    enum: ['Credited', 'Partial', 'Paid'],
+    default: 'Credited' // Unpaid by default
+  },
+  paymentDetails: [{
+    paymentType: {
+      type: String,
+      enum: ['Cash', 'Cheque', 'Credit']
+    },
+    amount: Number,
+    chequeNumber: String,
+    chequeDate: Date,
+    bankName: String,
+    paidAt: Date,
+    paidBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User'
+    }
+  }],
+  paymentMethod: {
+    type: String,
+    enum: ['Cash', 'Cheque', 'Online', null],
+    default: null
+  },
+  paymentDate: Date,
+  creditManagementId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'CreditManagement'
+  },
+  approvedBy: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User'
+  },
+  approvedAt: Date,
+  notes: String
+}, {
+  timestamps: true
+});
+
+// Auto-generate order number
+counterSaleOrderSchema.pre('save', async function(next) {
+  if (this.isNew && !this.orderNumber) {
+    try {
+      // Get the last order number
+      const lastOrder = await mongoose.model('CounterSaleOrder')
+        .findOne({})
+        .sort({ createdAt: -1 })
+        .select('orderNumber')
+        .lean();
+      
+      let nextNumber = 1;
+      if (lastOrder && lastOrder.orderNumber) {
+        // Extract number from CS-000001 format
+        const lastNumber = parseInt(lastOrder.orderNumber.split('-')[1]);
+        nextNumber = lastNumber + 1;
+      }
+      
+      this.orderNumber = `CS-${String(nextNumber).padStart(6, '0')}`;
+    } catch (error) {
+      console.error('Error generating order number:', error);
+      // Fallback to timestamp-based number
+      this.orderNumber = `CS-${Date.now()}`;
+    }
+  }
+  next();
+});
+
+// Indexes
+counterSaleOrderSchema.index({ orderNumber: 1 });
+counterSaleOrderSchema.index({ customerId: 1 });
+counterSaleOrderSchema.index({ status: 1 });
+counterSaleOrderSchema.index({ paymentStatus: 1 });
+counterSaleOrderSchema.index({ createdAt: -1 });
+
+export default mongoose.model('CounterSaleOrder', counterSaleOrderSchema);

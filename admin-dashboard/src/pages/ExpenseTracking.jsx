@@ -230,9 +230,9 @@ export default function ExpenseTracking() {
 
   const getStatusBadge = (status) => {
     const colors = {
-      Pending: 'bg-yellow-100 text-yellow-800',
-      Approved: 'bg-green-100 text-green-800',
-      Rejected: 'bg-red-100 text-red-800'
+      Pending: 'bg-amber-100 text-amber-800',
+      Approved: 'bg-emerald-100 text-emerald-800',
+      Rejected: 'bg-rose-100 text-rose-800'
     };
     return (
       <span className={`px-2 py-1 rounded-full text-xs font-medium ${colors[status]}`}>
@@ -248,8 +248,8 @@ export default function ExpenseTracking() {
       {/* Header */}
       <div className="flex justify-between items-center">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Expense Tracking</h1>
-          <p className="text-gray-600">Monitor daily expenses with denomination breakdown</p>
+          <h1 className="text-2xl font-bold text-slate-800">Expense Tracking</h1>
+          <p className="text-slate-600">Monitor daily expenses with denomination breakdown</p>
         </div>
         <Button onClick={() => setShowModal(true)}>
           Add Expense
@@ -260,20 +260,20 @@ export default function ExpenseTracking() {
       {dailySummary?.summary && (
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
           <Card>
-            <div className="text-sm text-gray-600">Total Expenses</div>
-            <div className="text-2xl font-bold text-gray-900">{dailySummary.summary.totalExpenses}</div>
+            <div className="text-sm text-slate-600">Total Expenses</div>
+            <div className="text-2xl font-bold text-slate-800">{dailySummary.summary.totalExpenses}</div>
           </Card>
           <Card>
-            <div className="text-sm text-gray-600">Total Amount</div>
-            <div className="text-2xl font-bold text-blue-600">₹{dailySummary.summary.totalAmount?.toFixed(2)}</div>
+            <div className="text-sm text-slate-600">Total Amount</div>
+            <div className="text-2xl font-bold text-slate-800">₹{dailySummary.summary.totalAmount?.toFixed(2)}</div>
           </Card>
           <Card>
-            <div className="text-sm text-gray-600">Pending</div>
-            <div className="text-2xl font-bold text-yellow-600">{dailySummary.summary.byStatus?.Pending || 0}</div>
+            <div className="text-sm text-slate-600">Pending</div>
+            <div className="text-2xl font-bold text-amber-500">{dailySummary.summary.byStatus?.Pending || 0}</div>
           </Card>
           <Card>
-            <div className="text-sm text-gray-600">Approved</div>
-            <div className="text-2xl font-bold text-green-600">{dailySummary.summary.byStatus?.Approved || 0}</div>
+            <div className="text-sm text-slate-600">Approved</div>
+            <div className="text-2xl font-bold text-emerald-600">{dailySummary.summary.byStatus?.Approved || 0}</div>
           </Card>
         </div>
       )}
@@ -281,13 +281,13 @@ export default function ExpenseTracking() {
       {/* Category Breakdown */}
       {dailySummary?.summary?.byCategory && Object.keys(dailySummary.summary.byCategory).length > 0 && (
         <Card>
-          <h3 className="font-semibold mb-4">Category Breakdown</h3>
+          <h3 className="font-semibold text-slate-800 mb-4">Category Breakdown</h3>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
             {Object.entries(dailySummary.summary.byCategory).map(([category, data]) => (
-              <div key={category} className="border-l-4 border-blue-500 pl-3">
-                <div className="text-sm text-gray-600">{category}</div>
-                <div className="font-semibold">₹{data.amount?.toFixed(2)}</div>
-                <div className="text-xs text-gray-500">{data.count} entries</div>
+              <div key={category} className="border-l-4 border-slate-500 pl-3">
+                <div className="text-sm text-slate-600">{category}</div>
+                <div className="font-semibold text-slate-800">₹{data.amount?.toFixed(2)}</div>
+                <div className="text-xs text-slate-500">{data.count} entries</div>
               </div>
             ))}
           </div>
@@ -295,72 +295,81 @@ export default function ExpenseTracking() {
       )}
 
       {/* Filters */}
-      <Card>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <Input
-            type="date"
-            label="Date"
-            value={selectedDate}
-            onChange={(e) => setSelectedDate(e.target.value)}
-          />
-          <Select
-            label="Status"
-            value={filterStatus}
-            onChange={(e) => setFilterStatus(e.target.value)}
-            options={[
-              { value: 'All', label: 'All Status' },
-              { value: 'Pending', label: 'Pending' },
-              { value: 'Approved', label: 'Approved' },
-              { value: 'Rejected', label: 'Rejected' }
-            ]}
-          />
-          <Select
-            label="Category"
-            value={filterCategory}
-            onChange={(e) => setFilterCategory(e.target.value)}
-            options={[
-              { value: 'All', label: 'All Categories' },
-              ...EXPENSE_CATEGORIES.map(cat => ({ value: cat, label: cat }))
-            ]}
-          />
+      <div className="mb-6">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Date</label>
+            <input
+              type="date"
+              value={selectedDate}
+              onChange={(e) => setSelectedDate(e.target.value)}
+              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Status</label>
+            <select
+              value={filterStatus}
+              onChange={(e) => setFilterStatus(e.target.value)}
+              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500 bg-white"
+            >
+              <option value="All">All Status</option>
+              <option value="Pending">Pending</option>
+              <option value="Approved">Approved</option>
+              <option value="Rejected">Rejected</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Category</label>
+            <select
+              value={filterCategory}
+              onChange={(e) => setFilterCategory(e.target.value)}
+              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500 bg-white"
+            >
+              <option value="All">All Categories</option>
+              {EXPENSE_CATEGORIES.map(cat => (
+                <option key={cat} value={cat}>{cat}</option>
+              ))}
+            </select>
+          </div>
         </div>
-      </Card>
+      </div>
 
       {/* Expenses Table */}
       <Card>
         <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-gray-200">
-            <thead className="bg-gray-50">
+          <table className="min-w-full divide-y divide-slate-200">
+            <thead className="bg-slate-50">
               <tr>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Date</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Category</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Description</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Amount</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Payment</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Status</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Actions</th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Date</th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Category</th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Description</th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Amount</th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Payment</th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Status</th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Actions</th>
               </tr>
             </thead>
-            <tbody className="bg-white divide-y divide-gray-200">
+            <tbody className="bg-white divide-y divide-slate-200">
               {expenses.length === 0 ? (
                 <tr>
-                  <td colSpan="7" className="px-6 py-4 text-center text-gray-500">
+                  <td colSpan="7" className="px-6 py-4 text-center text-slate-500">
                     No expenses found for selected date
                   </td>
                 </tr>
               ) : (
                 expenses.map((expense) => (
                   <tr key={expense._id}>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm">
+                    <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-600">
                       {new Date(expense.date).toLocaleDateString()}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
-                      <span className="text-sm font-medium text-gray-900">{expense.category}</span>
+                      <span className="text-sm font-medium text-slate-800">{expense.category}</span>
                     </td>
-                    <td className="px-6 py-4 text-sm text-gray-600">
+                    <td className="px-6 py-4 text-sm text-slate-600">
                       {expense.description || '-'}
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-gray-900">
+                    <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-slate-800">
                       ₹{expense.amount?.toFixed(2)}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm">
@@ -369,18 +378,18 @@ export default function ExpenseTracking() {
                     <td className="px-6 py-4 whitespace-nowrap">
                       {getStatusBadge(expense.status)}
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm space-x-2">
+                    <td className="px-6 py-4 whitespace-nowrap text-sm flex gap-2">
                       {expense.status === 'Pending' && (
                         <>
                           <button
                             onClick={() => handleApprove(expense._id)}
-                            className="text-green-600 hover:text-green-900"
+                            className="text-emerald-600 hover:text-emerald-800"
                           >
                             Approve
                           </button>
                           <button
                             onClick={() => handleReject(expense._id)}
-                            className="text-red-600 hover:text-red-900"
+                            className="text-rose-600 hover:text-rose-800"
                           >
                             Reject
                           </button>
@@ -388,7 +397,7 @@ export default function ExpenseTracking() {
                       )}
                       <button
                         onClick={() => handleDelete(expense._id)}
-                        className="text-gray-600 hover:text-gray-900"
+                        className="text-slate-600 hover:text-slate-800"
                       >
                         Delete
                       </button>
@@ -452,17 +461,17 @@ export default function ExpenseTracking() {
           />
 
           {formData.paymentMode === 'Cash' && (
-            <div className="border-t pt-4">
+            <div className="border-t border-slate-200 pt-4">
               <div className="flex justify-between items-center mb-3">
-                <h4 className="font-semibold">Cash Denomination Breakdown</h4>
-                <div className="text-lg font-bold text-blue-600">
+                <h4 className="font-semibold text-slate-800">Cash Denomination Breakdown</h4>
+                <div className="text-lg font-bold text-slate-800">
                   Total: ₹{calculateDenominationTotal()}
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-3">
                 {DENOMINATION_FIELDS.map((field) => (
                   <div key={field.key}>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                    <label className="block text-sm font-medium text-slate-700 mb-1">
                       {field.label}
                     </label>
                     <input
@@ -470,7 +479,7 @@ export default function ExpenseTracking() {
                       min="0"
                       value={formData.denominations[field.key]}
                       onChange={(e) => handleDenominationChange(field.key, e.target.value)}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                      className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-slate-500"
                     />
                   </div>
                 ))}

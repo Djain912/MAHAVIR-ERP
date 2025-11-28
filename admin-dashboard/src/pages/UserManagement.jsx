@@ -175,13 +175,13 @@ const UserManagement = () => {
   const getRoleBadgeColor = (role) => {
     switch (role) {
       case 'Admin':
-        return 'bg-red-100 text-red-800';
+        return 'bg-rose-100 text-rose-800';
       case 'Supervisor':
-        return 'bg-blue-100 text-blue-800';
+        return 'bg-sky-100 text-sky-800';
       case 'Driver':
-        return 'bg-green-100 text-green-800';
+        return 'bg-emerald-100 text-emerald-800';
       default:
-        return 'bg-gray-100 text-gray-800';
+        return 'bg-slate-100 text-slate-800';
     }
   };
 
@@ -204,32 +204,32 @@ const UserManagement = () => {
       count: users.length,
       icon: FaUsers,
       color: 'primary',
-      bgColor: 'bg-blue-100',
-      textColor: 'text-blue-600'
+      bgColor: 'bg-slate-100',
+      textColor: 'text-slate-600'
     },
     {
       label: 'Admins',
       count: users.filter(u => u.role === 'Admin').length,
       icon: FaUserShield,
       color: 'red',
-      bgColor: 'bg-red-100',
-      textColor: 'text-red-600'
+      bgColor: 'bg-rose-100',
+      textColor: 'text-rose-600'
     },
     {
       label: 'Supervisors',
       count: users.filter(u => u.role === 'Supervisor').length,
       icon: FaUserTie,
       color: 'blue',
-      bgColor: 'bg-blue-100',
-      textColor: 'text-blue-600'
+      bgColor: 'bg-sky-100',
+      textColor: 'text-sky-600'
     },
     {
       label: 'Drivers',
       count: users.filter(u => u.role === 'Driver').length,
       icon: FaTruck,
       color: 'green',
-      bgColor: 'bg-green-100',
-      textColor: 'text-green-600'
+      bgColor: 'bg-emerald-100',
+      textColor: 'text-emerald-600'
     }
   ];
 
@@ -237,7 +237,7 @@ const UserManagement = () => {
     <div className="space-y-6">
       {/* Header */}
       <div className="flex justify-between items-center">
-        <h1 className="text-3xl font-bold text-gray-900">User Management</h1>
+        <h1 className="text-3xl font-bold text-slate-800">User Management</h1>
         <Button
           variant="primary"
           icon={FaPlus}
@@ -257,12 +257,12 @@ const UserManagement = () => {
           return (
             <Card key={idx}>
               <div className="flex items-center">
-                <div className={`flex-shrink-0 ${stat.bgColor} rounded-lg p-3`}>
+                <div className={`flex-shrink-0 ${stat.bgColor} rounded-xl p-3`}>
                   <Icon className={`h-6 w-6 ${stat.textColor}`} />
                 </div>
                 <div className="ml-4">
-                  <p className="text-sm font-medium text-gray-600">{stat.label}</p>
-                  <p className="text-2xl font-bold text-gray-900">{stat.count}</p>
+                  <p className="text-sm font-medium text-slate-600">{stat.label}</p>
+                  <p className="text-2xl font-bold text-slate-800">{stat.count}</p>
                 </div>
               </div>
             </Card>
@@ -271,62 +271,67 @@ const UserManagement = () => {
       </div>
 
       {/* Filters */}
-      <Card>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <Input
-            label="Search"
-            type="text"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Search by name or phone..."
-          />
-          <Select
-            label="Filter by Role"
-            value={roleFilter}
-            onChange={(e) => setRoleFilter(e.target.value)}
-            options={[
-              { value: '', label: 'All Roles' },
-              { value: 'Admin', label: 'Admin' },
-              { value: 'Supervisor', label: 'Supervisor' },
-              { value: 'Driver', label: 'Driver' }
-            ]}
-          />
+      <div className="mb-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-end">
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Search</label>
+            <input
+              type="text"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Search by name or phone..."
+              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Filter by Role</label>
+            <select
+              value={roleFilter}
+              onChange={(e) => setRoleFilter(e.target.value)}
+              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500 bg-white"
+            >
+              <option value="">All Roles</option>
+              <option value="Admin">Admin</option>
+              <option value="Supervisor">Supervisor</option>
+              <option value="Driver">Driver</option>
+            </select>
+          </div>
         </div>
-      </Card>
+      </div>
 
       {/* Users Table */}
       <Card title="Users List">
         <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-gray-200">
-            <thead className="bg-gray-50">
+          <table className="min-w-full divide-y divide-slate-200">
+            <thead className="bg-slate-50">
               <tr>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                <th className="px-6 py-3 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">
                   Name
                 </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                <th className="px-6 py-3 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">
                   Phone
                 </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                <th className="px-6 py-3 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">
                   Role
                 </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                <th className="px-6 py-3 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">
                   Status
                 </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                <th className="px-6 py-3 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">
                   Actions
                 </th>
               </tr>
             </thead>
-            <tbody className="bg-white divide-y divide-gray-200">
+            <tbody className="bg-white divide-y divide-slate-200">
               {loading ? (
                 <tr>
-                  <td colSpan="5" className="px-6 py-4 text-center text-gray-500">
+                  <td colSpan="5" className="px-6 py-4 text-center text-slate-500">
                     Loading users...
                   </td>
                 </tr>
               ) : filteredUsers.length === 0 ? (
                 <tr>
-                  <td colSpan="5" className="px-6 py-4 text-center text-gray-500">
+                  <td colSpan="5" className="px-6 py-4 text-center text-slate-500">
                     No users found
                   </td>
                 </tr>
@@ -334,45 +339,45 @@ const UserManagement = () => {
                 filteredUsers.map((user) => {
                   const RoleIcon = getRoleIcon(user.role);
                   return (
-                    <tr key={user._id} className="hover:bg-gray-50">
+                    <tr key={user._id} className="hover:bg-slate-50 transition-colors">
                       <td className="px-6 py-4 whitespace-nowrap">
                         <div className="flex items-center">
-                          <RoleIcon className="h-5 w-5 text-gray-400 mr-2" />
-                          <div className="text-sm font-medium text-gray-900">{user.name}</div>
+                          <RoleIcon className="h-5 w-5 text-slate-400 mr-2" />
+                          <div className="text-sm font-medium text-slate-800">{user.name}</div>
                         </div>
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
-                        <div className="text-sm text-gray-500">{user.phone}</div>
+                        <div className="text-sm text-slate-600">{user.phone}</div>
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
-                        <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${getRoleBadgeColor(user.role)}`}>
+                        <span className={`px-2.5 py-1 inline-flex text-xs leading-5 font-semibold rounded-full ${getRoleBadgeColor(user.role)}`}>
                           {user.role}
                         </span>
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
                         <button
                           onClick={() => handleToggleActive(user)}
-                          className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full cursor-pointer hover:opacity-80 ${
+                          className={`px-2.5 py-1 inline-flex text-xs leading-5 font-semibold rounded-full cursor-pointer hover:opacity-80 transition-opacity ${
                             user.active
-                              ? 'bg-green-100 text-green-800'
-                              : 'bg-red-100 text-red-800'
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : 'bg-rose-100 text-rose-800'
                           }`}
                         >
                           {user.active ? 'Active' : 'Inactive'}
                         </button>
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                        <div className="flex space-x-3">
+                        <div className="flex gap-3">
                           <button
                             onClick={() => handleEdit(user)}
-                            className="text-blue-600 hover:text-blue-900"
+                            className="text-slate-600 hover:text-slate-800 transition-colors"
                             title="Edit user"
                           >
                             <FaEdit />
                           </button>
                           <button
                             onClick={() => handleDelete(user._id)}
-                            className="text-red-600 hover:text-red-900"
+                            className="text-rose-600 hover:text-rose-800 transition-colors"
                             title="Deactivate user"
                           >
                             <FaTrash />
@@ -442,7 +447,7 @@ const UserManagement = () => {
             ]}
           />
           
-          <div className="flex justify-end space-x-3 mt-6">
+          <div className="flex justify-end gap-3 mt-6">
             <Button
               type="button"
               variant="outline"

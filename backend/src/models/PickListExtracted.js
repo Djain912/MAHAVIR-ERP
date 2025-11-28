@@ -1,6 +1,7 @@
 /**
  * PickList Extracted Model
  * Stores extracted pick list data from PDF files
+ * v2.0 - Added approval workflow and RGB tracking
  */
 
 import mongoose from 'mongoose';
@@ -14,6 +15,10 @@ const pickListItemSchema = new mongoose.Schema({
   itemName: {
     type: String,
     required: true,
+    trim: true
+  },
+  fullItemCode: {
+    type: String,
     trim: true
   },
   category1: {
@@ -39,6 +44,11 @@ const pickListItemSchema = new mongoose.Schema({
   totalLoadInQty: {
     type: Number,
     default: 0
+  },
+  // RGB flag for each item
+  isRgb: {
+    type: Boolean,
+    default: false
   },
   // RGB tracking per item
   actualSoldQty: {
@@ -115,6 +125,31 @@ const pickListExtractedSchema = new mongoose.Schema({
     type: Number,
     default: 0
   },
+  totalMRP: {
+    type: Number,
+    default: 0
+  },
+  
+  // RGB Summary
+  totalRgbItems: {
+    type: Number,
+    default: 0
+  },
+  totalNonRgbItems: {
+    type: Number,
+    default: 0
+  },
+  
+  // Expected/Collected amounts
+  expectedCollection: {
+    type: Number,
+    default: 0
+  },
+  totalCollected: {
+    type: Number,
+    default: 0
+  },
+  
   pdfFileName: {
     type: String,
     required: true
@@ -128,6 +163,15 @@ const pickListExtractedSchema = new mongoose.Schema({
     enum: ['success', 'partial', 'failed'],
     default: 'success'
   },
+  extractionMethod: {
+    type: String,
+    enum: ['table', 'text', 'manual', 'failed'],
+    default: 'table'
+  },
+  pageCount: {
+    type: Number,
+    default: 1
+  },
   extractionErrors: [{
     message: String,
     timestamp: Date
@@ -137,7 +181,24 @@ const pickListExtractedSchema = new mongoose.Schema({
     default: true
   },
   
-  // Stock reduction tracking
+  // ====== APPROVAL WORKFLOW ======
+  approvalStatus: {
+    type: String,
+    enum: ['pending', 'approved', 'rejected'],
+    default: 'pending'
+  },
+  approvedAt: {
+    type: Date
+  },
+  approvedBy: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User'
+  },
+  approvalNotes: {
+    type: String
+  },
+  
+  // Stock reduction tracking (only after approval)
   stockReduced: {
     type: Boolean,
     default: false

@@ -378,13 +378,13 @@ const ChequeManagement = () => {
 
   const getStatusColor = (status) => {
     const colors = {
-      'Pending': 'bg-yellow-100 text-yellow-800',
-      'Deposited': 'bg-blue-100 text-blue-800',
-      'Cleared': 'bg-green-100 text-green-800',
-      'Bounced': 'bg-red-100 text-red-800',
-      'Cancelled': 'bg-gray-100 text-gray-800'
+      'Pending': 'bg-amber-100 text-amber-800',
+      'Deposited': 'bg-slate-100 text-slate-800',
+      'Cleared': 'bg-emerald-100 text-emerald-800',
+      'Bounced': 'bg-rose-100 text-rose-800',
+      'Cancelled': 'bg-slate-100 text-slate-800'
     };
-    return colors[status] || 'bg-gray-100 text-gray-800';
+    return colors[status] || 'bg-slate-100 text-slate-800';
   };
 
   if (loading && cheques.length === 0) {
@@ -392,11 +392,11 @@ const ChequeManagement = () => {
   }
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="min-h-screen bg-slate-50 p-6 space-y-6">
       {/* Header */}
       <div className="flex justify-between items-center">
-        <h1 className="text-2xl font-bold text-gray-800">Cheque Management</h1>
-        <div className="space-x-2">
+        <h1 className="text-2xl font-bold text-slate-800">Cheque Management</h1>
+        <div className="flex gap-2">
           <Button onClick={handleImportFromSales} variant="secondary">
             Import from Sales
           </Button>
@@ -409,50 +409,50 @@ const ChequeManagement = () => {
       {/* Summary Cards */}
       {summary && (
         <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
-          <Card className="p-4">
-            <div className="text-sm text-gray-600">Total Cheques</div>
-            <div className="text-2xl font-bold">{summary.totalCheques}</div>
-            <div className="text-sm text-gray-500">
+          <Card className="p-4 rounded-xl">
+            <div className="text-sm text-slate-600">Total Cheques</div>
+            <div className="text-2xl font-bold text-slate-800">{summary.totalCheques}</div>
+            <div className="text-sm text-slate-500">
               ₹{summary.totalAmount.toLocaleString()}
             </div>
           </Card>
           
-          <Card className="p-4 bg-yellow-50">
-            <div className="text-sm text-yellow-700">Pending</div>
-            <div className="text-2xl font-bold text-yellow-800">
+          <Card className="p-4 rounded-xl bg-amber-50">
+            <div className="text-sm text-amber-700">Pending</div>
+            <div className="text-2xl font-bold text-amber-800">
               {summary.pending.count}
             </div>
-            <div className="text-sm text-yellow-600">
+            <div className="text-sm text-amber-600">
               ₹{summary.pending.amount.toLocaleString()}
             </div>
           </Card>
           
-          <Card className="p-4 bg-blue-50">
-            <div className="text-sm text-blue-700">Deposited</div>
-            <div className="text-2xl font-bold text-blue-800">
+          <Card className="p-4 rounded-xl bg-slate-50">
+            <div className="text-sm text-slate-700">Deposited</div>
+            <div className="text-2xl font-bold text-slate-800">
               {summary.deposited.count}
             </div>
-            <div className="text-sm text-blue-600">
+            <div className="text-sm text-slate-600">
               ₹{summary.deposited.amount.toLocaleString()}
             </div>
           </Card>
           
-          <Card className="p-4 bg-green-50">
-            <div className="text-sm text-green-700">Cleared</div>
-            <div className="text-2xl font-bold text-green-800">
+          <Card className="p-4 rounded-xl bg-emerald-50">
+            <div className="text-sm text-emerald-700">Cleared</div>
+            <div className="text-2xl font-bold text-emerald-800">
               {summary.cleared.count}
             </div>
-            <div className="text-sm text-green-600">
+            <div className="text-sm text-emerald-600">
               ₹{summary.cleared.amount.toLocaleString()}
             </div>
           </Card>
           
-          <Card className="p-4 bg-red-50">
-            <div className="text-sm text-red-700">Bounced</div>
-            <div className="text-2xl font-bold text-red-800">
+          <Card className="p-4 rounded-xl bg-rose-50">
+            <div className="text-sm text-rose-700">Bounced</div>
+            <div className="text-2xl font-bold text-rose-800">
               {summary.bounced.count}
             </div>
-            <div className="text-sm text-red-600">
+            <div className="text-sm text-rose-600">
               ₹{summary.bounced.amount.toLocaleString()}
             </div>
           </Card>
@@ -460,75 +460,98 @@ const ChequeManagement = () => {
       )}
 
       {/* Filters */}
-      <Card className="p-4">
-        <h3 className="text-lg font-semibold mb-4">Filters</h3>
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-          <Input
-            label="Start Date"
-            type="date"
-            value={filters.startDate}
-            onChange={(e) => handleFilterChange('startDate', e.target.value)}
-          />
+      <div className="mb-4">
+        <h3 className="text-sm font-semibold mb-3 text-slate-600">Filters</h3>
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Start Date</label>
+            <input
+              type="date"
+              value={filters.startDate}
+              onChange={(e) => handleFilterChange('startDate', e.target.value)}
+              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500"
+            />
+          </div>
           
-          <Input
-            label="End Date"
-            type="date"
-            value={filters.endDate}
-            onChange={(e) => handleFilterChange('endDate', e.target.value)}
-          />
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">End Date</label>
+            <input
+              type="date"
+              value={filters.endDate}
+              onChange={(e) => handleFilterChange('endDate', e.target.value)}
+              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500"
+            />
+          </div>
           
-          <Select
-            label="Status"
-            value={filters.status}
-            onChange={(e) => handleFilterChange('status', e.target.value)}
-            options={[
-              { value: '', label: 'All Statuses' },
-              { value: 'Pending', label: 'Pending' },
-              { value: 'Deposited', label: 'Deposited' },
-              { value: 'Cleared', label: 'Cleared' },
-              { value: 'Bounced', label: 'Bounced' },
-              { value: 'Cancelled', label: 'Cancelled' }
-            ]}
-          />
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Status</label>
+            <select
+              value={filters.status}
+              onChange={(e) => handleFilterChange('status', e.target.value)}
+              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500 bg-white"
+            >
+              <option value="">All Statuses</option>
+              <option value="Pending">Pending</option>
+              <option value="Deposited">Deposited</option>
+              <option value="Cleared">Cleared</option>
+              <option value="Bounced">Bounced</option>
+              <option value="Cancelled">Cancelled</option>
+            </select>
+          </div>
           
-          <Input
-            label="Bank Name"
-            type="text"
-            placeholder="Search by bank..."
-            value={filters.bankName}
-            onChange={(e) => handleFilterChange('bankName', e.target.value)}
-          />
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Bank Name</label>
+            <input
+              type="text"
+              placeholder="Search by bank..."
+              value={filters.bankName}
+              onChange={(e) => handleFilterChange('bankName', e.target.value)}
+              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500"
+            />
+          </div>
           
-          <Select
-            label="Retailer"
-            value={filters.retailerId}
-            onChange={(e) => handleFilterChange('retailerId', e.target.value)}
-            options={[
-              { value: '', label: 'All Retailers' },
-              ...retailers.map(r => ({ value: r._id, label: r.name }))
-            ]}
-          />
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Retailer</label>
+            <select
+              value={filters.retailerId}
+              onChange={(e) => handleFilterChange('retailerId', e.target.value)}
+              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500 bg-white"
+            >
+              <option value="">All Retailers</option>
+              {retailers.map(r => (
+                <option key={r._id} value={r._id}>{r.name}</option>
+              ))}
+            </select>
+          </div>
           
-          <Select
-            label="Driver"
-            value={filters.driverId}
-            onChange={(e) => handleFilterChange('driverId', e.target.value)}
-            options={[
-              { value: '', label: 'All Drivers' },
-              ...drivers.map(d => ({ value: d._id, label: d.name }))
-            ]}
-          />
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Driver</label>
+            <select
+              value={filters.driverId}
+              onChange={(e) => handleFilterChange('driverId', e.target.value)}
+              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500 bg-white"
+            >
+              <option value="">All Drivers</option>
+              {drivers.map(d => (
+                <option key={d._id} value={d._id}>{d.name}</option>
+              ))}
+            </select>
+          </div>
           
-          <Input
-            label="Cheque Number"
-            type="text"
-            placeholder="Search by number..."
-            value={filters.chequeNumber}
-            onChange={(e) => handleFilterChange('chequeNumber', e.target.value)}
-          />
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Cheque Number</label>
+            <input
+              type="text"
+              placeholder="Search by number..."
+              value={filters.chequeNumber}
+              onChange={(e) => handleFilterChange('chequeNumber', e.target.value)}
+              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500"
+            />
+          </div>
           
-          <div className="flex items-end">
-            <Button
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1 invisible">Action</label>
+            <button
               onClick={() => setFilters({
                 startDate: '',
                 endDate: '',
@@ -540,23 +563,22 @@ const ChequeManagement = () => {
                 page: 1,
                 limit: 50
               })}
-              variant="secondary"
-              className="w-full"
+              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm text-slate-600 hover:bg-slate-50 bg-white"
             >
               Clear Filters
-            </Button>
+            </button>
           </div>
         </div>
-      </Card>
+      </div>
 
       {/* Bulk Actions */}
       {selectedCheques.size > 0 && (
-        <Card className="p-4 bg-blue-50">
+        <Card className="p-4 rounded-xl bg-slate-100">
           <div className="flex justify-between items-center">
-            <div>
-              <span className="font-semibold">{selectedCheques.size}</span> cheques selected
+            <div className="text-slate-700">
+              <span className="font-semibold text-slate-800">{selectedCheques.size}</span> cheques selected
             </div>
-            <div className="space-x-2">
+            <div className="flex gap-2">
               <Button
                 onClick={deselectBounced}
                 variant="secondary"
@@ -578,44 +600,44 @@ const ChequeManagement = () => {
       {/* Cheques Table */}
       <Card className="overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-gray-200">
-            <thead className="bg-gray-50">
+          <table className="min-w-full divide-y divide-slate-200">
+            <thead className="bg-slate-50">
               <tr>
                 <th className="px-4 py-3 text-left">
                   <input
                     type="checkbox"
                     checked={selectAll}
                     onChange={handleSelectAll}
-                    className="rounded border-gray-300"
+                    className="rounded border-slate-300 focus:ring-slate-500"
                   />
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">
+                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">
                   Date
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">
+                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">
                   Cheque #
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">
+                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">
                   Retailer
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">
+                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">
                   Bank
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">
+                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">
                   Amount
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">
+                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">
                   Status
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">
+                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">
                   Driver
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">
+                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">
                   Actions
                 </th>
               </tr>
             </thead>
-            <tbody className="bg-white divide-y divide-gray-200">
+            <tbody className="bg-white divide-y divide-slate-200">
               {cheques.filter(c => !c.isRecoveryCheque).map(cheque => {
                 const recoveryCheques = getRecoveryCheques(cheque._id);
                 const hasRecoveries = recoveryCheques.length > 0;
@@ -625,13 +647,13 @@ const ChequeManagement = () => {
                 return (
                   <React.Fragment key={cheque._id}>
                     {/* Main Cheque Row */}
-                    <tr className={`hover:bg-gray-50 ${cheque.status === 'Bounced' ? 'bg-red-50' : ''}`}>
+                    <tr className={`hover:bg-slate-50 ${cheque.status === 'Bounced' ? 'bg-rose-50' : ''}`}>
                       <td className="px-4 py-3">
-                        <div className="flex items-center space-x-2">
+                        <div className="flex items-center gap-2">
                           {hasRecoveries && (
                             <button
                               onClick={() => toggleRowExpansion(cheque._id)}
-                              className="text-gray-500 hover:text-gray-700"
+                              className="text-slate-500 hover:text-slate-700"
                             >
                               {isExpanded ? '▼' : '▶'}
                             </button>
@@ -640,17 +662,17 @@ const ChequeManagement = () => {
                             type="checkbox"
                             checked={selectedCheques.has(cheque._id)}
                             onChange={() => handleSelectCheque(cheque._id)}
-                            className="rounded border-gray-300"
+                            className="rounded border-slate-300 focus:ring-slate-500"
                           />
                         </div>
                       </td>
                       <td className="px-4 py-3 text-sm">
                         {new Date(cheque.depositDate).toLocaleDateString()}
                       </td>
-                      <td className="px-4 py-3 text-sm font-medium">
+                      <td className="px-4 py-3 text-sm font-medium text-slate-800">
                         {cheque.chequeNumber}
                         {cheque.source && (
-                          <div className="text-xs text-gray-500 mt-1">{cheque.source}</div>
+                          <div className="text-xs text-slate-500 mt-1">{cheque.source}</div>
                         )}
                       </td>
                       <td className="px-4 py-3 text-sm">
@@ -660,14 +682,14 @@ const ChequeManagement = () => {
                         {cheque.bankName}
                       </td>
                       <td className="px-4 py-3 text-sm">
-                        <div className="font-medium">₹{cheque.amount.toLocaleString()}</div>
+                        <div className="font-medium text-slate-800">₹{cheque.amount.toLocaleString()}</div>
                         {cheque.status === 'Bounced' && cheque.totalRecovered > 0 && (
-                          <div className="text-xs text-green-600 mt-1">
+                          <div className="text-xs text-emerald-600 mt-1">
                             Recovered: ₹{cheque.totalRecovered.toLocaleString()}
                           </div>
                         )}
                         {cheque.status === 'Bounced' && outstandingAmount > 0 && (
-                          <div className="text-xs text-red-600 mt-1">
+                          <div className="text-xs text-rose-600 mt-1">
                             Outstanding: ₹{outstandingAmount.toLocaleString()}
                           </div>
                         )}
@@ -685,7 +707,7 @@ const ChequeManagement = () => {
                           <Button
                             onClick={() => handleRecordRecovery(cheque)}
                             size="sm"
-                            className="bg-green-600 hover:bg-green-700"
+                            className="bg-emerald-600 hover:bg-emerald-700"
                           >
                             Record Recovery
                           </Button>
@@ -697,16 +719,16 @@ const ChequeManagement = () => {
                     {isExpanded && hasRecoveries && recoveryCheques.map((recovery, idx) => {
                       const recoveryOutstanding = recovery.amount - (recovery.totalRecovered || 0);
                       return (
-                        <tr key={recovery._id} className={`hover:bg-green-100 ${recovery.status === 'Bounced' ? 'bg-red-50' : 'bg-green-50'}`}>
+                        <tr key={recovery._id} className={`hover:bg-emerald-100 ${recovery.status === 'Bounced' ? 'bg-rose-50' : 'bg-emerald-50'}`}>
                           <td className="px-4 py-3">
                             <div className="ml-8 flex items-center">
-                              <span className={`${recovery.status === 'Bounced' ? 'text-red-600' : 'text-green-600'} mr-2`}>└─</span>
+                              <span className={`${recovery.status === 'Bounced' ? 'text-rose-600' : 'text-emerald-600'} mr-2`}>└─</span>
                               {recovery.bounceRecoveryMethod === 'Cheque' && (
                                 <input
                                   type="checkbox"
                                   checked={selectedCheques.has(recovery._id)}
                                   onChange={() => handleSelectCheque(recovery._id)}
-                                  className="rounded border-gray-300 ml-2"
+                                  className="rounded border-slate-300 focus:ring-slate-500 ml-2"
                                 />
                               )}
                             </div>
@@ -716,35 +738,35 @@ const ChequeManagement = () => {
                           </td>
                           <td className="px-4 py-3 text-sm">
                             <div className="flex items-center">
-                              <span className={`${recovery.status === 'Bounced' ? 'text-red-600' : 'text-green-600'} mr-2`}>↳</span>
+                              <span className={`${recovery.status === 'Bounced' ? 'text-rose-600' : 'text-emerald-600'} mr-2`}>↳</span>
                               <div>
-                                <div className={`font-medium ${recovery.status === 'Bounced' ? 'text-red-700' : 'text-green-700'}`}>
+                                <div className={`font-medium ${recovery.status === 'Bounced' ? 'text-rose-700' : 'text-emerald-700'}`}>
                                   Recovery #{idx + 1}
                                 </div>
-                                <div className={`text-xs ${recovery.status === 'Bounced' ? 'text-red-600' : 'text-green-600'}`}>
+                                <div className={`text-xs ${recovery.status === 'Bounced' ? 'text-rose-600' : 'text-emerald-600'}`}>
                                   {recovery.bounceRecoveryMethod}
                                   {recovery.chequeNumber && ` - ${recovery.chequeNumber}`}
                                 </div>
                               </div>
                             </div>
                           </td>
-                          <td className="px-4 py-3 text-sm text-gray-500">
+                          <td className="px-4 py-3 text-sm text-slate-500">
                             {recovery.retailerName || recovery.retailerId?.name || 'Same'}
                           </td>
-                          <td className="px-4 py-3 text-sm text-gray-500">
+                          <td className="px-4 py-3 text-sm text-slate-500">
                             {recovery.bankName || 'N/A'}
                           </td>
                           <td className="px-4 py-3 text-sm">
-                            <div className={`font-medium ${recovery.status === 'Bounced' ? 'text-red-700' : 'text-green-700'}`}>
+                            <div className={`font-medium ${recovery.status === 'Bounced' ? 'text-rose-700' : 'text-emerald-700'}`}>
                               ₹{recovery.recoveryAmount?.toLocaleString() || recovery.amount.toLocaleString()}
                             </div>
                             {recovery.status === 'Bounced' && recovery.totalRecovered > 0 && (
-                              <div className="text-xs text-green-600 mt-1">
+                              <div className="text-xs text-emerald-600 mt-1">
                                 Recovered: ₹{recovery.totalRecovered.toLocaleString()}
                               </div>
                             )}
                             {recovery.status === 'Bounced' && recoveryOutstanding > 0 && (
-                              <div className="text-xs text-red-600 mt-1">
+                              <div className="text-xs text-rose-600 mt-1">
                                 Outstanding: ₹{recoveryOutstanding.toLocaleString()}
                               </div>
                             )}
@@ -755,12 +777,12 @@ const ChequeManagement = () => {
                                 {recovery.status}
                               </span>
                             ) : (
-                              <span className="px-2 py-1 text-xs font-semibold rounded-full bg-green-100 text-green-800">
+                              <span className="px-2 py-1 text-xs font-semibold rounded-full bg-emerald-100 text-emerald-800">
                                 Received
                               </span>
                             )}
                           </td>
-                          <td className="px-4 py-3 text-sm text-gray-500">
+                          <td className="px-4 py-3 text-sm text-slate-500">
                             {recovery.driverId?.name || 'Same'}
                           </td>
                           <td className="px-4 py-3">
@@ -768,12 +790,12 @@ const ChequeManagement = () => {
                               <Button
                                 onClick={() => handleRecordRecovery(recovery)}
                                 size="sm"
-                                className="bg-green-600 hover:bg-green-700 text-xs"
+                                className="bg-emerald-600 hover:bg-emerald-700 text-xs"
                               >
                                 Record Recovery
                               </Button>
                             ) : (
-                              <span className="text-sm text-gray-500">{recovery.remarks}</span>
+                              <span className="text-sm text-slate-500">{recovery.remarks}</span>
                             )}
                           </td>
                         </tr>
@@ -788,8 +810,8 @@ const ChequeManagement = () => {
 
         {/* Pagination */}
         {pagination.pages > 1 && (
-          <div className="px-4 py-3 border-t border-gray-200 flex justify-between items-center">
-            <div className="text-sm text-gray-700">
+          <div className="px-4 py-3 border-t border-slate-200 flex justify-between items-center">
+            <div className="text-sm text-slate-700">
               Showing {((pagination.page - 1) * pagination.limit) + 1} to{' '}
               {Math.min(pagination.page * pagination.limit, pagination.total)} of{' '}
               {pagination.total} results
@@ -841,19 +863,19 @@ const ChequeManagement = () => {
               />
               
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
+                <label className="block text-sm font-medium text-slate-700 mb-1">
                   Remarks (Optional)
                 </label>
                 <textarea
                   value={bulkRemarks}
                   onChange={(e) => setBulkRemarks(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-slate-500 focus:border-slate-500"
                   rows="3"
                   placeholder="Enter remarks..."
                 />
               </div>
               
-              <div className="flex space-x-2">
+              <div className="flex gap-2">
                 <Button
                   onClick={handleBulkUpdate}
                   className="flex-1"
@@ -882,30 +904,30 @@ const ChequeManagement = () => {
             </h3>
             
             {/* Original Cheque Info */}
-            <div className="bg-red-50 p-4 rounded-lg mb-4">
-              <h4 className="font-semibold text-red-800 mb-2">Bounced Cheque Details</h4>
+            <div className="bg-rose-50 p-4 rounded-xl mb-4">
+              <h4 className="font-semibold text-rose-800 mb-2">Bounced Cheque Details</h4>
               <div className="grid grid-cols-2 gap-2 text-sm">
                 <div>
-                  <span className="text-gray-600">Cheque #:</span>
-                  <span className="ml-2 font-medium">{selectedChequeForRecovery.chequeNumber}</span>
+                  <span className="text-slate-600">Cheque #:</span>
+                  <span className="ml-2 font-medium text-slate-800">{selectedChequeForRecovery.chequeNumber}</span>
                 </div>
                 <div>
-                  <span className="text-gray-600">Bank:</span>
-                  <span className="ml-2 font-medium">{selectedChequeForRecovery.bankName}</span>
+                  <span className="text-slate-600">Bank:</span>
+                  <span className="ml-2 font-medium text-slate-800">{selectedChequeForRecovery.bankName}</span>
                 </div>
                 <div>
-                  <span className="text-gray-600">Original Amount:</span>
-                  <span className="ml-2 font-medium">₹{selectedChequeForRecovery.amount.toLocaleString()}</span>
+                  <span className="text-slate-600">Original Amount:</span>
+                  <span className="ml-2 font-medium text-slate-800">₹{selectedChequeForRecovery.amount.toLocaleString()}</span>
                 </div>
                 <div>
-                  <span className="text-gray-600">Total Recovered:</span>
-                  <span className="ml-2 font-medium text-green-600">
+                  <span className="text-slate-600">Total Recovered:</span>
+                  <span className="ml-2 font-medium text-emerald-600">
                     ₹{(selectedChequeForRecovery.totalRecovered || 0).toLocaleString()}
                   </span>
                 </div>
                 <div className="col-span-2">
-                  <span className="text-gray-600">Outstanding Amount:</span>
-                  <span className="ml-2 font-bold text-red-600">
+                  <span className="text-slate-600">Outstanding Amount:</span>
+                  <span className="ml-2 font-bold text-rose-600">
                     ₹{(selectedChequeForRecovery.amount - (selectedChequeForRecovery.totalRecovered || 0)).toLocaleString()}
                   </span>
                 </div>
@@ -947,8 +969,8 @@ const ChequeManagement = () => {
               
               {/* Cheque Details (shown only if recovery method is Cheque) */}
               {recoveryData.recoveryMethod === 'Cheque' && (
-                <div className="bg-blue-50 p-4 rounded-lg space-y-4">
-                  <h4 className="font-semibold text-blue-800">New Cheque Details</h4>
+                <div className="bg-slate-100 p-4 rounded-xl space-y-4">
+                  <h4 className="font-semibold text-slate-800">New Cheque Details</h4>
                   <div className="grid grid-cols-2 gap-4">
                     <Input
                       label="Cheque Number"
@@ -977,13 +999,13 @@ const ChequeManagement = () => {
               )}
               
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
+                <label className="block text-sm font-medium text-slate-700 mb-1">
                   Remarks (Optional)
                 </label>
                 <textarea
                   value={recoveryData.remarks}
                   onChange={(e) => setRecoveryData({...recoveryData, remarks: e.target.value})}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-slate-500 focus:border-slate-500"
                   rows="3"
                   placeholder="Enter any additional remarks..."
                 />
@@ -991,22 +1013,22 @@ const ChequeManagement = () => {
               
               {/* Recovery Summary */}
               {recoveryData.recoveryAmount && (
-                <div className="bg-green-50 p-4 rounded-lg">
-                  <h4 className="font-semibold text-green-800 mb-2">Recovery Summary</h4>
+                <div className="bg-emerald-50 p-4 rounded-xl">
+                  <h4 className="font-semibold text-emerald-800 mb-2">Recovery Summary</h4>
                   <div className="space-y-1 text-sm">
                     <div className="flex justify-between">
-                      <span className="text-gray-600">Recovery Amount:</span>
-                      <span className="font-medium">₹{parseFloat(recoveryData.recoveryAmount).toLocaleString()}</span>
+                      <span className="text-slate-600">Recovery Amount:</span>
+                      <span className="font-medium text-slate-800">₹{parseFloat(recoveryData.recoveryAmount).toLocaleString()}</span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-gray-600">New Total Recovered:</span>
-                      <span className="font-medium text-green-600">
+                      <span className="text-slate-600">New Total Recovered:</span>
+                      <span className="font-medium text-emerald-600">
                         ₹{((selectedChequeForRecovery.totalRecovered || 0) + parseFloat(recoveryData.recoveryAmount)).toLocaleString()}
                       </span>
                     </div>
-                    <div className="flex justify-between border-t pt-1">
-                      <span className="text-gray-600">Remaining Outstanding:</span>
-                      <span className="font-bold text-red-600">
+                    <div className="flex justify-between border-t border-slate-200 pt-1">
+                      <span className="text-slate-600">Remaining Outstanding:</span>
+                      <span className="font-bold text-rose-600">
                         ₹{(selectedChequeForRecovery.amount - (selectedChequeForRecovery.totalRecovered || 0) - parseFloat(recoveryData.recoveryAmount)).toLocaleString()}
                       </span>
                     </div>
@@ -1014,10 +1036,10 @@ const ChequeManagement = () => {
                 </div>
               )}
               
-              <div className="flex space-x-2 pt-4">
+              <div className="flex gap-2 pt-4">
                 <Button
                   onClick={handleSaveRecovery}
-                  className="flex-1 bg-green-600 hover:bg-green-700"
+                  className="flex-1 bg-emerald-600 hover:bg-emerald-700"
                 >
                   Save Recovery
                 </Button>

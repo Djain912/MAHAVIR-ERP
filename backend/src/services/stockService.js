@@ -497,6 +497,169 @@ export const reduceStockForPickList = async (pickListId) => {
 };
 
 /**
+ * Reduce stock based on SELL QTY (not Load Out Qty)
+ * This is used after admin approval - deducts actual sales quantity
+ * @param {String} pickListId - Pick list ID
+ * @returns {Object} - Result with success status and details
+ */
+export const reduceStockBySellQty = async (pickListId) => {
+  try {
+    const pickList = await PickListExtracted.findById(pickListId);
+    
+    if (!pickList) {
+      throw new Error('Pick list not found');
+    }
+    
+    if (pickList.stockReduced) {
+      return {
+        success: true,
+        message: 'Stock already reduced for this pick list',
+        alreadyReduced: true
+      };
+    }
+    
+    const reductionLog = [];
+    const insufficientStockItems = [];
+    
+    // Process each item in pick list
+    for (const item of pickList.items) {
+      try {
+        // Only process items with sellQty > 0
+        if (!item.sellQty || item.sellQty <= 0) {
+          reductionLog.push({
+            itemCode: item.itemCode,
+            itemName: item.itemName,
+            qtyDeducted: 0,
+            reason: 'No sales quantity',
+            success: true
+          });
+          continue;
+        }
+        
+        // Extract actual product code from itemCode (remove prefix like "1.00.")
+        const actualCode = item.itemName || item.itemCode.split('.').pop();
+        
+        // Find product by item code
+        const product = await Product.findOne({ 
+          $or: [
+            { code: actualCode },
+            { code: { $regex: `^${actualCode}/`, $options: 'i' } },
+            { code: { $regex: `/${actualCode}$`, $options: 'i' } }
+          ]
+        });
+        
+        if (!product) {
+          console.warn(`⚠️ Product not found: ${actualCode} (from ${item.itemCode}) - ${item.itemName}`);
+          insufficientStockItems.push({
+            itemCode: item.itemCode,
+            itemName: item.itemName,
+            reason: 'Product not found in database'
+          });
+          continue;
+        }
+        
+        // Find stock batches using FIFO (oldest first)
+        const stockBatches = await StockIn.find({
+          productId: product._id,
+          remainingQuantity: { $gt: 0 }
+        }).sort({ dateReceived: 1 }); // FIFO - oldest first
+        
+        // Calculate available stock
+        const availableStock = stockBatches.reduce((sum, batch) => sum + batch.remainingQuantity, 0);
+        
+        // Deduct based on SELL QTY (not loQty)
+        if (availableStock < item.sellQty) {
+          insufficientStockItems.push({
+            itemCode: item.itemCode,
+            itemName: item.itemName,
+            required: item.sellQty,
+            available: availableStock,
+            shortage: item.sellQty - availableStock
+          });
+          console.warn(`⚠️ Insufficient stock for ${item.itemName}: Need ${item.sellQty} (sell), Available ${availableStock}`);
+          continue;
+        }
+        
+        // Deduct from batches using FIFO
+        let qtyToDeduct = item.sellQty;
+        const batchesUsed = [];
+        
+        for (const batch of stockBatches) {
+          if (qtyToDeduct <= 0) break;
+          
+          const deductFromBatch = Math.min(qtyToDeduct, batch.remainingQuantity);
+          
+          batch.remainingQuantity -= deductFromBatch;
+          await batch.save();
+          
+          batchesUsed.push({
+            batchId: batch._id,
+            batchNumber: batch.batchNumber,
+            deducted: deductFromBatch,
+            remaining: batch.remainingQuantity
+          });
+          
+          qtyToDeduct -= deductFromBatch;
+        }
+        
+        reductionLog.push({
+          itemCode: item.itemCode,
+          itemName: item.itemName,
+          qtyDeducted: item.sellQty,
+          batchesUsed: batchesUsed.length,
+          success: true
+        });
+        
+        console.log(`✅ Stock reduced for ${item.itemName}: ${item.sellQty} units (sell qty) from ${batchesUsed.length} batch(es)`);
+        
+      } catch (itemError) {
+        console.error(`❌ Error processing item ${item.itemCode}:`, itemError.message);
+        insufficientStockItems.push({
+          itemCode: item.itemCode,
+          itemName: item.itemName,
+          reason: itemError.message
+        });
+      }
+    }
+    
+    // Update pick list status
+    if (insufficientStockItems.length === 0) {
+      pickList.stockReduced = true;
+      pickList.stockReducedAt = new Date();
+      pickList.stockReductionError = null;
+      await pickList.save();
+      
+      return {
+        success: true,
+        message: 'Stock reduced successfully based on sell quantities',
+        pickListNumber: pickList.pickListNumber,
+        itemsProcessed: reductionLog.length,
+        reductionLog
+      };
+    } else {
+      // Partial success
+      const errorMessage = `Stock reduction incomplete. ${insufficientStockItems.length} item(s) have insufficient stock.`;
+      pickList.stockReductionError = errorMessage;
+      await pickList.save();
+      
+      return {
+        success: false,
+        message: errorMessage,
+        pickListNumber: pickList.pickListNumber,
+        itemsProcessed: reductionLog.length,
+        itemsFailed: insufficientStockItems.length,
+        reductionLog,
+        insufficientStockItems
+      };
+    }
+    
+  } catch (error) {
+    console.error('❌ Stock reduction (by sell qty) failed:', error);
+    throw error;
+  }
+};
+
+/**
  * Add back stock when items are returned
  * @param {String} pickListId - Pick list ID
  * @param {Number} returnedFullCrates - Number of full crates returned

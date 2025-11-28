@@ -260,47 +260,47 @@ const PickListManagement = () => {
 
       {/* Confirmation Result Notification */}
       {confirmationResult && (
-        <div className={`mb-4 p-4 rounded-lg ${
+        <div className={`mb-4 p-4 rounded-xl ${
           confirmationResult.success 
             ? confirmationResult.errors?.length > 0
-              ? 'bg-yellow-50 border border-yellow-200'
-              : 'bg-green-50 border border-green-200'
-            : 'bg-red-50 border border-red-200'
+              ? 'bg-amber-50 border border-amber-200'
+              : 'bg-emerald-50 border border-emerald-200'
+            : 'bg-rose-50 border border-rose-200'
         }`}>
           <div className="flex items-start justify-between">
             <div className="flex-1">
               {confirmationResult.success ? (
                 <>
                   <h3 className={`font-semibold ${
-                    confirmationResult.errors?.length > 0 ? 'text-yellow-800' : 'text-green-800'
+                    confirmationResult.errors?.length > 0 ? 'text-amber-800' : 'text-emerald-800'
                   }`}>
                     {confirmationResult.errors?.length > 0 ? '⚠️' : '✅'} {confirmationResult.message}
                   </h3>
-                  <div className="mt-2 text-sm text-gray-700">
+                  <div className="mt-2 text-sm text-slate-700">
                     <p>📦 Loadout No: <strong>{confirmationResult.loadoutNo}</strong></p>
                     <p>✅ Items Processed: <strong>{confirmationResult.totalItemsProcessed}</strong></p>
                     <p>📉 Total Qty Deducted: <strong>{confirmationResult.totalQtyDeducted}</strong></p>
                     
                     {confirmationResult.errors?.length > 0 && (
-                      <div className="mt-3 p-3 bg-white rounded border border-yellow-300">
-                        <p className="font-semibold text-yellow-800 mb-2">
+                      <div className="mt-3 p-3 bg-white rounded-xl border border-amber-300">
+                        <p className="font-semibold text-amber-800 mb-2">
                           ⚠️ {confirmationResult.errors.length} Items Need Stock
                         </p>
                         <div className="max-h-40 overflow-y-auto text-xs space-y-1">
                           {confirmationResult.errors.map((err, idx) => (
-                            <div key={idx} className="p-2 bg-yellow-50 rounded">
+                            <div key={idx} className="p-2 bg-amber-50 rounded-xl">
                               <strong>{err.itemCode}</strong> - {err.itemName || 'Unknown'}
                               <br />
-                              <span className="text-red-600">{err.error}</span>
+                              <span className="text-rose-600">{err.error}</span>
                               {err.required && (
-                                <span className="text-gray-600">
+                                <span className="text-slate-600">
                                   {' '}(Need: {err.required}, Available: {err.available || 0})
                                 </span>
                               )}
                             </div>
                           ))}
                         </div>
-                        <p className="mt-2 text-xs text-gray-600">
+                        <p className="mt-2 text-xs text-slate-600">
                           💡 Tip: Add stock for these products via <strong>StockIn/Purchase</strong> module first
                         </p>
                       </div>
@@ -309,14 +309,14 @@ const PickListManagement = () => {
                 </>
               ) : (
                 <>
-                  <h3 className="font-semibold text-red-800">❌ Confirmation Failed</h3>
-                  <p className="mt-1 text-sm text-red-700">{confirmationResult.error}</p>
+                  <h3 className="font-semibold text-rose-800">❌ Confirmation Failed</h3>
+                  <p className="mt-1 text-sm text-rose-700">{confirmationResult.error}</p>
                 </>
               )}
             </div>
             <button
               onClick={() => setConfirmationResult(null)}
-              className="text-gray-400 hover:text-gray-600 ml-4"
+              className="text-slate-400 hover:text-slate-600 ml-4"
             >
               ✕
             </button>
@@ -328,27 +328,27 @@ const PickListManagement = () => {
       {stats && (
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
           <Card>
-            <div className="text-sm text-gray-600">Total PickLists</div>
-            <div className="text-2xl font-bold">{stats.totalPickLists}</div>
+            <div className="text-sm text-slate-600">Total PickLists</div>
+            <div className="text-2xl font-bold text-slate-800">{stats.totalPickLists}</div>
           </Card>
           <Card>
-            <div className="text-sm text-gray-600">Total Items</div>
-            <div className="text-2xl font-bold">{stats.totalItems}</div>
+            <div className="text-sm text-slate-600">Total Items</div>
+            <div className="text-2xl font-bold text-slate-800">{stats.totalItems}</div>
           </Card>
           <Card>
-            <div className="text-sm text-gray-600">Total LO Qty</div>
-            <div className="text-2xl font-bold">{stats.totalLOQty?.toFixed(2) || 0}</div>
+            <div className="text-sm text-slate-600">Total LO Qty</div>
+            <div className="text-2xl font-bold text-slate-800">{stats.totalLOQty?.toFixed(2) || 0}</div>
           </Card>
           <Card>
-            <div className="text-sm text-gray-600">Total Sales Qty</div>
-            <div className="text-2xl font-bold">{stats.totalSalesQty?.toFixed(2) || 0}</div>
+            <div className="text-sm text-slate-600">Total Sales Qty</div>
+            <div className="text-2xl font-bold text-slate-800">{stats.totalSalesQty?.toFixed(2) || 0}</div>
           </Card>
         </div>
       )}
 
       {/* Filters */}
-      <Card className="mb-6">
-        <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
+      <div className="mb-6">
+        <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
           <Input
             placeholder="Search Loadout No, Sales Man, Vehicle..."
             value={searchTerm}
@@ -384,7 +384,7 @@ const PickListManagement = () => {
             onChange={(e) => setFilter({ ...filter, endDate: e.target.value })}
           />
         </div>
-      </Card>
+      </div>
 
       {/* PickLists Table */}
       <Card>
@@ -393,99 +393,100 @@ const PickListManagement = () => {
         ) : (
           <>
             <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-gray-200">
-                <thead className="bg-gray-50">
+              <table className="min-w-full divide-y divide-slate-200">
+                <thead className="bg-slate-50">
                   <tr>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
                       Loadout No
                     </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
                       Sales Man
                     </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
                       Vehicle No
                     </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
                       Route
                     </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
                       Load Out Date
                     </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
                       Items
                     </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
                       LO Qty
                     </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
                       Sales Qty
                     </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
                       Status
                     </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
                       Actions
                     </th>
                   </tr>
                 </thead>
-                <tbody className="bg-white divide-y divide-gray-200">
+                <tbody className="bg-white divide-y divide-slate-200">
                   {pickLists.length === 0 ? (
                     <tr>
-                      <td colSpan="9" className="px-6 py-4 text-center text-gray-500">
+                      <td colSpan="9" className="px-6 py-4 text-center text-slate-500">
                         No picklists found. Upload a PDF to get started.
                       </td>
                     </tr>
                   ) : (
                     pickLists.map((pickList) => (
-                      <tr key={pickList._id} className="hover:bg-gray-50">
+                      <tr key={pickList._id} className="hover:bg-slate-50">
                         <td className="px-6 py-4 whitespace-nowrap">
-                          <div className="text-sm font-medium text-gray-900">
+                          <div className="text-sm font-medium text-slate-800">
                             {pickList.loadoutNo}
                           </div>
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap">
-                          <div className="text-sm text-gray-900">{pickList.salesMan || '-'}</div>
+                          <div className="text-sm text-slate-800">{pickList.salesMan || '-'}</div>
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap">
-                          <div className="text-sm text-gray-900">{pickList.vehicleNo || '-'}</div>
+                          <div className="text-sm text-slate-800">{pickList.vehicleNo || '-'}</div>
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap">
-                          <div className="text-sm text-gray-900">{pickList.route || '-'}</div>
+                          <div className="text-sm text-slate-800">{pickList.route || '-'}</div>
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap">
-                          <div className="text-sm text-gray-900">{formatDate(pickList.loadOutDate)}</div>
+                          <div className="text-sm text-slate-800">{formatDate(pickList.loadOutDate)}</div>
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap">
-                          <div className="text-sm text-gray-900">{pickList.totalItems}</div>
+                          <div className="text-sm text-slate-800">{pickList.totalItems}</div>
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap">
-                          <div className="text-sm text-gray-900">{pickList.totalLOQty?.toFixed(2) || '0'}</div>
+                          <div className="text-sm text-slate-800">{pickList.totalLOQty?.toFixed(2) || '0'}</div>
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap">
-                          <div className="text-sm text-gray-900">{pickList.totalSalesQty?.toFixed(2) || '0'}</div>
+                          <div className="text-sm text-slate-800">{pickList.totalSalesQty?.toFixed(2) || '0'}</div>
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap">
                           <span className={`px-2 py-1 text-xs rounded-full ${
-                            pickList.status === 'confirmed' ? 'bg-green-100 text-green-800' :
-                            pickList.status === 'completed' ? 'bg-blue-100 text-blue-800' :
+                            pickList.status === 'confirmed' ? 'bg-emerald-100 text-emerald-800' :
+                            pickList.status === 'completed' ? 'bg-slate-700 text-white' :
                             pickList.status === 'verified' ? 'bg-purple-100 text-purple-800' :
-                            pickList.status === 'processed' ? 'bg-yellow-100 text-yellow-800' :
-                            'bg-gray-100 text-gray-800'
+                            pickList.status === 'processed' ? 'bg-amber-100 text-amber-800' :
+                            'bg-slate-100 text-slate-800'
                           }`}>
                             {pickList.status}
                           </span>
                         </td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium space-x-2">
+                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                          <div className="flex gap-2">
                           <button
                             onClick={() => handleViewDetails(pickList)}
-                            className="text-blue-600 hover:text-blue-900"
+                            className="text-slate-700 hover:text-slate-900"
                           >
                             View
                           </button>
                           {pickList.status !== 'confirmed' && (
                             <button
                               onClick={() => handleConfirm(pickList)}
-                              className="text-green-600 hover:text-green-900"
+                              className="text-emerald-600 hover:text-emerald-800"
                             >
                               Confirm
                             </button>
@@ -493,23 +494,24 @@ const PickListManagement = () => {
                           {pickList.status === 'confirmed' && (
                             <button
                               onClick={() => handleViewRGBReconciliation(pickList)}
-                              className="text-purple-600 hover:text-purple-900"
+                              className="text-purple-600 hover:text-purple-800"
                             >
                               RGB
                             </button>
                           )}
                           <button
                             onClick={() => handleDownload(pickList)}
-                            className="text-indigo-600 hover:text-indigo-900"
+                            className="text-indigo-600 hover:text-indigo-800"
                           >
                             Download
                           </button>
                           <button
                             onClick={() => handleDelete(pickList._id)}
-                            className="text-red-600 hover:text-red-900"
+                            className="text-rose-600 hover:text-rose-800"
                           >
                             Delete
                           </button>
+                          </div>
                         </td>
                       </tr>
                     ))
@@ -521,12 +523,12 @@ const PickListManagement = () => {
             {/* Pagination */}
             {pagination.pages > 1 && (
               <div className="flex justify-between items-center mt-4 px-6">
-                <div className="text-sm text-gray-700">
+                <div className="text-sm text-slate-700">
                   Showing {((pagination.page - 1) * pagination.limit) + 1} to{' '}
                   {Math.min(pagination.page * pagination.limit, pagination.total)} of{' '}
                   {pagination.total} results
                 </div>
-                <div className="flex space-x-2">
+                <div className="flex gap-2">
                   <Button
                     variant="outline"
                     onClick={() => setPagination({ ...pagination, page: pagination.page - 1 })}
@@ -559,24 +561,24 @@ const PickListManagement = () => {
       >
         <div className="space-y-4">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
+            <label className="block text-sm font-medium text-slate-700 mb-2">
               Select PDF File
             </label>
             <input
               type="file"
               accept="application/pdf"
               onChange={handleFileSelect}
-              className="block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100"
+              className="block w-full text-sm text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-sm file:font-semibold file:bg-slate-100 file:text-slate-700 hover:file:bg-slate-200"
             />
             {selectedFile && (
-              <p className="mt-2 text-sm text-gray-600">
+              <p className="mt-2 text-sm text-slate-600">
                 Selected: {selectedFile.name} ({(selectedFile.size / 1024).toFixed(2)} KB)
               </p>
             )}
           </div>
           
-          <div className="bg-yellow-50 border border-yellow-200 rounded-md p-4">
-            <div className="text-sm text-yellow-800">
+          <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
+            <div className="text-sm text-amber-800">
               <p className="font-medium mb-2">📋 The system will automatically extract:</p>
               <ul className="list-disc list-inside ml-2">
                 <li>Loadout Number (PL-XXXXX)</li>
@@ -588,7 +590,7 @@ const PickListManagement = () => {
             </div>
           </div>
 
-          <div className="flex justify-end space-x-3">
+          <div className="flex justify-end gap-3">
             <Button
               variant="outline"
               onClick={() => {
@@ -618,89 +620,89 @@ const PickListManagement = () => {
         {selectedPickList && (
           <div className="space-y-6">
             {/* Header Info */}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 bg-gray-50 p-4 rounded-lg">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 bg-slate-50 p-4 rounded-xl">
               <div>
-                <div className="text-xs text-gray-500">Loadout No</div>
-                <div className="font-medium">{selectedPickList.loadoutNo}</div>
+                <div className="text-xs text-slate-500">Loadout No</div>
+                <div className="font-medium text-slate-800">{selectedPickList.loadoutNo}</div>
               </div>
               <div>
-                <div className="text-xs text-gray-500">Sales Man</div>
-                <div className="font-medium">{selectedPickList.salesMan || '-'}</div>
+                <div className="text-xs text-slate-500">Sales Man</div>
+                <div className="font-medium text-slate-800">{selectedPickList.salesMan || '-'}</div>
               </div>
               <div>
-                <div className="text-xs text-gray-500">Vehicle No</div>
-                <div className="font-medium">{selectedPickList.vehicleNo || '-'}</div>
+                <div className="text-xs text-slate-500">Vehicle No</div>
+                <div className="font-medium text-slate-800">{selectedPickList.vehicleNo || '-'}</div>
               </div>
               <div>
-                <div className="text-xs text-gray-500">Load Out Date</div>
-                <div className="font-medium">{formatDate(selectedPickList.loadOutDate)}</div>
+                <div className="text-xs text-slate-500">Load Out Date</div>
+                <div className="font-medium text-slate-800">{formatDate(selectedPickList.loadOutDate)}</div>
               </div>
               <div>
-                <div className="text-xs text-gray-500">Route</div>
-                <div className="font-medium">{selectedPickList.route || '-'}</div>
+                <div className="text-xs text-slate-500">Route</div>
+                <div className="font-medium text-slate-800">{selectedPickList.route || '-'}</div>
               </div>
               <div>
-                <div className="text-xs text-gray-500">Total LO Qty</div>
-                <div className="font-medium">{selectedPickList.totalLOQty?.toFixed(2)}</div>
+                <div className="text-xs text-slate-500">Total LO Qty</div>
+                <div className="font-medium text-slate-800">{selectedPickList.totalLOQty?.toFixed(2)}</div>
               </div>
               <div>
-                <div className="text-xs text-gray-500">Total Sales Qty</div>
-                <div className="font-medium">{selectedPickList.totalSalesQty?.toFixed(2)}</div>
+                <div className="text-xs text-slate-500">Total Sales Qty</div>
+                <div className="font-medium text-slate-800">{selectedPickList.totalSalesQty?.toFixed(2)}</div>
               </div>
               <div>
-                <div className="text-xs text-gray-500">Expected Collection</div>
-                <div className="font-medium">₹{selectedPickList.expectedCollection?.toFixed(2) || 0}</div>
+                <div className="text-xs text-slate-500">Expected Collection</div>
+                <div className="font-medium text-slate-800">₹{selectedPickList.expectedCollection?.toFixed(2) || 0}</div>
               </div>
             </div>
 
             {/* Items Table */}
             <div>
-              <h3 className="font-semibold mb-3">Items ({selectedPickList.totalItems})</h3>
-              <div className="overflow-x-auto max-h-96 border rounded-lg">
-                <table className="min-w-full divide-y divide-gray-200">
-                  <thead className="bg-gray-50 sticky top-0">
+              <h3 className="font-semibold mb-3 text-slate-800">Items ({selectedPickList.totalItems})</h3>
+              <div className="overflow-x-auto max-h-96 border border-slate-200 rounded-xl">
+                <table className="min-w-full divide-y divide-slate-200">
+                  <thead className="bg-slate-50 sticky top-0">
                     <tr>
-                      <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">
+                      <th className="px-4 py-2 text-left text-xs font-medium text-slate-500 uppercase">
                         Item Code
                       </th>
-                      <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">
+                      <th className="px-4 py-2 text-left text-xs font-medium text-slate-500 uppercase">
                         Item Name
                       </th>
-                      <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">
+                      <th className="px-4 py-2 text-left text-xs font-medium text-slate-500 uppercase">
                         MRP
                       </th>
-                      <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">
+                      <th className="px-4 py-2 text-left text-xs font-medium text-slate-500 uppercase">
                         LO Qty
                       </th>
-                      <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">
+                      <th className="px-4 py-2 text-left text-xs font-medium text-slate-500 uppercase">
                         Category1
                       </th>
-                      <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">
+                      <th className="px-4 py-2 text-left text-xs font-medium text-slate-500 uppercase">
                         Category2
                       </th>
-                      <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">
+                      <th className="px-4 py-2 text-left text-xs font-medium text-slate-500 uppercase">
                         Sell Qty
                       </th>
-                      <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">
+                      <th className="px-4 py-2 text-left text-xs font-medium text-slate-500 uppercase">
                         Tot Load In Qty
                       </th>
                     </tr>
                   </thead>
-                  <tbody className="bg-white divide-y divide-gray-200">
+                  <tbody className="bg-white divide-y divide-slate-200">
                     {selectedPickList.items.map((item, index) => (
-                      <tr key={index} className="hover:bg-gray-50">
-                        <td className="px-4 py-2 text-sm">{item.itemCode}</td>
-                        <td className="px-4 py-2 text-sm">{item.itemName}</td>
-                        <td className="px-4 py-2 text-sm text-right">₹{item.mrp?.toFixed(2) || '-'}</td>
-                        <td className="px-4 py-2 text-sm text-right">{item.loQty?.toFixed(2) || 0}</td>
-                        <td className="px-4 py-2 text-sm">{item.category1 || '-'}</td>
-                        <td className="px-4 py-2 text-sm">{item.category2 || '-'}</td>
-                        <td className="px-4 py-2 text-sm text-right">{item.sellQty?.toFixed(2) || 0}</td>
-                        <td className="px-4 py-2 text-sm text-right">{item.totLoadInQty?.toFixed(2) || 0}</td>
+                      <tr key={index} className="hover:bg-slate-50">
+                        <td className="px-4 py-2 text-sm text-slate-700">{item.itemCode}</td>
+                        <td className="px-4 py-2 text-sm text-slate-800">{item.itemName}</td>
+                        <td className="px-4 py-2 text-sm text-right text-slate-700">₹{item.mrp?.toFixed(2) || '-'}</td>
+                        <td className="px-4 py-2 text-sm text-right text-slate-600">{item.loQty?.toFixed(2) || 0}</td>
+                        <td className="px-4 py-2 text-sm text-slate-600">{item.category1 || '-'}</td>
+                        <td className="px-4 py-2 text-sm text-slate-600">{item.category2 || '-'}</td>
+                        <td className="px-4 py-2 text-sm text-right text-slate-600">{item.sellQty?.toFixed(2) || 0}</td>
+                        <td className="px-4 py-2 text-sm text-right text-slate-600">{item.totLoadInQty?.toFixed(2) || 0}</td>
                       </tr>
                     ))}
                   </tbody>
-                  <tfoot className="bg-gray-50 font-semibold">
+                  <tfoot className="bg-slate-50 font-semibold">
                     <tr>
                       <td colSpan="3" className="px-4 py-2 text-sm text-right">Total:</td>
                       <td className="px-4 py-2 text-sm text-right">{selectedPickList.totalLOQty?.toFixed(2)}</td>
@@ -714,10 +716,10 @@ const PickListManagement = () => {
             </div>
 
             {/* Actions */}
-            <div className="flex justify-between items-center pt-4 border-t">
+            <div className="flex justify-between items-center pt-4 border-t border-slate-200">
               <div>
                 {selectedPickList.status === 'confirmed' ? (
-                  <span className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-green-100 text-green-800">
+                  <span className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-emerald-100 text-emerald-800">
                     ✓ Confirmed
                   </span>
                 ) : (
@@ -727,13 +729,13 @@ const PickListManagement = () => {
                       setPickListToConfirm(selectedPickList);
                       setShowConfirmModal(true);
                     }}
-                    className="bg-green-600 hover:bg-green-700"
+                    className="bg-emerald-600 hover:bg-emerald-700"
                   >
                     ✓ Confirm & Deduct Stock
                   </Button>
                 )}
               </div>
-              <div className="flex space-x-3">
+              <div className="flex gap-3">
                 <Button variant="outline" onClick={() => handleDownload(selectedPickList)}>
                   📥 Download PDF
                 </Button>
@@ -768,52 +770,52 @@ const PickListManagement = () => {
       >
         {pickListToConfirm && (
           <div className="space-y-4">
-            <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
+            <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
               <div className="flex items-start">
                 <div className="flex-shrink-0">
-                  <svg className="h-6 w-6 text-yellow-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <svg className="h-6 w-6 text-amber-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
                   </svg>
                 </div>
                 <div className="ml-3">
-                  <h3 className="text-sm font-medium text-yellow-800">
+                  <h3 className="text-sm font-medium text-amber-800">
                     Confirm Stock Deduction
                   </h3>
-                  <div className="mt-2 text-sm text-yellow-700">
+                  <div className="mt-2 text-sm text-amber-700">
                     <p>This action will deduct stock and cannot be undone.</p>
                   </div>
                 </div>
               </div>
             </div>
 
-            <div className="bg-white border border-gray-200 rounded-lg p-4 space-y-3">
+            <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
               <div className="flex justify-between">
-                <span className="text-sm font-medium text-gray-600">Loadout No:</span>
-                <span className="text-sm font-semibold text-gray-900">{pickListToConfirm.loadoutNo}</span>
+                <span className="text-sm font-medium text-slate-600">Loadout No:</span>
+                <span className="text-sm font-semibold text-slate-800">{pickListToConfirm.loadoutNo}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-sm font-medium text-gray-600">Sales Man:</span>
-                <span className="text-sm text-gray-900">{pickListToConfirm.salesMan}</span>
+                <span className="text-sm font-medium text-slate-600">Sales Man:</span>
+                <span className="text-sm text-slate-800">{pickListToConfirm.salesMan}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-sm font-medium text-gray-600">Total Items:</span>
-                <span className="text-sm text-gray-900">{pickListToConfirm.items?.length || 0}</span>
+                <span className="text-sm font-medium text-slate-600">Total Items:</span>
+                <span className="text-sm text-slate-800">{pickListToConfirm.items?.length || 0}</span>
               </div>
-              <div className="flex justify-between border-t pt-2">
-                <span className="text-sm font-medium text-gray-600">Total Sell Qty to Deduct:</span>
-                <span className="text-sm font-bold text-red-600">
+              <div className="flex justify-between border-t border-slate-200 pt-2">
+                <span className="text-sm font-medium text-slate-600">Total Sell Qty to Deduct:</span>
+                <span className="text-sm font-bold text-rose-600">
                   {pickListToConfirm.totalSalesQty?.toFixed(2)} units
                 </span>
               </div>
             </div>
 
-            <div className="bg-red-50 border border-red-200 rounded-lg p-3">
-              <p className="text-sm text-red-700 font-medium">
+            <div className="bg-rose-50 border border-rose-200 rounded-xl p-3">
+              <p className="text-sm text-rose-700 font-medium">
                 ⚠️ Stock will be deducted using FIFO method based on Sell Qty values
               </p>
             </div>
 
-            <div className="flex justify-end space-x-3 pt-4">
+            <div className="flex justify-end gap-3 pt-4">
               <Button
                 variant="outline"
                 onClick={() => {
@@ -826,7 +828,7 @@ const PickListManagement = () => {
               <Button
                 variant="primary"
                 onClick={confirmPickListAction}
-                className="bg-green-600 hover:bg-green-700"
+                className="bg-emerald-600 hover:bg-emerald-700"
               >
                 Yes, Confirm & Deduct Stock
               </Button>

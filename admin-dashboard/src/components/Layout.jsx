@@ -1,6 +1,6 @@
 /**
  * Layout Component
- * Main layout wrapper with sidebar and header
+ * Main layout wrapper with sidebar and header - Slate Theme
  */
 
 import React, { useState } from 'react';
@@ -49,34 +49,49 @@ const Layout = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 flex">
+    <div className="min-h-screen bg-slate-50 flex">
       {/* Modern Sidebar */}
       <aside
-        className={`bg-white border-r border-gray-200 transition-all duration-300 flex-shrink-0 ${
-          sidebarOpen ? 'w-64' : 'w-0 lg:w-20'
-        } overflow-hidden fixed h-screen z-20 shadow-sm`}
+        className={`bg-white border-r border-slate-200 transition-all duration-300 flex-shrink-0 ${
+          sidebarOpen ? 'w-56' : 'w-16'
+        } fixed h-screen z-20 shadow-soft`}
       >
-        <div className={`p-4 h-full flex flex-col ${sidebarOpen ? 'w-64' : 'w-20'}`}>
+        <div className="h-full flex flex-col">
           {/* Logo/Brand */}
-          <div className="flex items-center justify-between mb-8 px-2">
-            {sidebarOpen && (
-              <div className="flex items-center space-x-2">
-                <div className="w-8 h-8 bg-gradient-to-br from-red-500 to-red-600 rounded-lg flex items-center justify-center shadow-sm">
-                  <span className="text-white font-bold text-sm">CC</span>
+          <div className={`flex items-center ${sidebarOpen ? 'justify-between px-4' : 'flex-col gap-2 px-2'} py-3`}>
+            {sidebarOpen ? (
+              <>
+                <div className="flex items-center gap-2">
+                  <div className="w-8 h-8 bg-gradient-to-br from-slate-700 to-slate-900 rounded-lg flex items-center justify-center">
+                    <span className="text-white font-bold text-xs">CC</span>
+                  </div>
+                  <span className="text-sm font-bold text-slate-800">Coca-Cola ERP</span>
                 </div>
-                <h1 className="text-lg font-bold text-gray-900">Coca-Cola ERP</h1>
-              </div>
+                <button
+                  onClick={() => setSidebarOpen(false)}
+                  className="text-slate-400 hover:text-slate-600 hover:bg-slate-100 p-1.5 rounded-lg transition-colors"
+                >
+                  <FaTimes size={12} />
+                </button>
+              </>
+            ) : (
+              <>
+                <div className="w-9 h-9 bg-gradient-to-br from-slate-700 to-slate-900 rounded-lg flex items-center justify-center">
+                  <span className="text-white font-bold text-xs">CC</span>
+                </div>
+                <button
+                  onClick={() => setSidebarOpen(true)}
+                  className="text-slate-400 hover:text-slate-600 hover:bg-slate-100 p-1.5 rounded-lg transition-colors"
+                  title="Expand sidebar"
+                >
+                  <FaBars size={14} />
+                </button>
+              </>
             )}
-            <button
-              onClick={() => setSidebarOpen(false)}
-              className="lg:hidden text-gray-500 hover:text-gray-700 hover:bg-gray-100 p-2 rounded-lg transition-colors"
-            >
-              <FaTimes />
-            </button>
           </div>
 
           {/* Navigation */}
-          <nav className="space-y-1 overflow-y-auto flex-1 pr-2 custom-scrollbar">
+          <nav className={`flex-1 overflow-y-auto py-2 custom-scrollbar ${sidebarOpen ? 'px-2' : 'px-1.5'}`}>
             {menuItems.map((item) => {
               const Icon = item.icon;
               const isActive = location.pathname === item.path;
@@ -84,75 +99,76 @@ const Layout = () => {
                 <Link
                   key={item.path}
                   to={item.path}
-                  className={`flex items-center space-x-3 px-3 py-2.5 rounded-lg transition-all duration-200 group ${
+                  className={`relative group flex items-center ${sidebarOpen ? 'gap-3 px-3' : 'justify-center'} py-2.5 my-0.5 rounded-xl transition-all duration-200 ${
                     isActive
-                      ? 'bg-red-50 text-red-600 font-medium shadow-sm'
-                      : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
+                      ? 'bg-slate-800 text-white shadow-soft'
+                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-800'
                   }`}
-                  title={item.label}
+                  title={!sidebarOpen ? item.label : ''}
                 >
                   <Icon 
-                    className={`flex-shrink-0 transition-transform group-hover:scale-110 ${
-                      isActive ? 'text-red-600' : 'text-gray-500'
-                    }`} 
+                    className={`flex-shrink-0 ${isActive ? 'text-white' : 'text-slate-500 group-hover:text-slate-700'}`} 
                     size={18} 
                   />
-                  {sidebarOpen && <span className="whitespace-nowrap text-sm">{item.label}</span>}
+                  {sidebarOpen && <span className="text-sm font-medium truncate">{item.label}</span>}
+                  
+                  {/* Tooltip for collapsed state */}
+                  {!sidebarOpen && (
+                    <div className="absolute left-full ml-2 px-2 py-1 bg-slate-800 text-white text-xs rounded-md opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 whitespace-nowrap z-50 shadow-lg">
+                      {item.label}
+                      <div className="absolute left-0 top-1/2 -translate-x-1 -translate-y-1/2 border-4 border-transparent border-r-slate-800"></div>
+                    </div>
+                  )}
                 </Link>
               );
             })}
           </nav>
+
+          {/* User & Logout at Bottom */}
+          <div className={`${sidebarOpen ? 'px-3 py-2 border-t border-slate-100' : 'px-1.5 py-2'}`}>
+            {sidebarOpen ? (
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <div className="w-7 h-7 rounded-full bg-gradient-to-br from-slate-600 to-slate-800 flex items-center justify-center text-white font-semibold text-xs">
+                    A
+                  </div>
+                  <span className="text-xs font-medium text-slate-600">Admin</span>
+                </div>
+                <button
+                  onClick={handleLogout}
+                  className="p-1.5 text-slate-400 hover:text-rose-500 hover:bg-rose-50 rounded-lg transition-colors"
+                  title="Logout"
+                >
+                  <FaSignOutAlt size={14} />
+                </button>
+              </div>
+            ) : (
+              <div className="flex flex-col items-center gap-1">
+                <div className="w-8 h-8 rounded-full bg-gradient-to-br from-slate-600 to-slate-800 flex items-center justify-center text-white font-semibold text-xs">
+                  A
+                </div>
+                <button
+                  onClick={handleLogout}
+                  className="relative group p-2 text-slate-400 hover:text-rose-500 hover:bg-rose-50 rounded-lg transition-colors"
+                  title="Logout"
+                >
+                  <FaSignOutAlt size={14} />
+                  {/* Tooltip */}
+                  <div className="absolute left-full ml-2 px-2 py-1 bg-slate-800 text-white text-xs rounded-md opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 whitespace-nowrap z-50 shadow-lg">
+                    Logout
+                    <div className="absolute left-0 top-1/2 -translate-x-1 -translate-y-1/2 border-4 border-transparent border-r-slate-800"></div>
+                  </div>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </aside>
 
       {/* Main Content Area */}
-      <div className={`flex-1 flex flex-col min-h-screen min-w-0 transition-all duration-300 ${sidebarOpen ? 'ml-64' : 'ml-0 lg:ml-20'}`}>
-        {/* Modern Header */}
-        <header className="bg-white border-b border-gray-200 px-6 py-4 flex items-center justify-between flex-shrink-0 shadow-sm sticky top-0 z-10">
-          <div className="flex items-center space-x-4">
-            <button
-              onClick={() => setSidebarOpen(!sidebarOpen)}
-              className="text-gray-600 hover:text-gray-900 hover:bg-gray-100 p-2 rounded-lg transition-colors"
-            >
-              <FaBars size={20} />
-            </button>
-            
-            {/* Search Bar */}
-            <div className="hidden md:flex items-center bg-gray-50 rounded-lg px-4 py-2 w-80">
-              <input
-                type="text"
-                placeholder="Search..."
-                className="bg-transparent border-none outline-none text-sm text-gray-700 placeholder-gray-400 w-full"
-              />
-            </div>
-          </div>
-
-          {/* User Profile & Actions */}
-          <div className="flex items-center space-x-4">
-            {/* User Info */}
-            <div className="hidden md:block text-right">
-              <p className="text-sm font-semibold text-gray-900">{user?.name}</p>
-              <p className="text-xs text-gray-500">{user?.role}</p>
-            </div>
-            
-            {/* User Avatar */}
-            <div className="w-10 h-10 rounded-full bg-gradient-to-br from-red-500 to-red-600 flex items-center justify-center text-white font-semibold text-sm shadow-sm">
-              {user?.name?.charAt(0)?.toUpperCase()}
-            </div>
-            
-            {/* Logout Button */}
-            <button
-              onClick={handleLogout}
-              className="flex items-center space-x-2 px-4 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-all duration-200 font-medium text-sm"
-            >
-              <FaSignOutAlt size={14} />
-              <span className="hidden sm:inline">Logout</span>
-            </button>
-          </div>
-        </header>
-
+      <div className={`flex-1 flex flex-col min-h-screen min-w-0 transition-all duration-300 ${sidebarOpen ? 'ml-56' : 'ml-16'}`}>
         {/* Page Content */}
-        <main className="flex-1 p-6 overflow-x-auto bg-gray-50">
+        <main className="flex-1 p-6 overflow-x-auto bg-slate-50">
           <Outlet />
         </main>
       </div>
@@ -160,7 +176,7 @@ const Layout = () => {
       {/* Mobile Sidebar Overlay */}
       {sidebarOpen && (
         <div
-          className="fixed inset-0 bg-black bg-opacity-30 z-10 lg:hidden backdrop-blur-sm transition-opacity"
+          className="fixed inset-0 bg-slate-900/40 z-10 lg:hidden backdrop-blur-sm transition-opacity"
           onClick={() => setSidebarOpen(false)}
         />
       )}
@@ -174,11 +190,11 @@ const Layout = () => {
           background: transparent;
         }
         .custom-scrollbar::-webkit-scrollbar-thumb {
-          background: #E5E7EB;
+          background: #CBD5E1;
           border-radius: 4px;
         }
         .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-          background: #D1D5DB;
+          background: #94A3B8;
         }
       `}</style>
     </div>

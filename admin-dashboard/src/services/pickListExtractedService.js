@@ -1,6 +1,7 @@
 /**
- * PickList Extracted Service
+ * PickList Extracted Service v2.0
  * API calls for extracted pick list operations
+ * Updated: Added approval workflow API methods
  */
 
 import api from './api';
@@ -25,6 +26,7 @@ export const getAllPickLists = async (filters = {}) => {
   if (filters.vehicleNumber) params.append('vehicleNumber', filters.vehicleNumber);
   if (filters.salesMan) params.append('salesMan', filters.salesMan);
   if (filters.loadoutType) params.append('loadoutType', filters.loadoutType);
+  if (filters.approvalStatus) params.append('approvalStatus', filters.approvalStatus);
   if (filters.page) params.append('page', filters.page);
   if (filters.limit) params.append('limit', filters.limit);
 
@@ -57,7 +59,47 @@ export const getPickListStats = async () => {
   return response.data;
 };
 
-// RGB Tracking APIs
+// =========== APPROVAL WORKFLOW APIs ===========
+
+/**
+ * Approve a pick list and reduce stock by sell qty
+ */
+export const approvePickList = async (id, data = {}) => {
+  const response = await api.post(`/picklists-extracted/${id}/approve`, data);
+  return response.data.data || response.data;
+};
+
+/**
+ * Reject a pick list
+ */
+export const rejectPickList = async (id, data = {}) => {
+  const response = await api.post(`/picklists-extracted/${id}/reject`, data);
+  return response.data.data || response.data;
+};
+
+/**
+ * Get pending pick lists for approval
+ */
+export const getPendingPickLists = async () => {
+  const response = await api.get('/picklists-extracted/pending');
+  return response.data;
+};
+
+/**
+ * Get RGB items from approved pick lists for reconciliation
+ */
+export const getRGBItemsForReconciliation = async (filters = {}) => {
+  const params = new URLSearchParams();
+  if (filters.startDate) params.append('startDate', filters.startDate);
+  if (filters.endDate) params.append('endDate', filters.endDate);
+  if (filters.vehicleNumber) params.append('vehicleNumber', filters.vehicleNumber);
+  if (filters.isReconciled !== undefined) params.append('isReconciled', filters.isReconciled);
+  
+  const response = await api.get(`/picklists-extracted/rgb-items?${params.toString()}`);
+  return response.data.data || response.data;
+};
+
+// =========== RGB Tracking APIs ===========
 export const getRGBTracking = async (filters = {}) => {
   const params = new URLSearchParams();
   if (filters.pickListId) params.append('pickListId', filters.pickListId);

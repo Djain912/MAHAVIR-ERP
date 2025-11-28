@@ -1,0 +1,1087 @@
+/**
+ * Counter Sales Page
+ * On-the-spot sales to wholesalers and walk-in customers
+ */
+
+import { useState, useEffect } from 'react';
+import {
+  createCounterSale,
+  getAllCounterSales,
+  getDailySummary,
+  getAvailableProducts,
+  deleteCounterSale,
+  getCounterSaleOrders,
+  approveCounterSaleOrder,
+  markOrderPaid
+} from '../services/counterSaleService';
+import { getAllWholesalers } from '../services/wholesalerService';
+import { getAllRetailers } from '../services/retailerService';
+import Card from '../components/Card';
+import Button from '../components/Button';
+import Input from '../components/Input';
+import Select from '../components/Select';
+import Modal from '../components/Modal';
+import Loading from '../components/Loading';
+import { FaCheck, FaTimes, FaMoneyBillWave, FaEye, FaClipboardList, FaShoppingCart } from 'react-icons/fa';
+
+const CUSTOMER_TYPES = ['Wholesaler', 'Retailer', 'Walk-in', 'Other'];
+const PAYMENT_MODES = ['Cash', 'UPI', 'Card', 'Mixed'];
+
+const DENOMINATION_FIELDS = [
+  { key: 'note2000', label: '₹2000', value: 2000 },
+  { key: 'note500', label: '₹500', value: 500 },
+  { key: 'note200', label: '₹200', value: 200 },
+  { key: 'note100', label: '₹100', value: 100 },
+  { key: 'note50', label: '₹50', value: 50 },
+  { key: 'note20', label: '₹20', value: 20 },
+  { key: 'note10', label: '₹10', value: 10 },
+  { key: 'coin10', label: '₹10', value: 10 },
+  { key: 'coin5', label: '₹5', value: 5 },
+  { key: 'coin2', label: '₹2', value: 2 },
+  { key: 'coin1', label: '₹1', value: 1 }
+];
+
+export default function CounterSales() {
+  const [loading, setLoading] = useState(false);
+  const [sales, setSales] = useState([]);
+  const [orders, setOrders] = useState([]);
+  const [dailySummary, setDailySummary] = useState(null);
+  const [products, setProducts] = useState([]);
+  const [wholesalers, setWholesalers] = useState([]);
+  const [retailers, setRetailers] = useState([]);
+  const [showModal, setShowModal] = useState(false);
+  const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
+  const [activeTab, setActiveTab] = useState('orders'); // 'orders' or 'sales'
+  const [orderFilter, setOrderFilter] = useState({ status: '', paymentStatus: '' });
+  const [selectedOrder, setSelectedOrder] = useState(null);
+  const [showApproveModal, setShowApproveModal] = useState(false);
+  const [showPaymentModal, setShowPaymentModal] = useState(false);
+  const [showDetailsModal, setShowDetailsModal] = useState(false);
+  const [approveData, setApproveData] = useState({ items: [], notes: '' });
+  const [paymentData, setPaymentData] = useState({ paymentType: 'Cash', amount: 0, chequeNumber: '', bankName: '' });
+
+  const [formData, setFormData] = useState({
+    customerType: 'Walk-in',
+    customerName: '',
+    customerPhone: '',
+    wholesalerId: '',
+    retailerId: '',
+    items: [{ productId: '', quantity: 1, ratePerUnit: 0 }],
+    discount: 0,
+    paymentMode: 'Cash',
+    cashReceived: {
+      note2000: 0,
+      note500: 0,
+      note200: 0,
+      note100: 0,
+      note50: 0,
+      note20: 0,
+      note10: 0,
+      coin10: 0,
+      coin5: 0,
+      coin2: 0,
+      coin1: 0
+    },
+    digitalPayment: {
+      amount: 0,
+      transactionId: '',
+      mode: 'UPI'
+    }
+  });
+
+  useEffect(() => {
+    fetchSales();
+    fetchDailySummary();
+    fetchProducts();
+    fetchCustomers();
+  }, [selectedDate]);
+
+  useEffect(() => {
+    fetchOrders();
+  }, [orderFilter]);
+
+  const fetchOrders = async () => {
+    try {
+      setLoading(true);
+      const data = await getCounterSaleOrders(orderFilter);
+      console.log('Orders data:', data);
+      setOrders(data.orders || []);
+    } catch (error) {
+      console.error('Error fetching orders:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const fetchSales = async () => {
+    try {
+      setLoading(true);
+      const data = await getAllCounterSales({
+        startDate: selectedDate,
+        endDate: selectedDate
+      });
+      console.log('Sales data:', data);
+      setSales(data.sales || []);
+    } catch (error) {
+      console.error('Error fetching sales:', error);
+      alert('Failed to fetch sales');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const fetchDailySummary = async () => {
+    try {
+      const summary = await getDailySummary(selectedDate);
+      console.log('Daily summary:', summary);
+      setDailySummary(summary);
+    } catch (error) {
+      console.error('Error fetching summary:', error);
+    }
+  };
+
+  const fetchProducts = async () => {
+    try {
+      const data = await getAvailableProducts();
+      setProducts(data || []);
+    } catch (error) {
+      console.error('Error fetching products:', error);
+    }
+  };
+
+  const fetchCustomers = async () => {
+    try {
+      const [wholesalersData, retailersData] = await Promise.all([
+        getAllWholesalers(),
+        getAllRetailers()
+      ]);
+      setWholesalers(wholesalersData || []);
+      setRetailers(retailersData || []);
+    } catch (error) {
+      console.error('Error fetching customers:', error);
+    }
+  };
+
+  const calculateCashTotal = () => {
+    return DENOMINATION_FIELDS.reduce((total, field) => {
+      return total + (formData.cashReceived[field.key] * field.value);
+    }, 0);
+  };
+
+  const calculateItemsTotal = () => {
+    return formData.items.reduce((total, item) => {
+      return total + (item.quantity * item.ratePerUnit);
+    }, 0);
+  };
+
+  const calculateFinalAmount = () => {
+    return calculateItemsTotal() - formData.discount;
+  };
+
+  const calculateTotalReceived = () => {
+    return calculateCashTotal() + (formData.paymentMode === 'Mixed' ? formData.digitalPayment.amount : 0);
+  };
+
+  const calculateChange = () => {
+    const totalReceived = formData.paymentMode === 'Cash' || formData.paymentMode === 'Mixed' 
+      ? calculateTotalReceived() 
+      : 0;
+    return Math.max(0, totalReceived - calculateFinalAmount());
+  };
+
+  const handleAddItem = () => {
+    setFormData({
+      ...formData,
+      items: [...formData.items, { productId: '', quantity: 1, ratePerUnit: 0 }]
+    });
+  };
+
+  const handleRemoveItem = (index) => {
+    const newItems = formData.items.filter((_, i) => i !== index);
+    setFormData({ ...formData, items: newItems });
+  };
+
+  const handleItemChange = (index, field, value) => {
+    const newItems = [...formData.items];
+    newItems[index][field] = value;
+
+    // Auto-fill rate when product is selected
+    if (field === 'productId') {
+      const product = products.find(p => p._id === value);
+      if (product) {
+        newItems[index].ratePerUnit = product.pricePerUnit || 0;
+      }
+    }
+
+    setFormData({ ...formData, items: newItems });
+  };
+
+  const handleDenominationChange = (key, value) => {
+    const numValue = parseInt(value) || 0;
+    setFormData(prev => ({
+      ...prev,
+      cashReceived: {
+        ...prev.cashReceived,
+        [key]: numValue
+      }
+    }));
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+
+    // Validate items
+    if (formData.items.some(item => !item.productId || item.quantity <= 0)) {
+      alert('Please fill all item details');
+      return;
+    }
+
+    // Validate payment
+    if (formData.paymentMode === 'Cash' || formData.paymentMode === 'Mixed') {
+      const totalReceived = calculateTotalReceived();
+      const finalAmount = calculateFinalAmount();
+      
+      if (totalReceived < finalAmount) {
+        alert(`Insufficient payment received. Need ₹${finalAmount}, got ₹${totalReceived}`);
+        return;
+      }
+    }
+
+    try {
+      setLoading(true);
+      await createCounterSale(formData);
+      alert('Counter sale created successfully');
+      setShowModal(false);
+      resetForm();
+      fetchSales();
+      fetchDailySummary();
+    } catch (error) {
+      console.error('Error creating sale:', error);
+      alert('Failed to create sale');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleDelete = async (id) => {
+    if (!window.confirm('Delete this sale?')) return;
+
+    try {
+      await deleteCounterSale(id);
+      alert('Sale deleted');
+      fetchSales();
+      fetchDailySummary();
+    } catch (error) {
+      console.error('Error deleting sale:', error);
+      alert('Failed to delete sale');
+    }
+  };
+
+  // Order approval handlers
+  const handleOpenApprove = (order) => {
+    setSelectedOrder(order);
+    setApproveData({
+      items: order.items.map(item => ({
+        productId: item.productId?._id || item.productId,
+        productCode: item.productCode,
+        productName: item.productName,
+        quantity: item.quantity,
+        pricePerUnit: item.pricePerUnit || 0
+      })),
+      notes: ''
+    });
+    setShowApproveModal(true);
+  };
+
+  const handleApproveOrder = async () => {
+    if (!selectedOrder) return;
+    
+    try {
+      setLoading(true);
+      await approveCounterSaleOrder(selectedOrder._id, approveData);
+      alert('Order approved successfully');
+      setShowApproveModal(false);
+      setSelectedOrder(null);
+      fetchOrders();
+    } catch (error) {
+      console.error('Error approving order:', error);
+      alert('Failed to approve order');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleOpenPayment = (order) => {
+    setSelectedOrder(order);
+    setPaymentData({
+      paymentType: 'Cash',
+      amount: order.totalAmount || 0,
+      chequeNumber: '',
+      bankName: ''
+    });
+    setShowPaymentModal(true);
+  };
+
+  const handleMarkPaid = async () => {
+    if (!selectedOrder) return;
+    
+    try {
+      setLoading(true);
+      await markOrderPaid(selectedOrder._id, paymentData);
+      alert('Payment recorded successfully');
+      setShowPaymentModal(false);
+      setSelectedOrder(null);
+      fetchOrders();
+    } catch (error) {
+      console.error('Error recording payment:', error);
+      alert('Failed to record payment');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const getStatusBadge = (status) => {
+    const colors = {
+      Pending: 'bg-amber-100 text-amber-700',
+      Approved: 'bg-emerald-100 text-emerald-700',
+      Cancelled: 'bg-rose-100 text-rose-700'
+    };
+    return colors[status] || 'bg-slate-100 text-slate-700';
+  };
+
+  const getPaymentBadge = (status) => {
+    const colors = {
+      Credited: 'bg-rose-100 text-rose-700',
+      Partial: 'bg-amber-100 text-amber-700',
+      Paid: 'bg-emerald-100 text-emerald-700'
+    };
+    return colors[status] || 'bg-slate-100 text-slate-700';
+  };
+
+  const resetForm = () => {
+    setFormData({
+      customerType: 'Walk-in',
+      customerName: '',
+      customerPhone: '',
+      wholesalerId: '',
+      retailerId: '',
+      items: [{ productId: '', quantity: 1, ratePerUnit: 0 }],
+      discount: 0,
+      paymentMode: 'Cash',
+      cashReceived: {
+        note2000: 0,
+        note500: 0,
+        note200: 0,
+        note100: 0,
+        note50: 0,
+        note20: 0,
+        note10: 0,
+        coin10: 0,
+        coin5: 0,
+        coin2: 0,
+        coin1: 0
+      },
+      digitalPayment: {
+        amount: 0,
+        transactionId: '',
+        mode: 'UPI'
+      }
+    });
+  };
+
+  if (loading && !sales.length && !orders.length) return <Loading />;
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex justify-between items-center">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-800">Counter Sales</h1>
+          <p className="text-slate-600 text-sm">Manage counter sale orders and direct sales</p>
+        </div>
+        <Button onClick={() => setShowModal(true)}>
+          New Sale
+        </Button>
+      </div>
+
+      {/* Tabs */}
+      <div className="flex gap-2 border-b border-slate-200">
+        <button
+          onClick={() => setActiveTab('orders')}
+          className={`flex items-center gap-2 px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
+            activeTab === 'orders'
+              ? 'border-slate-800 text-slate-800'
+              : 'border-transparent text-slate-500 hover:text-slate-700'
+          }`}
+        >
+          <FaClipboardList size={14} />
+          Counter Sale Orders
+          {orders.filter(o => o.status === 'Pending').length > 0 && (
+            <span className="bg-amber-500 text-white text-xs px-1.5 py-0.5 rounded-full">
+              {orders.filter(o => o.status === 'Pending').length}
+            </span>
+          )}
+        </button>
+        <button
+          onClick={() => setActiveTab('sales')}
+          className={`flex items-center gap-2 px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
+            activeTab === 'sales'
+              ? 'border-slate-800 text-slate-800'
+              : 'border-transparent text-slate-500 hover:text-slate-700'
+          }`}
+        >
+          <FaShoppingCart size={14} />
+          Direct Sales
+        </button>
+      </div>
+
+      {/* Counter Sale Orders Tab */}
+      {activeTab === 'orders' && (
+        <>
+          {/* Order Filters */}
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Status</label>
+              <select
+                value={orderFilter.status}
+                onChange={(e) => setOrderFilter({ ...orderFilter, status: e.target.value })}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-slate-500 focus:border-slate-500 bg-white"
+              >
+                <option value="">All Status</option>
+                <option value="Pending">Pending</option>
+                <option value="Approved">Approved</option>
+                <option value="Cancelled">Cancelled</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Payment Status</label>
+              <select
+                value={orderFilter.paymentStatus}
+                onChange={(e) => setOrderFilter({ ...orderFilter, paymentStatus: e.target.value })}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-slate-500 focus:border-slate-500 bg-white"
+              >
+                <option value="">All Payments</option>
+                <option value="Credited">Unpaid</option>
+                <option value="Partial">Partial</option>
+                <option value="Paid">Paid</option>
+              </select>
+            </div>
+            <div>
+              <button
+                onClick={() => setOrderFilter({ status: '', paymentStatus: '' })}
+                className="px-3 py-2 text-sm text-slate-600 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition-colors"
+              >
+                Clear Filters
+              </button>
+            </div>
+          </div>
+
+          {/* Orders Table */}
+          <Card>
+            <div className="overflow-x-auto">
+              <table className="min-w-full divide-y divide-slate-200">
+                <thead className="bg-slate-50">
+                  <tr>
+                    <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Order #</th>
+                    <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Customer</th>
+                    <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Items</th>
+                    <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Amount</th>
+                    <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Status</th>
+                    <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Payment</th>
+                    <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Date</th>
+                    <th className="px-4 py-3 text-center text-xs font-medium text-slate-500 uppercase">View</th>
+                  </tr>
+                </thead>
+                <tbody className="bg-white divide-y divide-slate-200">
+                  {orders.length === 0 ? (
+                    <tr>
+                      <td colSpan="8" className="px-4 py-8 text-center text-slate-500">
+                        No orders found
+                      </td>
+                    </tr>
+                  ) : (
+                    orders.map((order) => (
+                      <tr key={order._id} className="hover:bg-slate-50">
+                        <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-slate-800">
+                          {order.orderNumber}
+                        </td>
+                        <td className="px-4 py-3 text-sm">
+                          <div className="font-medium text-slate-800">{order.customerName}</div>
+                          <div className="text-slate-500 text-xs">{order.customerPhone} • {order.customerType}</div>
+                        </td>
+                        <td className="px-4 py-3 text-sm text-slate-600">
+                          {order.items?.length} item{order.items?.length !== 1 ? 's' : ''}
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap text-sm font-semibold text-slate-800">
+                          ₹{(order.totalAmount || 0).toFixed(2)}
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap">
+                          <span className={`px-2 py-1 rounded-full text-xs font-medium ${getStatusBadge(order.status)}`}>
+                            {order.status}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap">
+                          <span className={`px-2 py-1 rounded-full text-xs font-medium ${getPaymentBadge(order.paymentStatus)}`}>
+                            {order.paymentStatus}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap text-xs text-slate-500">
+                          {new Date(order.createdAt).toLocaleDateString()}
+                          <br />
+                          {new Date(order.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap text-center">
+                          <button
+                            onClick={() => {
+                              setSelectedOrder(order);
+                              setShowDetailsModal(true);
+                            }}
+                            className="px-3 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition-colors"
+                          >
+                            <FaEye size={14} />
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        </>
+      )}
+
+      {/* Direct Sales Tab */}
+      {activeTab === 'sales' && (
+        <>
+          {/* Daily Summary Cards */}
+          {dailySummary?.summary && (
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+              <Card>
+                <div className="text-sm text-slate-600">Total Sales</div>
+                <div className="text-2xl font-bold text-slate-800">{dailySummary.summary.totalSales}</div>
+              </Card>
+              <Card>
+                <div className="text-sm text-slate-600">Total Amount</div>
+                <div className="text-2xl font-bold text-slate-800">₹{dailySummary.summary.totalAmount?.toFixed(2)}</div>
+              </Card>
+              <Card>
+                <div className="text-sm text-slate-600">Cash Collected</div>
+                <div className="text-2xl font-bold text-emerald-600">
+                  ₹{dailySummary.summary.byPaymentMode?.Cash?.amount?.toFixed(2) || 0}
+                </div>
+              </Card>
+              <Card>
+                <div className="text-sm text-slate-600">Digital Payment</div>
+                <div className="text-2xl font-bold text-purple-600">
+                  ₹{((dailySummary.summary.byPaymentMode?.UPI?.amount || 0) + 
+                     (dailySummary.summary.byPaymentMode?.Card?.amount || 0)).toFixed(2)}
+                </div>
+              </Card>
+            </div>
+          )}
+
+          {/* Date Filter */}
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Date</label>
+              <input
+                type="date"
+                value={selectedDate}
+                onChange={(e) => setSelectedDate(e.target.value)}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-slate-500 focus:border-slate-500"
+              />
+            </div>
+          </div>
+
+          {/* Sales Table */}
+          <Card>
+            <div className="overflow-x-auto">
+              <table className="min-w-full divide-y divide-slate-200">
+                <thead className="bg-slate-50">
+                  <tr>
+                    <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Sale #</th>
+                    <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Date</th>
+                    <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Customer</th>
+                    <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Items</th>
+                    <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Amount</th>
+                    <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Payment</th>
+                    <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="bg-white divide-y divide-slate-200">
+                  {sales.length === 0 ? (
+                    <tr>
+                      <td colSpan="7" className="px-4 py-8 text-center text-slate-500">
+                        No sales found for selected date
+                      </td>
+                    </tr>
+                  ) : (
+                    sales.map((sale) => (
+                      <tr key={sale._id} className="hover:bg-slate-50">
+                        <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-slate-800">
+                          {sale.saleNumber}
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap text-sm text-slate-600">
+                          {new Date(sale.date).toLocaleDateString()}
+                        </td>
+                        <td className="px-4 py-3 text-sm">
+                          <div className="font-medium text-slate-800">{sale.customerName || 'Walk-in'}</div>
+                          <div className="text-slate-500 text-xs">{sale.customerType}</div>
+                        </td>
+                        <td className="px-4 py-3 text-sm text-slate-600">
+                          {sale.items?.length} items
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap text-sm font-semibold text-slate-800">
+                          ₹{sale.finalAmount?.toFixed(2)}
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap text-sm">
+                          <span className="px-2 py-1 rounded-full text-xs bg-slate-100 text-slate-800">
+                            {sale.paymentMode}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap text-sm">
+                          <button
+                            onClick={() => handleDelete(sale._id)}
+                            className="text-rose-600 hover:text-rose-800"
+                          >
+                            Delete
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        </>
+      )}
+
+      {/* New Sale Modal */}
+      <Modal
+        isOpen={showModal}
+        onClose={() => {
+          setShowModal(false);
+          resetForm();
+        }}
+        title="New Counter Sale"
+      >
+        <form onSubmit={handleSubmit} className="space-y-4 max-h-[70vh] overflow-y-auto">
+          {/* Customer Details */}
+          <div className="border-b border-slate-200 pb-4">
+            <h3 className="font-semibold text-slate-800 mb-3">Customer Details</h3>
+            <div className="grid grid-cols-2 gap-4">
+              <Select
+                label="Customer Type"
+                required
+                value={formData.customerType}
+                onChange={(e) => setFormData({ ...formData, customerType: e.target.value })}
+                options={CUSTOMER_TYPES.map(type => ({ value: type, label: type }))}
+              />
+
+              {formData.customerType === 'Wholesaler' && (
+                <Select
+                  label="Select Wholesaler"
+                  value={formData.wholesalerId}
+                  onChange={(e) => setFormData({ ...formData, wholesalerId: e.target.value })}
+                  options={[
+                    { value: '', label: 'Select...' },
+                    ...wholesalers.map(w => ({ value: w._id, label: w.name }))
+                  ]}
+                />
+              )}
+
+              {formData.customerType === 'Retailer' && (
+                <Select
+                  label="Select Retailer"
+                  value={formData.retailerId}
+                  onChange={(e) => setFormData({ ...formData, retailerId: e.target.value })}
+                  options={[
+                    { value: '', label: 'Select...' },
+                    ...retailers.map(r => ({ value: r._id, label: r.name }))
+                  ]}
+                />
+              )}
+            </div>
+
+            {(formData.customerType === 'Walk-in' || formData.customerType === 'Other') && (
+              <div className="grid grid-cols-2 gap-4 mt-3">
+                <Input
+                  label="Customer Name"
+                  value={formData.customerName}
+                  onChange={(e) => setFormData({ ...formData, customerName: e.target.value })}
+                />
+                <Input
+                  label="Phone"
+                  value={formData.customerPhone}
+                  onChange={(e) => setFormData({ ...formData, customerPhone: e.target.value })}
+                />
+              </div>
+            )}
+          </div>
+
+          {/* Items */}
+          <div className="border-b border-slate-200 pb-4">
+            <div className="flex justify-between items-center mb-3">
+              <h3 className="font-semibold text-slate-800">Items</h3>
+              <button
+                type="button"
+                onClick={handleAddItem}
+                className="text-slate-700 text-sm hover:text-slate-900 font-medium"
+              >
+                + Add Item
+              </button>
+            </div>
+
+            {formData.items.map((item, index) => (
+              <div key={index} className="grid grid-cols-4 gap-3 mb-3">
+                <div className="col-span-2">
+                  <Select
+                    label="Product"
+                    required
+                    value={item.productId}
+                    onChange={(e) => handleItemChange(index, 'productId', e.target.value)}
+                    options={[
+                      { value: '', label: 'Select product...' },
+                      ...products.map(p => ({ 
+                        value: p._id, 
+                        label: `${p.name} - ${p.size}` 
+                      }))
+                    ]}
+                  />
+                </div>
+                <Input
+                  type="number"
+                  label="Quantity"
+                  required
+                  min="1"
+                  value={item.quantity}
+                  onChange={(e) => handleItemChange(index, 'quantity', parseInt(e.target.value) || 1)}
+                />
+                <div className="flex items-end gap-2">
+                  <Input
+                    type="number"
+                    label="Rate (₹)"
+                    required
+                    step="0.01"
+                    value={item.ratePerUnit}
+                    onChange={(e) => handleItemChange(index, 'ratePerUnit', parseFloat(e.target.value) || 0)}
+                  />
+                  {formData.items.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveItem(index)}
+                      className="px-3 py-2 text-rose-600 hover:bg-rose-50 rounded-xl"
+                    >
+                      ×
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+
+            <div className="flex justify-between items-center mt-3 pt-3 border-t border-slate-200">
+              <span className="font-medium text-slate-700">Subtotal:</span>
+              <span className="text-lg font-bold text-slate-800">₹{calculateItemsTotal().toFixed(2)}</span>
+            </div>
+
+            <Input
+              type="number"
+              label="Discount (₹)"
+              step="0.01"
+              value={formData.discount}
+              onChange={(e) => setFormData({ ...formData, discount: parseFloat(e.target.value) || 0 })}
+            />
+
+            <div className="flex justify-between items-center text-lg font-bold text-slate-800">
+              <span>Final Amount:</span>
+              <span>₹{calculateFinalAmount().toFixed(2)}</span>
+            </div>
+          </div>
+
+          {/* Payment */}
+          <div>
+            <h3 className="font-semibold text-slate-800 mb-3">Payment Details</h3>
+            <Select
+              label="Payment Mode"
+              required
+              value={formData.paymentMode}
+              onChange={(e) => setFormData({ ...formData, paymentMode: e.target.value })}
+              options={PAYMENT_MODES.map(mode => ({ value: mode, label: mode }))}
+            />
+
+            {(formData.paymentMode === 'Cash' || formData.paymentMode === 'Mixed') && (
+              <div className="mt-4">
+                <h4 className="font-medium text-slate-700 mb-2">Cash Received</h4>
+                <div className="grid grid-cols-3 gap-2">
+                  {DENOMINATION_FIELDS.map((field) => (
+                    <div key={field.key}>
+                      <label className="text-xs text-slate-600">{field.label}</label>
+                      <input
+                        type="number"
+                        min="0"
+                        value={formData.cashReceived[field.key]}
+                        onChange={(e) => handleDenominationChange(field.key, e.target.value)}
+                        className="w-full px-2 py-1 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-slate-500"
+                      />
+                    </div>
+                  ))}
+                </div>
+                <div className="mt-2 text-right font-semibold text-slate-800">
+                  Cash Total: ₹{calculateCashTotal()}
+                </div>
+              </div>
+            )}
+
+            {formData.paymentMode === 'Mixed' && (
+              <div className="mt-4 grid grid-cols-2 gap-3">
+                <Input
+                  type="number"
+                  label="Digital Amount (₹)"
+                  step="0.01"
+                  value={formData.digitalPayment.amount}
+                  onChange={(e) => setFormData({
+                    ...formData,
+                    digitalPayment: { ...formData.digitalPayment, amount: parseFloat(e.target.value) || 0 }
+                  })}
+                />
+                <Input
+                  label="Transaction ID"
+                  value={formData.digitalPayment.transactionId}
+                  onChange={(e) => setFormData({
+                    ...formData,
+                    digitalPayment: { ...formData.digitalPayment, transactionId: e.target.value }
+                  })}
+                />
+              </div>
+            )}
+
+            {(formData.paymentMode === 'UPI' || formData.paymentMode === 'Card') && (
+              <Input
+                label="Transaction ID"
+                required
+                value={formData.digitalPayment.transactionId}
+                onChange={(e) => setFormData({
+                  ...formData,
+                  digitalPayment: { 
+                    ...formData.digitalPayment, 
+                    transactionId: e.target.value,
+                    amount: calculateFinalAmount()
+                  }
+                })}
+              />
+            )}
+
+            {(formData.paymentMode === 'Cash' || formData.paymentMode === 'Mixed') && (
+              <div className="mt-4 p-4 bg-emerald-50 rounded-xl">
+                <div className="flex justify-between items-center">
+                  <span className="font-semibold text-slate-700">Change to Return:</span>
+                  <span className="text-xl font-bold text-emerald-600">
+                    ₹{calculateChange().toFixed(2)}
+                  </span>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="flex gap-3 pt-4 sticky bottom-0 bg-white">
+            <Button type="submit" disabled={loading}>
+              {loading ? 'Creating...' : 'Complete Sale'}
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                setShowModal(false);
+                resetForm();
+              }}
+            >
+              Cancel
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Approve Order Modal */}
+      <Modal
+        isOpen={showApproveModal}
+        onClose={() => {
+          setShowApproveModal(false);
+          setSelectedOrder(null);
+        }}
+        title="Approve Order & Set Prices"
+      >
+        {selectedOrder && (
+          <div className="space-y-4 max-h-[70vh] overflow-y-auto">
+            {/* Customer Info */}
+            <div className="bg-slate-50 p-3 rounded-lg">
+              <div className="text-sm font-medium text-slate-800">{selectedOrder.customerName}</div>
+              <div className="text-xs text-slate-500">{selectedOrder.customerPhone} • {selectedOrder.customerType}</div>
+            </div>
+
+            {/* Items with Price Setting */}
+            <div>
+              <h3 className="text-sm font-semibold text-slate-700 mb-2">Set Prices for Items</h3>
+              <div className="space-y-2">
+                {approveData.items.map((item, idx) => (
+                  <div key={idx} className="flex items-center gap-3 p-2 bg-slate-50 rounded-lg">
+                    <div className="flex-1">
+                      <div className="text-sm font-medium text-slate-800">{item.productName}</div>
+                      <div className="text-xs text-slate-500">{item.productCode}</div>
+                    </div>
+                    <div className="w-20">
+                      <input
+                        type="number"
+                        placeholder="Qty"
+                        value={item.quantity}
+                        onChange={(e) => {
+                          const newItems = [...approveData.items];
+                          newItems[idx].quantity = parseInt(e.target.value) || 0;
+                          setApproveData({ ...approveData, items: newItems });
+                        }}
+                        className="w-full px-2 py-1 text-sm border border-slate-300 rounded-lg text-center"
+                      />
+                    </div>
+                    <div className="w-24">
+                      <input
+                        type="number"
+                        placeholder="Price"
+                        step="0.01"
+                        value={item.pricePerUnit}
+                        onChange={(e) => {
+                          const newItems = [...approveData.items];
+                          newItems[idx].pricePerUnit = parseFloat(e.target.value) || 0;
+                          setApproveData({ ...approveData, items: newItems });
+                        }}
+                        className="w-full px-2 py-1 text-sm border border-slate-300 rounded-lg text-right"
+                      />
+                    </div>
+                    <div className="w-24 text-right text-sm font-medium text-slate-800">
+                      ₹{(item.quantity * item.pricePerUnit).toFixed(2)}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Total */}
+            <div className="flex justify-between items-center p-3 bg-emerald-50 rounded-lg">
+              <span className="font-semibold text-slate-700">Total Amount:</span>
+              <span className="text-xl font-bold text-emerald-600">
+                ₹{approveData.items.reduce((sum, item) => sum + (item.quantity * item.pricePerUnit), 0).toFixed(2)}
+              </span>
+            </div>
+
+            {/* Notes */}
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Notes (Optional)</label>
+              <textarea
+                value={approveData.notes}
+                onChange={(e) => setApproveData({ ...approveData, notes: e.target.value })}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                rows={2}
+              />
+            </div>
+
+            <div className="flex gap-3 pt-2">
+              <Button onClick={handleApproveOrder} disabled={loading}>
+                {loading ? 'Approving...' : 'Approve Order'}
+              </Button>
+              <Button variant="secondary" onClick={() => setShowApproveModal(false)}>
+                Cancel
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Payment Modal */}
+      <Modal
+        isOpen={showPaymentModal}
+        onClose={() => {
+          setShowPaymentModal(false);
+          setSelectedOrder(null);
+        }}
+        title="Record Payment"
+      >
+        {selectedOrder && (
+          <div className="space-y-4">
+            {/* Order Info */}
+            <div className="bg-slate-50 p-3 rounded-lg">
+              <div className="flex justify-between">
+                <div>
+                  <div className="text-sm font-medium text-slate-800">{selectedOrder.orderNumber}</div>
+                  <div className="text-xs text-slate-500">{selectedOrder.customerName}</div>
+                </div>
+                <div className="text-right">
+                  <div className="text-lg font-bold text-slate-800">₹{(selectedOrder.totalAmount || 0).toFixed(2)}</div>
+                  <div className="text-xs text-slate-500">Total Amount</div>
+                </div>
+              </div>
+            </div>
+
+            {/* Payment Type */}
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Payment Type</label>
+              <select
+                value={paymentData.paymentType}
+                onChange={(e) => setPaymentData({ ...paymentData, paymentType: e.target.value })}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+              >
+                <option value="Cash">Cash</option>
+                <option value="Cheque">Cheque</option>
+                <option value="Credit">Credit (Unpaid)</option>
+              </select>
+            </div>
+
+            {/* Amount */}
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Amount</label>
+              <input
+                type="number"
+                step="0.01"
+                value={paymentData.amount}
+                onChange={(e) => setPaymentData({ ...paymentData, amount: parseFloat(e.target.value) || 0 })}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+              />
+            </div>
+
+            {/* Cheque Details */}
+            {paymentData.paymentType === 'Cheque' && (
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 mb-1">Cheque Number</label>
+                  <input
+                    type="text"
+                    value={paymentData.chequeNumber}
+                    onChange={(e) => setPaymentData({ ...paymentData, chequeNumber: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 mb-1">Bank Name</label>
+                  <input
+                    type="text"
+                    value={paymentData.bankName}
+                    onChange={(e) => setPaymentData({ ...paymentData, bankName: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                  />
+                </div>
+              </div>
+            )}
+
+            <div className="flex gap-3 pt-2">
+              <Button onClick={handleMarkPaid} disabled={loading}>
+                {loading ? 'Recording...' : 'Record Payment'}
+              </Button>
+              <Button variant="secondary" onClick={() => setShowPaymentModal(false)}>
+                Cancel
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+    </div>
+  );
+}

@@ -7,6 +7,8 @@ import ChequeManagement from '../models/ChequeManagement.js';
 import Sale from '../models/Sale.js';
 import Retailer from '../models/Retailer.js';
 import Driver from '../models/Driver.js';
+import CounterSaleOrder from '../models/CounterSaleOrder.js';
+import * as creditService from './creditManagementService.js';
 import mongoose from 'mongoose';
 
 /**
@@ -243,6 +245,119 @@ export const updateChequeStatus = async (chequeId, status, userId, remarks = '')
       console.log(`✅ Recovery cheque ${cheque.chequeNumber} cleared - Added ₹${cheque.recoveryAmount} to parent's recovered amount`);
     }
   }
+
+  // ========== COUNTER SALE CHEQUE CREDIT UPDATE ==========
+  // When cheque from Counter Sale is CLEARED, update credit management
+  if (status === 'Cleared' && !cheque.creditUpdated && cheque.createdFrom === 'Counter Sale') {
+    const partyType = cheque.shopType; // 'Retailer' or 'Wholesaler'
+    const partyId = cheque.retailerId || cheque.wholesalerId;
+    
+    if (partyType && partyId) {
+      try {
+        // Add payment to credit management now that cheque is cleared
+        const updatedCreditRecord = await creditService.addCreditTransaction(
+          partyType,
+          partyId,
+          {
+            transactionType: 'Payment Received',
+            amount: cheque.amount,
+            paymentMethod: 'Cheque',
+            chequeId: cheque._id,
+            remarks: `Cheque ${cheque.chequeNumber} Cleared - Counter Sale Payment`,
+            orderReference: cheque.counterSaleOrderId
+          },
+          userId
+        );
+        
+        // Mark cheque as credit updated
+        cheque.creditUpdated = true;
+        cheque.creditManagementId = updatedCreditRecord?._id;
+        
+        console.log(`✅ Cheque ${cheque.chequeNumber} cleared - Credit updated for ${partyType}`);
+        
+        // Also update the counter sale order payment status
+        if (cheque.counterSaleOrderId) {
+          const order = await CounterSaleOrder.findById(cheque.counterSaleOrderId);
+          if (order) {
+            // Update cheque status in paymentDetails
+            order.paymentDetails = order.paymentDetails.map(p => {
+              if (p.chequeId && p.chequeId.toString() === cheque._id.toString()) {
+                return { ...p.toObject(), chequeStatus: 'Cleared', creditUpdated: true };
+              }
+              return p;
+            });
+            
+            // Recalculate payment status
+            const cashPaid = order.paymentDetails
+              .filter(p => p.paymentType === 'Cash')
+              .reduce((sum, p) => sum + p.amount, 0);
+            const clearedChequePaid = order.paymentDetails
+              .filter(p => p.paymentType === 'Cheque' && p.chequeStatus === 'Cleared')
+              .reduce((sum, p) => sum + p.amount, 0);
+            
+            const effectivePaid = cashPaid + clearedChequePaid;
+            
+            if (effectivePaid >= order.totalAmount) {
+              order.paymentStatus = 'Paid';
+            } else if (effectivePaid > 0) {
+              order.paymentStatus = 'Partial';
+            }
+            
+            await order.save();
+            console.log(`✅ Counter Sale Order ${order.orderNumber} payment status updated`);
+          }
+        }
+      } catch (error) {
+        console.error(`❌ Error updating credit for cheque ${cheque.chequeNumber}:`, error);
+      }
+    }
+  }
+
+  // When cheque BOUNCES after being cleared, reverse the credit
+  if (status === 'Bounced' && cheque.creditUpdated && cheque.createdFrom === 'Counter Sale') {
+    const partyType = cheque.shopType;
+    const partyId = cheque.retailerId || cheque.wholesalerId;
+    
+    if (partyType && partyId) {
+      try {
+        // Add negative adjustment to reverse the payment
+        await creditService.addCreditTransaction(
+          partyType,
+          partyId,
+          {
+            transactionType: 'Credit Adjustment',
+            amount: cheque.amount, // This will be ADDED to credit given (increasing outstanding)
+            paymentMethod: 'Cheque',
+            chequeId: cheque._id,
+            remarks: `Cheque ${cheque.chequeNumber} BOUNCED - Reversing payment`
+          },
+          userId
+        );
+        
+        cheque.creditUpdated = false; // Reset so it can be cleared again if re-deposited
+        
+        console.log(`⚠️ Cheque ${cheque.chequeNumber} bounced - Credit reversed for ${partyType}`);
+        
+        // Update counter sale order
+        if (cheque.counterSaleOrderId) {
+          const order = await CounterSaleOrder.findById(cheque.counterSaleOrderId);
+          if (order) {
+            order.paymentDetails = order.paymentDetails.map(p => {
+              if (p.chequeId && p.chequeId.toString() === cheque._id.toString()) {
+                return { ...p.toObject(), chequeStatus: 'Bounced', creditUpdated: false };
+              }
+              return p;
+            });
+            order.paymentStatus = 'Partial';
+            await order.save();
+          }
+        }
+      } catch (error) {
+        console.error(`❌ Error reversing credit for bounced cheque ${cheque.chequeNumber}:`, error);
+      }
+    }
+  }
+  // ========== END COUNTER SALE CHEQUE CREDIT UPDATE ==========
 
   // Set modifier for pre-save hook
   cheque.modifiedBy = userId;
