@@ -5,7 +5,7 @@
 
 import React, { useState } from 'react';
 import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
-import { FaHome, FaBox, FaTruck, FaUsers, FaStore, FaCubes, FaChartBar, FaBars, FaTimes, FaSignOutAlt, FaMoneyBillWave, FaWarehouse, FaFilePdf, FaMoneyCheck, FaCreditCard, FaCalendarCheck, FaFileInvoiceDollar, FaReceipt, FaCashRegister, FaClipboardList, FaRecycle } from 'react-icons/fa';
+import { FaHome, FaBox, FaTruck, FaUsers, FaStore, FaCubes, FaChartBar, FaBars, FaTimes, FaSignOutAlt, FaMoneyBillWave, FaWarehouse, FaFilePdf, FaMoneyCheck, FaCreditCard, FaCalendarCheck, FaFileInvoiceDollar, FaReceipt, FaCashRegister, FaClipboardList, FaRecycle, FaShippingFast } from 'react-icons/fa';
 import { logout, getStoredUser } from '../services/authService';
 import { toast } from 'react-toastify';
 
@@ -19,6 +19,7 @@ const Layout = () => {
     { path: '/', label: 'Dashboard', icon: FaHome },
     { path: '/stock-intake', label: 'Purchase', icon: FaBox },
     { path: '/dispatch', label: 'Driver Dispatch', icon: FaTruck },
+    { path: '/driver-load-builder', label: 'Driver Load Builder', icon: FaShippingFast },
     { path: '/users', label: 'User Management', icon: FaUsers },
     { path: '/retailers', label: 'Retailers', icon: FaStore },
     { path: '/wholesalers', label: 'Wholesalers', icon: FaWarehouse },
@@ -32,8 +33,8 @@ const Layout = () => {
     { path: '/salary-new', label: 'Salary Management', icon: FaFileInvoiceDollar },
     { path: '/expenses', label: 'Expense Tracking', icon: FaReceipt },
     { path: '/counter-sales', label: 'Counter Sales', icon: FaCashRegister },
-    { path: '/picklist-extraction', label: 'PickList (Old)', icon: FaFilePdf },
-    { path: '/picklist-management', label: 'PickList Management', icon: FaFilePdf },
+    { path: '/picklist-extraction', label: 'PickList Extraction', icon: FaFilePdf },
+    { path: '/picklist-management', label: 'PickList (Old)', icon: FaFilePdf },
     { path: '/rgb-reconciliation', label: 'RGB Reconciliation', icon: FaRecycle },
     { path: '/reports', label: 'Reports', icon: FaChartBar },
   ];

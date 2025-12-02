@@ -24,6 +24,7 @@ import WholesalerManagement from './pages/WholesalerManagement';
 import CashReconciliation from './pages/CashReconciliation';
 import PickListExtraction from './pages/PickListExtraction';
 import PickListManagement from './pages/PickListManagement';
+import DriverLoadBuilder from './pages/DriverLoadBuilder';
 import RGBReconciliation from './pages/RGBReconciliation';
 import ChequeManagement from './pages/ChequeManagement';
 import CreditManagement from './pages/CreditManagement';
@@ -70,6 +71,8 @@ function App() {
           <Route path="cash-reconciliation" element={<CashReconciliation />} />
           <Route path="picklist-extraction" element={<PickListExtraction />} />
           <Route path="picklist-management" element={<PickListManagement />} />
+          <Route path="driver-loads" element={<Navigate to="/driver-load-builder" replace />} />
+          <Route path="driver-load-builder" element={<DriverLoadBuilder />} />
           <Route path="rgb-reconciliation" element={<RGBReconciliation />} />
           <Route path="cheques" element={<ChequeManagement />} />
           <Route path="credit-management" element={<CreditManagement />} />

@@ -1,33 +1,38 @@
 /**
  * Reports Page
- * Business Reports - Credit, Collections, Expenses, Dispatches
+ * Comprehensive analytics and reporting for ERP
  */
 
 import React, { useState, useEffect } from 'react';
 import { toast } from 'react-toastify';
 import { 
-  BarChart, Bar, PieChart, Pie,
-  XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, Cell
+  BarChart, Bar, LineChart, Line, PieChart, Pie, AreaChart, Area, RadarChart, Radar, PolarGrid, PolarAngleAxis, PolarRadiusAxis,
+  XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, Cell, ComposedChart
 } from 'recharts';
 import Card from '../components/Card';
-import Loading from '../components/Loading';
+import Button from '../components/Button';
+import Input from '../components/Input';
+import Select from '../components/Select';
 import { 
   FaFileDownload, 
   FaChartLine, 
   FaMoneyBillWave, 
   FaTruck,
+  FaStore,
+  FaBoxes,
   FaCalendarAlt,
   FaRupeeSign,
   FaCheckCircle,
   FaClock,
-  FaExclamationTriangle,
-  FaFileInvoice
+  FaArrowUp,
+  FaArrowDown,
+  FaChartPie,
+  FaChartBar
 } from 'react-icons/fa';
-import { getCreditSummary, getOverdueCredits, getCreditHistory } from '../services/creditManagementService';
-import { getChequeSummary } from '../services/chequeService';
-import { getExpenseSummary } from '../services/expenseService';
-import { getDispatchStats } from '../services/dispatchService';
-import { getCounterSaleSummary } from '../services/counterSaleService';
+import * as saleService from '../services/saleService';
+import * as driverService from '../services/driverService';
+import * as retailerService from '../services/retailerService';
+import * as productService from '../services/productService';
 
 const Reports = () => {
   const [loading, setLoading] = useState(false);

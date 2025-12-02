@@ -15,7 +15,12 @@ const cashCollectionSchema = new mongoose.Schema({
   dispatchId: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'DriverDispatch',
-    required: [true, 'Dispatch ID is required']
+    required: false // Now optional since we may use driverLoadId instead
+  },
+  driverLoadId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'DriverLoad',
+    required: false // New system - links to DriverLoad
   },
   pickListId: {
     type: mongoose.Schema.Types.ObjectId,
@@ -213,7 +218,8 @@ const cashCollectionSchema = new mongoose.Schema({
   },
   expectedCash: {
     type: Number,
-    required: true
+    required: false,
+    default: 0
   },
   variance: {
     type: Number,
@@ -245,7 +251,14 @@ const cashCollectionSchema = new mongoose.Schema({
     shopType: { type: String, enum: ['Retailer', 'Wholesaler'] },
     shopPhone: { type: String },
     amount: { type: Number, min: 0 },
-    remarks: { type: String }
+    remarks: { type: String },
+    // Denomination breakdown for cash
+    denominations: [{
+      noteValue: { type: Number },
+      noteCount: { type: Number },
+      totalValue: { type: Number }
+    }],
+    coins: { type: Number, default: 0 }
   }],
   chequeAllocations: [{
     shopId: { type: mongoose.Schema.Types.ObjectId },
@@ -289,7 +302,14 @@ const cashCollectionSchema = new mongoose.Schema({
     bankName: { type: String },
     totalAmount: { type: Number, min: 0 },
     status: { type: String, enum: ['Pending', 'Cleared'], default: 'Pending' },
-    remarks: { type: String }
+    remarks: { type: String },
+    // Denomination breakdown for cash portion
+    denominations: [{
+      noteValue: { type: Number },
+      noteCount: { type: Number },
+      totalValue: { type: Number }
+    }],
+    coins: { type: Number, default: 0 }
   }],
   bounceReceivedAllocations: [{
     shopId: { type: mongoose.Schema.Types.ObjectId },
@@ -303,7 +323,14 @@ const cashCollectionSchema = new mongoose.Schema({
     bankName: { type: String },
     totalAmount: { type: Number, min: 0 },
     status: { type: String, enum: ['Bounce', 'Cleared'], default: 'Bounce' },
-    remarks: { type: String }
+    remarks: { type: String },
+    // Denomination breakdown for cash portion
+    denominations: [{
+      noteValue: { type: Number },
+      noteCount: { type: Number },
+      totalValue: { type: Number }
+    }],
+    coins: { type: Number, default: 0 }
   }],
   // Segregation tracking
   segregationStatus: {
@@ -345,7 +372,12 @@ cashCollectionSchema.pre('save', async function(next) {
                        (this.totalOnlineReceived || 0);
   
   // Calculate current day variance (total received + credit given - expected)
-  this.variance = (this.totalReceived + (this.totalCreditGiven || 0)) - this.expectedCash;
+  // If expectedCash is 0 or not set, variance will be 0 (we'll calculate it later when expected is known)
+  if (this.expectedCash && this.expectedCash > 0) {
+    this.variance = (this.totalReceived + (this.totalCreditGiven || 0)) - this.expectedCash;
+  } else {
+    this.variance = 0; // No expected cash set yet
+  }
   
   // Calculate cumulative variance (previous variance + current variance)
   this.cumulativeVariance = (this.previousVariance || 0) + this.variance;
@@ -356,6 +388,7 @@ cashCollectionSchema.pre('save', async function(next) {
 // Indexes
 cashCollectionSchema.index({ driverId: 1, collectionDate: -1 });
 cashCollectionSchema.index({ dispatchId: 1 });
+cashCollectionSchema.index({ driverLoadId: 1 });
 cashCollectionSchema.index({ status: 1 });
 cashCollectionSchema.index({ collectionDate: -1 });
 

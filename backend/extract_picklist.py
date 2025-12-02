@@ -26,18 +26,25 @@ def extract_picklist_data(pdf_path):
         'route': None,
         'items': [],
         'expectedCollection': 0,
-        'totalCollected': 0
+        'totalCollected': 0,
+        'totalItems': 0
     }
     
     try:
         with pdfplumber.open(pdf_path) as pdf:
             all_text = ""
+            page_texts = []  # Store each page's text separately
             
             # Extract text from all pages
             for page in pdf.pages:
-                all_text += page.extract_text() + "\n"
+                page_text = page.extract_text() or ""
+                page_texts.append(page_text)
+                all_text += page_text + "\n"
             
-            # Normalize text
+            # Keep original text for summary extraction (don't normalize it completely)
+            raw_all_text = all_text
+            
+            # Normalize text for header extraction
             all_text = re.sub(r'\s+', ' ', all_text).strip()
             
             # Extract header fields with multiple patterns
@@ -80,15 +87,48 @@ def extract_picklist_data(pdf_path):
             if match:
                 result['loadoutType'] = match.group(1).strip()
             
-            # Expected Collection
-            match = re.search(r'Expected\s*Collection\s*\(Rs\)\s*:?\s*[\s\S]*?(\d{1,3}(?:,\d{3})*(?:\.\d{2})?)', all_text, re.I)
-            if match:
-                result['expectedCollection'] = float(match.group(1).replace(',', ''))
+            # ========== SUMMARY FIELDS (can be on any page, often last page) ==========
+            # Search in raw text and also specifically in last page for these summary fields
             
-            # Total Collected
-            match = re.search(r'Total\s*Collected\s*:?\s*₹?\s*(\d{1,3}(?:,\d{3})*(?:\.\d{2})?)', all_text, re.I)
-            if match:
-                result['totalCollected'] = float(match.group(1).replace(',', ''))
+            # Build search text: prioritize last page but also check all text
+            summary_search_texts = [raw_all_text, all_text]
+            if page_texts:
+                # Add last page text (summary often at end)
+                summary_search_texts.insert(0, page_texts[-1])
+                # Also add first page (sometimes summary at top)
+                if len(page_texts) > 1:
+                    summary_search_texts.insert(0, page_texts[0])
+            
+            # Expected Collection - Try multiple patterns across all pages
+            for search_text in summary_search_texts:
+                if result['expectedCollection'] == 0:
+                    # Pattern 1: "Expected Collection (Rs) : 130,964.01"
+                    match = re.search(r'Expected\s*Collection\s*\(?Rs\.?\)?\s*:?\s*[\s]*(\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?)', search_text, re.I)
+                    if match:
+                        result['expectedCollection'] = float(match.group(1).replace(',', ''))
+                        break
+                    # Pattern 2: "Expected Collection : Rs. 130,964.01" or just numbers
+                    match = re.search(r'Expected\s*Collection\s*:?\s*(?:Rs\.?\s*)?(\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?)', search_text, re.I)
+                    if match:
+                        result['expectedCollection'] = float(match.group(1).replace(',', ''))
+                        break
+            
+            # Total Collected - Try multiple patterns across all pages
+            for search_text in summary_search_texts:
+                if result['totalCollected'] == 0:
+                    # Pattern 1: "Total Collected : 102,285.67" (with optional Rs/₹)
+                    match = re.search(r'Total\s*Collected\s*:?\s*[₹]?\s*(?:Rs\.?\s*)?(\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?)', search_text, re.I)
+                    if match:
+                        result['totalCollected'] = float(match.group(1).replace(',', ''))
+                        break
+            
+            # Total Item - also extract this useful summary field
+            for search_text in summary_search_texts:
+                if result.get('totalItems', 0) == 0:
+                    match = re.search(r'Total\s*Item\s*:?\s*(\d+(?:\.\d{1,2})?)', search_text, re.I)
+                    if match:
+                        result['totalItems'] = float(match.group(1))
+                        break
             
             # Extract items using table detection (100% accurate!)
             current_category = ''

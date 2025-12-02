@@ -280,6 +280,27 @@ const pickListExtractedSchema = new mongoose.Schema({
   collectionId: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'CashCollection'
+  },
+  
+  // ====== DRIVER ASSIGNMENT ======
+  assignedDriver: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Driver'
+  },
+  assignedDriverName: {
+    type: String,
+    trim: true
+  },
+  assignedAt: {
+    type: Date
+  },
+  assignedBy: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User'
+  },
+  driverLoadId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'DriverLoad'
   }
 }, {
   timestamps: true

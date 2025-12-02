@@ -11,11 +11,13 @@ import {
 } from 'react-native';
 import { getStoredUser, logout } from '../services/authService';
 import { getActiveDispatch } from '../services/dispatchService';
+import { getDriverCurrentLoad, getDriverTodayLoads } from '../services/driverLoadService';
 import { getDriverStats } from '../services/cashCollectionService';
 
 export default function HomeScreen({ navigation }) {
   const [user, setUser] = useState(null);
   const [activeDispatch, setActiveDispatch] = useState(null);
+  const [driverLoad, setDriverLoad] = useState(null);
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -30,7 +32,61 @@ export default function HomeScreen({ navigation }) {
       setUser(userData);
 
       if (userData) {
-        // Fetch active dispatch
+        // First try: Get loads scheduled for TODAY (based on scheduledDate)
+        try {
+          const todayLoadsData = await getDriverTodayLoads(userData._id);
+          console.log('📦 Today\'s Loads Response:', JSON.stringify(todayLoadsData, null, 2));
+          
+          // Get the first active load (Draft, Assigned, or InProgress)
+          const activeLoad = todayLoadsData.driverLoads?.find(
+            load => ['Draft', 'Assigned', 'InProgress'].includes(load.status)
+          ) || todayLoadsData.driverLoads?.[0] || null;
+          
+          if (activeLoad) {
+            console.log('✅ Found scheduled load for today:', activeLoad.loadNumber);
+            setDriverLoad(activeLoad);
+          } else {
+            // Fallback: Get current load (legacy method)
+            try {
+              const driverLoadData = await getDriverCurrentLoad(userData._id);
+              console.log('📦 Driver Load Response (fallback):', JSON.stringify(driverLoadData, null, 2));
+              setDriverLoad(driverLoadData.driverLoad);
+            } catch (error) {
+              console.log('No current load found:', error.message);
+              setDriverLoad(null);
+            }
+          }
+        } catch (error) {
+          if (error.response?.status === 401) {
+            Alert.alert(
+              'Session Expired',
+              'Your session has expired. Please login again.',
+              [
+                {
+                  text: 'Login',
+                  onPress: async () => {
+                    await logout();
+                    navigation.replace('Login');
+                  },
+                },
+              ]
+            );
+            return;
+          }
+          console.log('Error fetching today\'s loads, trying fallback:', error.message);
+          
+          // Fallback: Get current driver load (legacy method)
+          try {
+            const driverLoadData = await getDriverCurrentLoad(userData._id);
+            console.log('📦 Driver Load Response:', JSON.stringify(driverLoadData, null, 2));
+            setDriverLoad(driverLoadData.driverLoad);
+          } catch (fallbackError) {
+            console.log('No driver load found:', fallbackError.message);
+            setDriverLoad(null);
+          }
+        }
+
+        // Fetch active dispatch (old system - fallback)
         try {
           const dispatchData = await getActiveDispatch(userData._id);
           setActiveDispatch(dispatchData.data);
@@ -115,11 +171,15 @@ export default function HomeScreen({ navigation }) {
   };
 
   const handleSubmitCash = () => {
-    if (!activeDispatch) {
-      Alert.alert('No Active Dispatch', 'You need an active dispatch to submit cash collection.');
+    if (!driverLoad && !activeDispatch) {
+      Alert.alert('No Active Load', 'You need an active load to submit cash collection.');
       return;
     }
-    navigation.navigate('CashCollection', { dispatch: activeDispatch });
+    // Pass driver load if available, otherwise fallback to old dispatch
+    navigation.navigate('CashCollection', { 
+      dispatch: activeDispatch,
+      driverLoad: driverLoad 
+    });
   };
 
   if (loading) {
@@ -148,8 +208,83 @@ export default function HomeScreen({ navigation }) {
         </TouchableOpacity>
       </View>
 
-      {/* Active Dispatch Card */}
-      {activeDispatch ? (
+      {/* Driver Load Card (New System) */}
+      {driverLoad ? (
+        <TouchableOpacity 
+          style={styles.card}
+          onPress={() => navigation.navigate('LoadDetails', { driverLoad })}
+          activeOpacity={0.7}
+        >
+          <View style={styles.cardHeader}>
+            <Text style={styles.cardTitle}>📦 Today's Load</Text>
+            <View style={[styles.badge, driverLoad.status === 'InProgress' ? styles.badgeInProgress : styles.badgeActive]}>
+              <Text style={[styles.badgeText, driverLoad.status === 'InProgress' && styles.badgeTextInProgress]}>
+                {driverLoad.status}
+              </Text>
+            </View>
+          </View>
+          <View style={styles.dispatchInfo}>
+            <View style={styles.infoRow}>
+              <Text style={styles.infoLabel}>Load #:</Text>
+              <Text style={styles.infoValue}>{driverLoad.loadNumber || 'N/A'}</Text>
+            </View>
+            <View style={styles.infoRow}>
+              <Text style={styles.infoLabel}>Scheduled:</Text>
+              <Text style={styles.infoValue}>
+                {new Date(driverLoad.scheduledDate || driverLoad.loadDate).toLocaleDateString('en-IN', {
+                  weekday: 'short', day: '2-digit', month: 'short'
+                })}
+              </Text>
+            </View>
+            {driverLoad.pickListId && (
+              <>
+                <View style={styles.infoRow}>
+                  <Text style={styles.infoLabel}>Pick List:</Text>
+                  <Text style={styles.infoValue}>{driverLoad.pickListId.pickListNumber || 'N/A'}</Text>
+                </View>
+                <View style={styles.infoRow}>
+                  <Text style={styles.infoLabel}>Vehicle:</Text>
+                  <Text style={styles.infoValue}>{driverLoad.pickListId.vehicleNumber || 'N/A'}</Text>
+                </View>
+                <View style={styles.infoRow}>
+                  <Text style={styles.infoLabel}>Route:</Text>
+                  <Text style={styles.infoValue}>{driverLoad.pickListId.route || 'N/A'}</Text>
+                </View>
+              </>
+            )}
+            {/* Summary Section */}
+            <View style={styles.summarySection}>
+              <Text style={styles.summaryTitle}>Load Summary</Text>
+              <View style={styles.summaryRow}>
+                <Text style={styles.summaryLabel}>Pick List Items:</Text>
+                <Text style={styles.summaryValue}>{driverLoad.pickListItems?.length || 0}</Text>
+              </View>
+              <View style={styles.summaryRow}>
+                <Text style={styles.summaryLabel}>Manual Products:</Text>
+                <Text style={styles.summaryValue}>{driverLoad.manualProducts?.length || 0}</Text>
+              </View>
+              <View style={styles.summaryRow}>
+                <Text style={styles.summaryLabel}>Counter Sales:</Text>
+                <Text style={styles.summaryValue}>{driverLoad.counterSaleOrders?.length || 0}</Text>
+              </View>
+              <View style={styles.summaryRow}>
+                <Text style={styles.summaryLabel}>Parties Assigned:</Text>
+                <Text style={styles.summaryValue}>{driverLoad.assignedParties?.length || 0}</Text>
+              </View>
+              <View style={[styles.summaryRow, styles.totalRow]}>
+                <Text style={styles.totalLabel}>Total Expected:</Text>
+                <Text style={styles.totalValue}>₹{(driverLoad.totalValue || 0).toLocaleString()}</Text>
+              </View>
+            </View>
+          </View>
+          
+          {/* Tap hint */}
+          <View style={styles.tapHint}>
+            <Text style={styles.tapHintText}>👆 Tap to see full details</Text>
+          </View>
+        </TouchableOpacity>
+      ) : activeDispatch ? (
+        // Fallback to old dispatch system
         <View style={styles.card}>
           <View style={styles.cardHeader}>
             <Text style={styles.cardTitle}>Active Dispatch</Text>
@@ -180,9 +315,9 @@ export default function HomeScreen({ navigation }) {
         </View>
       ) : (
         <View style={styles.card}>
-          <Text style={styles.noDispatchText}>No Active Dispatch</Text>
+          <Text style={styles.noDispatchText}>No Active Load</Text>
           <Text style={styles.noDispatchSubtext}>
-            Contact admin to assign a new dispatch
+            Contact admin to assign today's delivery load
           </Text>
         </View>
       )}
@@ -219,9 +354,9 @@ export default function HomeScreen({ navigation }) {
       {/* Action Buttons */}
       <View style={styles.actionContainer}>
         <TouchableOpacity
-          style={[styles.actionButton, styles.primaryButton, !activeDispatch && styles.disabledButton]}
+          style={[styles.actionButton, styles.primaryButton, (!driverLoad && !activeDispatch) && styles.disabledButton]}
           onPress={handleSubmitCash}
-          disabled={!activeDispatch}
+          disabled={!driverLoad && !activeDispatch}
         >
           <Text style={styles.actionButtonText}>💰 Submit Cash Collection</Text>
         </TouchableOpacity>
@@ -311,10 +446,16 @@ const styles = StyleSheet.create({
   badgeActive: {
     backgroundColor: '#DCFCE7',
   },
+  badgeInProgress: {
+    backgroundColor: '#FEF3C7',
+  },
   badgeText: {
     color: '#16A34A',
     fontSize: 12,
     fontWeight: '600',
+  },
+  badgeTextInProgress: {
+    color: '#D97706',
   },
   dispatchInfo: {
     gap: 12,
@@ -343,6 +484,48 @@ const styles = StyleSheet.create({
     color: '#9CA3AF',
     textAlign: 'center',
     marginTop: 8,
+  },
+  summarySection: {
+    marginTop: 16,
+    paddingTop: 16,
+    borderTopWidth: 1,
+    borderTopColor: '#E5E7EB',
+  },
+  summaryTitle: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#374151',
+    marginBottom: 10,
+  },
+  summaryRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingVertical: 4,
+  },
+  summaryLabel: {
+    fontSize: 13,
+    color: '#6B7280',
+  },
+  summaryValue: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#374151',
+  },
+  totalRow: {
+    marginTop: 8,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#E5E7EB',
+  },
+  totalLabel: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#111827',
+  },
+  totalValue: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#059669',
   },
   statsGrid: {
     flexDirection: 'row',
@@ -394,5 +577,17 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '700',
     fontFamily: 'Inter',
+  },
+  tapHint: {
+    marginTop: 12,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: '#E5E7EB',
+    alignItems: 'center',
+  },
+  tapHintText: {
+    fontSize: 13,
+    color: '#6B7280',
+    fontStyle: 'italic',
   },
 });

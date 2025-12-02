@@ -27,6 +27,9 @@ class PickListExtractor:
             'totalLoQty': 0,
             'totalSellQty': 0,
             'totalLoadInQty': 0,
+            'expectedCollection': 0,
+            'totalCollected': 0,
+            'totalItems': 0,
             'pdfFileName': Path(pdf_path).name
         }
         
@@ -90,6 +93,34 @@ class PickListExtractor:
         if salesman_match:
             self.data['salesMan'] = salesman_match.group(1).strip()
     
+    def extract_summary_info(self, all_pages_text):
+        """Extract summary information (Expected Collection, Total Collected, Total Item) from all pages"""
+        
+        # These fields can be on any page (often on the last page, but sometimes first)
+        # So we search through all pages text
+        
+        # Expected Collection - Try multiple patterns
+        # Pattern 1: "Expected Collection (Rs) : 130,964.01"
+        match = re.search(r'Expected\s*Collection\s*\(?Rs\.?\)?\s*:?\s*[\s]*(\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?)', all_pages_text, re.I)
+        if match:
+            self.data['expectedCollection'] = float(match.group(1).replace(',', ''))
+        else:
+            # Pattern 2: "Expected Collection : Rs. 130,964.01" or just numbers
+            match = re.search(r'Expected\s*Collection\s*:?\s*(?:Rs\.?\s*)?(\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?)', all_pages_text, re.I)
+            if match:
+                self.data['expectedCollection'] = float(match.group(1).replace(',', ''))
+        
+        # Total Collected - Try multiple patterns
+        # Pattern 1: "Total Collected : 102,285.67" (with optional Rs/₹)
+        match = re.search(r'Total\s*Collected\s*:?\s*[₹]?\s*(?:Rs\.?\s*)?(\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?)', all_pages_text, re.I)
+        if match:
+            self.data['totalCollected'] = float(match.group(1).replace(',', ''))
+        
+        # Total Item - extract total item count from PDF summary
+        match = re.search(r'Total\s*Item\s*:?\s*(\d+(?:\.\d{1,2})?)', all_pages_text, re.I)
+        if match:
+            self.data['totalItems'] = float(match.group(1))
+
     def parse_item_code_name(self, item_str):
         """Parse item code and name from string like '1.00.DKO300'
         Strips the prefix (e.g., '8.00.PRE300' -> 'PRE300')"""
@@ -187,12 +218,25 @@ class PickListExtractor:
         try:
             with pdfplumber.open(self.pdf_path) as pdf:
                 # Extract header from first page
-                first_page_text = pdf.pages[0].extract_text()
+                first_page_text = pdf.pages[0].extract_text() or ""
                 self.extract_header_info(first_page_text)
+                
+                # Extract text from all pages for summary fields
+                all_pages_text = ""
+                for page in pdf.pages:
+                    page_text = page.extract_text() or ""
+                    all_pages_text += page_text + "\n"
+                
+                # Extract summary fields (expectedCollection, totalCollected, totalItems)
+                # These can be on any page (first page or last page)
+                self.extract_summary_info(all_pages_text)
                 
                 # Extract items from all pages
                 self.data['items'] = self.extract_items_from_tables(pdf)
-                self.data['totalItems'] = len(self.data['items'])
+                
+                # If totalItems wasn't extracted from PDF, use items count
+                if self.data['totalItems'] == 0:
+                    self.data['totalItems'] = len(self.data['items'])
                 
                 # Round totals to 2 decimal places
                 self.data['totalLoQty'] = round(self.data['totalLoQty'], 2)

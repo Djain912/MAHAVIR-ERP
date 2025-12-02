@@ -184,6 +184,28 @@ export const downloadPickList = async (req, res, next) => {
 };
 
 /**
+ * Re-extract picklist data from existing PDF
+ * POST /api/picklists/:id/re-extract
+ */
+export const reExtractPickList = async (req, res, next) => {
+  try {
+    console.log('🔄 Re-extract picklist:', req.params.id);
+
+    const result = await pickListService.reExtractPickList(req.params.id);
+    
+    return successResponse(
+      res, 
+      200, 
+      'PickList re-extracted successfully',
+      result
+    );
+  } catch (error) {
+    console.error('❌ Re-extract picklist error:', error);
+    next(error);
+  }
+};
+
+/**
  * Confirm picklist and deduct stock
  * POST /api/picklists/:id/confirm
  */

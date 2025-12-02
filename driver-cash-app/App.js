@@ -9,6 +9,7 @@ import HomeScreen from './src/screens/HomeScreen';
 import CashCollectionScreen from './src/screens/CashCollectionScreen';
 import CollectionHistoryScreen from './src/screens/CollectionHistoryScreen';
 import CollectionDetailsScreen from './src/screens/CollectionDetailsScreen';
+import LoadDetailsScreen from './src/screens/LoadDetailsScreen';
 
 const Stack = createStackNavigator();
 
@@ -56,6 +57,11 @@ export default function App() {
           name="CollectionDetails" 
           component={CollectionDetailsScreen}
           options={{ title: 'Collection Details' }}
+        />
+        <Stack.Screen 
+          name="LoadDetails" 
+          component={LoadDetailsScreen}
+          options={{ title: "Today's Load Details" }}
         />
       </Stack.Navigator>
     </NavigationContainer>

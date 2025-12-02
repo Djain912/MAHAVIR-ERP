@@ -1,5 +1,6 @@
 import CashCollection from '../models/CashCollection.js';
 import DriverDispatch from '../models/DriverDispatch.js';
+import DriverLoad from '../models/DriverLoad.js';
 import Driver from '../models/Driver.js';
 import ChequeManagement from '../models/ChequeManagement.js';
 import Retailer from '../models/Retailer.js';
@@ -13,7 +14,8 @@ import * as creditManagementService from './creditManagementService.js';
 export const submitCashCollection = async (collectionData) => {
   const { 
     driverId, 
-    dispatchId, 
+    dispatchId,
+    driverLoadId, // New field for DriverLoad system
     collectionDate, 
     denominations, 
     totalCashCollected,
@@ -43,8 +45,10 @@ export const submitCashCollection = async (collectionData) => {
   console.log('📝 Cash collection data received:', {
     driverId,
     dispatchId,
+    driverLoadId,
     hasDriver: !!driverId,
     hasDispatch: !!dispatchId,
+    hasDriverLoad: !!driverLoadId,
     denominationsCount: denominations?.length,
     billCancelItemsCount: billCancelItems?.length,
     totalBillCancelAmount
@@ -54,29 +58,55 @@ export const submitCashCollection = async (collectionData) => {
     throw new Error('Driver ID is required');
   }
 
-  if (!dispatchId) {
-    throw new Error('Dispatch ID is required');
+  // Either dispatchId or driverLoadId should be provided (or neither for daily collection)
+  let dispatch = null;
+  let driverLoad = null;
+
+  if (dispatchId) {
+    // Old system - validate dispatch
+    dispatch = await DriverDispatch.findById(dispatchId);
+    if (!dispatch) {
+      throw new Error('Dispatch not found');
+    }
+
+    console.log('✅ Dispatch found:', {
+      dispatchDriverId: dispatch.driverId,
+      providedDriverId: driverId
+    });
+
+    if (dispatch.driverId.toString() !== driverId.toString()) {
+      throw new Error('Dispatch does not belong to this driver');
+    }
+
+    // Check if collection already exists for this dispatch
+    const existingCollection = await CashCollection.findOne({ dispatchId });
+    if (existingCollection) {
+      throw new Error('Cash collection already submitted for this dispatch');
+    }
   }
 
-  // Validate dispatch exists and belongs to driver
-  const dispatch = await DriverDispatch.findById(dispatchId);
-  if (!dispatch) {
-    throw new Error('Dispatch not found');
-  }
+  if (driverLoadId) {
+    // New system - validate driver load
+    driverLoad = await DriverLoad.findById(driverLoadId);
+    if (!driverLoad) {
+      throw new Error('Driver Load not found');
+    }
 
-  console.log('✅ Dispatch found:', {
-    dispatchDriverId: dispatch.driverId,
-    providedDriverId: driverId
-  });
+    console.log('✅ Driver Load found:', {
+      loadDriverId: driverLoad.driverId,
+      providedDriverId: driverId,
+      loadNumber: driverLoad.loadNumber
+    });
 
-  if (dispatch.driverId.toString() !== driverId.toString()) {
-    throw new Error('Dispatch does not belong to this driver');
-  }
+    if (driverLoad.driverId.toString() !== driverId.toString()) {
+      throw new Error('Driver Load does not belong to this driver');
+    }
 
-  // Check if collection already exists for this dispatch
-  const existingCollection = await CashCollection.findOne({ dispatchId });
-  if (existingCollection) {
-    throw new Error('Cash collection already submitted for this dispatch');
+    // Check if collection already exists for this driver load
+    const existingCollection = await CashCollection.findOne({ driverLoadId });
+    if (existingCollection) {
+      throw new Error('Cash collection already submitted for this driver load');
+    }
   }
 
   // Get the last collection for this driver to get previous cumulative variance
@@ -89,7 +119,8 @@ export const submitCashCollection = async (collectionData) => {
   // Create cash collection
   const cashCollection = new CashCollection({
     driverId,
-    dispatchId,
+    dispatchId: dispatchId || undefined, // Old system
+    driverLoadId: driverLoadId || undefined, // New system
     collectionDate: collectionDate || new Date(),
     denominations,
     coins: collectionData.coins || 0,
@@ -298,7 +329,15 @@ export const getCashCollectionById = async (collectionId) => {
     .populate('driverId', 'name phone')
     .populate('dispatchId')
     .populate('verifiedBy', 'name')
-    .populate('billCancelItems.productId', 'name code');
+    .populate('billCancelItems.productId', 'name code')
+    .populate({
+      path: 'driverLoadId',
+      select: 'loadNumber scheduledDate pickListId pickListTotals manualProductsTotals counterSalesTotals grandTotals',
+      populate: {
+        path: 'pickListId',
+        select: 'pickListNumber expectedCollection totalCollected totalItems totalSellQty'
+      }
+    });
 
   if (!collection) {
     throw new Error('Cash collection not found');

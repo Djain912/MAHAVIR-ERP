@@ -33,6 +33,9 @@ router.get('/:id', pickListController.getPickListById);
 // Download picklist PDF
 router.get('/:id/download', pickListController.downloadPickList);
 
+// Re-extract picklist data from PDF - Admin and Supervisor only
+router.post('/:id/re-extract', authorize('Admin', 'Supervisor'), pickListController.reExtractPickList);
+
 // Confirm picklist and deduct stock - Admin and Supervisor only
 router.post('/:id/confirm', authorize('Admin', 'Supervisor'), pickListController.confirmPickList);
 

@@ -1,10 +1,11 @@
 /**
- * PickList Extraction Management Page v2.0
+ * PickList Extraction Management Page v3.0
  * Upload, view, approve/reject, and manage extracted pick lists from PDFs
  * - View Details shows tabular format matching PDF
  * - Admin approval workflow before stock deduction
  * - Stock deducts based on Sell Qty after approval
  * - RGB items filtered for reconciliation
+ * - Driver assignment after approval
  */
 
 import { useState, useEffect, useMemo } from 'react';
@@ -13,7 +14,9 @@ import Button from '../components/Button';
 import Input from '../components/Input';
 import Loading from '../components/Loading';
 import Modal from '../components/Modal';
+import Select from '../components/Select';
 import * as pickListService from '../services/pickListExtractedService';
+import * as driverLoadService from '../services/driverLoadService';
 
 export default function PickListExtraction() {
   const [pickLists, setPickLists] = useState([]);
@@ -35,11 +38,30 @@ export default function PickListExtraction() {
     total: 0,
     pages: 0
   });
+  
+  // Driver assignment states
+  const [drivers, setDrivers] = useState([]);
+  const [showDriverAssignModal, setShowDriverAssignModal] = useState(false);
+  const [selectedDriverId, setSelectedDriverId] = useState('');
+  const [assigningDriver, setAssigningDriver] = useState(false);
 
   useEffect(() => {
     fetchPickLists();
     fetchStats();
+    fetchDrivers();
   }, [searchTerm, activeTab, pagination.page]);
+
+  const fetchDrivers = async () => {
+    try {
+      console.log('Fetching drivers for assignment...');
+      const response = await driverLoadService.getDriversForAssignment();
+      console.log('Drivers response:', response);
+      setDrivers(response.drivers || response.data?.drivers || []);
+    } catch (error) {
+      console.error('Error fetching drivers:', error);
+      console.error('Error response:', error.response?.data);
+    }
+  };
 
   const fetchPickLists = async () => {
     try {
@@ -132,6 +154,25 @@ export default function PickListExtraction() {
     }
   };
 
+  const handleReExtract = async (pickList) => {
+    if (!confirm('Re-extract data from PDF? This will update Expected Collection and Total Collected values.')) return;
+    
+    try {
+      setProcessingAction(pickList._id);
+      const response = await pickListService.reExtractPickList(pickList._id);
+      alert(`✅ Re-extracted successfully!\n\nExpected Collection: ₹${response.expectedCollection?.toLocaleString() || 0}\nTotal Collected: ₹${response.totalCollected?.toLocaleString() || 0}`);
+      fetchPickLists();
+      if (showDetails && selectedPickList?._id === pickList._id) {
+        setSelectedPickList(response);
+      }
+    } catch (error) {
+      console.error('Re-extract error:', error);
+      alert(error.response?.data?.message || 'Failed to re-extract');
+    } finally {
+      setProcessingAction(null);
+    }
+  };
+
   const openApprovalModal = (type, pickList) => {
     setSelectedPickList(pickList);
     setApprovalType(type);
@@ -147,14 +188,17 @@ export default function PickListExtraction() {
       
       if (approvalType === 'approve') {
         await pickListService.approvePickList(selectedPickList._id, { notes: approvalNotes });
-        alert(`✅ Pick list approved!\nStock has been deducted based on Sell Qty.`);
+        alert(`✅ Pick list approved!\nStock has been deducted based on Sell Qty.\n\n📋 Now assign a driver to this picklist.`);
+        // After approval, show driver assignment modal
+        setShowApprovalModal(false);
+        setShowDriverAssignModal(true);
       } else {
         await pickListService.rejectPickList(selectedPickList._id, { reason: approvalNotes });
         alert('Pick list rejected.');
+        setShowApprovalModal(false);
+        setShowDetails(false);
       }
       
-      setShowApprovalModal(false);
-      setShowDetails(false);
       fetchPickLists();
       fetchStats();
     } catch (error) {
@@ -162,6 +206,41 @@ export default function PickListExtraction() {
       alert(error.response?.data?.message || `Failed to ${approvalType} pick list`);
     } finally {
       setProcessingAction(null);
+    }
+  };
+
+  // Open driver assignment modal
+  const openDriverAssignModal = async (pickList) => {
+    setSelectedPickList(pickList);
+    setSelectedDriverId('');
+    setShowDriverAssignModal(true);
+    // Refresh drivers when opening modal
+    await fetchDrivers();
+  };
+
+  // Handle driver assignment
+  const handleAssignDriver = async () => {
+    if (!selectedPickList || !selectedDriverId) {
+      alert('Please select a driver');
+      return;
+    }
+    
+    try {
+      setAssigningDriver(true);
+      await driverLoadService.assignDriverToPicklist(selectedPickList._id, selectedDriverId);
+      
+      const driverName = drivers.find(d => d._id === selectedDriverId)?.name || 'Driver';
+      alert(`✅ Picklist assigned to ${driverName}!\n\nThe driver can now see this load in their app.`);
+      
+      setShowDriverAssignModal(false);
+      setShowDetails(false);
+      setSelectedDriverId('');
+      fetchPickLists();
+    } catch (error) {
+      console.error('Driver assignment error:', error);
+      alert(error.response?.data?.message || 'Failed to assign driver');
+    } finally {
+      setAssigningDriver(false);
     }
   };
 
@@ -188,9 +267,7 @@ export default function PickListExtraction() {
       totalLoQty: items.reduce((sum, item) => sum + (item.loQty || 0), 0),
       totalSellQty: items.reduce((sum, item) => sum + (item.sellQty || 0), 0),
       totalLoadInQty: items.reduce((sum, item) => sum + (item.totalLoadInQty || 0), 0),
-      totalMrpValue: items.reduce((sum, item) => sum + ((item.mrp || 0) * (item.sellQty || 0)), 0),
-      rgbItems: items.filter(item => item.isRgb).length,
-      nonRgbItems: items.filter(item => !item.isRgb).length
+      totalMrpValue: items.reduce((sum, item) => sum + ((item.mrp || 0) * (item.sellQty || 0)), 0)
     };
   }, [selectedPickList]);
 
@@ -368,6 +445,7 @@ export default function PickListExtraction() {
                   <th className="text-center py-3 px-4 font-semibold text-slate-600">Items</th>
                   <th className="text-center py-3 px-4 font-semibold text-slate-600">Sell Qty</th>
                   <th className="text-center py-3 px-4 font-semibold text-slate-600">Status</th>
+                  <th className="text-left py-3 px-4 font-semibold text-slate-600">Assigned Driver</th>
                   <th className="text-center py-3 px-4 font-semibold text-slate-600">Actions</th>
                 </tr>
               </thead>
@@ -379,8 +457,24 @@ export default function PickListExtraction() {
                     <td className="py-3 px-4">{pickList.salesMan || '-'}</td>
                     <td className="py-3 px-4">{formatDate(pickList.loadOutDate)}</td>
                     <td className="py-3 px-4 text-center">{pickList.totalItems || pickList.items?.length || 0}</td>
-                    <td className="py-3 px-4 text-center font-medium">{pickList.totalSellQty?.toFixed(0) || 0}</td>
+                    <td className="py-3 px-4 text-center font-medium">{pickList.totalSellQty || 0}</td>
                     <td className="py-3 px-4 text-center">{getStatusBadge(pickList.approvalStatus)}</td>
+                    <td className="py-3 px-4">
+                      {pickList.assignedDriverName ? (
+                        <span className="inline-flex items-center px-2 py-1 bg-blue-100 text-blue-800 text-xs font-medium rounded-full">
+                          🚗 {pickList.assignedDriverName}
+                        </span>
+                      ) : pickList.approvalStatus === 'approved' ? (
+                        <button
+                          onClick={() => openDriverAssignModal(pickList)}
+                          className="inline-flex items-center px-2 py-1 bg-amber-100 text-amber-800 text-xs font-medium rounded-full hover:bg-amber-200 transition-colors"
+                        >
+                          + Assign Driver
+                        </button>
+                      ) : (
+                        <span className="text-slate-400 text-xs">-</span>
+                      )}
+                    </td>
                     <td className="py-3 px-4">
                       <div className="flex items-center justify-center gap-2">
                         <button
@@ -389,6 +483,14 @@ export default function PickListExtraction() {
                           title="View Details"
                         >
                           👁️
+                        </button>
+                        <button
+                          onClick={() => handleReExtract(pickList)}
+                          className="p-1.5 text-purple-600 hover:bg-purple-50 rounded-lg transition-colors"
+                          title="Re-extract from PDF (update Expected/Collected)"
+                          disabled={processingAction === pickList._id}
+                        >
+                          🔄
                         </button>
                         {pickList.approvalStatus === 'pending' && (
                           <>
@@ -409,6 +511,15 @@ export default function PickListExtraction() {
                               ❌
                             </button>
                           </>
+                        )}
+                        {pickList.approvalStatus === 'approved' && !pickList.assignedDriver && (
+                          <button
+                            onClick={() => openDriverAssignModal(pickList)}
+                            className="p-1.5 text-amber-600 hover:bg-amber-50 rounded-lg transition-colors"
+                            title="Assign Driver"
+                          >
+                            🚗
+                          </button>
                         )}
                         <button
                           onClick={() => handleDelete(pickList._id)}
@@ -510,21 +621,21 @@ export default function PickListExtraction() {
 
             {/* Summary Cards - Matching PDF Totals */}
             {detailsTotals && (
-              <div className="grid grid-cols-3 md:grid-cols-6 gap-3">
+              <div className="grid grid-cols-3 md:grid-cols-5 gap-3">
                 <div className="bg-blue-50 rounded-lg p-3 text-center border border-blue-200">
                   <div className="text-xl font-bold text-blue-700">{detailsTotals.totalItems}</div>
                   <div className="text-xs text-blue-600">Total Items</div>
                 </div>
                 <div className="bg-amber-50 rounded-lg p-3 text-center border border-amber-200">
-                  <div className="text-xl font-bold text-amber-700">{detailsTotals.totalLoQty.toFixed(0)}</div>
+                  <div className="text-xl font-bold text-amber-700">{detailsTotals.totalLoQty}</div>
                   <div className="text-xs text-amber-600">LO Qty</div>
                 </div>
                 <div className="bg-green-50 rounded-lg p-3 text-center border border-green-200">
-                  <div className="text-xl font-bold text-green-700">{detailsTotals.totalSellQty.toFixed(0)}</div>
+                  <div className="text-xl font-bold text-green-700">{detailsTotals.totalSellQty}</div>
                   <div className="text-xs text-green-600">Sell Qty</div>
                 </div>
                 <div className="bg-purple-50 rounded-lg p-3 text-center border border-purple-200">
-                  <div className="text-xl font-bold text-purple-700">{detailsTotals.totalLoadInQty.toFixed(0)}</div>
+                  <div className="text-xl font-bold text-purple-700">{detailsTotals.totalLoadInQty}</div>
                   <div className="text-xs text-purple-600">Load In Qty</div>
                 </div>
                 <div className="bg-indigo-50 rounded-lg p-3 text-center border border-indigo-200">
@@ -542,19 +653,7 @@ export default function PickListExtraction() {
               </div>
             )}
 
-            {/* RGB Summary */}
-            {detailsTotals && (detailsTotals.rgbItems > 0 || detailsTotals.nonRgbItems > 0) && (
-              <div className="flex gap-4 text-sm">
-                <div className="flex items-center gap-2">
-                  <span className="w-3 h-3 rounded-full bg-emerald-500"></span>
-                  <span>RGB Items: <strong>{detailsTotals.rgbItems}</strong></span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="w-3 h-3 rounded-full bg-slate-400"></span>
-                  <span>Non-RGB Items: <strong>{detailsTotals.nonRgbItems}</strong></span>
-                </div>
-              </div>
-            )}
+
 
             {/* Items Table - Matching PDF Format */}
             <div className="border rounded-lg overflow-hidden">
@@ -568,47 +667,34 @@ export default function PickListExtraction() {
                       <th className="text-left py-2 px-3 font-semibold text-slate-600">#</th>
                       <th className="text-left py-2 px-3 font-semibold text-slate-600">Item Code</th>
                       <th className="text-left py-2 px-3 font-semibold text-slate-600">Item Name</th>
-                      <th className="text-left py-2 px-3 font-semibold text-slate-600">Category</th>
                       <th className="text-right py-2 px-3 font-semibold text-slate-600">MRP</th>
                       <th className="text-right py-2 px-3 font-semibold text-slate-600 bg-amber-50">LO Qty</th>
                       <th className="text-right py-2 px-3 font-semibold text-slate-600 bg-green-50">Sell Qty</th>
                       <th className="text-right py-2 px-3 font-semibold text-slate-600 bg-purple-50">LI Qty</th>
-                      <th className="text-center py-2 px-3 font-semibold text-slate-600">RGB</th>
                     </tr>
                   </thead>
                   <tbody>
                     {selectedPickList.items?.map((item, index) => (
                       <tr 
                         key={index} 
-                        className={`border-b hover:bg-slate-50 ${item.isRgb ? 'bg-emerald-50' : ''}`}
+                        className="border-b hover:bg-slate-50"
                       >
                         <td className="py-2 px-3 text-slate-400">{index + 1}</td>
                         <td className="py-2 px-3 font-mono text-xs">{item.itemCode}</td>
                         <td className="py-2 px-3 font-medium">{item.itemName}</td>
-                        <td className="py-2 px-3 text-slate-500 text-xs">
-                          {item.category1 || item.category2 || '-'}
-                        </td>
                         <td className="py-2 px-3 text-right">{formatCurrency(item.mrp)}</td>
-                        <td className="py-2 px-3 text-right font-medium bg-amber-50">{item.loQty?.toFixed(0) || 0}</td>
-                        <td className="py-2 px-3 text-right font-medium bg-green-50 text-green-700">{item.sellQty?.toFixed(0) || 0}</td>
-                        <td className="py-2 px-3 text-right font-medium bg-purple-50">{item.totalLoadInQty?.toFixed(0) || 0}</td>
-                        <td className="py-2 px-3 text-center">
-                          {item.isRgb ? (
-                            <span className="text-emerald-600">🔄</span>
-                          ) : (
-                            <span className="text-slate-300">-</span>
-                          )}
-                        </td>
+                        <td className="py-2 px-3 text-right font-medium bg-amber-50">{item.loQty || 0}</td>
+                        <td className="py-2 px-3 text-right font-medium bg-green-50 text-green-700">{item.sellQty || 0}</td>
+                        <td className="py-2 px-3 text-right font-medium bg-purple-50">{item.totalLoadInQty || 0}</td>
                       </tr>
                     ))}
                   </tbody>
                   <tfoot>
                     <tr className="bg-slate-100 font-bold">
-                      <td colSpan="5" className="py-2 px-3 text-right">TOTALS:</td>
-                      <td className="py-2 px-3 text-right bg-amber-100">{detailsTotals?.totalLoQty?.toFixed(0) || 0}</td>
-                      <td className="py-2 px-3 text-right bg-green-100 text-green-700">{detailsTotals?.totalSellQty?.toFixed(0) || 0}</td>
-                      <td className="py-2 px-3 text-right bg-purple-100">{detailsTotals?.totalLoadInQty?.toFixed(0) || 0}</td>
-                      <td></td>
+                      <td colSpan="4" className="py-2 px-3 text-right">TOTALS:</td>
+                      <td className="py-2 px-3 text-right bg-amber-100">{detailsTotals?.totalLoQty || 0}</td>
+                      <td className="py-2 px-3 text-right bg-green-100 text-green-700">{detailsTotals?.totalSellQty || 0}</td>
+                      <td className="py-2 px-3 text-right bg-purple-100">{detailsTotals?.totalLoadInQty || 0}</td>
                     </tr>
                   </tfoot>
                 </table>
@@ -702,6 +788,70 @@ export default function PickListExtraction() {
               } text-white`}
             >
               {processingAction ? 'Processing...' : approvalType === 'approve' ? 'Approve' : 'Reject'}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Driver Assignment Modal */}
+      <Modal
+        isOpen={showDriverAssignModal}
+        onClose={() => {
+          setShowDriverAssignModal(false);
+          setSelectedDriverId('');
+        }}
+        title="Assign Driver to Pick List"
+      >
+        <div className="space-y-4">
+          {selectedPickList && (
+            <div className="bg-blue-50 p-3 rounded-lg">
+              <p className="text-sm text-blue-800">
+                <span className="font-semibold">Pick List:</span> {selectedPickList.pickListNumber}
+              </p>
+              <p className="text-sm text-blue-800">
+                <span className="font-semibold">Vehicle:</span> {selectedPickList.vehicleNumber}
+              </p>
+              <p className="text-sm text-blue-800">
+                <span className="font-semibold">Total Items:</span> {selectedPickList.items?.length || selectedPickList.totalItems || 0}
+              </p>
+            </div>
+          )}
+
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">
+              Select Driver <span className="text-red-500">*</span>
+            </label>
+            <select
+              value={selectedDriverId}
+              onChange={(e) => setSelectedDriverId(e.target.value)}
+              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+            >
+              <option value="">-- Select Driver --</option>
+              {drivers.map((driver) => (
+                <option key={driver._id} value={driver._id}>
+                  {driver.name} {driver.vehicleNumber ? `(${driver.vehicleNumber})` : ''}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex gap-3 mt-4">
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setShowDriverAssignModal(false);
+                setSelectedDriverId('');
+              }}
+              className="flex-1"
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={handleAssignDriver}
+              disabled={assigningDriver || !selectedDriverId}
+              className="flex-1 bg-green-600 hover:bg-green-700 text-white"
+            >
+              {assigningDriver ? 'Assigning...' : 'Assign Driver'}
             </Button>
           </div>
         </div>

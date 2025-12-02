@@ -42,6 +42,8 @@ export const extractPickListFromPDF = async (filePath, fileName) => {
     console.log(`   - Items: ${extractedData.items.length}`);
     console.log(`   - Total Sell Qty: ${extractedData.totalSellQty}`);
     console.log(`   - Total LO Qty: ${extractedData.totalLoQty}`);
+    console.log(`   - Expected Collection: ₹${extractedData.expectedCollection || 0}`);
+    console.log(`   - Total Collected: ₹${extractedData.totalCollected || 0}`);
     
     // Transform Python output to match our schema
     const result = {
@@ -119,6 +121,61 @@ export const createPickListFromPDF = async (file) => {
     if (file && file.path && fs.existsSync(file.path)) {
       fs.unlinkSync(file.path);
     }
+    throw error;
+  }
+};
+
+/**
+ * Re-extract picklist data from existing PDF
+ * Updates expectedCollection, totalCollected, and other fields
+ */
+export const reExtractPickList = async (pickListId) => {
+  try {
+    // Find the existing picklist
+    const pickList = await PickList.findById(pickListId);
+    if (!pickList) {
+      throw new Error('PickList not found');
+    }
+
+    // Check if PDF file exists
+    const pdfPath = pickList.filePath;
+    if (!pdfPath || !fs.existsSync(pdfPath)) {
+      throw new Error('PDF file not found. Cannot re-extract.');
+    }
+
+    console.log(`🔄 Re-extracting data from: ${pdfPath}`);
+
+    // Re-extract data from PDF
+    const extractedData = await extractPickListFromPDF(pdfPath, pickList.pdfFileName);
+
+    // Update only specific fields (don't overwrite items if already confirmed)
+    const updateFields = {
+      expectedCollection: extractedData.expectedCollection || 0,
+      totalCollected: extractedData.totalCollected || 0,
+      totalLOQty: extractedData.totalLOQty || pickList.totalLOQty,
+      totalSalesQty: extractedData.totalSalesQty || pickList.totalSalesQty,
+      totalLIQty: extractedData.totalLIQty || pickList.totalLIQty,
+    };
+
+    // Only update items if picklist is not yet confirmed
+    if (pickList.status === 'pending') {
+      updateFields.items = extractedData.items;
+    }
+
+    // Update the picklist
+    const updatedPickList = await PickList.findByIdAndUpdate(
+      pickListId,
+      { $set: updateFields },
+      { new: true }
+    );
+
+    console.log(`✅ Re-extracted PickList: ${updatedPickList.loadoutNo}`);
+    console.log(`   - Expected Collection: ₹${updatedPickList.expectedCollection}`);
+    console.log(`   - Total Collected: ₹${updatedPickList.totalCollected}`);
+
+    return updatedPickList;
+  } catch (error) {
+    console.error('❌ Re-extract failed:', error.message);
     throw error;
   }
 };

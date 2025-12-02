@@ -330,6 +330,67 @@ class PickListExtractorV2:
         self.data['totalRgbItems'] = len(self.data['rgbItems'])
         self.data['totalNonRgbItems'] = len(self.data['nonRgbItems'])
     
+    def extract_summary_fields(self, pdf) -> None:
+        """
+        Extract summary fields from all pages (especially last page)
+        Fields: expectedCollection, totalCollected, totalItems (from PDF)
+        These are usually at the bottom of the last page
+        """
+        # Collect text from all pages
+        all_page_texts = []
+        for page in pdf.pages:
+            page_text = page.extract_text() or ''
+            all_page_texts.append(page_text)
+        
+        # Build search order: last page first (summary usually at end), then all text
+        search_texts = []
+        if all_page_texts:
+            search_texts.append(all_page_texts[-1])  # Last page (most likely)
+            if len(all_page_texts) > 1:
+                search_texts.append(all_page_texts[0])  # First page
+            search_texts.append('\n'.join(all_page_texts))  # All pages combined
+        
+        # Expected Collection - search all pages
+        for search_text in search_texts:
+            if self.data['expectedCollection'] == 0:
+                # Pattern 1: "Expected Collection (Rs) : 130,964.01"
+                match = re.search(r'Expected\s*Collection\s*\(?Rs\.?\)?\s*:?\s*[\s]*(\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?)', search_text, re.I)
+                if match:
+                    self.data['expectedCollection'] = float(match.group(1).replace(',', ''))
+                    print(f"✓ Found expectedCollection: {self.data['expectedCollection']}", file=sys.stderr)
+                    break
+                # Pattern 2: "Expected Collection : Rs. 130,964.01"
+                match = re.search(r'Expected\s*Collection\s*:?\s*(?:Rs\.?\s*)?(\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?)', search_text, re.I)
+                if match:
+                    self.data['expectedCollection'] = float(match.group(1).replace(',', ''))
+                    print(f"✓ Found expectedCollection: {self.data['expectedCollection']}", file=sys.stderr)
+                    break
+        
+        # Total Collected - search all pages  
+        for search_text in search_texts:
+            if self.data['totalCollected'] == 0:
+                # Pattern: "Total Collected : 102,285.67" or with ₹/Rs
+                match = re.search(r'Total\s*Collected\s*:?\s*[₹]?\s*(?:Rs\.?\s*)?(\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?)', search_text, re.I)
+                if match:
+                    self.data['totalCollected'] = float(match.group(1).replace(',', ''))
+                    print(f"✓ Found totalCollected: {self.data['totalCollected']}", file=sys.stderr)
+                    break
+        
+        # Total Item (from PDF summary, not calculated) - search all pages
+        pdf_total_items = 0
+        for search_text in search_texts:
+            if pdf_total_items == 0:
+                # Pattern: "Total Item : 32.00" or "Total Item: 32"
+                match = re.search(r'Total\s*Item\s*:?\s*(\d+(?:\.\d{1,2})?)', search_text, re.I)
+                if match:
+                    pdf_total_items = float(match.group(1))
+                    print(f"✓ Found totalItems from PDF: {pdf_total_items}", file=sys.stderr)
+                    break
+        
+        # Store PDF-extracted totalItems if found, otherwise keep calculated value
+        if pdf_total_items > 0:
+            self.data['pdfTotalItems'] = int(pdf_total_items)  # Store original PDF value
+    
     def extract(self) -> Dict:
         """Main extraction method"""
         try:
@@ -342,6 +403,9 @@ class PickListExtractorV2:
                 
                 # Extract items from all pages
                 self.data['items'] = self.extract_items_from_tables(pdf)
+                
+                # Extract summary fields from all pages (especially last page)
+                self.extract_summary_fields(pdf)
                 
                 # Calculate totals
                 self.calculate_totals()

@@ -24,7 +24,7 @@ const DENOMINATIONS = [
 ];
 
 export default function CashCollectionScreen({ route, navigation }) {
-  const { dispatch } = route.params;
+  const { dispatch, driverLoad } = route.params || {};
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(false);
 
@@ -70,8 +70,12 @@ export default function CashCollectionScreen({ route, navigation }) {
     loadUser();
     // Don't load products on mount - load when user opens product search
     // This prevents errors if API is not reachable on app start
-    // Set expected cash from dispatch stock value (value of products dispatched)
-    if (dispatch?.totalStockValue) {
+    // Set expected cash from driver load grand totals or dispatch stock value
+    if (driverLoad?.grandTotals?.totalExpectedCollection) {
+      setExpectedCash(driverLoad.grandTotals.totalExpectedCollection.toString());
+    } else if (driverLoad?.totalValue) {
+      setExpectedCash(driverLoad.totalValue.toString());
+    } else if (dispatch?.totalStockValue) {
       setExpectedCash(dispatch.totalStockValue.toString());
     }
   }, []);
@@ -215,10 +219,11 @@ export default function CashCollectionScreen({ route, navigation }) {
   };
 
   const handleSubmit = async () => {
-    if (!expectedCash) {
-      Alert.alert('Error', 'Please enter expected cash amount');
-      return;
-    }
+    // expectedCash is now optional - will be calculated later by admin
+    // if (!expectedCash) {
+    //   Alert.alert('Error', 'Please enter expected cash amount');
+    //   return;
+    // }
 
     if (totalCashFromDenominations === 0 && totalChequeReceived === 0 && totalOnlineReceived === 0) {
       Alert.alert('Error', 'Please enter at least one payment method');
@@ -228,6 +233,7 @@ export default function CashCollectionScreen({ route, navigation }) {
     // Confirmation alert with summary
     const creditRecTotal = parseFloat(creditReceivedCash || 0) + parseFloat(creditReceivedCheque || 0);
     const bounceRecTotal = parseFloat(bounceReceivedCash || 0) + parseFloat(bounceReceivedCheque || 0);
+    const expCash = parseFloat(expectedCash || 0);
     
     Alert.alert(
       'Confirm Submission',
@@ -239,8 +245,7 @@ export default function CashCollectionScreen({ route, navigation }) {
       `Bounce Received: ₹${bounceRecTotal.toLocaleString()}\n` +
       `Empty Bottles: ${emptyBottlesReceived || 0} bottles\n\n` +
       `Total Received: ₹${totalReceived.toLocaleString()}\n` +
-      `Expected: ₹${parseFloat(expectedCash).toLocaleString()}\n` +
-      `Variance: ₹${variance.toLocaleString()}\n\n` +
+      (expCash > 0 ? `Expected: ₹${expCash.toLocaleString()}\nVariance: ₹${variance.toLocaleString()}\n\n` : '') +
       `Do you want to submit?`,
       [
         { text: 'Cancel', style: 'cancel' },
@@ -254,6 +259,7 @@ export default function CashCollectionScreen({ route, navigation }) {
     try {
       console.log('🔍 User data:', user);
       console.log('🔍 Dispatch data:', dispatch);
+      console.log('🔍 Driver Load data:', driverLoad);
       
       // Auto-calculate credit from remaining amount
       const totalReceived = totalCashFromDenominations + 
@@ -264,7 +270,8 @@ export default function CashCollectionScreen({ route, navigation }) {
       
       const collectionData = {
         driverId: user._id,
-        dispatchId: dispatch._id,
+        dispatchId: dispatch?._id || null,
+        driverLoadId: driverLoad?._id || null,
         collectionDate: new Date().toISOString(),
         denominations: denominations.filter(d => d.noteCount > 0).map(d => ({
           noteValue: d.noteValue,
@@ -334,21 +341,54 @@ export default function CashCollectionScreen({ route, navigation }) {
 
   return (
     <ScrollView style={styles.container}>
-      {/* Dispatch Info */}
+      {/* Load/Dispatch Info */}
       <View style={styles.card}>
-        <Text style={styles.cardTitle}>Dispatch Information</Text>
+        <Text style={styles.cardTitle}>{driverLoad ? '📦 Load Information' : 'Dispatch Information'}</Text>
         <View style={styles.infoRow}>
           <Text style={styles.infoLabel}>Date:</Text>
-          <Text style={styles.infoValue}>{new Date(dispatch.date).toLocaleDateString()}</Text>
+          <Text style={styles.infoValue}>
+            {new Date(driverLoad?.loadDate || dispatch?.date || new Date()).toLocaleDateString()}
+          </Text>
         </View>
-        <View style={styles.infoRow}>
-          <Text style={styles.infoLabel}>Stock Value (Expected):</Text>
-          <Text style={[styles.infoValue, styles.highlightValue]}>₹{dispatch.totalStockValue?.toLocaleString() || '0'}</Text>
-        </View>
-        <View style={styles.infoRow}>
-          <Text style={styles.infoLabel}>Cash Given:</Text>
-          <Text style={styles.infoValue}>₹{dispatch.totalCashValue?.toLocaleString() || '0'}</Text>
-        </View>
+        {driverLoad ? (
+          <>
+            <View style={styles.infoRow}>
+              <Text style={styles.infoLabel}>Load #:</Text>
+              <Text style={styles.infoValue}>{driverLoad.loadNumber || 'N/A'}</Text>
+            </View>
+            <View style={styles.infoRow}>
+              <Text style={styles.infoLabel}>Total Value (Expected):</Text>
+              <Text style={[styles.infoValue, styles.highlightValue]}>₹{(driverLoad.totalValue || 0).toLocaleString()}</Text>
+            </View>
+            <View style={styles.infoRow}>
+              <Text style={styles.infoLabel}>Picklist Items:</Text>
+              <Text style={styles.infoValue}>{driverLoad.pickListItems?.length || 0}</Text>
+            </View>
+            <View style={styles.infoRow}>
+              <Text style={styles.infoLabel}>Manual Products:</Text>
+              <Text style={styles.infoValue}>{driverLoad.manualProducts?.length || 0}</Text>
+            </View>
+            <View style={styles.infoRow}>
+              <Text style={styles.infoLabel}>Counter Sales:</Text>
+              <Text style={styles.infoValue}>{driverLoad.counterSaleOrders?.length || 0}</Text>
+            </View>
+          </>
+        ) : dispatch ? (
+          <>
+            <View style={styles.infoRow}>
+              <Text style={styles.infoLabel}>Stock Value (Expected):</Text>
+              <Text style={[styles.infoValue, styles.highlightValue]}>₹{dispatch.totalStockValue?.toLocaleString() || '0'}</Text>
+            </View>
+            <View style={styles.infoRow}>
+              <Text style={styles.infoLabel}>Cash Given:</Text>
+              <Text style={styles.infoValue}>₹{dispatch.totalCashValue?.toLocaleString() || '0'}</Text>
+            </View>
+          </>
+        ) : (
+          <View style={styles.infoRow}>
+            <Text style={styles.infoLabel}>No load data available</Text>
+          </View>
+        )}
       </View>
 
       {/* Bill Cancelled Items Section */}
@@ -688,20 +728,78 @@ export default function CashCollectionScreen({ route, navigation }) {
         )}
       </View>
 
-      {/* Expected Cash */}
-      <View style={styles.card}>
-        <Text style={styles.cardTitle}>📊 Summary</Text>
-        
-        <View style={styles.inputGroup}>
-          <Text style={styles.inputLabel}>Expected Cash Amount (From Dispatch)</Text>
-          <TextInput
-            style={[styles.input, styles.disabledInput]}
-            placeholder="Auto-filled from dispatch"
-            keyboardType="numeric"
-            value={expectedCash}
-            editable={false}
-          />
+      {/* Expected Collection Breakdown - NEW */}
+      {driverLoad && (
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>📋 Expected Collection Breakdown</Text>
+          <Text style={styles.subtitle}>Load #{driverLoad.loadNumber}</Text>
+          
+          <View style={styles.breakdownContainer}>
+            {/* Picklist Section */}
+            <View style={styles.breakdownRow}>
+              <View style={styles.breakdownLeft}>
+                <Text style={styles.breakdownIcon}>📄</Text>
+                <View>
+                  <Text style={styles.breakdownLabel}>Picklist (PDF)</Text>
+                  <Text style={styles.breakdownSub}>
+                    {driverLoad.pickListTotals?.totalItems || 0} items
+                  </Text>
+                </View>
+              </View>
+              <Text style={styles.breakdownValue}>
+                ₹{(driverLoad.pickListId?.expectedCollection || driverLoad.pickListTotals?.totalMrpValue || 0).toLocaleString()}
+              </Text>
+            </View>
+            
+            {/* Manual Products */}
+            <View style={styles.breakdownRow}>
+              <View style={styles.breakdownLeft}>
+                <Text style={styles.breakdownIcon}>🛍️</Text>
+                <View>
+                  <Text style={styles.breakdownLabel}>Manual Products</Text>
+                  <Text style={styles.breakdownSub}>
+                    {driverLoad.manualProductsTotals?.totalItems || 0} items
+                  </Text>
+                </View>
+              </View>
+              <Text style={styles.breakdownValue}>
+                ₹{(driverLoad.manualProductsTotals?.totalValue || 0).toLocaleString()}
+              </Text>
+            </View>
+            
+            {/* Counter Sales */}
+            <View style={styles.breakdownRow}>
+              <View style={styles.breakdownLeft}>
+                <Text style={styles.breakdownIcon}>🏪</Text>
+                <View>
+                  <Text style={styles.breakdownLabel}>Counter Sales</Text>
+                  <Text style={styles.breakdownSub}>
+                    {driverLoad.counterSalesTotals?.totalOrders || 0} orders
+                  </Text>
+                </View>
+              </View>
+              <Text style={styles.breakdownValue}>
+                ₹{(driverLoad.counterSalesTotals?.totalAmount || 0).toLocaleString()}
+              </Text>
+            </View>
+            
+            {/* Total Expected */}
+            <View style={[styles.breakdownRow, styles.breakdownTotalRow]}>
+              <View style={styles.breakdownLeft}>
+                <Text style={styles.breakdownIcon}>💰</Text>
+                <Text style={styles.breakdownTotalLabel}>Total Expected</Text>
+              </View>
+              <Text style={styles.breakdownTotalValue}>
+                ₹{(driverLoad.grandTotals?.totalExpectedCollection || parseFloat(expectedCash || 0)).toLocaleString()}
+              </Text>
+            </View>
+          </View>
         </View>
+      )}
+
+      {/* Summary Card */}
+      <View style={styles.card}>
+        <Text style={styles.cardTitle}>📊 Collection Summary</Text>
 
         <View style={styles.summaryBox}>
           <View style={styles.summaryRow}>
@@ -1266,5 +1364,64 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#6B7280',
     textAlign: 'center',
+  },
+  // Expected Collection Breakdown Styles
+  breakdownContainer: {
+    backgroundColor: '#F9FAFB',
+    borderRadius: 12,
+    padding: 12,
+    marginTop: 8,
+  },
+  breakdownRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#E5E7EB',
+  },
+  breakdownLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+  },
+  breakdownIcon: {
+    fontSize: 20,
+    marginRight: 12,
+  },
+  breakdownLabel: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#111827',
+  },
+  breakdownSub: {
+    fontSize: 12,
+    color: '#6B7280',
+    marginTop: 2,
+  },
+  breakdownValue: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#374151',
+  },
+  breakdownTotalRow: {
+    borderBottomWidth: 0,
+    backgroundColor: '#ECFDF5',
+    marginTop: 8,
+    marginHorizontal: -12,
+    marginBottom: -12,
+    paddingHorizontal: 12,
+    borderBottomLeftRadius: 12,
+    borderBottomRightRadius: 12,
+  },
+  breakdownTotalLabel: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#059669',
+  },
+  breakdownTotalValue: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#059669',
   },
 });

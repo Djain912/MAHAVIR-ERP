@@ -1,0 +1,1040 @@
+/**
+ * Driver Load Builder Page v1.0
+ * Unified interface for complete driver load management:
+ * 1. Extract & Approve Picklist
+ * 2. Assign Driver
+ * 3. Add Manual Products with Party details
+ * 4. Assign Counter Sale Orders
+ * All in one seamless workflow
+ */
+
+import { useState, useEffect, useMemo } from 'react';
+import Card from '../components/Card';
+import Button from '../components/Button';
+import Input from '../components/Input';
+import Loading from '../components/Loading';
+import Modal from '../components/Modal';
+import * as pickListService from '../services/pickListExtractedService';
+import * as driverLoadService from '../services/driverLoadService';
+
+export default function DriverLoadBuilder() {
+  // Main state
+  const [activeStep, setActiveStep] = useState('picklist'); // 'picklist', 'assign', 'build', 'summary'
+  const [loading, setLoading] = useState(false);
+  
+  // Picklist states
+  const [pickLists, setPickLists] = useState([]);
+  const [selectedPickList, setSelectedPickList] = useState(null);
+  const [selectedFile, setSelectedFile] = useState(null);
+  const [uploading, setUploading] = useState(false);
+  
+  // Driver states
+  const [drivers, setDrivers] = useState([]);
+  const [selectedDriverId, setSelectedDriverId] = useState('');
+  const [assigningDriver, setAssigningDriver] = useState(false);
+  
+  // Current Driver Load being built
+  const [currentDriverLoad, setCurrentDriverLoad] = useState(null);
+  
+  // Manual Products
+  const [manualProducts, setManualProducts] = useState([]);
+  const [newProduct, setNewProduct] = useState({
+    partyId: '',
+    partyName: '',
+    partyType: '',
+    productName: '',
+    productCode: '',
+    quantity: 1,
+    mrp: 0
+  });
+  const [addingProduct, setAddingProduct] = useState(false);
+  
+  // Party Search
+  const [parties, setParties] = useState([]);
+  const [partySearch, setPartySearch] = useState('');
+  const [showPartyDropdown, setShowPartyDropdown] = useState(false);
+  const [loadingParties, setLoadingParties] = useState(false);
+  
+  // Products Search
+  const [products, setProducts] = useState([]);
+  const [productSearch, setProductSearch] = useState('');
+  const [showProductDropdown, setShowProductDropdown] = useState(false);
+  const [loadingProducts, setLoadingProducts] = useState(false);
+  
+  // Counter Sales
+  const [availableCounterSales, setAvailableCounterSales] = useState([]);
+  const [selectedCounterSales, setSelectedCounterSales] = useState([]);
+  const [loadingCounterSales, setLoadingCounterSales] = useState(false);
+  
+  // Search
+  const [picklistSearch, setPicklistSearch] = useState('');
+  const [counterSaleSearch, setCounterSaleSearch] = useState('');
+
+  useEffect(() => {
+    fetchApprovedPickLists();
+    fetchDrivers();
+  }, []);
+
+  // Fetch approved picklists that don't have drivers assigned yet
+  const fetchApprovedPickLists = async () => {
+    try {
+      setLoading(true);
+      const response = await pickListService.getAllPickLists({ 
+        approvalStatus: 'approved',
+        limit: 100 
+      });
+      const lists = Array.isArray(response.data) ? response.data : [];
+      // Filter to show only unassigned ones
+      const unassigned = lists.filter(p => !p.assignedDriver);
+      setPickLists(unassigned);
+    } catch (error) {
+      console.error('Error fetching picklists:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const fetchDrivers = async () => {
+    try {
+      const response = await driverLoadService.getDriversForAssignment();
+      setDrivers(response.drivers || []);
+    } catch (error) {
+      console.error('Error fetching drivers:', error);
+    }
+  };
+
+  const fetchAvailableCounterSales = async () => {
+    try {
+      setLoadingCounterSales(true);
+      const response = await driverLoadService.getAvailableCounterSales();
+      setAvailableCounterSales(response.orders || []);
+    } catch (error) {
+      console.error('Error fetching counter sales:', error);
+    } finally {
+      setLoadingCounterSales(false);
+    }
+  };
+
+  // Fetch parties (retailers + wholesalers)
+  const fetchParties = async (search = '') => {
+    try {
+      setLoadingParties(true);
+      const response = await driverLoadService.getPartiesForAssignment(search);
+      setParties(response.parties || []);
+    } catch (error) {
+      console.error('Error fetching parties:', error);
+    } finally {
+      setLoadingParties(false);
+    }
+  };
+
+  // Fetch products
+  const fetchProducts = async (search = '') => {
+    try {
+      setLoadingProducts(true);
+      const response = await driverLoadService.getProducts(search);
+      setProducts(response.products || []);
+    } catch (error) {
+      console.error('Error fetching products:', error);
+    } finally {
+      setLoadingProducts(false);
+    }
+  };
+
+  // Debounced party search
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (partySearch.length >= 1) {
+        fetchParties(partySearch);
+        setShowPartyDropdown(true);
+      } else {
+        fetchParties('');
+      }
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [partySearch]);
+
+  // Debounced product search
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (productSearch.length >= 1) {
+        fetchProducts(productSearch);
+        setShowProductDropdown(true);
+      } else {
+        fetchProducts('');
+      }
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [productSearch]);
+
+  // Initial load of parties and products
+  useEffect(() => {
+    if (activeStep === 'build') {
+      fetchParties('');
+      fetchProducts('');
+    }
+  }, [activeStep]);
+
+  // Handle party selection
+  const handleSelectParty = (party) => {
+    setNewProduct({
+      ...newProduct,
+      partyId: party._id,
+      partyName: party.name,
+      partyType: party.partyType
+    });
+    setPartySearch(party.name);
+    setShowPartyDropdown(false);
+  };
+
+  // Handle product selection
+  const handleSelectProduct = (product) => {
+    setNewProduct({
+      ...newProduct,
+      productName: product.name || product.brandFullName || product.brandName,
+      productCode: product.code || '',
+      mrp: product.mrp || product.pricePerUnit || 0
+    });
+    setProductSearch(product.name || product.brandFullName || product.brandName);
+    setShowProductDropdown(false);
+  };
+
+  // Handle picklist selection
+  const handleSelectPickList = (pickList) => {
+    setSelectedPickList(pickList);
+    setActiveStep('assign');
+  };
+
+  // Handle file upload for new picklist
+  const handleFileSelect = (e) => {
+    const file = e.target.files[0];
+    if (file && file.type === 'application/pdf') {
+      setSelectedFile(file);
+    } else {
+      alert('Please select a PDF file');
+      e.target.value = '';
+    }
+  };
+
+  const handleUploadAndExtract = async () => {
+    if (!selectedFile) return;
+    
+    try {
+      setUploading(true);
+      const response = await pickListService.uploadAndExtractPickList(selectedFile);
+      const pickList = response.data?.pickList || response.data;
+      
+      // Auto-approve for this workflow
+      await pickListService.approvePickList(pickList._id, { notes: 'Auto-approved via Driver Load Builder' });
+      
+      alert(`✅ Picklist extracted and approved!\nPick List #: ${pickList.pickListNumber}\nItems: ${pickList.items?.length || 0}`);
+      
+      setSelectedFile(null);
+      document.querySelector('input[type="file"]')?.value && (document.querySelector('input[type="file"]').value = '');
+      
+      // Refresh and select the new picklist
+      await fetchApprovedPickLists();
+      
+      // Find and select the newly created picklist
+      const refreshedResponse = await pickListService.getPickListById(pickList._id);
+      setSelectedPickList(refreshedResponse.data || refreshedResponse);
+      setActiveStep('assign');
+    } catch (error) {
+      console.error('Upload error:', error);
+      alert(error.response?.data?.message || 'Failed to extract pick list');
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  // Assign driver and create load
+  const handleAssignDriver = async () => {
+    if (!selectedPickList || !selectedDriverId) {
+      alert('Please select a driver');
+      return;
+    }
+    
+    try {
+      setAssigningDriver(true);
+      const response = await driverLoadService.assignDriverToPicklist(selectedPickList._id, selectedDriverId);
+      
+      const driverName = drivers.find(d => d._id === selectedDriverId)?.name || 'Driver';
+      
+      // Set the current driver load
+      setCurrentDriverLoad(response.driverLoad);
+      
+      // Fetch counter sales for assignment
+      await fetchAvailableCounterSales();
+      
+      alert(`✅ Driver "${driverName}" assigned!\n\nNow you can add manual products and counter sales.`);
+      
+      setActiveStep('build');
+    } catch (error) {
+      console.error('Driver assignment error:', error);
+      alert(error.response?.data?.message || 'Failed to assign driver');
+    } finally {
+      setAssigningDriver(false);
+    }
+  };
+
+  // Add manual product
+  const handleAddManualProduct = async () => {
+    if (!newProduct.partyName || !newProduct.productName || !newProduct.quantity) {
+      alert('Please fill Party Name, Product Name, and Quantity');
+      return;
+    }
+    
+    try {
+      setAddingProduct(true);
+      
+      // Add to backend
+      await driverLoadService.addManualProducts(currentDriverLoad._id, [newProduct]);
+      
+      // Add to local state
+      setManualProducts([...manualProducts, { ...newProduct, id: Date.now() }]);
+      
+      // Reset form
+      setNewProduct({
+        partyId: '',
+        partyName: '',
+        partyType: '',
+        productName: '',
+        productCode: '',
+        quantity: 1,
+        mrp: 0
+      });
+      setPartySearch('');
+      setProductSearch('');
+      
+      // Refresh driver load
+      const response = await driverLoadService.getDriverLoadById(currentDriverLoad._id);
+      setCurrentDriverLoad(response.load);
+      
+    } catch (error) {
+      console.error('Error adding product:', error);
+      alert(error.response?.data?.message || 'Failed to add product');
+    } finally {
+      setAddingProduct(false);
+    }
+  };
+
+  // Remove manual product
+  const handleRemoveManualProduct = async (index) => {
+    try {
+      // Remove from backend
+      await driverLoadService.removeManualProduct(currentDriverLoad._id, index);
+      
+      // Refresh driver load
+      const response = await driverLoadService.getDriverLoadById(currentDriverLoad._id);
+      setCurrentDriverLoad(response.load);
+    } catch (error) {
+      console.error('Error removing product:', error);
+      alert('Failed to remove product');
+    }
+  };
+
+  // Toggle counter sale selection
+  const toggleCounterSale = (orderId) => {
+    setSelectedCounterSales(prev => 
+      prev.includes(orderId) 
+        ? prev.filter(id => id !== orderId)
+        : [...prev, orderId]
+    );
+  };
+
+  // Assign selected counter sales
+  const handleAssignCounterSales = async () => {
+    if (selectedCounterSales.length === 0) {
+      alert('Please select at least one order');
+      return;
+    }
+    
+    try {
+      setLoading(true);
+      await driverLoadService.addCounterSaleOrders(currentDriverLoad._id, selectedCounterSales);
+      
+      alert(`✅ ${selectedCounterSales.length} order(s) assigned!`);
+      
+      // Refresh
+      const response = await driverLoadService.getDriverLoadById(currentDriverLoad._id);
+      setCurrentDriverLoad(response.load);
+      
+      // Remove assigned orders from available list
+      setAvailableCounterSales(prev => prev.filter(o => !selectedCounterSales.includes(o._id)));
+      setSelectedCounterSales([]);
+    } catch (error) {
+      console.error('Error assigning counter sales:', error);
+      alert(error.response?.data?.message || 'Failed to assign orders');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Finalize load
+  const handleFinalizeLoad = async () => {
+    try {
+      await driverLoadService.finalizeDriverLoad(currentDriverLoad._id);
+      alert('✅ Driver Load finalized!\n\nThe driver can now see the complete load in their app.');
+      
+      // Reset everything for new load
+      setActiveStep('picklist');
+      setSelectedPickList(null);
+      setSelectedDriverId('');
+      setCurrentDriverLoad(null);
+      setManualProducts([]);
+      setSelectedCounterSales([]);
+      
+      // Refresh picklists
+      fetchApprovedPickLists();
+    } catch (error) {
+      console.error('Error finalizing load:', error);
+      alert(error.response?.data?.message || 'Failed to finalize load');
+    }
+  };
+
+  // Start new load
+  const handleStartNew = () => {
+    setActiveStep('picklist');
+    setSelectedPickList(null);
+    setSelectedDriverId('');
+    setCurrentDriverLoad(null);
+    setManualProducts([]);
+    setSelectedCounterSales([]);
+    fetchApprovedPickLists();
+  };
+
+  const formatDate = (dateStr) => {
+    if (!dateStr) return '-';
+    return new Date(dateStr).toLocaleDateString('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric'
+    });
+  };
+
+  const formatCurrency = (amount) => {
+    return `₹${(amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  };
+
+  // Calculate totals
+  const loadTotals = useMemo(() => {
+    if (!currentDriverLoad) return null;
+    
+    const picklistItems = currentDriverLoad.pickListItems || [];
+    const manualItems = currentDriverLoad.manualProducts || [];
+    const counterSales = currentDriverLoad.counterSaleOrders || [];
+    
+    return {
+      picklistCount: picklistItems.length,
+      picklistQty: picklistItems.reduce((sum, i) => sum + (i.sellQty || 0), 0),
+      picklistValue: picklistItems.reduce((sum, i) => sum + ((i.mrp || 0) * (i.sellQty || 0)), 0),
+      manualCount: manualItems.length,
+      manualQty: manualItems.reduce((sum, i) => sum + (i.quantity || 0), 0),
+      manualValue: manualItems.reduce((sum, i) => sum + ((i.mrp || 0) * (i.quantity || 0)), 0),
+      counterSaleCount: counterSales.length,
+      counterSaleValue: counterSales.reduce((sum, o) => sum + (o.totalAmount || 0), 0),
+      totalValue: 0
+    };
+  }, [currentDriverLoad]);
+
+  // Filter picklists
+  const filteredPickLists = useMemo(() => {
+    if (!picklistSearch) return pickLists;
+    const search = picklistSearch.toLowerCase();
+    return pickLists.filter(p => 
+      p.pickListNumber?.toLowerCase().includes(search) ||
+      p.vehicleNumber?.toLowerCase().includes(search) ||
+      p.salesMan?.toLowerCase().includes(search)
+    );
+  }, [pickLists, picklistSearch]);
+
+  // Filter counter sales
+  const filteredCounterSales = useMemo(() => {
+    if (!counterSaleSearch) return availableCounterSales;
+    const search = counterSaleSearch.toLowerCase();
+    return availableCounterSales.filter(o => 
+      o.orderNumber?.toLowerCase().includes(search) ||
+      o.customerName?.toLowerCase().includes(search)
+    );
+  }, [availableCounterSales, counterSaleSearch]);
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-800">🚛 Driver Load Builder</h1>
+          <p className="text-slate-500">Build complete driver loads: Picklist + Manual Products + Counter Sales</p>
+        </div>
+        {activeStep !== 'picklist' && (
+          <Button onClick={handleStartNew} variant="secondary">
+            ← Start New Load
+          </Button>
+        )}
+      </div>
+
+      {/* Progress Steps */}
+      <div className="flex items-center justify-center gap-2 bg-white p-4 rounded-xl shadow-sm">
+        {[
+          { key: 'picklist', label: '1. Select Picklist', icon: '📋' },
+          { key: 'assign', label: '2. Assign Driver', icon: '🚗' },
+          { key: 'build', label: '3. Build Load', icon: '📦' },
+        ].map((step, idx) => (
+          <div key={step.key} className="flex items-center">
+            <div className={`flex items-center gap-2 px-4 py-2 rounded-lg ${
+              activeStep === step.key 
+                ? 'bg-blue-600 text-white' 
+                : ['picklist'].indexOf(activeStep) < ['picklist', 'assign', 'build'].indexOf(step.key)
+                  ? 'bg-slate-100 text-slate-400'
+                  : 'bg-green-100 text-green-700'
+            }`}>
+              <span>{step.icon}</span>
+              <span className="font-medium text-sm">{step.label}</span>
+            </div>
+            {idx < 2 && <span className="mx-2 text-slate-300">→</span>}
+          </div>
+        ))}
+      </div>
+
+      {/* Step 1: Select Picklist */}
+      {activeStep === 'picklist' && (
+        <Card>
+          <div className="space-y-4">
+            <h2 className="text-lg font-semibold text-slate-800">📋 Select or Upload Picklist</h2>
+            
+            {/* Upload New */}
+            <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+              <h3 className="font-medium text-blue-800 mb-2">Upload New Picklist PDF</h3>
+              <div className="flex gap-3">
+                <input
+                  type="file"
+                  accept=".pdf"
+                  onChange={handleFileSelect}
+                  className="flex-1 text-sm file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:bg-blue-600 file:text-white hover:file:bg-blue-700"
+                />
+                <Button
+                  onClick={handleUploadAndExtract}
+                  disabled={!selectedFile || uploading}
+                  className="bg-blue-600 hover:bg-blue-700 text-white"
+                >
+                  {uploading ? 'Processing...' : '📤 Extract & Approve'}
+                </Button>
+              </div>
+            </div>
+
+            {/* Or select existing */}
+            <div className="border-t pt-4">
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="font-medium text-slate-800">Or Select Approved Picklist</h3>
+                <Input
+                  type="text"
+                  placeholder="Search picklist..."
+                  value={picklistSearch}
+                  onChange={(e) => setPicklistSearch(e.target.value)}
+                  className="w-48"
+                />
+              </div>
+              
+              {loading ? (
+                <Loading />
+              ) : filteredPickLists.length === 0 ? (
+                <div className="text-center py-8 text-slate-500">
+                  <div className="text-4xl mb-2">📭</div>
+                  <p>No approved picklists available for assignment</p>
+                  <p className="text-xs mt-1">Upload a new PDF or approve pending picklists</p>
+                </div>
+              ) : (
+                <div className="grid gap-3 max-h-96 overflow-y-auto">
+                  {filteredPickLists.map(pickList => (
+                    <div
+                      key={pickList._id}
+                      onClick={() => handleSelectPickList(pickList)}
+                      className="flex items-center justify-between p-4 border rounded-lg hover:bg-blue-50 hover:border-blue-300 cursor-pointer transition-colors"
+                    >
+                      <div>
+                        <div className="font-semibold text-blue-600">{pickList.pickListNumber}</div>
+                        <div className="text-sm text-slate-500">
+                          Vehicle: {pickList.vehicleNumber} | Sales Man: {pickList.salesMan || '-'}
+                        </div>
+                        <div className="text-xs text-slate-400">
+                          Date: {formatDate(pickList.loadOutDate)} | Items: {pickList.items?.length || 0}
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <div className="font-medium">{pickList.totalSellQty || 0} units</div>
+                        <div className="text-sm text-slate-500">{formatCurrency(pickList.expectedCollection || 0)}</div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </Card>
+      )}
+
+      {/* Step 2: Assign Driver */}
+      {activeStep === 'assign' && selectedPickList && (
+        <Card>
+          <div className="space-y-4">
+            <h2 className="text-lg font-semibold text-slate-800">🚗 Assign Driver</h2>
+            
+            {/* Selected Picklist Info */}
+            <div className="bg-slate-50 rounded-lg p-4">
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+                <div>
+                  <span className="text-slate-500">Picklist:</span>
+                  <span className="ml-2 font-medium text-blue-600">{selectedPickList.pickListNumber}</span>
+                </div>
+                <div>
+                  <span className="text-slate-500">Vehicle:</span>
+                  <span className="ml-2">{selectedPickList.vehicleNumber}</span>
+                </div>
+                <div>
+                  <span className="text-slate-500">Items:</span>
+                  <span className="ml-2 font-medium">{selectedPickList.items?.length || 0}</span>
+                </div>
+                <div>
+                  <span className="text-slate-500">Sell Qty:</span>
+                  <span className="ml-2 font-medium">{selectedPickList.totalSellQty || 0}</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Driver Selection */}
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-2">
+                Select Driver <span className="text-red-500">*</span>
+              </label>
+              <select
+                value={selectedDriverId}
+                onChange={(e) => setSelectedDriverId(e.target.value)}
+                className="w-full md:w-96 px-4 py-3 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-lg"
+              >
+                <option value="">-- Select Driver --</option>
+                {drivers.map(driver => (
+                  <option key={driver._id} value={driver._id}>
+                    {driver.name} {driver.phone ? `(${driver.phone})` : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="flex gap-3 pt-4">
+              <Button variant="secondary" onClick={() => setActiveStep('picklist')}>
+                ← Back
+              </Button>
+              <Button
+                onClick={handleAssignDriver}
+                disabled={!selectedDriverId || assigningDriver}
+                className="bg-green-600 hover:bg-green-700 text-white"
+              >
+                {assigningDriver ? 'Assigning...' : '✅ Assign Driver & Continue'}
+              </Button>
+            </div>
+          </div>
+        </Card>
+      )}
+
+      {/* Step 3: Build Load */}
+      {activeStep === 'build' && currentDriverLoad && (
+        <div className="space-y-6">
+          {/* Load Summary Header */}
+          <Card className="bg-gradient-to-r from-blue-50 to-indigo-50 border-blue-200">
+            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+              <div>
+                <h2 className="text-xl font-bold text-slate-800">
+                  📦 Building Load: {currentDriverLoad.loadNumber}
+                </h2>
+                <p className="text-slate-600">
+                  Driver: <span className="font-semibold">{currentDriverLoad.driverName}</span> | 
+                  Picklist: <span className="font-semibold">{currentDriverLoad.pickListNumber}</span>
+                </p>
+              </div>
+              <Button
+                onClick={handleFinalizeLoad}
+                className="bg-green-600 hover:bg-green-700 text-white"
+              >
+                ✅ Finalize Load
+              </Button>
+            </div>
+          </Card>
+
+          {/* Summary Cards */}
+          {loadTotals && (
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+              <Card className="bg-slate-50 border-slate-200">
+                <div className="text-center">
+                  <div className="text-2xl font-bold text-slate-700">{loadTotals.picklistCount}</div>
+                  <div className="text-sm text-slate-500">Picklist Items</div>
+                  <div className="text-xs text-slate-400">{loadTotals.picklistQty} units</div>
+                </div>
+              </Card>
+              <Card className="bg-amber-50 border-amber-200">
+                <div className="text-center">
+                  <div className="text-2xl font-bold text-amber-700">{loadTotals.manualCount}</div>
+                  <div className="text-sm text-amber-600">Manual Products</div>
+                  <div className="text-xs text-amber-500">{loadTotals.manualQty} units</div>
+                </div>
+              </Card>
+              <Card className="bg-purple-50 border-purple-200">
+                <div className="text-center">
+                  <div className="text-2xl font-bold text-purple-700">{loadTotals.counterSaleCount}</div>
+                  <div className="text-sm text-purple-600">Counter Sales</div>
+                  <div className="text-xs text-purple-500">{formatCurrency(loadTotals.counterSaleValue)}</div>
+                </div>
+              </Card>
+              <Card className="bg-green-50 border-green-200">
+                <div className="text-center">
+                  <div className="text-2xl font-bold text-green-700">
+                    {formatCurrency(loadTotals.picklistValue + loadTotals.manualValue + loadTotals.counterSaleValue)}
+                  </div>
+                  <div className="text-sm text-green-600">Total Value</div>
+                </div>
+              </Card>
+            </div>
+          )}
+
+          {/* Two Column Layout */}
+          <div className="grid md:grid-cols-2 gap-6">
+            {/* Left: Manual Products */}
+            <Card>
+              <h3 className="text-lg font-semibold text-amber-700 mb-4">➕ Add Manual Products</h3>
+              
+              {/* Add Product Form */}
+              <div className="bg-amber-50 rounded-lg p-4 mb-4 space-y-3">
+                {/* Party Search with Dropdown */}
+                <div className="relative">
+                  <label className="block text-xs font-medium text-slate-600 mb-1">
+                    Party (Wholesaler/Retailer) *
+                  </label>
+                  <input
+                    type="text"
+                    value={partySearch}
+                    onChange={(e) => {
+                      setPartySearch(e.target.value);
+                      setNewProduct({...newProduct, partyId: '', partyName: '', partyType: ''});
+                    }}
+                    onFocus={() => {
+                      fetchParties(partySearch);
+                      setShowPartyDropdown(true);
+                    }}
+                    placeholder="Search wholesaler or retailer..."
+                    className="w-full px-3 py-2 border rounded-lg text-sm"
+                  />
+                  {newProduct.partyType && (
+                    <span className={`absolute right-3 top-7 text-xs font-medium px-2 py-0.5 rounded ${
+                      newProduct.partyType === 'Wholesaler' 
+                        ? 'bg-blue-100 text-blue-700' 
+                        : 'bg-green-100 text-green-700'
+                    }`}>
+                      {newProduct.partyType}
+                    </span>
+                  )}
+                  
+                  {/* Party Dropdown */}
+                  {showPartyDropdown && (
+                    <div className="absolute z-20 w-full mt-1 bg-white border border-slate-200 rounded-lg shadow-lg max-h-60 overflow-y-auto">
+                      {loadingParties ? (
+                        <div className="p-3 text-center text-slate-500 text-sm">Loading...</div>
+                      ) : parties.length === 0 ? (
+                        <div className="p-3 text-center text-slate-400 text-sm">No parties found</div>
+                      ) : (
+                        <>
+                          {/* Group by Wholesaler */}
+                          {parties.filter(p => p.partyType === 'Wholesaler').length > 0 && (
+                            <>
+                              <div className="px-3 py-1.5 bg-blue-50 text-blue-700 text-xs font-semibold sticky top-0">
+                                🏢 WHOLESALERS
+                              </div>
+                              {parties.filter(p => p.partyType === 'Wholesaler').map(party => (
+                                <div
+                                  key={party._id}
+                                  onClick={() => handleSelectParty(party)}
+                                  className="px-3 py-2 hover:bg-blue-50 cursor-pointer border-b border-slate-100"
+                                >
+                                  <div className="font-medium text-sm text-slate-800">{party.name}</div>
+                                  <div className="text-xs text-slate-500">{party.phone || ''} {party.address ? `• ${party.address}` : ''}</div>
+                                </div>
+                              ))}
+                            </>
+                          )}
+                          
+                          {/* Group by Retailer */}
+                          {parties.filter(p => p.partyType === 'Retailer').length > 0 && (
+                            <>
+                              <div className="px-3 py-1.5 bg-green-50 text-green-700 text-xs font-semibold sticky top-0">
+                                🏪 RETAILERS
+                              </div>
+                              {parties.filter(p => p.partyType === 'Retailer').map(party => (
+                                <div
+                                  key={party._id}
+                                  onClick={() => handleSelectParty(party)}
+                                  className="px-3 py-2 hover:bg-green-50 cursor-pointer border-b border-slate-100"
+                                >
+                                  <div className="font-medium text-sm text-slate-800">{party.name}</div>
+                                  <div className="text-xs text-slate-500">{party.phone || ''} {party.address ? `• ${party.address}` : ''}</div>
+                                </div>
+                              ))}
+                            </>
+                          )}
+                        </>
+                      )}
+                      <div 
+                        className="px-3 py-2 text-center text-xs text-slate-400 border-t cursor-pointer hover:bg-slate-50"
+                        onClick={() => setShowPartyDropdown(false)}
+                      >
+                        Close ✕
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Product Search with Dropdown */}
+                <div className="relative">
+                  <label className="block text-xs font-medium text-slate-600 mb-1">Product *</label>
+                  <input
+                    type="text"
+                    value={productSearch}
+                    onChange={(e) => {
+                      setProductSearch(e.target.value);
+                      setNewProduct({...newProduct, productName: '', productCode: '', mrp: 0});
+                    }}
+                    onFocus={() => {
+                      fetchProducts(productSearch);
+                      setShowProductDropdown(true);
+                    }}
+                    placeholder="Search product..."
+                    className="w-full px-3 py-2 border rounded-lg text-sm"
+                  />
+                  
+                  {/* Product Dropdown */}
+                  {showProductDropdown && (
+                    <div className="absolute z-20 w-full mt-1 bg-white border border-slate-200 rounded-lg shadow-lg max-h-60 overflow-y-auto">
+                      {loadingProducts ? (
+                        <div className="p-3 text-center text-slate-500 text-sm">Loading...</div>
+                      ) : products.length === 0 ? (
+                        <div className="p-3 text-center text-slate-400 text-sm">No products found</div>
+                      ) : (
+                        products.map(product => (
+                          <div
+                            key={product._id}
+                            onClick={() => handleSelectProduct(product)}
+                            className="px-3 py-2 hover:bg-amber-50 cursor-pointer border-b border-slate-100"
+                          >
+                            <div className="flex justify-between">
+                              <span className="font-medium text-sm text-slate-800">
+                                {product.name || product.brandFullName || product.brandName}
+                              </span>
+                              <span className="text-sm text-amber-600 font-medium">
+                                ₹{product.mrp || product.pricePerUnit || 0}
+                              </span>
+                            </div>
+                            <div className="text-xs text-slate-500">
+                              {product.code && `Code: ${product.code}`}
+                            </div>
+                          </div>
+                        ))
+                      )}
+                      <div 
+                        className="px-3 py-2 text-center text-xs text-slate-400 border-t cursor-pointer hover:bg-slate-50"
+                        onClick={() => setShowProductDropdown(false)}
+                      >
+                        Close ✕
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Quantity and MRP */}
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-600 mb-1">Quantity *</label>
+                    <input
+                      type="number"
+                      value={newProduct.quantity}
+                      onChange={(e) => setNewProduct({...newProduct, quantity: parseInt(e.target.value) || 0})}
+                      min="1"
+                      className="w-full px-3 py-2 border rounded-lg text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-600 mb-1">MRP</label>
+                    <input
+                      type="number"
+                      value={newProduct.mrp}
+                      onChange={(e) => setNewProduct({...newProduct, mrp: parseFloat(e.target.value) || 0})}
+                      step="0.01"
+                      className="w-full px-3 py-2 border rounded-lg text-sm"
+                    />
+                  </div>
+                </div>
+                
+                <Button
+                  onClick={handleAddManualProduct}
+                  disabled={addingProduct || !newProduct.partyName || !newProduct.productName || !newProduct.quantity}
+                  className="w-full bg-amber-500 hover:bg-amber-600 text-white"
+                >
+                  {addingProduct ? 'Adding...' : '+ Add Product'}
+                </Button>
+              </div>
+
+              {/* Manual Products List */}
+              <div className="max-h-64 overflow-y-auto">
+                {(currentDriverLoad.manualProducts || []).length === 0 ? (
+                  <div className="text-center py-6 text-slate-400">
+                    <div className="text-3xl mb-2">📦</div>
+                    <p className="text-sm">No manual products added yet</p>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {currentDriverLoad.manualProducts.map((product, idx) => (
+                      <div key={idx} className="flex items-center justify-between p-3 bg-white border rounded-lg">
+                        <div>
+                          <div className="font-medium text-sm">{product.productName}</div>
+                          <div className="text-xs text-slate-500">
+                            <span className={`inline-block px-1.5 py-0.5 rounded mr-1 ${
+                              product.partyType === 'Wholesaler' 
+                                ? 'bg-blue-100 text-blue-700' 
+                                : 'bg-green-100 text-green-700'
+                            }`}>
+                              {product.partyType || 'Party'}
+                            </span>
+                            {product.partyName} | Qty: {product.quantity} | {formatCurrency(product.mrp)}
+                          </div>
+                        </div>
+                        <button
+                          onClick={() => handleRemoveManualProduct(idx)}
+                          className="text-red-500 hover:text-red-700 p-1"
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </Card>
+
+            {/* Right: Counter Sales */}
+            <Card>
+              <h3 className="text-lg font-semibold text-purple-700 mb-4">🛒 Assign Counter Sales</h3>
+              
+              {/* Search */}
+              <div className="mb-4">
+                <Input
+                  type="text"
+                  placeholder="Search orders..."
+                  value={counterSaleSearch}
+                  onChange={(e) => setCounterSaleSearch(e.target.value)}
+                  className="w-full"
+                />
+              </div>
+
+              {/* Available Counter Sales */}
+              {loadingCounterSales ? (
+                <Loading />
+              ) : filteredCounterSales.length === 0 ? (
+                <div className="text-center py-6 text-slate-400">
+                  <div className="text-3xl mb-2">📭</div>
+                  <p className="text-sm">No available counter sales</p>
+                </div>
+              ) : (
+                <>
+                  <div className="max-h-48 overflow-y-auto space-y-2 mb-4">
+                    {filteredCounterSales.map(order => (
+                      <div
+                        key={order._id}
+                        onClick={() => toggleCounterSale(order._id)}
+                        className={`flex items-center justify-between p-3 border rounded-lg cursor-pointer transition-colors ${
+                          selectedCounterSales.includes(order._id)
+                            ? 'bg-purple-50 border-purple-300'
+                            : 'bg-white hover:bg-slate-50'
+                        }`}
+                      >
+                        <div className="flex items-center gap-3">
+                          <input
+                            type="checkbox"
+                            checked={selectedCounterSales.includes(order._id)}
+                            onChange={() => toggleCounterSale(order._id)}
+                            className="rounded"
+                          />
+                          <div>
+                            <div className="font-medium text-sm">{order.orderNumber}</div>
+                            <div className="text-xs text-slate-500">{order.customerName}</div>
+                          </div>
+                        </div>
+                        <div className="text-right">
+                          <div className="font-medium text-sm">{formatCurrency(order.totalAmount)}</div>
+                          <div className="text-xs text-slate-400">{order.items?.length || 0} items</div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  
+                  {selectedCounterSales.length > 0 && (
+                    <Button
+                      onClick={handleAssignCounterSales}
+                      disabled={loading}
+                      className="w-full bg-purple-500 hover:bg-purple-600 text-white"
+                    >
+                      {loading ? 'Assigning...' : `Assign ${selectedCounterSales.length} Order(s)`}
+                    </Button>
+                  )}
+                </>
+              )}
+
+              {/* Assigned Counter Sales */}
+              {(currentDriverLoad.counterSaleOrders || []).length > 0 && (
+                <div className="mt-4 pt-4 border-t">
+                  <h4 className="text-sm font-medium text-slate-600 mb-2">
+                    ✅ Assigned Orders ({currentDriverLoad.counterSaleOrders.length})
+                  </h4>
+                  <div className="space-y-2 max-h-32 overflow-y-auto">
+                    {currentDriverLoad.counterSaleOrders.map((order, idx) => (
+                      <div key={idx} className="flex items-center justify-between p-2 bg-green-50 rounded text-sm">
+                        <span>{order.orderNumber} - {order.customerName}</span>
+                        <span className="font-medium">{formatCurrency(order.totalAmount)}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </Card>
+          </div>
+
+          {/* Picklist Items (Collapsed by default) */}
+          <Card>
+            <details>
+              <summary className="cursor-pointer font-semibold text-slate-700">
+                📋 Picklist Items ({currentDriverLoad.pickListItems?.length || 0}) - Click to expand
+              </summary>
+              <div className="mt-4 max-h-64 overflow-y-auto">
+                <table className="w-full text-sm">
+                  <thead className="bg-slate-100 sticky top-0">
+                    <tr>
+                      <th className="text-left py-2 px-3">#</th>
+                      <th className="text-left py-2 px-3">Item Name</th>
+                      <th className="text-right py-2 px-3">Sell Qty</th>
+                      <th className="text-right py-2 px-3">MRP</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(currentDriverLoad.pickListItems || []).map((item, idx) => (
+                      <tr key={idx} className="border-b">
+                        <td className="py-2 px-3 text-slate-400">{idx + 1}</td>
+                        <td className="py-2 px-3">{item.itemName}</td>
+                        <td className="py-2 px-3 text-right font-medium">{item.sellQty || 0}</td>
+                        <td className="py-2 px-3 text-right">{formatCurrency(item.mrp)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </details>
+          </Card>
+        </div>
+      )}
+    </div>
+  );
+}

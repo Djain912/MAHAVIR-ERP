@@ -202,7 +202,7 @@ const CashReconciliation = () => {
                         {collection.driverId?.phone || 'N/A'}
                       </div>
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-800">>
+                    <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-800">
                       ₹{collection.expectedCash.toLocaleString()}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-slate-800">

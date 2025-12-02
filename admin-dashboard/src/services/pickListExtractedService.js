@@ -78,6 +78,14 @@ export const rejectPickList = async (id, data = {}) => {
 };
 
 /**
+ * Re-extract data from PDF (updates expectedCollection, totalCollected, etc.)
+ */
+export const reExtractPickList = async (id) => {
+  const response = await api.post(`/picklists-extracted/${id}/re-extract`);
+  return response.data.data || response.data;
+};
+
+/**
  * Get pending pick lists for approval
  */
 export const getPendingPickLists = async () => {

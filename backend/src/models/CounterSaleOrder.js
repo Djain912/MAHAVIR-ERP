@@ -82,7 +82,25 @@ const counterSaleOrderSchema = new mongoose.Schema({
   notes: String,
   // PDF Bill fields
   billPdfPath: String,
-  billPdfFileName: String
+  billPdfFileName: String,
+  
+  // Driver Assignment for delivery
+  assignedDriver: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Driver'
+  },
+  assignedDriverName: String,
+  assignedAt: Date,
+  driverLoadId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'DriverLoad'
+  },
+  deliveryStatus: {
+    type: String,
+    enum: ['NotAssigned', 'Assigned', 'InTransit', 'Delivered', 'PartialDelivery', 'Returned'],
+    default: 'NotAssigned'
+  },
+  deliveredAt: Date
 }, {
   timestamps: true
 });

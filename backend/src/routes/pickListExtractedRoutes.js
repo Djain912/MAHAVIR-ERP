@@ -132,6 +132,13 @@ router.post('/:id/approve', pickListExtractedController.approvePickList);
 router.post('/:id/reject', pickListExtractedController.rejectPickList);
 
 /**
+ * @route   POST /api/picklists-extracted/:id/re-extract
+ * @desc    Re-extract data from PDF (updates expectedCollection, totalCollected)
+ * @access  Private (Admin)
+ */
+router.post('/:id/re-extract', pickListExtractedController.reExtractPickList);
+
+/**
  * @route   GET /api/picklists-extracted/:id
  * @desc    Get pick list by ID
  * @access  Private

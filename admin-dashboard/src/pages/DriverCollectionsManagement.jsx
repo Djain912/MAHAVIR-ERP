@@ -281,7 +281,7 @@ export default function DriverCollectionsManagement() {
         
 
         {/* Summary Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-5 gap-6">
           <div className="bg-slate-50 rounded-xl p-6">
             <div className="text-slate-600 text-sm font-medium">Total Collections</div>
             <div className="text-3xl font-bold text-slate-800 mt-2">{filteredCollections.length}</div>
@@ -302,6 +302,12 @@ export default function DriverCollectionsManagement() {
             <div className="text-amber-600 text-sm font-medium">Total Credit Given</div>
             <div className="text-3xl font-bold text-amber-900 mt-2">
               ₹{filteredCollections.reduce((sum, c) => sum + (c.totalCreditGiven || 0), 0).toLocaleString()}
+            </div>
+          </div>
+          <div className="bg-rose-50 rounded-xl p-6">
+            <div className="text-rose-600 text-sm font-medium">Bill Cancelled</div>
+            <div className="text-3xl font-bold text-rose-900 mt-2">
+              ₹{filteredCollections.reduce((sum, c) => sum + (c.totalBillCancelAmount || 0), 0).toLocaleString()}
             </div>
           </div>
         </div>
@@ -372,12 +378,12 @@ export default function DriverCollectionsManagement() {
                   <th className="px-6 py-3 text-left text-xs font-medium text-slate-600 uppercase tracking-wider">Expected</th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-slate-600 uppercase tracking-wider">Cash</th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-slate-600 uppercase tracking-wider">Cheque</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-slate-600 uppercase tracking-wider">Online</th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-slate-600 uppercase tracking-wider">Credit</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-slate-600 uppercase tracking-wider">Cancelled</th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-slate-600 uppercase tracking-wider">Bottles</th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-slate-600 uppercase tracking-wider">Variance</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-slate-600 uppercase tracking-wider">Status</th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-slate-600 uppercase tracking-wider">Actions</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-slate-600 uppercase tracking-wider">Status</th>
                 </tr>
               </thead>
               <tbody className="bg-white divide-y divide-slate-200">
@@ -411,16 +417,44 @@ export default function DriverCollectionsManagement() {
                            (collection.bounceReceivedCheque || 0)).toLocaleString()}
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-800">
-                        ₹{collection.totalOnlineReceived?.toLocaleString()}
+                        ₹{(collection.totalCreditGiven || 0).toLocaleString()}
                       </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-800">
-                        ₹{collection.totalCreditGiven?.toLocaleString()}
+                      <td className="px-6 py-4 whitespace-nowrap text-sm">
+                        {collection.billCancelItems?.length > 0 ? (
+                          <div className="group relative">
+                            <span className="text-rose-600 font-medium cursor-help">
+                              ₹{(collection.totalBillCancelAmount || 0).toLocaleString()}
+                              <span className="text-xs ml-1">({collection.billCancelItems.length})</span>
+                            </span>
+                            {/* Tooltip with details */}
+                            <div className="hidden group-hover:block absolute z-10 bg-rose-50 border border-rose-200 rounded-lg p-3 shadow-lg left-0 top-full mt-1 min-w-[200px]">
+                              <div className="text-xs font-semibold text-rose-800 mb-2">Cancelled Products:</div>
+                              {collection.billCancelItems.map((item, idx) => (
+                                <div key={idx} className="text-xs text-rose-700 mb-1">
+                                  <div className="font-medium">{item.productName}</div>
+                                  <div className="text-rose-500">Qty: {item.quantity} × ₹{item.price} = ₹{item.total}</div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        ) : (
+                          <span className="text-slate-400">-</span>
+                        )}
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-800">
                         {collection.emptyBottlesReceived || 0}
                       </td>
                       <td className={`px-6 py-4 whitespace-nowrap text-sm font-medium ${getVarianceColor(collection.variance)}`}>
                         {collection.variance >= 0 ? '+' : ''}₹{collection.variance?.toLocaleString()}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm">
+                        <button
+                          onClick={() => navigate(`/collection-details/${collection._id}`)}
+                          className="px-3 py-1 bg-slate-800 text-white rounded-lg hover:bg-slate-700 font-medium text-xs"
+                          title="View & Bifurcate Details"
+                        >
+                          📋 Settle Account
+                        </button>
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
                         <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full
@@ -429,42 +463,6 @@ export default function DriverCollectionsManagement() {
                             'bg-amber-100 text-amber-800'}`}>
                           {collection.status}
                         </span>
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm">
-                        <div className="flex gap-2">
-                          <button
-                            onClick={() => navigate(`/collection-details/${collection._id}`)}
-                            className="px-3 py-1 bg-slate-800 text-white rounded-xl hover:bg-slate-700 font-medium text-xs"
-                            title="View & Bifurcate Details"
-                          >
-                            📋 View Details
-                          </button>
-                          {collection.totalChequeReceived > 0 && (
-                            <button
-                              onClick={() => handleAddCheque(collection)}
-                              className="text-slate-600 hover:text-slate-800 font-medium"
-                              title="Add Cheque Details"
-                            >
-                              💳
-                            </button>
-                          )}
-                          {collection.totalCreditGiven > 0 && (
-                            <button
-                              onClick={() => handleAddCredit(collection)}
-                              className="text-amber-600 hover:text-amber-800 font-medium"
-                              title="Add Credit Details"
-                            >
-                              💰
-                            </button>
-                          )}
-                          <button
-                            onClick={() => handleAddBounce(collection)}
-                            className="text-rose-600 hover:text-rose-800 font-medium"
-                            title="Add Bounce Details"
-                          >
-                            ⚠️
-                          </button>
-                        </div>
                       </td>
                     </tr>
                   ))

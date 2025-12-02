@@ -1,0 +1,306 @@
+/**
+ * DriverLoad Model
+ * Combined driver load tracking - Picklist + Manual Products + Counter Sales
+ * This is the central record for everything a driver takes out for delivery
+ */
+
+import mongoose from 'mongoose';
+
+// Manual product assignment schema (products added by admin to specific parties)
+const manualProductSchema = new mongoose.Schema({
+  productId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Product'
+  },
+  productCode: String,
+  productName: {
+    type: String,
+    required: true
+  },
+  quantity: {
+    type: Number,
+    required: true,
+    min: 1
+  },
+  mrp: {
+    type: Number,
+    default: 0
+  },
+  isRgb: {
+    type: Boolean,
+    default: false
+  },
+  // Party assignment
+  partyType: {
+    type: String,
+    enum: ['Retailer', 'Wholesaler']
+  },
+  partyId: {
+    type: mongoose.Schema.Types.ObjectId,
+    refPath: 'manualProducts.partyType'
+  },
+  partyName: {
+    type: String,
+    required: true
+  },
+  partyPhone: String,
+  // Delivery tracking
+  deliveryStatus: {
+    type: String,
+    enum: ['Pending', 'Delivered', 'Partial', 'Returned'],
+    default: 'Pending'
+  },
+  deliveredQty: {
+    type: Number,
+    default: 0
+  },
+  returnedQty: {
+    type: Number,
+    default: 0
+  },
+  deliveredAt: Date,
+  addedAt: {
+    type: Date,
+    default: Date.now
+  },
+  notes: String
+});
+
+// Counter sale order reference schema
+const counterSaleRefSchema = new mongoose.Schema({
+  orderId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'CounterSaleOrder',
+    required: true
+  },
+  orderNumber: String,
+  customerName: String,
+  customerPhone: String,
+  customerType: {
+    type: String,
+    enum: ['Wholesaler', 'Retailer']
+  },
+  items: [{
+    productId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Product'
+    },
+    productCode: String,
+    productName: String,
+    quantity: Number,
+    pricePerUnit: Number
+  }],
+  totalAmount: {
+    type: Number,
+    default: 0
+  },
+  // Delivery tracking
+  deliveryStatus: {
+    type: String,
+    enum: ['Pending', 'Delivered', 'Partial', 'Returned'],
+    default: 'Pending'
+  },
+  deliveredAt: Date,
+  notes: String
+});
+
+const driverLoadSchema = new mongoose.Schema({
+  // Load identification
+  loadNumber: {
+    type: String,
+    unique: true
+    // Auto-generated in pre-save hook
+  },
+  
+  // Driver assignment
+  driverId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Driver',
+    required: true,
+    index: true
+  },
+  driverName: {
+    type: String,
+    required: true
+  },
+  driverPhone: String,
+  
+  // Load date
+  loadDate: {
+    type: Date,
+    required: true,
+    default: Date.now,
+    index: true
+  },
+  
+  // ====== PICKLIST SOURCE ======
+  pickListId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'PickListExtracted'
+  },
+  pickListNumber: String,
+  pickListItems: [{
+    itemCode: String,
+    itemName: String,
+    fullItemCode: String,
+    category1: String,
+    category2: String,
+    mrp: Number,
+    loQty: Number,
+    sellQty: Number,
+    totalLoadInQty: Number,
+    isRgb: Boolean,
+    // Party info from picklist (if available)
+    partyName: String,
+    partyCode: String
+  }],
+  pickListTotals: {
+    totalItems: { type: Number, default: 0 },
+    totalLoQty: { type: Number, default: 0 },
+    totalSellQty: { type: Number, default: 0 },
+    totalLoadInQty: { type: Number, default: 0 },
+    totalMrpValue: { type: Number, default: 0 },
+    rgbItems: { type: Number, default: 0 }
+  },
+  
+  // ====== MANUAL PRODUCTS ======
+  manualProducts: [manualProductSchema],
+  manualProductsTotals: {
+    totalItems: { type: Number, default: 0 },
+    totalQuantity: { type: Number, default: 0 },
+    totalValue: { type: Number, default: 0 }
+  },
+  
+  // ====== COUNTER SALE ORDERS ======
+  counterSaleOrders: [counterSaleRefSchema],
+  counterSalesTotals: {
+    totalOrders: { type: Number, default: 0 },
+    totalItems: { type: Number, default: 0 },
+    totalAmount: { type: Number, default: 0 }
+  },
+  
+  // ====== COMBINED TOTALS ======
+  grandTotals: {
+    totalStockValue: { type: Number, default: 0 },
+    totalExpectedCollection: { type: Number, default: 0 },
+    totalItems: { type: Number, default: 0 }
+  },
+  
+  // ====== STATUS TRACKING ======
+  status: {
+    type: String,
+    enum: ['Draft', 'Assigned', 'InProgress', 'Completed', 'Settled'],
+    default: 'Draft',
+    index: true
+  },
+  
+  // Start/End tracking
+  startedAt: Date,
+  completedAt: Date,
+  
+  // ====== COLLECTION TRACKING ======
+  collectionId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'CashCollection'
+  },
+  totalCollected: {
+    type: Number,
+    default: 0
+  },
+  collectionStatus: {
+    type: String,
+    enum: ['Pending', 'Partial', 'Complete'],
+    default: 'Pending'
+  },
+  
+  // ====== ADMIN TRACKING ======
+  createdBy: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User'
+  },
+  updatedBy: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User'
+  },
+  notes: String,
+  
+  // Vehicle info (from picklist or manual)
+  vehicleNumber: String,
+  route: String
+  
+}, {
+  timestamps: true
+});
+
+// Auto-generate load number
+driverLoadSchema.pre('save', async function(next) {
+  if (this.isNew && !this.loadNumber) {
+    try {
+      const today = new Date();
+      const dateStr = today.toISOString().split('T')[0].replace(/-/g, '');
+      
+      // Get count for today
+      const count = await mongoose.model('DriverLoad').countDocuments({
+        loadDate: {
+          $gte: new Date(today.setHours(0, 0, 0, 0)),
+          $lt: new Date(today.setHours(23, 59, 59, 999))
+        }
+      });
+      
+      this.loadNumber = `DL-${dateStr}-${String(count + 1).padStart(3, '0')}`;
+    } catch (error) {
+      console.error('Error generating load number:', error);
+      this.loadNumber = `DL-${Date.now()}`;
+    }
+  }
+  next();
+});
+
+// Calculate totals before save
+driverLoadSchema.pre('save', function(next) {
+  // Calculate manual products totals
+  if (this.manualProducts && this.manualProducts.length > 0) {
+    this.manualProductsTotals = {
+      totalItems: this.manualProducts.length,
+      totalQuantity: this.manualProducts.reduce((sum, p) => sum + (p.quantity || 0), 0),
+      totalValue: this.manualProducts.reduce((sum, p) => sum + ((p.mrp || 0) * (p.quantity || 0)), 0)
+    };
+  }
+  
+  // Calculate counter sales totals
+  if (this.counterSaleOrders && this.counterSaleOrders.length > 0) {
+    this.counterSalesTotals = {
+      totalOrders: this.counterSaleOrders.length,
+      totalItems: this.counterSaleOrders.reduce((sum, o) => 
+        sum + (o.items?.reduce((s, i) => s + (i.quantity || 0), 0) || 0), 0),
+      totalAmount: this.counterSaleOrders.reduce((sum, o) => sum + (o.totalAmount || 0), 0)
+    };
+  }
+  
+  // Calculate grand totals
+  const pickListValue = this.pickListTotals?.totalMrpValue || 0;
+  const manualValue = this.manualProductsTotals?.totalValue || 0;
+  const counterSaleValue = this.counterSalesTotals?.totalAmount || 0;
+  
+  this.grandTotals = {
+    totalStockValue: pickListValue + manualValue,
+    totalExpectedCollection: pickListValue + manualValue + counterSaleValue,
+    totalItems: (this.pickListTotals?.totalItems || 0) + 
+                (this.manualProductsTotals?.totalItems || 0) + 
+                (this.counterSalesTotals?.totalItems || 0)
+  };
+  
+  next();
+});
+
+// Indexes
+driverLoadSchema.index({ driverId: 1, loadDate: -1 });
+driverLoadSchema.index({ loadNumber: 1 });
+driverLoadSchema.index({ status: 1, loadDate: -1 });
+driverLoadSchema.index({ pickListId: 1 });
+driverLoadSchema.index({ 'counterSaleOrders.orderId': 1 });
+driverLoadSchema.index({ createdAt: -1 });
+
+const DriverLoad = mongoose.model('DriverLoad', driverLoadSchema);
+
+export default DriverLoad;

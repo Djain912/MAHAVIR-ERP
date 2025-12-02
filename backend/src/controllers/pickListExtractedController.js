@@ -58,6 +58,12 @@ export const extractAndSavePickList = async (req, res, next) => {
       try {
         const extractedData = JSON.parse(dataString);
         console.log('✅ Extracted data:', extractedData.pickListNumber);
+        console.log('📊 Summary Fields:', {
+          totalItems: extractedData.totalItems,
+          expectedCollection: extractedData.expectedCollection,
+          totalCollected: extractedData.totalCollected,
+          pdfTotalItems: extractedData.pdfTotalItems
+        });
 
         // Enrich items with isRgb flag based on product category
         if (extractedData.items && extractedData.items.length > 0) {
@@ -207,6 +213,87 @@ export const rejectPickList = async (req, res, next) => {
 
     return successResponse(res, 200, 'Pick list rejected', pickList);
   } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Re-extract data from PDF
+ * POST /api/picklists-extracted/:id/re-extract
+ * Updates expectedCollection, totalCollected and other fields from PDF
+ */
+export const reExtractPickList = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+
+    const pickList = await PickListExtracted.findById(id);
+    
+    if (!pickList) {
+      return errorResponse(res, 404, 'Pick list not found');
+    }
+
+    // Check if PDF file exists
+    const pdfPath = pickList.filePath;
+    if (!pdfPath) {
+      return errorResponse(res, 400, 'PDF file path not found');
+    }
+
+    const fs = await import('fs');
+    if (!fs.existsSync(pdfPath)) {
+      return errorResponse(res, 400, 'PDF file not found on disk');
+    }
+
+    console.log(`🔄 Re-extracting pick list: ${pickList.pickListNumber}`);
+    console.log(`   PDF Path: ${pdfPath}`);
+
+    // Re-extract using Python script
+    const pythonScript = path.join(__dirname, '../../extract_picklist_advanced.py');
+    
+    return new Promise((resolve, reject) => {
+      const python = spawn('python', [pythonScript, pdfPath]);
+      
+      let dataString = '';
+      let errorString = '';
+
+      python.stdout.on('data', (data) => {
+        dataString += data.toString();
+      });
+
+      python.stderr.on('data', (data) => {
+        errorString += data.toString();
+      });
+
+      python.on('close', async (code) => {
+        if (code !== 0) {
+          console.error('❌ Python re-extraction failed:', errorString);
+          return errorResponse(res, 500, 'Re-extraction failed', { error: errorString });
+        }
+
+        try {
+          const extractedData = JSON.parse(dataString);
+          
+          // Update fields
+          pickList.expectedCollection = extractedData.expectedCollection || 0;
+          pickList.totalCollected = extractedData.totalCollected || 0;
+          
+          // Update totals if available
+          if (extractedData.totalLoQty) pickList.totalLOQty = extractedData.totalLoQty;
+          if (extractedData.totalSellQty) pickList.totalSalesQty = extractedData.totalSellQty;
+          if (extractedData.totalLoadInQty) pickList.totalLIQty = extractedData.totalLoadInQty;
+          
+          await pickList.save();
+
+          console.log(`✅ Re-extracted: Expected=₹${pickList.expectedCollection}, Collected=₹${pickList.totalCollected}`);
+
+          return successResponse(res, 200, 'Pick list re-extracted successfully', pickList);
+        } catch (parseError) {
+          console.error('❌ Failed to parse extraction result:', parseError);
+          return errorResponse(res, 500, 'Failed to parse extraction result');
+        }
+      });
+    });
+  } catch (error) {
+    console.error('❌ Re-extract error:', error);
     next(error);
   }
 };
