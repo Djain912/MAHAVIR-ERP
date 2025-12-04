@@ -6,7 +6,7 @@ import { StatusBar } from 'expo-status-bar';
 // Screens
 import LoginScreen from './src/screens/LoginScreen';
 import HomeScreen from './src/screens/HomeScreen';
-import CashCollectionScreen from './src/screens/CashCollectionScreen';
+import CashCollectionScreen from './src/screens/CashCollectionScreenV2'; // Updated to V2 with dispatch-type tabs
 import CollectionHistoryScreen from './src/screens/CollectionHistoryScreen';
 import CollectionDetailsScreen from './src/screens/CollectionDetailsScreen';
 import LoadDetailsScreen from './src/screens/LoadDetailsScreen';

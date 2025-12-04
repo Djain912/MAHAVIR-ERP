@@ -39,7 +39,13 @@ export const submitCashCollection = async (collectionData) => {
     dailyExpenseAmount,
     expenseNotes,
     expectedCash, 
-    notes 
+    notes,
+    // NEW V2 FIELDS - Dispatch Type Specific Collections
+    dispatchType,
+    picklistCollection,
+    manualProductsCollection,
+    counterSalesCollection,
+    grandTotals
   } = collectionData;
 
   console.log('📝 Cash collection data received:', {
@@ -51,7 +57,13 @@ export const submitCashCollection = async (collectionData) => {
     hasDriverLoad: !!driverLoadId,
     denominationsCount: denominations?.length,
     billCancelItemsCount: billCancelItems?.length,
-    totalBillCancelAmount
+    totalBillCancelAmount,
+    // V2 fields
+    dispatchType,
+    hasPicklistCollection: !!picklistCollection,
+    hasManualProductsCollection: !!manualProductsCollection,
+    hasCounterSalesCollection: !!counterSalesCollection,
+    hasGrandTotals: !!grandTotals
   });
 
   if (!driverId) {
@@ -116,7 +128,7 @@ export const submitCashCollection = async (collectionData) => {
   
   const previousVariance = lastCollection?.cumulativeVariance || 0;
 
-  // Create cash collection
+  // Create cash collection with both old and new schema support
   const cashCollection = new CashCollection({
     driverId,
     dispatchId: dispatchId || undefined, // Old system
@@ -147,7 +159,14 @@ export const submitCashCollection = async (collectionData) => {
     expectedCash,
     previousVariance,
     notes,
-    status: 'Submitted'
+    status: 'Submitted',
+    
+    // NEW V2 SCHEMA - Dispatch Type Specific Collections
+    dispatchType: dispatchType || 'Combined',
+    picklistCollection: picklistCollection || undefined,
+    manualProductsCollection: manualProductsCollection || undefined,
+    counterSalesCollection: counterSalesCollection || undefined,
+    grandTotals: grandTotals || undefined
   });
 
   console.log('💾 Saving cash collection with bill cancel items:', {

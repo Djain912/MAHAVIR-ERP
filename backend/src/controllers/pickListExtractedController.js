@@ -32,11 +32,13 @@ export const extractAndSavePickList = async (req, res, next) => {
     const pdfPath = req.file.path;
     // Use v2 extraction script
     const pythonScript = path.join(__dirname, '../../extract_picklist_v2.py');
+    // Use virtual environment Python
+    const pythonPath = path.join(__dirname, '../../venv/bin/python');
 
     console.log('📄 Extracting PDF (v2):', pdfPath);
 
-    // Execute Python extraction script
-    const python = spawn('python', [pythonScript, pdfPath]);
+    // Execute Python extraction script using venv
+    const python = spawn(pythonPath, [pythonScript, pdfPath]);
     
     let dataString = '';
     let errorString = '';

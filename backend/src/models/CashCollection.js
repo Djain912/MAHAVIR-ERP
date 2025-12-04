@@ -1,396 +1,881 @@
 /**
  * CashCollection Model
  * Tracks daily cash collection submitted by driver
- * Records denominations and reconciliation
+ * Supports separate collections for Picklist, Manual Products, and Counter Sales
+ * Records denominations, cheques, credits and reconciliation
+ * All sub-schemas have automatic timestamps
  */
 
 import mongoose from 'mongoose';
 
+// ========== SUB-SCHEMAS ==========
+
+// Denomination schema for cash breakdown
+const denominationSchema = new mongoose.Schema({
+  noteValue: {
+    type: Number,
+    required: true,
+    enum: [10, 20, 50, 100, 200, 500, 2000]
+  },
+  noteCount: {
+    type: Number,
+    required: true,
+    min: [0, 'Note count cannot be negative']
+  },
+  totalValue: {
+    type: Number,
+    required: true
+  }
+}, { _id: false });
+
+// Cheque details schema
+const chequeSchema = new mongoose.Schema({
+  chequeNumber: {
+    type: String,
+    required: true,
+    trim: true
+  },
+  bankName: {
+    type: String,
+    required: true,
+    trim: true
+  },
+  chequeDate: {
+    type: Date,
+    required: true
+  },
+  amount: {
+    type: Number,
+    required: true,
+    min: [0, 'Cheque amount cannot be negative']
+  },
+  partyName: String,
+  partyPhone: String,
+  partyType: {
+    type: String,
+    enum: ['Retailer', 'Wholesaler', 'Customer']
+  },
+  status: {
+    type: String,
+    enum: ['Pending', 'Cleared', 'Bounced'],
+    default: 'Pending'
+  },
+  addedAt: {
+    type: Date,
+    default: Date.now
+  }
+}, { timestamps: true });
+
+// Credit details schema
+const creditSchema = new mongoose.Schema({
+  partyId: mongoose.Schema.Types.ObjectId,
+  partyName: {
+    type: String,
+    required: true
+  },
+  partyPhone: String,
+  partyType: {
+    type: String,
+    enum: ['Retailer', 'Wholesaler', 'Customer']
+  },
+  amount: {
+    type: Number,
+    required: true,
+    min: [0, 'Credit amount cannot be negative']
+  },
+  reason: String,
+  addedAt: {
+    type: Date,
+    default: Date.now
+  }
+}, { timestamps: true });
+
+// Bill cancelled item schema
+const billCancelItemSchema = new mongoose.Schema({
+  productId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Product',
+    required: true
+  },
+  productCode: String,
+  productName: {
+    type: String,
+    required: true
+  },
+  quantity: {
+    type: Number,
+    required: true,
+    min: [0, 'Quantity cannot be negative']
+  },
+  price: {
+    type: Number,
+    required: true,
+    min: [0, 'Price cannot be negative']
+  },
+  total: {
+    type: Number,
+    required: true,
+    min: [0, 'Total cannot be negative']
+  },
+  reason: String,
+  addedAt: {
+    type: Date,
+    default: Date.now
+  }
+}, { timestamps: true });
+
+// Product added schema (for additional products sold)
+const productAddedSchema = new mongoose.Schema({
+  productId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Product',
+    required: true
+  },
+  productCode: String,
+  productName: {
+    type: String,
+    required: true
+  },
+  quantity: {
+    type: Number,
+    required: true,
+    min: [1, 'Quantity must be at least 1']
+  },
+  price: {
+    type: Number,
+    required: true,
+    min: [0, 'Price cannot be negative']
+  },
+  total: {
+    type: Number,
+    required: true,
+    min: [0, 'Total cannot be negative']
+  },
+  addedAt: {
+    type: Date,
+    default: Date.now
+  }
+}, { timestamps: true });
+
+// ========== SIMPLIFIED PAYMENT SCHEMAS (Amount Only) ==========
+// For dispatch-type-specific sections - only store amount, no details
+const simpleCashCollectionSchema = new mongoose.Schema({
+  denominations: [denominationSchema],
+  coins: { type: Number, default: 0, min: 0 },
+  totalCash: { type: Number, default: 0, min: 0 },
+  collectedAt: { type: Date, default: Date.now }
+}, { _id: false });
+
+// ========== COUNTER SALE SPECIFIC SCHEMA ==========
+const counterSaleCollectionSchema = new mongoose.Schema({
+  // Counter Sale Order Reference
+  counterSaleOrderId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'CounterSaleOrder',
+    required: true
+  },
+  orderNumber: String,
+  customerName: String,
+  customerPhone: String,
+  customerType: {
+    type: String,
+    enum: ['Retailer', 'Wholesaler']
+  },
+  
+  // Expected from this order
+  expectedAmount: {
+    type: Number,
+    default: 0,
+    min: 0
+  },
+  
+  // Bill Cancelled Items for this order
+  billCancelItems: [billCancelItemSchema],
+  totalBillCancelAmount: {
+    type: Number,
+    default: 0,
+    min: 0
+  },
+  
+  // Products Added for this order
+  productsAdded: [productAddedSchema],
+  totalProductsAddedAmount: {
+    type: Number,
+    default: 0,
+    min: 0
+  },
+  
+  // Cash with Denominations
+  cashCollection: simpleCashCollectionSchema,
+  
+  // Cheque Amount Only (Simplified)
+  chequeAmount: { type: Number, default: 0, min: 0 },
+  chequeAddedAt: { type: Date, default: Date.now },
+  
+  // Credit Amount Only (Simplified)
+  creditAmount: { type: Number, default: 0, min: 0 },
+  creditAddedAt: { type: Date, default: Date.now },
+  
+  // Online Payment
+  onlineCollection: {
+    amount: { type: Number, default: 0, min: 0 },
+    transactionId: String,
+    paymentMethod: { type: String, enum: ['UPI', 'Card', 'NetBanking', 'Other'] },
+    collectedAt: { type: Date, default: Date.now }
+  },
+  
+  // Delivery Status
+  deliveryStatus: {
+    type: String,
+    enum: ['Pending', 'Delivered', 'PartialDelivery', 'Returned'],
+    default: 'Pending'
+  },
+  deliveredAt: Date,
+  
+  // Totals for this order
+  totalCollected: { type: Number, default: 0, min: 0 },
+  variance: { type: Number, default: 0 },
+  
+  notes: String,
+  submittedAt: { type: Date, default: Date.now }
+}, { timestamps: true });
+
+// ========== MAIN CASH COLLECTION SCHEMA ==========
 const cashCollectionSchema = new mongoose.Schema({
+  // Driver Reference
   driverId: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Driver',
-    required: [true, 'Driver ID is required']
+    required: [true, 'Driver ID is required'],
+    index: true
   },
-  dispatchId: {
-    type: mongoose.Schema.Types.ObjectId,
-    ref: 'DriverDispatch',
-    required: false // Now optional since we may use driverLoadId instead
-  },
+  driverName: String,
+  driverPhone: String,
+  
+  // Load/Dispatch References
   driverLoadId: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'DriverLoad',
-    required: false // New system - links to DriverLoad
+    index: true
+  },
+  loadNumber: String,
+  dispatchId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'DriverDispatch'
   },
   pickListId: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'PickListExtracted',
     index: true
   },
+  
+  // Collection Date
   collectionDate: {
     type: Date,
     required: [true, 'Collection date is required'],
-    default: Date.now
+    default: Date.now,
+    index: true
   },
-  denominations: [{
-    noteValue: {
-      type: Number,
-      required: true,
-      enum: [10, 20, 50, 100, 200, 500, 2000] // Removed 1, 2, 5 - now handled by coins field
+  
+  // ========== PICKLIST COLLECTION ==========
+  picklistCollection: {
+    pickListId: { type: mongoose.Schema.Types.ObjectId, ref: 'PickListExtracted' },
+    pickListNumber: String,
+    expectedAmount: { type: Number, default: 0 },
+    
+    // Bill Cancelled Items
+    billCancelItems: [billCancelItemSchema],
+    totalBillCancelAmount: { type: Number, default: 0 },
+    
+    // Products Added
+    productsAdded: [productAddedSchema],
+    totalProductsAddedAmount: { type: Number, default: 0 },
+    
+    // Cash with Denominations
+    cashCollection: {
+      denominations: [denominationSchema],
+      coins: { type: Number, default: 0 },
+      totalCash: { type: Number, default: 0 },
+      collectedAt: { type: Date, default: Date.now }
     },
-    noteCount: {
-      type: Number,
-      required: true,
-      min: [0, 'Note count cannot be negative']
+    
+    // Cheque Amount Only (Simplified)
+    chequeAmount: { type: Number, default: 0 },
+    chequeAddedAt: { type: Date, default: Date.now },
+    
+    // Credit Amount Only (Simplified)
+    creditAmount: { type: Number, default: 0 },
+    creditAddedAt: { type: Date, default: Date.now },
+    
+    // Online
+    onlineCollection: {
+      amount: { type: Number, default: 0 },
+      transactionId: String,
+      paymentMethod: String,
+      collectedAt: { type: Date, default: Date.now }
     },
-    totalValue: {
-      type: Number,
-      required: true
-    }
-  }],
-  coins: {
-    type: Number,
-    default: 0,
-    min: [0, 'Coins amount cannot be negative']
+    
+    // Totals
+    totalCollected: { type: Number, default: 0 },
+    variance: { type: Number, default: 0 },
+    notes: String,
+    submittedAt: { type: Date, default: Date.now }
   },
-  totalCashCollected: {
-    type: Number,
-    required: [true, 'Total cash collected is required'],
-    min: [0, 'Total cash cannot be negative']
-  },
-  totalChequeReceived: {
-    type: Number,
-    default: 0,
-    min: [0, 'Cheque amount cannot be negative']
-  },
-  // Cheque details
-  chequeNumber: {
-    type: String,
-    trim: true
-  },
-  bankName: {
-    type: String,
-    trim: true
-  },
-  chequeDate: {
-    type: Date
-  },
-  totalOnlineReceived: {
-    type: Number,
-    default: 0,
-    min: [0, 'Online payment amount cannot be negative']
-  },
-  totalCreditGiven: {
-    type: Number,
-    default: 0,
-    min: [0, 'Credit amount cannot be negative']
-  },
-  // Credit details
-  creditCustomerName: {
-    type: String,
-    trim: true
-  },
-  creditNotes: {
-    type: String,
-    maxlength: [500, 'Credit notes cannot exceed 500 characters']
-  },
-  totalReceived: {
-    type: Number,
-    default: 0,
-    min: [0, 'Total received cannot be negative']
-  },
-  // NEW FIELDS - Credit Received Breakdown
-  creditReceivedCash: {
-    type: Number,
-    default: 0,
-    min: [0, 'Credit received cash cannot be negative']
-  },
-  creditReceivedCheque: {
-    type: Number,
-    default: 0,
-    min: [0, 'Credit received cheque cannot be negative']
-  },
-  // NEW FIELDS - Bounce Received Breakdown
-  bounceReceivedCash: {
-    type: Number,
-    default: 0,
-    min: [0, 'Bounce received cash cannot be negative']
-  },
-  bounceReceivedCheque: {
-    type: Number,
-    default: 0,
-    min: [0, 'Bounce received cheque cannot be negative']
-  },
-  // Bounce details
-  bounceChequeNumber: {
-    type: String,
-    trim: true
-  },
-  bounceDate: {
-    type: Date
-  },
-  bounceReason: {
-    type: String,
-    maxlength: [500, 'Bounce reason cannot exceed 500 characters']
-  },
-  // NEW FIELD - Empty Bottles
-  emptyBottlesReceived: {
-    type: Number,
-    default: 0,
-    min: [0, 'Empty bottles count cannot be negative']
-  },
-  bottlesNotes: {
-    type: String,
-    maxlength: [500, 'Bottles notes cannot exceed 500 characters']
-  },
-  // RGB (Returnable Glass Bottles) fields
-  returnedFullCrates: {
-    type: Number,
-    default: 0,
-    min: [0, 'Returned full crates cannot be negative']
-  },
-  returnedEmptyCrates: {
-    type: Number,
-    default: 0,
-    min: [0, 'Returned empty crates cannot be negative']
-  },
-  // NEW FIELDS - Bill Cancelled Items (Products from Products table)
-  billCancelItems: [{
-    productId: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: 'Product',
-      required: true
-    },
-    productName: {
-      type: String,
-      required: true
-    },
-    quantity: {
-      type: Number,
-      required: true,
-      min: [0, 'Quantity cannot be negative']
-    },
-    price: {
-      type: Number,
-      required: true,
-      min: [0, 'Price cannot be negative']
-    },
-    total: {
-      type: Number,
-      required: true,
-      min: [0, 'Total cannot be negative']
-    }
-  }],
-  totalBillCancelAmount: {
-    type: Number,
-    default: 0,
-    min: [0, 'Total bill cancel amount cannot be negative']
-  },
-  // NEW FIELD - Daily Expense
-  dailyExpenseAmount: {
-    type: Number,
-    default: 0,
-    min: [0, 'Daily expense cannot be negative']
-  },
-  expenseNotes: {
-    type: String,
-    maxlength: [500, 'Expense notes cannot exceed 500 characters']
-  },
-  // NEW FIELD - Bill Cancellation
-  isCancelled: {
-    type: Boolean,
-    default: false
-  },
-  cancelledAt: {
-    type: Date
-  },
-  cancelledBy: {
-    type: mongoose.Schema.Types.ObjectId,
-    ref: 'User'
-  },
-  cancellationReason: {
-    type: String,
-    maxlength: [500, 'Cancellation reason cannot exceed 500 characters']
-  },
-  cancelledAmount: {
-    type: Number,
-    default: 0
-  },
-  expectedCash: {
-    type: Number,
-    required: false,
-    default: 0
-  },
-  variance: {
-    type: Number,
-    default: 0
-  },
-  previousVariance: {
-    type: Number,
-    default: 0
-  },
-  cumulativeVariance: {
-    type: Number,
-    default: 0
-  },
-  notes: {
-    type: String,
-    maxlength: [500, 'Notes cannot exceed 500 characters']
-  },
-  status: {
-    type: String,
-    enum: ['Submitted', 'Verified', 'Reconciled'],
-    default: 'Submitted'
-  },
-  // Bifurcation/Allocation Arrays
-  // These arrays store how the total amounts are split/allocated to different retailers/wholesalers
-  // This enables detailed tracking of which shop received what amount and in what form (cash/cheque/credit)
-  cashAllocations: [{
-    shopId: { type: mongoose.Schema.Types.ObjectId },
-    shopName: { type: String },
-    shopType: { type: String, enum: ['Retailer', 'Wholesaler'] },
-    shopPhone: { type: String },
-    amount: { type: Number, min: 0 },
-    remarks: { type: String },
-    // Denomination breakdown for cash
-    denominations: [{
-      noteValue: { type: Number },
-      noteCount: { type: Number },
-      totalValue: { type: Number }
+  
+  // ========== MANUAL PRODUCTS COLLECTION ==========
+  manualProductsCollection: {
+    expectedAmount: { type: Number, default: 0 },
+    
+    // Products delivered (from driver load manual products)
+    productsDelivered: [{
+      productId: mongoose.Schema.Types.ObjectId,
+      productCode: String,
+      productName: String,
+      partyName: String,
+      partyPhone: String,
+      partyType: String,
+      quantity: Number,
+      price: Number,
+      total: Number,
+      deliveryStatus: {
+        type: String,
+        enum: ['Pending', 'Delivered', 'Partial', 'Returned'],
+        default: 'Pending'
+      },
+      deliveredQty: { type: Number, default: 0 },
+      returnedQty: { type: Number, default: 0 },
+      deliveredAt: Date,
+      addedAt: { type: Date, default: Date.now }
     }],
+    
+    // Bill Cancelled Items
+    billCancelItems: [billCancelItemSchema],
+    totalBillCancelAmount: { type: Number, default: 0 },
+    
+    // Products Added
+    productsAdded: [productAddedSchema],
+    totalProductsAddedAmount: { type: Number, default: 0 },
+    
+    // Cash with Denominations
+    cashCollection: {
+      denominations: [denominationSchema],
+      coins: { type: Number, default: 0 },
+      totalCash: { type: Number, default: 0 },
+      collectedAt: { type: Date, default: Date.now }
+    },
+    
+    // Cheque Amount Only (Simplified)
+    chequeAmount: { type: Number, default: 0 },
+    chequeAddedAt: { type: Date, default: Date.now },
+    
+    // Credit Amount Only (Simplified)
+    creditAmount: { type: Number, default: 0 },
+    creditAddedAt: { type: Date, default: Date.now },
+    
+    // Online
+    onlineCollection: {
+      amount: { type: Number, default: 0 },
+      transactionId: String,
+      paymentMethod: String,
+      collectedAt: { type: Date, default: Date.now }
+    },
+    
+    // Totals
+    totalCollected: { type: Number, default: 0 },
+    variance: { type: Number, default: 0 },
+    notes: String,
+    submittedAt: { type: Date, default: Date.now }
+  },
+  
+  // ========== COUNTER SALES COLLECTION ==========
+  counterSalesCollection: {
+    // Array of individual counter sale order collections
+    orders: [counterSaleCollectionSchema],
+    
+    // Aggregate totals for all counter sales
+    totalExpected: { type: Number, default: 0 },
+    totalBillCancelAmount: { type: Number, default: 0 },
+    totalProductsAddedAmount: { type: Number, default: 0 },
+    totalCashCollected: { type: Number, default: 0 },
+    totalChequeCollected: { type: Number, default: 0 },
+    totalCreditGiven: { type: Number, default: 0 },
+    totalOnlineCollected: { type: Number, default: 0 },
+    totalCollected: { type: Number, default: 0 },
+    totalVariance: { type: Number, default: 0 },
+    
+    notes: String,
+    submittedAt: { type: Date, default: Date.now }
+  },
+  
+  // ========== COMMON COLLECTION (Shared Fields Across All Dispatch Types) ==========
+  commonCollection: {
+    // Daily Expense
+    dailyExpenseAmount: { type: Number, default: 0, min: 0 },
+    expenseNotes: String,
+    
+    // Empty Bottles/RGB
+    emptyBottlesReceived: { type: Number, default: 0, min: 0 },
+    fullCratesReturned: { type: Number, default: 0, min: 0 },
+    emptyCratesReturned: { type: Number, default: 0, min: 0 },
+    bottlesNotes: String,
+    
+    // Credit Amount Received (from previous credits)
+    creditReceivedCash: { type: Number, default: 0, min: 0 },
+    creditReceivedCheque: { type: Number, default: 0, min: 0 },
+    totalCreditReceived: { type: Number, default: 0, min: 0 },
+    creditReceivedAt: { type: Date, default: Date.now },
+    
+    // Bounce Amount Received (bounced cheque recovery)
+    bounceReceivedCash: { type: Number, default: 0, min: 0 },
+    bounceReceivedCheque: { type: Number, default: 0, min: 0 },
+    totalBounceReceived: { type: Number, default: 0, min: 0 },
+    bounceReceivedAt: { type: Date, default: Date.now },
+    
+    // Daily Expense timestamp
+    expenseAddedAt: { type: Date, default: Date.now },
+    
+    // Empty Bottles timestamp
+    bottlesAddedAt: { type: Date, default: Date.now },
+    
+    notes: String,
+    submittedAt: { type: Date, default: Date.now }
+  },
+  
+  // ========== COMBINED COLLECTION (All Types Mixed - For Flexibility) ==========
+  combinedCollection: {
+    // All Bill Cancel Items (from all dispatch types)
+    billCancelItems: [billCancelItemSchema],
+    totalBillCancelAmount: { type: Number, default: 0, min: 0 },
+    
+    // All Products Added (from all dispatch types)
+    productsAdded: [productAddedSchema],
+    totalProductsAddedAmount: { type: Number, default: 0, min: 0 },
+    
+    // Combined Cash (all denominations from all dispatch types)
+    cashCollection: {
+      denominations: [denominationSchema],
+      coins: { type: Number, default: 0 },
+      totalCash: { type: Number, default: 0 },
+      collectedAt: { type: Date, default: Date.now }
+    },
+    
+    // Combined Cheque Amount
+    totalChequeAmount: { type: Number, default: 0, min: 0 },
+    chequeAddedAt: { type: Date, default: Date.now },
+    
+    // Combined Credit Amount
+    totalCreditAmount: { type: Number, default: 0, min: 0 },
+    creditAddedAt: { type: Date, default: Date.now },
+    
+    // Combined Online
+    onlineAmount: { type: Number, default: 0, min: 0 },
+    onlineAddedAt: { type: Date, default: Date.now },
+    
+    // Expected and Collected Totals
+    totalExpected: { type: Number, default: 0, min: 0 },
+    totalCollected: { type: Number, default: 0, min: 0 },
+    variance: { type: Number, default: 0 },
+    
+    // Source tracking
+    sources: {
+      picklistAmount: { type: Number, default: 0 },
+      manualProductsAmount: { type: Number, default: 0 },
+      counterSalesAmount: { type: Number, default: 0 }
+    },
+    
+    notes: String,
+    submittedAt: { type: Date, default: Date.now }
+  },
+  
+  // ========== CREDIT RECEIVED (Previous Credits) ==========
+  creditReceived: {
+    cashReceived: { type: Number, default: 0 },
+    chequeReceived: { type: Number, default: 0 },
+    cheques: [chequeSchema],
+    totalReceived: { type: Number, default: 0 },
+    receivedAt: { type: Date, default: Date.now }
+  },
+  
+  // ========== BOUNCE RECEIVED (Bounced Cheque Recovery) ==========
+  bounceReceived: {
+    cashReceived: { type: Number, default: 0 },
+    chequeReceived: { type: Number, default: 0 },
+    cheques: [chequeSchema],
+    originalBounceDetails: {
+      chequeNumber: String,
+      originalAmount: Number,
+      bounceDate: Date,
+      bounceReason: String
+    },
+    totalReceived: { type: Number, default: 0 },
+    receivedAt: { type: Date, default: Date.now }
+  },
+  
+  // ========== EMPTY BOTTLES/RGB ==========
+  emptyBottlesCollection: {
+    bottlesCount: { type: Number, default: 0 },
+    fullCratesReturned: { type: Number, default: 0 },
+    emptyCratesReturned: { type: Number, default: 0 },
+    notes: String,
+    collectedAt: { type: Date, default: Date.now }
+  },
+  
+  // ========== DAILY EXPENSE ==========
+  dailyExpense: {
+    amount: { type: Number, default: 0 },
+    expenseType: String,
+    notes: String,
+    addedAt: { type: Date, default: Date.now }
+  },
+  
+  // ========== GRAND TOTALS ==========
+  grandTotals: {
+    totalExpected: { type: Number, default: 0 },
+    totalBillCancelled: { type: Number, default: 0 },
+    totalProductsAdded: { type: Number, default: 0 },
+    totalCashCollected: { type: Number, default: 0 },
+    totalChequeCollected: { type: Number, default: 0 },
+    totalCreditGiven: { type: Number, default: 0 },
+    totalOnlineCollected: { type: Number, default: 0 },
+    totalCreditReceived: { type: Number, default: 0 },
+    totalBounceReceived: { type: Number, default: 0 },
+    totalCollected: { type: Number, default: 0 },
+    variance: { type: Number, default: 0 },
+    cumulativeVariance: { type: Number, default: 0 }
+  },
+  
+  // Previous day variance carry forward
+  previousVariance: { type: Number, default: 0 },
+  
+  // ========== LEGACY FIELDS (for backward compatibility) ==========
+  denominations: [denominationSchema],
+  coins: { type: Number, default: 0 },
+  totalCashCollected: { type: Number, default: 0 },
+  totalChequeReceived: { type: Number, default: 0 },
+  chequeNumber: String,
+  bankName: String,
+  chequeDate: Date,
+  totalOnlineReceived: { type: Number, default: 0 },
+  totalCreditGiven: { type: Number, default: 0 },
+  creditCustomerName: String,
+  creditNotes: String,
+  totalReceived: { type: Number, default: 0 },
+  expectedCash: { type: Number, default: 0 },
+  variance: { type: Number, default: 0 },
+  cumulativeVariance: { type: Number, default: 0 },
+  
+  // Legacy credit/bounce fields
+  creditReceivedCash: { type: Number, default: 0 },
+  creditReceivedCheque: { type: Number, default: 0 },
+  bounceReceivedCash: { type: Number, default: 0 },
+  bounceReceivedCheque: { type: Number, default: 0 },
+  bounceChequeNumber: String,
+  bounceDate: Date,
+  bounceReason: String,
+  emptyBottlesReceived: { type: Number, default: 0 },
+  bottlesNotes: String,
+  returnedFullCrates: { type: Number, default: 0 },
+  returnedEmptyCrates: { type: Number, default: 0 },
+  
+  // Legacy bill cancel
+  billCancelItems: [billCancelItemSchema],
+  totalBillCancelAmount: { type: Number, default: 0 },
+  
+  // Legacy expense
+  dailyExpenseAmount: { type: Number, default: 0 },
+  expenseNotes: String,
+  
+  // Legacy allocations (for backward compatibility)
+  cashAllocations: [{
+    shopId: mongoose.Schema.Types.ObjectId,
+    shopName: String,
+    shopType: { type: String, enum: ['Retailer', 'Wholesaler'] },
+    shopPhone: String,
+    amount: { type: Number, min: 0 },
+    remarks: String,
+    denominations: [denominationSchema],
     coins: { type: Number, default: 0 }
   }],
   chequeAllocations: [{
-    shopId: { type: mongoose.Schema.Types.ObjectId },
-    shopName: { type: String },
+    shopId: mongoose.Schema.Types.ObjectId,
+    shopName: String,
     shopType: { type: String, enum: ['Retailer', 'Wholesaler'] },
-    shopPhone: { type: String },
-    chequeNumber: { type: String },
-    chequeDate: { type: Date },
-    bankName: { type: String },
+    shopPhone: String,
+    chequeNumber: String,
+    chequeDate: Date,
+    bankName: String,
     amount: { type: Number, min: 0 },
     status: { type: String, enum: ['Pending', 'Cleared', 'Bounced'], default: 'Pending' },
-    remarks: { type: String }
+    remarks: String
   }],
   creditAllocations: [{
-    shopId: { type: mongoose.Schema.Types.ObjectId },
-    shopName: { type: String },
+    shopId: mongoose.Schema.Types.ObjectId,
+    shopName: String,
     shopType: { type: String, enum: ['Retailer', 'Wholesaler'] },
-    shopPhone: { type: String },
+    shopPhone: String,
     creditAmount: { type: Number, min: 0 },
     receivedAmount: { type: Number, min: 0, default: 0 },
-    remarks: { type: String }
+    remarks: String
   }],
-  previousCredits: [{
-    shopId: { type: mongoose.Schema.Types.ObjectId },
-    shopName: { type: String },
-    shopType: { type: String, enum: ['Retailer', 'Wholesaler'] },
-    shopPhone: { type: String },
-    creditAmount: { type: Number, min: 0 },
-    dateGiven: { type: Date },
-    remarks: { type: String }
-  }],
-  creditReceivedAllocations: [{
-    shopId: { type: mongoose.Schema.Types.ObjectId },
-    shopName: { type: String },
-    shopType: { type: String, enum: ['Retailer', 'Wholesaler'] },
-    shopPhone: { type: String },
-    cashAmount: { type: Number, min: 0, default: 0 },
-    chequeAmount: { type: Number, min: 0, default: 0 },
-    chequeNumber: { type: String },
-    chequeDate: { type: Date },
-    bankName: { type: String },
-    totalAmount: { type: Number, min: 0 },
-    status: { type: String, enum: ['Pending', 'Cleared'], default: 'Pending' },
-    remarks: { type: String },
-    // Denomination breakdown for cash portion
-    denominations: [{
-      noteValue: { type: Number },
-      noteCount: { type: Number },
-      totalValue: { type: Number }
-    }],
-    coins: { type: Number, default: 0 }
-  }],
-  bounceReceivedAllocations: [{
-    shopId: { type: mongoose.Schema.Types.ObjectId },
-    shopName: { type: String },
-    shopType: { type: String, enum: ['Retailer', 'Wholesaler'] },
-    shopPhone: { type: String },
-    cashAmount: { type: Number, min: 0, default: 0 },
-    chequeAmount: { type: Number, min: 0, default: 0 },
-    chequeNumber: { type: String },
-    chequeDate: { type: Date },
-    bankName: { type: String },
-    totalAmount: { type: Number, min: 0 },
-    status: { type: String, enum: ['Bounce', 'Cleared'], default: 'Bounce' },
-    remarks: { type: String },
-    // Denomination breakdown for cash portion
-    denominations: [{
-      noteValue: { type: Number },
-      noteCount: { type: Number },
-      totalValue: { type: Number }
-    }],
-    coins: { type: Number, default: 0 }
-  }],
+  
+  // General notes
+  notes: {
+    type: String,
+    maxlength: 1000
+  },
+  
+  // ========== STATUS & VERIFICATION ==========
+  status: {
+    type: String,
+    enum: ['Draft', 'Submitted', 'Verified', 'Reconciled', 'Disputed'],
+    default: 'Submitted',
+    index: true
+  },
+  
   // Segregation tracking
   segregationStatus: {
     type: String,
     enum: ['Pending', 'Partially Segregated', 'Fully Segregated'],
     default: 'Pending'
   },
-  segregatedBy: {
-    type: mongoose.Schema.Types.ObjectId,
-    ref: 'User'
-  },
-  segregatedAt: {
-    type: Date
-  },
-  verifiedBy: {
-    type: mongoose.Schema.Types.ObjectId,
-    ref: 'User'
-  },
-  verifiedAt: {
-    type: Date
-  }
+  segregatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+  segregatedAt: Date,
+  
+  // Verification
+  verifiedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+  verifiedAt: Date,
+  verificationNotes: String,
+  
+  // Reconciliation
+  reconciledBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+  reconciledAt: Date,
+  reconciliationNotes: String,
+  
+  // Cancellation
+  isCancelled: { type: Boolean, default: false },
+  cancelledAt: Date,
+  cancelledBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+  cancellationReason: String,
+  cancelledAmount: { type: Number, default: 0 }
+  
 }, {
-  timestamps: true
+  timestamps: true // Auto adds createdAt and updatedAt
 });
 
-// Pre-save middleware to calculate totals and variance
+// ========== PRE-SAVE MIDDLEWARE ==========
 cashCollectionSchema.pre('save', async function(next) {
-  // Calculate total cash from denominations + coins
-  const denominationsTotal = this.denominations.reduce((sum, denom) => {
-    denom.totalValue = denom.noteValue * denom.noteCount;
-    return sum + denom.totalValue;
-  }, 0);
-  
-  this.totalCashCollected = denominationsTotal + (this.coins || 0);
-  
-  // Calculate total received (cash + cheque + online) and store it
-  this.totalReceived = this.totalCashCollected + 
-                       (this.totalChequeReceived || 0) + 
-                       (this.totalOnlineReceived || 0);
-  
-  // Calculate current day variance (total received + credit given - expected)
-  // If expectedCash is 0 or not set, variance will be 0 (we'll calculate it later when expected is known)
-  if (this.expectedCash && this.expectedCash > 0) {
-    this.variance = (this.totalReceived + (this.totalCreditGiven || 0)) - this.expectedCash;
-  } else {
-    this.variance = 0; // No expected cash set yet
+  // Calculate picklist collection totals
+  if (this.picklistCollection) {
+    const pc = this.picklistCollection;
+    pc.totalBillCancelAmount = (pc.billCancelItems || []).reduce((sum, item) => sum + (item.total || 0), 0);
+    pc.totalProductsAddedAmount = (pc.productsAdded || []).reduce((sum, item) => sum + (item.total || 0), 0);
+    
+    if (pc.cashCollection) {
+      const denomTotal = (pc.cashCollection.denominations || []).reduce((sum, d) => {
+        d.totalValue = d.noteValue * d.noteCount;
+        return sum + d.totalValue;
+      }, 0);
+      pc.cashCollection.totalCash = denomTotal + (pc.cashCollection.coins || 0);
+    }
+    
+    // Now using simplified chequeAmount and creditAmount
+    pc.totalCollected = (pc.cashCollection?.totalCash || 0) + 
+                        (pc.chequeAmount || 0) + 
+                        (pc.onlineCollection?.amount || 0);
+    
+    const adjustedExpected = (pc.expectedAmount || 0) - pc.totalBillCancelAmount + pc.totalProductsAddedAmount;
+    pc.variance = pc.totalCollected + (pc.creditAmount || 0) - adjustedExpected;
   }
   
-  // Calculate cumulative variance (previous variance + current variance)
-  this.cumulativeVariance = (this.previousVariance || 0) + this.variance;
+  // Calculate manual products collection totals
+  if (this.manualProductsCollection) {
+    const mc = this.manualProductsCollection;
+    mc.totalBillCancelAmount = (mc.billCancelItems || []).reduce((sum, item) => sum + (item.total || 0), 0);
+    mc.totalProductsAddedAmount = (mc.productsAdded || []).reduce((sum, item) => sum + (item.total || 0), 0);
+    
+    if (mc.cashCollection) {
+      const denomTotal = (mc.cashCollection.denominations || []).reduce((sum, d) => {
+        d.totalValue = d.noteValue * d.noteCount;
+        return sum + d.totalValue;
+      }, 0);
+      mc.cashCollection.totalCash = denomTotal + (mc.cashCollection.coins || 0);
+    }
+    
+    // Now using simplified chequeAmount and creditAmount
+    mc.totalCollected = (mc.cashCollection?.totalCash || 0) + 
+                        (mc.chequeAmount || 0) + 
+                        (mc.onlineCollection?.amount || 0);
+    
+    const adjustedExpected = (mc.expectedAmount || 0) - mc.totalBillCancelAmount + mc.totalProductsAddedAmount;
+    mc.variance = mc.totalCollected + (mc.creditAmount || 0) - adjustedExpected;
+  }
+  
+  // Calculate counter sales collection totals
+  if (this.counterSalesCollection && this.counterSalesCollection.orders) {
+    const csc = this.counterSalesCollection;
+    
+    // Calculate each order's totals
+    for (const order of csc.orders) {
+      order.totalBillCancelAmount = (order.billCancelItems || []).reduce((sum, item) => sum + (item.total || 0), 0);
+      order.totalProductsAddedAmount = (order.productsAdded || []).reduce((sum, item) => sum + (item.total || 0), 0);
+      
+      if (order.cashCollection) {
+        const denomTotal = (order.cashCollection.denominations || []).reduce((sum, d) => {
+          d.totalValue = d.noteValue * d.noteCount;
+          return sum + d.totalValue;
+        }, 0);
+        order.cashCollection.totalCash = denomTotal + (order.cashCollection.coins || 0);
+      }
+      
+      // Now using simplified chequeAmount and creditAmount
+      order.totalCollected = (order.cashCollection?.totalCash || 0) + 
+                            (order.chequeAmount || 0) + 
+                            (order.onlineCollection?.amount || 0);
+      
+      const adjustedExpected = (order.expectedAmount || 0) - order.totalBillCancelAmount + order.totalProductsAddedAmount;
+      order.variance = order.totalCollected + (order.creditAmount || 0) - adjustedExpected;
+    }
+    
+    // Aggregate counter sales totals
+    csc.totalExpected = csc.orders.reduce((sum, o) => sum + (o.expectedAmount || 0), 0);
+    csc.totalBillCancelAmount = csc.orders.reduce((sum, o) => sum + (o.totalBillCancelAmount || 0), 0);
+    csc.totalProductsAddedAmount = csc.orders.reduce((sum, o) => sum + (o.totalProductsAddedAmount || 0), 0);
+    csc.totalCashCollected = csc.orders.reduce((sum, o) => sum + (o.cashCollection?.totalCash || 0), 0);
+    csc.totalChequeCollected = csc.orders.reduce((sum, o) => sum + (o.chequeAmount || 0), 0);
+    csc.totalCreditGiven = csc.orders.reduce((sum, o) => sum + (o.creditAmount || 0), 0);
+    csc.totalOnlineCollected = csc.orders.reduce((sum, o) => sum + (o.onlineCollection?.amount || 0), 0);
+    csc.totalCollected = csc.orders.reduce((sum, o) => sum + (o.totalCollected || 0), 0);
+    csc.totalVariance = csc.orders.reduce((sum, o) => sum + (o.variance || 0), 0);
+  }
+  
+  // Calculate common collection totals
+  if (this.commonCollection) {
+    const cc = this.commonCollection;
+    cc.totalCreditReceived = (cc.creditReceivedCash || 0) + (cc.creditReceivedCheque || 0);
+    cc.totalBounceReceived = (cc.bounceReceivedCash || 0) + (cc.bounceReceivedCheque || 0);
+  }
+  
+  // Calculate combined collection totals
+  if (this.combinedCollection) {
+    const cb = this.combinedCollection;
+    cb.totalBillCancelAmount = (cb.billCancelItems || []).reduce((sum, item) => sum + (item.total || 0), 0);
+    cb.totalProductsAddedAmount = (cb.productsAdded || []).reduce((sum, item) => sum + (item.total || 0), 0);
+    
+    if (cb.cashCollection) {
+      const denomTotal = (cb.cashCollection.denominations || []).reduce((sum, d) => {
+        d.totalValue = d.noteValue * d.noteCount;
+        return sum + d.totalValue;
+      }, 0);
+      cb.cashCollection.totalCash = denomTotal + (cb.cashCollection.coins || 0);
+    }
+    
+    cb.totalCollected = (cb.cashCollection?.totalCash || 0) + 
+                        (cb.totalChequeAmount || 0) + 
+                        (cb.onlineAmount || 0);
+    
+    const adjustedExpected = (cb.totalExpected || 0) - cb.totalBillCancelAmount + cb.totalProductsAddedAmount;
+    cb.variance = cb.totalCollected + (cb.totalCreditAmount || 0) - adjustedExpected;
+    
+    // Set sources from separate collections
+    cb.sources = {
+      picklistAmount: this.picklistCollection?.totalCollected || 0,
+      manualProductsAmount: this.manualProductsCollection?.totalCollected || 0,
+      counterSalesAmount: this.counterSalesCollection?.totalCollected || 0
+    };
+  }
+  
+  // Calculate credit/bounce received totals (legacy)
+  if (this.creditReceived) {
+    this.creditReceived.totalReceived = (this.creditReceived.cashReceived || 0) + 
+                                         (this.creditReceived.chequeReceived || 0);
+  }
+  
+  if (this.bounceReceived) {
+    this.bounceReceived.totalReceived = (this.bounceReceived.cashReceived || 0) + 
+                                         (this.bounceReceived.chequeReceived || 0);
+  }
+  
+  // Calculate grand totals (using simplified cheque/credit amounts)
+  this.grandTotals = {
+    totalExpected: (this.picklistCollection?.expectedAmount || 0) + 
+                   (this.manualProductsCollection?.expectedAmount || 0) + 
+                   (this.counterSalesCollection?.totalExpected || 0),
+    totalBillCancelled: (this.picklistCollection?.totalBillCancelAmount || 0) + 
+                        (this.manualProductsCollection?.totalBillCancelAmount || 0) + 
+                        (this.counterSalesCollection?.totalBillCancelAmount || 0),
+    totalProductsAdded: (this.picklistCollection?.totalProductsAddedAmount || 0) + 
+                        (this.manualProductsCollection?.totalProductsAddedAmount || 0) + 
+                        (this.counterSalesCollection?.totalProductsAddedAmount || 0),
+    totalCashCollected: (this.picklistCollection?.cashCollection?.totalCash || 0) + 
+                        (this.manualProductsCollection?.cashCollection?.totalCash || 0) + 
+                        (this.counterSalesCollection?.totalCashCollected || 0),
+    totalChequeCollected: (this.picklistCollection?.chequeAmount || 0) + 
+                          (this.manualProductsCollection?.chequeAmount || 0) + 
+                          (this.counterSalesCollection?.totalChequeCollected || 0),
+    totalCreditGiven: (this.picklistCollection?.creditAmount || 0) + 
+                      (this.manualProductsCollection?.creditAmount || 0) + 
+                      (this.counterSalesCollection?.totalCreditGiven || 0),
+    totalOnlineCollected: (this.picklistCollection?.onlineCollection?.amount || 0) + 
+                          (this.manualProductsCollection?.onlineCollection?.amount || 0) + 
+                          (this.counterSalesCollection?.totalOnlineCollected || 0),
+    totalCreditReceived: this.commonCollection?.totalCreditReceived || this.creditReceived?.totalReceived || 0,
+    totalBounceReceived: this.commonCollection?.totalBounceReceived || this.bounceReceived?.totalReceived || 0,
+    totalDailyExpense: this.commonCollection?.dailyExpenseAmount || this.dailyExpense?.amount || 0,
+    totalEmptyBottles: this.commonCollection?.emptyBottlesReceived || this.emptyBottlesCollection?.bottlesCount || 0,
+    totalCollected: 0,
+    variance: 0,
+    cumulativeVariance: 0
+  };
+  
+  this.grandTotals.totalCollected = this.grandTotals.totalCashCollected + 
+                                     this.grandTotals.totalChequeCollected + 
+                                     this.grandTotals.totalOnlineCollected + 
+                                     this.grandTotals.totalCreditReceived + 
+                                     this.grandTotals.totalBounceReceived;
+  
+  const adjustedTotalExpected = this.grandTotals.totalExpected - 
+                                 this.grandTotals.totalBillCancelled + 
+                                 this.grandTotals.totalProductsAdded;
+  
+  this.grandTotals.variance = this.grandTotals.totalCollected + 
+                               this.grandTotals.totalCreditGiven - 
+                               adjustedTotalExpected;
+  
+  this.grandTotals.cumulativeVariance = (this.previousVariance || 0) + this.grandTotals.variance;
+  
+  // Update legacy fields for backward compatibility
+  this.totalCashCollected = this.grandTotals.totalCashCollected;
+  this.totalChequeReceived = this.grandTotals.totalChequeCollected;
+  this.totalOnlineReceived = this.grandTotals.totalOnlineCollected;
+  this.totalCreditGiven = this.grandTotals.totalCreditGiven;
+  this.totalReceived = this.grandTotals.totalCollected;
+  this.expectedCash = this.grandTotals.totalExpected;
+  this.variance = this.grandTotals.variance;
+  this.cumulativeVariance = this.grandTotals.cumulativeVariance;
+  this.totalBillCancelAmount = this.grandTotals.totalBillCancelled;
+  
+  // Use commonCollection if available, otherwise fallback to legacy fields
+  this.creditReceivedCash = this.commonCollection?.creditReceivedCash || this.creditReceived?.cashReceived || 0;
+  this.creditReceivedCheque = this.commonCollection?.creditReceivedCheque || this.creditReceived?.chequeReceived || 0;
+  this.bounceReceivedCash = this.commonCollection?.bounceReceivedCash || this.bounceReceived?.cashReceived || 0;
+  this.bounceReceivedCheque = this.commonCollection?.bounceReceivedCheque || this.bounceReceived?.chequeReceived || 0;
+  this.emptyBottlesReceived = this.commonCollection?.emptyBottlesReceived || this.emptyBottlesCollection?.bottlesCount || 0;
+  this.dailyExpenseAmount = this.commonCollection?.dailyExpenseAmount || this.dailyExpense?.amount || 0;
+  this.expenseNotes = this.commonCollection?.expenseNotes || this.dailyExpense?.notes || '';
   
   next();
 });
 
-// Indexes
+// ========== INDEXES ==========
 cashCollectionSchema.index({ driverId: 1, collectionDate: -1 });
-cashCollectionSchema.index({ dispatchId: 1 });
 cashCollectionSchema.index({ driverLoadId: 1 });
+cashCollectionSchema.index({ dispatchId: 1 });
+cashCollectionSchema.index({ pickListId: 1 });
 cashCollectionSchema.index({ status: 1 });
 cashCollectionSchema.index({ collectionDate: -1 });
+cashCollectionSchema.index({ 'picklistCollection.pickListId': 1 });
+cashCollectionSchema.index({ 'counterSalesCollection.orders.counterSaleOrderId': 1 });
+cashCollectionSchema.index({ createdAt: -1 });
 
 const CashCollection = mongoose.model('CashCollection', cashCollectionSchema);
 
