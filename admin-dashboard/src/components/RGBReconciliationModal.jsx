@@ -18,9 +18,9 @@ const RGBReconciliationModal = ({ isOpen, onClose, rgbData }) => {
 
   const getVarianceIcon = (variance) => {
     const absVariance = Math.abs(variance);
-    if (absVariance < 0.01) return '✅';
-    if (absVariance < 1) return '⚠️';
-    return '❌';
+    if (absVariance < 0.01) return '✓';
+    if (absVariance < 1) return '!';
+    return '✗';
   };
 
   return (
@@ -85,7 +85,7 @@ const RGBReconciliationModal = ({ isOpen, onClose, rgbData }) => {
         {rgbData.summary.itemsNeedingReconciliation > 0 && (
           <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
             <div className="flex items-center gap-2">
-              <span className="text-2xl">⚠️</span>
+              <span className="text-2xl text-amber-600 font-bold">!</span>
               <div>
                 <div className="font-semibold text-amber-800">
                   Variance Detected
@@ -214,15 +214,15 @@ const RGBReconciliationModal = ({ isOpen, onClose, rgbData }) => {
           <div className="text-sm font-semibold mb-2">Legend:</div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-2 text-sm">
             <div className="flex items-center gap-2">
-              <span className="text-xl">✅</span>
+              <span className="text-xl text-emerald-600 font-bold">✓</span>
               <span>Perfect match (variance &lt; 0.01)</span>
             </div>
             <div className="flex items-center gap-2">
-              <span className="text-xl">⚠️</span>
+              <span className="text-xl text-amber-600 font-bold">!</span>
               <span>Minor variance (&lt; 1 unit)</span>
             </div>
             <div className="flex items-center gap-2">
-              <span className="text-xl">❌</span>
+              <span className="text-xl text-rose-600 font-bold">✗</span>
               <span>Major variance (≥ 1 unit)</span>
             </div>
           </div>

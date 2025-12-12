@@ -13,6 +13,7 @@ import Button from '../components/Button';
 import Input from '../components/Input';
 import Loading from '../components/Loading';
 import Modal from '../components/Modal';
+import DraftLoadsManager from '../components/DraftLoadsManager';
 import * as driverLoadService from '../services/driverLoadService';
 
 export default function DriverLoadManagement() {
@@ -147,7 +148,7 @@ export default function DriverLoadManagement() {
     try {
       setAddingProducts(true);
       await driverLoadService.addManualProducts(selectedLoad._id, validProducts);
-      alert(`✅ ${validProducts.length} product(s) added successfully!`);
+      alert(`${validProducts.length} product(s) added successfully!`);
       setShowManualProductModal(false);
       fetchDriverLoads();
       
@@ -200,7 +201,7 @@ export default function DriverLoadManagement() {
     try {
       setAssigningCounterSales(true);
       await driverLoadService.addCounterSaleOrders(selectedLoad._id, selectedCounterSales);
-      alert(`✅ ${selectedCounterSales.length} order(s) assigned to driver!`);
+      alert(`${selectedCounterSales.length} order(s) assigned to driver!`);
       setShowCounterSaleModal(false);
       fetchDriverLoads();
       
@@ -222,7 +223,7 @@ export default function DriverLoadManagement() {
 
     try {
       await driverLoadService.completeDriverLoad(load._id);
-      alert('✅ Load marked as completed!');
+      alert('Load marked as completed!');
       fetchDriverLoads();
       fetchStats();
       if (showDetails) {
@@ -254,15 +255,15 @@ export default function DriverLoadManagement() {
       cancelled: 'bg-red-100 text-red-800 border-red-200'
     };
     
-    const icons = {
-      active: '🚗',
-      completed: '✅',
-      cancelled: '❌'
+    const labels = {
+      active: 'Active',
+      completed: 'Completed',
+      cancelled: 'Cancelled'
     };
     
     return (
       <span className={`px-2 py-1 text-xs font-medium rounded-full border ${styles[status] || styles.active}`}>
-        {icons[status] || '🚗'} {(status || 'active').charAt(0).toUpperCase() + (status || 'active').slice(1)}
+        {labels[status] || 'Active'}
       </span>
     );
   };
@@ -311,6 +312,12 @@ export default function DriverLoadManagement() {
           <h1 className="text-2xl font-bold text-slate-800">🚛 Driver Load Management</h1>
           <p className="text-slate-500">Manage driver loads: Picklist + Manual + Counter Sale Orders</p>
         </div>
+      </div>
+
+      {/* Draft Loads Section - HIGH PRIORITY */}
+      <div>
+        <h2 className="text-xl font-bold text-slate-800 mb-4">⚠️ Draft Loads (Action Required)</h2>
+        <DraftLoadsManager onLoadFinalized={fetchDriverLoads} onLoadCanceled={fetchDriverLoads} />
       </div>
 
       {/* Stats Cards */}
@@ -377,7 +384,7 @@ export default function DriverLoadManagement() {
           <Loading />
         ) : driverLoads.length === 0 ? (
           <div className="text-center py-12 text-slate-500">
-            <div className="text-5xl mb-4">📦</div>
+            <div className="text-5xl mb-4 text-slate-300">-</div>
             <p>No driver loads found</p>
           </div>
         ) : (
@@ -457,17 +464,17 @@ export default function DriverLoadManagement() {
                             </button>
                             <button
                               onClick={() => openCounterSaleModal(load)}
-                              className="p-1.5 text-purple-600 hover:bg-purple-50 rounded-lg transition-colors"
+                              className="p-1.5 text-purple-600 hover:bg-purple-50 rounded-lg transition-colors text-xs font-medium"
                               title="Assign Counter Sale Orders"
                             >
-                              🛒
+                              +CS
                             </button>
                             <button
                               onClick={() => handleCompleteLoad(load)}
-                              className="p-1.5 text-green-600 hover:bg-green-50 rounded-lg transition-colors"
+                              className="p-1.5 text-green-600 hover:bg-green-50 rounded-lg transition-colors text-xs font-medium"
                               title="Mark Complete"
                             >
-                              ✅
+                              Done
                             </button>
                           </>
                         )}
@@ -516,19 +523,19 @@ export default function DriverLoadManagement() {
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                 <div className="bg-slate-50 rounded-lg p-3 text-center border">
                   <div className="text-lg font-bold text-slate-700">{formatCurrency(loadTotals.picklistValue)}</div>
-                  <div className="text-xs text-slate-600">📋 Picklist ({loadTotals.picklistCount} items)</div>
+                  <div className="text-xs text-slate-600">Picklist ({loadTotals.picklistCount} items)</div>
                   {loadTotals.pdfExpectedCollection > 0 && (
                     <div className="text-[10px] text-green-600 mt-1">PDF: {formatCurrency(loadTotals.pdfExpectedCollection)}</div>
                   )}
                 </div>
                 <div className="bg-amber-50 rounded-lg p-3 text-center border border-amber-200">
                   <div className="text-lg font-bold text-amber-700">{formatCurrency(loadTotals.manualValue)}</div>
-                  <div className="text-xs text-amber-600">🏪 Manual ({loadTotals.manualCount} items)</div>
+                  <div className="text-xs text-amber-600">Manual ({loadTotals.manualCount} items)</div>
                   <div className="text-[10px] text-amber-500 mt-1">Qty: {loadTotals.manualQty}</div>
                 </div>
                 <div className="bg-purple-50 rounded-lg p-3 text-center border border-purple-200">
                   <div className="text-lg font-bold text-purple-700">{formatCurrency(loadTotals.counterSaleValue)}</div>
-                  <div className="text-xs text-purple-600">🛒 Counter ({loadTotals.counterSaleCount} orders)</div>
+                  <div className="text-xs text-purple-600">Counter ({loadTotals.counterSaleCount} orders)</div>
                 </div>
                 <div className="bg-green-50 rounded-lg p-3 text-center border border-green-200">
                   <div className="text-lg font-bold text-green-700">
@@ -543,7 +550,7 @@ export default function DriverLoadManagement() {
             {selectedLoad.picklistItems?.length > 0 && (
               <div className="border rounded-lg overflow-hidden">
                 <div className="bg-slate-800 text-white px-4 py-2 font-semibold text-sm">
-                  📋 Picklist Items ({selectedLoad.picklistItems.length})
+                  Picklist Items ({selectedLoad.picklistItems.length})
                 </div>
                 <div className="overflow-x-auto max-h-48">
                   <table className="w-full text-sm">
@@ -611,7 +618,7 @@ export default function DriverLoadManagement() {
             {selectedLoad.counterSaleItems?.length > 0 && (
               <div className="border rounded-lg overflow-hidden border-purple-200">
                 <div className="bg-purple-500 text-white px-4 py-2 font-semibold text-sm">
-                  🛒 Counter Sale Orders ({selectedLoad.counterSaleItems.length})
+                  Counter Sale Orders ({selectedLoad.counterSaleItems.length})
                 </div>
                 <div className="overflow-x-auto max-h-48">
                   <table className="w-full text-sm">
@@ -659,13 +666,13 @@ export default function DriverLoadManagement() {
                   }}
                   className="flex-1 bg-purple-500 hover:bg-purple-600 text-white"
                 >
-                  🛒 Add Counter Sales
+                  Add Counter Sales
                 </Button>
                 <Button
                   onClick={() => handleCompleteLoad(selectedLoad)}
                   className="flex-1 bg-green-600 hover:bg-green-700 text-white"
                 >
-                  ✅ Mark Complete
+                  Mark Complete
                 </Button>
               </div>
             )}

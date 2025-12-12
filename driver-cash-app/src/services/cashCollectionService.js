@@ -77,3 +77,17 @@ export const getDriverStats = async (driverId, startDate, endDate) => {
     throw error;
   }
 };
+
+/**
+ * Get driver credit report (day-wise and overall)
+ * Returns pending credits from picklist, manual products, and counter sales
+ */
+export const getDriverCreditReport = async (driverId) => {
+  try {
+    const response = await api.get(`/cash-collections/credit-report/${driverId}`);
+    return response.data;
+  } catch (error) {
+    console.error('Error fetching credit report:', error);
+    throw error;
+  }
+};

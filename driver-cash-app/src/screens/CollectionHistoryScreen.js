@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   RefreshControl,
   ActivityIndicator,
+  Animated,
 } from 'react-native';
 import { getStoredUser } from '../services/authService';
 import { getDriverCollections } from '../services/cashCollectionService';
@@ -16,9 +17,19 @@ export default function CollectionHistoryScreen({ navigation }) {
   const [collections, setCollections] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  
+  // Animation
+  const fadeAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     loadData();
+    
+    // Start animation
+    Animated.timing(fadeAnim, {
+      toValue: 1,
+      duration: 400,
+      useNativeDriver: true,
+    }).start();
   }, []);
 
   const loadData = async () => {
@@ -128,7 +139,7 @@ export default function CollectionHistoryScreen({ navigation }) {
   }
 
   return (
-    <View style={styles.container}>
+    <Animated.View style={[styles.container, { opacity: fadeAnim }]}>
       <FlatList
         data={collections}
         renderItem={renderItem}
@@ -138,14 +149,14 @@ export default function CollectionHistoryScreen({ navigation }) {
         }
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
-            <Text style={styles.emptyText}>📋</Text>
+            <Text style={styles.emptyText}></Text>
             <Text style={styles.emptyTitle}>No Collections Yet</Text>
             <Text style={styles.emptySubtitle}>Your submitted cash collections will appear here</Text>
           </View>
         }
         contentContainerStyle={collections.length === 0 ? styles.emptyList : styles.list}
       />
-    </View>
+    </Animated.View>
   );
 }
 

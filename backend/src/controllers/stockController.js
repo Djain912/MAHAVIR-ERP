@@ -9,6 +9,7 @@ import { successResponse, errorResponse } from '../utils/response.js';
 /**
  * Create stock intake entry
  * POST /api/stock
+ * Simplified: Directly updates Product.quantity without batch tracking
  */
 export const createStockIn = async (req, res, next) => {
   try {
@@ -16,17 +17,12 @@ export const createStockIn = async (req, res, next) => {
     const stockData = {
       productId: req.body.productId || req.body.product,
       quantity: req.body.quantity,
-      batchNo: req.body.batchNo || req.body.batchNumber,
       dateReceived: req.body.dateReceived || new Date(),
-      expiryDate: req.body.expiryDate,
-      purchaseRate: req.body.purchaseRate,
-      isDamaged: req.body.isDamaged || false,
-      damageReason: req.body.damageReason,
-      damagedQuantity: req.body.damagedQuantity || 0
+      purchaseRate: req.body.purchaseRate
     };
     
-    const stock = await stockService.createStockIn(stockData);
-    return successResponse(res, 201, 'Purchase recorded successfully', stock);
+    const result = await stockService.createStockIn(stockData);
+    return successResponse(res, 201, 'Stock added successfully. Product quantity updated.', result);
   } catch (error) {
     next(error);
   }

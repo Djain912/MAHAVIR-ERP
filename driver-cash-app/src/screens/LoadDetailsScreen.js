@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   RefreshControl,
   ActivityIndicator,
+  Animated,
 } from 'react-native';
 import { getDriverCurrentLoad, startDriverLoad } from '../services/driverLoadService';
 import { getStoredUser } from '../services/authService';
@@ -16,11 +17,21 @@ export default function LoadDetailsScreen({ navigation, route }) {
   const [loading, setLoading] = useState(!route.params?.driverLoad);
   const [refreshing, setRefreshing] = useState(false);
   const [starting, setStarting] = useState(false);
+  
+  // Animation
+  const fadeAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     if (!load) {
       fetchLoadDetails();
     }
+    
+    // Start animation
+    Animated.timing(fadeAnim, {
+      toValue: 1,
+      duration: 400,
+      useNativeDriver: true,
+    }).start();
   }, []);
 
   const fetchLoadDetails = async () => {
@@ -85,7 +96,7 @@ export default function LoadDetailsScreen({ navigation, route }) {
   if (!load) {
     return (
       <View style={styles.emptyContainer}>
-        <Text style={styles.emptyIcon}>📦</Text>
+        <Text style={styles.emptyIcon}></Text>
         <Text style={styles.emptyText}>No active load found</Text>
         <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()}>
           <Text style={styles.backButtonText}>Go Back</Text>
@@ -108,8 +119,8 @@ export default function LoadDetailsScreen({ navigation, route }) {
   }, {});
 
   return (
-    <ScrollView
-      style={styles.container}
+    <Animated.ScrollView
+      style={[styles.container, { opacity: fadeAnim }]}
       refreshControl={
         <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#000000']} />
       }
@@ -129,7 +140,7 @@ export default function LoadDetailsScreen({ navigation, route }) {
               styles.statusText,
               load.status === 'InProgress' ? styles.statusTextInProgress : styles.statusTextAssigned
             ]}>
-              {load.status === 'InProgress' ? '🚗 In Progress' : '📦 Assigned'}
+              {load.status === 'InProgress' ? 'In Progress' : 'Assigned'}
             </Text>
           </View>
         </View>
@@ -152,19 +163,19 @@ export default function LoadDetailsScreen({ navigation, route }) {
         <View style={styles.collectionBreakdown}>
           <View style={styles.breakdownRow}>
             <View style={styles.breakdownItem}>
-              <Text style={styles.breakdownLabel}>📋 Picklist</Text>
+              <Text style={styles.breakdownLabel}>Picklist</Text>
               <Text style={styles.breakdownValue}>
                 {formatCurrency(load.pickListId?.expectedCollection || load.pickListTotals?.totalMrpValue || 0)}
               </Text>
             </View>
             <View style={styles.breakdownItem}>
-              <Text style={styles.breakdownLabel}>🏪 Manual</Text>
+              <Text style={styles.breakdownLabel}>Manual</Text>
               <Text style={styles.breakdownValue}>
                 {formatCurrency(load.manualProductsTotals?.totalValue || 0)}
               </Text>
             </View>
             <View style={styles.breakdownItem}>
-              <Text style={styles.breakdownLabel}>🛒 Counter</Text>
+              <Text style={styles.breakdownLabel}>Counter</Text>
               <Text style={styles.breakdownValue}>
                 {formatCurrency(load.counterSalesTotals?.totalAmount || 0)}
               </Text>
@@ -180,7 +191,7 @@ export default function LoadDetailsScreen({ navigation, route }) {
             disabled={starting}
           >
             <Text style={styles.startButtonText}>
-              {starting ? 'Starting...' : '🚀 Start Delivery'}
+              {starting ? 'Starting...' : 'Start Delivery'}
             </Text>
           </TouchableOpacity>
         )}
@@ -189,7 +200,7 @@ export default function LoadDetailsScreen({ navigation, route }) {
       {/* Picklist Info */}
       {load.pickListId && (
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>📋 Picklist Info</Text>
+          <Text style={styles.sectionTitle}>Picklist Info</Text>
           <View style={styles.infoCard}>
             <View style={styles.infoRow}>
               <Text style={styles.infoLabel}>Picklist #:</Text>
@@ -270,7 +281,7 @@ export default function LoadDetailsScreen({ navigation, route }) {
       {/* Picklist Items */}
       {(load.pickListItems || []).length > 0 && (
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>📦 Picklist Items ({load.pickListItems.length})</Text>
+          <Text style={styles.sectionTitle}>Picklist Items ({load.pickListItems.length})</Text>
           <View style={styles.itemsCard}>
             {load.pickListItems.map((item, idx) => (
               <View key={idx} style={styles.itemRow}>
@@ -295,7 +306,7 @@ export default function LoadDetailsScreen({ navigation, route }) {
       {/* Manual Products by Party */}
       {Object.keys(productsByParty).length > 0 && (
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>🏪 Manual Products - Delivery Details</Text>
+          <Text style={styles.sectionTitle}>Manual Products - Delivery Details</Text>
           
           {Object.entries(productsByParty).map(([partyName, data], partyIdx) => (
             <View key={partyIdx} style={styles.partyCard}>
@@ -308,7 +319,7 @@ export default function LoadDetailsScreen({ navigation, route }) {
                     styles.partyTypeText,
                     data.partyType === 'Wholesaler' ? styles.wholesalerText : styles.retailerText
                   ]}>
-                    {data.partyType === 'Wholesaler' ? '🏢 Wholesaler' : '🏪 Retailer'}
+                    {data.partyType === 'Wholesaler' ? 'Wholesaler' : 'Retailer'}
                   </Text>
                 </View>
                 <Text style={styles.partyName}>{partyName}</Text>
@@ -345,7 +356,7 @@ export default function LoadDetailsScreen({ navigation, route }) {
       {/* Counter Sale Orders */}
       {(load.counterSaleOrders || []).length > 0 && (
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>🛒 Counter Sale Orders ({load.counterSaleOrders.length})</Text>
+          <Text style={styles.sectionTitle}>Counter Sale Orders ({load.counterSaleOrders.length})</Text>
           
           {load.counterSaleOrders.map((order, idx) => {
             const orderData = order.orderId || order;
@@ -360,16 +371,16 @@ export default function LoadDetailsScreen({ navigation, route }) {
                   </Text>
                 </View>
                 <View style={styles.counterSaleCustomer}>
-                  <Text style={styles.customerIcon}>👤</Text>
+                  <Text style={styles.customerIcon}></Text>
                   <Text style={styles.customerName}>
                     {orderData.customerName || order.customerName || 'Walk-in Customer'}
                   </Text>
                 </View>
                 {orderData.customerPhone && (
-                  <Text style={styles.customerPhone}>📞 {orderData.customerPhone}</Text>
+                  <Text style={styles.customerPhone}>{orderData.customerPhone}</Text>
                 )}
                 {orderData.customerAddress && (
-                  <Text style={styles.customerAddress}>📍 {orderData.customerAddress}</Text>
+                  <Text style={styles.customerAddress}>{orderData.customerAddress}</Text>
                 )}
                 
                 {/* Order Items */}
@@ -413,7 +424,7 @@ export default function LoadDetailsScreen({ navigation, route }) {
 
       {/* Bottom Padding */}
       <View style={{ height: 30 }} />
-    </ScrollView>
+    </Animated.ScrollView>
   );
 }
 

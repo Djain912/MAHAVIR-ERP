@@ -169,16 +169,19 @@ const AttendanceMarking = () => {
   if (loading) return <Loading />;
 
   return (
-    <div className="space-y-6">
-      <div className="flex justify-between items-center">
-        <h1 className="text-2xl font-bold text-slate-800">Daily Attendance</h1>
-        <input
-          type="date"
-          value={selectedDate}
-          onChange={(e) => setSelectedDate(e.target.value)}
-          className="px-4 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-slate-500"
-          max={new Date().toISOString().split('T')[0]}
-        />
+    <div className="space-y-3">
+      <div className="flex justify-between items-center mb-3 pb-3 border-b-2 border-gray-800">
+        <h1 className="text-xl font-bold text-gray-900 uppercase">DAILY ATTENDANCE</h1>
+        <div className="flex items-center gap-3">
+          <input
+            type="date"
+            value={selectedDate}
+            onChange={(e) => setSelectedDate(e.target.value)}
+            className="px-2 py-1 border border-gray-400 text-xs"
+            max={new Date().toISOString().split('T')[0]}
+          />
+          <div className="text-sm text-gray-600">{new Date(selectedDate).toLocaleDateString('en-IN')}</div>
+        </div>
       </div>
 
       {/* Summary */}

@@ -19,7 +19,8 @@ const Layout = () => {
     { path: '/', label: 'Dashboard', icon: FaHome },
     { path: '/stock-intake', label: 'Purchase', icon: FaBox },
     { path: '/dispatch', label: 'Driver Dispatch', icon: FaTruck },
-    { path: '/driver-load-builder', label: 'Driver Load Builder', icon: FaShippingFast },
+    { path: '/driver-loads', label: 'Driver Loads', icon: FaShippingFast },
+    { path: '/driver-load-builder', label: 'Create Driver Load', icon: FaShippingFast },
     { path: '/users', label: 'User Management', icon: FaUsers },
     { path: '/retailers', label: 'Retailers', icon: FaStore },
     { path: '/wholesalers', label: 'Wholesalers', icon: FaWarehouse },
@@ -28,6 +29,8 @@ const Layout = () => {
     { path: '/driver-collections', label: 'Driver Collections', icon: FaClipboardList },
     { path: '/cheques', label: 'Cheque Management', icon: FaMoneyCheck },
     { path: '/credit-management', label: 'Credit Management', icon: FaCreditCard },
+    { path: '/credit-collections', label: 'Credit Collections', icon: FaCreditCard },
+    { path: '/cash-collections', label: 'Cash Collections', icon: FaMoneyBillWave },
     { path: '/attendance', label: 'Attendance', icon: FaCalendarCheck },
     { path: '/salary', label: 'Salary (Old)', icon: FaFileInvoiceDollar },
     { path: '/salary-new', label: 'Salary Management', icon: FaFileInvoiceDollar },
@@ -50,49 +53,52 @@ const Layout = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex">
-      {/* Modern Sidebar */}
+    <div className="min-h-screen bg-[#f5f5f5] flex">
+      {/* TRUE Excel Sidebar */}
       <aside
-        className={`bg-white border-r border-slate-200 transition-all duration-300 flex-shrink-0 ${
+        className={`border-r border-[#d4d4d4] flex-shrink-0 ${
           sidebarOpen ? 'w-56' : 'w-16'
-        } fixed h-screen z-20 shadow-soft`}
+        } fixed h-screen z-20`}
+        style={{
+          background: 'linear-gradient(to bottom, #f9f9f9 0%, #f0f0f0 100%)'
+        }}
       >
         <div className="h-full flex flex-col">
-          {/* Logo/Brand */}
-          <div className={`flex items-center ${sidebarOpen ? 'justify-between px-4' : 'flex-col gap-2 px-2'} py-3`}>
+          {/* Logo/Brand - Excel Ribbon Style */}
+          <div className={`flex items-center ${sidebarOpen ? 'justify-between px-3' : 'flex-col gap-1 px-2'} py-2 border-b border-[#d4d4d4] bg-white`}>
             {sidebarOpen ? (
               <>
                 <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 bg-gradient-to-br from-slate-700 to-slate-900 rounded-lg flex items-center justify-center">
+                  <div className="w-7 h-7 bg-[#0078d4] flex items-center justify-center" style={{boxShadow: '0 1px 2px rgba(0,0,0,0.2)'}}>
                     <span className="text-white font-bold text-xs">CC</span>
                   </div>
-                  <span className="text-sm font-bold text-slate-800">Coca-Cola ERP</span>
+                  <span className="text-[11px] font-semibold text-[#444]">Coca-Cola ERP</span>
                 </div>
                 <button
                   onClick={() => setSidebarOpen(false)}
-                  className="text-slate-400 hover:text-slate-600 hover:bg-slate-100 p-1.5 rounded-lg transition-colors"
+                  className="text-[#666] hover:bg-[#e7f4ff] p-1.5"
                 >
-                  <FaTimes size={12} />
+                  <FaTimes size={10} />
                 </button>
               </>
             ) : (
               <>
-                <div className="w-9 h-9 bg-gradient-to-br from-slate-700 to-slate-900 rounded-lg flex items-center justify-center">
+                <div className="w-7 h-7 bg-[#0078d4] flex items-center justify-center" style={{boxShadow: '0 1px 2px rgba(0,0,0,0.2)'}}>
                   <span className="text-white font-bold text-xs">CC</span>
                 </div>
                 <button
                   onClick={() => setSidebarOpen(true)}
-                  className="text-slate-400 hover:text-slate-600 hover:bg-slate-100 p-1.5 rounded-lg transition-colors"
+                  className="text-[#666] hover:bg-[#e7f4ff] p-1.5 mt-2"
                   title="Expand sidebar"
                 >
-                  <FaBars size={14} />
+                  <FaBars size={10} />
                 </button>
               </>
             )}
           </div>
 
-          {/* Navigation */}
-          <nav className={`flex-1 overflow-y-auto py-2 custom-scrollbar ${sidebarOpen ? 'px-2' : 'px-1.5'}`}>
+          {/* Navigation - Excel Ribbon Style */}
+          <nav className={`flex-1 overflow-y-auto py-0 ${sidebarOpen ? 'px-0' : 'px-0'}`}>
             {menuItems.map((item) => {
               const Icon = item.icon;
               const isActive = location.pathname === item.path;
@@ -100,24 +106,24 @@ const Layout = () => {
                 <Link
                   key={item.path}
                   to={item.path}
-                  className={`relative group flex items-center ${sidebarOpen ? 'gap-3 px-3' : 'justify-center'} py-2.5 my-0.5 rounded-xl transition-all duration-200 ${
+                  className={`relative group flex items-center ${sidebarOpen ? 'gap-2 px-3' : 'justify-center'} py-2 border-b border-[#e0e0e0] ${
                     isActive
-                      ? 'bg-slate-800 text-white shadow-soft'
-                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-800'
+                      ? 'bg-[#cce8ff] border-l-2 border-l-[#0078d4] text-black font-semibold'
+                      : 'text-[#444] hover:bg-[#e7f4ff]'
                   }`}
                   title={!sidebarOpen ? item.label : ''}
+                  style={isActive ? {boxShadow: 'inset 0 0 0 1px #0078d4'} : {}}
                 >
                   <Icon 
-                    className={`flex-shrink-0 ${isActive ? 'text-white' : 'text-slate-500 group-hover:text-slate-700'}`} 
-                    size={18} 
+                    className={`flex-shrink-0 ${isActive ? 'text-[#0078d4]' : 'text-[#666]'}`}
+                    size={14} 
                   />
-                  {sidebarOpen && <span className="text-sm font-medium truncate">{item.label}</span>}
+                  {sidebarOpen && <span className="text-[11px] truncate">{item.label}</span>}
                   
-                  {/* Tooltip for collapsed state */}
+                  {/* Excel Tooltip */}
                   {!sidebarOpen && (
-                    <div className="absolute left-full ml-2 px-2 py-1 bg-slate-800 text-white text-xs rounded-md opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 whitespace-nowrap z-50 shadow-lg">
+                    <div className="absolute left-full ml-2 px-3 py-1.5 bg-[#444] text-white text-[10px] opacity-0 invisible group-hover:opacity-100 group-hover:visible whitespace-nowrap z-50 shadow-lg">
                       {item.label}
-                      <div className="absolute left-0 top-1/2 -translate-x-1 -translate-y-1/2 border-4 border-transparent border-r-slate-800"></div>
                     </div>
                   )}
                 </Link>
@@ -125,39 +131,41 @@ const Layout = () => {
             })}
           </nav>
 
-          {/* User & Logout at Bottom */}
-          <div className={`${sidebarOpen ? 'px-3 py-2 border-t border-slate-100' : 'px-1.5 py-2'}`}>
+          {/* User & Logout at Bottom - Excel Style */}
+          <div className={`${sidebarOpen ? 'px-2 py-2 border-t border-[#d4d4d4]' : 'px-1 py-2'} bg-white`}>
             {sidebarOpen ? (
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <div className="w-7 h-7 rounded-full bg-gradient-to-br from-slate-600 to-slate-800 flex items-center justify-center text-white font-semibold text-xs">
-                    A
+                  <div className="w-7 h-7 bg-[#0078d4] flex items-center justify-center text-white font-bold text-[12px]" style={{boxShadow: '0 1px 2px rgba(0,0,0,0.1)'}}>
+                    {user?.name?.charAt(0)?.toUpperCase() || 'A'}
                   </div>
-                  <span className="text-xs font-medium text-slate-600">Admin</span>
+                  <div className="flex flex-col min-w-0">
+                    <span className="text-[13px] font-medium text-[#000] truncate">{user?.name || 'Admin'}</span>
+                    <span className="text-[11px] text-[#000] truncate">{user?.role || 'Admin'}</span>
+                  </div>
                 </div>
                 <button
                   onClick={handleLogout}
-                  className="p-1.5 text-slate-400 hover:text-rose-500 hover:bg-rose-50 rounded-lg transition-colors"
+                  className="p-1.5 text-[#000] hover:bg-[#e7f4ff] hover:text-[#0078d4] border border-[#d4d4d4] btn"
                   title="Logout"
                 >
                   <FaSignOutAlt size={14} />
                 </button>
               </div>
             ) : (
-              <div className="flex flex-col items-center gap-1">
-                <div className="w-8 h-8 rounded-full bg-gradient-to-br from-slate-600 to-slate-800 flex items-center justify-center text-white font-semibold text-xs">
-                  A
+              <div className="flex flex-col items-center gap-2">
+                <div className="w-7 h-7 bg-[#0078d4] flex items-center justify-center text-white font-bold text-[12px]" style={{boxShadow: '0 1px 2px rgba(0,0,0,0.1)'}}>
+                  {user?.name?.charAt(0)?.toUpperCase() || 'A'}
                 </div>
                 <button
                   onClick={handleLogout}
-                  className="relative group p-2 text-slate-400 hover:text-rose-500 hover:bg-rose-50 rounded-lg transition-colors"
+                  className="relative group p-1 text-[#000] hover:bg-[#e7f4ff] hover:text-[#0078d4]"
                   title="Logout"
                 >
-                  <FaSignOutAlt size={14} />
+                  <FaSignOutAlt size={13} />
                   {/* Tooltip */}
-                  <div className="absolute left-full ml-2 px-2 py-1 bg-slate-800 text-white text-xs rounded-md opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 whitespace-nowrap z-50 shadow-lg">
+                  <div className="absolute left-full ml-2 px-2 py-1 bg-[#444] text-white text-[10px] opacity-0 invisible group-hover:opacity-100 group-hover:visible whitespace-nowrap z-50" style={{boxShadow: '0 2px 8px rgba(0,0,0,0.3)'}}>
                     Logout
-                    <div className="absolute left-0 top-1/2 -translate-x-1 -translate-y-1/2 border-4 border-transparent border-r-slate-800"></div>
                   </div>
                 </button>
               </div>
@@ -166,38 +174,34 @@ const Layout = () => {
         </div>
       </aside>
 
-      {/* Main Content Area */}
-      <div className={`flex-1 flex flex-col min-h-screen min-w-0 transition-all duration-300 ${sidebarOpen ? 'ml-56' : 'ml-16'}`}>
-        {/* Page Content */}
-        <main className="flex-1 p-6 overflow-x-auto bg-slate-50">
+      {/* Main Content Area - Excel Worksheet Style */}
+      <div className={`flex-1 flex flex-col min-h-screen min-w-0 ${sidebarOpen ? 'ml-56' : 'ml-16'}`}>
+        {/* Excel Toolbar */}
+        <div className="excel-toolbar">
+          <span className="text-[13px] font-semibold text-[#000]">{user?.name || 'Admin'}</span>
+          <span className="text-[12px] text-[#000]">|</span>
+          <span className="text-[12px] text-[#000]">{user?.role || 'Administrator'}</span>
+        </div>
+        
+        {/* Excel Worksheet Content */}
+        <main className="flex-1 p-4 overflow-x-auto bg-[#f5f5f5]">
           <Outlet />
         </main>
+        
+        {/* Excel Status Bar */}
+        <div className="excel-statusbar">
+          <span>Ready</span>
+          <span>Mahavir ERP v1.0</span>
+        </div>
       </div>
 
       {/* Mobile Sidebar Overlay */}
       {sidebarOpen && (
         <div
-          className="fixed inset-0 bg-slate-900/40 z-10 lg:hidden backdrop-blur-sm transition-opacity"
+          className="fixed inset-0 bg-black/20 z-10 lg:hidden"
           onClick={() => setSidebarOpen(false)}
         />
       )}
-      
-      {/* Custom Scrollbar Styles */}
-      <style jsx>{`
-        .custom-scrollbar::-webkit-scrollbar {
-          width: 4px;
-        }
-        .custom-scrollbar::-webkit-scrollbar-track {
-          background: transparent;
-        }
-        .custom-scrollbar::-webkit-scrollbar-thumb {
-          background: #CBD5E1;
-          border-radius: 4px;
-        }
-        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-          background: #94A3B8;
-        }
-      `}</style>
     </div>
   );
 };

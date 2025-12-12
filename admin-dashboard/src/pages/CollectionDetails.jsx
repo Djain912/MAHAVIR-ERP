@@ -4,7 +4,7 @@
  * Manage cash, cheque, and credit bifurcation for driver collections
  */
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { 
@@ -14,7 +14,7 @@ import {
   FaHandHoldingUsd, FaExclamationTriangle, FaHistory,
   FaUserTie, FaReceipt, FaBan, FaUndo, FaCoins,
   FaMoneyCheck, FaShoppingCart, FaClipboardList, FaWineBottle,
-  FaTruck, FaCalendarAlt
+  FaTruck, FaCalendarAlt, FaCashRegister
 } from 'react-icons/fa';
 import Card from '../components/Card';
 import { getCashCollectionById, updateCollectionDetails } from '../services/cashCollectionService';
@@ -43,6 +43,7 @@ const CollectionDetails = () => {
   const [cashForm, setCashForm] = useState({
     shopId: '',
     shopName: '',
+    billType: 'Picklist',
     amount: '',
     remarks: '',
     // Denomination breakdown for cash allocation
@@ -64,6 +65,7 @@ const CollectionDetails = () => {
   const [chequeForm, setChequeForm] = useState({
     shopId: '',
     shopName: '',
+    billType: 'Picklist',
     chequeNumber: '',
     chequeDate: '',
     bankName: '',
@@ -78,6 +80,7 @@ const CollectionDetails = () => {
   const [creditForm, setCreditForm] = useState({
     shopId: '',
     shopName: '',
+    billType: 'Picklist',
     creditAmount: '',
     receivedAmount: '',
     remarks: ''
@@ -144,21 +147,21 @@ const CollectionDetails = () => {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  useEffect(() => {
-    // Filter shops based on search term
-    if (shopSearchTerm.trim()) {
-      const filtered = shops.filter(shop => 
-        shop.name.toLowerCase().includes(shopSearchTerm.toLowerCase()) ||
-        shop.phone?.toLowerCase().includes(shopSearchTerm.toLowerCase()) ||
-        shop.shopName?.toLowerCase().includes(shopSearchTerm.toLowerCase())
-      );
-      setFilteredShops(filtered);
-      setShowShopDropdown(true);
-    } else {
-      setFilteredShops([]);
-      setShowShopDropdown(false);
-    }
+  // Memoized shop filtering - only recalculates when shops or search term changes
+  const memoizedFilteredShops = useMemo(() => {
+    if (!shopSearchTerm.trim()) return [];
+    return shops.filter(shop => 
+      shop.name.toLowerCase().includes(shopSearchTerm.toLowerCase()) ||
+      shop.phone?.toLowerCase().includes(shopSearchTerm.toLowerCase()) ||
+      shop.shopName?.toLowerCase().includes(shopSearchTerm.toLowerCase())
+    );
   }, [shopSearchTerm, shops]);
+
+  useEffect(() => {
+    // Update filtered shops and dropdown visibility
+    setFilteredShops(memoizedFilteredShops);
+    setShowShopDropdown(memoizedFilteredShops.length > 0 && shopSearchTerm.trim().length > 0);
+  }, [memoizedFilteredShops, shopSearchTerm]);
 
   const fetchCollectionDetails = async () => {
     try {
@@ -186,16 +189,16 @@ const CollectionDetails = () => {
           setPreviousCredits(collectionData.previousCredits.map((item, idx) => ({ ...item, id: Date.now() + idx })));
         }
         if (collectionData.creditReceivedAllocations) {
-          console.log('✅ Loading Credit Received Allocations:', collectionData.creditReceivedAllocations);
+          console.log('[Load] Credit Received Allocations:', collectionData.creditReceivedAllocations);
           setCreditReceivedAllocations(collectionData.creditReceivedAllocations.map((item, idx) => ({ ...item, id: Date.now() + idx })));
         } else {
-          console.log('❌ No Credit Received Allocations found');
+          console.log('[Load] No Credit Received Allocations found');
         }
         if (collectionData.bounceReceivedAllocations) {
-          console.log('✅ Loading Bounce Received Allocations:', collectionData.bounceReceivedAllocations);
+          console.log('[Load] Bounce Received Allocations:', collectionData.bounceReceivedAllocations);
           setBounceReceivedAllocations(collectionData.bounceReceivedAllocations.map((item, idx) => ({ ...item, id: Date.now() + idx })));
         } else {
-          console.log('❌ No Bounce Received Allocations found');
+          console.log('[Load] No Bounce Received Allocations found');
         }
       }
     } catch (error) {
@@ -274,6 +277,186 @@ const CollectionDetails = () => {
     };
   };
 
+  // Helper function to detect bill reference for a shop with section auto-detection
+  const detectBillReference = (shopId, shopName) => {
+    if (!collection) return null;
+
+    // Priority 1: Check Counter Sales Collection (most specific)
+    if (collection.counterSalesCollection?.orders && collection.counterSalesCollection.orders.length > 0) {
+      // Try to find specific order for this shop
+      const shopOrder = collection.counterSalesCollection.orders.find(
+        order => order.customerName === shopName || 
+                (order.customerPhone && order.customerPhone === shopId)
+      );
+      
+      if (shopOrder) {
+        return {
+          type: 'Counter',
+          section: 'counterSales',
+          billNumber: shopOrder.orderNumber || 'Counter-' + collection._id?.substring(0, 8),
+          dispatchId: collection.dispatchId?._id || collection.dispatchId
+        };
+      }
+    }
+
+    // Priority 2: Check Manual Products Collection
+    if (collection.manualProductsCollection && collection.manualProductsCollection.expectedAmount > 0) {
+      const manualBillNumber = collection.manualProductsCollection.billNumber || 'Manual-' + collection._id?.substring(0, 8);
+      return {
+        type: 'Manual',
+        section: 'manualProducts',
+        billNumber: manualBillNumber,
+        dispatchId: collection.dispatchId?._id || collection.dispatchId
+      };
+    }
+
+    // Priority 3: Check Picklist Collection (default for regular route customers)
+    if (collection.picklistCollection && collection.picklistCollection.expectedAmount > 0) {
+      const pickListNumber = collection.picklistCollection.pickListNumber || 
+                            collection.pickListId?.pickListNumber || 
+                            'N/A';
+      return {
+        type: 'Picklist',
+        section: 'picklist',
+        billNumber: pickListNumber,
+        dispatchId: collection.dispatchId?._id || collection.dispatchId
+      };
+    }
+
+    // Fallback: If only counter sales exist without specific match
+    if (collection.counterSalesCollection?.orders && collection.counterSalesCollection.orders.length > 0) {
+      return {
+        type: 'Counter',
+        section: 'counterSales',
+        billNumber: 'Counter-' + collection._id?.substring(0, 8),
+        dispatchId: collection.dispatchId?._id || collection.dispatchId
+      };
+    }
+
+    // No specific bill type detected
+    return null;
+  };
+
+  // Get section totals from collection
+  // Memoized section totals calculation - only recalculates when collection changes
+  const getSectionTotals = useMemo(() => {
+    if (!collection) return { picklist: {}, manualProducts: {}, counterSales: {} };
+    
+    const sections = {
+      picklist: {
+        expectedCash: 0,
+        expectedCheque: 0,
+        expectedCredit: 0,
+        collectedCash: 0,
+        collectedCheque: 0,
+        collectedCredit: 0
+      },
+      manualProducts: {
+        expectedCash: 0,
+        expectedCheque: 0,
+        expectedCredit: 0,
+        collectedCash: 0,
+        collectedCheque: 0,
+        collectedCredit: 0
+      },
+      counterSales: {
+        expectedCash: 0,
+        expectedCheque: 0,
+        expectedCredit: 0,
+        collectedCash: 0,
+        collectedCheque: 0,
+        collectedCredit: 0
+      }
+    };
+
+    // Picklist section
+    if (collection.picklistCollection) {
+      sections.picklist.collectedCash = collection.picklistCollection.cashCollection?.totalCash || 0;
+      sections.picklist.collectedCheque = collection.picklistCollection.chequeAmount || 0;
+      sections.picklist.collectedCredit = collection.picklistCollection.creditAmount || 0;
+      sections.picklist.expectedCash = collection.picklistCollection.cashCollection?.totalCash || 0;
+      sections.picklist.expectedCheque = collection.picklistCollection.chequeAmount || 0;
+      sections.picklist.expectedCredit = collection.picklistCollection.creditAmount || 0;
+    }
+
+    // Manual Products section
+    if (collection.manualProductsCollection) {
+      sections.manualProducts.collectedCash = collection.manualProductsCollection.cashCollection?.totalCash || 0;
+      sections.manualProducts.collectedCheque = collection.manualProductsCollection.chequeAmount || 0;
+      sections.manualProducts.collectedCredit = collection.manualProductsCollection.creditAmount || 0;
+      sections.manualProducts.expectedCash = collection.manualProductsCollection.cashCollection?.totalCash || 0;
+      sections.manualProducts.expectedCheque = collection.manualProductsCollection.chequeAmount || 0;
+      sections.manualProducts.expectedCredit = collection.manualProductsCollection.creditAmount || 0;
+    }
+
+    // Counter Sales section
+    if (collection.counterSalesCollection) {
+      sections.counterSales.collectedCash = collection.counterSalesCollection.totalCashCollected || 0;
+      sections.counterSales.collectedCheque = collection.counterSalesCollection.totalChequeCollected || 0;
+      sections.counterSales.collectedCredit = collection.counterSalesCollection.totalCreditGiven || 0;
+      sections.counterSales.expectedCash = collection.counterSalesCollection.totalCashCollected || 0;
+      sections.counterSales.expectedCheque = collection.counterSalesCollection.totalChequeCollected || 0;
+      sections.counterSales.expectedCredit = collection.counterSalesCollection.totalCreditGiven || 0;
+    }
+
+    return sections;
+  }, [collection]);
+
+  // Memoized section allocations - only recalculates when allocations change
+  const getSectionAllocations = useMemo(() => {
+    const allocated = {
+      picklist: { cash: 0, cheque: 0, credit: 0 },
+      manualProducts: { cash: 0, cheque: 0, credit: 0 },
+      counterSales: { cash: 0, cheque: 0, credit: 0 }
+    };
+
+    // Sum cash allocations by section
+    cashAllocations.forEach(alloc => {
+      const section = alloc.billReference?.section || 'picklist';
+      allocated[section].cash += parseFloat(alloc.amount) || 0;
+    });
+
+    // Sum cheque allocations by section
+    chequeAllocations.forEach(alloc => {
+      const section = alloc.billReference?.section || 'picklist';
+      allocated[section].cheque += parseFloat(alloc.amount) || 0;
+    });
+
+    // Sum credit allocations by section
+    creditAllocations.forEach(alloc => {
+      const section = alloc.billReference?.section || 'picklist';
+      allocated[section].credit += parseFloat(alloc.creditAmount) || 0;
+    });
+
+    return allocated;
+  }, [cashAllocations, chequeAllocations, creditAllocations]);
+
+  // Memoized remaining amounts - only recalculates when totals or allocations change
+  const getSectionRemaining = useMemo(() => {
+    const totals = getSectionTotals;
+    const allocated = getSectionAllocations;
+    
+    const remaining = {
+      picklist: {
+        cash: (totals.picklist?.expectedCash || 0) - (allocated.picklist?.cash || 0),
+        cheque: (totals.picklist?.expectedCheque || 0) - (allocated.picklist?.cheque || 0),
+        credit: (totals.picklist?.expectedCredit || 0) - (allocated.picklist?.credit || 0)
+      },
+      manualProducts: {
+        cash: (totals.manualProducts?.expectedCash || 0) - (allocated.manualProducts?.cash || 0),
+        cheque: (totals.manualProducts?.expectedCheque || 0) - (allocated.manualProducts?.cheque || 0),
+        credit: (totals.manualProducts?.expectedCredit || 0) - (allocated.manualProducts?.credit || 0)
+      },
+      counterSales: {
+        cash: (totals.counterSales?.expectedCash || 0) - (allocated.counterSales?.cash || 0),
+        cheque: (totals.counterSales?.expectedCheque || 0) - (allocated.counterSales?.cheque || 0),
+        credit: (totals.counterSales?.expectedCredit || 0) - (allocated.counterSales?.credit || 0)
+      }
+    };
+
+    return remaining;
+  }, [getSectionTotals, getSectionAllocations]);
+
   // Helper function to select shop from dropdown
   const handleSelectShop = (shop, formType) => {
     const shopData = {
@@ -303,11 +486,29 @@ const CollectionDetails = () => {
 
   // Calculate totals
   const getTotalAllocatedCash = () => {
-    return cashAllocations.reduce((sum, item) => sum + parseFloat(item.amount || 0), 0);
+    // Cash from regular cash allocations
+    const regularCash = cashAllocations.reduce((sum, item) => sum + parseFloat(item.amount || 0), 0);
+    
+    // Cash from credit received allocations
+    const creditReceivedCash = creditReceivedAllocations.reduce((sum, item) => sum + parseFloat(item.cashAmount || 0), 0);
+    
+    // Cash from bounce received allocations
+    const bounceReceivedCash = bounceReceivedAllocations.reduce((sum, item) => sum + parseFloat(item.cashAmount || 0), 0);
+    
+    return regularCash + creditReceivedCash + bounceReceivedCash;
   };
 
   const getTotalAllocatedCheque = () => {
-    return chequeAllocations.reduce((sum, item) => sum + parseFloat(item.amount || 0), 0);
+    // Cheques from regular cheque allocations
+    const regularCheques = chequeAllocations.reduce((sum, item) => sum + parseFloat(item.amount || 0), 0);
+    
+    // Cheques from credit received allocations
+    const creditReceivedCheques = creditReceivedAllocations.reduce((sum, item) => sum + parseFloat(item.chequeAmount || 0), 0);
+    
+    // Cheques from bounce received allocations
+    const bounceReceivedCheques = bounceReceivedAllocations.reduce((sum, item) => sum + parseFloat(item.chequeAmount || 0), 0);
+    
+    return regularCheques + creditReceivedCheques + bounceReceivedCheques;
   };
 
   const getTotalAllocatedCredit = () => {
@@ -326,25 +527,80 @@ const CollectionDetails = () => {
     return (collection?.totalCreditGiven || 0) - getTotalAllocatedCredit();
   };
 
-  // Check if all amounts are fully bifurcated
+  // Check if all amounts are fully bifurcated (section-wise validation)
   const isFullyBifurcated = () => {
+    const remaining = getSectionRemaining;
+    const totals = getSectionTotals;
+    
+    // Only check sections that have amounts
+    const picklistHasAmount = (totals.picklist?.expectedCash || 0) > 0 || (totals.picklist?.expectedCheque || 0) > 0 || (totals.picklist?.expectedCredit || 0) > 0;
+    const picklistComplete = !picklistHasAmount || ((remaining.picklist?.cash || 0) === 0 && (remaining.picklist?.cheque || 0) === 0 && (remaining.picklist?.credit || 0) === 0);
+    
+    const manualHasAmount = (totals.manualProducts?.expectedCash || 0) > 0 || (totals.manualProducts?.expectedCheque || 0) > 0 || (totals.manualProducts?.expectedCredit || 0) > 0;
+    const manualComplete = !manualHasAmount || ((remaining.manualProducts?.cash || 0) === 0 && (remaining.manualProducts?.cheque || 0) === 0 && (remaining.manualProducts?.credit || 0) === 0);
+    
+    const counterHasAmount = (totals.counterSales?.expectedCash || 0) > 0 || (totals.counterSales?.expectedCheque || 0) > 0 || (totals.counterSales?.expectedCredit || 0) > 0;
+    const counterComplete = !counterHasAmount || ((remaining.counterSales?.cash || 0) === 0 && (remaining.counterSales?.cheque || 0) === 0 && (remaining.counterSales?.credit || 0) === 0);
+    
+    // Credit received and bounce received (from commonCollection)
     const creditReceivedTotal = (collection?.creditReceivedCash || 0) + (collection?.creditReceivedCheque || 0);
     const bounceReceivedTotal = (collection?.bounceReceivedCash || 0) + (collection?.bounceReceivedCheque || 0);
     
-    return getRemainingCash() === 0 && 
-           getRemainingCheque() === 0 && 
-           getRemainingCredit() === 0 &&
-           (creditReceivedTotal === 0 || getRemainingCreditReceived() === 0) &&
-           (bounceReceivedTotal === 0 || getRemainingBounceReceived() === 0);
+    const creditReceivedComplete = creditReceivedTotal === 0 || getRemainingCreditReceived() === 0;
+    const bounceReceivedComplete = bounceReceivedTotal === 0 || getRemainingBounceReceived() === 0;
+    
+    // All sections with amounts must be complete
+    return picklistComplete && manualComplete && counterComplete && 
+           creditReceivedComplete && bounceReceivedComplete;
   };
 
-  // Get driver's available denominations (what driver brought)
+  // Get driver's available denominations (what driver brought from ALL sections)
   const getDriverDenominations = () => {
-    if (!collection?.denominations) return {};
-    const driverDenoms = {};
-    collection.denominations.forEach(d => {
-      driverDenoms[d.noteValue] = d.noteCount || 0;
-    });
+    const driverDenoms = { 2000: 0, 500: 0, 200: 0, 100: 0, 50: 0, 20: 0, 10: 0, coins: 0 };
+    
+    // From Picklist collection
+    if (collection?.picklistCollection?.cashCollection?.denominations) {
+      collection.picklistCollection.cashCollection.denominations.forEach(d => {
+        if (driverDenoms.hasOwnProperty(d.noteValue)) {
+          driverDenoms[d.noteValue] += d.noteCount || 0;
+        }
+      });
+      driverDenoms.coins += collection.picklistCollection.cashCollection.coins || 0;
+    }
+    
+    // From Manual Products collection
+    if (collection?.manualProductsCollection?.cashCollection?.denominations) {
+      collection.manualProductsCollection.cashCollection.denominations.forEach(d => {
+        if (driverDenoms.hasOwnProperty(d.noteValue)) {
+          driverDenoms[d.noteValue] += d.noteCount || 0;
+        }
+      });
+      driverDenoms.coins += collection.manualProductsCollection.cashCollection.coins || 0;
+    }
+    
+    // From Counter Sales collection
+    if (collection?.counterSalesCollection?.orders) {
+      collection.counterSalesCollection.orders.forEach(order => {
+        if (order.cashCollection?.denominations) {
+          order.cashCollection.denominations.forEach(d => {
+            if (driverDenoms.hasOwnProperty(d.noteValue)) {
+              driverDenoms[d.noteValue] += d.noteCount || 0;
+            }
+          });
+          driverDenoms.coins += order.cashCollection.coins || 0;
+        }
+      });
+    }
+    
+    // Fallback to legacy denominations if V2 collections not available
+    if (!collection?.picklistCollection && !collection?.manualProductsCollection && !collection?.counterSalesCollection) {
+      if (collection?.denominations) {
+        collection.denominations.forEach(d => {
+          driverDenoms[d.noteValue] = d.noteCount || 0;
+        });
+      }
+    }
+    
     return driverDenoms;
   };
 
@@ -507,11 +763,31 @@ const CollectionDetails = () => {
       return;
     }
 
-    const remaining = getRemainingCash();
-    if (amount > remaining) {
-      toast.error(`Amount exceeds remaining cash (₹${remaining})`);
+    // Map billType to section
+    const sectionMap = {
+      'Picklist': 'picklist',
+      'Manual': 'manualProducts',
+      'Counter': 'counterSales'
+    };
+    const section = sectionMap[cashForm.billType];
+
+    // Validate section-wise remaining
+    const sectionRemainingCash = getSectionRemaining[section]?.cash || 0;
+    
+    if (amount > sectionRemainingCash) {
+      toast.error(`Amount exceeds ${cashForm.billType} section remaining cash (₹${sectionRemainingCash.toLocaleString()})`);
       return;
     }
+
+    // Build bill reference from selected billType
+    const billReference = {
+      type: cashForm.billType,
+      section: section,
+      billNumber: cashForm.billType === 'Picklist' ? (collection.picklistCollection?.pickListNumber || 'N/A') :
+                  cashForm.billType === 'Manual' ? (collection.manualProductsCollection?.billNumber || 'Manual-' + collection._id?.substring(0, 8)) :
+                  'Counter-' + collection._id?.substring(0, 8),
+      dispatchId: collection.dispatchId?._id || collection.dispatchId
+    };
 
     // Build denominations array for the allocation
     const denominationsArray = Object.entries(cashForm.denominations)
@@ -527,25 +803,25 @@ const CollectionDetails = () => {
       amount, 
       id: Date.now(),
       denominations: denominationsArray,
-      coins: parseFloat(cashForm.coins) || 0
+      coins: parseFloat(cashForm.coins) || 0,
+      billReference: billReference
     }]);
     setCashForm({ 
       shopId: '', 
       shopName: '', 
       shopType: '', 
-      shopPhone: '', 
+      shopPhone: '',
+      billType: 'Picklist',
       amount: '', 
       remarks: '',
       denominations: { 2000: 0, 500: 0, 200: 0, 100: 0, 50: 0, 20: 0, 10: 0 },
       coins: 0
     });
     setShowAddCashModal(false);
-    toast.success('Cash allocation added');
   };
 
   const handleDeleteCash = (id) => {
     setCashAllocations(cashAllocations.filter(item => item.id !== id));
-    toast.success('Cash allocation removed');
   };
 
   // Cheque handlers
@@ -569,18 +845,44 @@ const CollectionDetails = () => {
       return;
     }
 
-    const remaining = getRemainingCheque();
-    if (amount > remaining) {
-      toast.error(`Amount exceeds remaining cheque (₹${remaining})`);
+    // Map billType to section
+    const sectionMap = {
+      'Picklist': 'picklist',
+      'Manual': 'manualProducts',
+      'Counter': 'counterSales'
+    };
+    const section = sectionMap[chequeForm.billType];
+
+    // Validate section-wise remaining
+    const sectionRemainingCheque = getSectionRemaining[section]?.cheque || 0;
+    
+    if (amount > sectionRemainingCheque) {
+      toast.error(`Amount exceeds ${chequeForm.billType} section remaining cheque (₹${sectionRemainingCheque.toLocaleString()})`);
       return;
     }
 
-    setChequeAllocations([...chequeAllocations, { ...chequeForm, amount, id: Date.now() }]);
+    // Build bill reference from selected billType
+    const billReference = {
+      type: chequeForm.billType,
+      section: section,
+      billNumber: chequeForm.billType === 'Picklist' ? (collection.picklistCollection?.pickListNumber || 'N/A') :
+                  chequeForm.billType === 'Manual' ? (collection.manualProductsCollection?.billNumber || 'Manual-' + collection._id?.substring(0, 8)) :
+                  'Counter-' + collection._id?.substring(0, 8),
+      dispatchId: collection.dispatchId?._id || collection.dispatchId
+    };
+
+    setChequeAllocations([...chequeAllocations, { 
+      ...chequeForm, 
+      amount, 
+      id: Date.now(),
+      billReference: billReference
+    }]);
     setChequeForm({
       shopId: '',
       shopName: '',
       shopType: '',
       shopPhone: '',
+      billType: 'Picklist',
       chequeNumber: '',
       chequeDate: '',
       bankName: '',
@@ -589,12 +891,10 @@ const CollectionDetails = () => {
       remarks: ''
     });
     setShowAddChequeModal(false);
-    toast.success('Cheque allocation added');
   };
 
   const handleDeleteCheque = (id) => {
     setChequeAllocations(chequeAllocations.filter(item => item.id !== id));
-    toast.success('Cheque allocation removed');
   };
 
   const handleUpdateChequeStatus = (id, newStatus) => {
@@ -603,7 +903,6 @@ const CollectionDetails = () => {
         item.id === id ? { ...item, status: newStatus } : item
       )
     );
-    toast.success(`Cheque status updated to ${newStatus}`);
   };
 
   // Credit handlers
@@ -632,21 +931,45 @@ const CollectionDetails = () => {
       return;
     }
 
-    const remaining = getRemainingCredit();
-    if (creditAmount > remaining) {
-      toast.error(`Amount exceeds remaining credit (₹${remaining})`);
+    // Map billType to section
+    const sectionMap = {
+      'Picklist': 'picklist',
+      'Manual': 'manualProducts',
+      'Counter': 'counterSales'
+    };
+    const section = sectionMap[creditForm.billType];
+
+    // Validate section-wise remaining
+    const sectionRemainingCredit = getSectionRemaining[section]?.credit || 0;
+    
+    if (creditAmount > sectionRemainingCredit) {
+      toast.error(`Amount exceeds ${creditForm.billType} section remaining credit (₹${sectionRemainingCredit.toLocaleString()})`);
       return;
     }
 
-    setCreditAllocations([...creditAllocations, { ...creditForm, creditAmount, receivedAmount, id: Date.now() }]);
-    setCreditForm({ shopId: '', shopName: '', shopType: '', shopPhone: '', creditAmount: '', receivedAmount: '', remarks: '' });
+    // Build bill reference from selected billType
+    const billReference = {
+      type: creditForm.billType,
+      section: section,
+      billNumber: creditForm.billType === 'Picklist' ? (collection.picklistCollection?.pickListNumber || 'N/A') :
+                  creditForm.billType === 'Manual' ? (collection.manualProductsCollection?.billNumber || 'Manual-' + collection._id?.substring(0, 8)) :
+                  'Counter-' + collection._id?.substring(0, 8),
+      dispatchId: collection.dispatchId?._id || collection.dispatchId
+    };
+
+    setCreditAllocations([...creditAllocations, { 
+      ...creditForm, 
+      creditAmount, 
+      receivedAmount, 
+      id: Date.now(),
+      billReference: billReference
+    }]);
+    setCreditForm({ shopId: '', shopName: '', shopType: '', shopPhone: '', billType: 'Picklist', creditAmount: '', receivedAmount: '', remarks: '' });
     setShowAddCreditModal(false);
-    toast.success('Credit allocation added');
   };
 
   const handleDeleteCredit = (id) => {
     setCreditAllocations(creditAllocations.filter(item => item.id !== id));
-    toast.success('Credit allocation removed');
   };
 
   // Previous credit handlers
@@ -664,7 +987,18 @@ const CollectionDetails = () => {
       return;
     }
 
-    setPreviousCredits([...previousCredits, { ...previousCreditForm, creditAmount, id: Date.now() }]);
+    // Auto-detect bill reference with collectionId for previous credits
+    const billReference = detectBillReference(previousCreditForm.shopId, previousCreditForm.shopName);
+    if (billReference) {
+      billReference.collectionId = collection?._id; // Link to source collection
+    }
+
+    setPreviousCredits([...previousCredits, { 
+      ...previousCreditForm, 
+      creditAmount, 
+      id: Date.now(),
+      billReference: billReference
+    }]);
     setPreviousCreditForm({ shopId: '', shopName: '', shopType: '', shopPhone: '', creditAmount: '', dateGiven: '', remarks: '' });
     setShowPreviousCreditModal(false);
     toast.success('Previous credit added');
@@ -672,7 +1006,6 @@ const CollectionDetails = () => {
 
   const handleDeletePreviousCredit = (id) => {
     setPreviousCredits(previousCredits.filter(item => item.id !== id));
-    toast.success('Previous credit removed');
   };
 
   // Credit Received calculation functions
@@ -683,7 +1016,7 @@ const CollectionDetails = () => {
   };
 
   const getRemainingCreditReceived = () => {
-    const total = (collection?.creditReceivedCash || 0) + (collection?.creditReceivedCheque || 0);
+    const total = collection?.commonCollection?.totalCreditReceived || 0;
     return total - getTotalAllocatedCreditReceived();
   };
 
@@ -695,7 +1028,7 @@ const CollectionDetails = () => {
   };
 
   const getRemainingBounceReceived = () => {
-    const total = (collection?.bounceReceivedCash || 0) + (collection?.bounceReceivedCheque || 0);
+    const total = collection?.commonCollection?.totalBounceReceived || 0;
     return total - getTotalAllocatedBounceReceived();
   };
 
@@ -744,6 +1077,12 @@ const CollectionDetails = () => {
         totalValue: parseInt(noteValue) * parseInt(noteCount)
       }));
 
+    // Auto-detect bill reference with collectionId for credit recovery tracking
+    const billReference = detectBillReference(creditReceivedForm.shopId, creditReceivedForm.shopName);
+    if (billReference) {
+      billReference.collectionId = collection?._id; // Link to source collection
+    }
+
     const newAllocation = { 
       ...creditReceivedForm, 
       cashAmount, 
@@ -752,12 +1091,13 @@ const CollectionDetails = () => {
       status: 'Pending',
       denominations: denominationsArray,
       coins: parseFloat(creditReceivedForm.coins) || 0,
+      billReference: billReference,
       id: Date.now() 
     };
     
-    console.log('➕ Adding Credit Received Allocation:', newAllocation);
+    console.log('[Add] Credit Received Allocation:', newAllocation);
     const updatedAllocations = [...creditReceivedAllocations, newAllocation];
-    console.log('📊 Total Credit Received Allocations after add:', updatedAllocations.length);
+    console.log('[Add] Total Credit Received Allocations after add:', updatedAllocations.length);
     setCreditReceivedAllocations(updatedAllocations);
     
     setCreditReceivedForm({
@@ -781,7 +1121,6 @@ const CollectionDetails = () => {
 
   const handleDeleteCreditReceived = (id) => {
     setCreditReceivedAllocations(creditReceivedAllocations.filter(item => item.id !== id));
-    toast.success('Credit received allocation removed');
   };
 
   // Bounce Received handlers
@@ -829,6 +1168,12 @@ const CollectionDetails = () => {
         totalValue: parseInt(noteValue) * parseInt(noteCount)
       }));
 
+    // Auto-detect bill reference with collectionId for bounce recovery tracking
+    const billReference = detectBillReference(bounceReceivedForm.shopId, bounceReceivedForm.shopName);
+    if (billReference) {
+      billReference.collectionId = collection?._id; // Link to source collection
+    }
+
     const newAllocation = { 
       ...bounceReceivedForm, 
       cashAmount, 
@@ -837,12 +1182,13 @@ const CollectionDetails = () => {
       status: 'Bounce',
       denominations: denominationsArray,
       coins: parseFloat(bounceReceivedForm.coins) || 0,
+      billReference: billReference,
       id: Date.now() 
     };
     
-    console.log('➕ Adding Bounce Received Allocation:', newAllocation);
+    console.log('[Add] Bounce Received Allocation:', newAllocation);
     const updatedAllocations = [...bounceReceivedAllocations, newAllocation];
-    console.log('📊 Total Bounce Received Allocations after add:', updatedAllocations.length);
+    console.log('[Add] Total Bounce Received Allocations after add:', updatedAllocations.length);
     setBounceReceivedAllocations(updatedAllocations);
     
     setBounceReceivedForm({
@@ -866,14 +1212,13 @@ const CollectionDetails = () => {
 
   const handleDeleteBounceReceived = (id) => {
     setBounceReceivedAllocations(bounceReceivedAllocations.filter(item => item.id !== id));
-    toast.success('Bounce received allocation removed');
   };
 
   const handleSaveAllAllocations = async () => {
     try {
       setLoading(true);
       
-      console.log('🔍 Current State Before Save:');
+      console.log('[Save] Current State Before Save:');
       console.log('  Cash Allocations:', cashAllocations.length);
       console.log('  Cheque Allocations:', chequeAllocations.length);
       console.log('  Credit Allocations:', creditAllocations.length);
@@ -936,13 +1281,13 @@ const CollectionDetails = () => {
         bounceReceivedAllocations
       };
       
-      console.log('💾 Saving allocations:', data);
-      console.log('💵 Credit Received Count:', creditReceivedAllocations.length);
-      console.log('⚠️ Bounce Received Count:', bounceReceivedAllocations.length);
-      console.log('💰 Main Cheque Allocations Count:', chequeAllocations.length);
-      console.log('💵 Credit Received Data:', JSON.stringify(creditReceivedAllocations, null, 2));
-      console.log('⚠️ Bounce Received Data:', JSON.stringify(bounceReceivedAllocations, null, 2));
-      console.log('💰 Main Cheque Allocations Data:', JSON.stringify(chequeAllocations, null, 2));
+      console.log('[Save] Saving allocations:', data);
+      console.log('[Save] Credit Received Count:', creditReceivedAllocations.length);
+      console.log('[Save] Bounce Received Count:', bounceReceivedAllocations.length);
+      console.log('[Save] Main Cheque Allocations Count:', chequeAllocations.length);
+      console.log('[Save] Credit Received Data:', JSON.stringify(creditReceivedAllocations, null, 2));
+      console.log('[Save] Bounce Received Data:', JSON.stringify(bounceReceivedAllocations, null, 2));
+      console.log('[Save] Main Cheque Allocations Data:', JSON.stringify(chequeAllocations, null, 2));
       
       const response = await updateCollectionDetails(collectionId, data);
       
@@ -951,9 +1296,9 @@ const CollectionDetails = () => {
         const allCheques = [];
         
         // 1. Cheque Allocations (from main cheque collection)
-        console.log(`🔍 Processing ${chequeAllocations.length} main cheque allocations`);
+        console.log(`[Cheque] Processing ${chequeAllocations.length} main cheque allocations`);
         chequeAllocations.forEach((cheque, index) => {
-          console.log(`🔍 Main Cheque Allocation ${index}:`, {
+          console.log(`[Cheque] Main Cheque Allocation ${index}:`, {
             chequeNumber: cheque.chequeNumber,
             amount: cheque.amount,
             bankName: cheque.bankName,
@@ -976,12 +1321,12 @@ const CollectionDetails = () => {
             remarks: cheque.remarks || '',
             source: 'Direct Collection'
           });
-          console.log(`✅ Added main cheque ${cheque.chequeNumber} to creation queue`);
+          console.log(`[OK] Added main cheque ${cheque.chequeNumber} to creation queue`);
         });
         
         // 2. Credit Received Allocations (cheques from credit recovery)
         creditReceivedAllocations.forEach((allocation, index) => {
-          console.log(`🔍 Credit Allocation ${index}:`, {
+          console.log(`[Cheque] Credit Allocation ${index}:`, {
             chequeAmount: allocation.chequeAmount,
             chequeNumber: allocation.chequeNumber,
             hasAmount: allocation.chequeAmount > 0,
@@ -990,7 +1335,7 @@ const CollectionDetails = () => {
           });
           
           if (allocation.chequeAmount > 0 && allocation.chequeNumber) {
-            console.log(`✅ Creating credit cheque for: ${allocation.chequeNumber}`);
+            console.log(`[OK] Creating credit cheque for: ${allocation.chequeNumber}`);
             allCheques.push({
               collectionId: collectionId,
               driverId: collection.driverId._id || collection.driverId,
@@ -1007,7 +1352,7 @@ const CollectionDetails = () => {
               source: 'Credit Recovery'
             });
           } else {
-            console.log(`❌ Skipping credit allocation ${index}:`, {
+            console.log(`[Skip] Skipping credit allocation ${index}:`, {
               reason: !allocation.chequeAmount ? 'No cheque amount' : 'No cheque number'
             });
           }
@@ -1015,7 +1360,7 @@ const CollectionDetails = () => {
         
         // 3. Bounce Received Allocations (cheques from bounce recovery)
         bounceReceivedAllocations.forEach((allocation, index) => {
-          console.log(`🔍 Bounce Allocation ${index}:`, {
+          console.log(`[Cheque] Bounce Allocation ${index}:`, {
             chequeAmount: allocation.chequeAmount,
             chequeNumber: allocation.chequeNumber,
             hasAmount: allocation.chequeAmount > 0,
@@ -1024,7 +1369,7 @@ const CollectionDetails = () => {
           });
           
           if (allocation.chequeAmount > 0 && allocation.chequeNumber) {
-            console.log(`✅ Creating bounce cheque for: ${allocation.chequeNumber}`);
+            console.log(`[OK] Creating bounce recovery cheque for: ${allocation.chequeNumber}`);
             allCheques.push({
               collectionId: collectionId,
               driverId: collection.driverId._id || collection.driverId,
@@ -1036,50 +1381,50 @@ const CollectionDetails = () => {
               depositDate: allocation.chequeDate || new Date(),
               bankName: allocation.bankName,
               amount: allocation.chequeAmount,
-              status: allocation.status || 'Bounce',
+              status: 'Pending',
               remarks: `Bounce Received - ${allocation.remarks || ''}`,
               source: 'Bounce Recovery',
               bounceHistory: allocation.bounceHistory || []
             });
           } else {
-            console.log(`❌ Skipping bounce allocation ${index}:`, {
+            console.log(`[Skip] Skipping bounce allocation ${index}:`, {
               reason: !allocation.chequeAmount ? 'No cheque amount' : 'No cheque number'
             });
           }
         });
         
-        console.log('📝 Total cheques to create:', allCheques.length);
-        console.log('📝 Breakdown:');
+        console.log('[Cheque] Total cheques to create:', allCheques.length);
+        console.log('[Cheque] Breakdown:');
         console.log('  - Main Cheque Allocations:', chequeAllocations.length);
         console.log('  - Credit Received Cheques:', creditReceivedAllocations.filter(a => a.chequeAmount > 0 && a.chequeNumber).length);
         console.log('  - Bounce Received Cheques:', bounceReceivedAllocations.filter(a => a.chequeAmount > 0 && a.chequeNumber).length);
-        console.log('📝 All Cheques Details:', JSON.stringify(allCheques, null, 2));
+        console.log('[Cheque] All Cheques Details:', JSON.stringify(allCheques, null, 2));
         
         // Create all cheques in Cheque Management
         if (allCheques.length > 0) {
           try {
-            console.log('🚀 Creating cheques in Cheque Management...');
+            console.log('[Cheque] Creating cheques in Cheque Management...');
             
             const chequeResults = [];
             for (const cheque of allCheques) {
               try {
                 const result = await createCheque(cheque);
                 chequeResults.push({ success: true, chequeNumber: cheque.chequeNumber, result });
-                console.log(`✅ Created cheque ${cheque.chequeNumber}`);
+                console.log(`[OK] Created cheque ${cheque.chequeNumber}`);
               } catch (chequeError) {
                 chequeResults.push({ success: false, chequeNumber: cheque.chequeNumber, error: chequeError.message });
-                console.error(`❌ Failed to create cheque ${cheque.chequeNumber}:`, chequeError.message);
+                console.error(`[ERR] Failed to create cheque ${cheque.chequeNumber}:`, chequeError.message);
               }
             }
             
             const successCount = chequeResults.filter(r => r.success).length;
             const failCount = chequeResults.filter(r => !r.success).length;
             
-            console.log(`📊 Cheque Creation Summary: ${successCount} succeeded, ${failCount} failed`);
+            console.log(`[Summary] Cheque Creation: ${successCount} succeeded, ${failCount} failed`);
             
             if (failCount > 0) {
               const failedCheques = chequeResults.filter(r => !r.success);
-              console.error('❌ Failed cheques:', failedCheques);
+              console.error('[ERR] Failed cheques:', failedCheques);
               
               const duplicates = failedCheques.filter(f => f.error && (f.error.includes('duplicate') || f.error.includes('E11000')));
               if (duplicates.length > 0) {
@@ -1088,11 +1433,11 @@ const CollectionDetails = () => {
                 toast.warning(`Allocations saved! ${successCount} cheques added, ${failCount} failed. Check console for details.`);
               }
             } else {
-              console.log('✅ All cheques created in Cheque Management');
+              console.log('[OK] All cheques created in Cheque Management');
               toast.success(`All allocations saved successfully! ${successCount} cheques added to Cheque Management.`);
             }
           } catch (chequeError) {
-            console.error('❌ Error creating cheques:', chequeError);
+            console.error('[ERR] Error creating cheques:', chequeError);
             toast.warning('Allocations saved but some cheques could not be added to Cheque Management');
           }
         } else {
@@ -1196,17 +1541,17 @@ const CollectionDetails = () => {
                   <FaTruck className="text-slate-500" /> Load: {collection.driverLoadId.loadNumber}
                 </span>
                 <span className="text-slate-400">|</span>
-                <span className="text-slate-600">📋 Picklist: <b className="text-slate-800">₹{(collection.driverLoadId.pickListId?.expectedCollection || collection.driverLoadId.pickListTotals?.totalMrpValue || 0).toLocaleString()}</b></span>
-                <span className="text-amber-600">🏪 Manual: <b className="text-amber-700">₹{(collection.driverLoadId.manualProductsTotals?.totalValue || 0).toLocaleString()}</b></span>
-                <span className="text-purple-600">🛒 Counter: <b className="text-purple-700">₹{(collection.driverLoadId.counterSalesTotals?.totalAmount || 0).toLocaleString()}</b></span>
-                <span className="text-green-600">💰 Expected: <b className="text-green-700">₹{(collection.driverLoadId.grandTotals?.totalExpectedCollection || 0).toLocaleString()}</b></span>
+                <span className="text-slate-600">Picklist: <b className="text-slate-800">₹{(collection.driverLoadId.pickListId?.expectedCollection || collection.driverLoadId.pickListTotals?.totalMrpValue || 0).toLocaleString()}</b></span>
+                <span className="text-amber-600">Manual: <b className="text-amber-700">₹{(collection.driverLoadId.manualProductsTotals?.totalValue || 0).toLocaleString()}</b></span>
+                <span className="text-purple-600">Counter: <b className="text-purple-700">₹{(collection.driverLoadId.counterSalesTotals?.totalAmount || 0).toLocaleString()}</b></span>
+                <span className="text-green-600">Expected: <b className="text-green-700">₹{(collection.driverLoadId.grandTotals?.totalExpectedCollection || 0).toLocaleString()}</b></span>
                 {(() => {
                   const expected = collection.driverLoadId.grandTotals?.totalExpectedCollection || 0;
                   const collected = (collection.totalCashCollected || 0) + (collection.totalChequeReceived || 0) + (collection.totalCreditGiven || 0);
                   const variance = collected - expected;
                   return (
                     <span className={variance >= 0 ? 'text-green-600' : 'text-red-600'}>
-                      📊 Variance: <b>{variance >= 0 ? '+' : ''}₹{variance.toLocaleString()}</b> <span className="text-xs">({variance >= 0 ? 'Over' : 'Short'} {Math.abs((variance / expected) * 100).toFixed(1)}%)</span>
+                      Variance: <b>{variance >= 0 ? '+' : ''}₹{variance.toLocaleString()}</b> <span className="text-xs">({variance >= 0 ? 'Over' : 'Short'} {Math.abs((variance / expected) * 100).toFixed(1)}%)</span>
                     </span>
                   );
                 })()}
@@ -1221,6 +1566,459 @@ const CollectionDetails = () => {
               <span className="text-sm text-emerald-700"><b>Collection Submitted</b> - View-only mode</span>
             </div>
           )}
+
+          {/* DETAILED SECTION BREAKDOWN - Picklist, Manual Products, Counter Sales */}
+          <div className="mb-6 space-y-4">
+            <h3 className="text-[15px] font-bold text-[#000] flex items-center gap-2">
+              <FaClipboardList className="text-[#0078d4]" />
+              Collection Breakdown by Section
+            </h3>
+
+            {/* PICKLIST COLLECTION */}
+            {collection.picklistCollection && (
+              <div className="excel-container">
+                <div className="flex items-center justify-between mb-3 pb-2 border-b border-[#d4d4d4]">
+                  <h4 className="text-[14px] font-bold text-[#0078d4] flex items-center gap-2">
+                    <FaClipboardList />
+                    Picklist Collection
+                  </h4>
+                  <span className="text-[13px] text-[#000] font-bold">
+                    Expected: ₹{(collection.picklistCollection.expectedAmount || 0).toLocaleString()}
+                  </span>
+                </div>
+                
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-3 mb-3">
+                  {/* Cash */}
+                  <div className="bg-[#dff6dd] border border-[#107c10] p-3">
+                    <div className="text-[11px] text-[#000] font-medium mb-1">Cash Collected</div>
+                    <div className="text-[16px] font-bold text-[#107c10]">
+                      ₹{(collection.picklistCollection.cashCollection?.totalCash || 0).toLocaleString()}
+                    </div>
+                    {collection.picklistCollection.cashCollection?.denominations && collection.picklistCollection.cashCollection.denominations.length > 0 && (
+                      <div className="mt-2 text-[11px]">
+                        {collection.picklistCollection.cashCollection.denominations.map((d, idx) => (
+                          <div key={idx} className="flex justify-between text-[#000]">
+                            <span>₹{d.noteValue} × {d.noteCount}</span>
+                            <span className="font-bold">₹{d.totalValue}</span>
+                          </div>
+                        ))}
+                        {collection.picklistCollection.cashCollection.coins > 0 && (
+                          <div className="flex justify-between text-[#000] pt-1 border-t border-[#107c10]">
+                            <span>Coins</span>
+                            <span className="font-bold">₹{collection.picklistCollection.cashCollection.coins}</span>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Cheque */}
+                  <div className="bg-[#f3e5f5] border border-[#8764b8] p-3">
+                    <div className="text-[11px] text-[#000] font-medium mb-1">Cheque Received</div>
+                    <div className="text-[16px] font-bold text-[#8764b8]">
+                      ₹{(collection.picklistCollection.chequeAmount || 0).toLocaleString()}
+                    </div>
+                  </div>
+
+                  {/* Credit */}
+                  <div className="bg-[#fff4ce] border border-[#ca5010] p-3">
+                    <div className="text-[11px] text-[#000] font-medium mb-1">Credit Given</div>
+                    <div className="text-[16px] font-bold text-[#d83b01]">
+                      ₹{(collection.picklistCollection.creditAmount || 0).toLocaleString()}
+                    </div>
+                  </div>
+
+                  {/* Bill Cancelled */}
+                  <div className="bg-[#fde7e9] border border-[#c50f1f] p-3">
+                    <div className="text-[11px] text-[#000] font-medium mb-1">Bill Cancelled</div>
+                    <div className="text-[16px] font-bold text-[#c50f1f]">
+                      ₹{(collection.picklistCollection.totalBillCancelAmount || 0).toLocaleString()}
+                    </div>
+                    {collection.picklistCollection.billCancelItems && collection.picklistCollection.billCancelItems.length > 0 && (
+                      <div className="text-[10px] text-[#000] mt-1">
+                        {collection.picklistCollection.billCancelItems.length} item(s)
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Variance */}
+                <div className={`text-right text-[13px] font-bold ${collection.picklistCollection.variance >= 0 ? 'text-[#107c10]' : 'text-[#c50f1f]'}`}>
+                  Variance: {collection.picklistCollection.variance >= 0 ? '+' : ''}₹{(collection.picklistCollection.variance || 0).toLocaleString()}
+                </div>
+
+                {/* Bifurcation Progress */}
+                {!isAlreadySegregated && (() => {
+                  const sectionAlloc = getSectionAllocations.picklist;
+                  const sectionTotals = getSectionTotals.picklist;
+                  const totalAllocated = sectionAlloc.cash + sectionAlloc.cheque + sectionAlloc.credit;
+                  const totalExpected = sectionTotals.expectedCash + sectionTotals.expectedCheque + sectionTotals.expectedCredit;
+                  const progress = totalExpected > 0 ? (totalAllocated / totalExpected) * 100 : 0;
+                  
+                  return totalExpected > 0 ? (
+                    <div className="mt-3 pt-3 border-t border-[#d4d4d4]">
+                      <div className="flex items-center justify-between mb-2">
+                        <span className="text-[11px] font-bold text-[#000]">Bifurcation Progress</span>
+                        <span className={`text-[11px] font-bold ${progress === 100 ? 'text-[#107c10]' : 'text-[#ca5010]'}`}>
+                          {progress.toFixed(1)}% Complete
+                        </span>
+                      </div>
+                      <div className="w-full bg-[#e0e0e0] rounded-full h-2 mb-2">
+                        <div 
+                          className={`h-2 rounded-full transition-all ${progress === 100 ? 'bg-[#107c10]' : 'bg-[#0078d4]'}`}
+                          style={{ width: `${Math.min(progress, 100)}%` }}
+                        ></div>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2 text-[10px]">
+                        <div className="flex justify-between">
+                          <span className="text-[#666]">Cash:</span>
+                          <span className="font-bold text-[#000]">₹{sectionAlloc.cash.toLocaleString()}/₹{sectionTotals.expectedCash.toLocaleString()}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-[#666]">Cheque:</span>
+                          <span className="font-bold text-[#000]">₹{sectionAlloc.cheque.toLocaleString()}/₹{sectionTotals.expectedCheque.toLocaleString()}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-[#666]">Credit:</span>
+                          <span className="font-bold text-[#000]">₹{sectionAlloc.credit.toLocaleString()}/₹{sectionTotals.expectedCredit.toLocaleString()}</span>
+                        </div>
+                      </div>
+                    </div>
+                  ) : null;
+                })()}
+              </div>
+            )}
+
+            {/* MANUAL PRODUCTS COLLECTION */}
+            {collection.manualProductsCollection && (
+              <div className="excel-container">
+                <div className="flex items-center justify-between mb-3 pb-2 border-b border-[#d4d4d4]">
+                  <h4 className="text-[14px] font-bold text-[#ca5010] flex items-center gap-2">
+                    <FaShoppingCart />
+                    Manual Products Collection
+                  </h4>
+                  <span className="text-[13px] text-[#000] font-bold">
+                    Expected: ₹{(collection.manualProductsCollection.expectedAmount || 0).toLocaleString()}
+                  </span>
+                </div>
+                
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-3 mb-3">
+                  {/* Cash */}
+                  <div className="bg-[#dff6dd] border border-[#107c10] p-3">
+                    <div className="text-[11px] text-[#000] font-medium mb-1">Cash Collected</div>
+                    <div className="text-[16px] font-bold text-[#107c10]">
+                      ₹{(collection.manualProductsCollection.cashCollection?.totalCash || 0).toLocaleString()}
+                    </div>
+                    {collection.manualProductsCollection.cashCollection?.denominations && collection.manualProductsCollection.cashCollection.denominations.length > 0 && (
+                      <div className="mt-2 text-[11px]">
+                        {collection.manualProductsCollection.cashCollection.denominations.map((d, idx) => (
+                          <div key={idx} className="flex justify-between text-[#000]">
+                            <span>₹{d.noteValue} × {d.noteCount}</span>
+                            <span className="font-bold">₹{d.totalValue}</span>
+                          </div>
+                        ))}
+                        {collection.manualProductsCollection.cashCollection.coins > 0 && (
+                          <div className="flex justify-between text-[#000] pt-1 border-t border-[#107c10]">
+                            <span>Coins</span>
+                            <span className="font-bold">₹{collection.manualProductsCollection.cashCollection.coins}</span>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Cheque */}
+                  <div className="bg-[#f3e5f5] border border-[#8764b8] p-3">
+                    <div className="text-[11px] text-[#000] font-medium mb-1">Cheque Received</div>
+                    <div className="text-[16px] font-bold text-[#8764b8]">
+                      ₹{(collection.manualProductsCollection.chequeAmount || 0).toLocaleString()}
+                    </div>
+                  </div>
+
+                  {/* Credit */}
+                  <div className="bg-[#fff4ce] border border-[#ca5010] p-3">
+                    <div className="text-[11px] text-[#000] font-medium mb-1">Credit Given</div>
+                    <div className="text-[16px] font-bold text-[#d83b01]">
+                      ₹{(collection.manualProductsCollection.creditAmount || 0).toLocaleString()}
+                    </div>
+                  </div>
+
+                  {/* Bill Cancelled */}
+                  <div className="bg-[#fde7e9] border border-[#c50f1f] p-3">
+                    <div className="text-[11px] text-[#000] font-medium mb-1">Bill Cancelled</div>
+                    <div className="text-[16px] font-bold text-[#c50f1f]">
+                      ₹{(collection.manualProductsCollection.totalBillCancelAmount || 0).toLocaleString()}
+                    </div>
+                    {collection.manualProductsCollection.billCancelItems && collection.manualProductsCollection.billCancelItems.length > 0 && (
+                      <div className="text-[10px] text-[#000] mt-1">
+                        {collection.manualProductsCollection.billCancelItems.length} item(s)
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Variance */}
+                <div className={`text-right text-[13px] font-bold ${collection.manualProductsCollection.variance >= 0 ? 'text-[#107c10]' : 'text-[#c50f1f]'}`}>
+                  Variance: {collection.manualProductsCollection.variance >= 0 ? '+' : ''}₹{(collection.manualProductsCollection.variance || 0).toLocaleString()}
+                </div>
+
+                {/* Bifurcation Progress */}
+                {!isAlreadySegregated && (() => {
+                  const sectionAlloc = getSectionAllocations.manualProducts;
+                  const sectionTotals = getSectionTotals.manualProducts;
+                  const totalAllocated = sectionAlloc.cash + sectionAlloc.cheque + sectionAlloc.credit;
+                  const totalExpected = sectionTotals.expectedCash + sectionTotals.expectedCheque + sectionTotals.expectedCredit;
+                  const progress = totalExpected > 0 ? (totalAllocated / totalExpected) * 100 : 0;
+                  
+                  return totalExpected > 0 ? (
+                    <div className="mt-3 pt-3 border-t border-[#d4d4d4]">
+                      <div className="flex items-center justify-between mb-2">
+                        <span className="text-[11px] font-bold text-[#000]">Bifurcation Progress</span>
+                        <span className={`text-[11px] font-bold ${progress === 100 ? 'text-[#107c10]' : 'text-[#ca5010]'}`}>
+                          {progress.toFixed(1)}% Complete
+                        </span>
+                      </div>
+                      <div className="w-full bg-[#e0e0e0] rounded-full h-2 mb-2">
+                        <div 
+                          className={`h-2 rounded-full transition-all ${progress === 100 ? 'bg-[#107c10]' : 'bg-[#ca5010]'}`}
+                          style={{ width: `${Math.min(progress, 100)}%` }}
+                        ></div>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2 text-[10px]">
+                        <div className="flex justify-between">
+                          <span className="text-[#666]">Cash:</span>
+                          <span className="font-bold text-[#000]">₹{sectionAlloc.cash.toLocaleString()}/₹{sectionTotals.expectedCash.toLocaleString()}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-[#666]">Cheque:</span>
+                          <span className="font-bold text-[#000]">₹{sectionAlloc.cheque.toLocaleString()}/₹{sectionTotals.expectedCheque.toLocaleString()}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-[#666]">Credit:</span>
+                          <span className="font-bold text-[#000]">₹{sectionAlloc.credit.toLocaleString()}/₹{sectionTotals.expectedCredit.toLocaleString()}</span>
+                        </div>
+                      </div>
+                    </div>
+                  ) : null;
+                })()}
+              </div>
+            )}
+
+            {/* COUNTER SALES COLLECTION */}
+            {collection.counterSalesCollection && collection.counterSalesCollection.orders && collection.counterSalesCollection.orders.length > 0 && (
+              <div className="excel-container">
+                <div className="flex items-center justify-between mb-3 pb-2 border-b border-[#d4d4d4]">
+                  <h4 className="text-[14px] font-bold text-[#8764b8] flex items-center gap-2">
+                    <FaCashRegister />
+                    Counter Sales Collection
+                  </h4>
+                  <span className="text-[13px] text-[#000] font-bold">
+                    Expected: ₹{(collection.counterSalesCollection.totalExpected || 0).toLocaleString()}
+                  </span>
+                </div>
+                
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-3 mb-3">
+                  {/* Cash */}
+                  <div className="bg-[#dff6dd] border border-[#107c10] p-3">
+                    <div className="text-[11px] text-[#000] font-medium mb-1">Cash Collected</div>
+                    <div className="text-[16px] font-bold text-[#107c10]">
+                      ₹{(collection.counterSalesCollection.totalCashCollected || 0).toLocaleString()}
+                    </div>
+                  </div>
+
+                  {/* Cheque */}
+                  <div className="bg-[#f3e5f5] border border-[#8764b8] p-3">
+                    <div className="text-[11px] text-[#000] font-medium mb-1">Cheque Received</div>
+                    <div className="text-[16px] font-bold text-[#8764b8]">
+                      ₹{(collection.counterSalesCollection.totalChequeCollected || 0).toLocaleString()}
+                    </div>
+                  </div>
+
+                  {/* Credit */}
+                  <div className="bg-[#fff4ce] border border-[#ca5010] p-3">
+                    <div className="text-[11px] text-[#000] font-medium mb-1">Credit Given</div>
+                    <div className="text-[16px] font-bold text-[#d83b01]">
+                      ₹{(collection.counterSalesCollection.totalCreditGiven || 0).toLocaleString()}
+                    </div>
+                  </div>
+
+                  {/* Bill Cancelled */}
+                  <div className="bg-[#fde7e9] border border-[#c50f1f] p-3">
+                    <div className="text-[11px] text-[#000] font-medium mb-1">Bill Cancelled</div>
+                    <div className="text-[16px] font-bold text-[#c50f1f]">
+                      ₹{(collection.counterSalesCollection.totalBillCancelAmount || 0).toLocaleString()}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Orders List */}
+                {collection.counterSalesCollection.orders.length > 0 && (
+                  <div className="mt-3 pt-3 border-t border-[#d4d4d4]">
+                    <div className="text-[12px] font-bold text-[#000] mb-2">Orders ({collection.counterSalesCollection.orders.length}):</div>
+                    <div className="space-y-2">
+                      {collection.counterSalesCollection.orders.map((order, idx) => (
+                        <div key={idx} className="flex items-center justify-between text-[11px] bg-white border border-[#d4d4d4] p-2">
+                          <div>
+                            <span className="font-bold text-[#000]">{order.orderNumber}</span>
+                            <span className="text-[#666] ml-2">{order.customerName}</span>
+                          </div>
+                          <div className="font-bold text-[#8764b8]">₹{(order.expectedAmount || 0).toLocaleString()}</div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Variance */}
+                <div className={`text-right text-[13px] font-bold ${collection.counterSalesCollection.totalVariance >= 0 ? 'text-[#107c10]' : 'text-[#c50f1f]'}`}>
+                  Variance: {collection.counterSalesCollection.totalVariance >= 0 ? '+' : ''}₹{(collection.counterSalesCollection.totalVariance || 0).toLocaleString()}
+                </div>
+
+                {/* Bifurcation Progress */}
+                {!isAlreadySegregated && (() => {
+                  const sectionAlloc = getSectionAllocations.counterSales;
+                  const sectionTotals = getSectionTotals.counterSales;
+                  const totalAllocated = sectionAlloc.cash + sectionAlloc.cheque + sectionAlloc.credit;
+                  const totalExpected = sectionTotals.expectedCash + sectionTotals.expectedCheque + sectionTotals.expectedCredit;
+                  const progress = totalExpected > 0 ? (totalAllocated / totalExpected) * 100 : 0;
+                  
+                  return totalExpected > 0 ? (
+                    <div className="mt-3 pt-3 border-t border-[#d4d4d4]">
+                      <div className="flex items-center justify-between mb-2">
+                        <span className="text-[11px] font-bold text-[#000]">Bifurcation Progress</span>
+                        <span className={`text-[11px] font-bold ${progress === 100 ? 'text-[#107c10]' : 'text-[#8764b8]'}`}>
+                          {progress.toFixed(1)}% Complete
+                        </span>
+                      </div>
+                      <div className="w-full bg-[#e0e0e0] rounded-full h-2 mb-2">
+                        <div 
+                          className={`h-2 rounded-full transition-all ${progress === 100 ? 'bg-[#107c10]' : 'bg-[#8764b8]'}`}
+                          style={{ width: `${Math.min(progress, 100)}%` }}
+                        ></div>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2 text-[10px]">
+                        <div className="flex justify-between">
+                          <span className="text-[#666]">Cash:</span>
+                          <span className="font-bold text-[#000]">₹{sectionAlloc.cash.toLocaleString()}/₹{sectionTotals.expectedCash.toLocaleString()}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-[#666]">Cheque:</span>
+                          <span className="font-bold text-[#000]">₹{sectionAlloc.cheque.toLocaleString()}/₹{sectionTotals.expectedCheque.toLocaleString()}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-[#666]">Credit:</span>
+                          <span className="font-bold text-[#000]">₹{sectionAlloc.credit.toLocaleString()}/₹{sectionTotals.expectedCredit.toLocaleString()}</span>
+                        </div>
+                      </div>
+                    </div>
+                  ) : null;
+                })()}
+              </div>
+            )}
+
+            {/* COMMON COLLECTION - Credit/Bounce Received, Bottles, Expenses */}
+            {collection.commonCollection && (
+              <div className="excel-container">
+                <h4 className="text-[14px] font-bold text-[#0078d4] mb-3 flex items-center gap-2">
+                  <FaCoins />
+                  Common Collection (Credit/Bounce Received, Bottles, Expenses)
+                </h4>
+                
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+                  {/* Credit Received */}
+                  <div className="bg-[#e1f5fe] border border-[#0078d4] p-3">
+                    <div className="text-[11px] text-[#000] font-medium mb-1">Credit Received</div>
+                    <div className="text-[13px] font-bold text-[#0078d4]">
+                      Cash: ₹{(collection.commonCollection.creditReceivedCash || 0).toLocaleString()}
+                    </div>
+                    <div className="text-[13px] font-bold text-[#8764b8]">
+                      Cheque: ₹{(collection.commonCollection.creditReceivedCheque || 0).toLocaleString()}
+                    </div>
+                    <div className="text-[11px] text-[#000] font-bold mt-1 pt-1 border-t border-[#0078d4]">
+                      Total: ₹{(collection.commonCollection.totalCreditReceived || 0).toLocaleString()}
+                    </div>
+                  </div>
+
+                  {/* Bounce Received */}
+                  <div className="bg-[#fff3cd] border border-[#ca5010] p-3">
+                    <div className="text-[11px] text-[#000] font-medium mb-1">Bounce Received</div>
+                    <div className="text-[13px] font-bold text-[#0078d4]">
+                      Cash: ₹{(collection.commonCollection.bounceReceivedCash || 0).toLocaleString()}
+                    </div>
+                    <div className="text-[13px] font-bold text-[#8764b8]">
+                      Cheque: ₹{(collection.commonCollection.bounceReceivedCheque || 0).toLocaleString()}
+                    </div>
+                    <div className="text-[11px] text-[#000] font-bold mt-1 pt-1 border-t border-[#ca5010]">
+                      Total: ₹{(collection.commonCollection.totalBounceReceived || 0).toLocaleString()}
+                    </div>
+                  </div>
+
+                  {/* Bottles & Crates */}
+                  <div className="bg-[#f0f0f0] border border-[#666] p-3">
+                    <div className="text-[11px] text-[#000] font-medium mb-1">Bottles & Crates</div>
+                    <div className="text-[13px] text-[#000]">
+                      Empty Bottles: <b>{collection.commonCollection.emptyBottlesReceived || 0}</b>
+                    </div>
+                    <div className="text-[13px] text-[#000]">
+                      Full Crates: <b>{collection.commonCollection.fullCratesReturned || 0}</b>
+                    </div>
+                    <div className="text-[13px] text-[#000]">
+                      Empty Crates: <b>{collection.commonCollection.emptyCratesReturned || 0}</b>
+                    </div>
+                  </div>
+
+                  {/* Daily Expense */}
+                  <div className="bg-[#fde7e9] border border-[#c50f1f] p-3">
+                    <div className="text-[11px] text-[#000] font-medium mb-1">Daily Expense</div>
+                    <div className="text-[16px] font-bold text-[#c50f1f]">
+                      ₹{(collection.commonCollection.dailyExpenseAmount || 0).toLocaleString()}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* GRAND TOTALS */}
+            <div className="excel-container bg-[#f9f9f9]">
+              <h4 className="text-[15px] font-bold text-[#000] mb-3">Grand Totals (All Sections Combined)</h4>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                <div>
+                  <div className="text-[11px] text-[#000]">Total Expected</div>
+                  <div className="text-[16px] font-bold text-[#000]">₹{(collection.grandTotals?.totalExpected || collection.expectedCash || 0).toLocaleString()}</div>
+                </div>
+                <div>
+                  <div className="text-[11px] text-[#000]">Total Cash</div>
+                  <div className="text-[16px] font-bold text-[#107c10]">₹{(collection.grandTotals?.totalCashCollected || collection.totalCashCollected || 0).toLocaleString()}</div>
+                </div>
+                <div>
+                  <div className="text-[11px] text-[#000]">Total Cheque</div>
+                  <div className="text-[16px] font-bold text-[#8764b8]">₹{(collection.grandTotals?.totalChequeCollected || collection.totalChequeReceived || 0).toLocaleString()}</div>
+                </div>
+                <div>
+                  <div className="text-[11px] text-[#000]">Total Credit</div>
+                  <div className="text-[16px] font-bold text-[#d83b01]">₹{(collection.grandTotals?.totalCreditGiven || collection.totalCreditGiven || 0).toLocaleString()}</div>
+                </div>
+                <div>
+                  <div className="text-[11px] text-[#000]">Bill Cancelled</div>
+                  <div className="text-[16px] font-bold text-[#c50f1f]">₹{(collection.grandTotals?.totalBillCancelled || collection.totalBillCancelAmount || 0).toLocaleString()}</div>
+                </div>
+                <div>
+                  <div className="text-[11px] text-[#000]">Credit Received</div>
+                  <div className="text-[16px] font-bold text-[#0078d4]">₹{(collection.grandTotals?.totalCreditReceived || 0).toLocaleString()}</div>
+                </div>
+                <div>
+                  <div className="text-[11px] text-[#000]">Bounce Received</div>
+                  <div className="text-[16px] font-bold text-[#ca5010]">₹{(collection.grandTotals?.totalBounceReceived || 0).toLocaleString()}</div>
+                </div>
+                <div>
+                  <div className="text-[11px] text-[#000]">Total Variance</div>
+                  <div className={`text-[16px] font-bold ${(collection.grandTotals?.variance || collection.variance || 0) >= 0 ? 'text-[#107c10]' : 'text-[#c50f1f]'}`}>
+                    {(collection.grandTotals?.variance || collection.variance || 0) >= 0 ? '+' : ''}₹{(collection.grandTotals?.variance || collection.variance || 0).toLocaleString()}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
 
           {/* Quick Stats Row - Compact Single Line */}
           <div className="flex items-center flex-wrap gap-3 mb-4 p-3 bg-white border border-slate-200 rounded-lg">
@@ -1274,36 +2072,42 @@ const CollectionDetails = () => {
             )}
           </div>
 
-          {/* Cash Denomination Breakdown Section - Compact Inline Design */}
+          {/* Cash Denomination Breakdown Section - Compact Inline Design - AGGREGATED */}
           {collection.denominations && collection.denominations.length > 0 && (
             <div className="mb-6 bg-gradient-to-r from-emerald-50 to-green-50 border border-emerald-200 rounded-xl px-4 py-3">
               <div className="flex items-center flex-wrap gap-x-4 gap-y-2">
                 <div className="flex items-center gap-2">
                   <FaMoneyBillWave className="text-emerald-600" />
-                  <span className="text-sm font-semibold text-emerald-800">Cash Breakdown:</span>
+                  <span className="text-[13px] font-bold text-[#000]">Total Cash Denominations (All Sections Combined):</span>
                 </div>
                 <div className="flex items-center flex-wrap gap-2">
                   {[2000, 500, 200, 100, 50, 20, 10].map(noteValue => {
-                    const denom = collection.denominations.find(d => d.noteValue === noteValue);
-                    const count = denom?.noteCount || 0;
-                    if (count === 0) return null;
+                    // Aggregate all denominations with same noteValue
+                    const totalCount = collection.denominations
+                      .filter(d => d.noteValue === noteValue)
+                      .reduce((sum, d) => sum + (d.noteCount || 0), 0);
+                    const totalValue = collection.denominations
+                      .filter(d => d.noteValue === noteValue)
+                      .reduce((sum, d) => sum + (d.totalValue || 0), 0);
+                    
+                    if (totalCount === 0) return null;
                     return (
-                      <span key={noteValue} className="inline-flex items-center gap-1 bg-white border border-emerald-300 rounded-full px-2.5 py-1 text-sm shadow-sm">
-                        <span className="font-semibold text-emerald-700">₹{noteValue}</span>
-                        <span className="text-emerald-600">×{count}</span>
-                        <span className="text-xs text-slate-500">(₹{(noteValue * count).toLocaleString()})</span>
+                      <span key={noteValue} className="inline-flex items-center gap-1 bg-white border border-emerald-300 px-2.5 py-1 text-[13px] shadow-sm">
+                        <span className="font-bold text-[#107c10]">₹{noteValue}</span>
+                        <span className="text-[#000]">×{totalCount}</span>
+                        <span className="text-[11px] text-[#000]">(₹{totalValue.toLocaleString()})</span>
                       </span>
                     );
                   })}
                   {(collection.coins || 0) > 0 && (
-                    <span className="inline-flex items-center gap-1 bg-white border border-amber-300 rounded-full px-2.5 py-1 text-sm shadow-sm">
-                      <span className="font-semibold text-amber-700">🪙</span>
-                      <span className="text-amber-600">₹{collection.coins}</span>
+                    <span className="inline-flex items-center gap-1 bg-white border border-amber-300 px-2.5 py-1 text-[13px] shadow-sm">
+                      <span className="font-bold text-[#ca5010]">Coins</span>
+                      <span className="text-[#000]">₹{collection.coins}</span>
                     </span>
                   )}
                 </div>
-                <span className="ml-auto text-sm font-bold text-emerald-700 bg-emerald-100 px-3 py-1 rounded-full">
-                  Total: ₹{(collection.totalCashCollected || 0).toLocaleString()}
+                <span className="ml-auto text-[14px] font-bold text-[#000] bg-emerald-100 px-3 py-1">
+                  Total Cash: ₹{(collection.totalCashCollected || 0).toLocaleString()}
                 </span>
               </div>
             </div>
@@ -1410,6 +2214,7 @@ const CollectionDetails = () => {
                           <tr className="bg-slate-50">
                             <th className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">Shop</th>
                             <th className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">Type</th>
+                            <th className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">Bill Section</th>
                             <th className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">Amount</th>
                             <th className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">Denomination</th>
                             <th className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">Remarks</th>
@@ -1435,6 +2240,15 @@ const CollectionDetails = () => {
                                   {item.shopType || 'N/A'}
                                 </span>
                               </td>
+                              <td className="px-4 py-3 text-sm">
+                                <span className={`px-2 py-1 rounded text-xs font-semibold ${
+                                  item.billReference?.type === 'Picklist' ? 'bg-blue-100 text-blue-800' :
+                                  item.billReference?.type === 'Manual' ? 'bg-orange-100 text-orange-800' :
+                                  'bg-purple-100 text-purple-800'
+                                }`}>
+                                  {item.billReference?.type || item.billType || 'N/A'}
+                                </span>
+                              </td>
                               <td className="px-4 py-3 text-sm font-semibold text-emerald-600">
                                 ₹{parseFloat(item.amount).toLocaleString()}
                               </td>
@@ -1454,7 +2268,7 @@ const CollectionDetails = () => {
                                       ))}
                                       {item.coins > 0 && (
                                         <div className="flex justify-between text-xs text-amber-700 mb-1 pt-1 border-t border-slate-200">
-                                          <span>🪙 Coins</span>
+                                          <span>Coins</span>
                                           <span className="font-semibold">₹{item.coins}</span>
                                         </div>
                                       )}
@@ -1480,7 +2294,7 @@ const CollectionDetails = () => {
                         </tbody>
                         <tfoot className="bg-slate-50">
                           <tr>
-                            <td colSpan="2" className="px-4 py-3 text-sm font-bold text-slate-800">Total Allocated</td>
+                            <td colSpan="3" className="px-4 py-3 text-sm font-bold text-slate-800">Total Allocated</td>
                             <td className="px-4 py-3 text-sm font-bold text-emerald-600">
                               ₹{getTotalAllocatedCash().toLocaleString()}
                             </td>
@@ -1525,6 +2339,7 @@ const CollectionDetails = () => {
                         <thead>
                           <tr className="bg-slate-50">
                             <th className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">Shop</th>
+                            <th className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">Bill Section</th>
                             <th className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">Cheque No.</th>
                             <th className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">Bank</th>
                             <th className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">Date</th>
@@ -1539,6 +2354,15 @@ const CollectionDetails = () => {
                               <td className="px-4 py-3 text-sm text-slate-800">
                                 <div className="font-semibold">{item.shopName}</div>
                                 <div className="text-xs text-slate-500">{item.shopType || 'N/A'}</div>
+                              </td>
+                              <td className="px-4 py-3 text-sm">
+                                <span className={`px-2 py-1 rounded text-xs font-semibold ${
+                                  item.billReference?.type === 'Picklist' ? 'bg-blue-100 text-blue-800' :
+                                  item.billReference?.type === 'Manual' ? 'bg-orange-100 text-orange-800' :
+                                  'bg-purple-100 text-purple-800'
+                                }`}>
+                                  {item.billReference?.type || item.billType || 'N/A'}
+                                </span>
                               </td>
                               <td className="px-4 py-3 text-sm text-slate-800 font-mono">{item.chequeNumber}</td>
                               <td className="px-4 py-3 text-sm text-slate-600">{item.bankName || '-'}</td>
@@ -1580,7 +2404,7 @@ const CollectionDetails = () => {
                         </tbody>
                         <tfoot className="bg-slate-50">
                           <tr>
-                            <td colSpan="4" className="px-4 py-3 text-sm font-bold text-slate-800">Total Allocated</td>
+                            <td colSpan="5" className="px-4 py-3 text-sm font-bold text-slate-800">Total Allocated</td>
                             <td className="px-4 py-3 text-sm font-bold text-slate-700">
                               ₹{getTotalAllocatedCheque().toLocaleString()}
                             </td>
@@ -1627,6 +2451,7 @@ const CollectionDetails = () => {
                         <thead>
                           <tr className="bg-slate-50">
                             <th className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">Shop</th>
+                            <th className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">Bill Section</th>
                             <th className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">Credit Given</th>
                             <th className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">Received</th>
                             <th className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">Balance</th>
@@ -1642,6 +2467,15 @@ const CollectionDetails = () => {
                                 <td className="px-4 py-3 text-sm text-slate-800">
                                   <div className="font-semibold">{item.shopName}</div>
                                   <div className="text-xs text-slate-500">{item.shopType || 'N/A'}</div>
+                                </td>
+                                <td className="px-4 py-3 text-sm">
+                                  <span className={`px-2 py-1 rounded text-xs font-semibold ${
+                                    item.billReference?.type === 'Picklist' ? 'bg-blue-100 text-blue-800' :
+                                    item.billReference?.type === 'Manual' ? 'bg-orange-100 text-orange-800' :
+                                    'bg-purple-100 text-purple-800'
+                                  }`}>
+                                    {item.billReference?.type || item.billType || 'N/A'}
+                                  </span>
                                 </td>
                                 <td className="px-4 py-3 text-sm font-semibold text-orange-600">
                                   ₹{parseFloat(item.creditAmount).toLocaleString()}
@@ -1791,15 +2625,20 @@ const CollectionDetails = () => {
                   <div>
                     <h3 className="text-lg font-semibold text-slate-800">Credit Received Allocations</h3>
                     <p className="text-sm text-slate-500">
-                      Allocated: ₹{getTotalAllocatedCreditReceived().toLocaleString()} / ₹{((collection?.creditReceivedCash || 0) + (collection?.creditReceivedCheque || 0)).toLocaleString()}
+                      Allocated: ₹{getTotalAllocatedCreditReceived().toLocaleString()} / ₹{(collection?.commonCollection?.totalCreditReceived || 0).toLocaleString()}
                     </p>
                   </div>
-                  {!isAlreadySegregated && getRemainingCreditReceived() > 0 && (
+                  {!isAlreadySegregated && (collection?.commonCollection?.totalCreditReceived || 0) > 0 && (
                     <button
                       onClick={() => setShowAddCreditReceivedModal(true)}
-                      className="flex items-center gap-2 bg-slate-800 text-white px-4 py-2 rounded-lg hover:bg-slate-700 text-sm font-medium"
+                      disabled={getRemainingCreditReceived() <= 0}
+                      className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium ${
+                        getRemainingCreditReceived() > 0 
+                          ? 'bg-slate-800 text-white hover:bg-slate-700' 
+                          : 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                      }`}
                     >
-                      <FaPlus /> Add Allocation
+                      <FaPlus /> Add Allocation {getRemainingCreditReceived() > 0 ? '' : '(Fully Allocated)'}
                     </button>
                   )}
                 </div>
@@ -1885,15 +2724,20 @@ const CollectionDetails = () => {
                   <div>
                     <h3 className="text-lg font-semibold text-slate-800">Bounce Received Allocations</h3>
                     <p className="text-sm text-slate-500">
-                      Allocated: ₹{getTotalAllocatedBounceReceived().toLocaleString()} / ₹{((collection?.bounceReceivedCash || 0) + (collection?.bounceReceivedCheque || 0)).toLocaleString()}
+                      Allocated: ₹{getTotalAllocatedBounceReceived().toLocaleString()} / ₹{(collection?.commonCollection?.totalBounceReceived || 0).toLocaleString()}
                     </p>
                   </div>
-                  {!isAlreadySegregated && getRemainingBounceReceived() > 0 && (
+                  {!isAlreadySegregated && (collection?.commonCollection?.totalBounceReceived || 0) > 0 && (
                     <button
                       onClick={() => setShowAddBounceReceivedModal(true)}
-                      className="flex items-center gap-2 bg-slate-800 text-white px-4 py-2 rounded-lg hover:bg-slate-700 text-sm font-medium"
+                      disabled={getRemainingBounceReceived() <= 0}
+                      className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium ${
+                        getRemainingBounceReceived() > 0 
+                          ? 'bg-slate-800 text-white hover:bg-slate-700' 
+                          : 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                      }`}
                     >
-                      <FaPlus /> Add Allocation
+                      <FaPlus /> Add Allocation {getRemainingBounceReceived() > 0 ? '' : '(Fully Allocated)'}
                     </button>
                   )}
                 </div>
@@ -1987,6 +2831,21 @@ const CollectionDetails = () => {
             </button>
           </div>
           <div className="p-6">
+            <div className="mb-4">
+              <label className="block text-sm font-semibold text-slate-700 mb-2">
+                Bill Type / Section <span className="text-rose-500">*</span>
+              </label>
+              <select
+                value={cashForm.billType}
+                onChange={(e) => setCashForm({ ...cashForm, billType: e.target.value })}
+                className="w-full border border-slate-300 rounded-xl px-4 py-2 focus:ring-2 focus:ring-slate-500 bg-white"
+              >
+                <option value="Picklist">Picklist Collection</option>
+                <option value="Manual">Manual Products Collection</option>
+                <option value="Counter">Counter Sales Collection</option>
+              </select>
+            </div>
+            
             <div className="relative mb-4" ref={shopDropdownRef}>
               <label className="block text-sm font-semibold text-slate-700 mb-2">
                 Search Shop <span className="text-rose-500">*</span>
@@ -2034,7 +2893,12 @@ const CollectionDetails = () => {
                 className="w-full border border-slate-300 rounded-xl px-4 py-2 focus:ring-2 focus:ring-slate-500"
                 placeholder="0.00"
               />
-              <p className="text-xs text-slate-500 mt-1">Remaining: ₹{getRemainingCash().toLocaleString()}</p>
+              <p className="text-xs text-slate-500 mt-1">
+                {cashForm.billType} Section Remaining: ₹{(() => {
+                  const sectionMap = { 'Picklist': 'picklist', 'Manual': 'manualProducts', 'Counter': 'counterSales' };
+                  return (getSectionRemaining[sectionMap[cashForm.billType]]?.cash || 0).toLocaleString();
+                })()}
+              </p>
             </div>
 
             {/* Denomination Breakdown Section */}
@@ -2166,6 +3030,21 @@ const CollectionDetails = () => {
             </button>
           </div>
           <div className="p-6">
+            <div className="mb-4">
+              <label className="block text-sm font-semibold text-slate-700 mb-2">
+                Bill Type / Section <span className="text-rose-500">*</span>
+              </label>
+              <select
+                value={chequeForm.billType}
+                onChange={(e) => setChequeForm({ ...chequeForm, billType: e.target.value })}
+                className="w-full border border-slate-300 rounded-xl px-4 py-2 focus:ring-2 focus:ring-slate-500 bg-white"
+              >
+                <option value="Picklist">Picklist Collection</option>
+                <option value="Manual">Manual Products Collection</option>
+                <option value="Counter">Counter Sales Collection</option>
+              </select>
+            </div>
+            
             <div className="relative mb-4" ref={shopDropdownRef}>
               <label className="block text-sm font-medium text-slate-700 mb-1">
                 Search Shop <span className="text-rose-500">*</span>
@@ -2246,7 +3125,12 @@ const CollectionDetails = () => {
                   className="w-full border border-slate-300 rounded-xl px-4 py-2"
                   placeholder="0.00"
                 />
-                <p className="text-xs text-slate-500 mt-1">Remaining: ₹{getRemainingCheque().toLocaleString()}</p>
+                <p className="text-xs text-slate-500 mt-1">
+                  {chequeForm.billType} Section Remaining: ₹{(() => {
+                    const sectionMap = { 'Picklist': 'picklist', 'Manual': 'manualProducts', 'Counter': 'counterSales' };
+                    return (getSectionRemaining[sectionMap[chequeForm.billType]]?.cheque || 0).toLocaleString();
+                  })()}
+                </p>
               </div>
             </div>
             <div className="mt-4">
@@ -2283,6 +3167,21 @@ const CollectionDetails = () => {
             </button>
           </div>
           <div className="p-6">
+            <div className="mb-4">
+              <label className="block text-sm font-semibold text-slate-700 mb-2">
+                Bill Type / Section <span className="text-rose-500">*</span>
+              </label>
+              <select
+                value={creditForm.billType}
+                onChange={(e) => setCreditForm({ ...creditForm, billType: e.target.value })}
+                className="w-full border border-slate-300 rounded-xl px-4 py-2 focus:ring-2 focus:ring-slate-500 bg-white"
+              >
+                <option value="Picklist">Picklist Collection</option>
+                <option value="Manual">Manual Products Collection</option>
+                <option value="Counter">Counter Sales Collection</option>
+              </select>
+            </div>
+            
             <div className="relative mb-4" ref={shopDropdownRef}>
               <label className="block text-sm font-semibold text-slate-700 mb-2">
                 Search Shop <span className="text-rose-500">*</span>
@@ -2331,7 +3230,12 @@ const CollectionDetails = () => {
                   className="w-full border border-slate-300 rounded-xl px-4 py-2"
                   placeholder="0.00"
                 />
-                <p className="text-xs text-slate-500 mt-1">Remaining: ₹{getRemainingCredit().toLocaleString()}</p>
+                <p className="text-xs text-slate-500 mt-1">
+                  {creditForm.billType} Section Remaining: ₹{(() => {
+                    const sectionMap = { 'Picklist': 'picklist', 'Manual': 'manualProducts', 'Counter': 'counterSales' };
+                    return (getSectionRemaining[sectionMap[creditForm.billType]]?.credit || 0).toLocaleString();
+                  })()}
+                </p>
               </div>
               <div>
                 <label className="block text-sm font-semibold text-slate-700 mb-2">Amount Received (if any)</label>
@@ -2713,7 +3617,7 @@ const CollectionDetails = () => {
                 <p className="text-sm text-slate-700">
                   <span className="font-medium">Remaining to Bifurcate:</span> ₹{getRemainingBounceReceived().toLocaleString()}
                 </p>
-                <p className="text-xs text-slate-500">⚠️ Cheques will be marked as "Bounce"</p>
+                <p className="text-xs text-slate-500">Note: Cheques will be marked as "Bounce"</p>
               </div>
             </div>
             <div className="relative mb-4" ref={shopDropdownRef}>

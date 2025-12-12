@@ -275,33 +275,36 @@ const WholesalerManagement = () => {
   }
 
   return (
-    <div className="space-y-6">
-        {/* Header with Tabs */}
-        <div>
-          <h1 className="text-2xl font-bold text-slate-800 mb-4">Wholesaler Management</h1>
-          
-          {/* Tab Navigation */}
-          <div className="border-b border-slate-200">
-            <nav className="-mb-px flex gap-8">
+    <div className="space-y-3">
+        {/* Header */}
+        <div className="flex justify-between items-center mb-3 pb-3 border-b-2 border-gray-800">
+          <h1 className="text-xl font-bold text-gray-900 uppercase">WHOLESALER MANAGEMENT</h1>
+          <div className="text-sm text-gray-600">{new Date().toLocaleDateString('en-IN')}</div>
+        </div>
+        
+        {/* Tab Navigation */}
+        <div className="mb-3">
+          <div className="border-b-2 border-gray-400">
+            <nav className="flex gap-2">
               <button
                 onClick={() => setActiveTab('wholesalers')}
-                className={`${
+                className={`px-3 py-1.5 text-xs font-bold uppercase border-t-2 border-l-2 border-r-2 border-gray-400 ${
                   activeTab === 'wholesalers'
-                    ? 'border-slate-800 text-slate-800'
-                    : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'
-                } whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm`}
+                    ? 'bg-gray-200 text-gray-900 border-b-2 border-b-white -mb-0.5'
+                    : 'bg-white text-gray-600 border-b-2 border-b-gray-400'
+                }`}
               >
-                Wholesalers
+                WHOLESALERS
               </button>
               <button
                 onClick={() => setActiveTab('billing')}
-                className={`${
+                className={`px-3 py-1.5 text-xs font-bold uppercase border-t-2 border-l-2 border-r-2 border-gray-400 ${
                   activeTab === 'billing'
-                    ? 'border-slate-800 text-slate-800'
-                    : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'
-                } whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm`}
+                    ? 'bg-gray-200 text-gray-900 border-b-2 border-b-white -mb-0.5'
+                    : 'bg-white text-gray-600 border-b-2 border-b-gray-400'
+                }`}
               >
-                Bill Generation
+                BILL GENERATION
               </button>
             </nav>
           </div>
@@ -310,57 +313,60 @@ const WholesalerManagement = () => {
         {/* Wholesalers Tab Content */}
         {activeTab === 'wholesalers' && (
           <>
-            {/* Header Button */}
-            <div className="flex justify-end">
-              <Button
+            {/* Add Button */}
+            <div className="mb-3">
+              <button
                 onClick={() => {
                   resetForm();
                   setShowModal(true);
                 }}
+                className="px-3 py-1.5 bg-blue-600 text-white text-xs font-bold uppercase border border-gray-400"
               >
-                + Add Wholesaler
-              </Button>
+                ADD WHOLESALER
+              </button>
             </div>
 
             {/* Filters */}
-            <div className="mb-6">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1">Search</label>
-                  <input
-                    type="text"
-                    placeholder="Search by name, business, or phone"
-                    value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500"
-                  />
-                </div>
-                
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1">Status</label>
-                  <select
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500 bg-white"
-                    value={filter.active === undefined ? 'all' : filter.active}
-                    onChange={(e) => {
-                      const value = e.target.value;
-                      setFilter({ 
-                        ...filter, 
-                        active: value === 'all' ? undefined : value === 'true' 
-                      });
-                    }}
-                  >
-                    <option value="all">All</option>
-                    <option value="true">Active</option>
-                    <option value="false">Inactive</option>
-                  </select>
+            <div className="mb-3">
+              <div className="bg-gray-100 border border-gray-400 px-3 py-2">
+                <div className="text-xs font-bold text-gray-900 uppercase mb-2">FILTERS</div>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-gray-700 mb-1 uppercase">Search</label>
+                    <input
+                      type="text"
+                      placeholder="Search..."
+                      value={searchTerm}
+                      onChange={(e) => setSearchTerm(e.target.value)}
+                      className="w-full px-2 py-1 border border-gray-400 text-xs"
+                    />
+                  </div>
+                  
+                  <div>
+                    <label className="block text-xs font-bold text-gray-700 mb-1 uppercase">Status</label>
+                    <select
+                      className="w-full px-2 py-1 border border-gray-400 text-xs bg-white"
+                      value={filter.active === undefined ? 'all' : filter.active}
+                      onChange={(e) => {
+                        const value = e.target.value;
+                        setFilter({ 
+                          ...filter, 
+                          active: value === 'all' ? undefined : value === 'true' 
+                        });
+                      }}
+                    >
+                      <option value="all">All</option>
+                      <option value="true">Active</option>
+                      <option value="false">Inactive</option>
+                    </select>
+                  </div>
                 </div>
               </div>
             </div>
 
             {/* Wholesalers Table */}
-            <Card>
-              <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-200">
+            <div className="overflow-x-auto">
+              <table className="min-w-full divide-y divide-slate-200">
               <thead className="bg-slate-50">
                 <tr>
                   <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
@@ -445,39 +451,40 @@ const WholesalerManagement = () => {
               </tbody>
             </table>
 
-            {wholesalers.length === 0 && (
-              <div className="text-center py-8 text-slate-500">
-                No wholesalers found
+              {wholesalers.length === 0 && (
+                <tr>
+                  <td colSpan="8" className="px-6 py-8 text-center text-slate-500">
+                    No wholesalers found
+                  </td>
+                </tr>
+              )}
+            </div>
+
+            {/* Pagination */}
+            {pagination.pages > 1 && (
+              <div className="flex justify-between items-center mt-4 pt-4 border-t border-slate-200 px-6">
+                <div className="text-sm text-slate-600">
+                  Showing page {pagination.page} of {pagination.pages} ({pagination.total} total)
+                </div>
+                <div className="gap-2 flex">
+                  <Button
+                    variant="outline"
+                    disabled={pagination.page === 1}
+                    onClick={() => setPagination({ ...pagination, page: pagination.page - 1 })}
+                  >
+                    Previous
+                  </Button>
+                  <Button
+                    variant="outline"
+                    disabled={pagination.page === pagination.pages}
+                    onClick={() => setPagination({ ...pagination, page: pagination.page + 1 })}
+                  >
+                    Next
+                  </Button>
+                </div>
               </div>
             )}
-          </div>
-
-          {/* Pagination */}
-          {pagination.pages > 1 && (
-            <div className="flex justify-between items-center mt-4 pt-4 border-t border-slate-200">
-              <div className="text-sm text-slate-600">
-                Showing page {pagination.page} of {pagination.pages} ({pagination.total} total)
-              </div>
-              <div className="gap-2 flex">
-                <Button
-                  variant="outline"
-                  disabled={pagination.page === 1}
-                  onClick={() => setPagination({ ...pagination, page: pagination.page - 1 })}
-                >
-                  Previous
-                </Button>
-                <Button
-                  variant="outline"
-                  disabled={pagination.page === pagination.pages}
-                  onClick={() => setPagination({ ...pagination, page: pagination.page + 1 })}
-                >
-                  Next
-                </Button>
-              </div>
-            </div>
-          )}
-        </Card>
-        </>
+          </>
         )}
 
         {/* Billing Tab Content */}

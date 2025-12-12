@@ -16,22 +16,22 @@ const Button = ({
   className = '',
   icon: Icon,
 }) => {
-  const baseClasses = 'font-semibold transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 rounded-xl';
+  const baseClasses = 'font-bold disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-1 border-2 border-gray-600 uppercase';
   
   const sizeClasses = {
-    sm: 'px-3 py-1.5 text-sm',
-    md: 'px-5 py-2.5 text-sm',
-    lg: 'px-6 py-3 text-base',
+    sm: 'px-3 py-1.5 text-xs',
+    md: 'px-4 py-2 text-sm',
+    lg: 'px-5 py-2.5 text-base',
   };
   
   const variantClasses = {
-    primary: 'bg-slate-800 text-white hover:bg-slate-900 active:bg-slate-950 shadow-soft hover:shadow-card',
-    secondary: 'bg-slate-100 text-slate-700 hover:bg-slate-200 active:bg-slate-300 border border-slate-200',
-    success: 'bg-emerald-600 text-white hover:bg-emerald-700 active:bg-emerald-800 shadow-soft hover:shadow-card',
-    danger: 'bg-rose-600 text-white hover:bg-rose-700 active:bg-rose-800 shadow-soft hover:shadow-card',
-    warning: 'bg-amber-500 text-white hover:bg-amber-600 active:bg-amber-700 shadow-soft hover:shadow-card',
-    outline: 'border-2 border-slate-800 text-slate-800 hover:bg-slate-50 active:bg-slate-100',
-    ghost: 'text-slate-600 hover:text-slate-800 hover:bg-slate-100 active:bg-slate-200',
+    primary: 'bg-blue-600 text-white hover:bg-blue-700 border-blue-800',
+    secondary: 'bg-gray-200 text-gray-900 hover:bg-gray-300 border-gray-600',
+    success: 'bg-green-600 text-white hover:bg-green-700 border-green-800',
+    danger: 'bg-red-600 text-white hover:bg-red-700 border-red-800',
+    warning: 'bg-yellow-500 text-gray-900 hover:bg-yellow-600 border-yellow-700',
+    outline: 'border-2 border-gray-800 bg-white text-gray-900 hover:bg-gray-100',
+    ghost: 'text-gray-900 bg-gray-100 hover:bg-gray-200 border-gray-500',
   };
 
   return (

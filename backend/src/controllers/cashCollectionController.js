@@ -5,6 +5,9 @@ import * as cashCollectionService from '../services/cashCollectionService.js';
  */
 export const submitCashCollection = async (req, res, next) => {
   try {
+    // DEBUG: Log what controller receives from driver app
+    console.log('🎯 [CONTROLLER] commonCollection received from driver app:', JSON.stringify(req.body.commonCollection, null, 2));
+    
     const collectionData = {
       ...req.body,
       driverId: req.user.role === 'Driver' ? req.user._id : req.body.driverId
@@ -251,6 +254,86 @@ export const getCancelledBills = async (req, res, next) => {
       success: true,
       data: result.bills,
       pagination: result.pagination
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Get driver credit report
+ * Shows all credits (variance) the driver is responsible to collect
+ */
+export const getDriverCreditReport = async (req, res, next) => {
+  try {
+    // Get driver ID - either from params or from logged-in user
+    const driverId = req.user.role === 'Driver' 
+      ? req.user._id 
+      : req.params.driverId || req.query.driverId;
+
+    if (!driverId) {
+      return res.status(400).json({
+        success: false,
+        message: 'Driver ID is required'
+      });
+    }
+
+    const filters = {
+      startDate: req.query.startDate,
+      endDate: req.query.endDate,
+      viewType: req.query.viewType || 'all'
+    };
+
+    const report = await cashCollectionService.getDriverCreditReport(driverId, filters);
+
+    res.status(200).json({
+      success: true,
+      data: report
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Get all credit collections for admin dashboard
+ */
+export const getCreditCollections = async (req, res, next) => {
+  try {
+    const filters = {
+      driverId: req.query.driverId,
+      startDate: req.query.startDate,
+      endDate: req.query.endDate
+    };
+
+    const data = await cashCollectionService.getCreditCollections(filters);
+
+    res.status(200).json({
+      success: true,
+      data
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Get all cash allocations from daily cash collections
+ * For Cash Collections dashboard
+ */
+export const getCashAllocations = async (req, res, next) => {
+  try {
+    const filters = {
+      driverId: req.query.driverId,
+      startDate: req.query.startDate,
+      endDate: req.query.endDate
+    };
+
+    const data = await cashCollectionService.getCashAllocations(filters);
+
+    res.status(200).json({
+      success: true,
+      data
     });
   } catch (error) {
     next(error);

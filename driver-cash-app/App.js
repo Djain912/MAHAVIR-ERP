@@ -10,6 +10,7 @@ import CashCollectionScreen from './src/screens/CashCollectionScreenV2'; // Upda
 import CollectionHistoryScreen from './src/screens/CollectionHistoryScreen';
 import CollectionDetailsScreen from './src/screens/CollectionDetailsScreen';
 import LoadDetailsScreen from './src/screens/LoadDetailsScreen';
+import CreditReportScreen from './src/screens/CreditReportScreen';
 
 const Stack = createStackNavigator();
 
@@ -62,6 +63,11 @@ export default function App() {
           name="LoadDetails" 
           component={LoadDetailsScreen}
           options={{ title: "Today's Load Details" }}
+        />
+        <Stack.Screen 
+          name="CreditReport" 
+          component={CreditReportScreen}
+          options={{ title: 'Credit Report' }}
         />
       </Stack.Navigator>
     </NavigationContainer>

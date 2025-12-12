@@ -6,12 +6,15 @@
 
 import { spawn } from 'child_process';
 import path from 'path';
+import fs from 'fs';
 import { fileURLToPath } from 'url';
 import PickListExtracted from '../models/PickListExtracted.js';
 import PickList from '../models/PickList.js';
 import Product from '../models/Product.js';
+import Driver from '../models/Driver.js';
 import { successResponse, errorResponse } from '../utils/response.js';
 import { reduceStockForPickList, reverseStockReduction, reduceStockBySellQty } from '../services/stockService.js';
+import { initializeRgbTracking } from '../services/bottleTrackingService.js';
 import { processRGBReturns, getRGBTrackingRecords, getRGBTrackingById, verifyRGBReturns, settleRGBReturns, getRGBStatistics } from '../services/rgbTrackingService.js';
 import { reconcilePickList, getReconciliationReports, getReconciliationStatistics, getVarianceBreakdown } from '../services/reconciliationService.js';
 
@@ -32,10 +35,19 @@ export const extractAndSavePickList = async (req, res, next) => {
     const pdfPath = req.file.path;
     // Use v2 extraction script
     const pythonScript = path.join(__dirname, '../../extract_picklist_v2.py');
-    // Use virtual environment Python
-    const pythonPath = path.join(__dirname, '../../venv/bin/python');
+    
+    // Try to use venv Python first, fall back to system Python
+    const isWindows = process.platform === 'win32';
+    const venvPython = isWindows 
+      ? path.join(__dirname, '../../venv/Scripts/python.exe')
+      : path.join(__dirname, '../../venv/bin/python');
+    
+    // Use system Python if venv doesn't exist - use 'py' on Windows (Python Launcher)
+    const systemPython = isWindows ? 'py' : 'python';
+    const pythonPath = fs.existsSync(venvPython) ? venvPython : systemPython;
 
-    console.log('📄 Extracting PDF (v2):', pdfPath);
+    console.log('[PDF] Extracting:', pdfPath);
+    console.log('[PDF] Python:', pythonPath);
 
     // Execute Python extraction script using venv
     const python = spawn(pythonPath, [pythonScript, pdfPath]);
@@ -53,14 +65,14 @@ export const extractAndSavePickList = async (req, res, next) => {
 
     python.on('close', async (code) => {
       if (code !== 0) {
-        console.error('❌ Python extraction failed:', errorString);
+        console.error('[ERR] Python extraction failed:', errorString);
         return errorResponse(res, 500, 'PDF extraction failed', { error: errorString });
       }
 
       try {
         const extractedData = JSON.parse(dataString);
-        console.log('✅ Extracted data:', extractedData.pickListNumber);
-        console.log('📊 Summary Fields:', {
+        console.log('[OK] Extracted data:', extractedData.pickListNumber);
+        console.log('[INFO] Summary Fields:', {
           totalItems: extractedData.totalItems,
           expectedCollection: extractedData.expectedCollection,
           totalCollected: extractedData.totalCollected,
@@ -85,7 +97,7 @@ export const extractAndSavePickList = async (req, res, next) => {
 
         if (existing) {
           // Update existing picklist instead of throwing error
-          console.log('⚠️ Pick list already exists, updating:', extractedData.pickListNumber);
+          console.log('[WARN] Pick list already exists, updating:', extractedData.pickListNumber);
           
           // Reset approval status if re-uploading
           extractedData.approvalStatus = 'pending';
@@ -109,14 +121,14 @@ export const extractAndSavePickList = async (req, res, next) => {
 
         // NOTE: Stock is NOT reduced here anymore
         // Admin must approve first via /approve endpoint
-        console.log('📋 Pick list saved with PENDING approval status');
+        console.log('[INFO] Pick list saved with PENDING approval status');
         
         return successResponse(res, 201, 'Pick list extracted successfully. Awaiting admin approval before stock deduction.', {
           pickList,
           note: 'Stock will be deducted only after admin approval'
         });
       } catch (error) {
-        console.error('❌ Error saving pick list:', error);
+        console.error('[ERR] Error saving pick list:', error);
         return errorResponse(res, 500, 'Failed to save extracted data', { error: error.message });
       }
     });
@@ -127,8 +139,117 @@ export const extractAndSavePickList = async (req, res, next) => {
 };
 
 /**
+ * Validate stock availability for a pick list (without reducing)
+ * GET /api/picklists-extracted/:id/validate-stock
+ * 
+ * Use this before approval to check if all items have sufficient stock
+ */
+export const validateStockForPickList = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    
+    const pickList = await PickListExtracted.findById(id);
+    
+    if (!pickList) {
+      return errorResponse(res, 404, 'Pick list not found');
+    }
+    
+    // Import Product and StockIn models
+    const Product = (await import('../models/Product.js')).default;
+    const StockIn = (await import('../models/StockIn.js')).default;
+    
+    const validItems = [];
+    const insufficientItems = [];
+    const missingProducts = [];
+    
+    for (const item of pickList.items) {
+      // Skip items with no sellQty
+      if (!item.sellQty || item.sellQty <= 0) {
+        validItems.push({
+          itemCode: item.itemCode,
+          itemName: item.itemName,
+          required: 0,
+          status: 'skipped',
+          reason: 'No sales quantity'
+        });
+        continue;
+      }
+      
+      const actualCode = item.itemName || item.itemCode.split('.').pop();
+      
+      // Find product
+      const product = await Product.findOne({ 
+        $or: [
+          { code: actualCode },
+          { code: { $regex: `^${actualCode}/`, $options: 'i' } },
+          { code: { $regex: `/${actualCode}$`, $options: 'i' } }
+        ]
+      });
+      
+      if (!product) {
+        missingProducts.push({
+          itemCode: item.itemCode,
+          itemName: item.itemName,
+          required: item.sellQty
+        });
+        continue;
+      }
+      
+      // Calculate available stock
+      const stockBatches = await StockIn.find({
+        productId: product._id,
+        remainingQuantity: { $gt: 0 }
+      });
+      
+      const availableStock = Math.round(stockBatches.reduce((sum, batch) => sum + batch.remainingQuantity, 0) * 100) / 100;
+      const requiredStock = Math.round(item.sellQty * 100) / 100;
+      
+      if (availableStock >= requiredStock) {
+        validItems.push({
+          itemCode: item.itemCode,
+          itemName: item.itemName,
+          required: requiredStock,
+          available: availableStock,
+          status: 'sufficient'
+        });
+      } else {
+        insufficientItems.push({
+          itemCode: item.itemCode,
+          itemName: item.itemName,
+          required: requiredStock,
+          available: availableStock,
+          shortage: Math.round((requiredStock - availableStock) * 100) / 100
+        });
+      }
+    }
+    
+    const canApprove = insufficientItems.length === 0 && missingProducts.length === 0;
+    
+    return successResponse(res, 200, canApprove ? 'All items have sufficient stock' : 'Some items have insufficient stock', {
+      pickListNumber: pickList.pickListNumber,
+      canApprove,
+      summary: {
+        totalItems: pickList.items.length,
+        validItems: validItems.length,
+        insufficientItems: insufficientItems.length,
+        missingProducts: missingProducts.length
+      },
+      validItems,
+      insufficientItems,
+      missingProducts
+    });
+    
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
  * Approve pick list and reduce stock
  * POST /api/picklists-extracted/:id/approve
+ * 
+ * IMPORTANT: Will NOT approve if ANY item has insufficient stock
+ * Uses two-phase validation to prevent partial stock reduction
  */
 export const approvePickList = async (req, res, next) => {
   try {
@@ -146,40 +267,59 @@ export const approvePickList = async (req, res, next) => {
       return errorResponse(res, 400, 'Pick list is already approved');
     }
 
-    // Update approval status
+    // First, validate and reduce stock
+    // This uses TWO-PHASE approach: validate ALL items first, then reduce
+    const stockResult = await reduceStockBySellQty(pickList._id);
+    
+    // If stock validation/reduction failed, DO NOT approve
+    if (!stockResult.success) {
+      console.log('[BLOCKED] Pick list approval blocked due to insufficient stock:', pickList.pickListNumber);
+      
+      // Return detailed error with insufficient items
+      return errorResponse(res, 400, stockResult.message, {
+        pickListNumber: pickList.pickListNumber,
+        insufficientStockItems: stockResult.insufficientStockItems,
+        suggestion: stockResult.suggestion || 'Please add stock for the listed items before approving'
+      });
+    }
+    
+    // Stock reduction successful - NOW approve the picklist
     pickList.approvalStatus = 'approved';
     pickList.approvedAt = new Date();
     pickList.approvedBy = userId;
     pickList.approvalNotes = notes || '';
+    pickList.stockReduced = true;
+    pickList.stockReducedAt = new Date();
+    pickList.stockReductionError = null;
 
-    // Reduce stock based on SELL QTY (not LO QTY)
+    await pickList.save();
+
+    console.log('[OK] Pick list approved and stock reduced:', pickList.pickListNumber);
+
+    // Initialize RGB bottle tracking
+    let rgbTrackingResult = null;
     try {
-      const stockResult = await reduceStockBySellQty(pickList._id);
-      
-      pickList.stockReduced = true;
-      pickList.stockReducedAt = new Date();
-      pickList.stockReductionError = null;
-
-      await pickList.save();
-
-      console.log('✅ Pick list approved and stock reduced:', pickList.pickListNumber);
-
-      return successResponse(res, 200, 'Pick list approved and stock reduced successfully', {
-        pickList,
-        stockReduction: stockResult
-      });
-    } catch (stockError) {
-      console.error('❌ Stock reduction failed during approval:', stockError.message);
-      
-      // Still approve but mark stock reduction as failed
-      pickList.stockReductionError = stockError.message;
-      await pickList.save();
-
-      return successResponse(res, 200, 'Pick list approved but stock reduction failed', {
-        pickList,
-        stockReductionError: stockError.message
-      });
+      if (pickList.salesMan) {
+        // Find driver by salesMan name
+        const driver = await Driver.findOne({ name: pickList.salesMan });
+        
+        if (driver) {
+          rgbTrackingResult = await initializeRgbTracking(pickList._id, driver._id);
+          console.log('[OK] RGB bottle tracking initialized for driver:', driver.name);
+        } else {
+          console.warn('[WARN] Driver not found for salesMan:', pickList.salesMan);
+        }
+      }
+    } catch (rgbError) {
+      console.error('[ERROR] Failed to initialize RGB tracking:', rgbError.message);
+      // Don't fail the approval if RGB tracking initialization fails
     }
+
+    return successResponse(res, 200, 'Pick list approved and stock reduced successfully', {
+      pickList,
+      stockReduction: stockResult,
+      rgbTracking: rgbTrackingResult?.rgbBottleTracking
+    });
   } catch (error) {
     next(error);
   }
@@ -211,7 +351,7 @@ export const rejectPickList = async (req, res, next) => {
     
     await pickList.save();
 
-    console.log('❌ Pick list rejected:', pickList.pickListNumber);
+    console.log('[INFO] Pick list rejected:', pickList.pickListNumber);
 
     return successResponse(res, 200, 'Pick list rejected', pickList);
   } catch (error) {
@@ -245,14 +385,16 @@ export const reExtractPickList = async (req, res, next) => {
       return errorResponse(res, 400, 'PDF file not found on disk');
     }
 
-    console.log(`🔄 Re-extracting pick list: ${pickList.pickListNumber}`);
-    console.log(`   PDF Path: ${pdfPath}`);
+    console.log(`[INFO] Re-extracting pick list: ${pickList.pickListNumber}`);
+    console.log(`[INFO] PDF Path: ${pdfPath}`);
 
     // Re-extract using Python script
     const pythonScript = path.join(__dirname, '../../extract_picklist_advanced.py');
+    const isWindows = process.platform === 'win32';
+    const systemPython = isWindows ? 'py' : 'python';
     
     return new Promise((resolve, reject) => {
-      const python = spawn('python', [pythonScript, pdfPath]);
+      const python = spawn(systemPython, [pythonScript, pdfPath]);
       
       let dataString = '';
       let errorString = '';
@@ -267,7 +409,7 @@ export const reExtractPickList = async (req, res, next) => {
 
       python.on('close', async (code) => {
         if (code !== 0) {
-          console.error('❌ Python re-extraction failed:', errorString);
+          console.error('[ERR] Python re-extraction failed:', errorString);
           return errorResponse(res, 500, 'Re-extraction failed', { error: errorString });
         }
 
@@ -285,17 +427,17 @@ export const reExtractPickList = async (req, res, next) => {
           
           await pickList.save();
 
-          console.log(`✅ Re-extracted: Expected=₹${pickList.expectedCollection}, Collected=₹${pickList.totalCollected}`);
+          console.log(`[OK] Re-extracted: Expected=${pickList.expectedCollection}, Collected=${pickList.totalCollected}`);
 
           return successResponse(res, 200, 'Pick list re-extracted successfully', pickList);
         } catch (parseError) {
-          console.error('❌ Failed to parse extraction result:', parseError);
+          console.error('[ERR] Failed to parse extraction result:', parseError);
           return errorResponse(res, 500, 'Failed to parse extraction result');
         }
       });
     });
   } catch (error) {
-    console.error('❌ Re-extract error:', error);
+    console.error('[ERR] Re-extract error:', error);
     next(error);
   }
 };

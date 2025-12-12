@@ -134,9 +134,9 @@ counterSaleOrderSchema.pre('save', async function(next) {
 });
 
 // Indexes
-counterSaleOrderSchema.index({ orderNumber: 1 });
+// Note: orderNumber already has unique: true in schema, no need for duplicate index
 counterSaleOrderSchema.index({ customerId: 1 });
-counterSaleOrderSchema.index({ status: 1 });
+counterSaleOrderSchema.index({ status: 1, createdAt: -1 }); // Combined for filtering
 counterSaleOrderSchema.index({ paymentStatus: 1 });
 counterSaleOrderSchema.index({ createdAt: -1 });
 

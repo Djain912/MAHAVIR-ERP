@@ -99,8 +99,8 @@ const DriverDispatch = () => {
 
   setDispatches(dispatchesArray);
   setDrivers(driversArray);
-  console.log('📦 Products fetched for DriverDispatch:', productsArray);
-  console.log('📦 Products count:', productsArray.length);
+  console.log('[Products] Fetched for DriverDispatch:', productsArray);
+  console.log('[Products] Count:', productsArray.length);
   setProducts(productsArray);
       setStockSummary(stockArray);
 

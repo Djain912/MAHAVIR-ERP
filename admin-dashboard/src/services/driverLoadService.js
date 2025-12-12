@@ -169,6 +169,38 @@ export const getProducts = async (search = '') => {
   return response.data;
 };
 
+/**
+ * Assign counter sales only (independent assignment)
+ */
+export const assignCounterSalesOnly = async (driverId, counterSaleIds, scheduledDate) => {
+  const response = await api.post('/driver-loads/assign-counter-sales', {
+    driverId,
+    counterSaleIds,
+    scheduledDate
+  });
+  return response.data;
+};
+
+/**
+ * Assign manual products only (independent assignment)
+ */
+export const assignManualProductsOnly = async (driverId, products, scheduledDate) => {
+  const response = await api.post('/driver-loads/assign-manual-products', {
+    driverId,
+    products,
+    scheduledDate
+  });
+  return response.data;
+};
+
+/**
+ * Cancel draft driver load
+ */
+export const cancelDriverLoad = async (loadId) => {
+  const response = await api.delete(`/driver-loads/${loadId}/cancel`);
+  return response.data;
+};
+
 export default {
   getDriversForAssignment,
   getPartiesForAssignment,
@@ -189,5 +221,8 @@ export default {
   addCounterSaleOrders,
   completeDriverLoad,
   getAvailableCounterSales,
-  getProducts
+  getProducts,
+  assignCounterSalesOnly,
+  assignManualProductsOnly,
+  cancelDriverLoad
 };

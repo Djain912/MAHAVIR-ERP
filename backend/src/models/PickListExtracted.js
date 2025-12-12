@@ -198,6 +198,53 @@ const pickListExtractedSchema = new mongoose.Schema({
     type: String
   },
   
+  // ====== RGB BOTTLE TRACKING ======
+  rgbBottleTracking: {
+    // Total RGB bottles sent out (LO Qty)
+    totalRgbLoQty: {
+      type: Number,
+      default: 0
+    },
+    // Total RGB bottles sold (Sell Qty)
+    totalRgbSellQty: {
+      type: Number,
+      default: 0
+    },
+    // Expected returns: LO Qty - Sell Qty
+    expectedReturns: {
+      type: Number,
+      default: 0
+    },
+    // Actual bottles returned by driver
+    actualReturns: {
+      type: Number,
+      default: 0
+    },
+    // Short bottles: Expected - Actual (positive = short, negative = excess)
+    shortBottles: {
+      type: Number,
+      default: 0
+    },
+    // Previous balance carried forward from last picklist
+    previousBalance: {
+      type: Number,
+      default: 0
+    },
+    // Current balance after this picklist: previousBalance + shortBottles
+    currentBalance: {
+      type: Number,
+      default: 0
+    },
+    // Date when bottles were returned
+    returnedAt: {
+      type: Date
+    },
+    // Notes about bottle return
+    notes: {
+      type: String
+    }
+  },
+  
   // Stock reduction tracking (only after approval)
   stockReduced: {
     type: Boolean,

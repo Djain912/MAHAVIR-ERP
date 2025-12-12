@@ -35,7 +35,8 @@ const counterSaleCustomerSchema = new mongoose.Schema({
 });
 
 // Indexes
-counterSaleCustomerSchema.index({ phone: 1 });
+// Note: phone already has unique: true in schema, no need for duplicate index
 counterSaleCustomerSchema.index({ customerType: 1 });
+counterSaleCustomerSchema.index({ createdAt: -1 });
 
 export default mongoose.model('CounterSaleCustomer', counterSaleCustomerSchema);

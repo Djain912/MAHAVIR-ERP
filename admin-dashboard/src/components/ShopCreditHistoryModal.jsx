@@ -319,7 +319,7 @@ const ShopCreditHistoryModal = ({ shop, onClose, onCollect }) => {
                           <div className="flex items-center gap-2 pt-3 border-t border-slate-100">
                             <span className={`text-xs ${getDaysColor(credit.daysOld)}`}>
                               <FaClock className="inline mr-1" />
-                              {credit.daysOld > 30 ? '⚠️ Overdue' : 
+                              {credit.daysOld > 30 ? 'Overdue' : 
                                credit.daysOld > 15 ? 'Due soon' : 
                                'Recent'}
                             </span>

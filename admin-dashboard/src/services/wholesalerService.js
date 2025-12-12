@@ -26,15 +26,15 @@ export const getAllWholesalers = async (filters = {}) => {
     if (filters.page) params.append('page', filters.page);
     if (filters.limit) params.append('limit', filters.limit);
 
-    console.log('🔍 Fetching wholesalers with URL:', `/wholesalers?${params.toString()}`);
+    console.log('[Wholesalers] Fetching with URL:', `/wholesalers?${params.toString()}`);
     const response = await api.get(`/wholesalers?${params.toString()}`);
-    console.log('🔍 API response:', response);
-    console.log('🔍 Response data:', response.data);
+    console.log('[Wholesalers] API response:', response);
+    console.log('[Wholesalers] Response data:', response.data);
     // Return the full response object which contains { success, message, data, pagination }
     // The interceptor already unwrapped response.data for us
     return response;
   } catch (error) {
-    console.error('🔍 Error in getAllWholesalers:', error);
+    console.error('[Wholesalers] Error in getAllWholesalers:', error);
     throw error.response?.data || error;
   }
 };

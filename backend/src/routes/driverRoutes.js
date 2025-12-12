@@ -5,6 +5,7 @@
 
 import express from 'express';
 import * as driverController from '../controllers/driverController.js';
+import * as bottleTrackingController from '../controllers/bottleTrackingController.js';
 import { authenticate, authorize } from '../middlewares/auth.js';
 import { validate, validateObjectId } from '../middlewares/validation.js';
 import { driverValidation } from '../utils/validation.js';
@@ -62,5 +63,35 @@ router.put('/:id/password', authorize('Admin'), validateObjectId(), validate(dri
  * @access  Private (Admin only)
  */
 router.delete('/:id', authorize('Admin'), validateObjectId(), driverController.deleteDriver);
+
+// ========== BOTTLE TRACKING ROUTES ==========
+
+/**
+ * @route   POST /api/drivers/bottle-return/:picklistId
+ * @desc    Submit bottle returns for a picklist
+ * @access  Private (Driver, Admin, Supervisor)
+ */
+router.post('/bottle-return/:picklistId', authorize('Driver', 'Admin', 'Supervisor'), bottleTrackingController.submitBottleReturn);
+
+/**
+ * @route   GET /api/drivers/:id/bottle-history
+ * @desc    Get driver's bottle variance history
+ * @access  Private (Driver, Admin, Supervisor)
+ */
+router.get('/:id/bottle-history', authorize('Driver', 'Admin', 'Supervisor'), validateObjectId(), bottleTrackingController.getBottleHistory);
+
+/**
+ * @route   GET /api/drivers/:id/bottle-variance
+ * @desc    Get current bottle variance for driver
+ * @access  Private (Driver, Admin, Supervisor)
+ */
+router.get('/:id/bottle-variance', authorize('Driver', 'Admin', 'Supervisor'), validateObjectId(), bottleTrackingController.getBottleVariance);
+
+/**
+ * @route   GET /api/drivers/bottle-variance-by-phone/:phone
+ * @desc    Get bottle variance by driver phone (for driver app)
+ * @access  Private (Driver, Admin, Supervisor)
+ */
+router.get('/bottle-variance-by-phone/:phone', authorize('Driver', 'Admin', 'Supervisor'), bottleTrackingController.getBottleVarianceByPhone);
 
 export default router;

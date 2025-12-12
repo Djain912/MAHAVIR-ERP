@@ -118,8 +118,15 @@ router.post('/rgb-tracking/:id/settle', pickListExtractedController.settleRGBRet
 router.get('/number/:pickListNumber', pickListExtractedController.getPickListByNumber);
 
 /**
+ * @route   GET /api/picklists-extracted/:id/validate-stock
+ * @desc    Validate stock availability before approval (does NOT reduce stock)
+ * @access  Private (Admin)
+ */
+router.get('/:id/validate-stock', pickListExtractedController.validateStockForPickList);
+
+/**
  * @route   POST /api/picklists-extracted/:id/approve
- * @desc    Approve pick list and reduce stock (by sell qty)
+ * @desc    Approve pick list and reduce stock (by sell qty) - BLOCKS if insufficient stock
  * @access  Private (Admin)
  */
 router.post('/:id/approve', pickListExtractedController.approvePickList);

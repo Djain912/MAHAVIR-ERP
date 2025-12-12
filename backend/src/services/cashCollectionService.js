@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import CashCollection from '../models/CashCollection.js';
 import DriverDispatch from '../models/DriverDispatch.js';
 import DriverLoad from '../models/DriverLoad.js';
@@ -45,6 +46,12 @@ export const submitCashCollection = async (collectionData) => {
     picklistCollection,
     manualProductsCollection,
     counterSalesCollection,
+    commonCollection,
+    combinedCollection,
+    creditReceived,
+    bounceReceived,
+    emptyBottlesCollection,
+    dailyExpense,
     grandTotals
   } = collectionData;
 
@@ -63,8 +70,22 @@ export const submitCashCollection = async (collectionData) => {
     hasPicklistCollection: !!picklistCollection,
     hasManualProductsCollection: !!manualProductsCollection,
     hasCounterSalesCollection: !!counterSalesCollection,
-    hasGrandTotals: !!grandTotals
+    hasCommonCollection: !!commonCollection,
+    hasCombinedCollection: !!combinedCollection,
+    hasCreditReceived: !!creditReceived,
+    hasBounceReceived: !!bounceReceived,
+    hasGrandTotals: !!grandTotals,
+    // Credit/Bounce details
+    creditReceivedCash: commonCollection?.creditReceivedCash || 0,
+    creditReceivedCheque: commonCollection?.creditReceivedCheque || 0,
+    bounceReceivedCash: commonCollection?.bounceReceivedCash || 0,
+    bounceReceivedCheque: commonCollection?.bounceReceivedCheque || 0,
+    emptyBottles: commonCollection?.emptyBottlesReceived || 0,
+    dailyExpense: commonCollection?.dailyExpenseAmount || 0
   });
+
+  // DEBUG: Log the full commonCollection object received from driver app
+  console.log('🔍 [DEBUG] Full commonCollection received:', JSON.stringify(commonCollection, null, 2));
 
   if (!driverId) {
     throw new Error('Driver ID is required');
@@ -140,11 +161,12 @@ export const submitCashCollection = async (collectionData) => {
     totalChequeReceived: totalChequeReceived || 0,
     totalOnlineReceived: totalOnlineReceived || 0,
     totalCreditGiven: totalCreditGiven || 0,
-    creditReceivedCash: creditReceivedCash || 0,
-    creditReceivedCheque: creditReceivedCheque || 0,
-    bounceReceivedCash: bounceReceivedCash || 0,
-    bounceReceivedCheque: bounceReceivedCheque || 0,
-    emptyBottlesReceived: emptyBottlesReceived || 0,
+    // Use legacy fields OR commonCollection values (driver sends totals in commonCollection)
+    creditReceivedCash: creditReceivedCash || commonCollection?.creditReceivedCash || 0,
+    creditReceivedCheque: creditReceivedCheque || commonCollection?.creditReceivedCheque || 0,
+    bounceReceivedCash: bounceReceivedCash || commonCollection?.bounceReceivedCash || 0,
+    bounceReceivedCheque: bounceReceivedCheque || commonCollection?.bounceReceivedCheque || 0,
+    emptyBottlesReceived: emptyBottlesReceived || commonCollection?.emptyBottlesReceived || 0,
     returnedFullCrates: returnedFullCrates || 0,
     returnedEmptyCrates: returnedEmptyCrates || 0,
     // NEW FIELDS - Bill Cancel Items
@@ -166,6 +188,22 @@ export const submitCashCollection = async (collectionData) => {
     picklistCollection: picklistCollection || undefined,
     manualProductsCollection: manualProductsCollection || undefined,
     counterSalesCollection: counterSalesCollection || undefined,
+    
+    // COMMON COLLECTION - Credit/Bounce Received, Bottles, Expenses
+    commonCollection: commonCollection || undefined,
+    
+    // COMBINED COLLECTION
+    combinedCollection: combinedCollection || undefined,
+    
+    // CREDIT & BOUNCE RECEIVED (Legacy and New)
+    creditReceived: creditReceived || undefined,
+    bounceReceived: bounceReceived || undefined,
+    
+    // EMPTY BOTTLES & DAILY EXPENSE (Legacy)
+    emptyBottlesCollection: emptyBottlesCollection || undefined,
+    dailyExpense: dailyExpense || undefined,
+    
+    // GRAND TOTALS
     grandTotals: grandTotals || undefined
   });
 
@@ -633,10 +671,37 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
     }
   }
 
-  // Update the collection
+  // Capture transaction history for bifurcation
+  const userDetails = await Driver.findById(updatedBy).select('name role');
+  
+  const transactionEntry = {
+    action: 'Bifurcated',
+    timestamp: new Date(),
+    userId: updatedBy,
+    userName: userDetails ? userDetails.name : 'Unknown',
+    userRole: userDetails ? userDetails.role : 'Unknown',
+    changes: {
+      segregationStatus: updateData.segregationStatus
+    },
+    metadata: {
+      cashAllocations: details.cashAllocations ? details.cashAllocations.length : 0,
+      chequeAllocations: details.chequeAllocations ? details.chequeAllocations.length : 0,
+      creditAllocations: details.creditAllocations ? details.creditAllocations.length : 0,
+      creditReceivedAllocations: details.creditReceivedAllocations ? details.creditReceivedAllocations.length : 0,
+      bounceReceivedAllocations: details.bounceReceivedAllocations ? details.bounceReceivedAllocations.length : 0
+    },
+    remarks: 'Collection bifurcation completed'
+  };
+
+  // Update the collection with transaction history
   const updatedCollection = await CashCollection.findByIdAndUpdate(
     collectionId,
-    { ...updateData, updatedBy, updatedAt: new Date() },
+    { 
+      ...updateData, 
+      updatedBy, 
+      updatedAt: new Date(),
+      $push: { transactionHistory: transactionEntry }
+    },
     { new: true, runValidators: true }
   )
     .populate('driverId', 'name phone')
@@ -944,5 +1009,624 @@ export const getCancelledBills = async (filters = {}) => {
       total,
       pages: Math.ceil(total / limit)
     }
+  };
+};
+
+/**
+ * Get Driver Credit Report
+ * Shows all credits (variance) the driver is responsible to collect
+ * Includes day-wise breakdown and overall summary
+ */
+export const getDriverCreditReport = async (driverId, filters = {}) => {
+  const { startDate, endDate } = filters;
+
+  // Build date query
+  const dateQuery = {};
+  if (startDate) {
+    dateQuery.$gte = new Date(startDate);
+  }
+  if (endDate) {
+    const end = new Date(endDate);
+    end.setHours(23, 59, 59, 999);
+    dateQuery.$lte = end;
+  }
+
+  const query = { 
+    driverId,
+  };
+  
+  if (Object.keys(dateQuery).length > 0) {
+    query.collectionDate = dateQuery;
+  }
+
+  // Get all collections for this driver - ONLY those that have been segregated by admin
+  const collections = await CashCollection.find(query)
+    .populate('driverLoadId', 'loadNumber scheduledDate')
+    .populate('pickListId', 'pickListNumber')
+    .sort({ collectionDate: -1 });
+
+  // Build detailed credit items list - ONLY from admin bifurcated allocations
+  const allCreditItems = [];
+  let totalCreditsGiven = 0;
+  let totalCreditsReceived = 0;
+  let totalVariance = 0;
+
+  for (const collection of collections) {
+    const collectionDate = collection.collectionDate;
+    const dateStr = collectionDate.toISOString().split('T')[0];
+    const loadNumber = collection.driverLoadId?.loadNumber || collection.loadNumber || 'N/A';
+    const segregationStatus = collection.segregationStatus || 'Pending';
+    
+    // ============ ADMIN BIFURCATED CREDIT ALLOCATIONS ============
+    // This is the PRIMARY source - admin has allocated credits to specific customers
+    const creditAllocations = collection.creditAllocations || [];
+    
+    for (const alloc of creditAllocations) {
+      const creditAmount = alloc.creditAmount || 0;
+      const receivedAmount = alloc.receivedAmount || 0;
+      const pendingAmount = creditAmount - receivedAmount;
+      
+      if (creditAmount > 0) {
+        allCreditItems.push({
+          id: `${collection._id}_credit_${alloc._id || Math.random().toString(36).substr(2, 9)}`,
+          collectionId: collection._id,
+          date: dateStr,
+          collectionDate,
+          loadNumber,
+          
+          // Source info
+          sourceType: 'Credit Allocation',
+          segregationStatus,
+          isSegregated: segregationStatus !== 'Pending',
+          
+          // Customer details from admin bifurcation
+          customerName: alloc.shopName || 'Unknown Customer',
+          customerPhone: alloc.shopPhone || '',
+          customerType: alloc.shopType || 'Retailer',
+          customerId: alloc.shopId,
+          
+          // Bill info
+          billNumber: alloc.billNumber || 'N/A',
+          pickListNumber: collection.picklistCollection?.pickListNumber || collection.pickListId?.pickListNumber || 'N/A',
+          
+          // Bill reference (new - from schema enhancement)
+          billReference: alloc.billReference ? {
+            type: alloc.billReference.type,
+            billNumber: alloc.billReference.billNumber,
+            dispatchId: alloc.billReference.dispatchId
+          } : null,
+          
+          // Amounts
+          creditAmount: creditAmount,
+          receivedAmount: receivedAmount,
+          pendingAmount: pendingAmount,
+          
+          // Status
+          isSettled: pendingAmount <= 0,
+          status: pendingAmount <= 0 ? 'Settled' : 'Pending',
+          
+          // Additional info
+          remarks: alloc.remarks || ''
+        });
+        
+        totalCreditsGiven += creditAmount;
+        totalCreditsReceived += receivedAmount;
+      }
+    }
+
+    // ============ COUNTER SALES - Individual Order Credits ============
+    // Only if admin has processed and the orders have credit amounts
+    const counterSalesOrders = collection.counterSalesCollection?.orders || [];
+    for (const order of counterSalesOrders) {
+      const orderCredit = order.creditAmount || 0;
+      if (orderCredit > 0) {
+        // Check if this counter sale credit is already in creditAllocations
+        const alreadyAllocated = creditAllocations.some(
+          alloc => alloc.billNumber === order.orderNumber || 
+                   (alloc.shopName === order.customerName && alloc.creditAmount === orderCredit)
+        );
+        
+        if (!alreadyAllocated) {
+          allCreditItems.push({
+            id: `${collection._id}_counter_${order.counterSaleOrderId || order._id}`,
+            collectionId: collection._id,
+            date: dateStr,
+            collectionDate,
+            loadNumber,
+            
+            // Source info
+            sourceType: 'Counter Sale',
+            segregationStatus,
+            isSegregated: false, // Counter sales need separate bifurcation
+            
+            // Customer details
+            customerName: order.customerName || 'Counter Sale Customer',
+            customerPhone: order.customerPhone || '',
+            customerType: order.customerType || 'Retailer',
+            
+            // Order info
+            orderNumber: order.orderNumber || 'N/A',
+            billNumber: order.orderNumber || 'Counter Sale',
+            pickListNumber: 'N/A',
+            
+            // Amounts
+            expectedAmount: order.expectedAmount || 0,
+            collectedAmount: order.totalCollected || 0,
+            creditAmount: orderCredit,
+            receivedAmount: 0,
+            pendingAmount: orderCredit,
+            
+            // Status
+            isSettled: false,
+            status: 'Pending - Awaiting Bifurcation',
+            deliveryStatus: order.deliveryStatus || 'Pending'
+          });
+          totalCreditsGiven += orderCredit;
+        }
+      }
+    }
+
+    // ============ UNSEGREGATED CREDITS (Pending Admin Action) ============
+    // If collection has credits but no allocations, show as pending bifurcation
+    const totalCreditInCollection = (collection.picklistCollection?.creditAmount || 0) +
+                                     (collection.manualProductsCollection?.creditAmount || 0) +
+                                     (collection.totalCreditGiven || 0);
+    
+    const allocatedCreditTotal = creditAllocations.reduce((sum, a) => sum + (a.creditAmount || 0), 0);
+    const unallocatedCredit = totalCreditInCollection - allocatedCreditTotal;
+    
+    if (unallocatedCredit > 1 && segregationStatus === 'Pending') { // More than Rs.1 unallocated
+      allCreditItems.push({
+        id: `${collection._id}_unallocated`,
+        collectionId: collection._id,
+        date: dateStr,
+        collectionDate,
+        loadNumber,
+        
+        // Source info
+        sourceType: 'Pending Bifurcation',
+        segregationStatus: 'Pending',
+        isSegregated: false,
+        
+        // Generic info
+        customerName: 'Awaiting Admin Bifurcation',
+        customerPhone: '',
+        customerType: '',
+        
+        // Bill info
+        billNumber: 'N/A',
+        pickListNumber: collection.picklistCollection?.pickListNumber || 'N/A',
+        
+        // Amounts
+        creditAmount: unallocatedCredit,
+        receivedAmount: 0,
+        pendingAmount: unallocatedCredit,
+        
+        // Status
+        isSettled: false,
+        status: 'Pending - Admin Bifurcation Required',
+        
+        remarks: 'This credit needs to be bifurcated by admin to specific customers'
+      });
+      // Note: Don't add to totalCreditsGiven again as it's already counted
+    }
+
+    // Calculate variance
+    const expectedAmount = collection.grandTotals?.totalExpected || collection.expectedCash || 0;
+    const collectedAmount = collection.grandTotals?.totalCollected || collection.totalReceived || 0;
+    totalVariance += (expectedAmount - collectedAmount);
+  }
+
+  // Group credit items by date for day-wise view
+  const dayWiseCredits = {};
+  for (const item of allCreditItems) {
+    const dateKey = item.date;
+    if (!dayWiseCredits[dateKey]) {
+      dayWiseCredits[dateKey] = {
+        date: dateKey,
+        items: [],
+        totalCreditsGiven: 0,
+        totalCreditsReceived: 0,
+        netPending: 0,
+        segregatedCount: 0,
+        pendingBifurcationCount: 0
+      };
+    }
+    dayWiseCredits[dateKey].items.push(item);
+    dayWiseCredits[dateKey].totalCreditsGiven += item.creditAmount;
+    dayWiseCredits[dateKey].totalCreditsReceived += (item.receivedAmount || 0);
+    dayWiseCredits[dateKey].netPending += item.pendingAmount;
+    
+    if (item.isSegregated) {
+      dayWiseCredits[dateKey].segregatedCount++;
+    } else {
+      dayWiseCredits[dateKey].pendingBifurcationCount++;
+    }
+  }
+
+  // Get cumulative variance from last collection
+  const lastCollection = await CashCollection.findOne({ driverId })
+    .sort({ collectionDate: -1, createdAt: -1 })
+    .select('cumulativeVariance');
+  
+  const cumulativeVariance = lastCollection?.cumulativeVariance || 0;
+
+  // Get today's data specifically
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const todayStr = today.toISOString().split('T')[0];
+  const todayData = dayWiseCredits[todayStr] || {
+    totalCreditsGiven: 0,
+    totalCreditsReceived: 0,
+    netPending: 0,
+    items: []
+  };
+
+  // Separate items by status
+  const segregatedItems = allCreditItems.filter(item => item.isSegregated && item.pendingAmount > 0);
+  const pendingBifurcationItems = allCreditItems.filter(item => !item.isSegregated);
+  const settledItems = allCreditItems.filter(item => item.isSettled);
+
+  return {
+    summary: {
+      driverId,
+      totalCreditItems: allCreditItems.length,
+      totalCreditsGiven,
+      totalCreditsReceived,
+      netPending: totalCreditsGiven - totalCreditsReceived,
+      totalVariance,
+      cumulativeVariance,
+      segregatedCount: segregatedItems.length,
+      pendingBifurcationCount: pendingBifurcationItems.length,
+      settledCount: settledItems.length,
+      today: {
+        creditsGiven: todayData.totalCreditsGiven,
+        creditsReceived: todayData.totalCreditsReceived,
+        netPending: todayData.netPending,
+        itemCount: todayData.items?.length || 0
+      }
+    },
+    // Segregated credits - Admin has assigned to specific customers (MAIN VIEW FOR DRIVER)
+    segregatedCredits: segregatedItems.sort((a, b) => new Date(b.collectionDate) - new Date(a.collectionDate)),
+    // Pending bifurcation - Admin hasn't assigned yet
+    pendingBifurcation: pendingBifurcationItems.sort((a, b) => new Date(b.collectionDate) - new Date(a.collectionDate)),
+    // Settled credits - Already collected
+    settledCredits: settledItems.sort((a, b) => new Date(b.collectionDate) - new Date(a.collectionDate)),
+    // All credit items
+    creditItems: allCreditItems.sort((a, b) => new Date(b.collectionDate) - new Date(a.collectionDate)),
+    // Day-wise grouped data
+    dayWise: Object.values(dayWiseCredits).sort((a, b) => new Date(b.date) - new Date(a.date))
+  };
+};
+
+/**
+ * Get all credit collections for admin dashboard
+ * Returns all credit allocations across all drivers with filtering
+ */
+export const getCreditCollections = async (filters = {}) => {
+  const { driverId, startDate, endDate } = filters;
+
+  // Build date query
+  const dateQuery = {};
+  if (startDate) {
+    dateQuery.$gte = new Date(startDate);
+  }
+  if (endDate) {
+    const end = new Date(endDate);
+    end.setHours(23, 59, 59, 999);
+    dateQuery.$lte = end;
+  }
+
+  const query = {};
+  
+  if (driverId) {
+    query.driverId = driverId;
+  }
+  
+  if (Object.keys(dateQuery).length > 0) {
+    query.collectionDate = dateQuery;
+  }
+
+  // Get all collections with credit allocations
+  const collections = await CashCollection.find(query)
+    .populate('driverId', 'name phone')
+    .populate('driverLoadId', 'loadNumber scheduledDate')
+    .populate('pickListId', 'pickListNumber')
+    .sort({ collectionDate: -1 });
+
+  const allCreditItems = [];
+  let totalCreditsGiven = 0;
+  let totalCreditsReceived = 0;
+  let segregatedCount = 0;
+  let pendingBifurcationCount = 0;
+  let settledCount = 0;
+
+  for (const collection of collections) {
+    const collectionDate = collection.collectionDate;
+    const dateStr = collectionDate.toISOString().split('T')[0];
+    const loadNumber = collection.driverLoadId?.loadNumber || collection.loadNumber || 'N/A';
+    const segregationStatus = collection.segregationStatus || 'Pending';
+    const driverName = collection.driverId?.name || 'Unknown Driver';
+    
+    // Get all credit allocations from this collection
+    const creditAllocations = collection.creditAllocations || [];
+    
+    for (const alloc of creditAllocations) {
+      const creditAmount = alloc.creditAmount || 0;
+      const receivedAmount = alloc.receivedAmount || 0;
+      const pendingAmount = creditAmount - receivedAmount;
+      
+      if (creditAmount > 0) {
+        const item = {
+          id: `${collection._id}_credit_${alloc._id || Math.random().toString(36).substr(2, 9)}`,
+          collectionId: collection._id,
+          date: dateStr,
+          collectionDate,
+          loadNumber,
+          driverName,
+          driverId: collection.driverId?._id,
+          
+          // Source info
+          sourceType: 'Credit Allocation',
+          segregationStatus,
+          isSegregated: segregationStatus !== 'Pending',
+          
+          // Customer details
+          customerName: alloc.shopName || 'Unknown Customer',
+          customerPhone: alloc.shopPhone || '',
+          customerType: alloc.shopType || 'Retailer',
+          customerId: alloc.shopId,
+          
+          // Bill info
+          billNumber: alloc.billNumber || 'N/A',
+          pickListNumber: collection.picklistCollection?.pickListNumber || collection.pickListId?.pickListNumber || 'N/A',
+          
+          // Bill reference
+          billReference: alloc.billReference ? {
+            type: alloc.billReference.type,
+            billNumber: alloc.billReference.billNumber,
+            dispatchId: alloc.billReference.dispatchId
+          } : null,
+          
+          // Amounts
+          creditAmount: creditAmount,
+          receivedAmount: receivedAmount,
+          pendingAmount: pendingAmount,
+          
+          // Status
+          isSettled: pendingAmount <= 0,
+          status: pendingAmount <= 0 ? 'Settled' : 'Pending',
+          
+          // Additional info
+          remarks: alloc.remarks || ''
+        };
+        
+        allCreditItems.push(item);
+        totalCreditsGiven += creditAmount;
+        totalCreditsReceived += receivedAmount;
+        
+        if (item.isSettled) {
+          settledCount++;
+        } else if (item.isSegregated) {
+          segregatedCount++;
+        }
+      }
+    }
+    
+    // Check for unallocated credits
+    const totalCreditInCollection = (collection.picklistCollection?.creditAmount || 0) +
+                                     (collection.manualProductsCollection?.creditAmount || 0) +
+                                     (collection.totalCreditGiven || 0);
+    
+    const allocatedCreditTotal = creditAllocations.reduce((sum, a) => sum + (a.creditAmount || 0), 0);
+    const unallocatedCredit = totalCreditInCollection - allocatedCreditTotal;
+    
+    if (unallocatedCredit > 1 && segregationStatus === 'Pending') {
+      allCreditItems.push({
+        id: `${collection._id}_unallocated`,
+        collectionId: collection._id,
+        date: dateStr,
+        collectionDate,
+        loadNumber,
+        driverName,
+        driverId: collection.driverId?._id,
+        
+        sourceType: 'Pending Bifurcation',
+        segregationStatus: 'Pending',
+        isSegregated: false,
+        
+        customerName: 'Awaiting Admin Bifurcation',
+        customerPhone: '',
+        customerType: '',
+        
+        billNumber: 'N/A',
+        pickListNumber: collection.picklistCollection?.pickListNumber || 'N/A',
+        billReference: null,
+        
+        creditAmount: unallocatedCredit,
+        receivedAmount: 0,
+        pendingAmount: unallocatedCredit,
+        
+        isSettled: false,
+        status: 'Pending - Admin Bifurcation Required',
+        remarks: 'This credit needs to be bifurcated by admin to specific customers'
+      });
+      
+      pendingBifurcationCount++;
+    }
+  }
+
+  const summary = {
+    totalCreditsGiven,
+    totalCreditsReceived,
+    netPending: totalCreditsGiven - totalCreditsReceived,
+    segregatedCount,
+    pendingBifurcationCount,
+    settledCount,
+    totalItems: allCreditItems.length
+  };
+
+  return {
+    summary,
+    items: allCreditItems
+  };
+};
+
+/**
+ * Get all cash allocations from daily cash collections
+ * Similar structure to getCreditAllocations but for cash
+ * 
+ * @param {Object} filters - Filter options
+ * @param {string} filters.driverId - Filter by driver ID
+ * @param {string} filters.startDate - Filter by start date
+ * @param {string} filters.endDate - Filter by end date
+ * @returns {Object} - { summary, items }
+ */
+export const getCashAllocations = async (filters = {}) => {
+  const { driverId, startDate, endDate } = filters;
+  
+  const query = {};
+  
+  if (driverId) {
+    query.driverId = driverId;
+  }
+  
+  if (startDate || endDate) {
+    query.collectionDate = {};
+    if (startDate) {
+      query.collectionDate.$gte = new Date(startDate);
+    }
+    if (endDate) {
+      // End date should include the entire day
+      const endDateObj = new Date(endDate);
+      endDateObj.setHours(23, 59, 59, 999);
+      query.collectionDate.$lte = endDateObj;
+    }
+  }
+  
+  const collections = await CashCollection.find(query)
+    .populate('driverId', 'name')
+    .sort({ collectionDate: -1 });
+  
+  const allCashItems = [];
+  let totalCashAllocated = 0;
+  let segregatedCount = 0;
+  let pendingBifurcationCount = 0;
+  
+  for (const collection of collections) {
+    const isSegregated = collection.isSegregated || false;
+    
+    // 1. Process cash allocations (from bifurcated collections)
+    if (collection.cashAllocations && collection.cashAllocations.length > 0) {
+      for (const cashAlloc of collection.cashAllocations) {
+        let customerName = 'Unknown Customer';
+        let customerPhone = '';
+        let customerType = '';
+        
+        // Try to get customer details
+        if (cashAlloc.shopId) {
+          if (cashAlloc.shopType === 'Retailer') {
+            const retailer = await Retailer.findById(cashAlloc.shopId);
+            if (retailer) {
+              customerName = retailer.shopName;
+              customerPhone = retailer.contactNumber;
+              customerType = 'Retailer';
+            }
+          } else if (cashAlloc.shopType === 'Wholesaler') {
+            const wholesaler = await Wholesaler.findById(cashAlloc.shopId);
+            if (wholesaler) {
+              customerName = wholesaler.shopName;
+              customerPhone = wholesaler.contactNumber;
+              customerType = 'Wholesaler';
+            }
+          }
+        }
+        
+        allCashItems.push({
+          id: cashAlloc._id?.toString(),
+          collectionId: collection._id?.toString(),
+          driverId: collection.driverId?._id?.toString(),
+          driverName: collection.driverId?.name || 'Unknown Driver',
+          
+          date: collection.collectionDate,
+          collectionDate: collection.collectionDate,
+          
+          customerName,
+          customerPhone,
+          customerType,
+          shopId: cashAlloc.shopId?.toString(),
+          shopType: cashAlloc.shopType,
+          
+          amount: cashAlloc.cashAmount || 0,
+          denominations: cashAlloc.denominations || [],
+          coins: cashAlloc.coins || 0,
+          
+          billNumber: cashAlloc.billNumber || 'N/A',
+          pickListNumber: collection.picklistCollection?.pickListNumber || 'N/A',
+          loadNumber: collection.driverLoadId?.loadNumber || collection.dispatchId?.dispatchNumber || 'N/A',
+          billReference: cashAlloc.billReference || null,
+          
+          remarks: cashAlloc.remarks || '',
+          
+          isSegregated: true,
+          status: 'Allocated'
+        });
+        
+        totalCashAllocated += cashAlloc.cashAmount || 0;
+        segregatedCount++;
+      }
+    }
+    
+    // 2. Process collections pending bifurcation
+    // If collection has cash but no allocations yet, show as pending
+    const totalCashInCollection = collection.grandTotals?.cash || 
+                                   collection.totalCashCollected || 
+                                   0;
+    
+    if (totalCashInCollection > 0 && (!collection.cashAllocations || collection.cashAllocations.length === 0)) {
+      // This collection has cash but hasn't been bifurcated yet
+      allCashItems.push({
+        id: `pending-${collection._id}`,
+        collectionId: collection._id?.toString(),
+        driverId: collection.driverId?._id?.toString(),
+        driverName: collection.driverId?.name || 'Unknown Driver',
+        
+        date: collection.collectionDate,
+        collectionDate: collection.collectionDate,
+        
+        customerName: 'Pending Bifurcation',
+        customerPhone: '',
+        customerType: '',
+        
+        amount: totalCashInCollection,
+        denominations: collection.denominations || [],
+        coins: 0,
+        
+        billNumber: 'N/A',
+        pickListNumber: collection.picklistCollection?.pickListNumber || 'N/A',
+        loadNumber: collection.driverLoadId?.loadNumber || collection.dispatchId?.dispatchNumber || 'N/A',
+        billReference: null,
+        
+        remarks: 'This cash needs to be bifurcated by admin to specific customers',
+        
+        isSegregated: false,
+        status: 'Pending - Admin Bifurcation Required'
+      });
+      
+      totalCashAllocated += totalCashInCollection;
+      pendingBifurcationCount++;
+    }
+  }
+  
+  const summary = {
+    totalCashAllocated,
+    segregatedCount,
+    pendingBifurcationCount,
+    totalItems: allCashItems.length
+  };
+  
+  return {
+    summary,
+    items: allCashItems
   };
 };

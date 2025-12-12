@@ -344,7 +344,7 @@ const AdminOrderDetail = ({ admin }) => {
               <div className="flex justify-between items-center mb-4">
                 <h2 className="text-lg font-bold text-slate-800">Order Items</h2>
                 {order.status === 'Pending' && (
-                  <span className="text-sm text-amber-600">⚠️ Prices not set</span>
+                  <span className="text-sm text-amber-600">Prices not set</span>
                 )}
               </div>
 
@@ -628,13 +628,13 @@ const AdminOrderDetail = ({ admin }) => {
                 return (
                   <>
                     {cashPaid > 0 && (
-                      <div className="text-xs text-emerald-700 mt-1">💵 Cash Paid: ₹{cashPaid.toFixed(2)}</div>
+                      <div className="text-xs text-emerald-700 mt-1">Cash Paid: ₹{cashPaid.toFixed(2)}</div>
                     )}
                     {chequeCleared > 0 && (
-                      <div className="text-xs text-emerald-700 mt-1">✅ Cheque Cleared: ₹{chequeCleared.toFixed(2)}</div>
+                      <div className="text-xs text-emerald-700 mt-1">Cheque Cleared: ₹{chequeCleared.toFixed(2)}</div>
                     )}
                     {chequePending > 0 && (
-                      <div className="text-xs text-amber-700 mt-1">⏳ Cheque Pending: ₹{chequePending.toFixed(2)}</div>
+                      <div className="text-xs text-amber-700 mt-1">Cheque Pending: ₹{chequePending.toFixed(2)}</div>
                     )}
                     <div className="text-sm font-bold text-rose-700 mt-2">
                       Remaining to Pay: ₹{remaining.toFixed(2)}
@@ -658,7 +658,7 @@ const AdminOrderDetail = ({ admin }) => {
                       }`}>
                         <div className="flex justify-between">
                           <div className="font-medium text-slate-700">
-                            {p.paymentType === 'Cash' ? '💵' : '📝'} {p.paymentType}
+                            {p.paymentType === 'Cash' ? '' : ''} {p.paymentType}
                             {p.paymentType === 'Cheque' && (
                               <span className={`ml-2 text-xs px-2 py-0.5 rounded ${
                                 p.chequeStatus === 'Cleared' ? 'bg-emerald-200 text-emerald-800' :
@@ -679,7 +679,7 @@ const AdminOrderDetail = ({ admin }) => {
                         )}
                         {p.paymentType === 'Cheque' && p.chequeStatus !== 'Cleared' && (
                           <div className="text-xs mt-1 text-amber-700 italic">
-                            ⚠️ Credit will update when cheque clears
+                            Credit will update when cheque clears
                           </div>
                         )}
                       </div>
@@ -701,7 +701,7 @@ const AdminOrderDetail = ({ admin }) => {
                         : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                     }`}
                   >
-                    💵 Cash
+                    Cash
                   </button>
                   <button
                     type="button"
@@ -712,7 +712,7 @@ const AdminOrderDetail = ({ admin }) => {
                         : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                     }`}
                   >
-                    📝 Cheque
+                    Cheque
                   </button>
                 </div>
               </div>

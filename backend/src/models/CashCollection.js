@@ -594,7 +594,13 @@ const cashCollectionSchema = new mongoose.Schema({
     amount: { type: Number, min: 0 },
     remarks: String,
     denominations: [denominationSchema],
-    coins: { type: Number, default: 0 }
+    coins: { type: Number, default: 0 },
+    billReference: {
+      type: { type: String, enum: ['Picklist', 'Manual', 'Counter'] },
+      section: { type: String, enum: ['picklist', 'manualProducts', 'counterSales'] },
+      billNumber: String,
+      dispatchId: { type: mongoose.Schema.Types.ObjectId, ref: 'Dispatch' }
+    }
   }],
   chequeAllocations: [{
     shopId: mongoose.Schema.Types.ObjectId,
@@ -606,7 +612,13 @@ const cashCollectionSchema = new mongoose.Schema({
     bankName: String,
     amount: { type: Number, min: 0 },
     status: { type: String, enum: ['Pending', 'Cleared', 'Bounced'], default: 'Pending' },
-    remarks: String
+    remarks: String,
+    billReference: {
+      type: { type: String, enum: ['Picklist', 'Manual', 'Counter'] },
+      section: { type: String, enum: ['picklist', 'manualProducts', 'counterSales'] },
+      billNumber: String,
+      dispatchId: { type: mongoose.Schema.Types.ObjectId, ref: 'Dispatch' }
+    }
   }],
   creditAllocations: [{
     shopId: mongoose.Schema.Types.ObjectId,
@@ -615,7 +627,77 @@ const cashCollectionSchema = new mongoose.Schema({
     shopPhone: String,
     creditAmount: { type: Number, min: 0 },
     receivedAmount: { type: Number, min: 0, default: 0 },
-    remarks: String
+    remarks: String,
+    billReference: {
+      type: { type: String, enum: ['Picklist', 'Manual', 'Counter'] },
+      section: { type: String, enum: ['picklist', 'manualProducts', 'counterSales'] },
+      billNumber: String,
+      dispatchId: { type: mongoose.Schema.Types.ObjectId, ref: 'Dispatch' }
+    }
+  }],
+  
+  // Previous credits (from earlier days)
+  previousCredits: [{
+    shopId: mongoose.Schema.Types.ObjectId,
+    shopName: String,
+    shopType: { type: String, enum: ['Retailer', 'Wholesaler'] },
+    shopPhone: String,
+    creditAmount: { type: Number, min: 0 },
+    creditDate: Date,
+    remarks: String,
+    billReference: {
+      type: { type: String, enum: ['Picklist', 'Manual', 'Counter'] },
+      section: { type: String, enum: ['picklist', 'manualProducts', 'counterSales'] },
+      billNumber: String,
+      dispatchId: { type: mongoose.Schema.Types.ObjectId, ref: 'Dispatch' },
+      collectionId: { type: mongoose.Schema.Types.ObjectId, ref: 'CashCollection' }
+    }
+  }],
+  
+  // Credit received allocations (credit recovered today)
+  creditReceivedAllocations: [{
+    shopId: mongoose.Schema.Types.ObjectId,
+    shopName: String,
+    shopType: { type: String, enum: ['Retailer', 'Wholesaler'] },
+    shopPhone: String,
+    cashAmount: { type: Number, min: 0, default: 0 },
+    chequeAmount: { type: Number, min: 0, default: 0 },
+    chequeNumber: String,
+    chequeDate: Date,
+    bankName: String,
+    previousCreditAmount: { type: Number, min: 0 },
+    remarks: String,
+    billReference: {
+      type: { type: String, enum: ['Picklist', 'Manual', 'Counter'] },
+      section: { type: String, enum: ['picklist', 'manualProducts', 'counterSales'] },
+      billNumber: String,
+      dispatchId: { type: mongoose.Schema.Types.ObjectId, ref: 'Dispatch' },
+      collectionId: { type: mongoose.Schema.Types.ObjectId, ref: 'CashCollection' }
+    }
+  }],
+  
+  // Bounce received allocations (bounce recovered today)
+  bounceReceivedAllocations: [{
+    shopId: mongoose.Schema.Types.ObjectId,
+    shopName: String,
+    shopType: { type: String, enum: ['Retailer', 'Wholesaler'] },
+    shopPhone: String,
+    cashAmount: { type: Number, min: 0, default: 0 },
+    chequeAmount: { type: Number, min: 0, default: 0 },
+    chequeNumber: String,
+    chequeDate: Date,
+    bankName: String,
+    previousBounceAmount: { type: Number, min: 0 },
+    previousBounceDate: Date,
+    previousChequeNumber: String,
+    remarks: String,
+    billReference: {
+      type: { type: String, enum: ['Picklist', 'Manual', 'Counter'] },
+      section: { type: String, enum: ['picklist', 'manualProducts', 'counterSales'] },
+      billNumber: String,
+      dispatchId: { type: mongoose.Schema.Types.ObjectId, ref: 'Dispatch' },
+      collectionId: { type: mongoose.Schema.Types.ObjectId, ref: 'CashCollection' }
+    }
   }],
   
   // General notes
@@ -656,7 +738,35 @@ const cashCollectionSchema = new mongoose.Schema({
   cancelledAt: Date,
   cancelledBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   cancellationReason: String,
-  cancelledAmount: { type: Number, default: 0 }
+  cancelledAmount: { type: Number, default: 0 },
+  
+  // ========== TRANSACTION HISTORY (Audit Trail) ==========
+  transactionHistory: [{
+    action: {
+      type: String,
+      enum: ['Created', 'Bifurcated', 'Updated', 'Verified', 'Reconciled', 'Cancelled'],
+      required: true
+    },
+    timestamp: {
+      type: Date,
+      default: Date.now
+    },
+    userId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User'
+    },
+    userName: String,
+    userRole: String,
+    changes: {
+      type: mongoose.Schema.Types.Mixed,
+      default: {}
+    },
+    remarks: String,
+    metadata: {
+      type: mongoose.Schema.Types.Mixed,
+      default: {}
+    }
+  }]
   
 }, {
   timestamps: true // Auto adds createdAt and updatedAt
@@ -748,11 +858,17 @@ cashCollectionSchema.pre('save', async function(next) {
     csc.totalVariance = csc.orders.reduce((sum, o) => sum + (o.variance || 0), 0);
   }
   
-  // Calculate common collection totals
+  // Calculate common collection totals (only if not already set by driver)
   if (this.commonCollection) {
     const cc = this.commonCollection;
-    cc.totalCreditReceived = (cc.creditReceivedCash || 0) + (cc.creditReceivedCheque || 0);
-    cc.totalBounceReceived = (cc.bounceReceivedCash || 0) + (cc.bounceReceivedCheque || 0);
+    // Only calculate if both cash/cheque are provided and total is not already set
+    // Driver now sends totalCreditReceived directly, admin bifurcates into cash/cheque later
+    if ((cc.creditReceivedCash > 0 || cc.creditReceivedCheque > 0) && !cc.totalCreditReceived) {
+      cc.totalCreditReceived = (cc.creditReceivedCash || 0) + (cc.creditReceivedCheque || 0);
+    }
+    if ((cc.bounceReceivedCash > 0 || cc.bounceReceivedCheque > 0) && !cc.totalBounceReceived) {
+      cc.totalBounceReceived = (cc.bounceReceivedCash || 0) + (cc.bounceReceivedCheque || 0);
+    }
   }
   
   // Calculate combined collection totals
@@ -796,6 +912,12 @@ cashCollectionSchema.pre('save', async function(next) {
   }
   
   // Calculate grand totals (using simplified cheque/credit amounts)
+  // ✅ Helper to calculate cash from denominations
+  const calculateCashFromDenominations = (denominationArray) => {
+    if (!denominationArray || denominationArray.length === 0) return 0;
+    return denominationArray.reduce((sum, d) => sum + (d.totalValue || 0), 0);
+  };
+
   this.grandTotals = {
     totalExpected: (this.picklistCollection?.expectedAmount || 0) + 
                    (this.manualProductsCollection?.expectedAmount || 0) + 
@@ -806,9 +928,20 @@ cashCollectionSchema.pre('save', async function(next) {
     totalProductsAdded: (this.picklistCollection?.totalProductsAddedAmount || 0) + 
                         (this.manualProductsCollection?.totalProductsAddedAmount || 0) + 
                         (this.counterSalesCollection?.totalProductsAddedAmount || 0),
-    totalCashCollected: (this.picklistCollection?.cashCollection?.totalCash || 0) + 
-                        (this.manualProductsCollection?.cashCollection?.totalCash || 0) + 
-                        (this.counterSalesCollection?.totalCashCollected || 0),
+    // ✅ FIXED: Read cash from nested cashCollection, with fallback to ROOT-LEVEL denominations
+    totalCashCollected: (
+      (this.picklistCollection?.cashCollection?.totalCash || 0) + 
+      (this.manualProductsCollection?.cashCollection?.totalCash || 0) + 
+      ((this.counterSalesCollection?.totalCashCollected) || (this.counterSalesCollection?.cashCollection?.totalCash) || 0) +
+      // ✅ NEW: If ALL nested structures are empty, use root-level denominations ONCE
+      (
+        (this.picklistCollection?.cashCollection?.totalCash === 0 && this.picklistCollection?.cashCollection?.denominations?.length === 0) &&
+        (this.manualProductsCollection?.cashCollection?.totalCash === 0 && this.manualProductsCollection?.cashCollection?.denominations?.length === 0) &&
+        ((this.counterSalesCollection?.totalCashCollected === 0 || !this.counterSalesCollection?.totalCashCollected))
+        ? calculateCashFromDenominations(this.denominations) 
+        : 0
+      )
+    ),
     totalChequeCollected: (this.picklistCollection?.chequeAmount || 0) + 
                           (this.manualProductsCollection?.chequeAmount || 0) + 
                           (this.counterSalesCollection?.totalChequeCollected || 0),
@@ -867,15 +1000,14 @@ cashCollectionSchema.pre('save', async function(next) {
 });
 
 // ========== INDEXES ==========
-cashCollectionSchema.index({ driverId: 1, collectionDate: -1 });
-cashCollectionSchema.index({ driverLoadId: 1 });
-cashCollectionSchema.index({ dispatchId: 1 });
-cashCollectionSchema.index({ pickListId: 1 });
-cashCollectionSchema.index({ status: 1 });
-cashCollectionSchema.index({ collectionDate: -1 });
-cashCollectionSchema.index({ 'picklistCollection.pickListId': 1 });
-cashCollectionSchema.index({ 'counterSalesCollection.orders.counterSaleOrderId': 1 });
-cashCollectionSchema.index({ createdAt: -1 });
+// Note: driverId, driverLoadId, pickListId, collectionDate already have index: true in schema
+// Only add compound indexes and non-duplicate indexes
+cashCollectionSchema.index({ driverId: 1, collectionDate: -1 }); // Compound for driver history
+cashCollectionSchema.index({ status: 1, collectionDate: -1 }); // Status filtering by date
+cashCollectionSchema.index({ dispatchId: 1 }); // Dispatch lookup
+cashCollectionSchema.index({ 'picklistCollection.pickListId': 1 }); // Nested picklist lookup
+cashCollectionSchema.index({ 'counterSalesCollection.orders.counterSaleOrderId': 1 }); // Counter sale lookup
+cashCollectionSchema.index({ createdAt: -1 }); // Recent collections
 
 const CashCollection = mongoose.model('CashCollection', cashCollectionSchema);
 

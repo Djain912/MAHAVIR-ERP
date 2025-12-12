@@ -1,10 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
   ActivityIndicator,
+  Animated,
 } from 'react-native';
 import { getCollectionById } from '../services/cashCollectionService';
 
@@ -12,9 +13,19 @@ export default function CollectionDetailsScreen({ route }) {
   const { collectionId } = route.params;
   const [collection, setCollection] = useState(null);
   const [loading, setLoading] = useState(true);
+  
+  // Animation
+  const fadeAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     loadDetails();
+    
+    // Start animation
+    Animated.timing(fadeAnim, {
+      toValue: 1,
+      duration: 400,
+      useNativeDriver: true,
+    }).start();
   }, []);
 
   const loadDetails = async () => {
@@ -67,7 +78,7 @@ export default function CollectionDetailsScreen({ route }) {
   }
 
   return (
-    <ScrollView style={styles.container}>
+    <Animated.ScrollView style={[styles.container, { opacity: fadeAnim }]}>
       {/* Header */}
       <View style={styles.card}>
         <View style={styles.headerRow}>
@@ -122,7 +133,7 @@ export default function CollectionDetailsScreen({ route }) {
       {/* Cash Denominations */}
       {collection.denominations && collection.denominations.length > 0 && (
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>💵 Cash Denominations</Text>
+          <Text style={styles.cardTitle}>Cash Denominations</Text>
           {collection.denominations
             .filter(d => d.noteCount > 0)
             .sort((a, b) => b.noteValue - a.noteValue)
@@ -139,7 +150,7 @@ export default function CollectionDetailsScreen({ route }) {
           {/* Coins Section */}
           {collection.coins > 0 && (
             <View style={styles.coinsRow}>
-              <Text style={styles.coinsLabel}>🪙 Coins (₹1 + ₹2 + ₹5):</Text>
+              <Text style={styles.coinsLabel}>Coins (₹1 + ₹2 + ₹5):</Text>
               <Text style={styles.coinsValue}>
                 ₹{collection.coins.toLocaleString()}
               </Text>
@@ -160,7 +171,7 @@ export default function CollectionDetailsScreen({ route }) {
         collection.totalOnlineReceived > 0 || 
         collection.totalCreditGiven > 0) && (
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>💳 Other Payments</Text>
+          <Text style={styles.cardTitle}>Other Payments</Text>
           
           {collection.totalChequeReceived > 0 && (
             <View style={styles.paymentRow}>
@@ -205,7 +216,7 @@ export default function CollectionDetailsScreen({ route }) {
       {/* Notes */}
       {collection.notes && (
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>📝 Notes</Text>
+          <Text style={styles.cardTitle}>Notes</Text>
           <Text style={styles.notesText}>{collection.notes}</Text>
         </View>
       )}
@@ -228,7 +239,7 @@ export default function CollectionDetailsScreen({ route }) {
       )}
 
       <View style={{ height: 30 }} />
-    </ScrollView>
+    </Animated.ScrollView>
   );
 }
 

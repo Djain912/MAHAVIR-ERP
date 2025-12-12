@@ -25,9 +25,13 @@ import CashReconciliation from './pages/CashReconciliation';
 import PickListExtraction from './pages/PickListExtraction';
 import PickListManagement from './pages/PickListManagement';
 import DriverLoadBuilder from './pages/DriverLoadBuilder';
+import IndependentLoadAssignment from './pages/IndependentLoadAssignment';
+import DriverLoadManagement from './pages/DriverLoadManagement';
 import RGBReconciliation from './pages/RGBReconciliation';
 import ChequeManagement from './pages/ChequeManagement';
 import CreditManagement from './pages/CreditManagement';
+import CreditCollections from './pages/CreditCollections';
+import CashCollections from './pages/CashCollections';
 import AttendanceMarking from './pages/AttendanceMarking';
 import SalaryManagement from './pages/SalaryManagement';
 import SalaryManagementNew from './pages/SalaryManagementNew';
@@ -71,11 +75,14 @@ function App() {
           <Route path="cash-reconciliation" element={<CashReconciliation />} />
           <Route path="picklist-extraction" element={<PickListExtraction />} />
           <Route path="picklist-management" element={<PickListManagement />} />
-          <Route path="driver-loads" element={<Navigate to="/driver-load-builder" replace />} />
+          <Route path="driver-loads" element={<DriverLoadManagement />} />
           <Route path="driver-load-builder" element={<DriverLoadBuilder />} />
+          <Route path="independent-loads" element={<IndependentLoadAssignment />} />
           <Route path="rgb-reconciliation" element={<RGBReconciliation />} />
           <Route path="cheques" element={<ChequeManagement />} />
           <Route path="credit-management" element={<CreditManagement />} />
+          <Route path="credit-collections" element={<CreditCollections />} />
+          <Route path="cash-collections" element={<CashCollections />} />
           <Route path="attendance" element={<AttendanceMarking />} />
           <Route path="salary" element={<SalaryManagement />} />
           <Route path="salary-new" element={<SalaryManagementNew />} />

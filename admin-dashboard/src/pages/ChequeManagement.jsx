@@ -22,6 +22,9 @@ const ChequeManagement = () => {
   const [retailers, setRetailers] = useState([]);
   const [pagination, setPagination] = useState({});
   
+  // View mode: 'list' (default), 'daywise'
+  const [viewMode, setViewMode] = useState('list');
+  
   // Filters
   const [filters, setFilters] = useState({
     startDate: '',
@@ -168,16 +171,16 @@ const ChequeManagement = () => {
   };
 
   const handleSelectCheque = (chequeId) => {
-    console.log('🔵 Selecting cheque:', chequeId);
+    console.log('[Select] Cheque:', chequeId);
     const newSelected = new Set(selectedCheques);
     if (newSelected.has(chequeId)) {
       newSelected.delete(chequeId);
-      console.log('❌ Removed from selection');
+      console.log('[Select] Removed from selection');
     } else {
       newSelected.add(chequeId);
-      console.log('✅ Added to selection');
+      console.log('[Select] Added to selection');
     }
-    console.log('📊 Total selected:', newSelected.size);
+    console.log('[Select] Total selected:', newSelected.size);
     setSelectedCheques(newSelected);
     setSelectAll(newSelected.size === cheques.length);
   };
@@ -194,7 +197,7 @@ const ChequeManagement = () => {
   };
 
   const handleBulkUpdate = async () => {
-    console.log('🚀 Starting bulk update...');
+    console.log('[BulkUpdate] Starting...');
     console.log('Selected cheques:', Array.from(selectedCheques));
     console.log('New status:', bulkStatus);
     console.log('Remarks:', bulkRemarks);
@@ -212,7 +215,7 @@ const ChequeManagement = () => {
         bulkRemarks
       );
       
-      console.log('✅ Bulk update result:', result);
+      console.log('[BulkUpdate] Result:', result);
       
       const success = result?.success || 0;
       const failed = result?.failed || 0;
@@ -227,7 +230,7 @@ const ChequeManagement = () => {
       loadCheques();
       loadSummary();
     } catch (error) {
-      console.error('❌ Error bulk updating:', error);
+      console.error('[BulkUpdate] Error:', error);
       console.error('Error details:', error.response?.data);
       alert('Failed to update cheques: ' + (error.response?.data?.error || error.message || 'Unknown error'));
     } finally {
@@ -372,6 +375,41 @@ const ChequeManagement = () => {
     setExpandedRows(newExpanded);
   };
 
+  // Group cheques by date for day-wise view
+  const groupChequesByDate = (chequesList) => {
+    const grouped = {};
+    chequesList.forEach(cheque => {
+      const date = cheque.chequeDate ? new Date(cheque.chequeDate).toISOString().split('T')[0] : 'No Date';
+      if (!grouped[date]) {
+        grouped[date] = {
+          date,
+          cheques: [],
+          totalAmount: 0,
+          statusCounts: { Pending: 0, Deposited: 0, Cleared: 0, Bounced: 0 }
+        };
+      }
+      grouped[date].cheques.push(cheque);
+      grouped[date].totalAmount += cheque.amount || 0;
+      grouped[date].statusCounts[cheque.status] = (grouped[date].statusCounts[cheque.status] || 0) + 1;
+    });
+    
+    return Object.values(grouped).sort((a, b) => new Date(b.date) - new Date(a.date));
+  };
+
+  const formatDate = (dateStr) => {
+    if (!dateStr || dateStr === 'No Date') return 'No Date';
+    const date = new Date(dateStr);
+    return date.toLocaleDateString('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric'
+    });
+  };
+
+  const formatCurrency = (amount) => {
+    return `₹${(amount || 0).toLocaleString('en-IN')}`;
+  };
+
   const getRecoveryCheques = (parentChequeId) => {
     return cheques.filter(c => c.parentChequeId === parentChequeId);
   };
@@ -458,6 +496,30 @@ const ChequeManagement = () => {
           </Card>
         </div>
       )}
+
+      {/* View Mode Toggle */}
+      <div className="flex gap-2">
+        <button
+          onClick={() => setViewMode('list')}
+          className={`px-6 py-2 rounded-xl font-semibold text-[13px] flex items-center gap-2 transition-all ${
+            viewMode === 'list'
+              ? 'bg-slate-800 text-white shadow-lg'
+              : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+          }`}
+        >
+          📋 LIST VIEW
+        </button>
+        <button
+          onClick={() => setViewMode('daywise')}
+          className={`px-6 py-2 rounded-xl font-semibold text-[13px] flex items-center gap-2 transition-all ${
+            viewMode === 'daywise'
+              ? 'bg-slate-800 text-white shadow-lg'
+              : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+          }`}
+        >
+          📅 DAY-WISE VIEW
+        </button>
+      </div>
 
       {/* Filters */}
       <div className="mb-4">
@@ -597,10 +659,12 @@ const ChequeManagement = () => {
         </Card>
       )}
 
-      {/* Cheques Table */}
-      <Card className="overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-slate-200">
+      {/* Cheques Display - List or Day-wise */}
+      {viewMode === 'list' ? (
+        // LIST VIEW
+        <Card className="overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="min-w-full divide-y divide-slate-200">
             <thead className="bg-slate-50">
               <tr>
                 <th className="px-4 py-3 text-left">
@@ -839,7 +903,181 @@ const ChequeManagement = () => {
             </div>
           </div>
         )}
-      </Card>
+        </Card>
+      ) : (
+        // DAY-WISE VIEW
+        <div className="space-y-6">
+          {groupChequesByDate(cheques.filter(c => !c.isRecoveryCheque)).map((dayGroup) => (
+            <div key={dayGroup.date} className="bg-white border-2 border-slate-200 rounded-xl overflow-hidden shadow-sm">
+              {/* Date Header */}
+              <div className="bg-slate-800 text-white px-6 py-3 flex justify-between items-center">
+                <div className="flex items-center gap-3">
+                  <span className="text-2xl">📅</span>
+                  <h3 className="text-lg font-bold">{formatDate(dayGroup.date)}</h3>
+                  <span className="text-sm opacity-80">({dayGroup.cheques.length} cheques)</span>
+                </div>
+                <div className="flex gap-6 text-sm">
+                  <div>
+                    <span className="opacity-80">Total:</span>{' '}
+                    <span className="font-bold">{formatCurrency(dayGroup.totalAmount)}</span>
+                  </div>
+                  <div className="flex gap-3">
+                    {dayGroup.statusCounts.Pending > 0 && (
+                      <span className="bg-amber-100 text-amber-800 px-2 py-0.5 rounded">
+                        Pending: {dayGroup.statusCounts.Pending}
+                      </span>
+                    )}
+                    {dayGroup.statusCounts.Cleared > 0 && (
+                      <span className="bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded">
+                        Cleared: {dayGroup.statusCounts.Cleared}
+                      </span>
+                    )}
+                    {dayGroup.statusCounts.Bounced > 0 && (
+                      <span className="bg-rose-100 text-rose-800 px-2 py-0.5 rounded">
+                        Bounced: {dayGroup.statusCounts.Bounced}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+              
+              {/* Cheques List */}
+              <div className="divide-y divide-slate-100">
+                {dayGroup.cheques.map((cheque) => {
+                  const recoveryCheques = getRecoveryCheques(cheque._id);
+                  const hasRecoveries = recoveryCheques.length > 0;
+                  const isExpanded = expandedRows.has(cheque._id);
+                  const outstandingAmount = cheque.amount - (cheque.totalRecovered || 0);
+                  
+                  return (
+                    <div key={cheque._id} className="px-6 py-4 hover:bg-slate-50">
+                      {/* Main Cheque */}
+                      <div className="flex justify-between items-start">
+                        <div className="flex-1">
+                          <div className="flex items-center gap-3 mb-2">
+                            {hasRecoveries && (
+                              <button
+                                onClick={() => toggleRowExpansion(cheque._id)}
+                                className="text-slate-500 hover:text-slate-700 text-lg"
+                              >
+                                {isExpanded ? '▼' : '▶'}
+                              </button>
+                            )}
+                            <input
+                              type="checkbox"
+                              checked={selectedCheques.has(cheque._id)}
+                              onChange={() => handleSelectCheque(cheque._id)}
+                              className="rounded border-slate-300 focus:ring-slate-500"
+                            />
+                            <h4 className="text-[13px] font-bold text-slate-900">
+                              {cheque.retailerName || cheque.retailerId?.name || 'N/A'}
+                            </h4>
+                            <span className={`px-2 py-1 text-xs font-semibold rounded-full ${getStatusColor(cheque.status)}`}>
+                              {cheque.status}
+                            </span>
+                            {cheque.billReference && (
+                              <span className="ml-2 text-xs bg-blue-100 text-blue-800 px-2 py-0.5 rounded">
+                                {cheque.billReference.type}: {cheque.billReference.billNumber}
+                              </span>
+                            )}
+                          </div>
+                          <div className="grid grid-cols-4 gap-4 text-[13px]">
+                            <div>
+                              <span className="text-slate-500">Cheque #:</span>{' '}
+                              <span className="font-semibold text-slate-900">{cheque.chequeNumber}</span>
+                            </div>
+                            <div>
+                              <span className="text-slate-500">Bank:</span>{' '}
+                              <span className="font-semibold text-slate-900">{cheque.bankName}</span>
+                            </div>
+                            <div>
+                              <span className="text-slate-500">Driver:</span>{' '}
+                              <span className="font-semibold text-slate-900">{cheque.driverId?.name || 'N/A'}</span>
+                            </div>
+                            <div>
+                              <span className="text-slate-500">Deposit:</span>{' '}
+                              <span className="font-semibold text-slate-900">
+                                {formatDate(cheque.depositDate)}
+                              </span>
+                            </div>
+                          </div>
+                          {cheque.status === 'Bounced' && cheque.totalRecovered > 0 && (
+                            <div className="text-xs text-emerald-600 mt-2">
+                              ✓ Recovered: {formatCurrency(cheque.totalRecovered)} | Outstanding: {formatCurrency(outstandingAmount)}
+                            </div>
+                          )}
+                          {cheque.source && (
+                            <div className="text-xs text-slate-500 mt-2 italic">Source: {cheque.source}</div>
+                          )}
+                          {cheque.remarks && (
+                            <div className="text-xs text-slate-600 mt-2 italic">"{cheque.remarks}"</div>
+                          )}
+                        </div>
+                        <div className="text-right ml-6">
+                          <div className="text-[13px] text-slate-500 mb-1">Amount</div>
+                          <div className="text-lg font-bold text-slate-900">{formatCurrency(cheque.amount)}</div>
+                          {cheque.status === 'Bounced' && outstandingAmount > 0 && (
+                            <button
+                              onClick={() => handleRecordRecovery(cheque)}
+                              className="mt-2 px-3 py-1 text-xs bg-emerald-600 text-white rounded-lg hover:bg-emerald-700"
+                            >
+                              Record Recovery
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      
+                      {/* Recovery Cheques */}
+                      {isExpanded && hasRecoveries && (
+                        <div className="ml-12 mt-3 space-y-2 border-l-2 border-emerald-200 pl-4">
+                          {recoveryCheques.map((recovery) => {
+                            const recoveryOutstanding = recovery.amount - (recovery.totalRecovered || 0);
+                            return (
+                              <div key={recovery._id} className={`p-3 rounded-lg ${recovery.status === 'Bounced' ? 'bg-rose-50' : 'bg-emerald-50'}`}>
+                                <div className="flex justify-between items-start">
+                                  <div className="flex-1">
+                                    <div className="flex items-center gap-2 mb-1">
+                                      <span className={`${recovery.status === 'Bounced' ? 'text-rose-600' : 'text-emerald-600'} text-sm`}>
+                                        └─ Recovery {recovery.bounceRecoveryMethod}
+                                      </span>
+                                      <span className={`px-2 py-0.5 text-xs font-semibold rounded-full ${getStatusColor(recovery.status)}`}>
+                                        {recovery.status}
+                                      </span>
+                                    </div>
+                                    <div className="text-xs text-slate-600">
+                                      {recovery.bounceRecoveryMethod === 'Cheque' && (
+                                        <>
+                                          Cheque: {recovery.chequeNumber} | Bank: {recovery.bankName}
+                                        </>
+                                      )}
+                                      {recovery.remarks && ` | ${recovery.remarks}`}
+                                    </div>
+                                  </div>
+                                  <div className="text-right">
+                                    <div className="text-sm font-bold text-emerald-900">{formatCurrency(recovery.amount)}</div>
+                                    {recovery.bounceRecoveryMethod === 'Cheque' && recovery.status === 'Bounced' && recoveryOutstanding > 0 && (
+                                      <button
+                                        onClick={() => handleRecordRecovery(recovery)}
+                                        className="mt-1 px-2 py-0.5 text-xs bg-emerald-600 text-white rounded hover:bg-emerald-700"
+                                      >
+                                        Recover
+                                      </button>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* Bulk Update Modal */}
       {showBulkModal && (

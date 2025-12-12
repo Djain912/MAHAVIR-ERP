@@ -28,7 +28,7 @@ const CreditManagement = () => {
   const user = JSON.parse(localStorage.getItem('user') || '{}');
   const isAdmin = user.role === 'Admin';
   
-  console.log('🔍 CreditManagement loaded - User:', user, 'isAdmin:', isAdmin);
+  console.log('[CreditManagement] loaded - User:', user, 'isAdmin:', isAdmin);
 
   useEffect(() => {
     fetchCreditRecords();
@@ -44,18 +44,18 @@ const CreditManagement = () => {
       if (filters.creditStatus) params.append('creditStatus', filters.creditStatus);
       if (filters.search) params.append('search', filters.search);
 
-      console.log('📊 Fetching credit records with params:', params.toString());
+      console.log('[Fetch] Credit records with params:', params.toString());
       const response = await api.get(`/credit-management?${params}`);
-      console.log('📊 Credit records response:', response.data);
+      console.log('[Fetch] Credit records response:', response.data);
 
       if (response.data.success) {
-        console.log('✅ Setting credit records:', response.data.data);
+        console.log('[OK] Setting credit records:', response.data.data);
         setCreditRecords(response.data.data || []);
       } else {
-        console.log('⚠️ Response not successful:', response.data);
+        console.log('[WARN] Response not successful:', response.data);
       }
     } catch (error) {
-      console.error('❌ Error fetching credit records:', error);
+      console.error('[ERR] Error fetching credit records:', error);
       toast.error('Failed to load credit records');
     } finally {
       setLoading(false);
@@ -64,50 +64,50 @@ const CreditManagement = () => {
 
   const fetchSummary = async () => {
     try {
-      console.log('📈 Fetching summary...');
+      console.log('[Fetch] Summary...');
       const response = await api.get('/credit-management/summary');
-      console.log('📈 Summary response:', response.data);
+      console.log('[Fetch] Summary response:', response.data);
 
       if (response.data.success) {
-        console.log('✅ Setting summary:', response.data.data);
+        console.log('[OK] Setting summary:', response.data.data);
         setSummary(response.data.data);
       } else {
-        console.log('⚠️ Summary response not successful:', response.data);
+        console.log('[WARN] Summary response not successful:', response.data);
       }
     } catch (error) {
-      console.error('❌ Error fetching summary:', error);
+      console.error('[ERR] Error fetching summary:', error);
     }
   };
 
   const handleSyncParties = async () => {
-    console.log('🔄 Sync button clicked!');
-    console.log('👤 User:', user);
-    console.log('🔑 isAdmin:', isAdmin);
+    console.log('[Sync] Sync button clicked!');
+    console.log('[Sync] User:', user);
+    console.log('[Sync] isAdmin:', isAdmin);
     
     try {
-      console.log('📡 Starting sync request...');
+      console.log('[Sync] Starting sync request...');
       setSyncing(true);
       
       const response = await api.post('/credit-management/sync');
-      console.log('✅ Sync response:', response);
+      console.log('[OK] Sync response:', response);
 
       if (response.data.success) {
-        console.log('✅ Sync successful:', response.data.data);
+        console.log('[OK] Sync successful:', response.data.data);
         const { created, skipped, total } = response.data.data;
         if (created > 0) {
-          toast.success(`✅ Synced ${created} new parties, ${skipped} already existed (${total} total)`);
+          toast.success(`Synced ${created} new parties, ${skipped} already existed (${total} total)`);
         } else {
-          toast.info(`ℹ️ All ${total} parties already synced - no new parties added`);
+          toast.info(`All ${total} parties already synced - no new parties added`);
         }
         fetchCreditRecords();
         fetchSummary();
       } else {
-        console.log('⚠️ Sync response not successful:', response.data);
+        console.log('[WARN] Sync response not successful:', response.data);
         toast.error('Sync completed but returned unsuccessful');
       }
     } catch (error) {
-      console.error('❌ Error syncing parties:', error);
-      console.error('❌ Error details:', {
+      console.error('[ERR] Error syncing parties:', error);
+      console.error('[ERR] Error details:', {
         message: error.message,
         response: error.response,
         data: error.response?.data
@@ -115,7 +115,7 @@ const CreditManagement = () => {
       const errorMessage = error.response?.data?.message || error.message || 'Failed to sync parties';
       toast.error(errorMessage);
     } finally {
-      console.log('🏁 Sync finished, setting syncing to false');
+      console.log('[Sync] Finished, setting syncing to false');
       setSyncing(false);
     }
   };
@@ -132,61 +132,70 @@ const CreditManagement = () => {
 
   const getStatusIcon = (status) => {
     switch (status) {
-      case 'Active': return '✅';
-      case 'Overdue': return '⚠️';
-      case 'Blocked': return '🚫';
+      case 'Active': return '✓';
+      case 'Overdue': return '!';
+      case 'Blocked': return '✗';
       case 'Cleared': return '✓';
       default: return '•';
     }
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 p-6">
+    <div className="min-h-screen bg-white p-6">
       {/* Header */}
-      <div className="mb-6">
-        <div className="flex justify-between items-center">
-          <div>
-            <h1 className="text-3xl font-bold text-slate-800">💳 Credit Management</h1>
-            <p className="text-slate-600 mt-1">Track credit given and payments received</p>
-          </div>
-          {isAdmin && (
-            <button
-              onClick={handleSyncParties}
-              disabled={syncing}
-              className="px-4 py-2 bg-slate-800 text-white rounded-xl hover:bg-slate-700 disabled:opacity-50 flex items-center gap-2 focus:ring-2 focus:ring-slate-500"
-            >
-              {syncing ? '🔄 Syncing...' : '🔄 Sync All Parties'}
-            </button>
-          )}
-        </div>
+      <div className="flex justify-between items-center mb-3 pb-3 border-b-2 border-gray-800">
+        <h1 className="text-xl font-bold text-gray-900 uppercase">CREDIT MANAGEMENT</h1>
+        <div className="text-sm text-gray-600">{new Date().toLocaleDateString('en-IN')}</div>
+      </div>
+      
+      <div className="mb-3">
+        {isAdmin && (
+          <button
+            onClick={handleSyncParties}
+            disabled={syncing}
+            className="px-3 py-1.5 bg-blue-600 text-white text-xs font-bold uppercase border border-gray-400 disabled:opacity-50"
+          >
+            {syncing ? 'SYNCING...' : 'SYNC ALL PARTIES'}
+          </button>
+        )}
       </div>
 
-      {/* Summary Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-4 mb-6">
-        <div className="bg-white rounded-xl shadow p-4 border-l-4 border-slate-500">
-          <p className="text-sm text-slate-600">Total Outstanding</p>
-          <p className="text-2xl font-bold text-slate-800">₹{summary.totalOutstanding?.toLocaleString() || 0}</p>
-        </div>
-        <div className="bg-white rounded-xl shadow p-4 border-l-4 border-emerald-500">
-          <p className="text-sm text-slate-600">Active Accounts</p>
-          <p className="text-2xl font-bold text-emerald-600">{summary.activeAccounts || 0}</p>
-        </div>
-        <div className="bg-white rounded-xl shadow p-4 border-l-4 border-rose-500">
-          <p className="text-sm text-slate-600">Overdue Accounts</p>
-          <p className="text-2xl font-bold text-rose-600">{summary.overdueAccounts || 0}</p>
-        </div>
-        <div className="bg-white rounded-xl shadow p-4 border-l-4 border-slate-500">
-          <p className="text-sm text-slate-600">Blocked Accounts</p>
-          <p className="text-2xl font-bold text-slate-800">{summary.blockedAccounts || 0}</p>
-        </div>
-        <div className="bg-white rounded-xl shadow p-4 border-l-4 border-purple-500">
-          <p className="text-sm text-slate-600">Total Credit Given</p>
-          <p className="text-2xl font-bold text-purple-600">₹{summary.totalCreditGiven?.toLocaleString() || 0}</p>
-        </div>
-        <div className="bg-white rounded-xl shadow p-4 border-l-4 border-teal-500">
-          <p className="text-sm text-slate-600">Total Received</p>
-          <p className="text-2xl font-bold text-teal-600">₹{summary.totalPaymentReceived?.toLocaleString() || 0}</p>
-        </div>
+      {/* Summary */}
+      <div className="mb-3">
+        <table className="w-full border-collapse border border-gray-400">
+          <thead>
+            <tr className="bg-gray-200">
+              <th className="border border-gray-400 px-3 py-2 text-left text-xs font-bold text-gray-900 uppercase">METRIC</th>
+              <th className="border border-gray-400 px-3 py-2 text-right text-xs font-bold text-gray-900 uppercase">VALUE</th>
+            </tr>
+          </thead>
+          <tbody className="bg-white">
+            <tr className="hover:bg-gray-50">
+              <td className="border border-gray-400 px-3 py-2 text-xs text-gray-800">Total Outstanding</td>
+              <td className="border border-gray-400 px-3 py-2 text-xs text-gray-900 font-semibold text-right">₹{summary.totalOutstanding?.toLocaleString() || 0}</td>
+            </tr>
+            <tr className="bg-green-50 hover:bg-green-100">
+              <td className="border border-gray-400 px-3 py-2 text-xs text-gray-800">Active Accounts</td>
+              <td className="border border-gray-400 px-3 py-2 text-xs text-green-700 font-semibold text-right">{summary.activeAccounts || 0}</td>
+            </tr>
+            <tr className="bg-red-50 hover:bg-red-100">
+              <td className="border border-gray-400 px-3 py-2 text-xs text-gray-800">Overdue Accounts</td>
+              <td className="border border-gray-400 px-3 py-2 text-xs text-red-700 font-semibold text-right">{summary.overdueAccounts || 0}</td>
+            </tr>
+            <tr className="hover:bg-gray-50">
+              <td className="border border-gray-400 px-3 py-2 text-xs text-gray-800">Blocked Accounts</td>
+              <td className="border border-gray-400 px-3 py-2 text-xs text-gray-900 font-semibold text-right">{summary.blockedAccounts || 0}</td>
+            </tr>
+            <tr className="hover:bg-gray-50">
+              <td className="border border-gray-400 px-3 py-2 text-xs text-gray-800">Total Credit Given</td>
+              <td className="border border-gray-400 px-3 py-2 text-xs text-gray-900 font-semibold text-right">₹{summary.totalCreditGiven?.toLocaleString() || 0}</td>
+            </tr>
+            <tr className="bg-blue-50 hover:bg-blue-100">
+              <td className="border border-gray-400 px-3 py-2 text-xs text-gray-800">Total Received</td>
+              <td className="border border-gray-400 px-3 py-2 text-xs text-blue-700 font-semibold text-right">₹{summary.totalPaymentReceived?.toLocaleString() || 0}</td>
+            </tr>
+          </tbody>
+        </table>
       </div>
 
       {/* Filters */}
@@ -396,7 +405,7 @@ const CreditManagement = () => {
                                 ? 'bg-rose-100 text-rose-800'
                                 : 'bg-emerald-100 text-emerald-800'
                             }`}>
-                              {transaction.transactionType === 'Credit Given' ? '📤 Credit Given' : '💰 Payment Received'}
+                              {transaction.transactionType === 'Credit Given' ? 'Credit Given' : 'Payment Received'}
                             </span>
                             {transaction.paymentMethod && (
                               <span className="text-xs text-slate-600 bg-slate-100 px-2 py-1 rounded-lg">

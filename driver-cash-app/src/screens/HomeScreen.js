@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -8,6 +8,7 @@ import {
   RefreshControl,
   Alert,
   ActivityIndicator,
+  Animated,
 } from 'react-native';
 import { getStoredUser, logout } from '../services/authService';
 import { getActiveDispatch } from '../services/dispatchService';
@@ -22,9 +23,31 @@ export default function HomeScreen({ navigation }) {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
+  // Animation values
+  const fadeAnim = useRef(new Animated.Value(0)).current;
+  const slideAnim = useRef(new Animated.Value(30)).current;
+
   useEffect(() => {
     loadData();
   }, []);
+
+  // Trigger animations when loading completes
+  useEffect(() => {
+    if (!loading) {
+      Animated.parallel([
+        Animated.timing(fadeAnim, {
+          toValue: 1,
+          duration: 400,
+          useNativeDriver: true,
+        }),
+        Animated.timing(slideAnim, {
+          toValue: 0,
+          duration: 400,
+          useNativeDriver: true,
+        }),
+      ]).start();
+    }
+  }, [loading]);
 
   const loadData = async () => {
     try {
@@ -35,7 +58,7 @@ export default function HomeScreen({ navigation }) {
         // First try: Get loads scheduled for TODAY (based on scheduledDate)
         try {
           const todayLoadsData = await getDriverTodayLoads(userData._id);
-          console.log('📦 Today\'s Loads Response:', JSON.stringify(todayLoadsData, null, 2));
+          console.log('[Today Loads] Response:', JSON.stringify(todayLoadsData, null, 2));
           
           // Get the first active load (Draft, Assigned, or InProgress)
           const activeLoad = todayLoadsData.driverLoads?.find(
@@ -43,13 +66,13 @@ export default function HomeScreen({ navigation }) {
           ) || todayLoadsData.driverLoads?.[0] || null;
           
           if (activeLoad) {
-            console.log('✅ Found scheduled load for today:', activeLoad.loadNumber);
+            console.log('[Load] Found scheduled load for today:', activeLoad.loadNumber);
             setDriverLoad(activeLoad);
           } else {
             // Fallback: Get current load (legacy method)
             try {
               const driverLoadData = await getDriverCurrentLoad(userData._id);
-              console.log('📦 Driver Load Response (fallback):', JSON.stringify(driverLoadData, null, 2));
+              console.log('[Driver Load] Response (fallback):', JSON.stringify(driverLoadData, null, 2));
               setDriverLoad(driverLoadData.driverLoad);
             } catch (error) {
               console.log('No current load found:', error.message);
@@ -78,7 +101,7 @@ export default function HomeScreen({ navigation }) {
           // Fallback: Get current driver load (legacy method)
           try {
             const driverLoadData = await getDriverCurrentLoad(userData._id);
-            console.log('📦 Driver Load Response:', JSON.stringify(driverLoadData, null, 2));
+            console.log('[Driver Load] Response:', JSON.stringify(driverLoadData, null, 2));
             setDriverLoad(driverLoadData.driverLoad);
           } catch (fallbackError) {
             console.log('No driver load found:', fallbackError.message);
@@ -115,8 +138,8 @@ export default function HomeScreen({ navigation }) {
         // Fetch driver stats
         try {
           const statsData = await getDriverStats(userData._id);
-          console.log('📊 Stats API Response:', JSON.stringify(statsData, null, 2));
-          console.log('📊 Stats Data:', JSON.stringify(statsData.data, null, 2));
+          console.log('[Stats] API Response:', JSON.stringify(statsData, null, 2));
+          console.log('[Stats] Data:', JSON.stringify(statsData.data, null, 2));
           setStats(statsData.data);
         } catch (error) {
           // Check if it's an authentication error
@@ -198,7 +221,7 @@ export default function HomeScreen({ navigation }) {
       }
     >
       {/* Header */}
-      <View style={styles.header}>
+      <Animated.View style={[styles.header, { opacity: fadeAnim }]}>
         <View>
           <Text style={styles.greeting}>Welcome back,</Text>
           <Text style={styles.userName}>{user?.name || 'Driver'}</Text>
@@ -206,7 +229,7 @@ export default function HomeScreen({ navigation }) {
         <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}>
           <Text style={styles.logoutButtonText}>Logout</Text>
         </TouchableOpacity>
-      </View>
+      </Animated.View>
 
       {/* Driver Load Card (New System) */}
       {driverLoad ? (
@@ -216,7 +239,7 @@ export default function HomeScreen({ navigation }) {
           activeOpacity={0.7}
         >
           <View style={styles.cardHeader}>
-            <Text style={styles.cardTitle}>📦 Today's Load</Text>
+            <Text style={styles.cardTitle}>Today's Load</Text>
             <View style={[styles.badge, driverLoad.status === 'InProgress' ? styles.badgeInProgress : styles.badgeActive]}>
               <Text style={[styles.badgeText, driverLoad.status === 'InProgress' && styles.badgeTextInProgress]}>
                 {driverLoad.status}
@@ -280,7 +303,7 @@ export default function HomeScreen({ navigation }) {
           
           {/* Tap hint */}
           <View style={styles.tapHint}>
-            <Text style={styles.tapHintText}>👆 Tap to see full details</Text>
+            <Text style={styles.tapHintText}>Tap to see full details</Text>
           </View>
         </TouchableOpacity>
       ) : activeDispatch ? (
@@ -314,17 +337,17 @@ export default function HomeScreen({ navigation }) {
           </View>
         </View>
       ) : (
-        <View style={styles.card}>
+        <Animated.View style={[styles.card, { opacity: fadeAnim }]}>
           <Text style={styles.noDispatchText}>No Active Load</Text>
           <Text style={styles.noDispatchSubtext}>
             Contact admin to assign today's delivery load
           </Text>
-        </View>
+        </Animated.View>
       )}
 
       {/* Statistics Card */}
       {stats && (
-        <View style={styles.card}>
+        <Animated.View style={[styles.card, { opacity: fadeAnim }]}>
           <Text style={styles.cardTitle}>Your Statistics</Text>
           <View style={styles.statsGrid}>
             <View style={styles.statItem}>
@@ -348,26 +371,33 @@ export default function HomeScreen({ navigation }) {
               <Text style={styles.statLabel}>Verified</Text>
             </View>
           </View>
-        </View>
+        </Animated.View>
       )}
 
       {/* Action Buttons */}
-      <View style={styles.actionContainer}>
+      <Animated.View style={[styles.actionContainer, { opacity: fadeAnim }]}>
         <TouchableOpacity
           style={[styles.actionButton, styles.primaryButton, (!driverLoad && !activeDispatch) && styles.disabledButton]}
           onPress={handleSubmitCash}
           disabled={!driverLoad && !activeDispatch}
         >
-          <Text style={styles.actionButtonText}>💰 Submit Cash Collection</Text>
+          <Text style={styles.actionButtonText}>Submit Cash Collection</Text>
         </TouchableOpacity>
 
         <TouchableOpacity
           style={[styles.actionButton, styles.secondaryButton]}
           onPress={() => navigation.navigate('CollectionHistory')}
         >
-          <Text style={styles.actionButtonText}>📋 View History</Text>
+          <Text style={styles.actionButtonText}>View History</Text>
         </TouchableOpacity>
-      </View>
+
+        <TouchableOpacity
+          style={[styles.actionButton, styles.creditButton]}
+          onPress={() => navigation.navigate('CreditReport', { driverId: user?._id })}
+        >
+          <Text style={styles.creditButtonText}>Credit Report</Text>
+        </TouchableOpacity>
+      </Animated.View>
     </ScrollView>
   );
 }
@@ -568,6 +598,17 @@ const styles = StyleSheet.create({
   },
   secondaryButton: {
     backgroundColor: '#F43F5E',
+  },
+  creditButton: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1.5,
+    borderColor: '#111827',
+  },
+  creditButtonText: {
+    color: '#111827',
+    fontSize: 16,
+    fontWeight: '700',
+    fontFamily: 'Inter',
   },
   disabledButton: {
     backgroundColor: '#9CA3AF',

@@ -1,0 +1,2244 @@
+{
+  "config": {
+    "configFile": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\playwright.config.js",
+    "rootDir": "C:/Users/djain/Desktop/MAHAVIR-ERP/e2e-tests/specs",
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": null,
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "reporter": [
+      [
+        "html",
+        null
+      ],
+      [
+        "list",
+        null
+      ],
+      [
+        "json",
+        {
+          "outputFile": "test-results/results.json"
+        }
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "quiet": false,
+    "projects": [
+      {
+        "outputDir": "C:/Users/djain/Desktop/MAHAVIR-ERP/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "chromium",
+        "name": "chromium",
+        "testDir": "C:/Users/djain/Desktop/MAHAVIR-ERP/e2e-tests/specs",
+        "testIgnore": [],
+        "testMatch": [
+          "**/*.@(spec|test).?(c|m)[jt]s?(x)"
+        ],
+        "timeout": 60000
+      }
+    ],
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "missing",
+    "updateSourceMethod": "patch",
+    "version": "1.57.0",
+    "workers": 1,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "02-bifurcation-cash.spec.js",
+      "file": "02-bifurcation-cash.spec.js",
+      "column": 0,
+      "line": 0,
+      "specs": [],
+      "suites": [
+        {
+          "title": "Collection Bifurcation - Cash Allocation",
+          "file": "02-bifurcation-cash.spec.js",
+          "line": 4,
+          "column": 6,
+          "specs": [
+            {
+              "title": "should auto-populate bill reference when adding cash allocation",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "failed",
+                      "duration": 12243,
+                      "error": {
+                        "message": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n",
+                        "stack": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n\n    at Object.authenticatedPage (C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js:15:16)",
+                        "location": {
+                          "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                          "column": 16,
+                          "line": 15
+                        },
+                        "snippet": "\u001b[90m   at \u001b[39m..\\fixtures\\auth.js:15\n\n\u001b[0m \u001b[90m 13 |\u001b[39m     \n \u001b[90m 14 |\u001b[39m     \u001b[90m// Wait for login form\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 15 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mwaitForSelector(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m { timeout\u001b[33m:\u001b[39m \u001b[35m10000\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 16 |\u001b[39m     \n \u001b[90m 17 |\u001b[39m     \u001b[90m// Enter credentials (use environment variables)\u001b[39m\n \u001b[90m 18 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mfill(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m process\u001b[33m.\u001b[39menv\u001b[33m.\u001b[39m\u001b[33mTEST_ADMIN_EMAIL\u001b[39m \u001b[33m||\u001b[39m \u001b[32m'admin@mahavir.com'\u001b[39m)\u001b[33m;\u001b[39m\u001b[0m"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                            "column": 16,
+                            "line": 15
+                          },
+                          "message": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n\n\n\u001b[90m   at \u001b[39m..\\fixtures\\auth.js:15\n\n\u001b[0m \u001b[90m 13 |\u001b[39m     \n \u001b[90m 14 |\u001b[39m     \u001b[90m// Wait for login form\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 15 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mwaitForSelector(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m { timeout\u001b[33m:\u001b[39m \u001b[35m10000\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 16 |\u001b[39m     \n \u001b[90m 17 |\u001b[39m     \u001b[90m// Enter credentials (use environment variables)\u001b[39m\n \u001b[90m 18 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mfill(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m process\u001b[33m.\u001b[39menv\u001b[33m.\u001b[39m\u001b[33mTEST_ADMIN_EMAIL\u001b[39m \u001b[33m||\u001b[39m \u001b[32m'admin@mahavir.com'\u001b[39m)\u001b[33m;\u001b[39m\u001b[0m\n\u001b[2m    at Object.authenticatedPage (C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js:15:16)\u001b[22m"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2025-12-11T15:06:46.781Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\02-bifurcation-cash-Collec-699c4-when-adding-cash-allocation-chromium\\test-failed-1.png"
+                        },
+                        {
+                          "name": "video",
+                          "contentType": "video/webm",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\02-bifurcation-cash-Collec-699c4-when-adding-cash-allocation-chromium\\video.webm"
+                        },
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\02-bifurcation-cash-Collec-699c4-when-adding-cash-allocation-chromium\\error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                        "column": 16,
+                        "line": 15
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "d302af37894b728d0785-c9f9a111cbe9dd0cdd09",
+              "file": "02-bifurcation-cash.spec.js",
+              "line": 11,
+              "column": 7
+            },
+            {
+              "title": "should handle collections without bill data gracefully",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "failed",
+                      "duration": 11613,
+                      "error": {
+                        "message": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n",
+                        "stack": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n\n    at Object.authenticatedPage (C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js:15:16)",
+                        "location": {
+                          "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                          "column": 16,
+                          "line": 15
+                        },
+                        "snippet": "\u001b[90m   at \u001b[39m..\\fixtures\\auth.js:15\n\n\u001b[0m \u001b[90m 13 |\u001b[39m     \n \u001b[90m 14 |\u001b[39m     \u001b[90m// Wait for login form\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 15 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mwaitForSelector(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m { timeout\u001b[33m:\u001b[39m \u001b[35m10000\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 16 |\u001b[39m     \n \u001b[90m 17 |\u001b[39m     \u001b[90m// Enter credentials (use environment variables)\u001b[39m\n \u001b[90m 18 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mfill(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m process\u001b[33m.\u001b[39menv\u001b[33m.\u001b[39m\u001b[33mTEST_ADMIN_EMAIL\u001b[39m \u001b[33m||\u001b[39m \u001b[32m'admin@mahavir.com'\u001b[39m)\u001b[33m;\u001b[39m\u001b[0m"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                            "column": 16,
+                            "line": 15
+                          },
+                          "message": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n\n\n\u001b[90m   at \u001b[39m..\\fixtures\\auth.js:15\n\n\u001b[0m \u001b[90m 13 |\u001b[39m     \n \u001b[90m 14 |\u001b[39m     \u001b[90m// Wait for login form\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 15 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mwaitForSelector(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m { timeout\u001b[33m:\u001b[39m \u001b[35m10000\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 16 |\u001b[39m     \n \u001b[90m 17 |\u001b[39m     \u001b[90m// Enter credentials (use environment variables)\u001b[39m\n \u001b[90m 18 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mfill(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m process\u001b[33m.\u001b[39menv\u001b[33m.\u001b[39m\u001b[33mTEST_ADMIN_EMAIL\u001b[39m \u001b[33m||\u001b[39m \u001b[32m'admin@mahavir.com'\u001b[39m)\u001b[33m;\u001b[39m\u001b[0m\n\u001b[2m    at Object.authenticatedPage (C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js:15:16)\u001b[22m"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2025-12-11T15:07:25.642Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\02-bifurcation-cash-Collec-d4e2b-ithout-bill-data-gracefully-chromium\\test-failed-1.png"
+                        },
+                        {
+                          "name": "video",
+                          "contentType": "video/webm",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\02-bifurcation-cash-Collec-d4e2b-ithout-bill-data-gracefully-chromium\\video.webm"
+                        },
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\02-bifurcation-cash-Collec-d4e2b-ithout-bill-data-gracefully-chromium\\error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                        "column": 16,
+                        "line": 15
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "d302af37894b728d0785-3ce458864421a883b8d4",
+              "file": "02-bifurcation-cash.spec.js",
+              "line": 107,
+              "column": 7
+            },
+            {
+              "title": "should display denomination breakdown correctly",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 2,
+                      "parallelIndex": 0,
+                      "status": "failed",
+                      "duration": 11691,
+                      "error": {
+                        "message": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n",
+                        "stack": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n\n    at Object.authenticatedPage (C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js:15:16)",
+                        "location": {
+                          "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                          "column": 16,
+                          "line": 15
+                        },
+                        "snippet": "\u001b[90m   at \u001b[39m..\\fixtures\\auth.js:15\n\n\u001b[0m \u001b[90m 13 |\u001b[39m     \n \u001b[90m 14 |\u001b[39m     \u001b[90m// Wait for login form\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 15 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mwaitForSelector(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m { timeout\u001b[33m:\u001b[39m \u001b[35m10000\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 16 |\u001b[39m     \n \u001b[90m 17 |\u001b[39m     \u001b[90m// Enter credentials (use environment variables)\u001b[39m\n \u001b[90m 18 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mfill(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m process\u001b[33m.\u001b[39menv\u001b[33m.\u001b[39m\u001b[33mTEST_ADMIN_EMAIL\u001b[39m \u001b[33m||\u001b[39m \u001b[32m'admin@mahavir.com'\u001b[39m)\u001b[33m;\u001b[39m\u001b[0m"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                            "column": 16,
+                            "line": 15
+                          },
+                          "message": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n\n\n\u001b[90m   at \u001b[39m..\\fixtures\\auth.js:15\n\n\u001b[0m \u001b[90m 13 |\u001b[39m     \n \u001b[90m 14 |\u001b[39m     \u001b[90m// Wait for login form\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 15 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mwaitForSelector(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m { timeout\u001b[33m:\u001b[39m \u001b[35m10000\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 16 |\u001b[39m     \n \u001b[90m 17 |\u001b[39m     \u001b[90m// Enter credentials (use environment variables)\u001b[39m\n \u001b[90m 18 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mfill(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m process\u001b[33m.\u001b[39menv\u001b[33m.\u001b[39m\u001b[33mTEST_ADMIN_EMAIL\u001b[39m \u001b[33m||\u001b[39m \u001b[32m'admin@mahavir.com'\u001b[39m)\u001b[33m;\u001b[39m\u001b[0m\n\u001b[2m    at Object.authenticatedPage (C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js:15:16)\u001b[22m"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2025-12-11T15:07:38.307Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\02-bifurcation-cash-Collec-e813d-ination-breakdown-correctly-chromium\\test-failed-1.png"
+                        },
+                        {
+                          "name": "video",
+                          "contentType": "video/webm",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\02-bifurcation-cash-Collec-e813d-ination-breakdown-correctly-chromium\\video.webm"
+                        },
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\02-bifurcation-cash-Collec-e813d-ination-breakdown-correctly-chromium\\error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                        "column": 16,
+                        "line": 15
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "d302af37894b728d0785-34ba1ce2f13606e17a34",
+              "file": "02-bifurcation-cash.spec.js",
+              "line": 119,
+              "column": 7
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "03-bifurcation-cheque.spec.js",
+      "file": "03-bifurcation-cheque.spec.js",
+      "column": 0,
+      "line": 0,
+      "specs": [],
+      "suites": [
+        {
+          "title": "Collection Bifurcation - Cheque Allocation",
+          "file": "03-bifurcation-cheque.spec.js",
+          "line": 4,
+          "column": 6,
+          "specs": [
+            {
+              "title": "should auto-populate bill reference for cheque allocation",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 3,
+                      "parallelIndex": 0,
+                      "status": "failed",
+                      "duration": 12304,
+                      "error": {
+                        "message": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n",
+                        "stack": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n\n    at Object.authenticatedPage (C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js:15:16)",
+                        "location": {
+                          "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                          "column": 16,
+                          "line": 15
+                        },
+                        "snippet": "\u001b[90m   at \u001b[39m..\\fixtures\\auth.js:15\n\n\u001b[0m \u001b[90m 13 |\u001b[39m     \n \u001b[90m 14 |\u001b[39m     \u001b[90m// Wait for login form\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 15 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mwaitForSelector(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m { timeout\u001b[33m:\u001b[39m \u001b[35m10000\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 16 |\u001b[39m     \n \u001b[90m 17 |\u001b[39m     \u001b[90m// Enter credentials (use environment variables)\u001b[39m\n \u001b[90m 18 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mfill(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m process\u001b[33m.\u001b[39menv\u001b[33m.\u001b[39m\u001b[33mTEST_ADMIN_EMAIL\u001b[39m \u001b[33m||\u001b[39m \u001b[32m'admin@mahavir.com'\u001b[39m)\u001b[33m;\u001b[39m\u001b[0m"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                            "column": 16,
+                            "line": 15
+                          },
+                          "message": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n\n\n\u001b[90m   at \u001b[39m..\\fixtures\\auth.js:15\n\n\u001b[0m \u001b[90m 13 |\u001b[39m     \n \u001b[90m 14 |\u001b[39m     \u001b[90m// Wait for login form\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 15 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mwaitForSelector(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m { timeout\u001b[33m:\u001b[39m \u001b[35m10000\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 16 |\u001b[39m     \n \u001b[90m 17 |\u001b[39m     \u001b[90m// Enter credentials (use environment variables)\u001b[39m\n \u001b[90m 18 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mfill(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m process\u001b[33m.\u001b[39menv\u001b[33m.\u001b[39m\u001b[33mTEST_ADMIN_EMAIL\u001b[39m \u001b[33m||\u001b[39m \u001b[32m'admin@mahavir.com'\u001b[39m)\u001b[33m;\u001b[39m\u001b[0m\n\u001b[2m    at Object.authenticatedPage (C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js:15:16)\u001b[22m"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2025-12-11T15:07:51.053Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\03-bifurcation-cheque-Coll-cf66e-rence-for-cheque-allocation-chromium\\test-failed-1.png"
+                        },
+                        {
+                          "name": "video",
+                          "contentType": "video/webm",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\03-bifurcation-cheque-Coll-cf66e-rence-for-cheque-allocation-chromium\\video.webm"
+                        },
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\03-bifurcation-cheque-Coll-cf66e-rence-for-cheque-allocation-chromium\\error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                        "column": 16,
+                        "line": 15
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "d974f7f02c3c2833273b-e2c242778dea0ce91f5d",
+              "file": "03-bifurcation-cheque.spec.js",
+              "line": 10,
+              "column": 7
+            },
+            {
+              "title": "should validate cheque details before submission",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 4,
+                      "parallelIndex": 0,
+                      "status": "failed",
+                      "duration": 11861,
+                      "error": {
+                        "message": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n",
+                        "stack": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n\n    at Object.authenticatedPage (C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js:15:16)",
+                        "location": {
+                          "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                          "column": 16,
+                          "line": 15
+                        },
+                        "snippet": "\u001b[90m   at \u001b[39m..\\fixtures\\auth.js:15\n\n\u001b[0m \u001b[90m 13 |\u001b[39m     \n \u001b[90m 14 |\u001b[39m     \u001b[90m// Wait for login form\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 15 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mwaitForSelector(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m { timeout\u001b[33m:\u001b[39m \u001b[35m10000\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 16 |\u001b[39m     \n \u001b[90m 17 |\u001b[39m     \u001b[90m// Enter credentials (use environment variables)\u001b[39m\n \u001b[90m 18 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mfill(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m process\u001b[33m.\u001b[39menv\u001b[33m.\u001b[39m\u001b[33mTEST_ADMIN_EMAIL\u001b[39m \u001b[33m||\u001b[39m \u001b[32m'admin@mahavir.com'\u001b[39m)\u001b[33m;\u001b[39m\u001b[0m"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                            "column": 16,
+                            "line": 15
+                          },
+                          "message": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n\n\n\u001b[90m   at \u001b[39m..\\fixtures\\auth.js:15\n\n\u001b[0m \u001b[90m 13 |\u001b[39m     \n \u001b[90m 14 |\u001b[39m     \u001b[90m// Wait for login form\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 15 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mwaitForSelector(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m { timeout\u001b[33m:\u001b[39m \u001b[35m10000\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 16 |\u001b[39m     \n \u001b[90m 17 |\u001b[39m     \u001b[90m// Enter credentials (use environment variables)\u001b[39m\n \u001b[90m 18 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mfill(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m process\u001b[33m.\u001b[39menv\u001b[33m.\u001b[39m\u001b[33mTEST_ADMIN_EMAIL\u001b[39m \u001b[33m||\u001b[39m \u001b[32m'admin@mahavir.com'\u001b[39m)\u001b[33m;\u001b[39m\u001b[0m\n\u001b[2m    at Object.authenticatedPage (C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js:15:16)\u001b[22m"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2025-12-11T15:08:05.031Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\03-bifurcation-cheque-Coll-34f75-e-details-before-submission-chromium\\test-failed-1.png"
+                        },
+                        {
+                          "name": "video",
+                          "contentType": "video/webm",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\03-bifurcation-cheque-Coll-34f75-e-details-before-submission-chromium\\video.webm"
+                        },
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\03-bifurcation-cheque-Coll-34f75-e-details-before-submission-chromium\\error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                        "column": 16,
+                        "line": 15
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "d974f7f02c3c2833273b-a0470464ed9e4b587dd5",
+              "file": "03-bifurcation-cheque.spec.js",
+              "line": 75,
+              "column": 7
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "04-bifurcation-credit.spec.js",
+      "file": "04-bifurcation-credit.spec.js",
+      "column": 0,
+      "line": 0,
+      "specs": [],
+      "suites": [
+        {
+          "title": "Collection Bifurcation - Credit Allocation",
+          "file": "04-bifurcation-credit.spec.js",
+          "line": 4,
+          "column": 6,
+          "specs": [
+            {
+              "title": "should auto-populate bill reference for credit allocation",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 5,
+                      "parallelIndex": 0,
+                      "status": "failed",
+                      "duration": 11848,
+                      "error": {
+                        "message": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n",
+                        "stack": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n\n    at Object.authenticatedPage (C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js:15:16)",
+                        "location": {
+                          "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                          "column": 16,
+                          "line": 15
+                        },
+                        "snippet": "\u001b[90m   at \u001b[39m..\\fixtures\\auth.js:15\n\n\u001b[0m \u001b[90m 13 |\u001b[39m     \n \u001b[90m 14 |\u001b[39m     \u001b[90m// Wait for login form\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 15 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mwaitForSelector(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m { timeout\u001b[33m:\u001b[39m \u001b[35m10000\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 16 |\u001b[39m     \n \u001b[90m 17 |\u001b[39m     \u001b[90m// Enter credentials (use environment variables)\u001b[39m\n \u001b[90m 18 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mfill(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m process\u001b[33m.\u001b[39menv\u001b[33m.\u001b[39m\u001b[33mTEST_ADMIN_EMAIL\u001b[39m \u001b[33m||\u001b[39m \u001b[32m'admin@mahavir.com'\u001b[39m)\u001b[33m;\u001b[39m\u001b[0m"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                            "column": 16,
+                            "line": 15
+                          },
+                          "message": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n\n\n\u001b[90m   at \u001b[39m..\\fixtures\\auth.js:15\n\n\u001b[0m \u001b[90m 13 |\u001b[39m     \n \u001b[90m 14 |\u001b[39m     \u001b[90m// Wait for login form\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 15 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mwaitForSelector(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m { timeout\u001b[33m:\u001b[39m \u001b[35m10000\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 16 |\u001b[39m     \n \u001b[90m 17 |\u001b[39m     \u001b[90m// Enter credentials (use environment variables)\u001b[39m\n \u001b[90m 18 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mfill(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m process\u001b[33m.\u001b[39menv\u001b[33m.\u001b[39m\u001b[33mTEST_ADMIN_EMAIL\u001b[39m \u001b[33m||\u001b[39m \u001b[32m'admin@mahavir.com'\u001b[39m)\u001b[33m;\u001b[39m\u001b[0m\n\u001b[2m    at Object.authenticatedPage (C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js:15:16)\u001b[22m"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2025-12-11T15:08:18.043Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\04-bifurcation-credit-Coll-b9db4-rence-for-credit-allocation-chromium\\test-failed-1.png"
+                        },
+                        {
+                          "name": "video",
+                          "contentType": "video/webm",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\04-bifurcation-credit-Coll-b9db4-rence-for-credit-allocation-chromium\\video.webm"
+                        },
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\04-bifurcation-credit-Coll-b9db4-rence-for-credit-allocation-chromium\\error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                        "column": 16,
+                        "line": 15
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "8be9b399d2c0158f3c0d-292e5565f1c4647688f2",
+              "file": "04-bifurcation-credit.spec.js",
+              "line": 10,
+              "column": 7
+            },
+            {
+              "title": "should add collectionId for previousCredit allocation",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 6,
+                      "parallelIndex": 0,
+                      "status": "failed",
+                      "duration": 11613,
+                      "error": {
+                        "message": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n",
+                        "stack": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n\n    at Object.authenticatedPage (C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js:15:16)",
+                        "location": {
+                          "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                          "column": 16,
+                          "line": 15
+                        },
+                        "snippet": "\u001b[90m   at \u001b[39m..\\fixtures\\auth.js:15\n\n\u001b[0m \u001b[90m 13 |\u001b[39m     \n \u001b[90m 14 |\u001b[39m     \u001b[90m// Wait for login form\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 15 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mwaitForSelector(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m { timeout\u001b[33m:\u001b[39m \u001b[35m10000\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 16 |\u001b[39m     \n \u001b[90m 17 |\u001b[39m     \u001b[90m// Enter credentials (use environment variables)\u001b[39m\n \u001b[90m 18 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mfill(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m process\u001b[33m.\u001b[39menv\u001b[33m.\u001b[39m\u001b[33mTEST_ADMIN_EMAIL\u001b[39m \u001b[33m||\u001b[39m \u001b[32m'admin@mahavir.com'\u001b[39m)\u001b[33m;\u001b[39m\u001b[0m"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                            "column": 16,
+                            "line": 15
+                          },
+                          "message": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n\n\n\u001b[90m   at \u001b[39m..\\fixtures\\auth.js:15\n\n\u001b[0m \u001b[90m 13 |\u001b[39m     \n \u001b[90m 14 |\u001b[39m     \u001b[90m// Wait for login form\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 15 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mwaitForSelector(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m { timeout\u001b[33m:\u001b[39m \u001b[35m10000\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 16 |\u001b[39m     \n \u001b[90m 17 |\u001b[39m     \u001b[90m// Enter credentials (use environment variables)\u001b[39m\n \u001b[90m 18 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mfill(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m process\u001b[33m.\u001b[39menv\u001b[33m.\u001b[39m\u001b[33mTEST_ADMIN_EMAIL\u001b[39m \u001b[33m||\u001b[39m \u001b[32m'admin@mahavir.com'\u001b[39m)\u001b[33m;\u001b[39m\u001b[0m\n\u001b[2m    at Object.authenticatedPage (C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js:15:16)\u001b[22m"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2025-12-11T15:08:30.971Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\04-bifurcation-credit-Coll-23cd7-r-previousCredit-allocation-chromium\\test-failed-1.png"
+                        },
+                        {
+                          "name": "video",
+                          "contentType": "video/webm",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\04-bifurcation-credit-Coll-23cd7-r-previousCredit-allocation-chromium\\video.webm"
+                        },
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\04-bifurcation-credit-Coll-23cd7-r-previousCredit-allocation-chromium\\error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                        "column": 16,
+                        "line": 15
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "8be9b399d2c0158f3c0d-d589df50d1686b7af713",
+              "file": "04-bifurcation-credit.spec.js",
+              "line": 68,
+              "column": 7
+            },
+            {
+              "title": "should track credit received with bill reference",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 7,
+                      "parallelIndex": 0,
+                      "status": "failed",
+                      "duration": 11670,
+                      "error": {
+                        "message": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n",
+                        "stack": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n\n    at Object.authenticatedPage (C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js:15:16)",
+                        "location": {
+                          "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                          "column": 16,
+                          "line": 15
+                        },
+                        "snippet": "\u001b[90m   at \u001b[39m..\\fixtures\\auth.js:15\n\n\u001b[0m \u001b[90m 13 |\u001b[39m     \n \u001b[90m 14 |\u001b[39m     \u001b[90m// Wait for login form\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 15 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mwaitForSelector(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m { timeout\u001b[33m:\u001b[39m \u001b[35m10000\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 16 |\u001b[39m     \n \u001b[90m 17 |\u001b[39m     \u001b[90m// Enter credentials (use environment variables)\u001b[39m\n \u001b[90m 18 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mfill(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m process\u001b[33m.\u001b[39menv\u001b[33m.\u001b[39m\u001b[33mTEST_ADMIN_EMAIL\u001b[39m \u001b[33m||\u001b[39m \u001b[32m'admin@mahavir.com'\u001b[39m)\u001b[33m;\u001b[39m\u001b[0m"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                            "column": 16,
+                            "line": 15
+                          },
+                          "message": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n\n\n\u001b[90m   at \u001b[39m..\\fixtures\\auth.js:15\n\n\u001b[0m \u001b[90m 13 |\u001b[39m     \n \u001b[90m 14 |\u001b[39m     \u001b[90m// Wait for login form\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 15 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mwaitForSelector(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m { timeout\u001b[33m:\u001b[39m \u001b[35m10000\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 16 |\u001b[39m     \n \u001b[90m 17 |\u001b[39m     \u001b[90m// Enter credentials (use environment variables)\u001b[39m\n \u001b[90m 18 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mfill(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m process\u001b[33m.\u001b[39menv\u001b[33m.\u001b[39m\u001b[33mTEST_ADMIN_EMAIL\u001b[39m \u001b[33m||\u001b[39m \u001b[32m'admin@mahavir.com'\u001b[39m)\u001b[33m;\u001b[39m\u001b[0m\n\u001b[2m    at Object.authenticatedPage (C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js:15:16)\u001b[22m"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2025-12-11T15:08:43.752Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\04-bifurcation-credit-Coll-b7854-eceived-with-bill-reference-chromium\\test-failed-1.png"
+                        },
+                        {
+                          "name": "video",
+                          "contentType": "video/webm",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\04-bifurcation-credit-Coll-b7854-eceived-with-bill-reference-chromium\\video.webm"
+                        },
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\04-bifurcation-credit-Coll-b7854-eceived-with-bill-reference-chromium\\error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                        "column": 16,
+                        "line": 15
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "8be9b399d2c0158f3c0d-1723ff506d267d0a05e5",
+              "file": "04-bifurcation-credit.spec.js",
+              "line": 104,
+              "column": 7
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "05-credit-dashboard.spec.js",
+      "file": "05-credit-dashboard.spec.js",
+      "column": 0,
+      "line": 0,
+      "specs": [],
+      "suites": [
+        {
+          "title": "Credit Collections Dashboard",
+          "file": "05-credit-dashboard.spec.js",
+          "line": 4,
+          "column": 6,
+          "specs": [
+            {
+              "title": "should load credit collections dashboard",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 8,
+                      "parallelIndex": 0,
+                      "status": "failed",
+                      "duration": 11920,
+                      "error": {
+                        "message": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n",
+                        "stack": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n\n    at Object.authenticatedPage (C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js:15:16)",
+                        "location": {
+                          "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                          "column": 16,
+                          "line": 15
+                        },
+                        "snippet": "\u001b[90m   at \u001b[39m..\\fixtures\\auth.js:15\n\n\u001b[0m \u001b[90m 13 |\u001b[39m     \n \u001b[90m 14 |\u001b[39m     \u001b[90m// Wait for login form\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 15 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mwaitForSelector(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m { timeout\u001b[33m:\u001b[39m \u001b[35m10000\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 16 |\u001b[39m     \n \u001b[90m 17 |\u001b[39m     \u001b[90m// Enter credentials (use environment variables)\u001b[39m\n \u001b[90m 18 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mfill(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m process\u001b[33m.\u001b[39menv\u001b[33m.\u001b[39m\u001b[33mTEST_ADMIN_EMAIL\u001b[39m \u001b[33m||\u001b[39m \u001b[32m'admin@mahavir.com'\u001b[39m)\u001b[33m;\u001b[39m\u001b[0m"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                            "column": 16,
+                            "line": 15
+                          },
+                          "message": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n\n\n\u001b[90m   at \u001b[39m..\\fixtures\\auth.js:15\n\n\u001b[0m \u001b[90m 13 |\u001b[39m     \n \u001b[90m 14 |\u001b[39m     \u001b[90m// Wait for login form\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 15 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mwaitForSelector(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m { timeout\u001b[33m:\u001b[39m \u001b[35m10000\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 16 |\u001b[39m     \n \u001b[90m 17 |\u001b[39m     \u001b[90m// Enter credentials (use environment variables)\u001b[39m\n \u001b[90m 18 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mfill(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m process\u001b[33m.\u001b[39menv\u001b[33m.\u001b[39m\u001b[33mTEST_ADMIN_EMAIL\u001b[39m \u001b[33m||\u001b[39m \u001b[32m'admin@mahavir.com'\u001b[39m)\u001b[33m;\u001b[39m\u001b[0m\n\u001b[2m    at Object.authenticatedPage (C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js:15:16)\u001b[22m"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2025-12-11T15:08:56.557Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\05-credit-dashboard-Credit-691d7-redit-collections-dashboard-chromium\\test-failed-1.png"
+                        },
+                        {
+                          "name": "video",
+                          "contentType": "video/webm",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\05-credit-dashboard-Credit-691d7-redit-collections-dashboard-chromium\\video.webm"
+                        },
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\05-credit-dashboard-Credit-691d7-redit-collections-dashboard-chromium\\error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                        "column": 16,
+                        "line": 15
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "6ceaec59cebbb7bfc016-56d2a20eb074568cd83b",
+              "file": "05-credit-dashboard.spec.js",
+              "line": 10,
+              "column": 7
+            },
+            {
+              "title": "should toggle between day-wise and overall views",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 9,
+                      "parallelIndex": 0,
+                      "status": "failed",
+                      "duration": 11938,
+                      "error": {
+                        "message": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n",
+                        "stack": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n\n    at Object.authenticatedPage (C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js:15:16)",
+                        "location": {
+                          "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                          "column": 16,
+                          "line": 15
+                        },
+                        "snippet": "\u001b[90m   at \u001b[39m..\\fixtures\\auth.js:15\n\n\u001b[0m \u001b[90m 13 |\u001b[39m     \n \u001b[90m 14 |\u001b[39m     \u001b[90m// Wait for login form\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 15 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mwaitForSelector(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m { timeout\u001b[33m:\u001b[39m \u001b[35m10000\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 16 |\u001b[39m     \n \u001b[90m 17 |\u001b[39m     \u001b[90m// Enter credentials (use environment variables)\u001b[39m\n \u001b[90m 18 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mfill(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m process\u001b[33m.\u001b[39menv\u001b[33m.\u001b[39m\u001b[33mTEST_ADMIN_EMAIL\u001b[39m \u001b[33m||\u001b[39m \u001b[32m'admin@mahavir.com'\u001b[39m)\u001b[33m;\u001b[39m\u001b[0m"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                            "column": 16,
+                            "line": 15
+                          },
+                          "message": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n\n\n\u001b[90m   at \u001b[39m..\\fixtures\\auth.js:15\n\n\u001b[0m \u001b[90m 13 |\u001b[39m     \n \u001b[90m 14 |\u001b[39m     \u001b[90m// Wait for login form\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 15 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mwaitForSelector(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m { timeout\u001b[33m:\u001b[39m \u001b[35m10000\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 16 |\u001b[39m     \n \u001b[90m 17 |\u001b[39m     \u001b[90m// Enter credentials (use environment variables)\u001b[39m\n \u001b[90m 18 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mfill(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m process\u001b[33m.\u001b[39menv\u001b[33m.\u001b[39m\u001b[33mTEST_ADMIN_EMAIL\u001b[39m \u001b[33m||\u001b[39m \u001b[32m'admin@mahavir.com'\u001b[39m)\u001b[33m;\u001b[39m\u001b[0m\n\u001b[2m    at Object.authenticatedPage (C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js:15:16)\u001b[22m"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2025-12-11T15:09:09.681Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\05-credit-dashboard-Credit-9aa06--day-wise-and-overall-views-chromium\\test-failed-1.png"
+                        },
+                        {
+                          "name": "video",
+                          "contentType": "video/webm",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\05-credit-dashboard-Credit-9aa06--day-wise-and-overall-views-chromium\\video.webm"
+                        },
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\05-credit-dashboard-Credit-9aa06--day-wise-and-overall-views-chromium\\error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                        "column": 16,
+                        "line": 15
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "6ceaec59cebbb7bfc016-7525d283672857d973eb",
+              "file": "05-credit-dashboard.spec.js",
+              "line": 29,
+              "column": 7
+            },
+            {
+              "title": "should filter by driver",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 10,
+                      "parallelIndex": 0,
+                      "status": "failed",
+                      "duration": 10953,
+                      "error": {
+                        "message": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n",
+                        "stack": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n\n    at Object.authenticatedPage (C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js:15:16)",
+                        "location": {
+                          "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                          "column": 16,
+                          "line": 15
+                        },
+                        "snippet": "\u001b[90m   at \u001b[39m..\\fixtures\\auth.js:15\n\n\u001b[0m \u001b[90m 13 |\u001b[39m     \n \u001b[90m 14 |\u001b[39m     \u001b[90m// Wait for login form\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 15 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mwaitForSelector(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m { timeout\u001b[33m:\u001b[39m \u001b[35m10000\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 16 |\u001b[39m     \n \u001b[90m 17 |\u001b[39m     \u001b[90m// Enter credentials (use environment variables)\u001b[39m\n \u001b[90m 18 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mfill(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m process\u001b[33m.\u001b[39menv\u001b[33m.\u001b[39m\u001b[33mTEST_ADMIN_EMAIL\u001b[39m \u001b[33m||\u001b[39m \u001b[32m'admin@mahavir.com'\u001b[39m)\u001b[33m;\u001b[39m\u001b[0m"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                            "column": 16,
+                            "line": 15
+                          },
+                          "message": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n\n\n\u001b[90m   at \u001b[39m..\\fixtures\\auth.js:15\n\n\u001b[0m \u001b[90m 13 |\u001b[39m     \n \u001b[90m 14 |\u001b[39m     \u001b[90m// Wait for login form\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 15 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mwaitForSelector(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m { timeout\u001b[33m:\u001b[39m \u001b[35m10000\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 16 |\u001b[39m     \n \u001b[90m 17 |\u001b[39m     \u001b[90m// Enter credentials (use environment variables)\u001b[39m\n \u001b[90m 18 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mfill(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m process\u001b[33m.\u001b[39menv\u001b[33m.\u001b[39m\u001b[33mTEST_ADMIN_EMAIL\u001b[39m \u001b[33m||\u001b[39m \u001b[32m'admin@mahavir.com'\u001b[39m)\u001b[33m;\u001b[39m\u001b[0m\n\u001b[2m    at Object.authenticatedPage (C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js:15:16)\u001b[22m"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2025-12-11T15:09:22.815Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\05-credit-dashboard-Credit-781da-ard-should-filter-by-driver-chromium\\test-failed-1.png"
+                        },
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\05-credit-dashboard-Credit-781da-ard-should-filter-by-driver-chromium\\error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                        "column": 16,
+                        "line": 15
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "6ceaec59cebbb7bfc016-72dc565b6c7651889135",
+              "file": "05-credit-dashboard.spec.js",
+              "line": 51,
+              "column": 7
+            },
+            {
+              "title": "should filter by date range",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 11,
+                      "parallelIndex": 0,
+                      "status": "failed",
+                      "duration": 11701,
+                      "error": {
+                        "message": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n",
+                        "stack": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n\n    at Object.authenticatedPage (C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js:15:16)",
+                        "location": {
+                          "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                          "column": 16,
+                          "line": 15
+                        },
+                        "snippet": "\u001b[90m   at \u001b[39m..\\fixtures\\auth.js:15\n\n\u001b[0m \u001b[90m 13 |\u001b[39m     \n \u001b[90m 14 |\u001b[39m     \u001b[90m// Wait for login form\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 15 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mwaitForSelector(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m { timeout\u001b[33m:\u001b[39m \u001b[35m10000\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 16 |\u001b[39m     \n \u001b[90m 17 |\u001b[39m     \u001b[90m// Enter credentials (use environment variables)\u001b[39m\n \u001b[90m 18 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mfill(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m process\u001b[33m.\u001b[39menv\u001b[33m.\u001b[39m\u001b[33mTEST_ADMIN_EMAIL\u001b[39m \u001b[33m||\u001b[39m \u001b[32m'admin@mahavir.com'\u001b[39m)\u001b[33m;\u001b[39m\u001b[0m"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                            "column": 16,
+                            "line": 15
+                          },
+                          "message": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n\n\n\u001b[90m   at \u001b[39m..\\fixtures\\auth.js:15\n\n\u001b[0m \u001b[90m 13 |\u001b[39m     \n \u001b[90m 14 |\u001b[39m     \u001b[90m// Wait for login form\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 15 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mwaitForSelector(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m { timeout\u001b[33m:\u001b[39m \u001b[35m10000\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 16 |\u001b[39m     \n \u001b[90m 17 |\u001b[39m     \u001b[90m// Enter credentials (use environment variables)\u001b[39m\n \u001b[90m 18 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mfill(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m process\u001b[33m.\u001b[39menv\u001b[33m.\u001b[39m\u001b[33mTEST_ADMIN_EMAIL\u001b[39m \u001b[33m||\u001b[39m \u001b[32m'admin@mahavir.com'\u001b[39m)\u001b[33m;\u001b[39m\u001b[0m\n\u001b[2m    at Object.authenticatedPage (C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js:15:16)\u001b[22m"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2025-12-11T15:09:34.833Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\05-credit-dashboard-Credit-b2aca-should-filter-by-date-range-chromium\\test-failed-1.png"
+                        },
+                        {
+                          "name": "video",
+                          "contentType": "video/webm",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\05-credit-dashboard-Credit-b2aca-should-filter-by-date-range-chromium\\video.webm"
+                        },
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\05-credit-dashboard-Credit-b2aca-should-filter-by-date-range-chromium\\error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                        "column": 16,
+                        "line": 15
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "6ceaec59cebbb7bfc016-dd6f5638979f11915422",
+              "file": "05-credit-dashboard.spec.js",
+              "line": 69,
+              "column": 7
+            },
+            {
+              "title": "should display bill references in credit items",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 12,
+                      "parallelIndex": 0,
+                      "status": "failed",
+                      "duration": 11874,
+                      "error": {
+                        "message": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n",
+                        "stack": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n\n    at Object.authenticatedPage (C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js:15:16)",
+                        "location": {
+                          "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                          "column": 16,
+                          "line": 15
+                        },
+                        "snippet": "\u001b[90m   at \u001b[39m..\\fixtures\\auth.js:15\n\n\u001b[0m \u001b[90m 13 |\u001b[39m     \n \u001b[90m 14 |\u001b[39m     \u001b[90m// Wait for login form\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 15 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mwaitForSelector(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m { timeout\u001b[33m:\u001b[39m \u001b[35m10000\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 16 |\u001b[39m     \n \u001b[90m 17 |\u001b[39m     \u001b[90m// Enter credentials (use environment variables)\u001b[39m\n \u001b[90m 18 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mfill(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m process\u001b[33m.\u001b[39menv\u001b[33m.\u001b[39m\u001b[33mTEST_ADMIN_EMAIL\u001b[39m \u001b[33m||\u001b[39m \u001b[32m'admin@mahavir.com'\u001b[39m)\u001b[33m;\u001b[39m\u001b[0m"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                            "column": 16,
+                            "line": 15
+                          },
+                          "message": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n\n\n\u001b[90m   at \u001b[39m..\\fixtures\\auth.js:15\n\n\u001b[0m \u001b[90m 13 |\u001b[39m     \n \u001b[90m 14 |\u001b[39m     \u001b[90m// Wait for login form\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 15 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mwaitForSelector(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m { timeout\u001b[33m:\u001b[39m \u001b[35m10000\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 16 |\u001b[39m     \n \u001b[90m 17 |\u001b[39m     \u001b[90m// Enter credentials (use environment variables)\u001b[39m\n \u001b[90m 18 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mfill(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m process\u001b[33m.\u001b[39menv\u001b[33m.\u001b[39m\u001b[33mTEST_ADMIN_EMAIL\u001b[39m \u001b[33m||\u001b[39m \u001b[32m'admin@mahavir.com'\u001b[39m)\u001b[33m;\u001b[39m\u001b[0m\n\u001b[2m    at Object.authenticatedPage (C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js:15:16)\u001b[22m"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2025-12-11T15:09:47.755Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\05-credit-dashboard-Credit-28e3a--references-in-credit-items-chromium\\test-failed-1.png"
+                        },
+                        {
+                          "name": "video",
+                          "contentType": "video/webm",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\05-credit-dashboard-Credit-28e3a--references-in-credit-items-chromium\\video.webm"
+                        },
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\05-credit-dashboard-Credit-28e3a--references-in-credit-items-chromium\\error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                        "column": 16,
+                        "line": 15
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "6ceaec59cebbb7bfc016-6933bdd2569af31a32df",
+              "file": "05-credit-dashboard.spec.js",
+              "line": 88,
+              "column": 7
+            },
+            {
+              "title": "should search by customer name",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 13,
+                      "parallelIndex": 0,
+                      "status": "failed",
+                      "duration": 11945,
+                      "error": {
+                        "message": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n",
+                        "stack": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n\n    at Object.authenticatedPage (C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js:15:16)",
+                        "location": {
+                          "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                          "column": 16,
+                          "line": 15
+                        },
+                        "snippet": "\u001b[90m   at \u001b[39m..\\fixtures\\auth.js:15\n\n\u001b[0m \u001b[90m 13 |\u001b[39m     \n \u001b[90m 14 |\u001b[39m     \u001b[90m// Wait for login form\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 15 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mwaitForSelector(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m { timeout\u001b[33m:\u001b[39m \u001b[35m10000\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 16 |\u001b[39m     \n \u001b[90m 17 |\u001b[39m     \u001b[90m// Enter credentials (use environment variables)\u001b[39m\n \u001b[90m 18 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mfill(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m process\u001b[33m.\u001b[39menv\u001b[33m.\u001b[39m\u001b[33mTEST_ADMIN_EMAIL\u001b[39m \u001b[33m||\u001b[39m \u001b[32m'admin@mahavir.com'\u001b[39m)\u001b[33m;\u001b[39m\u001b[0m"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                            "column": 16,
+                            "line": 15
+                          },
+                          "message": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n\n\n\u001b[90m   at \u001b[39m..\\fixtures\\auth.js:15\n\n\u001b[0m \u001b[90m 13 |\u001b[39m     \n \u001b[90m 14 |\u001b[39m     \u001b[90m// Wait for login form\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 15 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mwaitForSelector(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m { timeout\u001b[33m:\u001b[39m \u001b[35m10000\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 16 |\u001b[39m     \n \u001b[90m 17 |\u001b[39m     \u001b[90m// Enter credentials (use environment variables)\u001b[39m\n \u001b[90m 18 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mfill(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m process\u001b[33m.\u001b[39menv\u001b[33m.\u001b[39m\u001b[33mTEST_ADMIN_EMAIL\u001b[39m \u001b[33m||\u001b[39m \u001b[32m'admin@mahavir.com'\u001b[39m)\u001b[33m;\u001b[39m\u001b[0m\n\u001b[2m    at Object.authenticatedPage (C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js:15:16)\u001b[22m"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2025-12-11T15:10:00.899Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\05-credit-dashboard-Credit-28aaa-uld-search-by-customer-name-chromium\\test-failed-1.png"
+                        },
+                        {
+                          "name": "video",
+                          "contentType": "video/webm",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\05-credit-dashboard-Credit-28aaa-uld-search-by-customer-name-chromium\\video.webm"
+                        },
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\05-credit-dashboard-Credit-28aaa-uld-search-by-customer-name-chromium\\error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                        "column": 16,
+                        "line": 15
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "6ceaec59cebbb7bfc016-24fd8753aca8c8c57800",
+              "file": "05-credit-dashboard.spec.js",
+              "line": 111,
+              "column": 7
+            },
+            {
+              "title": "should call API endpoint correctly",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 14,
+                      "parallelIndex": 0,
+                      "status": "failed",
+                      "duration": 11826,
+                      "error": {
+                        "message": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n",
+                        "stack": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n\n    at Object.authenticatedPage (C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js:15:16)",
+                        "location": {
+                          "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                          "column": 16,
+                          "line": 15
+                        },
+                        "snippet": "\u001b[90m   at \u001b[39m..\\fixtures\\auth.js:15\n\n\u001b[0m \u001b[90m 13 |\u001b[39m     \n \u001b[90m 14 |\u001b[39m     \u001b[90m// Wait for login form\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 15 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mwaitForSelector(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m { timeout\u001b[33m:\u001b[39m \u001b[35m10000\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 16 |\u001b[39m     \n \u001b[90m 17 |\u001b[39m     \u001b[90m// Enter credentials (use environment variables)\u001b[39m\n \u001b[90m 18 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mfill(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m process\u001b[33m.\u001b[39menv\u001b[33m.\u001b[39m\u001b[33mTEST_ADMIN_EMAIL\u001b[39m \u001b[33m||\u001b[39m \u001b[32m'admin@mahavir.com'\u001b[39m)\u001b[33m;\u001b[39m\u001b[0m"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                            "column": 16,
+                            "line": 15
+                          },
+                          "message": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n\n\n\u001b[90m   at \u001b[39m..\\fixtures\\auth.js:15\n\n\u001b[0m \u001b[90m 13 |\u001b[39m     \n \u001b[90m 14 |\u001b[39m     \u001b[90m// Wait for login form\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 15 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mwaitForSelector(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m { timeout\u001b[33m:\u001b[39m \u001b[35m10000\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 16 |\u001b[39m     \n \u001b[90m 17 |\u001b[39m     \u001b[90m// Enter credentials (use environment variables)\u001b[39m\n \u001b[90m 18 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mfill(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m process\u001b[33m.\u001b[39menv\u001b[33m.\u001b[39m\u001b[33mTEST_ADMIN_EMAIL\u001b[39m \u001b[33m||\u001b[39m \u001b[32m'admin@mahavir.com'\u001b[39m)\u001b[33m;\u001b[39m\u001b[0m\n\u001b[2m    at Object.authenticatedPage (C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js:15:16)\u001b[22m"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2025-12-11T15:10:14.106Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\05-credit-dashboard-Credit-136dd-call-API-endpoint-correctly-chromium\\test-failed-1.png"
+                        },
+                        {
+                          "name": "video",
+                          "contentType": "video/webm",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\05-credit-dashboard-Credit-136dd-call-API-endpoint-correctly-chromium\\video.webm"
+                        },
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\05-credit-dashboard-Credit-136dd-call-API-endpoint-correctly-chromium\\error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                        "column": 16,
+                        "line": 15
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "6ceaec59cebbb7bfc016-08db3697f80caff1f047",
+              "file": "05-credit-dashboard.spec.js",
+              "line": 127,
+              "column": 7
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "06-cash-dashboard.spec.js",
+      "file": "06-cash-dashboard.spec.js",
+      "column": 0,
+      "line": 0,
+      "specs": [],
+      "suites": [
+        {
+          "title": "Cash Collections Dashboard",
+          "file": "06-cash-dashboard.spec.js",
+          "line": 4,
+          "column": 6,
+          "specs": [
+            {
+              "title": "should load cash collections dashboard",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 15,
+                      "parallelIndex": 0,
+                      "status": "failed",
+                      "duration": 11911,
+                      "error": {
+                        "message": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n",
+                        "stack": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n\n    at Object.authenticatedPage (C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js:15:16)",
+                        "location": {
+                          "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                          "column": 16,
+                          "line": 15
+                        },
+                        "snippet": "\u001b[90m   at \u001b[39m..\\fixtures\\auth.js:15\n\n\u001b[0m \u001b[90m 13 |\u001b[39m     \n \u001b[90m 14 |\u001b[39m     \u001b[90m// Wait for login form\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 15 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mwaitForSelector(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m { timeout\u001b[33m:\u001b[39m \u001b[35m10000\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 16 |\u001b[39m     \n \u001b[90m 17 |\u001b[39m     \u001b[90m// Enter credentials (use environment variables)\u001b[39m\n \u001b[90m 18 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mfill(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m process\u001b[33m.\u001b[39menv\u001b[33m.\u001b[39m\u001b[33mTEST_ADMIN_EMAIL\u001b[39m \u001b[33m||\u001b[39m \u001b[32m'admin@mahavir.com'\u001b[39m)\u001b[33m;\u001b[39m\u001b[0m"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                            "column": 16,
+                            "line": 15
+                          },
+                          "message": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n\n\n\u001b[90m   at \u001b[39m..\\fixtures\\auth.js:15\n\n\u001b[0m \u001b[90m 13 |\u001b[39m     \n \u001b[90m 14 |\u001b[39m     \u001b[90m// Wait for login form\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 15 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mwaitForSelector(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m { timeout\u001b[33m:\u001b[39m \u001b[35m10000\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 16 |\u001b[39m     \n \u001b[90m 17 |\u001b[39m     \u001b[90m// Enter credentials (use environment variables)\u001b[39m\n \u001b[90m 18 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mfill(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m process\u001b[33m.\u001b[39menv\u001b[33m.\u001b[39m\u001b[33mTEST_ADMIN_EMAIL\u001b[39m \u001b[33m||\u001b[39m \u001b[32m'admin@mahavir.com'\u001b[39m)\u001b[33m;\u001b[39m\u001b[0m\n\u001b[2m    at Object.authenticatedPage (C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js:15:16)\u001b[22m"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2025-12-11T15:10:27.201Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\06-cash-dashboard-Cash-Col-a9230--cash-collections-dashboard-chromium\\test-failed-1.png"
+                        },
+                        {
+                          "name": "video",
+                          "contentType": "video/webm",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\06-cash-dashboard-Cash-Col-a9230--cash-collections-dashboard-chromium\\video.webm"
+                        },
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\06-cash-dashboard-Cash-Col-a9230--cash-collections-dashboard-chromium\\error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                        "column": 16,
+                        "line": 15
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "a82c52cc508472428cda-08b7de8016ddb8ba1acc",
+              "file": "06-cash-dashboard.spec.js",
+              "line": 10,
+              "column": 7
+            },
+            {
+              "title": "should display denomination breakdown in details modal",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 16,
+                      "parallelIndex": 0,
+                      "status": "failed",
+                      "duration": 11620,
+                      "error": {
+                        "message": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n",
+                        "stack": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n\n    at Object.authenticatedPage (C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js:15:16)",
+                        "location": {
+                          "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                          "column": 16,
+                          "line": 15
+                        },
+                        "snippet": "\u001b[90m   at \u001b[39m..\\fixtures\\auth.js:15\n\n\u001b[0m \u001b[90m 13 |\u001b[39m     \n \u001b[90m 14 |\u001b[39m     \u001b[90m// Wait for login form\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 15 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mwaitForSelector(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m { timeout\u001b[33m:\u001b[39m \u001b[35m10000\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 16 |\u001b[39m     \n \u001b[90m 17 |\u001b[39m     \u001b[90m// Enter credentials (use environment variables)\u001b[39m\n \u001b[90m 18 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mfill(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m process\u001b[33m.\u001b[39menv\u001b[33m.\u001b[39m\u001b[33mTEST_ADMIN_EMAIL\u001b[39m \u001b[33m||\u001b[39m \u001b[32m'admin@mahavir.com'\u001b[39m)\u001b[33m;\u001b[39m\u001b[0m"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                            "column": 16,
+                            "line": 15
+                          },
+                          "message": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n\n\n\u001b[90m   at \u001b[39m..\\fixtures\\auth.js:15\n\n\u001b[0m \u001b[90m 13 |\u001b[39m     \n \u001b[90m 14 |\u001b[39m     \u001b[90m// Wait for login form\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 15 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mwaitForSelector(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m { timeout\u001b[33m:\u001b[39m \u001b[35m10000\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 16 |\u001b[39m     \n \u001b[90m 17 |\u001b[39m     \u001b[90m// Enter credentials (use environment variables)\u001b[39m\n \u001b[90m 18 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mfill(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m process\u001b[33m.\u001b[39menv\u001b[33m.\u001b[39m\u001b[33mTEST_ADMIN_EMAIL\u001b[39m \u001b[33m||\u001b[39m \u001b[32m'admin@mahavir.com'\u001b[39m)\u001b[33m;\u001b[39m\u001b[0m\n\u001b[2m    at Object.authenticatedPage (C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js:15:16)\u001b[22m"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2025-12-11T15:10:40.184Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\06-cash-dashboard-Cash-Col-2b48f--breakdown-in-details-modal-chromium\\test-failed-1.png"
+                        },
+                        {
+                          "name": "video",
+                          "contentType": "video/webm",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\06-cash-dashboard-Cash-Col-2b48f--breakdown-in-details-modal-chromium\\video.webm"
+                        },
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\06-cash-dashboard-Cash-Col-2b48f--breakdown-in-details-modal-chromium\\error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                        "column": 16,
+                        "line": 15
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "a82c52cc508472428cda-ef55cce667a2e88095d2",
+              "file": "06-cash-dashboard.spec.js",
+              "line": 24,
+              "column": 7
+            },
+            {
+              "title": "should show pending bifurcation items",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 17,
+                      "parallelIndex": 0,
+                      "status": "failed",
+                      "duration": 11608,
+                      "error": {
+                        "message": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n",
+                        "stack": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n\n    at Object.authenticatedPage (C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js:15:16)",
+                        "location": {
+                          "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                          "column": 16,
+                          "line": 15
+                        },
+                        "snippet": "\u001b[90m   at \u001b[39m..\\fixtures\\auth.js:15\n\n\u001b[0m \u001b[90m 13 |\u001b[39m     \n \u001b[90m 14 |\u001b[39m     \u001b[90m// Wait for login form\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 15 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mwaitForSelector(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m { timeout\u001b[33m:\u001b[39m \u001b[35m10000\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 16 |\u001b[39m     \n \u001b[90m 17 |\u001b[39m     \u001b[90m// Enter credentials (use environment variables)\u001b[39m\n \u001b[90m 18 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mfill(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m process\u001b[33m.\u001b[39menv\u001b[33m.\u001b[39m\u001b[33mTEST_ADMIN_EMAIL\u001b[39m \u001b[33m||\u001b[39m \u001b[32m'admin@mahavir.com'\u001b[39m)\u001b[33m;\u001b[39m\u001b[0m"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                            "column": 16,
+                            "line": 15
+                          },
+                          "message": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n\n\n\u001b[90m   at \u001b[39m..\\fixtures\\auth.js:15\n\n\u001b[0m \u001b[90m 13 |\u001b[39m     \n \u001b[90m 14 |\u001b[39m     \u001b[90m// Wait for login form\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 15 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mwaitForSelector(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m { timeout\u001b[33m:\u001b[39m \u001b[35m10000\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 16 |\u001b[39m     \n \u001b[90m 17 |\u001b[39m     \u001b[90m// Enter credentials (use environment variables)\u001b[39m\n \u001b[90m 18 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mfill(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m process\u001b[33m.\u001b[39menv\u001b[33m.\u001b[39m\u001b[33mTEST_ADMIN_EMAIL\u001b[39m \u001b[33m||\u001b[39m \u001b[32m'admin@mahavir.com'\u001b[39m)\u001b[33m;\u001b[39m\u001b[0m\n\u001b[2m    at Object.authenticatedPage (C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js:15:16)\u001b[22m"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2025-12-11T15:10:52.826Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\06-cash-dashboard-Cash-Col-816fe-w-pending-bifurcation-items-chromium\\test-failed-1.png"
+                        },
+                        {
+                          "name": "video",
+                          "contentType": "video/webm",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\06-cash-dashboard-Cash-Col-816fe-w-pending-bifurcation-items-chromium\\video.webm"
+                        },
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\06-cash-dashboard-Cash-Col-816fe-w-pending-bifurcation-items-chromium\\error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                        "column": 16,
+                        "line": 15
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "a82c52cc508472428cda-55d04fdc105a9fed807e",
+              "file": "06-cash-dashboard.spec.js",
+              "line": 54,
+              "column": 7
+            },
+            {
+              "title": "should filter by bill number",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 18,
+                      "parallelIndex": 0,
+                      "status": "failed",
+                      "duration": 11638,
+                      "error": {
+                        "message": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n",
+                        "stack": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n\n    at Object.authenticatedPage (C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js:15:16)",
+                        "location": {
+                          "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                          "column": 16,
+                          "line": 15
+                        },
+                        "snippet": "\u001b[90m   at \u001b[39m..\\fixtures\\auth.js:15\n\n\u001b[0m \u001b[90m 13 |\u001b[39m     \n \u001b[90m 14 |\u001b[39m     \u001b[90m// Wait for login form\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 15 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mwaitForSelector(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m { timeout\u001b[33m:\u001b[39m \u001b[35m10000\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 16 |\u001b[39m     \n \u001b[90m 17 |\u001b[39m     \u001b[90m// Enter credentials (use environment variables)\u001b[39m\n \u001b[90m 18 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mfill(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m process\u001b[33m.\u001b[39menv\u001b[33m.\u001b[39m\u001b[33mTEST_ADMIN_EMAIL\u001b[39m \u001b[33m||\u001b[39m \u001b[32m'admin@mahavir.com'\u001b[39m)\u001b[33m;\u001b[39m\u001b[0m"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                            "column": 16,
+                            "line": 15
+                          },
+                          "message": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n\n\n\u001b[90m   at \u001b[39m..\\fixtures\\auth.js:15\n\n\u001b[0m \u001b[90m 13 |\u001b[39m     \n \u001b[90m 14 |\u001b[39m     \u001b[90m// Wait for login form\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 15 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mwaitForSelector(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m { timeout\u001b[33m:\u001b[39m \u001b[35m10000\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 16 |\u001b[39m     \n \u001b[90m 17 |\u001b[39m     \u001b[90m// Enter credentials (use environment variables)\u001b[39m\n \u001b[90m 18 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mfill(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m process\u001b[33m.\u001b[39menv\u001b[33m.\u001b[39m\u001b[33mTEST_ADMIN_EMAIL\u001b[39m \u001b[33m||\u001b[39m \u001b[32m'admin@mahavir.com'\u001b[39m)\u001b[33m;\u001b[39m\u001b[0m\n\u001b[2m    at Object.authenticatedPage (C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js:15:16)\u001b[22m"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2025-12-11T15:11:05.489Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\06-cash-dashboard-Cash-Col-04418-hould-filter-by-bill-number-chromium\\test-failed-1.png"
+                        },
+                        {
+                          "name": "video",
+                          "contentType": "video/webm",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\06-cash-dashboard-Cash-Col-04418-hould-filter-by-bill-number-chromium\\video.webm"
+                        },
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\06-cash-dashboard-Cash-Col-04418-hould-filter-by-bill-number-chromium\\error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                        "column": 16,
+                        "line": 15
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "a82c52cc508472428cda-a7469cf1e17189551994",
+              "file": "06-cash-dashboard.spec.js",
+              "line": 72,
+              "column": 7
+            },
+            {
+              "title": "should call cash allocations API correctly",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 19,
+                      "parallelIndex": 0,
+                      "status": "failed",
+                      "duration": 11682,
+                      "error": {
+                        "message": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n",
+                        "stack": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n\n    at Object.authenticatedPage (C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js:15:16)",
+                        "location": {
+                          "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                          "column": 16,
+                          "line": 15
+                        },
+                        "snippet": "\u001b[90m   at \u001b[39m..\\fixtures\\auth.js:15\n\n\u001b[0m \u001b[90m 13 |\u001b[39m     \n \u001b[90m 14 |\u001b[39m     \u001b[90m// Wait for login form\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 15 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mwaitForSelector(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m { timeout\u001b[33m:\u001b[39m \u001b[35m10000\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 16 |\u001b[39m     \n \u001b[90m 17 |\u001b[39m     \u001b[90m// Enter credentials (use environment variables)\u001b[39m\n \u001b[90m 18 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mfill(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m process\u001b[33m.\u001b[39menv\u001b[33m.\u001b[39m\u001b[33mTEST_ADMIN_EMAIL\u001b[39m \u001b[33m||\u001b[39m \u001b[32m'admin@mahavir.com'\u001b[39m)\u001b[33m;\u001b[39m\u001b[0m"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                            "column": 16,
+                            "line": 15
+                          },
+                          "message": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n\n\n\u001b[90m   at \u001b[39m..\\fixtures\\auth.js:15\n\n\u001b[0m \u001b[90m 13 |\u001b[39m     \n \u001b[90m 14 |\u001b[39m     \u001b[90m// Wait for login form\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 15 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mwaitForSelector(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m { timeout\u001b[33m:\u001b[39m \u001b[35m10000\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 16 |\u001b[39m     \n \u001b[90m 17 |\u001b[39m     \u001b[90m// Enter credentials (use environment variables)\u001b[39m\n \u001b[90m 18 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mfill(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m process\u001b[33m.\u001b[39menv\u001b[33m.\u001b[39m\u001b[33mTEST_ADMIN_EMAIL\u001b[39m \u001b[33m||\u001b[39m \u001b[32m'admin@mahavir.com'\u001b[39m)\u001b[33m;\u001b[39m\u001b[0m\n\u001b[2m    at Object.authenticatedPage (C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js:15:16)\u001b[22m"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2025-12-11T15:11:18.144Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\06-cash-dashboard-Cash-Col-ad134-h-allocations-API-correctly-chromium\\test-failed-1.png"
+                        },
+                        {
+                          "name": "video",
+                          "contentType": "video/webm",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\06-cash-dashboard-Cash-Col-ad134-h-allocations-API-correctly-chromium\\video.webm"
+                        },
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\06-cash-dashboard-Cash-Col-ad134-h-allocations-API-correctly-chromium\\error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                        "column": 16,
+                        "line": 15
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "a82c52cc508472428cda-f18b919892b1208b042d",
+              "file": "06-cash-dashboard.spec.js",
+              "line": 88,
+              "column": 7
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "07-cheque-management.spec.js",
+      "file": "07-cheque-management.spec.js",
+      "column": 0,
+      "line": 0,
+      "specs": [],
+      "suites": [
+        {
+          "title": "Enhanced Cheque Management",
+          "file": "07-cheque-management.spec.js",
+          "line": 4,
+          "column": 6,
+          "specs": [
+            {
+              "title": "should load cheque management page",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 20,
+                      "parallelIndex": 0,
+                      "status": "failed",
+                      "duration": 11981,
+                      "error": {
+                        "message": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n",
+                        "stack": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n\n    at Object.authenticatedPage (C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js:15:16)",
+                        "location": {
+                          "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                          "column": 16,
+                          "line": 15
+                        },
+                        "snippet": "\u001b[90m   at \u001b[39m..\\fixtures\\auth.js:15\n\n\u001b[0m \u001b[90m 13 |\u001b[39m     \n \u001b[90m 14 |\u001b[39m     \u001b[90m// Wait for login form\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 15 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mwaitForSelector(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m { timeout\u001b[33m:\u001b[39m \u001b[35m10000\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 16 |\u001b[39m     \n \u001b[90m 17 |\u001b[39m     \u001b[90m// Enter credentials (use environment variables)\u001b[39m\n \u001b[90m 18 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mfill(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m process\u001b[33m.\u001b[39menv\u001b[33m.\u001b[39m\u001b[33mTEST_ADMIN_EMAIL\u001b[39m \u001b[33m||\u001b[39m \u001b[32m'admin@mahavir.com'\u001b[39m)\u001b[33m;\u001b[39m\u001b[0m"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                            "column": 16,
+                            "line": 15
+                          },
+                          "message": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n\n\n\u001b[90m   at \u001b[39m..\\fixtures\\auth.js:15\n\n\u001b[0m \u001b[90m 13 |\u001b[39m     \n \u001b[90m 14 |\u001b[39m     \u001b[90m// Wait for login form\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 15 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mwaitForSelector(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m { timeout\u001b[33m:\u001b[39m \u001b[35m10000\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 16 |\u001b[39m     \n \u001b[90m 17 |\u001b[39m     \u001b[90m// Enter credentials (use environment variables)\u001b[39m\n \u001b[90m 18 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mfill(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m process\u001b[33m.\u001b[39menv\u001b[33m.\u001b[39m\u001b[33mTEST_ADMIN_EMAIL\u001b[39m \u001b[33m||\u001b[39m \u001b[32m'admin@mahavir.com'\u001b[39m)\u001b[33m;\u001b[39m\u001b[0m\n\u001b[2m    at Object.authenticatedPage (C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js:15:16)\u001b[22m"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2025-12-11T15:11:31.028Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\07-cheque-management-Enhan-8fb88-load-cheque-management-page-chromium\\test-failed-1.png"
+                        },
+                        {
+                          "name": "video",
+                          "contentType": "video/webm",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\07-cheque-management-Enhan-8fb88-load-cheque-management-page-chromium\\video.webm"
+                        },
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\07-cheque-management-Enhan-8fb88-load-cheque-management-page-chromium\\error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                        "column": 16,
+                        "line": 15
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "e35b202518f5c838ff2e-e1e833fba10dbaa20c5f",
+              "file": "07-cheque-management.spec.js",
+              "line": 10,
+              "column": 7
+            },
+            {
+              "title": "should toggle between list and day-wise views",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 21,
+                      "parallelIndex": 0,
+                      "status": "failed",
+                      "duration": 11754,
+                      "error": {
+                        "message": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n",
+                        "stack": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n\n    at Object.authenticatedPage (C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js:15:16)",
+                        "location": {
+                          "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                          "column": 16,
+                          "line": 15
+                        },
+                        "snippet": "\u001b[90m   at \u001b[39m..\\fixtures\\auth.js:15\n\n\u001b[0m \u001b[90m 13 |\u001b[39m     \n \u001b[90m 14 |\u001b[39m     \u001b[90m// Wait for login form\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 15 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mwaitForSelector(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m { timeout\u001b[33m:\u001b[39m \u001b[35m10000\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 16 |\u001b[39m     \n \u001b[90m 17 |\u001b[39m     \u001b[90m// Enter credentials (use environment variables)\u001b[39m\n \u001b[90m 18 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mfill(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m process\u001b[33m.\u001b[39menv\u001b[33m.\u001b[39m\u001b[33mTEST_ADMIN_EMAIL\u001b[39m \u001b[33m||\u001b[39m \u001b[32m'admin@mahavir.com'\u001b[39m)\u001b[33m;\u001b[39m\u001b[0m"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                            "column": 16,
+                            "line": 15
+                          },
+                          "message": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n\n\n\u001b[90m   at \u001b[39m..\\fixtures\\auth.js:15\n\n\u001b[0m \u001b[90m 13 |\u001b[39m     \n \u001b[90m 14 |\u001b[39m     \u001b[90m// Wait for login form\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 15 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mwaitForSelector(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m { timeout\u001b[33m:\u001b[39m \u001b[35m10000\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 16 |\u001b[39m     \n \u001b[90m 17 |\u001b[39m     \u001b[90m// Enter credentials (use environment variables)\u001b[39m\n \u001b[90m 18 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mfill(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m process\u001b[33m.\u001b[39menv\u001b[33m.\u001b[39m\u001b[33mTEST_ADMIN_EMAIL\u001b[39m \u001b[33m||\u001b[39m \u001b[32m'admin@mahavir.com'\u001b[39m)\u001b[33m;\u001b[39m\u001b[0m\n\u001b[2m    at Object.authenticatedPage (C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js:15:16)\u001b[22m"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2025-12-11T15:11:44.290Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\07-cheque-management-Enhan-6d0b1-een-list-and-day-wise-views-chromium\\test-failed-1.png"
+                        },
+                        {
+                          "name": "video",
+                          "contentType": "video/webm",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\07-cheque-management-Enhan-6d0b1-een-list-and-day-wise-views-chromium\\video.webm"
+                        },
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\07-cheque-management-Enhan-6d0b1-een-list-and-day-wise-views-chromium\\error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                        "column": 16,
+                        "line": 15
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "e35b202518f5c838ff2e-b60c271d86e7344b5139",
+              "file": "07-cheque-management.spec.js",
+              "line": 21,
+              "column": 7
+            },
+            {
+              "title": "should display bill references in day-wise view",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 22,
+                      "parallelIndex": 0,
+                      "status": "failed",
+                      "duration": 11961,
+                      "error": {
+                        "message": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n",
+                        "stack": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n\n    at Object.authenticatedPage (C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js:15:16)",
+                        "location": {
+                          "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                          "column": 16,
+                          "line": 15
+                        },
+                        "snippet": "\u001b[90m   at \u001b[39m..\\fixtures\\auth.js:15\n\n\u001b[0m \u001b[90m 13 |\u001b[39m     \n \u001b[90m 14 |\u001b[39m     \u001b[90m// Wait for login form\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 15 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mwaitForSelector(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m { timeout\u001b[33m:\u001b[39m \u001b[35m10000\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 16 |\u001b[39m     \n \u001b[90m 17 |\u001b[39m     \u001b[90m// Enter credentials (use environment variables)\u001b[39m\n \u001b[90m 18 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mfill(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m process\u001b[33m.\u001b[39menv\u001b[33m.\u001b[39m\u001b[33mTEST_ADMIN_EMAIL\u001b[39m \u001b[33m||\u001b[39m \u001b[32m'admin@mahavir.com'\u001b[39m)\u001b[33m;\u001b[39m\u001b[0m"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                            "column": 16,
+                            "line": 15
+                          },
+                          "message": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n\n\n\u001b[90m   at \u001b[39m..\\fixtures\\auth.js:15\n\n\u001b[0m \u001b[90m 13 |\u001b[39m     \n \u001b[90m 14 |\u001b[39m     \u001b[90m// Wait for login form\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 15 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mwaitForSelector(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m { timeout\u001b[33m:\u001b[39m \u001b[35m10000\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 16 |\u001b[39m     \n \u001b[90m 17 |\u001b[39m     \u001b[90m// Enter credentials (use environment variables)\u001b[39m\n \u001b[90m 18 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mfill(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m process\u001b[33m.\u001b[39menv\u001b[33m.\u001b[39m\u001b[33mTEST_ADMIN_EMAIL\u001b[39m \u001b[33m||\u001b[39m \u001b[32m'admin@mahavir.com'\u001b[39m)\u001b[33m;\u001b[39m\u001b[0m\n\u001b[2m    at Object.authenticatedPage (C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js:15:16)\u001b[22m"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2025-12-11T15:11:57.151Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\07-cheque-management-Enhan-a5f03-references-in-day-wise-view-chromium\\test-failed-1.png"
+                        },
+                        {
+                          "name": "video",
+                          "contentType": "video/webm",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\07-cheque-management-Enhan-a5f03-references-in-day-wise-view-chromium\\video.webm"
+                        },
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\07-cheque-management-Enhan-a5f03-references-in-day-wise-view-chromium\\error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                        "column": 16,
+                        "line": 15
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "e35b202518f5c838ff2e-64bdf5976ffcaa1bf69d",
+              "file": "07-cheque-management.spec.js",
+              "line": 60,
+              "column": 7
+            },
+            {
+              "title": "should group cheques by date correctly",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 23,
+                      "parallelIndex": 0,
+                      "status": "failed",
+                      "duration": 11677,
+                      "error": {
+                        "message": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n",
+                        "stack": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n\n    at Object.authenticatedPage (C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js:15:16)",
+                        "location": {
+                          "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                          "column": 16,
+                          "line": 15
+                        },
+                        "snippet": "\u001b[90m   at \u001b[39m..\\fixtures\\auth.js:15\n\n\u001b[0m \u001b[90m 13 |\u001b[39m     \n \u001b[90m 14 |\u001b[39m     \u001b[90m// Wait for login form\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 15 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mwaitForSelector(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m { timeout\u001b[33m:\u001b[39m \u001b[35m10000\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 16 |\u001b[39m     \n \u001b[90m 17 |\u001b[39m     \u001b[90m// Enter credentials (use environment variables)\u001b[39m\n \u001b[90m 18 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mfill(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m process\u001b[33m.\u001b[39menv\u001b[33m.\u001b[39m\u001b[33mTEST_ADMIN_EMAIL\u001b[39m \u001b[33m||\u001b[39m \u001b[32m'admin@mahavir.com'\u001b[39m)\u001b[33m;\u001b[39m\u001b[0m"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                            "column": 16,
+                            "line": 15
+                          },
+                          "message": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n\n\n\u001b[90m   at \u001b[39m..\\fixtures\\auth.js:15\n\n\u001b[0m \u001b[90m 13 |\u001b[39m     \n \u001b[90m 14 |\u001b[39m     \u001b[90m// Wait for login form\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 15 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mwaitForSelector(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m { timeout\u001b[33m:\u001b[39m \u001b[35m10000\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 16 |\u001b[39m     \n \u001b[90m 17 |\u001b[39m     \u001b[90m// Enter credentials (use environment variables)\u001b[39m\n \u001b[90m 18 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mfill(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m process\u001b[33m.\u001b[39menv\u001b[33m.\u001b[39m\u001b[33mTEST_ADMIN_EMAIL\u001b[39m \u001b[33m||\u001b[39m \u001b[32m'admin@mahavir.com'\u001b[39m)\u001b[33m;\u001b[39m\u001b[0m\n\u001b[2m    at Object.authenticatedPage (C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js:15:16)\u001b[22m"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2025-12-11T15:12:10.345Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\07-cheque-management-Enhan-c6a46-p-cheques-by-date-correctly-chromium\\test-failed-1.png"
+                        },
+                        {
+                          "name": "video",
+                          "contentType": "video/webm",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\07-cheque-management-Enhan-c6a46-p-cheques-by-date-correctly-chromium\\video.webm"
+                        },
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\07-cheque-management-Enhan-c6a46-p-cheques-by-date-correctly-chromium\\error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                        "column": 16,
+                        "line": 15
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "e35b202518f5c838ff2e-b2eb8dd6833b4bf7d809",
+              "file": "07-cheque-management.spec.js",
+              "line": 85,
+              "column": 7
+            },
+            {
+              "title": "should expand/collapse recovery cheques",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 24,
+                      "parallelIndex": 0,
+                      "status": "failed",
+                      "duration": 11785,
+                      "error": {
+                        "message": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n",
+                        "stack": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n\n    at Object.authenticatedPage (C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js:15:16)",
+                        "location": {
+                          "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                          "column": 16,
+                          "line": 15
+                        },
+                        "snippet": "\u001b[90m   at \u001b[39m..\\fixtures\\auth.js:15\n\n\u001b[0m \u001b[90m 13 |\u001b[39m     \n \u001b[90m 14 |\u001b[39m     \u001b[90m// Wait for login form\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 15 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mwaitForSelector(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m { timeout\u001b[33m:\u001b[39m \u001b[35m10000\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 16 |\u001b[39m     \n \u001b[90m 17 |\u001b[39m     \u001b[90m// Enter credentials (use environment variables)\u001b[39m\n \u001b[90m 18 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mfill(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m process\u001b[33m.\u001b[39menv\u001b[33m.\u001b[39m\u001b[33mTEST_ADMIN_EMAIL\u001b[39m \u001b[33m||\u001b[39m \u001b[32m'admin@mahavir.com'\u001b[39m)\u001b[33m;\u001b[39m\u001b[0m"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                            "column": 16,
+                            "line": 15
+                          },
+                          "message": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n\n\n\u001b[90m   at \u001b[39m..\\fixtures\\auth.js:15\n\n\u001b[0m \u001b[90m 13 |\u001b[39m     \n \u001b[90m 14 |\u001b[39m     \u001b[90m// Wait for login form\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 15 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mwaitForSelector(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m { timeout\u001b[33m:\u001b[39m \u001b[35m10000\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 16 |\u001b[39m     \n \u001b[90m 17 |\u001b[39m     \u001b[90m// Enter credentials (use environment variables)\u001b[39m\n \u001b[90m 18 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mfill(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m process\u001b[33m.\u001b[39menv\u001b[33m.\u001b[39m\u001b[33mTEST_ADMIN_EMAIL\u001b[39m \u001b[33m||\u001b[39m \u001b[32m'admin@mahavir.com'\u001b[39m)\u001b[33m;\u001b[39m\u001b[0m\n\u001b[2m    at Object.authenticatedPage (C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js:15:16)\u001b[22m"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2025-12-11T15:12:23.208Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\07-cheque-management-Enhan-09330-d-collapse-recovery-cheques-chromium\\test-failed-1.png"
+                        },
+                        {
+                          "name": "video",
+                          "contentType": "video/webm",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\07-cheque-management-Enhan-09330-d-collapse-recovery-cheques-chromium\\video.webm"
+                        },
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\07-cheque-management-Enhan-09330-d-collapse-recovery-cheques-chromium\\error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                        "column": 16,
+                        "line": 15
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "e35b202518f5c838ff2e-cf2a688dc57783ad587a",
+              "file": "07-cheque-management.spec.js",
+              "line": 109,
+              "column": 7
+            },
+            {
+              "title": "should display status breakdown in day-wise headers",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 25,
+                      "parallelIndex": 0,
+                      "status": "failed",
+                      "duration": 11646,
+                      "error": {
+                        "message": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n",
+                        "stack": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n\n    at Object.authenticatedPage (C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js:15:16)",
+                        "location": {
+                          "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                          "column": 16,
+                          "line": 15
+                        },
+                        "snippet": "\u001b[90m   at \u001b[39m..\\fixtures\\auth.js:15\n\n\u001b[0m \u001b[90m 13 |\u001b[39m     \n \u001b[90m 14 |\u001b[39m     \u001b[90m// Wait for login form\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 15 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mwaitForSelector(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m { timeout\u001b[33m:\u001b[39m \u001b[35m10000\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 16 |\u001b[39m     \n \u001b[90m 17 |\u001b[39m     \u001b[90m// Enter credentials (use environment variables)\u001b[39m\n \u001b[90m 18 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mfill(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m process\u001b[33m.\u001b[39menv\u001b[33m.\u001b[39m\u001b[33mTEST_ADMIN_EMAIL\u001b[39m \u001b[33m||\u001b[39m \u001b[32m'admin@mahavir.com'\u001b[39m)\u001b[33m;\u001b[39m\u001b[0m"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                            "column": 16,
+                            "line": 15
+                          },
+                          "message": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n\n\n\u001b[90m   at \u001b[39m..\\fixtures\\auth.js:15\n\n\u001b[0m \u001b[90m 13 |\u001b[39m     \n \u001b[90m 14 |\u001b[39m     \u001b[90m// Wait for login form\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 15 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mwaitForSelector(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m { timeout\u001b[33m:\u001b[39m \u001b[35m10000\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 16 |\u001b[39m     \n \u001b[90m 17 |\u001b[39m     \u001b[90m// Enter credentials (use environment variables)\u001b[39m\n \u001b[90m 18 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mfill(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m process\u001b[33m.\u001b[39menv\u001b[33m.\u001b[39m\u001b[33mTEST_ADMIN_EMAIL\u001b[39m \u001b[33m||\u001b[39m \u001b[32m'admin@mahavir.com'\u001b[39m)\u001b[33m;\u001b[39m\u001b[0m\n\u001b[2m    at Object.authenticatedPage (C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js:15:16)\u001b[22m"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2025-12-11T15:12:36.264Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\07-cheque-management-Enhan-838de-eakdown-in-day-wise-headers-chromium\\test-failed-1.png"
+                        },
+                        {
+                          "name": "video",
+                          "contentType": "video/webm",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\07-cheque-management-Enhan-838de-eakdown-in-day-wise-headers-chromium\\video.webm"
+                        },
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\07-cheque-management-Enhan-838de-eakdown-in-day-wise-headers-chromium\\error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                        "column": 16,
+                        "line": 15
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "e35b202518f5c838ff2e-101fd9ad3473708c5e14",
+              "file": "07-cheque-management.spec.js",
+              "line": 141,
+              "column": 7
+            },
+            {
+              "title": "should maintain selection when switching views",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 26,
+                      "parallelIndex": 0,
+                      "status": "failed",
+                      "duration": 11628,
+                      "error": {
+                        "message": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n",
+                        "stack": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n\n    at Object.authenticatedPage (C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js:15:16)",
+                        "location": {
+                          "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                          "column": 16,
+                          "line": 15
+                        },
+                        "snippet": "\u001b[90m   at \u001b[39m..\\fixtures\\auth.js:15\n\n\u001b[0m \u001b[90m 13 |\u001b[39m     \n \u001b[90m 14 |\u001b[39m     \u001b[90m// Wait for login form\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 15 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mwaitForSelector(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m { timeout\u001b[33m:\u001b[39m \u001b[35m10000\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 16 |\u001b[39m     \n \u001b[90m 17 |\u001b[39m     \u001b[90m// Enter credentials (use environment variables)\u001b[39m\n \u001b[90m 18 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mfill(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m process\u001b[33m.\u001b[39menv\u001b[33m.\u001b[39m\u001b[33mTEST_ADMIN_EMAIL\u001b[39m \u001b[33m||\u001b[39m \u001b[32m'admin@mahavir.com'\u001b[39m)\u001b[33m;\u001b[39m\u001b[0m"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                            "column": 16,
+                            "line": 15
+                          },
+                          "message": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n\n\n\u001b[90m   at \u001b[39m..\\fixtures\\auth.js:15\n\n\u001b[0m \u001b[90m 13 |\u001b[39m     \n \u001b[90m 14 |\u001b[39m     \u001b[90m// Wait for login form\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 15 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mwaitForSelector(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m { timeout\u001b[33m:\u001b[39m \u001b[35m10000\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 16 |\u001b[39m     \n \u001b[90m 17 |\u001b[39m     \u001b[90m// Enter credentials (use environment variables)\u001b[39m\n \u001b[90m 18 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mfill(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m process\u001b[33m.\u001b[39menv\u001b[33m.\u001b[39m\u001b[33mTEST_ADMIN_EMAIL\u001b[39m \u001b[33m||\u001b[39m \u001b[32m'admin@mahavir.com'\u001b[39m)\u001b[33m;\u001b[39m\u001b[0m\n\u001b[2m    at Object.authenticatedPage (C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js:15:16)\u001b[22m"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2025-12-11T15:12:48.988Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\07-cheque-management-Enhan-89c91-ection-when-switching-views-chromium\\test-failed-1.png"
+                        },
+                        {
+                          "name": "video",
+                          "contentType": "video/webm",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\07-cheque-management-Enhan-89c91-ection-when-switching-views-chromium\\video.webm"
+                        },
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\07-cheque-management-Enhan-89c91-ection-when-switching-views-chromium\\error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                        "column": 16,
+                        "line": 15
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "e35b202518f5c838ff2e-af8854c049f5c854e89c",
+              "file": "07-cheque-management.spec.js",
+              "line": 166,
+              "column": 7
+            },
+            {
+              "title": "should show bill reference in table view",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 27,
+                      "parallelIndex": 0,
+                      "status": "failed",
+                      "duration": 11566,
+                      "error": {
+                        "message": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n",
+                        "stack": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n\n    at Object.authenticatedPage (C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js:15:16)",
+                        "location": {
+                          "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                          "column": 16,
+                          "line": 15
+                        },
+                        "snippet": "\u001b[90m   at \u001b[39m..\\fixtures\\auth.js:15\n\n\u001b[0m \u001b[90m 13 |\u001b[39m     \n \u001b[90m 14 |\u001b[39m     \u001b[90m// Wait for login form\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 15 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mwaitForSelector(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m { timeout\u001b[33m:\u001b[39m \u001b[35m10000\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 16 |\u001b[39m     \n \u001b[90m 17 |\u001b[39m     \u001b[90m// Enter credentials (use environment variables)\u001b[39m\n \u001b[90m 18 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mfill(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m process\u001b[33m.\u001b[39menv\u001b[33m.\u001b[39m\u001b[33mTEST_ADMIN_EMAIL\u001b[39m \u001b[33m||\u001b[39m \u001b[32m'admin@mahavir.com'\u001b[39m)\u001b[33m;\u001b[39m\u001b[0m"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                            "column": 16,
+                            "line": 15
+                          },
+                          "message": "TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('input[type=\"email\"]') to be visible\u001b[22m\n\n\n\u001b[90m   at \u001b[39m..\\fixtures\\auth.js:15\n\n\u001b[0m \u001b[90m 13 |\u001b[39m     \n \u001b[90m 14 |\u001b[39m     \u001b[90m// Wait for login form\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 15 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mwaitForSelector(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m { timeout\u001b[33m:\u001b[39m \u001b[35m10000\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 16 |\u001b[39m     \n \u001b[90m 17 |\u001b[39m     \u001b[90m// Enter credentials (use environment variables)\u001b[39m\n \u001b[90m 18 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mfill(\u001b[32m'input[type=\"email\"]'\u001b[39m\u001b[33m,\u001b[39m process\u001b[33m.\u001b[39menv\u001b[33m.\u001b[39m\u001b[33mTEST_ADMIN_EMAIL\u001b[39m \u001b[33m||\u001b[39m \u001b[32m'admin@mahavir.com'\u001b[39m)\u001b[33m;\u001b[39m\u001b[0m\n\u001b[2m    at Object.authenticatedPage (C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js:15:16)\u001b[22m"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2025-12-11T15:13:01.656Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\07-cheque-management-Enhan-4d07f-ill-reference-in-table-view-chromium\\test-failed-1.png"
+                        },
+                        {
+                          "name": "video",
+                          "contentType": "video/webm",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\07-cheque-management-Enhan-4d07f-ill-reference-in-table-view-chromium\\video.webm"
+                        },
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\test-results\\07-cheque-management-Enhan-4d07f-ill-reference-in-table-view-chromium\\error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "C:\\Users\\djain\\Desktop\\MAHAVIR-ERP\\e2e-tests\\fixtures\\auth.js",
+                        "column": 16,
+                        "line": 15
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "e35b202518f5c838ff2e-1f4929be1fb6eaaa96be",
+              "file": "07-cheque-management.spec.js",
+              "line": 196,
+              "column": 7
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2025-12-11T15:06:44.833Z",
+    "duration": 388794.005,
+    "expected": 0,
+    "skipped": 0,
+    "unexpected": 28,
+    "flaky": 0
+  }
+}

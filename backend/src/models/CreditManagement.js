@@ -101,6 +101,21 @@ const creditManagementSchema = new mongoose.Schema({
       type: mongoose.Schema.Types.ObjectId,
       ref: 'ChequeManagement'
     },
+    billReference: {
+      type: { 
+        type: String, 
+        enum: ['Picklist', 'Manual', 'Counter'] 
+      },
+      section: { 
+        type: String, 
+        enum: ['picklist', 'manualProducts', 'counterSales'] 
+      },
+      billNumber: String,
+      dispatchId: { 
+        type: mongoose.Schema.Types.ObjectId, 
+        ref: 'Dispatch' 
+      }
+    },
     remarks: String,
     createdBy: {
       type: mongoose.Schema.Types.ObjectId,

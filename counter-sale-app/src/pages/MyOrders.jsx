@@ -46,7 +46,7 @@ const MyOrders = ({ user, onLogout }) => {
       label: 'Pending', 
       bg: 'bg-slate-500', 
       text: 'text-white',
-      icon: '⏳'
+      icon: '...'
     };
   };
 

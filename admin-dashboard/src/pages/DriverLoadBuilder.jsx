@@ -84,6 +84,12 @@ export default function DriverLoadBuilder() {
   const [assignedLoadsSearch, setAssignedLoadsSearch] = useState('');
   const [showLoadDetails, setShowLoadDetails] = useState(false);
   const [selectedViewLoad, setSelectedViewLoad] = useState(null);
+  
+  // Transaction Management
+  const [showCancelConfirm, setShowCancelConfirm] = useState(false);
+  const [cancellingDraft, setCancellingDraft] = useState(false);
+  const [showNavigationWarning, setShowNavigationWarning] = useState(false);
+  const [pendingNavigation, setPendingNavigation] = useState(null);
 
   // Restore state from localStorage on mount
   useEffect(() => {
@@ -95,15 +101,25 @@ export default function DriverLoadBuilder() {
           
           if (driverLoadId && step === 'build') {
             // Fetch the driver load from backend
-            const response = await driverLoadService.getDriverLoadById(driverLoadId);
-            if (response.load && response.load.status !== 'Completed') {
-              setCurrentDriverLoad(response.load);
-              setActiveStep('build');
-              // Fetch counter sales
-              await fetchAvailableCounterSales();
-              console.log('Restored driver load:', driverLoadId);
-            } else {
-              // Load is completed or not found, clear storage
+            try {
+              const response = await driverLoadService.getDriverLoadById(driverLoadId);
+              if (response.load && response.load.status !== 'Completed') {
+                setCurrentDriverLoad(response.load);
+                setActiveStep('build');
+                // Fetch counter sales
+                await fetchAvailableCounterSales();
+                console.log('✅ Restored draft load:', driverLoadId);
+              } else {
+                // Load is completed, clear storage
+                localStorage.removeItem(STORAGE_KEY);
+              }
+            } catch (fetchError) {
+              // 404 or other error - load was deleted/cancelled, clear storage silently
+              if (fetchError.response?.status === 404) {
+                console.log('ℹ️ Draft load was cancelled or deleted, clearing saved state');
+              } else {
+                console.error('Error fetching saved load:', fetchError);
+              }
               localStorage.removeItem(STORAGE_KEY);
             }
           }
@@ -119,6 +135,7 @@ export default function DriverLoadBuilder() {
     restoreState();
     fetchApprovedPickLists();
     fetchDrivers();
+    fetchAvailableCounterSales();
     fetchAssignedLoads();
   }, []);
 
@@ -135,6 +152,20 @@ export default function DriverLoadBuilder() {
         step: activeStep
       }));
     }
+  }, [currentDriverLoad, activeStep]);
+
+  // Navigation guard - warn before leaving page if draft exists
+  useEffect(() => {
+    const handleBeforeUnload = (e) => {
+      if (currentDriverLoad && currentDriverLoad.isDraft && activeStep === 'build') {
+        e.preventDefault();
+        e.returnValue = 'You have an unsaved DRAFT load. Changes will be lost unless finalized!';
+        return e.returnValue;
+      }
+    };
+
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
   }, [currentDriverLoad, activeStep]);
 
   // Clear saved state when starting new or completing
@@ -243,7 +274,7 @@ export default function DriverLoadBuilder() {
     
     try {
       await driverLoadService.completeDriverLoad(load._id);
-      alert('✅ Load marked as completed!');
+      alert('Load marked as completed!');
       fetchAssignedLoads();
     } catch (error) {
       console.error('Error completing load:', error);
@@ -363,7 +394,7 @@ export default function DriverLoadBuilder() {
       // Auto-approve for this workflow
       await pickListService.approvePickList(pickList._id, { notes: 'Auto-approved via Driver Load Builder' });
       
-      alert(`✅ Picklist extracted and approved!\nPick List #: ${pickList.pickListNumber}\nItems: ${pickList.items?.length || 0}`);
+      alert(`Picklist extracted and approved!\nPick List #: ${pickList.pickListNumber}\nItems: ${pickList.items?.length || 0}`);
       
       setSelectedFile(null);
       document.querySelector('input[type="file"]')?.value && (document.querySelector('input[type="file"]').value = '');
@@ -402,12 +433,47 @@ export default function DriverLoadBuilder() {
       // Fetch counter sales for assignment
       await fetchAvailableCounterSales();
       
-      alert(`✅ Driver "${driverName}" assigned!\n\nNow you can add manual products and counter sales.`);
+      alert(`Driver "${driverName}" assigned!\n\nNow you can add manual products and counter sales.`);
       
       setActiveStep('build');
     } catch (error) {
       console.error('Driver assignment error:', error);
       alert(error.response?.data?.message || 'Failed to assign driver');
+    } finally {
+      setAssigningDriver(false);
+    }
+  };
+
+  // Assign counter sales only
+  const handleAssignCounterSalesOnly = async () => {
+    if (!selectedDriverId) {
+      alert('Please select a driver');
+      return;
+    }
+    
+    if (selectedCounterSales.length === 0) {
+      alert('Please select at least one counter sale order');
+      return;
+    }
+    
+    try {
+      setAssigningDriver(true);
+      
+      const response = await driverLoadService.assignCounterSalesOnly(
+        selectedDriverId,
+        selectedCounterSales,
+        scheduledDate
+      );
+      
+      const driverName = drivers.find(d => d._id === selectedDriverId)?.name || 'Driver';
+      
+      alert(`✅ ${selectedCounterSales.length} counter sale(s) assigned to ${driverName}!\n\nDRAFT mode - Remember to finalize the load.`);
+      
+      setSelectedCounterSales([]);
+      await fetchAvailableCounterSales();
+    } catch (error) {
+      console.error('Assign counter sales error:', error);
+      alert(error.response?.data?.message || 'Failed to assign counter sales');
     } finally {
       setAssigningDriver(false);
     }
@@ -442,7 +508,7 @@ export default function DriverLoadBuilder() {
         weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' 
       });
       
-      alert(`✅ Load created for ${driverName}!\n\nScheduled for: ${schedDateDisplay}\n\nNow add manual products and/or counter sales.`);
+      alert(`Load created for ${driverName}!\n\nScheduled for: ${schedDateDisplay}\n\nNow add manual products and/or counter sales.`);
       
       setShowCreateWithoutPicklist(false);
       setActiveStep('build');
@@ -530,7 +596,7 @@ export default function DriverLoadBuilder() {
       setLoading(true);
       await driverLoadService.addCounterSaleOrders(currentDriverLoad._id, selectedCounterSales);
       
-      alert(`✅ ${selectedCounterSales.length} order(s) assigned!`);
+      alert(`${selectedCounterSales.length} order(s) assigned!`);
       
       // Refresh
       const response = await driverLoadService.getDriverLoadById(currentDriverLoad._id);
@@ -547,11 +613,41 @@ export default function DriverLoadBuilder() {
     }
   };
 
+  // Cancel Draft Load - ROLLBACK ALL CHANGES
+  const handleCancelDraft = async () => {
+    try {
+      setCancellingDraft(true);
+      
+      await driverLoadService.cancelDriverLoad(currentDriverLoad._id);
+      
+      alert('✅ Draft Load Cancelled!\n\nAll changes rolled back. No data was committed to the database.');
+      
+      // Reset all state
+      setCurrentDriverLoad(null);
+      setManualProducts([]);
+      setSelectedCounterSales([]);
+      setActiveStep('picklist');
+      clearSavedState();
+      
+      // Refresh lists
+      await fetchApprovedPickLists();
+      await fetchAvailableCounterSales();
+      await fetchAssignedLoads();
+      
+      setShowCancelConfirm(false);
+    } catch (error) {
+      console.error('Cancel draft error:', error);
+      alert(error.response?.data?.message || 'Failed to cancel draft');
+    } finally {
+      setCancellingDraft(false);
+    }
+  };
+
   // Finalize load
   const handleFinalizeLoad = async () => {
     try {
       await driverLoadService.finalizeDriverLoad(currentDriverLoad._id);
-      alert('✅ Driver Load finalized!\n\nThe driver can now see the complete load in their app.');
+      alert('Driver Load finalized!\n\nThe driver can now see the complete load in their app.');
       
       // Clear saved state
       clearSavedState();
@@ -718,7 +814,7 @@ export default function DriverLoadBuilder() {
 
       {/* Step 1: Select Source */}
       {activeStep === 'picklist' && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Left Column - Upload or Select Picklist */}
           <Card>
             <div className="p-1">
@@ -726,7 +822,7 @@ export default function DriverLoadBuilder() {
               
               {/* Upload Section */}
               <div className="border-2 border-dashed border-slate-200 rounded-lg p-6 text-center hover:border-slate-400 transition-colors">
-                <div className="text-4xl mb-3">📄</div>
+                <div className="text-4xl mb-3 text-slate-400">PDF</div>
                 <p className="text-sm text-slate-600 mb-3">Upload Picklist PDF</p>
                 <input
                   type="file"
@@ -867,6 +963,97 @@ export default function DriverLoadBuilder() {
               </div>
             </div>
           </Card>
+
+          {/* Third Column - Counter Sales Only */}
+          <Card>
+            <div className="p-1">
+              <h2 className="text-lg font-semibold text-slate-800 mb-4">Option 3: Counter Sales Only</h2>
+              <p className="text-sm text-slate-500 mb-6">
+                Assign counter sale orders directly to a driver without picklist.
+                Quick assignment for counter sales deliveries.
+              </p>
+
+              <div className="space-y-4">
+                {/* Driver Selection */}
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 mb-1.5">Select Driver *</label>
+                  <select
+                    value={selectedDriverId}
+                    onChange={(e) => setSelectedDriverId(e.target.value)}
+                    className="w-full px-3 py-2.5 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500 bg-white"
+                  >
+                    <option value="">-- Choose Driver --</option>
+                    {drivers.map(driver => (
+                      <option key={driver._id} value={driver._id}>
+                        {driver.name} ({driver.phone})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Scheduled Date */}
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 mb-1.5">
+                    Scheduled Delivery Date *
+                  </label>
+                  <input
+                    type="date"
+                    value={scheduledDate}
+                    onChange={(e) => setScheduledDate(e.target.value)}
+                    min={new Date().toISOString().split('T')[0]}
+                    className="w-full px-3 py-2.5 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500"
+                  />
+                </div>
+
+                {/* Counter Sales Selection */}
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 mb-2">Select Counter Sales *</label>
+                  {loadingCounterSales ? (
+                    <div className="text-center py-4 text-slate-400 text-sm">Loading...</div>
+                  ) : availableCounterSales.length === 0 ? (
+                    <div className="text-center py-4 text-slate-400 text-sm">No available counter sales</div>
+                  ) : (
+                    <div className="max-h-[200px] overflow-y-auto border border-slate-200 rounded-lg">
+                      {availableCounterSales.map(order => (
+                        <label
+                          key={order._id}
+                          className="flex items-center p-2 hover:bg-slate-50 cursor-pointer border-b border-slate-100 last:border-b-0"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={selectedCounterSales.includes(order._id)}
+                            onChange={(e) => {
+                              if (e.target.checked) {
+                                setSelectedCounterSales([...selectedCounterSales, order._id]);
+                              } else {
+                                setSelectedCounterSales(selectedCounterSales.filter(id => id !== order._id));
+                              }
+                            }}
+                            className="w-4 h-4 text-slate-600 rounded"
+                          />
+                          <div className="ml-2 flex-1 text-xs">
+                            <div className="font-medium text-slate-800">{order.orderNumber}</div>
+                            <div className="text-slate-500">
+                              {order.customerName} • {order.items?.length || 0} items • ₹{order.totalAmount}
+                            </div>
+                          </div>
+                        </label>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Assign Button */}
+                <button
+                  onClick={handleAssignCounterSalesOnly}
+                  disabled={!selectedDriverId || selectedCounterSales.length === 0 || assigningDriver}
+                  className="w-full mt-4 px-4 py-3 bg-purple-600 text-white font-medium rounded-lg hover:bg-purple-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                >
+                  {assigningDriver ? 'Assigning...' : `Assign ${selectedCounterSales.length} Counter Sale(s) →`}
+                </button>
+              </div>
+            </div>
+          </Card>
         </div>
       )}
 
@@ -934,7 +1121,7 @@ export default function DriverLoadBuilder() {
                     value={driver._id}
                     disabled={driver.hasLoadToday}
                   >
-                    {driver.name} ({driver.phone}) {driver.hasLoadToday ? '⚠️ Has Load' : ''}
+                    {driver.name} ({driver.phone}) {driver.hasLoadToday ? '(Has Load)' : ''}
                   </option>
                 ))}
               </select>
@@ -976,9 +1163,16 @@ export default function DriverLoadBuilder() {
                   <h2 className="text-lg font-bold text-slate-800">
                     Load: {currentDriverLoad.loadNumber}
                   </h2>
-                  <span className="px-2 py-1 bg-emerald-100 text-emerald-700 text-xs font-semibold rounded">
-                    Building
-                  </span>
+                  {currentDriverLoad.isDraft ? (
+                    <span className="px-2 py-1 bg-amber-100 text-amber-700 text-xs font-semibold rounded flex items-center gap-1">
+                      <span className="w-2 h-2 bg-amber-500 rounded-full animate-pulse"></span>
+                      DRAFT MODE
+                    </span>
+                  ) : (
+                    <span className="px-2 py-1 bg-emerald-100 text-emerald-700 text-xs font-semibold rounded">
+                      Building
+                    </span>
+                  )}
                 </div>
                 <div className="text-sm text-slate-500 mt-1">
                   Driver: <span className="font-medium text-slate-700">{currentDriverLoad.driverName}</span>
@@ -986,13 +1180,31 @@ export default function DriverLoadBuilder() {
                     <> • Picklist: <span className="font-medium text-slate-700">{currentDriverLoad.pickListNumber}</span></>
                   )}
                 </div>
+                {currentDriverLoad.isDraft && (
+                  <div className="mt-2 text-xs text-amber-600 bg-amber-50 px-3 py-1.5 rounded inline-flex items-center gap-2">
+                    <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
+                      <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd"/>
+                    </svg>
+                    No database changes yet. Finalize to commit or Cancel to rollback.
+                  </div>
+                )}
               </div>
-              <button
-                onClick={handleFinalizeLoad}
-                className="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-medium rounded-lg transition-colors"
-              >
-                Finalize Load →
-              </button>
+              <div className="flex gap-3">
+                {currentDriverLoad.isDraft && (
+                  <button
+                    onClick={() => setShowCancelConfirm(true)}
+                    className="px-5 py-2.5 bg-white hover:bg-red-50 text-red-600 font-medium rounded-lg border-2 border-red-300 hover:border-red-400 transition-colors"
+                  >
+                    ✕ Cancel Draft
+                  </button>
+                )}
+                <button
+                  onClick={handleFinalizeLoad}
+                  className="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-medium rounded-lg transition-colors shadow-lg shadow-emerald-200"
+                >
+                  ✓ Finalize Load
+                </button>
+              </div>
             </div>
           </div>
 
@@ -1074,7 +1286,7 @@ export default function DriverLoadBuilder() {
                           {parties.filter(p => p.partyType === 'Wholesaler').length > 0 && (
                             <>
                               <div className="px-3 py-1.5 bg-blue-50 text-blue-700 text-xs font-semibold sticky top-0">
-                                🏢 WHOLESALERS
+                                WHOLESALERS
                               </div>
                               {parties.filter(p => p.partyType === 'Wholesaler').map(party => (
                                 <div
@@ -1212,7 +1424,7 @@ export default function DriverLoadBuilder() {
               <div className="max-h-64 overflow-y-auto">
                 {(currentDriverLoad.manualProducts || []).length === 0 ? (
                   <div className="text-center py-6 text-slate-400">
-                    <div className="text-3xl mb-2">📦</div>
+                    <div className="text-3xl mb-2 text-slate-400">+</div>
                     <p className="text-sm">No manual products added yet</p>
                   </div>
                 ) : (
@@ -1319,7 +1531,7 @@ export default function DriverLoadBuilder() {
               {(currentDriverLoad.counterSaleOrders || []).length > 0 && (
                 <div className="mt-4 pt-4 border-t">
                   <h4 className="text-sm font-medium text-slate-600 mb-2">
-                    ✅ Assigned Orders ({currentDriverLoad.counterSaleOrders.length})
+                    Assigned Orders ({currentDriverLoad.counterSaleOrders.length})
                   </h4>
                   <div className="space-y-2 max-h-32 overflow-y-auto">
                     {currentDriverLoad.counterSaleOrders.map((order, idx) => (
@@ -1339,7 +1551,7 @@ export default function DriverLoadBuilder() {
           <Card>
             <details>
               <summary className="cursor-pointer font-semibold text-slate-700">
-                📋 Picklist Items ({currentDriverLoad.pickListItems?.length || 0}) - Click to expand
+                Picklist Items ({currentDriverLoad.pickListItems?.length || 0}) - Click to expand
               </summary>
               <div className="mt-4 max-h-64 overflow-y-auto">
                 <table className="w-full text-sm">
@@ -1436,7 +1648,7 @@ export default function DriverLoadBuilder() {
             <Loading />
           ) : assignedLoads.length === 0 ? (
             <div className="text-center py-12 text-slate-400">
-              <div className="text-4xl mb-3 opacity-50">📦</div>
+              <div className="text-4xl mb-3 opacity-50 text-slate-400">-</div>
               <p className="text-sm">No loads found for selected filter</p>
             </div>
           ) : (
@@ -1567,7 +1779,7 @@ export default function DriverLoadBuilder() {
             {/* Picklist Info */}
             {selectedViewLoad.pickListId && (
               <div className="bg-blue-50 p-4 rounded-lg">
-                <h4 className="font-semibold text-blue-700 mb-2">📋 Picklist Info</h4>
+                <h4 className="font-semibold text-blue-700 mb-2">Picklist Info</h4>
                 <div className="grid grid-cols-3 gap-4 text-sm">
                   <div>Number: <span className="font-medium">{selectedViewLoad.pickListId.pickListNumber}</span></div>
                   <div>Vehicle: <span className="font-medium">{selectedViewLoad.pickListId.vehicleNumber || '-'}</span></div>
@@ -1580,7 +1792,7 @@ export default function DriverLoadBuilder() {
             {(selectedViewLoad.pickListItems || []).length > 0 && (
               <details className="border rounded-lg">
                 <summary className="cursor-pointer p-3 bg-slate-50 font-medium">
-                  📦 Picklist Items ({selectedViewLoad.pickListItems.length})
+                  Picklist Items ({selectedViewLoad.pickListItems.length})
                 </summary>
                 <div className="p-3 max-h-48 overflow-y-auto">
                   <table className="w-full text-sm">
@@ -1609,7 +1821,7 @@ export default function DriverLoadBuilder() {
             {(selectedViewLoad.manualProducts || []).length > 0 && (
               <details className="border rounded-lg border-amber-200">
                 <summary className="cursor-pointer p-3 bg-amber-50 font-medium text-amber-700">
-                  📦 Manual Products ({selectedViewLoad.manualProducts.length})
+                  Manual Products ({selectedViewLoad.manualProducts.length})
                 </summary>
                 <div className="p-3 max-h-48 overflow-y-auto">
                   <table className="w-full text-sm">
@@ -1647,7 +1859,7 @@ export default function DriverLoadBuilder() {
             {(selectedViewLoad.counterSaleOrders || []).length > 0 && (
               <details className="border rounded-lg border-purple-200">
                 <summary className="cursor-pointer p-3 bg-purple-50 font-medium text-purple-700">
-                  🛒 Counter Sale Orders ({selectedViewLoad.counterSaleOrders.length})
+                  Counter Sale Orders ({selectedViewLoad.counterSaleOrders.length})
                 </summary>
                 <div className="p-3 max-h-48 overflow-y-auto">
                   <table className="w-full text-sm">
@@ -1691,6 +1903,62 @@ export default function DriverLoadBuilder() {
             )}
           </div>
         )}
+      </Modal>
+
+      {/* Cancel Draft Confirmation Modal */}
+      <Modal
+        isOpen={showCancelConfirm}
+        onClose={() => !cancellingDraft && setShowCancelConfirm(false)}
+        title="⚠️ Cancel Draft Load?"
+      >
+        <div className="space-y-4">
+          <div className="bg-red-50 border border-red-200 rounded-lg p-4">
+            <p className="text-red-800 font-medium mb-2">
+              This will ROLLBACK all changes:
+            </p>
+            <ul className="text-sm text-red-700 space-y-1 ml-4 list-disc">
+              <li>Picklist assignment will be removed</li>
+              <li>Manual products will be deleted</li>
+              <li>Counter sale assignments will be cleared</li>
+              <li>No stock will be deducted</li>
+              <li>Driver load will be completely deleted</li>
+            </ul>
+          </div>
+
+          <div className="bg-amber-50 border border-amber-200 rounded-lg p-4">
+            <p className="text-sm text-amber-800">
+              <strong>⚡ ACID Transaction Guarantee:</strong> All database changes will be rolled back atomically. 
+              This load is still in DRAFT mode, so no data has been committed yet.
+            </p>
+          </div>
+
+          <div className="flex gap-3 justify-end pt-2">
+            <button
+              onClick={() => setShowCancelConfirm(false)}
+              disabled={cancellingDraft}
+              className="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium rounded-lg transition-colors disabled:opacity-50"
+            >
+              Keep Building
+            </button>
+            <button
+              onClick={handleCancelDraft}
+              disabled={cancellingDraft}
+              className="px-5 py-2.5 bg-red-600 hover:bg-red-700 text-white font-medium rounded-lg transition-colors disabled:opacity-50 flex items-center gap-2"
+            >
+              {cancellingDraft ? (
+                <>
+                  <svg className="animate-spin h-4 w-4" fill="none" viewBox="0 0 24 24">
+                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/>
+                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"/>
+                  </svg>
+                  Rolling Back...
+                </>
+              ) : (
+                '✕ Yes, Cancel & Rollback'
+              )}
+            </button>
+          </div>
+        </div>
       </Modal>
     </div>
   );

@@ -202,6 +202,20 @@ const driverLoadSchema = new mongoose.Schema({
     index: true
   },
   
+  // Draft mode tracking (TRUE until finalized)
+  isDraft: {
+    type: Boolean,
+    default: true,
+    index: true
+  },
+  
+  // Finalization tracking
+  finalizedAt: Date,
+  finalizedBy: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User'
+  },
+  
   // Start/End tracking
   startedAt: Date,
   completedAt: Date,
@@ -307,13 +321,14 @@ driverLoadSchema.pre('save', function(next) {
 });
 
 // Indexes
-driverLoadSchema.index({ driverId: 1, scheduledDate: -1 });
-driverLoadSchema.index({ loadNumber: 1 });
-driverLoadSchema.index({ status: 1, scheduledDate: -1 });
-driverLoadSchema.index({ scheduledDate: 1, status: 1 }); // For driver app - find today's loads
-driverLoadSchema.index({ pickListId: 1 });
-driverLoadSchema.index({ 'counterSaleOrders.orderId': 1 });
-driverLoadSchema.index({ createdAt: -1 });
+// Note: loadNumber already has unique: true in schema, driverId has index: true
+// Only add compound/non-duplicate indexes
+driverLoadSchema.index({ scheduledDate: -1 }); // For date-based queries
+driverLoadSchema.index({ status: 1, scheduledDate: -1 }); // Status filtering
+driverLoadSchema.index({ driverId: 1, scheduledDate: -1 }); // Driver's loads by date
+driverLoadSchema.index({ pickListId: 1 }); // Picklist lookup
+driverLoadSchema.index({ 'counterSaleOrders.orderId': 1 }); // Counter sale lookup
+driverLoadSchema.index({ createdAt: -1 }); // Recent loads
 
 const DriverLoad = mongoose.model('DriverLoad', driverLoadSchema);
 

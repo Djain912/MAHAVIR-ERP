@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
+import React, { useState, useEffect, useRef } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Animated } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { logout } from '../services/authService';
 
@@ -10,9 +10,19 @@ export default function AuthDebugScreen({ navigation }) {
     hasToken: false,
     hasUserData: false,
   });
+  
+  // Animation
+  const fadeAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     checkAuthStatus();
+    
+    // Start animation
+    Animated.timing(fadeAnim, {
+      toValue: 1,
+      duration: 400,
+      useNativeDriver: true,
+    }).start();
   }, []);
 
   const checkAuthStatus = async () => {
@@ -42,14 +52,14 @@ export default function AuthDebugScreen({ navigation }) {
   };
 
   return (
-    <ScrollView style={styles.container}>
+    <Animated.ScrollView style={[styles.container, { opacity: fadeAnim }]}>
       <View style={styles.card}>
-        <Text style={styles.title}>🔐 Authentication Status</Text>
+        <Text style={styles.title}>Authentication Status</Text>
 
         <View style={styles.section}>
           <Text style={styles.label}>Has Token:</Text>
           <Text style={[styles.value, authData.hasToken ? styles.success : styles.error]}>
-            {authData.hasToken ? '✅ YES' : '❌ NO'}
+            {authData.hasToken ? 'YES' : 'NO'}
           </Text>
         </View>
 
@@ -61,7 +71,7 @@ export default function AuthDebugScreen({ navigation }) {
         <View style={styles.section}>
           <Text style={styles.label}>Has User Data:</Text>
           <Text style={[styles.value, authData.hasUserData ? styles.success : styles.error]}>
-            {authData.hasUserData ? '✅ YES' : '❌ NO'}
+            {authData.hasUserData ? 'YES' : 'NO'}
           </Text>
         </View>
 
@@ -77,25 +87,25 @@ export default function AuthDebugScreen({ navigation }) {
 
         <View style={styles.buttonContainer}>
           <TouchableOpacity style={styles.refreshButton} onPress={checkAuthStatus}>
-            <Text style={styles.buttonText}>🔄 Refresh Status</Text>
+            <Text style={styles.buttonText}>Refresh Status</Text>
           </TouchableOpacity>
 
           <TouchableOpacity style={styles.clearButton} onPress={handleClearAuth}>
-            <Text style={styles.buttonText}>🗑️ Clear Auth Data</Text>
+            <Text style={styles.buttonText}>Clear Auth Data</Text>
           </TouchableOpacity>
 
           <TouchableOpacity style={styles.loginButton} onPress={handleGoToLogin}>
-            <Text style={styles.buttonText}>🔑 Go to Login</Text>
+            <Text style={styles.buttonText}>Go to Login</Text>
           </TouchableOpacity>
         </View>
 
         <View style={styles.infoBox}>
-          <Text style={styles.infoTitle}>ℹ️ Troubleshooting</Text>
+          <Text style={styles.infoTitle}>Troubleshooting</Text>
           <Text style={styles.infoText}>
             If you're seeing 401 errors:
           </Text>
           <Text style={styles.infoText}>
-            1. Check if "Has Token" shows ❌ NO
+            1. Check if "Has Token" shows NO
           </Text>
           <Text style={styles.infoText}>
             2. If NO, click "Go to Login" and login again
@@ -108,7 +118,7 @@ export default function AuthDebugScreen({ navigation }) {
           </Text>
         </View>
       </View>
-    </ScrollView>
+    </Animated.ScrollView>
   );
 }
 

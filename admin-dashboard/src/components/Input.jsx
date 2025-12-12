@@ -20,17 +20,17 @@ const Input = ({
   noMargin = false,
 }) => {
   return (
-    <div className={`${noMargin ? '' : 'mb-4'} ${className}`}>
+    <div className={`${noMargin ? '' : 'mb-3'} ${className}`}>
       {label && (
-        <label className="block text-xs font-medium text-slate-600 mb-1">
+        <label className="block text-sm font-bold text-gray-900 mb-1 uppercase">
           {label}
-          {required && <span className="text-rose-500 ml-1">*</span>}
+          {required && <span className="text-red-600 ml-1">*</span>}
         </label>
       )}
       <div className="relative">
         {Icon && (
-          <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-            <Icon className="h-4 w-4 text-slate-400" />
+          <div className="absolute inset-y-0 left-0 pl-2 flex items-center pointer-events-none">
+            <Icon className="h-4 w-4 text-gray-600" />
           </div>
         )}
         <input
@@ -41,14 +41,14 @@ const Input = ({
           placeholder={placeholder}
           required={required}
           disabled={disabled}
-          className={`w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:ring-2 focus:ring-slate-500 focus:border-slate-500 transition-all ${
-            error ? 'border-rose-500' : 'border-slate-200'
-          } disabled:bg-slate-50 disabled:cursor-not-allowed text-slate-800 placeholder-slate-400 ${
-            Icon ? 'pl-9' : ''
+          className={`w-full px-2 py-1.5 text-sm border-2 ${
+            error ? 'border-red-600' : 'border-gray-600'
+          } disabled:bg-gray-200 disabled:cursor-not-allowed text-gray-900 placeholder-gray-500 ${
+            Icon ? 'pl-8' : ''
           }`}
         />
       </div>
-      {error && <p className="text-sm text-rose-500 mt-1.5 font-medium">{error}</p>}
+      {error && <p className="text-sm text-red-600 mt-1 font-bold">{error}</p>}
     </div>
   );
 };

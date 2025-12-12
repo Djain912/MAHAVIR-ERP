@@ -1,6 +1,7 @@
 /**
  * Stock In Service
  * Business logic for warehouse stock intake management
+ * Simplified: Direct Product quantity update without batch tracking
  */
 
 import StockIn from '../models/StockIn.js';
@@ -11,6 +12,7 @@ import mongoose from 'mongoose';
 
 /**
  * Create stock intake entry
+ * Simplified: Directly updates Product.quantity instead of creating batch entries
  */
 export const createStockIn = async (stockData) => {
   // Verify product exists
@@ -24,23 +26,47 @@ export const createStockIn = async (stockData) => {
     throw new Error('Cannot add stock for inactive product');
   }
   
-  // Check for duplicate batch number for same product
-  const existingBatch = await StockIn.findOne({
-    productId: stockData.productId,
-    batchNo: stockData.batchNo
-  });
+  // Update product quantity directly
+  const previousQuantity = product.quantity || 0;
+  product.quantity = previousQuantity + stockData.quantity;
   
-  if (existingBatch) {
-    throw new Error('Batch number already exists for this product');
+  // Update purchase rate if provided
+  if (stockData.purchaseRate) {
+    product.purchaseRate = stockData.purchaseRate;
   }
   
-  const stockIn = new StockIn(stockData);
+  product.updatedAt = new Date();
+  await product.save();
+  
+  // Create a simple log record (optional - for history tracking)
+  const stockIn = new StockIn({
+    productId: stockData.productId,
+    quantity: stockData.quantity,
+    dateReceived: stockData.dateReceived || new Date(),
+    purchaseRate: stockData.purchaseRate || product.purchaseRate || 0,
+    batchNo: `AUTO-${Date.now()}`, // Auto-generated for record keeping
+    expiryDate: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000), // 1 year default
+    remainingQuantity: stockData.quantity
+  });
+  
   await stockIn.save();
+  await stockIn.populate('productId', 'name size brandFullName code quantity');
   
-  // Populate product details
-  await stockIn.populate('productId', 'name size pricePerUnit brandFullName');
-  
-  return stockIn;
+  return {
+    success: true,
+    message: `Added ${stockData.quantity} units. New total: ${product.quantity}`,
+    previousQuantity,
+    addedQuantity: stockData.quantity,
+    newQuantity: product.quantity,
+    product: {
+      _id: product._id,
+      name: product.brandFullName || product.name,
+      code: product.code,
+      quantity: product.quantity,
+      purchaseRate: product.purchaseRate
+    },
+    stockRecord: stockIn
+  };
 };
 
 /**
@@ -499,6 +525,11 @@ export const reduceStockForPickList = async (pickListId) => {
 /**
  * Reduce stock based on SELL QTY (not Load Out Qty)
  * This is used after admin approval - deducts actual sales quantity
+ * 
+ * IMPORTANT: Uses TWO-PHASE approach to prevent partial stock reduction
+ * Phase 1: Validate ALL items have sufficient stock
+ * Phase 2: Only if ALL pass, proceed with actual reduction
+ * 
  * @param {String} pickListId - Pick list ID
  * @returns {Object} - Result with success status and details
  */
@@ -518,143 +549,314 @@ export const reduceStockBySellQty = async (pickListId) => {
       };
     }
     
-    const reductionLog = [];
+    // ============ PHASE 1: PRE-VALIDATION ============
+    // Check ALL items have sufficient stock BEFORE making any changes
+    console.log(`\n📋 [Phase 1] Pre-validating stock for picklist: ${pickList.pickListNumber}`);
+    
+    const validationResults = [];
     const insufficientStockItems = [];
     
-    // Process each item in pick list
     for (const item of pickList.items) {
-      try {
-        // Only process items with sellQty > 0
-        if (!item.sellQty || item.sellQty <= 0) {
-          reductionLog.push({
-            itemCode: item.itemCode,
-            itemName: item.itemName,
-            qtyDeducted: 0,
-            reason: 'No sales quantity',
-            success: true
-          });
-          continue;
-        }
-        
-        // Extract actual product code from itemCode (remove prefix like "1.00.")
-        const actualCode = item.itemName || item.itemCode.split('.').pop();
-        
-        // Find product by item code
-        const product = await Product.findOne({ 
-          $or: [
-            { code: actualCode },
-            { code: { $regex: `^${actualCode}/`, $options: 'i' } },
-            { code: { $regex: `/${actualCode}$`, $options: 'i' } }
-          ]
-        });
-        
-        if (!product) {
-          console.warn(`⚠️ Product not found: ${actualCode} (from ${item.itemCode}) - ${item.itemName}`);
-          insufficientStockItems.push({
-            itemCode: item.itemCode,
-            itemName: item.itemName,
-            reason: 'Product not found in database'
-          });
-          continue;
-        }
-        
-        // Find stock batches using FIFO (oldest first)
-        const stockBatches = await StockIn.find({
-          productId: product._id,
-          remainingQuantity: { $gt: 0 }
-        }).sort({ dateReceived: 1 }); // FIFO - oldest first
-        
-        // Calculate available stock
-        const availableStock = stockBatches.reduce((sum, batch) => sum + batch.remainingQuantity, 0);
-        
-        // Deduct based on SELL QTY (not loQty)
-        if (availableStock < item.sellQty) {
-          insufficientStockItems.push({
-            itemCode: item.itemCode,
-            itemName: item.itemName,
-            required: item.sellQty,
-            available: availableStock,
-            shortage: item.sellQty - availableStock
-          });
-          console.warn(`⚠️ Insufficient stock for ${item.itemName}: Need ${item.sellQty} (sell), Available ${availableStock}`);
-          continue;
-        }
-        
-        // Deduct from batches using FIFO
-        let qtyToDeduct = item.sellQty;
-        const batchesUsed = [];
-        
-        for (const batch of stockBatches) {
-          if (qtyToDeduct <= 0) break;
-          
-          const deductFromBatch = Math.min(qtyToDeduct, batch.remainingQuantity);
-          
-          batch.remainingQuantity -= deductFromBatch;
-          await batch.save();
-          
-          batchesUsed.push({
-            batchId: batch._id,
-            batchNumber: batch.batchNumber,
-            deducted: deductFromBatch,
-            remaining: batch.remainingQuantity
-          });
-          
-          qtyToDeduct -= deductFromBatch;
-        }
-        
-        reductionLog.push({
+      // Skip items with no sellQty
+      if (!item.sellQty || item.sellQty <= 0) {
+        validationResults.push({
           itemCode: item.itemCode,
           itemName: item.itemName,
-          qtyDeducted: item.sellQty,
-          batchesUsed: batchesUsed.length,
-          success: true
+          required: 0,
+          available: 0,
+          status: 'skipped',
+          reason: 'No sales quantity'
         });
-        
-        console.log(`✅ Stock reduced for ${item.itemName}: ${item.sellQty} units (sell qty) from ${batchesUsed.length} batch(es)`);
-        
-      } catch (itemError) {
-        console.error(`❌ Error processing item ${item.itemCode}:`, itemError.message);
+        continue;
+      }
+      
+      // Extract actual product code
+      const actualCode = item.itemName || item.itemCode.split('.').pop();
+      
+      console.log(`🔍 Checking item: ${actualCode} (sellQty: ${item.sellQty})`);
+      
+      // Find product by item code
+      const product = await Product.findOne({ 
+        $or: [
+          { code: actualCode },
+          { code: { $regex: `^${actualCode}/`, $options: 'i' } },
+          { code: { $regex: `/${actualCode}$`, $options: 'i' } }
+        ]
+      });
+      
+      if (!product) {
+        console.log(`❌ Product not found: ${actualCode}`);
         insufficientStockItems.push({
           itemCode: item.itemCode,
           itemName: item.itemName,
-          reason: itemError.message
+          required: item.sellQty,
+          available: 0,
+          shortage: item.sellQty,
+          reason: 'Product not found in database'
+        });
+        continue;
+      }
+      
+      console.log(`✅ Product found: ${product.code}, quantity: ${product.quantity}`);
+      
+      // Simplified: Check Product.quantity directly
+      const availableStock = product.quantity || 0;
+      const roundedAvailable = Math.round(availableStock * 100) / 100;
+      const roundedRequired = Math.round(item.sellQty * 100) / 100;
+      
+      if (roundedAvailable < roundedRequired) {
+        insufficientStockItems.push({
+          itemCode: item.itemCode,
+          itemName: item.itemName,
+          required: roundedRequired,
+          available: roundedAvailable,
+          shortage: Math.round((roundedRequired - roundedAvailable) * 100) / 100,
+          reason: 'Insufficient stock'
+        });
+      } else {
+        validationResults.push({
+          itemCode: item.itemCode,
+          itemName: item.itemName,
+          productId: product._id,
+          required: roundedRequired,
+          available: roundedAvailable,
+          status: 'valid'
         });
       }
     }
     
-    // Update pick list status
-    if (insufficientStockItems.length === 0) {
-      pickList.stockReduced = true;
-      pickList.stockReducedAt = new Date();
-      pickList.stockReductionError = null;
-      await pickList.save();
+    // ============ FAIL FAST: If ANY item has insufficient stock, STOP ============
+    if (insufficientStockItems.length > 0) {
+      console.log(`\n❌ [Phase 1 FAILED] ${insufficientStockItems.length} item(s) have insufficient stock:`);
+      insufficientStockItems.forEach(item => {
+        console.log(`   - ${item.itemName}: Need ${item.required}, Available ${item.available} (Shortage: ${item.shortage})`);
+      });
       
-      return {
-        success: true,
-        message: 'Stock reduced successfully based on sell quantities',
-        pickListNumber: pickList.pickListNumber,
-        itemsProcessed: reductionLog.length,
-        reductionLog
-      };
-    } else {
-      // Partial success
-      const errorMessage = `Stock reduction incomplete. ${insufficientStockItems.length} item(s) have insufficient stock.`;
-      pickList.stockReductionError = errorMessage;
-      await pickList.save();
-      
+      // DO NOT throw error - return structured response for controller to handle
       return {
         success: false,
-        message: errorMessage,
+        message: `Cannot approve: ${insufficientStockItems.length} item(s) have insufficient stock`,
         pickListNumber: pickList.pickListNumber,
-        itemsProcessed: reductionLog.length,
+        phase: 'validation',
+        itemsValidated: validationResults.length,
         itemsFailed: insufficientStockItems.length,
-        reductionLog,
-        insufficientStockItems
+        insufficientStockItems,
+        // Provide actionable info
+        suggestion: 'Please add stock for the following items before approving this picklist'
       };
     }
     
+    console.log(`\n✅ [Phase 1 PASSED] All ${validationResults.length} items have sufficient stock`);
+    
+    // ============ PHASE 2: ACTUAL STOCK REDUCTION ============
+    console.log(`\n📦 [Phase 2] Reducing stock for validated items...`);
+    
+    const reductionLog = [];
+    
+    for (const item of pickList.items) {
+      // Skip items with no sellQty
+      if (!item.sellQty || item.sellQty <= 0) {
+        reductionLog.push({
+          itemCode: item.itemCode,
+          itemName: item.itemName,
+          qtyDeducted: 0,
+          reason: 'No sales quantity',
+          success: true
+        });
+        continue;
+      }
+      
+      const actualCode = item.itemName || item.itemCode.split('.').pop();
+      
+      const product = await Product.findOne({ 
+        $or: [
+          { code: actualCode },
+          { code: { $regex: `^${actualCode}/`, $options: 'i' } },
+          { code: { $regex: `/${actualCode}$`, $options: 'i' } }
+        ]
+      });
+      
+      if (!product) {
+        continue; // Should not happen due to Phase 1 validation
+      }
+
+      // Simplified: Reduce Product.quantity directly
+      const previousQty = product.quantity || 0;
+      const qtyToDeduct = Math.round(item.sellQty * 100) / 100;
+      product.quantity = Math.round((previousQty - qtyToDeduct) * 100) / 100;
+      product.updatedAt = new Date();
+      await product.save();
+      
+      reductionLog.push({
+        itemCode: item.itemCode,
+        itemName: item.itemName,
+        qtyDeducted: qtyToDeduct,
+        previousQty,
+        newQty: product.quantity,
+        success: true
+      });
+      
+      console.log(`✅ Stock reduced for ${item.itemName}: ${qtyToDeduct} units. New quantity: ${product.quantity}`);
+    }
+    
+    // Mark picklist as stock reduced
+    pickList.stockReduced = true;
+    pickList.stockReducedAt = new Date();
+    pickList.stockReductionError = null;
+    await pickList.save();
+    
+    console.log(`\n✅ [Phase 2 COMPLETE] Stock reduced successfully for picklist: ${pickList.pickListNumber}`);
+    
+    return {
+      success: true,
+      message: 'Stock reduced successfully based on sell quantities',
+      pickListNumber: pickList.pickListNumber,
+      itemsProcessed: reductionLog.length,
+      reductionLog
+    };
+    
   } catch (error) {
     console.error('❌ Stock reduction (by sell qty) failed:', error);
+    throw error;
+  }
+};
+
+/**
+ * Reduce stock for an array of items directly (for counter sales, manual products, etc.)
+ * Does NOT require a picklist - works with direct item data
+ * 
+ * @param {Array} items - Array of items with { itemCode, itemName, sellQty, mrp }
+ * @returns {Object} - Result with success status and details
+ */
+export const reduceStockForItems = async (items) => {
+  try {
+    if (!items || items.length === 0) {
+      return {
+        success: true,
+        message: 'No items to process',
+        itemsProcessed: 0
+      };
+    }
+
+    console.log(`\n📋 [Phase 1] Pre-validating stock for ${items.length} items...`);
+
+    const validationResults = [];
+    const insufficientStockItems = [];
+
+    // Phase 1: Validate ALL items
+    for (const item of items) {
+      if (!item.sellQty || item.sellQty <= 0) {
+        continue;
+      }
+
+      const actualCode = item.itemCode || item.itemName;
+
+      const product = await Product.findOne({
+        $or: [
+          { code: actualCode },
+          { code: { $regex: `^${actualCode}/`, $options: 'i' } },
+          { code: { $regex: `/${actualCode}$`, $options: 'i' } }
+        ]
+      });
+
+      if (!product) {
+        insufficientStockItems.push({
+          itemCode: actualCode,
+          itemName: item.itemName,
+          required: item.sellQty,
+          available: 0,
+          shortage: item.sellQty,
+          reason: 'Product not found in inventory'
+        });
+        continue;
+      }
+
+      // Simplified: Check Product.quantity directly instead of StockBatch
+      const availableQty = product.quantity || 0;
+
+      if (availableQty < item.sellQty) {
+        insufficientStockItems.push({
+          itemCode: actualCode,
+          itemName: item.itemName,
+          required: item.sellQty,
+          available: availableQty,
+          shortage: item.sellQty - availableQty
+        });
+      }
+
+      validationResults.push({
+        itemCode: actualCode,
+        itemName: item.itemName,
+        required: item.sellQty,
+        available: availableQty,
+        status: availableQty >= item.sellQty ? 'sufficient' : 'insufficient'
+      });
+    }
+
+    if (insufficientStockItems.length > 0) {
+      return {
+        success: false,
+        message: 'Insufficient stock for some items',
+        insufficientItems: insufficientStockItems,
+        suggestion: 'Please add stock before finalizing'
+      };
+    }
+
+    console.log(`✅ [Phase 1 PASSED] All items have sufficient stock`);
+
+    // Phase 2: Actual stock reduction
+    console.log(`\n📦 [Phase 2] Reducing stock for validated items...`);
+
+    const reductionLog = [];
+
+    for (const item of items) {
+      if (!item.sellQty || item.sellQty <= 0) {
+        continue;
+      }
+
+      const actualCode = item.itemCode || item.itemName;
+
+      const product = await Product.findOne({
+        $or: [
+          { code: actualCode },
+          { code: { $regex: `^${actualCode}/`, $options: 'i' } },
+          { code: { $regex: `/${actualCode}$`, $options: 'i' } }
+        ]
+      });
+
+      if (!product) {
+        continue; // Should not happen due to Phase 1 validation
+      }
+
+      // Simplified: Reduce Product.quantity directly
+      const previousQty = product.quantity || 0;
+      product.quantity = previousQty - item.sellQty;
+      product.updatedAt = new Date();
+      await product.save();
+
+      console.log(`✅ Stock reduced for ${actualCode}: ${item.sellQty} units. New quantity: ${product.quantity}`);
+
+      reductionLog.push({
+        itemCode: actualCode,
+        itemName: item.itemName,
+        qtyDeducted: item.sellQty,
+        previousQty,
+        newQty: product.quantity,
+        success: true
+      });
+    }
+
+    console.log(`\n✅ [Phase 2 COMPLETE] Stock reduced successfully for ${reductionLog.length} items`);
+
+    return {
+      success: true,
+      message: 'Stock reduced successfully',
+      itemsProcessed: reductionLog.length,
+      reductionLog
+    };
+
+  } catch (error) {
+    console.error('❌ Stock reduction for items failed:', error);
     throw error;
   }
 };

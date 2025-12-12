@@ -163,9 +163,9 @@ const counterSaleSchema = new mongoose.Schema({
 });
 
 // Indexes
-counterSaleSchema.index({ date: 1 });
-counterSaleSchema.index({ saleNumber: 1 }, { unique: true });
-counterSaleSchema.index({ customerType: 1, date: -1 });
+// Note: saleNumber already has unique: true in schema, no need for duplicate unique index
+counterSaleSchema.index({ date: -1 }); // Date-based queries
+counterSaleSchema.index({ customerType: 1, date: -1 }); // Customer type filtering
 
 // Pre-save to calculate totals
 counterSaleSchema.pre('save', function(next) {

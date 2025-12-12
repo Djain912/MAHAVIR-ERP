@@ -57,7 +57,7 @@ const ProductManagement = () => {
       console.log('📦 Extracted products array:', productsArray);
       
       setProducts(Array.isArray(productsArray) ? productsArray : []);
-      toast.success(`Loaded ${Array.isArray(productsArray) ? productsArray.length : 0} products`);
+      // toast.success(`Loaded ${Array.isArray(productsArray) ? productsArray.length : 0} products`);
     } catch (error) {
       toast.error('Failed to load products');
       console.error('❌ Error loading products:', error);

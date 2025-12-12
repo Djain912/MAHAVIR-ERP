@@ -43,6 +43,17 @@ const driverSchema = new mongoose.Schema({
     type: Boolean,
     default: true
   },
+  // RGB Bottle Variance Tracking (Cumulative)
+  bottleVariance: {
+    type: Number,
+    default: 0,
+    // Positive = Driver owes bottles (short)
+    // Negative = Driver has extra bottles
+    // Updated with each picklist
+  },
+  lastBottleUpdate: {
+    type: Date
+  },
   createdAt: {
     type: Date,
     default: Date.now
@@ -88,7 +99,7 @@ driverSchema.methods.toSafeObject = function() {
 };
 
 // Indexes for performance optimization
-driverSchema.index({ phone: 1 }, { unique: true }); // Login queries (already unique)
+// Note: phone already has unique: true in schema, no need for duplicate index
 driverSchema.index({ role: 1, active: 1 }); // Role-based filtering
 driverSchema.index({ active: 1, createdAt: -1 }); // Active users listing
 driverSchema.index({ name: 'text' }); // Text search on name

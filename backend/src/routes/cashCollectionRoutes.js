@@ -25,6 +25,24 @@ router.get('/stats/:driverId?',
   cashCollectionController.getDriverCashStats
 );
 
+// Get driver credit report (variance & credits)
+router.get('/credit-report/:driverId?',
+  authorize('Admin', 'Supervisor', 'Driver'),
+  cashCollectionController.getDriverCreditReport
+);
+
+// Get all credit collections (admin dashboard)
+router.get('/credit-collections',
+  authorize('Admin', 'Supervisor'),
+  cashCollectionController.getCreditCollections
+);
+
+// Get all cash allocations (Cash Collections dashboard)
+router.get('/cash-allocations',
+  authorize('Admin', 'Supervisor'),
+  cashCollectionController.getCashAllocations
+);
+
 // Get cash collection by ID
 router.get('/:id',
   authorize('Admin', 'Supervisor', 'Driver'),

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -9,6 +9,7 @@ import {
   Alert,
   ActivityIndicator,
   Modal,
+  Animated,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getStoredUser } from '../services/authService';
@@ -25,10 +26,10 @@ const DENOMINATIONS = [
 ];
 
 const DISPATCH_TABS = [
-  { key: 'Picklist', label: '📄 Picklist', color: '#3B82F6' },
-  { key: 'ManualProducts', label: '🛍️ Manual', color: '#8B5CF6' },
-  { key: 'CounterSales', label: '🏪 Counter', color: '#10B981' },
-  { key: 'Common', label: '📋 Common', color: '#F59E0B' },
+  { key: 'Picklist', label: 'Picklist', color: '#3B82F6' },
+  { key: 'ManualProducts', label: 'Manual', color: '#8B5CF6' },
+  { key: 'CounterSales', label: 'Counter', color: '#10B981' },
+  { key: 'Common', label: 'Common', color: '#F59E0B' },
 ];
 
 // Default collection section state - SIMPLIFIED (only amounts for cheque/credit)
@@ -42,11 +43,27 @@ const getDefaultSection = () => ({
   creditAmount: 0,  // Only amount, no details
 });
 
+// ✅ SAFE FORMATTER - prevents "NaN" and ")" issues
+const formatCurrency = (value) => {
+  try {
+    const num = parseFloat(value) || 0;
+    if (isNaN(num)) return '0';
+    return Math.round(num).toLocaleString();
+  } catch (error) {
+    console.warn('[Format Error]', error, 'Value:', value);
+    return '0';
+  }
+};
+
 export default function CashCollectionScreenV2({ route, navigation }) {
   const { dispatch, driverLoad } = route.params || {};
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(false);
   const [activeTab, setActiveTab] = useState('Picklist');
+  
+  // Animation
+  const fadeAnim = useRef(new Animated.Value(0)).current;
+  const slideAnim = useRef(new Animated.Value(20)).current;
   
   // Products for bill cancel
   const [products, setProducts] = useState([]);
@@ -58,7 +75,7 @@ export default function CashCollectionScreenV2({ route, navigation }) {
   const [manualProductsCollection, setManualProductsCollection] = useState(getDefaultSection());
   const [counterSalesCollection, setCounterSalesCollection] = useState(getDefaultSection());
   
-  // COMMON/MIXED section - stores combined data for future flexibility
+  // Common tab - for common fields only (not counted in grand totals)
   const [commonCollection, setCommonCollection] = useState(getDefaultSection());
 
   // ========== COMMON FIELDS (shared across all dispatch types) ==========
@@ -69,9 +86,41 @@ export default function CashCollectionScreenV2({ route, navigation }) {
   const [bounceReceivedAmount, setBounceReceivedAmount] = useState('');
   const [notes, setNotes] = useState('');
 
+  // Wrapped setters with logging for debugging
+  const handleSetCreditReceivedAmount = (value) => {
+    console.log('[State Update] Credit Received Amount:', value);
+    setCreditReceivedAmount(value);
+  };
+  const handleSetBounceReceivedAmount = (value) => {
+    console.log('[State Update] Bounce Received Amount:', value);
+    setBounceReceivedAmount(value);
+  };
+  const handleSetDailyExpenseAmount = (value) => {
+    console.log('[State Update] Daily Expense Amount:', value);
+    setDailyExpenseAmount(value);
+  };
+  const handleSetEmptyBottlesReceived = (value) => {
+    console.log('[State Update] Empty Bottles Received:', value);
+    setEmptyBottlesReceived(value);
+  };
+
   useEffect(() => {
     loadUser();
     initializeFromDriverLoad();
+    
+    // Start animations
+    Animated.parallel([
+      Animated.timing(fadeAnim, {
+        toValue: 1,
+        duration: 400,
+        useNativeDriver: true,
+      }),
+      Animated.timing(slideAnim, {
+        toValue: 0,
+        duration: 400,
+        useNativeDriver: true,
+      }),
+    ]).start();
   }, []);
 
   const loadUser = async () => {
@@ -110,7 +159,7 @@ export default function CashCollectionScreenV2({ route, navigation }) {
       }));
     }
 
-    // Initialize Counter Sales section
+    // Initialize Counter Sales section with full order details
     if (driverLoad.counterSalesTotals) {
       setCounterSalesCollection(prev => ({
         ...prev,
@@ -118,8 +167,18 @@ export default function CashCollectionScreenV2({ route, navigation }) {
         billDetails: driverLoad.counterSaleOrders?.map(order => ({
           billNumber: order.orderNumber || order._id,
           billAmount: order.totalAmount || 0,
-          referenceId: order._id,
+          referenceId: order.orderId || order._id,
           referenceType: 'CounterSale',
+        })) || [],
+        // Store full counter sale order details for credit report
+        orders: driverLoad.counterSaleOrders?.map(order => ({
+          counterSaleOrderId: order.orderId || order._id,
+          orderNumber: order.orderNumber,
+          customerName: order.customerName || 'Counter Sale Customer',
+          customerPhone: order.customerPhone || '',
+          customerType: order.customerType || 'Retailer',
+          expectedAmount: order.totalAmount || 0,
+          items: order.items || [],
         })) || [],
       }));
     }
@@ -282,7 +341,7 @@ export default function CashCollectionScreenV2({ route, navigation }) {
     }).slice(0, 20);
   };
 
-  // Calculate grand totals (from all sections except Common)
+  // Calculate grand totals (from all 3 sections)
   const getGrandTotals = () => {
     const picklistTotals = calculateSectionTotals(picklistCollection);
     const manualTotals = calculateSectionTotals(manualProductsCollection);
@@ -300,11 +359,10 @@ export default function CashCollectionScreenV2({ route, navigation }) {
 
   const handleSubmit = async () => {
     const grandTotals = getGrandTotals();
-    const commonTotals = calculateSectionTotals(commonCollection);
 
-    // Include common section in totals
-    const finalTotalCollected = grandTotals.totalCollected + commonTotals.totalCollected;
-    const finalTotalCredit = grandTotals.totalCredit + commonTotals.creditTotal;
+    // Totals from 3 sections only (no separate common section)
+    const finalTotalCollected = grandTotals.totalCollected;
+    const finalTotalCredit = grandTotals.totalCredit;
 
     if (finalTotalCollected === 0 && finalTotalCredit === 0) {
       Alert.alert('Error', 'Please enter at least some collection amount');
@@ -315,19 +373,18 @@ export default function CashCollectionScreenV2({ route, navigation }) {
 
     Alert.alert(
       'Confirm Submission',
-      `📄 Picklist: ₹${calculateSectionTotals(picklistCollection).totalCollected.toLocaleString()}\n` +
-      `🛍️ Manual: ₹${calculateSectionTotals(manualProductsCollection).totalCollected.toLocaleString()}\n` +
-      `🏪 Counter: ₹${calculateSectionTotals(counterSalesCollection).totalCollected.toLocaleString()}\n` +
-      `📋 Common: ₹${commonTotals.totalCollected.toLocaleString()}\n\n` +
-      `💵 Total Cash: ₹${(grandTotals.totalCash + commonTotals.cashTotal).toLocaleString()}\n` +
-      `📝 Total Cheque: ₹${(grandTotals.totalCheque + commonTotals.chequeTotal).toLocaleString()}\n` +
-      `💳 Total Credit: ₹${finalTotalCredit.toLocaleString()}\n` +
-      `❌ Total Cancelled: ₹${grandTotals.totalCancelled.toLocaleString()}\n\n` +
-      `💰 Credit Received: ₹${parseFloat(creditReceivedAmount || 0).toLocaleString()}\n` +
-      `🔄 Bounce Received: ₹${parseFloat(bounceReceivedAmount || 0).toLocaleString()}\n` +
-      `💸 Daily Expense: ₹${parseFloat(dailyExpenseAmount || 0).toLocaleString()}\n` +
-      `🍾 Empty Bottles: ${emptyBottlesReceived || 0}\n\n` +
-      `📊 Variance: ₹${variance.toLocaleString()}\n\n` +
+      `Picklist: ₹${formatCurrency(calculateSectionTotals(picklistCollection).totalCollected)}\n` +
+      `Manual: ₹${formatCurrency(calculateSectionTotals(manualProductsCollection).totalCollected)}\n` +
+      `Counter: ₹${formatCurrency(calculateSectionTotals(counterSalesCollection).totalCollected)}\n\n` +
+      `Total Cash: ₹${formatCurrency(grandTotals.totalCash)}\n` +
+      `Total Cheque: ₹${formatCurrency(grandTotals.totalCheque)}\n` +
+      `Total Credit: ₹${formatCurrency(finalTotalCredit)}\n` +
+      `Total Cancelled: ₹${formatCurrency(grandTotals.totalCancelled)}\n\n` +
+      `Credit Received: ₹${formatCurrency(creditReceivedAmount || 0)}\n` +
+      `Bounce Received: ₹${formatCurrency(bounceReceivedAmount || 0)}\n` +
+      `Daily Expense: ₹${formatCurrency(dailyExpenseAmount || 0)}\n` +
+      `Empty Bottles: ${emptyBottlesReceived || 0}\n\n` +
+      `Variance: ₹${formatCurrency(variance)}\n\n` +
       `Do you want to submit?`,
       [
         { text: 'Cancel', style: 'cancel' },
@@ -340,31 +397,97 @@ export default function CashCollectionScreenV2({ route, navigation }) {
     setLoading(true);
     try {
       const grandTotals = getGrandTotals();
-      const commonTotals = calculateSectionTotals(commonCollection);
 
       // Helper to format section for API (simplified - only amounts for cheque/credit)
-      const formatSection = (section) => ({
-        expectedAmount: section.expectedAmount,
-        collectedAmount: calculateSectionTotals(section).totalCollected,
-        billDetails: section.billDetails,
-        billCancelItems: section.billCancelItems.filter(item => item.productId && item.quantity).map(item => ({
-          productId: item.productId,
-          productName: item.productName,
-          quantity: parseFloat(item.quantity) || 0,
-          price: parseFloat(item.price) || 0,
-          total: (parseFloat(item.quantity) || 0) * (parseFloat(item.price) || 0),
-        })),
-        // Format denominations with correct field names for schema
-        denominations: section.denominations.filter(d => d.count > 0).map(d => ({
-          noteValue: d.denomination,    // Schema expects noteValue
-          noteCount: parseInt(d.count) || 0,  // Schema expects noteCount
-          totalValue: d.total || (d.denomination * (parseInt(d.count) || 0)),  // Schema expects totalValue
-        })),
-        coins: parseFloat(section.coins) || 0,
-        chequeAmount: parseFloat(section.chequeAmount) || 0,  // Only amount
-        creditAmount: parseFloat(section.creditAmount) || 0,  // Only amount
-        cashTotal: calculateSectionTotals(section).cashTotal,
-      });
+      const formatSection = (section, includeOrders = false) => {
+        const sectionTotals = calculateSectionTotals(section);
+        
+        const formatted = {
+          expectedAmount: section.expectedAmount,
+          billDetails: section.billDetails,
+          
+          // Bill Cancelled Items
+          billCancelItems: section.billCancelItems.filter(item => item.productId && item.quantity).map(item => ({
+            productId: item.productId,
+            productCode: item.productCode || '',
+            productName: item.productName,
+            quantity: parseFloat(item.quantity) || 0,
+            price: parseFloat(item.price) || 0,
+            total: (parseFloat(item.quantity) || 0) * (parseFloat(item.price) || 0),
+          })),
+          totalBillCancelAmount: sectionTotals.cancelTotal,
+          
+          // ✅ FIXED: Cash Collection Structure - matches schema expectation
+          cashCollection: {
+            denominations: section.denominations.filter(d => d.count > 0).map(d => ({
+              noteValue: d.denomination,    // Schema expects noteValue
+              noteCount: parseInt(d.count) || 0,  // Schema expects noteCount
+              totalValue: d.total || (d.denomination * (parseInt(d.count) || 0)),  // Schema expects totalValue
+            })),
+            coins: parseFloat(section.coins) || 0,
+            totalCash: sectionTotals.cashTotal,  // ✅ Backend hook reads: cashCollection.totalCash
+            collectedAt: new Date().toISOString(),
+          },
+          
+          // Cheque Amount (simplified)
+          chequeAmount: parseFloat(section.chequeAmount) || 0,
+          
+          // Credit Amount (simplified)
+          creditAmount: parseFloat(section.creditAmount) || 0,
+        };
+        
+        // Include orders array for counter sales (with customer details)
+        if (includeOrders && section.orders) {
+          // ✅ FIX: Populate counter sale orders with their collection details
+          // If section has collections but orders don't, distribute the section's collections
+          // across orders proportionally based on their expected amounts
+          const hasOrderCollections = section.orders.some(o => 
+            (o.cashCollection && o.cashCollection.totalCash > 0) || 
+            (o.chequeAmount > 0) || 
+            (o.creditAmount > 0)
+          );
+          
+          if (!hasOrderCollections && sectionTotals.totalCollected > 0) {
+            // Section has collections but orders don't - copy section collections to first order or distribute
+            formatted.orders = section.orders.map((order, index) => ({
+              ...order,
+              // For simplicity, if driver filled counter sales section-level,
+              // copy cash collection to the order's cashCollection
+              cashCollection: index === 0 ? {
+                denominations: section.denominations.filter(d => d.count > 0).map(d => ({
+                  noteValue: d.denomination,
+                  noteCount: parseInt(d.count) || 0,
+                  totalValue: d.total || (d.denomination * (parseInt(d.count) || 0)),
+                })),
+                coins: parseFloat(section.coins) || 0,
+                totalCash: index === 0 ? sectionTotals.cashTotal : 0,
+                collectedAt: new Date().toISOString(),
+              } : undefined,
+              chequeAmount: index === 0 ? (parseFloat(section.chequeAmount) || 0) : 0,
+              creditAmount: index === 0 ? (parseFloat(section.creditAmount) || 0) : 0,
+              chequeAddedAt: new Date().toISOString(),
+              creditAddedAt: new Date().toISOString(),
+              onlineCollection: {
+                amount: 0,
+                collectedAt: new Date().toISOString(),
+              },
+              deliveryStatus: 'Pending',
+              totalCollected: index === 0 ? sectionTotals.totalCollected : 0,
+              variance: index === 0 ? (sectionTotals.totalCollected + sectionTotals.creditTotal - order.expectedAmount) : (0 - order.expectedAmount),
+              billCancelItems: order.billCancelItems || [],
+              productsAdded: order.productsAdded || [],
+              totalBillCancelAmount: 0,
+              totalProductsAddedAmount: 0,
+              submittedAt: new Date().toISOString(),
+            }));
+          } else {
+            // Orders already have collections, use them as-is
+            formatted.orders = section.orders;
+          }
+        }
+        
+        return formatted;
+      };
 
       const collectionData = {
         driverId: user._id,
@@ -378,29 +501,40 @@ export default function CashCollectionScreenV2({ route, navigation }) {
         // ========== SEPARATE SECTIONS ==========
         picklistCollection: formatSection(picklistCollection),
         manualProductsCollection: formatSection(manualProductsCollection),
-        counterSalesCollection: formatSection(counterSalesCollection),
+        counterSalesCollection: formatSection(counterSalesCollection, true), // Include orders with customer details
         
-        // ========== COMMON/MIXED SECTION (for future flexibility) ==========
-        commonCollection: formatSection(commonCollection),
-        
-        // ========== COMMON FIELDS (shared across all) ==========
-        commonFields: {
+        // ========== COMMON COLLECTION (aggregated from common fields) ==========
+        commonCollection: {
           dailyExpenseAmount: parseFloat(dailyExpenseAmount) || 0,
           expenseNotes: expenseNotes.trim(),
           emptyBottlesReceived: parseInt(emptyBottlesReceived) || 0,
-          creditReceivedAmount: parseFloat(creditReceivedAmount) || 0,
-          bounceReceivedAmount: parseFloat(bounceReceivedAmount) || 0,
+          fullCratesReturned: 0,
+          emptyCratesReturned: 0,
+          // Credit/Bounce Received - Store as TOTAL only, admin will bifurcate cash/cheque later
+          creditReceivedCash: 0,
+          creditReceivedCheque: 0,
+          totalCreditReceived: parseFloat(creditReceivedAmount) || 0,
+          bounceReceivedCash: 0,
+          bounceReceivedCheque: 0,
+          totalBounceReceived: parseFloat(bounceReceivedAmount) || 0,
+          creditReceivedAt: new Date().toISOString(),
+          bounceReceivedAt: new Date().toISOString(),
+          expenseAddedAt: new Date().toISOString(),
+          bottlesAddedAt: new Date().toISOString(),
+          submittedAt: new Date().toISOString(),
         },
         
-        // Grand totals (from separate sections)
+        // Grand totals (from 3 sections: Picklist, Manual, Counter)
         grandTotals: {
           totalExpected: grandTotals.totalExpected,
-          totalCollected: grandTotals.totalCollected + commonTotals.totalCollected,
-          totalCash: grandTotals.totalCash + commonTotals.cashTotal,
-          totalCheque: grandTotals.totalCheque + commonTotals.chequeTotal,
-          totalCredit: grandTotals.totalCredit + commonTotals.creditTotal,
-          totalCancelled: grandTotals.totalCancelled + commonTotals.cancelTotal,
-          variance: (grandTotals.totalCollected + commonTotals.totalCollected + grandTotals.totalCredit + commonTotals.creditTotal) - (grandTotals.totalExpected - grandTotals.totalCancelled - commonTotals.cancelTotal),
+          totalCollected: grandTotals.totalCollected,
+          totalCash: grandTotals.totalCash,
+          totalCheque: grandTotals.totalCheque,
+          totalCredit: grandTotals.totalCredit,
+          totalCancelled: grandTotals.totalCancelled,
+          totalCreditReceived: parseFloat(creditReceivedAmount) || 0,
+          totalBounceReceived: parseFloat(bounceReceivedAmount) || 0,
+          variance: (grandTotals.totalCollected + grandTotals.totalCredit) - (grandTotals.totalExpected - grandTotals.totalCancelled),
         },
 
         // ========== LEGACY FIELDS (backward compatibility) ==========
@@ -409,7 +543,6 @@ export default function CashCollectionScreenV2({ route, navigation }) {
           ...picklistCollection.denominations,
           ...manualProductsCollection.denominations,
           ...counterSalesCollection.denominations,
-          ...commonCollection.denominations,
         ].filter(d => d.count > 0).map(d => ({
           noteValue: d.denomination,    // Schema expects noteValue
           noteCount: parseInt(d.count) || 0,  // Schema expects noteCount
@@ -417,21 +550,20 @@ export default function CashCollectionScreenV2({ route, navigation }) {
         })),
         coins: (parseFloat(picklistCollection.coins) || 0) + 
                (parseFloat(manualProductsCollection.coins) || 0) + 
-               (parseFloat(counterSalesCollection.coins) || 0) +
-               (parseFloat(commonCollection.coins) || 0),
-        totalCashCollected: grandTotals.totalCash + commonTotals.cashTotal,
-        totalChequeReceived: grandTotals.totalCheque + commonTotals.chequeTotal,
+               (parseFloat(counterSalesCollection.coins) || 0),
+        totalCashCollected: grandTotals.totalCash,
+        totalChequeReceived: grandTotals.totalCheque,
         totalOnlineReceived: 0,
-        totalCreditGiven: grandTotals.totalCredit + commonTotals.creditTotal,
-        creditReceivedCash: parseFloat(creditReceivedAmount) || 0,
+        totalCreditGiven: grandTotals.totalCredit,
+        // Credit/Bounce Received - Store as TOTAL only, admin bifurcates later
+        creditReceivedCash: 0,
         creditReceivedCheque: 0,
-        bounceReceivedCash: parseFloat(bounceReceivedAmount) || 0,
+        bounceReceivedCash: 0,
         bounceReceivedCheque: 0,
         billCancelItems: [
           ...picklistCollection.billCancelItems,
           ...manualProductsCollection.billCancelItems,
           ...counterSalesCollection.billCancelItems,
-          ...commonCollection.billCancelItems,
         ].filter(item => item.productId && item.quantity).map(item => ({
           productId: item.productId,
           productName: item.productName,
@@ -439,7 +571,7 @@ export default function CashCollectionScreenV2({ route, navigation }) {
           price: parseFloat(item.price) || 0,
           total: (parseFloat(item.quantity) || 0) * (parseFloat(item.price) || 0),
         })),
-        totalBillCancelAmount: grandTotals.totalCancelled + commonTotals.cancelTotal,
+        totalBillCancelAmount: grandTotals.totalCancelled,
         dailyExpenseAmount: parseFloat(dailyExpenseAmount) || 0,
         expenseNotes: expenseNotes.trim(),
         emptyBottlesReceived: parseInt(emptyBottlesReceived) || 0,
@@ -447,7 +579,15 @@ export default function CashCollectionScreenV2({ route, navigation }) {
         notes: notes.trim(),
       };
 
-      console.log('📤 Submitting collection V2:', JSON.stringify(collectionData, null, 2));
+      console.log('[Submit] Collection V2:', JSON.stringify(collectionData, null, 2));
+      console.log('[Submit] Common Fields State:', {
+        creditReceivedAmount,
+        bounceReceivedAmount,
+        dailyExpenseAmount,
+        emptyBottlesReceived,
+        expenseNotes,
+      });
+      console.log('[Submit] Common Collection Object:', JSON.stringify(collectionData.commonCollection, null, 2));
 
       await submitCashCollection(collectionData);
 
@@ -480,7 +620,7 @@ export default function CashCollectionScreenV2({ route, navigation }) {
   const isCommonTab = activeTab === 'Common';
 
   return (
-    <View style={styles.container}>
+    <Animated.View style={[styles.container, { opacity: fadeAnim, transform: [{ translateY: slideAnim }] }]}>
       {/* Tab Bar */}
       <View style={styles.tabBar}>
         {DISPATCH_TABS.map(tab => {
@@ -490,7 +630,7 @@ export default function CashCollectionScreenV2({ route, navigation }) {
             case 'Picklist': tabTotals = calculateSectionTotals(picklistCollection); break;
             case 'ManualProducts': tabTotals = calculateSectionTotals(manualProductsCollection); break;
             case 'CounterSales': tabTotals = calculateSectionTotals(counterSalesCollection); break;
-            case 'Common': tabTotals = calculateSectionTotals(commonCollection); break;
+            case 'Common': tabTotals = { cashTotal: 0, chequeTotal: 0, creditTotal: 0, totalCollected: 0 }; break;
             default: tabTotals = { totalCollected: 0 };
           }
 
@@ -507,7 +647,7 @@ export default function CashCollectionScreenV2({ route, navigation }) {
                 {tab.label}
               </Text>
               <Text style={[styles.tabAmount, isActive && styles.tabAmountActive]}>
-                ₹{tabTotals.totalCollected.toLocaleString()}
+                ₹{formatCurrency(tabTotals.totalCollected)}
               </Text>
             </TouchableOpacity>
           );
@@ -518,17 +658,17 @@ export default function CashCollectionScreenV2({ route, navigation }) {
         {/* Expected Amount Card (not for Common tab) */}
         {!isCommonTab && (
           <View style={[styles.card, { borderLeftColor: getTabColor(activeTab), borderLeftWidth: 4 }]}>
-            <Text style={styles.cardTitle}>📋 {activeTab} Expected</Text>
+            <Text style={styles.cardTitle}>{activeTab} Expected</Text>
             <View style={styles.expectedRow}>
               <Text style={styles.expectedLabel}>Expected Amount:</Text>
-              <Text style={styles.expectedValue}>₹{section.expectedAmount.toLocaleString()}</Text>
+              <Text style={styles.expectedValue}>₹{formatCurrency(section.expectedAmount)}</Text>
             </View>
             {section.billDetails && section.billDetails.length > 0 && (
               <View style={styles.billsList}>
                 {section.billDetails.map((bill, idx) => (
                   <View key={idx} style={styles.billItem}>
                     <Text style={styles.billNumber}>{bill.billNumber}</Text>
-                    <Text style={styles.billAmount}>₹{(bill.billAmount || 0).toLocaleString()}</Text>
+                    <Text style={styles.billAmount}>₹{formatCurrency(bill.billAmount || 0)}</Text>
                   </View>
                 ))}
               </View>
@@ -536,18 +676,49 @@ export default function CashCollectionScreenV2({ route, navigation }) {
           </View>
         )}
 
+        {/* Cash Breakdown Display */}
+        {sectionTotals.cashTotal > 0 && (
+          <View style={[styles.card, { backgroundColor: '#E0F2FE', borderColor: '#0EA5E9', borderWidth: 1 }]}>
+            <Text style={styles.cardTitle}>💰 Cash Breakdown</Text>
+            <View style={styles.breakdownChipsContainer}>
+              {section.denominations.map((denom, index) => {
+                if (denom.count > 0) {
+                  return (
+                    <View key={denom.denomination} style={styles.breakdownChip}>
+                      <Text style={styles.breakdownChipText}>₹{denom.denomination} ×{denom.count}</Text>
+                      <Text style={styles.breakdownChipAmount}>(₹{formatCurrency(denom.total)})</Text>
+                    </View>
+                  );
+                }
+                return null;
+              })}
+              {parseFloat(section.coins) > 0 && (
+                <View style={styles.breakdownChip}>
+                  <Text style={styles.breakdownChipText}>Coins</Text>
+                  <Text style={styles.breakdownChipAmount}>(₹{formatCurrency(section.coins)})</Text>
+                </View>
+              )}
+            </View>
+            <View style={styles.totalRow}>
+              <Text style={styles.totalLabel}>Total Cash:</Text>
+              <Text style={styles.totalValue}>₹{formatCurrency(sectionTotals.cashTotal)}</Text>
+            </View>
+          </View>
+        )}
+
         {/* Common Tab Header */}
         {isCommonTab && (
           <View style={[styles.card, { borderLeftColor: '#F59E0B', borderLeftWidth: 4 }]}>
-            <Text style={styles.cardTitle}>📋 Common/Mixed Collection</Text>
+            <Text style={styles.cardTitle}>Common/Mixed Collection</Text>
             <Text style={styles.subtitle}>Use this for mixed collections that don't belong to a specific dispatch type</Text>
           </View>
         )}
 
         {/* Bill Cancel Items */}
+        {!isCommonTab && (
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>❌ Bill Cancelled Items</Text>
-          <Text style={styles.subtitle}>Products returned/cancelled {isCommonTab ? '' : `for ${activeTab}`}</Text>
+          <Text style={styles.cardTitle}>Bill Cancelled Items</Text>
+          <Text style={styles.subtitle}>Products returned/cancelled for {activeTab}</Text>
           
           <TouchableOpacity 
             style={styles.addBtn}
@@ -591,7 +762,7 @@ export default function CashCollectionScreenV2({ route, navigation }) {
                 <View style={styles.inputGroup}>
                   <Text style={styles.inputLabel}>Total</Text>
                   <Text style={styles.itemTotal}>
-                    ₹{((parseFloat(item.quantity) || 0) * (parseFloat(item.price) || 0)).toLocaleString()}
+                    ₹{formatCurrency((parseFloat(item.quantity) || 0) * (parseFloat(item.price) || 0))}
                   </Text>
                 </View>
               </View>
@@ -601,14 +772,16 @@ export default function CashCollectionScreenV2({ route, navigation }) {
           {sectionTotals.cancelTotal > 0 && (
             <View style={styles.totalRow}>
               <Text style={styles.totalLabel}>Total Cancelled:</Text>
-              <Text style={[styles.totalValue, { color: '#DC2626' }]}>₹{sectionTotals.cancelTotal.toLocaleString()}</Text>
+              <Text style={[styles.totalValue, { color: '#DC2626' }]}>₹{formatCurrency(sectionTotals.cancelTotal)}</Text>
             </View>
           )}
         </View>
+        )}
 
         {/* Cash Denominations */}
+        {!isCommonTab && (
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>💵 Cash Denominations</Text>
+          <Text style={styles.cardTitle}>Cash Denominations</Text>
           
           {DENOMINATIONS.map((denom, index) => {
             const denominationData = section.denominations[index];
@@ -625,7 +798,7 @@ export default function CashCollectionScreenV2({ route, navigation }) {
                   onChangeText={(text) => updateDenomination(index, text)}
                 />
                 <Text style={styles.denominationTotal}>
-                  ₹{(denominationData?.total || 0).toLocaleString()}
+                  ₹{formatCurrency(denominationData?.total || 0)}
                 </Text>
               </View>
             );
@@ -633,7 +806,7 @@ export default function CashCollectionScreenV2({ route, navigation }) {
           
           {/* Coins */}
           <View style={styles.coinsSection}>
-            <Text style={styles.coinsLabel}>🪙 Coins (₹1 + ₹2 + ₹5)</Text>
+            <Text style={styles.coinsLabel}>Coins (₹1 + ₹2 + ₹5)</Text>
             <TextInput
               style={styles.coinsInput}
               placeholder="Enter total coins amount"
@@ -645,13 +818,15 @@ export default function CashCollectionScreenV2({ route, navigation }) {
           
           <View style={styles.totalRow}>
             <Text style={styles.totalLabel}>Total Cash:</Text>
-            <Text style={styles.totalValue}>₹{sectionTotals.cashTotal.toLocaleString()}</Text>
+            <Text style={styles.totalValue}>₹{formatCurrency(sectionTotals.cashTotal)}</Text>
           </View>
         </View>
+        )}
 
         {/* Cheque Amount (SIMPLIFIED - only amount) */}
+        {!isCommonTab && (
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>📝 Cheque Received</Text>
+          <Text style={styles.cardTitle}>Cheque Received</Text>
           <Text style={styles.subtitle}>Enter total cheque amount received</Text>
           
           <TextInput
@@ -665,14 +840,16 @@ export default function CashCollectionScreenV2({ route, navigation }) {
           {sectionTotals.chequeTotal > 0 && (
             <View style={styles.totalRow}>
               <Text style={styles.totalLabel}>Cheque Total:</Text>
-              <Text style={[styles.totalValue, { color: '#3B82F6' }]}>₹{sectionTotals.chequeTotal.toLocaleString()}</Text>
+              <Text style={[styles.totalValue, { color: '#3B82F6' }]}>₹{formatCurrency(sectionTotals.chequeTotal)}</Text>
             </View>
           )}
         </View>
+        )}
 
         {/* Credit Amount (SIMPLIFIED - only amount) */}
+        {!isCommonTab && (
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>💳 Credit Given</Text>
+          <Text style={styles.cardTitle}>Credit Given</Text>
           <Text style={styles.subtitle}>Enter total credit amount given</Text>
           
           <TextInput
@@ -686,42 +863,43 @@ export default function CashCollectionScreenV2({ route, navigation }) {
           {sectionTotals.creditTotal > 0 && (
             <View style={styles.totalRow}>
               <Text style={styles.totalLabel}>Credit Total:</Text>
-              <Text style={[styles.totalValue, { color: '#F59E0B' }]}>₹{sectionTotals.creditTotal.toLocaleString()}</Text>
+              <Text style={[styles.totalValue, { color: '#F59E0B' }]}>₹{formatCurrency(sectionTotals.creditTotal)}</Text>
             </View>
           )}
         </View>
+        )}
 
         {/* Section Summary */}
         <View style={[styles.card, { backgroundColor: '#F0F9FF', borderColor: getTabColor(activeTab), borderWidth: 2 }]}>
-          <Text style={styles.cardTitle}>📊 {activeTab} Summary</Text>
+          <Text style={styles.cardTitle}>{activeTab} Summary</Text>
           {!isCommonTab && (
             <>
               <View style={styles.summaryRow}>
                 <Text style={styles.summaryLabel}>Expected:</Text>
-                <Text style={styles.summaryValue}>₹{section.expectedAmount.toLocaleString()}</Text>
+                <Text style={styles.summaryValue}>₹{formatCurrency(section.expectedAmount)}</Text>
               </View>
               <View style={styles.summaryRow}>
                 <Text style={styles.summaryLabel}>Cancelled:</Text>
-                <Text style={[styles.summaryValue, { color: '#DC2626' }]}>-₹{sectionTotals.cancelTotal.toLocaleString()}</Text>
+                <Text style={[styles.summaryValue, { color: '#DC2626' }]}>-₹{formatCurrency(sectionTotals.cancelTotal)}</Text>
               </View>
               <View style={styles.summaryRow}>
                 <Text style={styles.summaryLabel}>Net Expected:</Text>
-                <Text style={styles.summaryValue}>₹{sectionTotals.netExpected.toLocaleString()}</Text>
+                <Text style={styles.summaryValue}>₹{formatCurrency(sectionTotals.netExpected)}</Text>
               </View>
               <View style={[styles.summaryRow, styles.summaryDivider]} />
             </>
           )}
           <View style={styles.summaryRow}>
             <Text style={styles.summaryLabel}>Cash:</Text>
-            <Text style={styles.summaryValue}>₹{sectionTotals.cashTotal.toLocaleString()}</Text>
+            <Text style={styles.summaryValue}>₹{formatCurrency(sectionTotals.cashTotal)}</Text>
           </View>
           <View style={styles.summaryRow}>
             <Text style={styles.summaryLabel}>Cheque:</Text>
-            <Text style={styles.summaryValue}>₹{sectionTotals.chequeTotal.toLocaleString()}</Text>
+            <Text style={styles.summaryValue}>₹{formatCurrency(sectionTotals.chequeTotal)}</Text>
           </View>
           <View style={styles.summaryRow}>
             <Text style={styles.summaryLabel}>Credit:</Text>
-            <Text style={[styles.summaryValue, { color: '#F59E0B' }]}>₹{sectionTotals.creditTotal.toLocaleString()}</Text>
+            <Text style={[styles.summaryValue, { color: '#F59E0B' }]}>₹{formatCurrency(sectionTotals.creditTotal)}</Text>
           </View>
           {!isCommonTab && (
             <View style={[styles.summaryRow, styles.varianceRow]}>
@@ -730,50 +908,51 @@ export default function CashCollectionScreenV2({ route, navigation }) {
                 color: (sectionTotals.totalCollected + sectionTotals.creditTotal - sectionTotals.netExpected) >= 0 ? '#16A34A' : '#DC2626' 
               }]}>
                 {(sectionTotals.totalCollected + sectionTotals.creditTotal - sectionTotals.netExpected) >= 0 ? '+' : ''}
-                ₹{(sectionTotals.totalCollected + sectionTotals.creditTotal - sectionTotals.netExpected).toLocaleString()}
+                ₹{formatCurrency(sectionTotals.totalCollected + sectionTotals.creditTotal - sectionTotals.netExpected)}
               </Text>
             </View>
           )}
         </View>
 
-        {/* ========== COMMON FIELDS SECTION (always visible) ========== */}
+        {/* ========== COMMON FIELDS SECTION (only on Common tab) ========== */}
+        {activeTab === 'Common' && (
         <View style={[styles.card, { backgroundColor: '#FFFBEB', borderColor: '#F59E0B', borderWidth: 2 }]}>
-          <Text style={styles.cardTitle}>📦 Common Fields (All Dispatch Types)</Text>
-          <Text style={styles.subtitle}>These fields are shared across all collections</Text>
+          <Text style={styles.cardTitle}>Common Fields (Shared Across All Sections)</Text>
+          <Text style={styles.subtitle}>Credit/Bounce Received, Expenses, Bottles</Text>
 
           {/* Credit Received */}
           <View style={styles.commonFieldGroup}>
-            <Text style={styles.commonFieldLabel}>💰 Credit Received (Previous Credit Collection)</Text>
+            <Text style={styles.commonFieldLabel}>Credit Received (Previous Credit Collection)</Text>
             <TextInput
               style={styles.input}
               placeholder="₹0"
               keyboardType="numeric"
               value={creditReceivedAmount}
-              onChangeText={setCreditReceivedAmount}
+              onChangeText={handleSetCreditReceivedAmount}
             />
           </View>
 
           {/* Bounce Received */}
           <View style={styles.commonFieldGroup}>
-            <Text style={styles.commonFieldLabel}>🔄 Bounce Received (Bounced Cheque Recovery)</Text>
+            <Text style={styles.commonFieldLabel}>Bounce Received (Bounced Cheque Recovery)</Text>
             <TextInput
               style={styles.input}
               placeholder="₹0"
               keyboardType="numeric"
               value={bounceReceivedAmount}
-              onChangeText={setBounceReceivedAmount}
+              onChangeText={handleSetBounceReceivedAmount}
             />
           </View>
 
           {/* Daily Expense */}
           <View style={styles.commonFieldGroup}>
-            <Text style={styles.commonFieldLabel}>💸 Daily Expense</Text>
+            <Text style={styles.commonFieldLabel}>Daily Expense</Text>
             <TextInput
               style={styles.input}
               placeholder="₹0"
               keyboardType="numeric"
               value={dailyExpenseAmount}
-              onChangeText={setDailyExpenseAmount}
+              onChangeText={handleSetDailyExpenseAmount}
             />
             <TextInput
               style={[styles.input, { marginTop: 8 }]}
@@ -785,60 +964,61 @@ export default function CashCollectionScreenV2({ route, navigation }) {
 
           {/* Empty Bottles */}
           <View style={styles.commonFieldGroup}>
-            <Text style={styles.commonFieldLabel}>🍾 Empty Bottles Received</Text>
+            <Text style={styles.commonFieldLabel}>Empty Bottles Received</Text>
             <TextInput
               style={styles.input}
               placeholder="0 bottles"
               keyboardType="numeric"
               value={emptyBottlesReceived}
-              onChangeText={setEmptyBottlesReceived}
+              onChangeText={handleSetEmptyBottlesReceived}
             />
           </View>
         </View>
+        )}
 
         {/* Grand Total Card */}
         <View style={[styles.card, { backgroundColor: '#000' }]}>
-          <Text style={[styles.cardTitle, { color: '#fff' }]}>🏆 Grand Total (All Types)</Text>
+          <Text style={[styles.cardTitle, { color: '#fff' }]}>Grand Total</Text>
           
           <View style={styles.grandTotalRow}>
             <Text style={styles.grandLabel}>Total Expected:</Text>
-            <Text style={styles.grandValue}>₹{grandTotals.totalExpected.toLocaleString()}</Text>
+            <Text style={styles.grandValue}>₹{formatCurrency(grandTotals.totalExpected)}</Text>
           </View>
           <View style={styles.grandTotalRow}>
             <Text style={styles.grandLabel}>Total Cancelled:</Text>
-            <Text style={[styles.grandValue, { color: '#FCA5A5' }]}>-₹{grandTotals.totalCancelled.toLocaleString()}</Text>
+            <Text style={[styles.grandValue, { color: '#FCA5A5' }]}>-₹{formatCurrency(grandTotals.totalCancelled)}</Text>
           </View>
           <View style={[styles.grandTotalRow, { borderTopWidth: 1, borderTopColor: '#374151', paddingTop: 8, marginTop: 8 }]}>
-            <Text style={styles.grandLabel}>💵 Total Cash:</Text>
-            <Text style={styles.grandValue}>₹{(grandTotals.totalCash + calculateSectionTotals(commonCollection).cashTotal).toLocaleString()}</Text>
+            <Text style={styles.grandLabel}>Total Cash:</Text>
+            <Text style={styles.grandValue}>₹{formatCurrency(grandTotals.totalCash)}</Text>
           </View>
           <View style={styles.grandTotalRow}>
-            <Text style={styles.grandLabel}>📝 Total Cheque:</Text>
-            <Text style={styles.grandValue}>₹{(grandTotals.totalCheque + calculateSectionTotals(commonCollection).chequeTotal).toLocaleString()}</Text>
+            <Text style={styles.grandLabel}>Total Cheque:</Text>
+            <Text style={styles.grandValue}>₹{formatCurrency(grandTotals.totalCheque)}</Text>
           </View>
           <View style={styles.grandTotalRow}>
-            <Text style={styles.grandLabel}>💳 Total Credit:</Text>
-            <Text style={[styles.grandValue, { color: '#FCD34D' }]}>₹{(grandTotals.totalCredit + calculateSectionTotals(commonCollection).creditTotal).toLocaleString()}</Text>
+            <Text style={styles.grandLabel}>Total Credit:</Text>
+            <Text style={[styles.grandValue, { color: '#FCD34D' }]}>₹{formatCurrency(grandTotals.totalCredit)}</Text>
           </View>
           <View style={styles.grandTotalRow}>
-            <Text style={styles.grandLabel}>💰 Credit Received:</Text>
-            <Text style={[styles.grandValue, { color: '#86EFAC' }]}>₹{parseFloat(creditReceivedAmount || 0).toLocaleString()}</Text>
+            <Text style={styles.grandLabel}>Credit Received:</Text>
+            <Text style={[styles.grandValue, { color: '#86EFAC' }]}>₹{formatCurrency(creditReceivedAmount || 0)}</Text>
           </View>
           <View style={styles.grandTotalRow}>
-            <Text style={styles.grandLabel}>🔄 Bounce Received:</Text>
-            <Text style={[styles.grandValue, { color: '#86EFAC' }]}>₹{parseFloat(bounceReceivedAmount || 0).toLocaleString()}</Text>
+            <Text style={styles.grandLabel}>Bounce Received:</Text>
+            <Text style={[styles.grandValue, { color: '#86EFAC' }]}>₹{formatCurrency(bounceReceivedAmount || 0)}</Text>
           </View>
           <View style={[styles.grandTotalRow, { backgroundColor: '#16A34A', padding: 12, borderRadius: 8, marginTop: 8 }]}>
             <Text style={[styles.grandLabel, { fontWeight: 'bold', fontSize: 16 }]}>Total Collected:</Text>
             <Text style={[styles.grandValue, { fontSize: 20, fontWeight: 'bold' }]}>
-              ₹{(grandTotals.totalCollected + calculateSectionTotals(commonCollection).totalCollected).toLocaleString()}
+              ₹{formatCurrency(grandTotals.totalCollected)}
             </Text>
           </View>
         </View>
 
         {/* Notes */}
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>📝 Additional Notes</Text>
+          <Text style={styles.cardTitle}>Additional Notes</Text>
           <TextInput
             style={[styles.input, { minHeight: 80 }]}
             placeholder="Any additional notes..."
@@ -897,7 +1077,7 @@ export default function CashCollectionScreenV2({ route, navigation }) {
           </View>
         </View>
       </Modal>
-    </View>
+    </Animated.View>
   );
 }
 
@@ -1274,6 +1454,30 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: '#16A34A',
     fontWeight: '600',
+    marginTop: 2,
+  },
+  breakdownChipsContainer: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 12,
+  },
+  breakdownChip: {
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderWidth: 1,
+    borderColor: '#0EA5E9',
+  },
+  breakdownChipText: {
+    fontSize: 14,
+    fontWeight: 'bold',
+    color: '#0369A1',
+  },
+  breakdownChipAmount: {
+    fontSize: 12,
+    color: '#0EA5E9',
     marginTop: 2,
   },
 });

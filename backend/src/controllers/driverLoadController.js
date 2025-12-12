@@ -10,6 +10,75 @@ import Driver from '../models/Driver.js';
 import Product from '../models/Product.js';
 import Retailer from '../models/Retailer.js';
 import Wholesaler from '../models/Wholesaler.js';
+import mongoose from 'mongoose';
+import * as stockService from '../services/stockService.js';
+
+/**
+ * Auto-Cleanup Abandoned Draft Loads
+ * Removes draft loads older than 24 hours
+ * Called periodically or on-demand
+ */
+export const cleanupAbandonedDrafts = async (req, res) => {
+  const session = await mongoose.startSession();
+  
+  try {
+    await session.startTransaction();
+
+    // Find draft loads older than 24 hours
+    const cutoffTime = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const abandonedDrafts = await DriverLoad.find({
+      isDraft: true,
+      status: 'Draft',
+      createdAt: { $lt: cutoffTime }
+    }).session(session);
+
+    console.log(`🧹 Found ${abandonedDrafts.length} abandoned draft loads to cleanup...`);
+
+    let cleanedCount = 0;
+    for (const draft of abandonedDrafts) {
+      // Unassign counter sales
+      if (draft.counterSaleOrders && draft.counterSaleOrders.length > 0) {
+        const orderIds = draft.counterSaleOrders.map(o => o.orderId);
+        await CounterSaleOrder.updateMany(
+          { _id: { $in: orderIds } },
+          {
+            $unset: { assignedDriver: 1, assignedDriverName: 1, assignedAt: 1, driverLoadId: 1 },
+            deliveryStatus: 'NotAssigned'
+          },
+          { session }
+        );
+      }
+
+      // Delete the draft load
+      await DriverLoad.findByIdAndDelete(draft._id, { session });
+      cleanedCount++;
+      console.log(`  ✓ Cleaned up draft: ${draft.loadNumber} (${draft.driverName})`);
+    }
+
+    await session.commitTransaction();
+    
+    console.log(`✅ Cleanup completed: ${cleanedCount} drafts removed`);
+
+    if (res) {
+      res.json({
+        success: true,
+        message: `Cleanup completed: ${cleanedCount} abandoned drafts removed`,
+        cleanedCount
+      });
+    }
+
+    return cleanedCount;
+  } catch (error) {
+    await session.abortTransaction();
+    console.error('Cleanup error:', error);
+    if (res) {
+      res.status(500).json({ success: false, message: error.message });
+    }
+    throw error;
+  } finally {
+    session.endSession();
+  }
+};
 
 /**
  * Get all drivers (for dropdown)
@@ -95,11 +164,18 @@ export const assignDriverToPicklist = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Driver not found' });
     }
 
-    // Check if picklist is already assigned
-    if (picklist.assignedDriver) {
+    // Check if picklist is already FINALIZED (not just in a draft)
+    // We allow re-assignment if previous load was cancelled (draft deleted)
+    const existingFinalizedLoad = await DriverLoad.findOne({
+      pickListId: picklist._id,
+      isDraft: false,
+      status: { $nin: ['Cancelled'] }
+    });
+
+    if (existingFinalizedLoad) {
       return res.status(400).json({ 
         success: false, 
-        message: `Picklist already assigned to ${picklist.assignedDriverName}` 
+        message: `Picklist already finalized and assigned to ${existingFinalizedLoad.driverName}` 
       });
     }
 
@@ -109,13 +185,28 @@ export const assignDriverToPicklist = async (req, res) => {
     const tomorrow = new Date(today);
     tomorrow.setDate(tomorrow.getDate() + 1);
 
+    // Check if this picklist is already in a draft load
+    const existingDraftLoad = await DriverLoad.findOne({
+      pickListId: picklist._id,
+      status: 'Draft',
+      isDraft: true
+    });
+
+    if (existingDraftLoad) {
+      return res.status(400).json({ 
+        success: false, 
+        message: `Picklist is already in a draft load for ${existingDraftLoad.driverName}. Please finalize or cancel that load first.` 
+      });
+    }
+
     let driverLoad = await DriverLoad.findOne({
       driverId,
       loadDate: { $gte: today, $lt: tomorrow },
-      status: { $in: ['Draft', 'Assigned'] }
+      status: 'Draft', // Only look for Draft loads, not Assigned
+      isDraft: true
     });
 
-    // Create or update driver load
+    // Create or update driver load - KEEP IN DRAFT MODE
     if (!driverLoad) {
       driverLoad = new DriverLoad({
         driverId,
@@ -127,15 +218,16 @@ export const assignDriverToPicklist = async (req, res) => {
         pickListNumber: picklist.pickListNumber,
         vehicleNumber: picklist.vehicleNumber,
         route: picklist.route,
-        status: 'Assigned',
+        status: 'Draft', // Changed from 'Assigned' to 'Draft'
+        isDraft: true, // Mark as draft - not finalized yet
         createdBy: req.user?._id
       });
     } else {
-      // Update existing load with picklist
+      // Update existing DRAFT load with picklist
       if (driverLoad.pickListId) {
         return res.status(400).json({ 
           success: false, 
-          message: `Driver "${driver.name}" already has picklist ${driverLoad.pickListNumber} assigned for today. Please select a different driver or use that existing load.`
+          message: `Driver "${driver.name}" already has a draft picklist ${driverLoad.pickListNumber}. Please finalize or cancel that load first, or select a different driver.`
         });
       }
       driverLoad.pickListId = picklist._id;
@@ -170,17 +262,13 @@ export const assignDriverToPicklist = async (req, res) => {
 
     await driverLoad.save();
 
-    // Update picklist with driver assignment
-    picklist.assignedDriver = driver._id;
-    picklist.assignedDriverName = driver.name;
-    picklist.assignedAt = new Date();
-    picklist.assignedBy = req.user?._id;
-    picklist.driverLoadId = driverLoad._id;
-    await picklist.save();
+    // DO NOT UPDATE PICKLIST YET - Will be done on finalize
+    // This keeps the load in DRAFT mode
+    // Picklist remains unassigned until admin finalizes the load
 
     res.json({
       success: true,
-      message: `Picklist assigned to ${driver.name}`,
+      message: `Picklist assigned to ${driver.name} (DRAFT - not finalized yet)`,
       driverLoad: await DriverLoad.findById(driverLoad._id)
         .populate('driverId', 'name phone')
         .populate('pickListId', 'pickListNumber vehicleNumber')
@@ -332,13 +420,8 @@ export const assignCounterSalesToDriver = async (req, res) => {
         deliveryStatus: 'Pending'
       });
 
-      // Update order with driver assignment
-      order.assignedDriver = driverLoad.driverId;
-      order.assignedDriverName = driverLoad.driverName;
-      order.assignedAt = new Date();
-      order.driverLoadId = driverLoad._id;
-      order.deliveryStatus = 'Assigned';
-      await order.save();
+      // DO NOT UPDATE ORDER YET - Will be done on finalize
+      // This keeps counter sales unassigned until admin finalizes the load
     }
 
     driverLoad.updatedBy = req.user?._id;
@@ -749,14 +832,33 @@ export const createDriverLoad = async (req, res) => {
 
 /**
  * Finalize driver load (mark as assigned and ready)
+ * THIS IS WHERE ACTUAL DB CHANGES HAPPEN:
+ * - Deduct stock for picklist items
+ * - Update picklist with driver assignment
+ * - Update counter sale orders with driver assignment
+ * - Change load status from Draft to Assigned
+ * All operations are atomic using MongoDB transactions
  */
 export const finalizeDriverLoad = async (req, res) => {
+  const session = await mongoose.startSession();
+  session.startTransaction();
+
   try {
     const { loadId } = req.params;
 
-    const driverLoad = await DriverLoad.findById(loadId);
+    const driverLoad = await DriverLoad.findById(loadId).session(session);
     if (!driverLoad) {
+      await session.abortTransaction();
       return res.status(404).json({ success: false, message: 'Driver load not found' });
+    }
+
+    // Check if already finalized
+    if (driverLoad.status !== 'Draft' || driverLoad.isDraft === false) {
+      await session.abortTransaction();
+      return res.status(400).json({ 
+        success: false, 
+        message: 'Load is already finalized or not in draft mode' 
+      });
     }
 
     // Validate load has content
@@ -766,24 +868,169 @@ export const finalizeDriverLoad = async (req, res) => {
       (driverLoad.counterSaleOrders && driverLoad.counterSaleOrders.length > 0);
 
     if (!hasContent) {
+      await session.abortTransaction();
       return res.status(400).json({ 
         success: false, 
         message: 'Cannot finalize empty load. Add picklist, products, or counter sales first.' 
       });
     }
 
+    // Step 1: Deduct stock if picklist exists (ONLY if not already deducted during approval)
+    if (driverLoad.pickListId && driverLoad.pickListItems.length > 0) {
+      console.log(`Finalizing load: Checking picklist ${driverLoad.pickListNumber}`);
+      
+      // Check if picklist was already approved (stock already deducted)
+      const picklist = await PickListExtracted.findById(driverLoad.pickListId).session(session);
+      
+      if (!picklist) {
+        await session.abortTransaction();
+        return res.status(404).json({
+          success: false,
+          message: `Picklist ${driverLoad.pickListNumber} not found`
+        });
+      }
+
+      // If picklist is already approved, stock was deducted during approval - SKIP stock deduction
+      if (picklist.approvalStatus === 'approved') {
+        console.log(`  ✓ Picklist already approved - stock was deducted during approval, skipping`);
+      } else {
+        // Picklist not yet approved - deduct stock now
+        console.log(`  ⚠️ Picklist not approved yet - deducting stock now`);
+        const stockResult = await stockService.reduceStockBySellQty(driverLoad.pickListItems);
+        
+        if (!stockResult.success) {
+          await session.abortTransaction();
+          return res.status(400).json({
+            success: false,
+            message: 'Stock deduction failed: ' + stockResult.message,
+            insufficientItems: stockResult.insufficientItems
+          });
+        }
+      }
+
+      // Step 2: Update picklist with driver assignment
+      await PickListExtracted.findByIdAndUpdate(
+        driverLoad.pickListId,
+        {
+          assignedDriver: driverLoad.driverId,
+          assignedDriverName: driverLoad.driverName,
+          assignedAt: new Date(),
+          assignedBy: req.user?._id,
+          driverLoadId: driverLoad._id,
+          status: 'Assigned'
+        },
+        { session }
+      );
+    }
+
+    // Step 3: Update counter sale orders with driver assignment
+    if (driverLoad.counterSaleOrders && driverLoad.counterSaleOrders.length > 0) {
+      console.log(`Finalizing load: Processing ${driverLoad.counterSaleOrders.length} counter sale orders`);
+      
+      const orderIds = driverLoad.counterSaleOrders.map(o => o.orderId);
+      
+      // Fetch full counter sale orders to get items for stock deduction
+      const counterSaleOrders = await CounterSaleOrder.find({ _id: { $in: orderIds } }).session(session);
+      
+      // Deduct stock for all counter sale items
+      const allCounterSaleItems = [];
+      counterSaleOrders.forEach(order => {
+        if (order.items && order.items.length > 0) {
+          order.items.forEach(item => {
+            allCounterSaleItems.push({
+              itemCode: item.productCode || item.productName,
+              itemName: item.productName,
+              sellQty: item.quantity,
+              mrp: item.mrp || 0
+            });
+          });
+        }
+      });
+      
+      if (allCounterSaleItems.length > 0) {
+        const counterSaleStockResult = await stockService.reduceStockForItems(allCounterSaleItems);
+        
+        if (!counterSaleStockResult.success) {
+          await session.abortTransaction();
+          return res.status(400).json({
+            success: false,
+            message: 'Counter sale stock deduction failed: ' + counterSaleStockResult.message,
+            insufficientItems: counterSaleStockResult.insufficientItems
+          });
+        }
+      }
+      
+      // Update counter sale orders with driver assignment
+      await CounterSaleOrder.updateMany(
+        { _id: { $in: orderIds } },
+        {
+          assignedDriver: driverLoad.driverId,
+          assignedDriverName: driverLoad.driverName,
+          assignedAt: new Date(),
+          driverLoadId: driverLoad._id,
+          deliveryStatus: 'Assigned'
+        },
+        { session }
+      );
+    }
+
+    // Step 3.5: Deduct stock for manual products
+    if (driverLoad.manualProducts && driverLoad.manualProducts.length > 0) {
+      console.log(`Finalizing load: Deducting stock for ${driverLoad.manualProducts.length} manual products`);
+      
+      // Convert manual products to the format expected by reduceStockForItems
+      const manualProductsForStock = driverLoad.manualProducts.map(mp => ({
+        itemCode: mp.productCode || mp.productName,
+        itemName: mp.productName,
+        sellQty: mp.quantity,
+        mrp: mp.mrp || 0
+      }));
+      
+      const manualStockResult = await stockService.reduceStockForItems(manualProductsForStock);
+      
+      if (!manualStockResult.success) {
+        await session.abortTransaction();
+        return res.status(400).json({
+          success: false,
+          message: 'Manual products stock deduction failed: ' + manualStockResult.message,
+          insufficientItems: manualStockResult.insufficientItems
+        });
+      }
+    }
+
+    // Step 4: Update driver load status
     driverLoad.status = 'Assigned';
+    driverLoad.isDraft = false;
+    driverLoad.finalizedAt = new Date();
+    driverLoad.finalizedBy = req.user?._id;
     driverLoad.updatedBy = req.user?._id;
-    await driverLoad.save();
+    await driverLoad.save({ session });
+
+    // Commit transaction
+    await session.commitTransaction();
+
+    console.log(`✅ Driver load ${driverLoad.loadNumber} finalized successfully`);
+    console.log(`   - Picklist stock deducted: ${driverLoad.pickListItems?.length || 0} items`);
+    console.log(`   - Manual products stock deducted: ${driverLoad.manualProducts?.length || 0} items`);
+    console.log(`   - Counter sales stock deducted: ${driverLoad.counterSaleOrders?.length || 0} orders`);
+    console.log(`   - Status changed: Draft → Assigned`);
 
     res.json({
       success: true,
-      message: 'Driver load finalized and ready for delivery',
-      driverLoad
+      message: 'Driver load finalized successfully! All stock deducted, assignments updated.',
+      driverLoad: await DriverLoad.findById(loadId)
+        .populate('driverId', 'name phone')
+        .populate('pickListId', 'pickListNumber vehicleNumber')
     });
   } catch (error) {
+    await session.abortTransaction();
     console.error('Finalize driver load error:', error);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ 
+      success: false, 
+      message: 'Finalization failed: ' + error.message 
+    });
+  } finally {
+    session.endSession();
   }
 };
 
@@ -870,9 +1117,12 @@ export const getAvailableCounterSales = async (req, res) => {
     const orders = await CounterSaleOrder.find({
       status: 'Approved',
       $or: [
-        { assignedToDriver: { $exists: false } },
-        { assignedToDriver: null }
-      ]
+        { assignedDriver: { $exists: false } },
+        { assignedDriver: null },
+        { deliveryStatus: 'NotAssigned' }
+      ],
+      // Exclude those already assigned to a driver load
+      driverLoadId: { $exists: false }
     })
       .populate('items.productId', 'code name brandFullName')
       .sort({ createdAt: -1 })
@@ -880,7 +1130,8 @@ export const getAvailableCounterSales = async (req, res) => {
 
     res.json({
       success: true,
-      orders
+      orders,
+      count: orders.length
     });
   } catch (error) {
     console.error('Get available counter sales error:', error);
@@ -1000,12 +1251,36 @@ export const addCounterSales = async (req, res) => {
     }).populate('items.productId', 'code name brandFullName');
 
     let addedCount = 0;
+    const skippedOrders = [];
+    const alreadyAssignedOrders = [];
+
     for (const order of orders) {
-      // Check if already added
-      const alreadyAdded = driverLoad.counterSaleOrders.some(
+      // Check if already added to THIS load
+      const alreadyInThisLoad = driverLoad.counterSaleOrders.some(
         o => o.orderId.toString() === order._id.toString()
       );
-      if (alreadyAdded) continue;
+      if (alreadyInThisLoad) {
+        skippedOrders.push(order.orderNumber);
+        continue;
+      }
+
+      // Check if already assigned to ANOTHER driver load (like picklist)
+      if (order.driverLoadId && order.driverLoadId.toString() !== loadId) {
+        alreadyAssignedOrders.push({
+          orderNumber: order.orderNumber,
+          assignedTo: order.assignedDriverName || 'Another Driver'
+        });
+        continue;
+      }
+
+      // Check by deliveryStatus - if not 'NotAssigned', it's already assigned
+      if (order.deliveryStatus && order.deliveryStatus !== 'NotAssigned') {
+        alreadyAssignedOrders.push({
+          orderNumber: order.orderNumber,
+          status: order.deliveryStatus
+        });
+        continue;
+      }
 
       driverLoad.counterSaleOrders.push({
         orderId: order._id,
@@ -1024,9 +1299,16 @@ export const addCounterSales = async (req, res) => {
         deliveryStatus: 'Pending'
       });
 
-      // Update order
-      order.assignedToDriver = driverLoad.driverId;
-      order.driverLoadId = driverLoad._id;
+      // ⚠️ DRAFT MODE: Do NOT fully assign the order yet
+      // Just link it to the draft load - full assignment happens on finalize
+      order.driverLoadId = driverLoad._id; // Link to draft (for tracking)
+      
+      // DO NOT update these fields in draft mode (done on finalize):
+      // - order.assignedDriver
+      // - order.assignedDriverName  
+      // - order.deliveryStatus
+      // - order.assignedAt
+      
       await order.save();
       addedCount++;
     }
@@ -1034,9 +1316,21 @@ export const addCounterSales = async (req, res) => {
     driverLoad.updatedBy = req.user?._id;
     await driverLoad.save();
 
+    // Build response message
+    let message = `${addedCount} counter sale order(s) added to driver load`;
+    if (skippedOrders.length > 0) {
+      message += `. ${skippedOrders.length} already in this load.`;
+    }
+    if (alreadyAssignedOrders.length > 0) {
+      message += `. ${alreadyAssignedOrders.length} already assigned to other drivers.`;
+    }
+
     res.json({
       success: true,
-      message: `${addedCount} counter sale order(s) added to driver load`,
+      message,
+      addedCount,
+      skippedOrders,
+      alreadyAssignedOrders,
       driverLoad
     });
   } catch (error) {
@@ -1087,6 +1381,288 @@ export const addManualProductsSimple = async (req, res) => {
     });
   } catch (error) {
     console.error('Add manual products error:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/**
+ * Cancel/Delete Draft Driver Load - COMPLETE ROLLBACK WITH TRANSACTION
+ * Only works for Draft loads - atomically removes all associations and deletes the load
+ * ACID-compliant: Either everything rolls back or nothing changes
+ */
+export const cancelDriverLoad = async (req, res) => {
+  const session = await mongoose.startSession();
+  
+  try {
+    const { loadId } = req.params;
+
+    // Start transaction for atomic rollback
+    await session.startTransaction();
+
+    const driverLoad = await DriverLoad.findById(loadId).session(session);
+    if (!driverLoad) {
+      await session.abortTransaction();
+      return res.status(404).json({ success: false, message: 'Driver load not found' });
+    }
+
+    // Can only cancel draft loads
+    if (driverLoad.status !== 'Draft' || driverLoad.isDraft === false) {
+      await session.abortTransaction();
+      return res.status(400).json({ 
+        success: false, 
+        message: 'Can only cancel draft loads. This load is already finalized.' 
+      });
+    }
+
+    console.log(`🔄 Rolling back draft load ${driverLoad.loadNumber}...`);
+
+    // Step 1: Un-assign counter sale orders (if any were added)
+    if (driverLoad.counterSaleOrders && driverLoad.counterSaleOrders.length > 0) {
+      const orderIds = driverLoad.counterSaleOrders.map(o => o.orderId);
+      const updateResult = await CounterSaleOrder.updateMany(
+        { _id: { $in: orderIds } },
+        {
+          $unset: { assignedDriver: 1, assignedDriverName: 1, assignedAt: 1, driverLoadId: 1 },
+          $set: { deliveryStatus: 'NotAssigned' }
+        },
+        { session }
+      );
+      console.log(`  ✓ Unassigned ${updateResult.modifiedCount} counter sale orders`);
+    }
+
+    // Step 2: Clear picklist assignment (if any)
+    if (driverLoad.pickListId) {
+      // Note: We DON'T update the picklist here because in draft mode,
+      // the picklist was never updated in the first place
+      console.log(`  ✓ Picklist ${driverLoad.pickListNumber} was never assigned (draft mode)`);
+    }
+
+    // Step 3: Manual products - just log (they're deleted with the load document)
+    if (driverLoad.manualProducts && driverLoad.manualProducts.length > 0) {
+      console.log(`  ✓ ${driverLoad.manualProducts.length} manual products removed`);
+    }
+
+    // Step 4: Delete the load document
+    await DriverLoad.findByIdAndDelete(loadId, { session });
+    console.log(`  ✓ Load document deleted`);
+
+    // Commit transaction - all or nothing
+    await session.commitTransaction();
+    
+    console.log(`✅ Draft load ${driverLoad.loadNumber} rolled back successfully`);
+
+    res.json({
+      success: true,
+      message: 'Draft driver load cancelled and deleted successfully. No data was committed.',
+      rollbackSummary: {
+        counterSalesReleased: (driverLoad.counterSaleOrders || []).length,
+        manualProductsRemoved: (driverLoad.manualProducts || []).length,
+        picklistFreed: driverLoad.pickListNumber || null
+      }
+    });
+  } catch (error) {
+    await session.abortTransaction();
+    console.error('Cancel driver load error:', error);
+    res.status(500).json({ 
+      success: false, 
+      message: 'Transaction rolled back due to error: ' + error.message 
+    });
+  } finally {
+    session.endSession();
+  }
+};
+
+/**
+ * Create Driver Load with Counter Sales Only
+ * Allows assigning counter sales independently (like picklist assignment)
+ */
+export const createLoadWithCounterSales = async (req, res) => {
+  try {
+    const { driverId, counterSaleIds, scheduledDate } = req.body;
+
+    // Validate driver
+    const driver = await Driver.findById(driverId);
+    if (!driver) {
+      return res.status(404).json({ success: false, message: 'Driver not found' });
+    }
+
+    // Get counter sale orders
+    const orders = await CounterSaleOrder.find({
+      _id: { $in: counterSaleIds },
+      status: 'Approved',
+      deliveryStatus: { $in: ['NotAssigned', null] }
+    }).populate('items.productId', 'code name brandFullName');
+
+    if (orders.length === 0) {
+      return res.status(400).json({ 
+        success: false, 
+        message: 'No available counter sale orders found' 
+      });
+    }
+
+    // Set scheduled date
+    const schedDate = scheduledDate ? new Date(scheduledDate) : new Date();
+    schedDate.setHours(0, 0, 0, 0);
+
+    // Check if driver already has a draft load for this date
+    const tomorrow = new Date(schedDate);
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    
+    let driverLoad = await DriverLoad.findOne({
+      driverId,
+      scheduledDate: { $gte: schedDate, $lt: tomorrow },
+      status: 'Draft'
+    });
+
+    if (driverLoad) {
+      // Add to existing draft load
+      for (const order of orders) {
+        driverLoad.counterSaleOrders.push({
+          orderId: order._id,
+          orderNumber: order.orderNumber,
+          customerName: order.customerName,
+          customerPhone: order.customerPhone,
+          customerType: order.customerType,
+          items: order.items.map(item => ({
+            productId: item.productId?._id || item.productId,
+            productCode: item.productCode || item.productId?.code,
+            productName: item.productName || item.productId?.brandFullName || item.productId?.name,
+            quantity: item.quantity,
+            pricePerUnit: item.pricePerUnit
+          })),
+          totalAmount: order.totalAmount,
+          deliveryStatus: 'Pending'
+        });
+      }
+    } else {
+      // Create new load
+      driverLoad = new DriverLoad({
+        driverId,
+        driverName: driver.name,
+        driverPhone: driver.phone,
+        loadDate: new Date(),
+        scheduledDate: schedDate,
+        status: 'Draft',
+        isDraft: true,
+        notes: 'Counter Sales Only',
+        counterSaleOrders: orders.map(order => ({
+          orderId: order._id,
+          orderNumber: order.orderNumber,
+          customerName: order.customerName,
+          customerPhone: order.customerPhone,
+          customerType: order.customerType,
+          items: order.items.map(item => ({
+            productId: item.productId?._id || item.productId,
+            productCode: item.productCode || item.productId?.code,
+            productName: item.productName || item.productId?.brandFullName || item.productId?.name,
+            quantity: item.quantity,
+            pricePerUnit: item.pricePerUnit
+          })),
+          totalAmount: order.totalAmount,
+          deliveryStatus: 'Pending'
+        })),
+        createdBy: req.user?._id
+      });
+    }
+
+    driverLoad.updatedBy = req.user?._id;
+    await driverLoad.save();
+
+    res.json({
+      success: true,
+      message: `${orders.length} counter sale order(s) assigned to ${driver.name} (DRAFT - not finalized)`,
+      driverLoad: await DriverLoad.findById(driverLoad._id)
+        .populate('driverId', 'name phone')
+    });
+  } catch (error) {
+    console.error('Create load with counter sales error:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/**
+ * Create Driver Load with Manual Products Only
+ * Allows assigning manual products independently (like picklist/counter sales)
+ */
+export const createLoadWithManualProducts = async (req, res) => {
+  try {
+    const { driverId, products, scheduledDate } = req.body;
+    // products: [{ partyName, partyType, partyId, productName, productCode, quantity, mrp, isRgb }]
+
+    // Validate driver
+    const driver = await Driver.findById(driverId);
+    if (!driver) {
+      return res.status(404).json({ success: false, message: 'Driver not found' });
+    }
+
+    if (!products || products.length === 0) {
+      return res.status(400).json({ 
+        success: false, 
+        message: 'No products provided' 
+      });
+    }
+
+    // Set scheduled date
+    const schedDate = scheduledDate ? new Date(scheduledDate) : new Date();
+    schedDate.setHours(0, 0, 0, 0);
+
+    // Check if driver already has a draft load for this date
+    const tomorrow = new Date(schedDate);
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    
+    let driverLoad = await DriverLoad.findOne({
+      driverId,
+      scheduledDate: { $gte: schedDate, $lt: tomorrow },
+      status: 'Draft'
+    });
+
+    // Prepare manual products
+    const manualProducts = products.map(product => ({
+      productId: product.productId || null,
+      productCode: product.productCode || '',
+      productName: product.productName,
+      quantity: product.quantity,
+      mrp: product.mrp || 0,
+      isRgb: product.isRgb || false,
+      partyType: product.partyType,
+      partyId: product.partyId || null,
+      partyName: product.partyName,
+      partyPhone: product.partyPhone || '',
+      deliveryStatus: 'Pending',
+      addedAt: new Date(),
+      notes: product.notes || ''
+    }));
+
+    if (driverLoad) {
+      // Add to existing draft load
+      driverLoad.manualProducts.push(...manualProducts);
+    } else {
+      // Create new load
+      driverLoad = new DriverLoad({
+        driverId,
+        driverName: driver.name,
+        driverPhone: driver.phone,
+        loadDate: new Date(),
+        scheduledDate: schedDate,
+        status: 'Draft',
+        isDraft: true,
+        notes: 'Manual Products Only',
+        manualProducts: manualProducts,
+        createdBy: req.user?._id
+      });
+    }
+
+    driverLoad.updatedBy = req.user?._id;
+    await driverLoad.save();
+
+    res.json({
+      success: true,
+      message: `${products.length} manual product(s) assigned to ${driver.name} (DRAFT - not finalized)`,
+      driverLoad: await DriverLoad.findById(driverLoad._id)
+        .populate('driverId', 'name phone')
+    });
+  } catch (error) {
+    console.error('Create load with manual products error:', error);
     res.status(500).json({ success: false, message: error.message });
   }
 };

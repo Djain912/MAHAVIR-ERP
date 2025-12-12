@@ -26,7 +26,11 @@ import {
   createDriverLoad,
   finalizeDriverLoad,
   getDriverLoadStats,
-  completeDriverLoad
+  completeDriverLoad,
+  cancelDriverLoad,
+  createLoadWithCounterSales,
+  createLoadWithManualProducts,
+  cleanupAbandonedDrafts
 } from '../controllers/driverLoadController.js';
 import { authenticate, authorize } from '../middlewares/auth.js';
 
@@ -83,8 +87,20 @@ router.post('/:loadId/counter-sales', authenticate, authorize('Admin', 'Supervis
 // Remove counter sale from load
 router.delete('/:loadId/counter-sales/:orderId', authenticate, authorize('Admin', 'Supervisor'), removeCounterSaleFromLoad);
 
-// Finalize driver load
+// Finalize driver load (commits all changes - stock deduction, assignments)
 router.post('/:loadId/finalize', authenticate, authorize('Admin', 'Supervisor'), finalizeDriverLoad);
+
+// Cancel draft driver load (delete without committing)
+router.delete('/:loadId/cancel', authenticate, authorize('Admin', 'Supervisor'), cancelDriverLoad);
+
+// Cleanup abandoned draft loads (older than 24 hours)
+router.post('/cleanup/abandoned-drafts', authenticate, authorize('Admin', 'Supervisor'), cleanupAbandonedDrafts);
+
+// Create load with counter sales only (independent assignment)
+router.post('/assign-counter-sales', authenticate, authorize('Admin', 'Supervisor'), createLoadWithCounterSales);
+
+// Create load with manual products only (independent assignment)
+router.post('/assign-manual-products', authenticate, authorize('Admin', 'Supervisor'), createLoadWithManualProducts);
 
 // Complete driver load
 router.post('/:loadId/complete', authenticate, authorize('Admin', 'Supervisor'), completeDriverLoad);

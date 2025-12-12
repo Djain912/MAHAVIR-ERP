@@ -72,6 +72,11 @@ const productSchema = new mongoose.Schema({
     default: 0,
     min: [0, 'Purchase rate cannot be negative']
   },
+  quantity: {
+    type: Number,
+    default: 0,
+    min: [0, 'Quantity cannot be negative']
+  },
   gstRate: {
     type: Number,
     default: 0,

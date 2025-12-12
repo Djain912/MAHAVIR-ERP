@@ -173,6 +173,23 @@ const chequeManagementSchema = new mongoose.Schema({
     ref: 'CounterSaleOrder'
   },
   
+  // Bill Reference (for tracking which section the cheque belongs to)
+  billReference: {
+    type: { 
+      type: String, 
+      enum: ['Picklist', 'Manual', 'Counter'] 
+    },
+    section: { 
+      type: String, 
+      enum: ['picklist', 'manualProducts', 'counterSales'] 
+    },
+    billNumber: String,
+    dispatchId: { 
+      type: mongoose.Schema.Types.ObjectId, 
+      ref: 'Dispatch' 
+    }
+  },
+  
   // Credit Management Reference (for updating when cleared)
   creditManagementId: {
     type: mongoose.Schema.Types.ObjectId,
