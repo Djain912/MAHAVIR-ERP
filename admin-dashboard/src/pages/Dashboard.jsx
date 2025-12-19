@@ -159,21 +159,19 @@ const Dashboard = () => {
   ];
 
   const StatCard = ({ title, value, icon: Icon, bgColor, subtitle, trend }) => (
-    <div className="bg-white rounded-xl p-4 border border-slate-200/60 hover:shadow-card-hover transition-all duration-200">
-      <div className="flex items-start justify-between mb-3">
-        <div className={`p-2.5 rounded-lg ${bgColor}`}>
-          <Icon className="text-white" size={18} />
-        </div>
+    <div className={`${bgColor} border rounded p-3`}>
+      <div className="flex items-start justify-between mb-1">
+        <Icon className="text-gray-700" size={16} />
         {trend && (
-          <div className={`flex items-center text-xs font-semibold ${trend > 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
-            {trend > 0 ? <FaArrowUp className="mr-0.5" size={10} /> : <FaArrowDown className="mr-0.5" size={10} />}
+          <div className={`flex items-center text-xs font-bold ${trend > 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
+            {trend > 0 ? <FaArrowUp size={8} /> : <FaArrowDown size={8} />}
             {Math.abs(trend)}%
           </div>
         )}
       </div>
-      <p className="text-xs font-medium text-slate-500 mb-1">{title}</p>
-      <p className="text-2xl font-bold text-slate-800 mb-0.5">{value}</p>
-      {subtitle && <p className="text-xs text-slate-400">{subtitle}</p>}
+      <p className="text-xs font-bold text-gray-700 mb-1">{title}</p>
+      <p className="text-xl font-bold text-gray-900">{value}</p>
+      {subtitle && <p className="text-xs text-gray-600">{subtitle}</p>}
     </div>
   );
 
@@ -227,54 +225,59 @@ const Dashboard = () => {
   ];
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      <div className="max-w-7xl mx-auto px-6 py-8">
+    <div className="min-h-screen bg-white p-4">
+      <div className="max-w-7xl mx-auto">
         {/* Header */}
-        <div className="mb-6 animate-fade-in">
-          <h1 className="text-3xl font-bold text-slate-800 mb-1">Dashboard</h1>
-          <p className="text-sm text-slate-500">Welcome back! Here's your business overview</p>
+        <div className="flex justify-between items-center mb-3 pb-2 border-b border-gray-400">
+          <h1 className="text-lg font-bold text-gray-900 uppercase flex items-center gap-2">
+            <span className="text-blue-600">📊</span>
+            DASHBOARD
+          </h1>
+          <div className="text-xs text-gray-600 bg-blue-50 px-3 py-1 rounded border border-blue-200">
+            {new Date().toLocaleDateString('en-IN')}
+          </div>
         </div>
 
         {/* Statistics Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
           <StatCard
             title="Total Drivers"
             value={stats.drivers?.totalDrivers || 0}
             subtitle={`${stats.drivers?.activeDrivers || 0} active`}
             icon={FaUsers}
-            bgColor="bg-gradient-to-br from-sky-500 to-sky-600"
+            bgColor="bg-blue-50 border-blue-300"
             trend={12}
           />
           <StatCard
-            title="Total Stock Value"
-            value={`₹${(stats.stock?.totalStockValue || 0).toLocaleString()}`}
+            title="Stock Value"
+            value={`₹${(stats.stock?.totalStockValue || 0).toLocaleString('en-IN')}`}
             subtitle={`${stats.stock?.totalQuantityRemaining || 0} items`}
             icon={FaBox}
-            bgColor="bg-gradient-to-br from-emerald-500 to-emerald-600"
+            bgColor="bg-emerald-50 border-emerald-300"
             trend={8}
           />
           <StatCard
             title="Active Dispatches"
             value={stats.dispatches?.active?.count || 0}
-            subtitle={`₹${(stats.dispatches?.active?.totalStockValue || 0).toLocaleString()}`}
+            subtitle={`₹${(stats.dispatches?.active?.totalStockValue || 0).toLocaleString('en-IN')}`}
             icon={FaTruck}
-            bgColor="bg-gradient-to-br from-violet-500 to-violet-600"
+            bgColor="bg-amber-50 border-amber-300"
             trend={-3}
           />
           <StatCard
             title="Total Sales"
-            value={`₹${(stats.sales?.totalAmount || 0).toLocaleString()}`}
+            value={`₹${(stats.sales?.totalAmount || 0).toLocaleString('en-IN')}`}
             subtitle={`${stats.sales?.totalSales || 0} transactions`}
             icon={FaChartLine}
-            bgColor="bg-gradient-to-br from-slate-600 to-slate-700"
+            bgColor="bg-rose-50 border-rose-300"
             trend={15}
           />
         </div>
 
         {/* Analytics Charts Row 1 */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 mb-3">
           {/* Sales Trend Chart */}
-          <Card title="Sales Trend Analysis" className="border border-slate-200/60">
+          <Card title="Sales Trend Analysis" className="border border-gray-300 rounded">
             <ResponsiveContainer width="100%" height={240}>
               <AreaChart data={salesTrendData}>
                 <defs>

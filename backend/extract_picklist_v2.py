@@ -83,12 +83,30 @@ class PickListExtractorV2:
         print(f"Warning: Could not parse date '{date_str}'", file=sys.stderr)
         return None
     
+    def find_second_picklist_page(self, pdf) -> int:
+        """Find the page index where 'Pick List' header appears for the 2nd time"""
+        pick_list_count = 0
+        
+        for page_num, page in enumerate(pdf.pages):
+            text = page.extract_text() or ""
+            # Look for "Pick List" header at the start of the page (within first 500 chars)
+            if re.search(r'Pick\s*List', text[:500], re.I):
+                pick_list_count += 1
+                if pick_list_count == 2:
+                    print(f"✓ Found 2nd 'Pick List' header on page {page_num + 1}", file=sys.stderr)
+                    return page_num
+        
+        # If 2nd occurrence not found, start from beginning
+        print(f"Warning: Only found {pick_list_count} 'Pick List' header(s). Starting from page 1.", file=sys.stderr)
+        return 0
+    
     def extract_header_info(self, text: str) -> None:
-        """Extract all header information from first page"""
+        """Extract all header information from the page"""
         lines = text.split('\n')
         
-        # Extract Pick List Number (14-digit number at start)
-        for line in lines[:10]:
+        # Extract Pick List Number - Try multiple patterns
+        # Pattern 1: 14-digit number at start of line
+        for line in lines[:20]:  # Look in first 20 lines instead of 10
             match = re.match(r'^(\d{14})', line.strip())
             if match:
                 self.data['pickListNumber'] = match.group(1)
@@ -99,6 +117,18 @@ class PickListExtractorV2:
                 if len(date_matches) >= 2:
                     self.data['loadOutDate'] = self.parse_date(date_matches[1])
                 break
+        
+        # Pattern 2: "Pick List Number : XXXXX" format
+        if not self.data['pickListNumber']:
+            pick_num_match = re.search(r'Pick\s*List\s*(?:Number|No\.?)\s*:\s*(\d+)', text, re.I)
+            if pick_num_match:
+                self.data['pickListNumber'] = pick_num_match.group(1).strip()
+        
+        # Pattern 3: Any 14-digit number in the text (as fallback)
+        if not self.data['pickListNumber']:
+            pick_num_match = re.search(r'\b(\d{14})\b', text)
+            if pick_num_match:
+                self.data['pickListNumber'] = pick_num_match.group(1).strip()
         
         # Loadout Number patterns
         patterns = {
@@ -211,13 +241,16 @@ class PickListExtractorV2:
         
         return False
     
-    def extract_items_from_tables(self, pdf) -> List[Dict]:
-        """Extract items from PDF tables with accurate parsing"""
+    def extract_items_from_tables_from_page(self, pdf, start_page: int = 0) -> List[Dict]:
+        """Extract items from PDF tables starting from specified page"""
         all_items = []
         current_category1 = ''
         current_category2 = ''
         
         for page_num, page in enumerate(pdf.pages):
+            # Skip pages before start_page
+            if page_num < start_page:
+                continue
             # Try table extraction first
             tables = page.extract_tables()
             
@@ -330,17 +363,18 @@ class PickListExtractorV2:
         self.data['totalRgbItems'] = len(self.data['rgbItems'])
         self.data['totalNonRgbItems'] = len(self.data['nonRgbItems'])
     
-    def extract_summary_fields(self, pdf) -> None:
+    def extract_summary_fields(self, pdf, start_page: int = 0) -> None:
         """
-        Extract summary fields from all pages (especially last page)
+        Extract summary fields from all pages starting from start_page
         Fields: expectedCollection, totalCollected, totalItems (from PDF)
         These are usually at the bottom of the last page
         """
-        # Collect text from all pages
+        # Collect text from pages starting from start_page
         all_page_texts = []
-        for page in pdf.pages:
-            page_text = page.extract_text() or ''
-            all_page_texts.append(page_text)
+        for page_num, page in enumerate(pdf.pages):
+            if page_num >= start_page:
+                page_text = page.extract_text() or ''
+                all_page_texts.append(page_text)
         
         # Build search order: last page first (summary usually at end), then all text
         search_texts = []
@@ -397,15 +431,18 @@ class PickListExtractorV2:
             with pdfplumber.open(self.pdf_path) as pdf:
                 self.data['pageCount'] = len(pdf.pages)
                 
-                # Extract header from first page
-                first_page_text = pdf.pages[0].extract_text() or ''
-                self.extract_header_info(first_page_text)
+                # Find the page with 2nd "Pick List" header occurrence
+                start_page = self.find_second_picklist_page(pdf)
                 
-                # Extract items from all pages
-                self.data['items'] = self.extract_items_from_tables(pdf)
+                # Extract header from the start page (2nd Pick List page)
+                page_text = pdf.pages[start_page].extract_text() or ''
+                self.extract_header_info(page_text)
                 
-                # Extract summary fields from all pages (especially last page)
-                self.extract_summary_fields(pdf)
+                # Extract items from all pages starting from start_page
+                self.data['items'] = self.extract_items_from_tables_from_page(pdf, start_page)
+                
+                # Extract summary fields from all pages starting from start_page
+                self.extract_summary_fields(pdf, start_page)
                 
                 # Calculate totals
                 self.calculate_totals()

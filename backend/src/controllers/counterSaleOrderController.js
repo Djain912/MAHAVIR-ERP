@@ -6,7 +6,6 @@
 import CounterSaleCustomer from '../models/CounterSaleCustomer.js';
 import CounterSaleOrder from '../models/CounterSaleOrder.js';
 import Product from '../models/Product.js';
-import StockIn from '../models/StockIn.js';
 import CashManagement from '../models/CashManagement.js';
 import ChequeManagement from '../models/ChequeManagement.js';
 import CreditManagement from '../models/CreditManagement.js';
@@ -31,6 +30,20 @@ if (!fs.existsSync(billsDir)) {
 const generateCounterSaleBillPDF = async (order, customer) => {
   return new Promise((resolve, reject) => {
     try {
+      // Validate input
+      if (!order) {
+        return reject(new Error('Order data is required'));
+      }
+      if (!order.orderNumber) {
+        return reject(new Error('Order number is missing'));
+      }
+      if (!order.items || !Array.isArray(order.items) || order.items.length === 0) {
+        return reject(new Error('Order must have at least one item'));
+      }
+      if (!customer) {
+        return reject(new Error('Customer data is required'));
+      }
+
       const doc = new PDFDocument({ margin: 50, size: 'A4' });
       const fileName = `CSO-BILL-${order.orderNumber}-${Date.now()}.pdf`;
       const filePath = path.join(billsDir, fileName);
@@ -186,9 +199,11 @@ const generateCounterSaleBillPDF = async (order, customer) => {
         });
       });
 
-      writeStream.on('error', reject);
+      writeStream.on('error', (err) => {
+        reject(new Error(`Failed to write PDF file: ${err.message}`));
+      });
     } catch (error) {
-      reject(error);
+      reject(new Error(`PDF generation error: ${error.message || error}`));
     }
   });
 };
@@ -401,36 +416,13 @@ export const getAvailableProducts = async (req, res) => {
       .select('code name brandFullName brandName category mrp')
       .lean();
 
-    // Get stock for each product
-    const productIds = products.map(p => p._id);
-    const stockAggregation = await StockIn.aggregate([
-      {
-        $match: {
-          productId: { $in: productIds },
-          remainingQuantity: { $gt: 0 }
-        }
-      },
-      {
-        $group: {
-          _id: '$productId',
-          totalQuantity: { $sum: '$remainingQuantity' }
-        }
-      }
-    ]);
-
-    // Create stock map
-    const stockMap = new Map();
-    stockAggregation.forEach(item => {
-      stockMap.set(item._id.toString(), item.totalQuantity);
-    });
-
-    // Add available quantity to products
+    // Add available quantity to products from Product.quantity
     const productsWithStock = products
       .map(product => ({
         ...product,
         // Use brandFullName or brandName as fallback if name is empty
         name: product.name || product.brandFullName || product.brandName || 'Unnamed Product',
-        availableQuantity: stockMap.get(product._id.toString()) || 0
+        availableQuantity: product.quantity || 0
       }))
       .filter(p => p.availableQuantity > 0); // Only show products with stock
 
@@ -483,23 +475,8 @@ export const createOrder = async (req, res) => {
         });
       }
 
-      // Check stock availability
-      const availableStock = await StockIn.aggregate([
-        {
-          $match: {
-            productId: product._id,
-            remainingQuantity: { $gt: 0 }
-          }
-        },
-        {
-          $group: {
-            _id: null,
-            total: { $sum: '$remainingQuantity' }
-          }
-        }
-      ]);
-
-      const available = availableStock[0]?.total || 0;
+      // Check stock availability from Product.quantity
+      const available = product.quantity || 0;
       if (available < item.quantity) {
         return res.status(400).json({
           success: false,
@@ -1277,11 +1254,23 @@ export const regenerateBillPdf = async (req, res) => {
       });
     }
 
+    // Validate customer data
+    if (!order.customerId) {
+      return res.status(400).json({
+        success: false,
+        message: 'Customer information is missing for this order'
+      });
+    }
+
     // Delete old PDF if exists
     if (order.billPdfPath) {
       const oldFilePath = path.join(process.cwd(), order.billPdfPath);
       if (fs.existsSync(oldFilePath)) {
-        fs.unlinkSync(oldFilePath);
+        try {
+          fs.unlinkSync(oldFilePath);
+        } catch (unlinkError) {
+          console.warn('Could not delete old PDF:', unlinkError.message);
+        }
       }
     }
 
@@ -1304,7 +1293,7 @@ export const regenerateBillPdf = async (req, res) => {
     console.error('Regenerate bill PDF error:', error);
     res.status(500).json({
       success: false,
-      message: error.message
+      message: error.message || 'Failed to regenerate bill PDF'
     });
   }
 };

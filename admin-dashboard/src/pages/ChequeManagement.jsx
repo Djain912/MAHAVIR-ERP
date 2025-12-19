@@ -416,13 +416,13 @@ const ChequeManagement = () => {
 
   const getStatusColor = (status) => {
     const colors = {
-      'Pending': 'bg-amber-100 text-amber-800',
-      'Deposited': 'bg-slate-100 text-slate-800',
-      'Cleared': 'bg-emerald-100 text-emerald-800',
-      'Bounced': 'bg-rose-100 text-rose-800',
-      'Cancelled': 'bg-slate-100 text-slate-800'
+      'Pending': 'bg-amber-100 text-amber-800 border-amber-300',
+      'Deposited': 'bg-gray-100 text-gray-800 border-gray-300',
+      'Cleared': 'bg-emerald-100 text-emerald-800 border-emerald-300',
+      'Bounced': 'bg-rose-100 text-rose-800 border-rose-300',
+      'Cancelled': 'bg-gray-100 text-gray-800 border-gray-300'
     };
-    return colors[status] || 'bg-slate-100 text-slate-800';
+    return colors[status] || 'bg-gray-100 text-gray-800 border-gray-300';
   };
 
   if (loading && cheques.length === 0) {
@@ -447,106 +447,105 @@ const ChequeManagement = () => {
       {/* Summary Cards */}
       {summary && (
         <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
-          <Card className="p-4 rounded-xl">
-            <div className="text-sm text-slate-600">Total Cheques</div>
-            <div className="text-2xl font-bold text-slate-800">{summary.totalCheques}</div>
-            <div className="text-sm text-slate-500">
-              ₹{summary.totalAmount.toLocaleString()}
+          <div className="bg-blue-50 border border-blue-300 rounded p-3">
+            <div className="text-xs text-blue-700 font-bold mb-1">Total Cheques</div>
+            <div className="text-xl font-bold text-blue-900">{summary.totalCheques}</div>
+            <div className="text-xs text-blue-700">
+              ₹{(summary.totalAmount || 0).toLocaleString('en-IN')}
             </div>
-          </Card>
+          </div>
           
-          <Card className="p-4 rounded-xl bg-amber-50">
-            <div className="text-sm text-amber-700">Pending</div>
-            <div className="text-2xl font-bold text-amber-800">
+          <div className="bg-amber-50 border border-amber-300 rounded p-3">
+            <div className="text-xs text-amber-700 font-bold mb-1">Pending</div>
+            <div className="text-xl font-bold text-amber-900">
               {summary.pending.count}
             </div>
-            <div className="text-sm text-amber-600">
-              ₹{summary.pending.amount.toLocaleString()}
+            <div className="text-xs text-amber-700">
+              ₹{(summary.pending.amount || 0).toLocaleString('en-IN')}
             </div>
-          </Card>
+          </div>
           
-          <Card className="p-4 rounded-xl bg-slate-50">
-            <div className="text-sm text-slate-700">Deposited</div>
-            <div className="text-2xl font-bold text-slate-800">
+          <div className="bg-gray-50 border border-gray-300 rounded p-3">
+            <div className="text-xs text-gray-700 font-bold mb-1">Deposited</div>
+            <div className="text-xl font-bold text-gray-900">
               {summary.deposited.count}
             </div>
-            <div className="text-sm text-slate-600">
-              ₹{summary.deposited.amount.toLocaleString()}
+            <div className="text-xs text-gray-700">
+              ₹{(summary.deposited.amount || 0).toLocaleString('en-IN')}
             </div>
-          </Card>
+          </div>
           
-          <Card className="p-4 rounded-xl bg-emerald-50">
-            <div className="text-sm text-emerald-700">Cleared</div>
-            <div className="text-2xl font-bold text-emerald-800">
+          <div className="bg-emerald-50 border border-emerald-300 rounded p-3">
+            <div className="text-xs text-emerald-700 font-bold mb-1">Cleared</div>
+            <div className="text-xl font-bold text-emerald-900">
               {summary.cleared.count}
             </div>
-            <div className="text-sm text-emerald-600">
-              ₹{summary.cleared.amount.toLocaleString()}
+            <div className="text-xs text-emerald-700">
+              ₹{(summary.cleared.amount || 0).toLocaleString('en-IN')}
             </div>
-          </Card>
+          </div>
           
-          <Card className="p-4 rounded-xl bg-rose-50">
-            <div className="text-sm text-rose-700">Bounced</div>
-            <div className="text-2xl font-bold text-rose-800">
+          <div className="bg-rose-50 border border-rose-300 rounded p-3">
+            <div className="text-xs text-rose-700 font-bold mb-1">Bounced</div>
+            <div className="text-xl font-bold text-rose-900">
               {summary.bounced.count}
             </div>
-            <div className="text-sm text-rose-600">
-              ₹{summary.bounced.amount.toLocaleString()}
+            <div className="text-xs text-rose-700">
+              ₹{(summary.bounced.amount || 0).toLocaleString('en-IN')}
             </div>
-          </Card>
+          </div>
         </div>
       )}
 
       {/* View Mode Toggle */}
-      <div className="flex gap-2">
+      <div className="flex gap-2 mb-3">
         <button
           onClick={() => setViewMode('list')}
-          className={`px-6 py-2 rounded-xl font-semibold text-[13px] flex items-center gap-2 transition-all ${
+          className={`px-3 py-1.5 rounded text-xs font-bold flex items-center gap-1 transition-colors ${
             viewMode === 'list'
-              ? 'bg-slate-800 text-white shadow-lg'
-              : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+              ? 'bg-blue-600 text-white border border-blue-700'
+              : 'bg-gray-100 text-gray-700 border border-gray-300 hover:bg-gray-200'
           }`}
         >
-          📋 LIST VIEW
+          📋 LIST
         </button>
         <button
           onClick={() => setViewMode('daywise')}
-          className={`px-6 py-2 rounded-xl font-semibold text-[13px] flex items-center gap-2 transition-all ${
+          className={`px-3 py-1.5 rounded text-xs font-bold flex items-center gap-1 transition-colors ${
             viewMode === 'daywise'
-              ? 'bg-slate-800 text-white shadow-lg'
-              : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+              ? 'bg-blue-600 text-white border border-blue-700'
+              : 'bg-gray-100 text-gray-700 border border-gray-300 hover:bg-gray-200'
           }`}
         >
-          📅 DAY-WISE VIEW
+          📅 DAY-WISE
         </button>
       </div>
 
       {/* Filters */}
-      <div className="mb-4">
-        <h3 className="text-sm font-semibold mb-3 text-slate-600">Filters</h3>
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
+      <div className="bg-gray-50 border border-gray-300 rounded p-3 mb-3">
+        <div className="grid grid-cols-4 gap-2">
           <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Start Date</label>
+            <label className="block text-xs font-bold text-gray-700 mb-1">Start Date</label>
             <input
               type="date"
               value={filters.startDate}
               onChange={(e) => handleFilterChange('startDate', e.target.value)}
-              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500"
+              className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500"
             />
           </div>
           
           <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">End Date</label>
+            <label className="block text-xs font-bold text-gray-700 mb-1">End Date</label>
             <input
               type="date"
               value={filters.endDate}
               onChange={(e) => handleFilterChange('endDate', e.target.value)}
-              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500"
+              className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500"
             />
           </div>
           
           <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Status</label>
+            <label className="block text-xs font-bold text-gray-700 mb-1">Status</label>
             <select
               value={filters.status}
               onChange={(e) => handleFilterChange('status', e.target.value)}
@@ -676,7 +675,10 @@ const ChequeManagement = () => {
                   />
                 </th>
                 <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">
-                  Date
+                  Collection Date
+                </th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">
+                  Cheque Date
                 </th>
                 <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">
                   Cheque #
@@ -731,19 +733,25 @@ const ChequeManagement = () => {
                         </div>
                       </td>
                       <td className="px-4 py-3 text-sm">
-                        {new Date(cheque.depositDate).toLocaleDateString()}
-                      </td>
-                      <td className="px-4 py-3 text-sm font-medium text-slate-800">
-                        {cheque.chequeNumber}
+                        <div>{cheque.collectionDate ? new Date(cheque.collectionDate).toLocaleDateString() : new Date(cheque.depositDate).toLocaleDateString()}</div>
                         {cheque.source && (
-                          <div className="text-xs text-slate-500 mt-1">{cheque.source}</div>
+                          <div className="text-xs text-slate-500">{cheque.source}</div>
                         )}
                       </td>
                       <td className="px-4 py-3 text-sm">
-                        {cheque.retailerName || cheque.retailerId?.name || 'N/A'}
+                        {cheque.chequeDate ? new Date(cheque.chequeDate).toLocaleDateString() : '-'}
+                      </td>
+                      <td className="px-4 py-3 text-sm font-medium text-slate-800">
+                        {cheque.chequeNumber}
                       </td>
                       <td className="px-4 py-3 text-sm">
-                        {cheque.bankName}
+                        <div className="font-medium">{cheque.retailerName || cheque.retailerId?.name || '-'}</div>
+                        {(cheque.retailerId?.phone || cheque.retailerPhone) && (
+                          <div className="text-xs text-slate-500">{cheque.retailerId?.phone || cheque.retailerPhone}</div>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-sm">
+                        <div className="font-medium">{cheque.bankName || '-'}</div>
                       </td>
                       <td className="px-4 py-3 text-sm">
                         <div className="font-medium text-slate-800">₹{cheque.amount.toLocaleString()}</div>
@@ -764,7 +772,10 @@ const ChequeManagement = () => {
                         </span>
                       </td>
                       <td className="px-4 py-3 text-sm">
-                        {cheque.driverId?.name || 'N/A'}
+                        <div className="font-medium">{cheque.driverId?.name || cheque.driverName || '-'}</div>
+                        {cheque.driverId?.phone && (
+                          <div className="text-xs text-slate-500">{cheque.driverId.phone}</div>
+                        )}
                       </td>
                       <td className="px-4 py-3">
                         {cheque.status === 'Bounced' && outstandingAmount > 0 && (

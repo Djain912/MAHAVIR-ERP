@@ -141,82 +141,78 @@ const CreditManagement = () => {
   };
 
   return (
-    <div className="min-h-screen bg-white p-6">
+    <div className="min-h-screen bg-white p-4">
       {/* Header */}
-      <div className="flex justify-between items-center mb-3 pb-3 border-b-2 border-gray-800">
-        <h1 className="text-xl font-bold text-gray-900 uppercase">CREDIT MANAGEMENT</h1>
-        <div className="text-sm text-gray-600">{new Date().toLocaleDateString('en-IN')}</div>
+      <div className="flex justify-between items-center mb-3 pb-2 border-b border-gray-400">
+        <h1 className="text-lg font-bold text-gray-900 uppercase flex items-center gap-2">
+          <span className="text-blue-600">💳</span>
+          CREDIT MANAGEMENT
+        </h1>
+        <div className="text-xs text-gray-600 bg-blue-50 px-3 py-1 rounded border border-blue-200">
+          {new Date().toLocaleDateString('en-IN')}
+        </div>
       </div>
       
-      <div className="mb-3">
-        {isAdmin && (
+      {/* Sync Button */}
+      {isAdmin && (
+        <div className="mb-3 flex justify-end">
           <button
             onClick={handleSyncParties}
             disabled={syncing}
-            className="px-3 py-1.5 bg-blue-600 text-white text-xs font-bold uppercase border border-gray-400 disabled:opacity-50"
+            className="px-3 py-1.5 bg-blue-600 text-white rounded text-xs font-bold hover:bg-blue-700 transition-colors flex items-center gap-1 border border-blue-700 disabled:opacity-50"
           >
             {syncing ? 'SYNCING...' : 'SYNC ALL PARTIES'}
           </button>
-        )}
-      </div>
+        </div>
+      )}
 
-      {/* Summary */}
-      <div className="mb-3">
-        <table className="w-full border-collapse border border-gray-400">
-          <thead>
-            <tr className="bg-gray-200">
-              <th className="border border-gray-400 px-3 py-2 text-left text-xs font-bold text-gray-900 uppercase">METRIC</th>
-              <th className="border border-gray-400 px-3 py-2 text-right text-xs font-bold text-gray-900 uppercase">VALUE</th>
-            </tr>
-          </thead>
-          <tbody className="bg-white">
-            <tr className="hover:bg-gray-50">
-              <td className="border border-gray-400 px-3 py-2 text-xs text-gray-800">Total Outstanding</td>
-              <td className="border border-gray-400 px-3 py-2 text-xs text-gray-900 font-semibold text-right">₹{summary.totalOutstanding?.toLocaleString() || 0}</td>
-            </tr>
-            <tr className="bg-green-50 hover:bg-green-100">
-              <td className="border border-gray-400 px-3 py-2 text-xs text-gray-800">Active Accounts</td>
-              <td className="border border-gray-400 px-3 py-2 text-xs text-green-700 font-semibold text-right">{summary.activeAccounts || 0}</td>
-            </tr>
-            <tr className="bg-red-50 hover:bg-red-100">
-              <td className="border border-gray-400 px-3 py-2 text-xs text-gray-800">Overdue Accounts</td>
-              <td className="border border-gray-400 px-3 py-2 text-xs text-red-700 font-semibold text-right">{summary.overdueAccounts || 0}</td>
-            </tr>
-            <tr className="hover:bg-gray-50">
-              <td className="border border-gray-400 px-3 py-2 text-xs text-gray-800">Blocked Accounts</td>
-              <td className="border border-gray-400 px-3 py-2 text-xs text-gray-900 font-semibold text-right">{summary.blockedAccounts || 0}</td>
-            </tr>
-            <tr className="hover:bg-gray-50">
-              <td className="border border-gray-400 px-3 py-2 text-xs text-gray-800">Total Credit Given</td>
-              <td className="border border-gray-400 px-3 py-2 text-xs text-gray-900 font-semibold text-right">₹{summary.totalCreditGiven?.toLocaleString() || 0}</td>
-            </tr>
-            <tr className="bg-blue-50 hover:bg-blue-100">
-              <td className="border border-gray-400 px-3 py-2 text-xs text-gray-800">Total Received</td>
-              <td className="border border-gray-400 px-3 py-2 text-xs text-blue-700 font-semibold text-right">₹{summary.totalPaymentReceived?.toLocaleString() || 0}</td>
-            </tr>
-          </tbody>
-        </table>
+      {/* Summary Cards */}
+      <div className="grid grid-cols-2 md:grid-cols-6 gap-3 mb-4">
+        <div className="bg-blue-50 border border-blue-300 rounded p-3">
+          <div className="text-xs text-blue-700 font-bold mb-1">Total Outstanding</div>
+          <div className="text-xl font-bold text-blue-900">₹{(summary.totalOutstanding || 0).toLocaleString('en-IN')}</div>
+        </div>
+        <div className="bg-emerald-50 border border-emerald-300 rounded p-3">
+          <div className="text-xs text-emerald-700 font-bold mb-1">Active</div>
+          <div className="text-xl font-bold text-emerald-900">{summary.activeAccounts || 0}</div>
+        </div>
+        <div className="bg-rose-50 border border-rose-300 rounded p-3">
+          <div className="text-xs text-rose-700 font-bold mb-1">Overdue</div>
+          <div className="text-xl font-bold text-rose-900">{summary.overdueAccounts || 0}</div>
+        </div>
+        <div className="bg-gray-50 border border-gray-300 rounded p-3">
+          <div className="text-xs text-gray-700 font-bold mb-1">Blocked</div>
+          <div className="text-xl font-bold text-gray-900">{summary.blockedAccounts || 0}</div>
+        </div>
+        <div className="bg-amber-50 border border-amber-300 rounded p-3">
+          <div className="text-xs text-amber-700 font-bold mb-1">Credit Given</div>
+          <div className="text-xl font-bold text-amber-900">₹{(summary.totalCreditGiven || 0).toLocaleString('en-IN')}</div>
+        </div>
+        <div className="bg-blue-50 border border-blue-300 rounded p-3">
+          <div className="text-xs text-blue-700 font-bold mb-1">Received</div>
+          <div className="text-xl font-bold text-blue-900">₹{(summary.totalPaymentReceived || 0).toLocaleString('en-IN')}</div>
+        </div>
       </div>
 
       {/* Filters */}
-      <div className="mb-6">
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
+      <div className="bg-gray-50 border border-gray-300 rounded p-3 mb-3">
+        <div className="grid grid-cols-4 gap-2">
           <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Search</label>
+            <label className="block text-xs font-bold text-gray-700 mb-1">Search</label>
             <input
               type="text"
               value={filters.search}
               onChange={(e) => setFilters({ ...filters, search: e.target.value })}
-              placeholder="Search by name or code..."
-              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500"
+              placeholder="Search..."
+              className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500"
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Party Type</label>
+            <label className="block text-xs font-bold text-gray-700 mb-1">Party Type</label>
             <select
               value={filters.partyType}
               onChange={(e) => setFilters({ ...filters, partyType: e.target.value })}
-              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500 bg-white"
+              className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500"
             >
               <option value="">All Types</option>
               <option value="Retailer">Retailer</option>
@@ -224,11 +220,11 @@ const CreditManagement = () => {
             </select>
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Credit Status</label>
+            <label className="block text-xs font-bold text-gray-700 mb-1">Status</label>
             <select
               value={filters.creditStatus}
               onChange={(e) => setFilters({ ...filters, creditStatus: e.target.value })}
-              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500 bg-white"
+              className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500"
             >
               <option value="">All Status</option>
               <option value="Active">Active</option>
@@ -238,97 +234,97 @@ const CreditManagement = () => {
             </select>
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1 invisible">Action</label>
+            <label className="block text-xs font-bold text-gray-700 mb-1">Action</label>
             <button
               onClick={() => setFilters({ partyType: '', creditStatus: '', search: '' })}
-              className="w-full px-3 py-2 border border-slate-200 text-slate-600 rounded-lg text-sm hover:bg-slate-50 bg-white"
+              className="w-full px-2 py-1.5 bg-gray-100 border border-gray-300 rounded text-xs font-bold text-gray-700 hover:bg-gray-200"
             >
-              Clear Filters
+              Clear
             </button>
           </div>
         </div>
       </div>
 
       {/* Credit Records Table */}
-      <div className="bg-white rounded-xl shadow overflow-hidden">
+      <div className="border border-gray-300 rounded overflow-hidden">
         {loading ? (
-          <div className="p-8 text-center">
-            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-slate-600 mx-auto"></div>
-            <p className="mt-4 text-slate-600">Loading credit records...</p>
+          <div className="p-8 text-center bg-gray-50">
+            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto"></div>
+            <p className="mt-4 text-gray-600 text-xs">Loading credit records...</p>
           </div>
         ) : creditRecords.length === 0 ? (
-          <div className="p-8 text-center">
-            <p className="text-slate-600">No credit records found</p>
+          <div className="p-8 text-center bg-gray-50">
+            <p className="text-gray-600 text-xs mb-3">No credit records found</p>
             <button
               onClick={handleSyncParties}
-              className="mt-4 px-4 py-2 bg-slate-800 text-white rounded-xl hover:bg-slate-700 focus:ring-2 focus:ring-slate-500"
+              className="px-3 py-1.5 bg-blue-600 text-white rounded text-xs font-bold hover:bg-blue-700 border border-blue-700"
             >
               Sync Parties to Create Records
             </button>
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-200">
-              <thead className="bg-slate-50">
+            <table className="w-full">
+              <thead className="bg-blue-50 border-b border-gray-300">
                 <tr>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">Party</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">Type</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">Credit Limit</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">Credit Given</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">Payment Received</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">Outstanding</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">Status</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">Days Past Due</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">Actions</th>
+                  <th className="px-3 py-2 text-left text-xs font-bold text-gray-700 uppercase">Party</th>
+                  <th className="px-3 py-2 text-left text-xs font-bold text-gray-700 uppercase">Type</th>
+                  <th className="px-3 py-2 text-right text-xs font-bold text-gray-700 uppercase">Limit</th>
+                  <th className="px-3 py-2 text-right text-xs font-bold text-gray-700 uppercase">Given</th>
+                  <th className="px-3 py-2 text-right text-xs font-bold text-gray-700 uppercase">Received</th>
+                  <th className="px-3 py-2 text-right text-xs font-bold text-gray-700 uppercase">Outstanding</th>
+                  <th className="px-3 py-2 text-center text-xs font-bold text-gray-700 uppercase">Status</th>
+                  <th className="px-3 py-2 text-center text-xs font-bold text-gray-700 uppercase">Past Due</th>
+                  <th className="px-3 py-2 text-center text-xs font-bold text-gray-700 uppercase">Actions</th>
                 </tr>
               </thead>
-              <tbody className="bg-white divide-y divide-slate-200">
+              <tbody>
                 {creditRecords.map((record) => (
-                  <tr key={record._id} className="hover:bg-slate-50">
-                    <td className="px-6 py-4">
+                  <tr key={record._id} className="border-b border-gray-200 hover:bg-blue-50 transition-colors">
+                    <td className="px-3 py-2">
                       <div>
-                        <p className="text-sm font-semibold text-slate-800">{record.partyName}</p>
-                        <p className="text-xs text-slate-500">{record.partyCode}</p>
+                        <p className="text-xs font-bold text-gray-900">{record.partyName}</p>
+                        <p className="text-xs text-gray-600">{record.partyCode}</p>
                       </div>
                     </td>
-                    <td className="px-6 py-4">
-                      <span className={`px-2 py-1 text-xs font-semibold rounded-lg ${
-                        record.partyType === 'Retailer' ? 'bg-slate-100 text-slate-800' : 'bg-purple-100 text-purple-800'
+                    <td className="px-3 py-2">
+                      <span className={`px-2 py-0.5 text-xs font-bold rounded ${
+                        record.partyType === 'Retailer' ? 'bg-gray-100 text-gray-800 border border-gray-300' : 'bg-purple-100 text-purple-800 border border-purple-300'
                       }`}>
                         {record.partyType}
                       </span>
                     </td>
-                    <td className="px-6 py-4 text-sm text-slate-800">₹{record.creditLimit?.toLocaleString() || 0}</td>
-                    <td className="px-6 py-4 text-sm font-semibold text-purple-600">₹{record.totalCreditGiven?.toLocaleString() || 0}</td>
-                    <td className="px-6 py-4 text-sm font-semibold text-emerald-600">₹{record.totalPaymentReceived?.toLocaleString() || 0}</td>
-                    <td className="px-6 py-4">
-                      <span className={`text-sm font-bold ${
+                    <td className="px-3 py-2 text-xs text-right text-gray-700">₹{(record.creditLimit || 0).toLocaleString('en-IN')}</td>
+                    <td className="px-3 py-2 text-xs font-bold text-right text-amber-600">₹{(record.totalCreditGiven || 0).toLocaleString('en-IN')}</td>
+                    <td className="px-3 py-2 text-xs font-bold text-right text-emerald-600">₹{(record.totalPaymentReceived || 0).toLocaleString('en-IN')}</td>
+                    <td className="px-3 py-2">
+                      <span className={`text-xs font-bold ${
                         record.outstandingBalance > 0 ? 'text-rose-600' : 'text-emerald-600'
                       }`}>
-                        ₹{record.outstandingBalance?.toLocaleString() || 0}
+                        ₹{(record.outstandingBalance || 0).toLocaleString('en-IN')}
                       </span>
                     </td>
-                    <td className="px-6 py-4">
-                      <span className={`px-2 py-1 text-xs font-semibold rounded ${getStatusColor(record.creditStatus)}`}>
+                    <td className="px-3 py-2 text-center">
+                      <span className={`px-2 py-0.5 text-xs font-bold rounded ${getStatusColor(record.creditStatus)}`}>
                         {getStatusIcon(record.creditStatus)} {record.creditStatus}
                       </span>
                     </td>
-                    <td className="px-6 py-4">
+                    <td className="px-3 py-2 text-center">
                       {record.daysPastDue > 0 ? (
-                        <span className="text-sm font-semibold text-rose-600">{record.daysPastDue} days</span>
+                        <span className="text-xs font-bold text-rose-600">{record.daysPastDue} days</span>
                       ) : (
-                        <span className="text-sm text-slate-500">-</span>
+                        <span className="text-xs text-gray-500">-</span>
                       )}
                     </td>
-                    <td className="px-6 py-4">
+                    <td className="px-3 py-2 text-center">
                       <button
                         onClick={() => {
                           setSelectedRecord(record);
                           setShowTransactionModal(true);
                         }}
-                        className="text-slate-600 hover:text-slate-800 text-sm font-medium"
+                        className="px-3 py-1 bg-blue-600 text-white rounded text-xs font-bold hover:bg-blue-700 transition-colors border border-blue-700"
                       >
-                        View Details →
+                        View
                       </button>
                     </td>
                   </tr>
@@ -342,92 +338,92 @@ const CreditManagement = () => {
       {/* Transaction Modal */}
       {showTransactionModal && selectedRecord && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl shadow-xl max-w-4xl w-full max-h-[90vh] overflow-hidden">
-            <div className="bg-gradient-to-r from-slate-800 to-slate-700 p-6 text-white">
-              <div className="flex justify-between items-start">
-                <div>
-                  <h2 className="text-2xl font-bold">{selectedRecord.partyName}</h2>
-                  <p className="text-slate-300 mt-1">{selectedRecord.partyCode} • {selectedRecord.partyType}</p>
-                </div>
-                <button
-                  onClick={() => setShowTransactionModal(false)}
-                  className="text-white hover:text-slate-300 text-2xl"
-                >
-                  ×
-                </button>
+          <div className="bg-white border border-gray-400 rounded max-w-4xl w-full max-h-[90vh] overflow-hidden">
+            <div className="bg-blue-50 border-b border-gray-300 p-4 flex justify-between items-center">
+              <div>
+                <h2 className="text-lg font-bold uppercase text-gray-900">{selectedRecord.partyName}</h2>
+                <p className="text-xs text-gray-600">{selectedRecord.partyCode} • {selectedRecord.partyType}</p>
               </div>
+              <button
+                onClick={() => setShowTransactionModal(false)}
+                className="text-gray-600 hover:text-gray-900 text-2xl font-bold"
+              >
+                ×
+              </button>
+            </div>
               
-              {/* Summary in Modal Header */}
-              <div className="grid grid-cols-4 gap-4 mt-4">
-                <div className="bg-white bg-opacity-20 rounded-xl p-3">
-                  <p className="text-xs text-slate-300">Credit Limit</p>
-                  <p className="text-lg font-bold">₹{selectedRecord.creditLimit?.toLocaleString() || 0}</p>
+            {/* Summary Cards in Modal */}
+            <div className="p-4 border-b border-gray-300 bg-gray-50">
+              <div className="grid grid-cols-4 gap-2">
+                <div className="bg-blue-50 border border-blue-300 rounded p-2">
+                  <p className="text-xs text-blue-700 font-bold">Limit</p>
+                  <p className="text-sm font-bold text-blue-900">₹{(selectedRecord.creditLimit || 0).toLocaleString('en-IN')}</p>
                 </div>
-                <div className="bg-white bg-opacity-20 rounded-xl p-3">
-                  <p className="text-xs text-slate-300">Total Given</p>
-                  <p className="text-lg font-bold">₹{selectedRecord.totalCreditGiven?.toLocaleString() || 0}</p>
+                <div className="bg-amber-50 border border-amber-300 rounded p-2">
+                  <p className="text-xs text-amber-700 font-bold">Given</p>
+                  <p className="text-sm font-bold text-amber-900">₹{(selectedRecord.totalCreditGiven || 0).toLocaleString('en-IN')}</p>
                 </div>
-                <div className="bg-white bg-opacity-20 rounded-xl p-3">
-                  <p className="text-xs text-slate-300">Total Received</p>
-                  <p className="text-lg font-bold">₹{selectedRecord.totalPaymentReceived?.toLocaleString() || 0}</p>
+                <div className="bg-emerald-50 border border-emerald-300 rounded p-2">
+                  <p className="text-xs text-emerald-700 font-bold">Received</p>
+                  <p className="text-sm font-bold text-emerald-900">₹{(selectedRecord.totalPaymentReceived || 0).toLocaleString('en-IN')}</p>
                 </div>
-                <div className="bg-white bg-opacity-20 rounded-xl p-3">
-                  <p className="text-xs text-slate-300">Outstanding</p>
-                  <p className="text-lg font-bold">₹{selectedRecord.outstandingBalance?.toLocaleString() || 0}</p>
+                <div className="bg-rose-50 border border-rose-300 rounded p-2">
+                  <p className="text-xs text-rose-700 font-bold">Outstanding</p>
+                  <p className="text-sm font-bold text-rose-900">₹{(selectedRecord.outstandingBalance || 0).toLocaleString('en-IN')}</p>
                 </div>
               </div>
             </div>
 
             {/* Transaction History */}
-            <div className="p-6 overflow-y-auto max-h-[500px]">
-              <h3 className="text-lg font-bold text-slate-800 mb-4">Transaction History</h3>
+            <div className="p-4 overflow-y-auto max-h-[500px]">
+              <h3 className="text-sm font-bold uppercase text-gray-900 mb-3 border-b border-gray-300 pb-2">Transaction History</h3>
               
               {(!selectedRecord.transactions || selectedRecord.transactions.length === 0) ? (
-                <p className="text-slate-500 text-center py-8">No transactions yet</p>
+                <p className="text-xs text-gray-500 text-center py-8">No transactions yet</p>
               ) : (
-                <div className="space-y-3">
+                <div className="space-y-2">
                   {selectedRecord.transactions
                     .sort((a, b) => new Date(b.date) - new Date(a.date))
                     .map((transaction, index) => (
                     <div 
                       key={index}
-                      className={`border rounded-xl p-4 ${
+                      className={`border rounded p-3 ${
                         transaction.transactionType === 'Credit Given' 
-                          ? 'border-rose-200 bg-rose-50' 
-                          : 'border-emerald-200 bg-emerald-50'
+                          ? 'border-rose-300 bg-rose-50' 
+                          : 'border-emerald-300 bg-emerald-50'
                       }`}
                     >
                       <div className="flex justify-between items-start">
                         <div className="flex-1">
-                          <div className="flex items-center gap-2">
-                            <span className={`px-2 py-1 text-xs font-semibold rounded-lg ${
+                          <div className="flex items-center gap-2 mb-1">
+                            <span className={`px-2 py-0.5 text-xs font-bold rounded ${
                               transaction.transactionType === 'Credit Given'
-                                ? 'bg-rose-100 text-rose-800'
-                                : 'bg-emerald-100 text-emerald-800'
+                                ? 'bg-rose-100 text-rose-800 border border-rose-300'
+                                : 'bg-emerald-100 text-emerald-800 border border-emerald-300'
                             }`}>
-                              {transaction.transactionType === 'Credit Given' ? 'Credit Given' : 'Payment Received'}
+                              {transaction.transactionType === 'Credit Given' ? 'CREDIT' : 'PAYMENT'}
                             </span>
                             {transaction.paymentMethod && (
-                              <span className="text-xs text-slate-600 bg-slate-100 px-2 py-1 rounded-lg">
+                              <span className="text-xs text-gray-600 bg-gray-100 px-2 py-0.5 rounded border border-gray-300">
                                 {transaction.paymentMethod}
                               </span>
                             )}
                           </div>
-                          <p className="text-xs text-slate-500 mt-1">
-                            {new Date(transaction.date).toLocaleString()}
+                          <p className="text-xs text-gray-600">
+                            {new Date(transaction.date).toLocaleString('en-IN')}
                           </p>
                           {transaction.remarks && (
-                            <p className="text-sm text-slate-700 mt-2">{transaction.remarks}</p>
+                            <p className="text-xs text-gray-700 mt-1">{transaction.remarks}</p>
                           )}
                         </div>
                         <div className="text-right">
-                          <p className={`text-xl font-bold ${
+                          <p className={`text-sm font-bold ${
                             transaction.transactionType === 'Credit Given'
                               ? 'text-rose-600'
                               : 'text-emerald-600'
                           }`}>
                             {transaction.transactionType === 'Credit Given' ? '+' : '-'}
-                            ₹{transaction.amount?.toLocaleString() || 0}
+                            ₹{(transaction.amount || 0).toLocaleString('en-IN')}
                           </p>
                         </div>
                       </div>
@@ -438,10 +434,10 @@ const CreditManagement = () => {
             </div>
 
             {/* Footer */}
-            <div className="bg-slate-50 px-6 py-4 flex justify-end gap-2">
+            <div className="bg-gray-50 border-t border-gray-300 px-4 py-3 flex justify-end">
               <button
                 onClick={() => setShowTransactionModal(false)}
-                className="px-4 py-2 border border-slate-300 text-slate-700 rounded-xl hover:bg-slate-100 focus:ring-2 focus:ring-slate-500"
+                className="px-3 py-1.5 border border-gray-400 text-gray-700 rounded text-xs font-bold hover:bg-gray-100"
               >
                 Close
               </button>

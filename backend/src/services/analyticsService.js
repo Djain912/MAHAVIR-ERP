@@ -5,7 +5,6 @@
 
 import DriverDispatch from '../models/DriverDispatch.js';
 import DriverDispatchItem from '../models/DriverDispatchItem.js';
-import StockIn from '../models/StockIn.js';
 import Product from '../models/Product.js';
 import Driver from '../models/Driver.js';
 import Attendance from '../models/Attendance.js';
@@ -166,37 +165,18 @@ export const getProductSalesAnalytics = async (startDate, endDate) => {
  * Get inventory analytics
  */
 export const getInventoryAnalytics = async () => {
-  // Get all products with their stock levels
-  const stockSummary = await StockIn.aggregate([
+  // Get all products with their stock levels directly
+  const stockSummary = await Product.aggregate([
     {
-      $match: { remainingQuantity: { $gt: 0 } }
-    },
-    {
-      $group: {
-        _id: '$productId',
-        totalStock: { $sum: '$remainingQuantity' },
-        totalValue: { $sum: { $multiply: ['$remainingQuantity', '$ratePerUnit'] } },
-        batches: { $sum: 1 }
-      }
-    },
-    {
-      $lookup: {
-        from: 'products',
-        localField: '_id',
-        foreignField: '_id',
-        as: 'product'
-      }
-    },
-    {
-      $unwind: '$product'
+      $match: { quantity: { $gt: 0 } }
     },
     {
       $project: {
         productId: '$_id',
-        productName: '$product.brandFullName',
-        brand: '$product.brand',
-        totalStock: 1,
-        totalValue: 1,
+        productName: '$brandFullName',
+        brand: '$brand',
+        totalStock: '$quantity',
+        totalValue: { $multiply: ['$quantity', '$pricePerUnit'] },
         batches: 1
       }
     },
@@ -427,14 +407,14 @@ export const getFinancialSummary = async (startDate, endDate) => {
   const sales = salesData[0] || { totalSales: 0, totalDispatches: 0 };
 
   // Total Stock Value
-  const stockValue = await StockIn.aggregate([
+  const stockValue = await Product.aggregate([
     {
-      $match: { remainingQuantity: { $gt: 0 } }
+      $match: { quantity: { $gt: 0 } }
     },
     {
       $group: {
         _id: null,
-        totalValue: { $sum: { $multiply: ['$remainingQuantity', '$ratePerUnit'] } }
+        totalValue: { $sum: { $multiply: ['$quantity', '$pricePerUnit'] } }
       }
     }
   ]);

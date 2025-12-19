@@ -13,6 +13,9 @@ import 'express-async-errors';
 import connectDB from './utils/database.js';
 import { errorHandler, notFoundHandler } from './middlewares/errorHandler.js';
 
+// Import models (to register schemas)
+import './models/User.js';
+
 // Import routes
 import authRoutes from './routes/authRoutes.js';
 import driverRoutes from './routes/driverRoutes.js';

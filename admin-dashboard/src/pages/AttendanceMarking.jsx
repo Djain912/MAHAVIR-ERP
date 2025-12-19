@@ -157,127 +157,125 @@ const AttendanceMarking = () => {
 
   const getStatusColor = (status) => {
     switch (status) {
-      case 'Present': return 'bg-emerald-100 text-emerald-800';
-      case 'Absent': return 'bg-rose-100 text-rose-800';
-      case 'Half-Day': return 'bg-amber-100 text-amber-800';
-      case 'Leave': return 'bg-slate-100 text-slate-800';
-      case 'Holiday': return 'bg-purple-100 text-purple-800';
-      default: return 'bg-slate-100 text-slate-800';
+      case 'Present': return 'bg-emerald-100 text-emerald-800 border-emerald-300';
+      case 'Absent': return 'bg-rose-100 text-rose-800 border-rose-300';
+      case 'Half-Day': return 'bg-amber-100 text-amber-800 border-amber-300';
+      case 'Leave': return 'bg-gray-100 text-gray-800 border-gray-300';
+      case 'Holiday': return 'bg-purple-100 text-purple-800 border-purple-300';
+      default: return 'bg-gray-100 text-gray-800 border-gray-300';
     }
   };
 
   if (loading) return <Loading />;
 
   return (
-    <div className="space-y-3">
-      <div className="flex justify-between items-center mb-3 pb-3 border-b-2 border-gray-800">
-        <h1 className="text-xl font-bold text-gray-900 uppercase">DAILY ATTENDANCE</h1>
-        <div className="flex items-center gap-3">
+    <div className="min-h-screen bg-white p-4">
+      <div className="flex justify-between items-center mb-3 pb-2 border-b border-gray-400">
+        <h1 className="text-lg font-bold text-gray-900 uppercase flex items-center gap-2">
+          <span className="text-blue-600">📅</span>
+          DAILY ATTENDANCE
+        </h1>
+        <div className="flex items-center gap-2">
           <input
             type="date"
             value={selectedDate}
             onChange={(e) => setSelectedDate(e.target.value)}
-            className="px-2 py-1 border border-gray-400 text-xs"
+            className="border border-gray-400 rounded px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500"
             max={new Date().toISOString().split('T')[0]}
           />
-          <div className="text-sm text-gray-600">{new Date(selectedDate).toLocaleDateString('en-IN')}</div>
+          <div className="text-xs text-gray-600 bg-blue-50 px-3 py-1 rounded border border-blue-200">{new Date(selectedDate).toLocaleDateString('en-IN')}</div>
         </div>
       </div>
 
       {/* Summary */}
       {summary && (
-        <Card className="p-4">
-          <h3 className="font-semibold mb-3 text-slate-800">Today's Summary</h3>
-          <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-4">
-            <div className="text-center">
-              <div className="text-2xl font-bold text-slate-800">{summary.total}</div>
-              <div className="text-xs text-slate-600">Total Employees</div>
-            </div>
-            <div className="text-center">
-              <div className="text-2xl font-bold text-slate-700">{summary.markedEmployees}</div>
-              <div className="text-xs text-slate-600">Marked</div>
-            </div>
-            <div className="text-center">
-              <div className="text-2xl font-bold text-emerald-600">{summary.present}</div>
-              <div className="text-xs text-slate-600">Present</div>
-            </div>
-            <div className="text-center">
-              <div className="text-2xl font-bold text-rose-600">{summary.absent}</div>
-              <div className="text-xs text-slate-600">Absent</div>
-            </div>
-            <div className="text-center">
-              <div className="text-2xl font-bold text-amber-500">{summary.halfDay}</div>
-              <div className="text-xs text-slate-600">Half Day</div>
-            </div>
-            <div className="text-center">
-              <div className="text-2xl font-bold text-slate-600">{summary.leave}</div>
-              <div className="text-xs text-slate-600">Leave</div>
-            </div>
-            <div className="text-center">
-              <div className="text-2xl font-bold text-cyan-600">{summary.shift1}</div>
-              <div className="text-xs text-slate-600">Shift-1</div>
-            </div>
-            <div className="text-center">
-              <div className="text-2xl font-bold text-orange-600">{summary.shift2}</div>
-              <div className="text-xs text-slate-600">Shift-2</div>
-            </div>
+        <div className="grid grid-cols-4 md:grid-cols-8 gap-3 mb-4">
+          <div className="bg-blue-50 border border-blue-300 rounded p-3 text-center">
+            <div className="text-xl font-bold text-blue-900">{summary.total}</div>
+            <div className="text-xs text-blue-700 font-bold">Total</div>
           </div>
-        </Card>
+          <div className="bg-gray-50 border border-gray-300 rounded p-3 text-center">
+            <div className="text-xl font-bold text-gray-900">{summary.markedEmployees}</div>
+            <div className="text-xs text-gray-700 font-bold">Marked</div>
+          </div>
+          <div className="bg-emerald-50 border border-emerald-300 rounded p-3 text-center">
+            <div className="text-xl font-bold text-emerald-900">{summary.present}</div>
+            <div className="text-xs text-emerald-700 font-bold">Present</div>
+          </div>
+          <div className="bg-rose-50 border border-rose-300 rounded p-3 text-center">
+            <div className="text-xl font-bold text-rose-900">{summary.absent}</div>
+            <div className="text-xs text-rose-700 font-bold">Absent</div>
+          </div>
+          <div className="bg-amber-50 border border-amber-300 rounded p-3 text-center">
+            <div className="text-xl font-bold text-amber-900">{summary.halfDay}</div>
+            <div className="text-xs text-amber-700 font-bold">Half Day</div>
+          </div>
+          <div className="bg-gray-50 border border-gray-300 rounded p-3 text-center">
+            <div className="text-xl font-bold text-gray-900">{summary.leave}</div>
+            <div className="text-xs text-gray-700 font-bold">Leave</div>
+          </div>
+          <div className="bg-blue-50 border border-blue-300 rounded p-3 text-center">
+            <div className="text-xl font-bold text-blue-900">{summary.shift1}</div>
+            <div className="text-xs text-blue-700 font-bold">Shift-1</div>
+          </div>
+          <div className="bg-amber-50 border border-amber-300 rounded p-3 text-center">
+            <div className="text-xl font-bold text-amber-900">{summary.shift2}</div>
+            <div className="text-xs text-amber-700 font-bold">Shift-2</div>
+          </div>
+        </div>
       )}
 
       {/* Quick Actions */}
-      <Card className="p-4">
-        <div className="flex gap-2 flex-wrap">
-          <Button onClick={() => handleBulkMarkAll('Present')} size="sm" variant="secondary">
-            Mark All Present
-          </Button>
-          <Button onClick={() => handleBulkMarkAll('Absent')} size="sm" variant="secondary">
-            Mark All Absent
-          </Button>
-          <Button onClick={() => handleBulkMarkAll('Holiday')} size="sm" variant="secondary">
-            Mark All Holiday
-          </Button>
-        </div>
-      </Card>
+      <div className="flex gap-2 mb-3">
+        <Button onClick={() => handleBulkMarkAll('Present')} className="px-3 py-1.5 bg-emerald-600 text-white rounded text-xs font-bold hover:bg-emerald-700 border border-emerald-700">
+          Mark All Present
+        </Button>
+        <Button onClick={() => handleBulkMarkAll('Absent')} className="px-3 py-1.5 bg-rose-600 text-white rounded text-xs font-bold hover:bg-rose-700 border border-rose-700">
+          Mark All Absent
+        </Button>
+        <Button onClick={() => handleBulkMarkAll('Holiday')} className="px-3 py-1.5 bg-gray-600 text-white rounded text-xs font-bold hover:bg-gray-700 border border-gray-700">
+          Mark All Holiday
+        </Button>
+      </div>
 
       {/* Attendance Table */}
-      <Card className="overflow-hidden rounded-xl">
+      <div className="border border-gray-300 rounded overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-slate-200">
-            <thead className="bg-slate-50">
+          <table className="w-full">
+            <thead className="bg-blue-50 border-b border-gray-300">
               <tr>
-                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase" rowSpan="2">#</th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase" rowSpan="2">Employee</th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase" rowSpan="2">Phone</th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase" rowSpan="2">Role</th>
-                <th className="px-4 py-3 text-center text-xs font-medium text-slate-500 uppercase" colSpan="3">Shift-1 (Morning)</th>
-                <th className="px-4 py-3 text-center text-xs font-medium text-slate-500 uppercase" colSpan="3">Shift-2 (Evening)</th>
+                <th className="px-3 py-2 text-left text-xs font-bold text-gray-700 uppercase" rowSpan="2">#</th>
+                <th className="px-3 py-2 text-left text-xs font-bold text-gray-700 uppercase" rowSpan="2">Employee</th>
+                <th className="px-3 py-2 text-left text-xs font-bold text-gray-700 uppercase" rowSpan="2">Phone</th>
+                <th className="px-3 py-2 text-left text-xs font-bold text-gray-700 uppercase" rowSpan="2">Role</th>
+                <th className="px-3 py-2 text-center text-xs font-bold text-gray-700 uppercase" colSpan="3">Shift-1 (Morning)</th>
+                <th className="px-3 py-2 text-center text-xs font-bold text-gray-700 uppercase" colSpan="3">Shift-2 (Evening)</th>
               </tr>
               <tr>
-                <th className="px-2 py-2 text-center text-xs font-medium text-cyan-600 bg-cyan-50">Status</th>
-                <th className="px-2 py-2 text-center text-xs font-medium text-cyan-600 bg-cyan-50">Remarks</th>
-                <th className="px-2 py-2 text-center text-xs font-medium text-orange-600 bg-orange-50">Status</th>
-                <th className="px-2 py-2 text-center text-xs font-medium text-orange-600 bg-orange-50">Remarks</th>
+                <th className="px-2 py-2 text-center text-xs font-bold text-blue-700 bg-blue-50">Status</th>
+                <th className="px-2 py-2 text-center text-xs font-bold text-blue-700 bg-blue-50">Remarks</th>
+                <th className="px-2 py-2 text-center text-xs font-bold text-emerald-700 bg-emerald-50">Status</th>
+                <th className="px-2 py-2 text-center text-xs font-bold text-emerald-700 bg-emerald-50">Remarks</th>
               </tr>
             </thead>
-            <tbody className="bg-white divide-y divide-slate-200">
+            <tbody className="bg-white divide-y divide-gray-200">
               {employees.map((employee, index) => {
                 const empData = attendanceData[employee._id] || {};
                 return (
-                  <tr key={employee._id} className="hover:bg-slate-50">
-                    <td className="px-4 py-3 text-sm">{index + 1}</td>
-                    <td className="px-4 py-3">
-                      <div className="font-medium text-slate-800">{employee.name}</div>
+                  <tr key={employee._id} className="hover:bg-blue-50 transition-colors">
+                    <td className="px-3 py-2 text-xs">{index + 1}</td>
+                    <td className="px-3 py-2">
+                      <div className="font-bold text-xs text-gray-900">{employee.name}</div>
                     </td>
-                    <td className="px-4 py-3 text-sm text-slate-600">{employee.phone}</td>
-                    <td className="px-4 py-3 text-sm">
-                      <span className="px-2 py-1 text-xs rounded-full bg-slate-100 text-slate-800">
+                    <td className="px-3 py-2 text-xs text-gray-600">{employee.phone}</td>
+                    <td className="px-3 py-2 text-xs">
+                      <span className="px-2 py-1 text-xs rounded bg-gray-100 text-gray-800 border border-gray-300">
                         {employee.role}
                       </span>
                     </td>
                     
                     {/* Shift-1 Status */}
-                    <td className="px-2 py-3 bg-cyan-50 border-l border-cyan-200">
+                    <td className="px-2 py-2 bg-blue-50 border-l border-blue-200">
                       <select
                         value={empData.shift1?.status || 'Present'}
                         onChange={(e) => handleStatusChange(employee._id, 'shift1', e.target.value)}
@@ -292,18 +290,18 @@ const AttendanceMarking = () => {
                     </td>
                     
                     {/* Shift-1 Remarks */}
-                    <td className="px-2 py-3 bg-cyan-50 border-r border-cyan-200">
+                    <td className="px-2 py-2 bg-blue-50 border-r border-blue-200">
                       <input
                         type="text"
                         value={empData.shift1?.remarks || ''}
                         onChange={(e) => handleRemarksChange(employee._id, 'shift1', e.target.value)}
                         placeholder="Remarks..."
-                        className="px-2 py-1 text-xs border rounded w-full"
+                        className="px-2 py-1 text-xs border border-gray-300 rounded w-full focus:outline-none focus:ring-1 focus:ring-blue-500"
                       />
                     </td>
                     
                     {/* Shift-2 Status */}
-                    <td className="px-2 py-3 bg-orange-50 border-l border-orange-200">
+                    <td className="px-2 py-2 bg-emerald-50 border-l border-emerald-200">
                       <select
                         value={empData.shift2?.status || 'Present'}
                         onChange={(e) => handleStatusChange(employee._id, 'shift2', e.target.value)}
@@ -318,7 +316,7 @@ const AttendanceMarking = () => {
                     </td>
                     
                     {/* Shift-2 Remarks */}
-                    <td className="px-2 py-3 bg-orange-50 border-r border-orange-200">
+                    <td className="px-2 py-2 bg-emerald-50 border-r border-emerald-200">
                       <input
                         type="text"
                         value={empData.shift2?.remarks || ''}
@@ -334,15 +332,16 @@ const AttendanceMarking = () => {
           </table>
         </div>
 
-        <div className="px-4 py-3 bg-slate-50 border-t border-slate-200 flex justify-end">
-          <Button
+        <div className="px-3 py-3 bg-gray-50 border-t border-gray-300 flex justify-end">
+          <button
             onClick={handleSaveAttendance}
             disabled={saving}
+            className="px-4 py-2 bg-blue-600 text-white text-xs font-bold rounded hover:bg-blue-700 disabled:bg-gray-400 disabled:cursor-not-allowed transition-colors"
           >
             {saving ? 'Saving...' : 'Save Attendance'}
-          </Button>
+          </button>
         </div>
-      </Card>
+      </div>
     </div>
   );
 };

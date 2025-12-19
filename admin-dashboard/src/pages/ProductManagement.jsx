@@ -271,61 +271,63 @@ const ProductManagement = () => {
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="min-h-screen bg-white p-4">
       {/* Header */}
-      <div className="flex justify-between items-center">
-        <h1 className="text-3xl font-bold text-slate-800">Product Management</h1>
-        <Button
-          variant="primary"
-          icon={FaPlus}
+      <div className="flex justify-between items-center mb-3 pb-2 border-b border-gray-400">
+        <h1 className="text-lg font-bold text-gray-900 uppercase flex items-center gap-2">
+          <span className="text-blue-600">📦</span>
+          PRODUCT MANAGEMENT
+        </h1>
+        <button
           onClick={() => {
             resetForm();
             setShowModal(true);
           }}
+          className="px-3 py-1.5 bg-blue-600 text-white text-xs font-bold rounded hover:bg-blue-700 transition-colors"
         >
-          Add New Product
-        </Button>
+          + Add New Product
+        </button>
       </div>
 
       {/* Statistics Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-        {stats.map((stat, idx) => {
-          const Icon = stat.icon;
-          return (
-            <Card key={idx}>
-              <div className="flex items-center">
-                <div className={`flex-shrink-0 ${stat.bgColor} rounded-lg p-3`}>
-                  <Icon className={`h-6 w-6 ${stat.textColor}`} />
-                </div>
-                <div className="ml-4">
-                  <p className="text-sm font-medium text-slate-600">{stat.label}</p>
-                  <p className="text-2xl font-bold text-slate-800">{stat.count}</p>
-                </div>
-              </div>
-            </Card>
-          );
-        })}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-3">
+        <div className="bg-blue-50 border border-blue-300 rounded p-3">
+          <div className="text-xs text-blue-700 font-bold mb-1">Total Products</div>
+          <div className="text-xl font-bold text-blue-900">{stats[0].count}</div>
+        </div>
+        <div className="bg-emerald-50 border border-emerald-300 rounded p-3">
+          <div className="text-xs text-emerald-700 font-bold mb-1">Active</div>
+          <div className="text-xl font-bold text-emerald-900">{stats[1].count}</div>
+        </div>
+        <div className="bg-gray-50 border border-gray-400 rounded p-3">
+          <div className="text-xs text-gray-700 font-bold mb-1">Brands</div>
+          <div className="text-xl font-bold text-gray-900">{stats[2].count}</div>
+        </div>
+        <div className="bg-amber-50 border border-amber-300 rounded p-3">
+          <div className="text-xs text-amber-700 font-bold mb-1">Avg MRP</div>
+          <div className="text-xl font-bold text-amber-900">{stats[3].count}</div>
+        </div>
       </div>
 
       {/* Filters */}
-      <div className="mb-6">
+      <div className="bg-gray-50 border border-gray-300 rounded p-3 mb-3">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
           <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Search</label>
+            <label className="block text-xs font-bold text-gray-700 mb-1">Search</label>
             <input
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="Search by code, name, brand..."
-              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-slate-500"
+              className="w-full px-3 py-2 border border-gray-300 rounded text-xs focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Brand</label>
+            <label className="block text-xs font-bold text-gray-700 mb-1">Brand</label>
             <select
               value={filterBrand}
               onChange={(e) => setFilterBrand(e.target.value)}
-              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-slate-500 bg-white"
+              className="w-full px-3 py-2 border border-gray-300 rounded text-xs focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 bg-white"
             >
               <option value="">All Brands</option>
               {brands.map(brand => (
@@ -334,11 +336,11 @@ const ProductManagement = () => {
             </select>
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Type</label>
+            <label className="block text-xs font-bold text-gray-700 mb-1">Type</label>
             <select
               value={filterType}
               onChange={(e) => setFilterType(e.target.value)}
-              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-slate-500 bg-white"
+              className="w-full px-3 py-2 border border-gray-300 rounded text-xs focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 bg-white"
             >
               <option value="">All Types</option>
               {types.map(type => (
@@ -347,130 +349,129 @@ const ProductManagement = () => {
             </select>
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1 invisible">Action</label>
-            <label className="flex items-center cursor-pointer h-[38px] px-3 border border-slate-200 rounded-lg bg-white">
+            <label className="block text-xs font-bold text-gray-700 mb-1 invisible">Action</label>
+            <label className="flex items-center cursor-pointer px-3 py-2 border border-gray-300 rounded bg-white">
               <input
                 type="checkbox"
                 checked={showInactive}
                 onChange={(e) => setShowInactive(e.target.checked)}
-                className="mr-2 h-4 w-4 text-slate-600 focus:ring-slate-500 border-slate-300 rounded"
+                className="mr-2 h-3 w-3 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
               />
-              <span className="text-sm text-slate-600">Show Inactive</span>
+              <span className="text-xs text-gray-700">Show Inactive</span>
             </label>
           </div>
         </div>
-        <div className="mt-2 text-xs text-slate-500">
+        <div className="mt-2 text-xs text-gray-600">
           Showing {filteredProducts.length} of {products.length} products
         </div>
       </div>
 
       {/* Products Table */}
-      <Card title="Products List">
+      <div className="border border-gray-300 rounded overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-slate-200">
-            <thead className="bg-slate-50">
+          <table className="min-w-full divide-y divide-gray-200">
+            <thead className="bg-blue-50">
               <tr>
-                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+                <th className="px-3 py-2 text-left text-xs font-bold text-gray-700 uppercase">
                   Code
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+                <th className="px-3 py-2 text-left text-xs font-bold text-gray-700 uppercase">
                   Brand Name
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+                <th className="px-3 py-2 text-left text-xs font-bold text-gray-700 uppercase">
                   Full Name
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+                <th className="px-3 py-2 text-left text-xs font-bold text-gray-700 uppercase">
                   ML
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+                <th className="px-3 py-2 text-left text-xs font-bold text-gray-700 uppercase">
                   Type
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+                <th className="px-3 py-2 text-left text-xs font-bold text-gray-700 uppercase">
                   Brand
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+                <th className="px-3 py-2 text-left text-xs font-bold text-gray-700 uppercase">
                   MRP
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+                <th className="px-3 py-2 text-left text-xs font-bold text-gray-700 uppercase">
                   Pack Size
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+                <th className="px-3 py-2 text-left text-xs font-bold text-gray-700 uppercase">
                   GST %
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+                <th className="px-3 py-2 text-left text-xs font-bold text-gray-700 uppercase">
                   HSN Code
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+                <th className="px-3 py-2 text-left text-xs font-bold text-gray-700 uppercase">
                   Available Qty
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+                <th className="px-3 py-2 text-left text-xs font-bold text-gray-700 uppercase">
                   Actions
                 </th>
               </tr>
             </thead>
-            <tbody className="bg-white divide-y divide-slate-200">
+            <tbody className="bg-white divide-y divide-gray-200">
               {loading ? (
                 <tr>
-                  <td colSpan="12" className="px-6 py-4 text-center text-slate-500">
+                  <td colSpan="12" className="px-3 py-4 text-center text-gray-600 text-xs">
                     Loading products...
                   </td>
                 </tr>
               ) : filteredProducts.length === 0 ? (
                 <tr>
-                  <td colSpan="12" className="px-6 py-4 text-center text-slate-500">
+                  <td colSpan="12" className="px-3 py-4 text-center text-gray-600 text-xs">
                     No products found
                   </td>
                 </tr>
               ) : (
                 filteredProducts.map((product) => (
-                  <tr key={product._id} className="hover:bg-slate-50">
-                    <td className="px-4 py-3 whitespace-nowrap">
-                      <div className="text-sm font-medium text-slate-800">{product.code || '-'}</div>
+                  <tr key={product._id} className="hover:bg-blue-50 transition-colors">
+                    <td className="px-3 py-2 whitespace-nowrap">
+                      <div className="text-xs font-bold text-gray-900">{product.code || '-'}</div>
                     </td>
-                    <td className="px-4 py-3 whitespace-nowrap">
-                      <div className="text-sm text-slate-700">{product.brandName}</div>
+                    <td className="px-3 py-2 whitespace-nowrap">
+                      <div className="text-xs text-gray-900">{product.brandName}</div>
                     </td>
-                    <td className="px-4 py-3 text-sm text-slate-700 max-w-md">
+                    <td className="px-3 py-2 text-xs text-gray-900 max-w-md">
                       {product.brandFullName}
                     </td>
-                    <td className="px-4 py-3 whitespace-nowrap">
-                      <div className="text-sm text-slate-700">{product.ml}</div>
+                    <td className="px-3 py-2 whitespace-nowrap">
+                      <div className="text-xs text-gray-900">{product.ml}</div>
                     </td>
-                    <td className="px-4 py-3 whitespace-nowrap">
-                      <div className="text-sm text-slate-700">{product.type}</div>
+                    <td className="px-3 py-2 whitespace-nowrap">
+                      <div className="text-xs text-gray-900">{product.type}</div>
                     </td>
-                    <td className="px-4 py-3 whitespace-nowrap">
-                      <div className="text-sm text-slate-700">{product.brand}</div>
+                    <td className="px-3 py-2 whitespace-nowrap">
+                      <div className="text-xs text-gray-900">{product.brand}</div>
                     </td>
-                    <td className="px-4 py-3 whitespace-nowrap">
-                      <div className="flex items-center text-sm font-semibold text-slate-800">
-                        <FaRupeeSign className="h-3 w-3 mr-1" />
-                        {product.mrp}
+                    <td className="px-3 py-2 whitespace-nowrap">
+                      <div className="flex items-center text-xs font-bold text-gray-900">
+                        ₹{product.mrp}
                       </div>
                     </td>
-                    <td className="px-4 py-3 whitespace-nowrap">
-                      <div className="text-sm text-slate-700">{product.packSize}</div>
+                    <td className="px-3 py-2 whitespace-nowrap">
+                      <div className="text-xs text-gray-900">{product.packSize}</div>
                     </td>
-                    <td className="px-4 py-3 whitespace-nowrap">
-                      <div className="text-sm text-slate-700">{product.gstRate ? `${product.gstRate}%` : '-'}</div>
+                    <td className="px-3 py-2 whitespace-nowrap">
+                      <div className="text-xs text-gray-900">{product.gstRate ? `${product.gstRate}%` : '-'}</div>
                     </td>
-                    <td className="px-4 py-3 whitespace-nowrap">
-                      <div className="text-sm text-slate-700">{product.hsnCode || '-'}</div>
+                    <td className="px-3 py-2 whitespace-nowrap">
+                      <div className="text-xs text-gray-900">{product.hsnCode || '-'}</div>
                     </td>
-                    <td className="px-4 py-3 whitespace-nowrap">
-                      <div className={`text-sm font-semibold ${
+                    <td className="px-3 py-2 whitespace-nowrap">
+                      <div className={`text-xs font-bold ${
                         product.availableQuantity === 0 ? 'text-rose-600' : 
-                        product.availableQuantity < 100 ? 'text-amber-500' : 
+                        product.availableQuantity < 100 ? 'text-amber-600' : 
                         'text-emerald-600'
                       }`}>
                         {product.availableQuantity || 0}
                       </div>
                     </td>
-                    <td className="px-4 py-3 whitespace-nowrap text-sm font-medium">
+                    <td className="px-3 py-2 whitespace-nowrap text-xs">
                       <div className="flex gap-2">
                         <button
                           onClick={() => handleEdit(product)}
-                          className="text-slate-600 hover:text-slate-800"
+                          className="text-gray-600 hover:text-gray-900"
                           title="Edit product"
                         >
                           <FaEdit />
@@ -490,7 +491,7 @@ const ProductManagement = () => {
             </tbody>
           </table>
         </div>
-      </Card>
+      </div>
 
       {/* Add/Edit Product Modal */}
       <Modal

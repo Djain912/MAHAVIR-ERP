@@ -6,7 +6,6 @@
 import DriverDispatch from '../models/DriverDispatch.js';
 import DriverDispatchItem from '../models/DriverDispatchItem.js';
 import CashDenomination from '../models/CashDenomination.js';
-import StockIn from '../models/StockIn.js';
 import Product from '../models/Product.js';
 import Driver from '../models/Driver.js';
 import mongoose from 'mongoose';
@@ -73,29 +72,16 @@ export const createDriverDispatch = async (dispatchData) => {
         throw new Error(`Cannot dispatch inactive product: ${product.name}`);
       }
       
-      // Get available stock for this product (FIFO)
-      const availableStock = await StockIn.find({
-        productId: item.productId,
-        remainingQuantity: { $gt: 0 }
-      }).sort({ dateReceived: 1 });
-      
-      const totalAvailable = availableStock.reduce((sum, stock) => sum + stock.remainingQuantity, 0);
+      // Check available stock directly from product
+      const totalAvailable = product.quantity || 0;
       
       if (totalAvailable < item.quantity) {
         throw new Error(`Insufficient stock for ${product.name}. Available: ${totalAvailable}, Requested: ${item.quantity}`);
       }
       
-      // Deduct stock using FIFO
-      let remainingToDeduct = item.quantity;
-      for (const stock of availableStock) {
-        if (remainingToDeduct === 0) break;
-        
-        const deductAmount = Math.min(stock.remainingQuantity, remainingToDeduct);
-        stock.remainingQuantity -= deductAmount;
-        await stock.save({ session });
-        
-        remainingToDeduct -= deductAmount;
-      }
+      // Deduct stock directly from product quantity
+      product.quantity -= item.quantity;
+      await product.save({ session });
       
       // Use provided ratePerUnit or product's current price with validation
       const ratePerUnit = item.ratePerUnit 

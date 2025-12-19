@@ -90,14 +90,14 @@ export const extractAndSavePickList = async (req, res, next) => {
           extractedData.totalNonRgbItems = enrichedItems.length - rgbItems.length;
         }
 
-        // Check if pick list already exists
+        // Check if pick list already exists (by unique loadout number)
         const existing = await PickListExtracted.findOne({ 
-          pickListNumber: extractedData.pickListNumber 
+          loadoutNumber: extractedData.loadoutNumber 
         });
 
         if (existing) {
           // Update existing picklist instead of throwing error
-          console.log('[WARN] Pick list already exists, updating:', extractedData.pickListNumber);
+          console.log('[WARN] Pick list with loadout number already exists, updating:', extractedData.loadoutNumber);
           
           // Reset approval status if re-uploading
           extractedData.approvalStatus = 'pending';
@@ -154,9 +154,8 @@ export const validateStockForPickList = async (req, res, next) => {
       return errorResponse(res, 404, 'Pick list not found');
     }
     
-    // Import Product and StockIn models
+    // Import Product model
     const Product = (await import('../models/Product.js')).default;
-    const StockIn = (await import('../models/StockIn.js')).default;
     
     const validItems = [];
     const insufficientItems = [];
@@ -195,13 +194,8 @@ export const validateStockForPickList = async (req, res, next) => {
         continue;
       }
       
-      // Calculate available stock
-      const stockBatches = await StockIn.find({
-        productId: product._id,
-        remainingQuantity: { $gt: 0 }
-      });
-      
-      const availableStock = Math.round(stockBatches.reduce((sum, batch) => sum + batch.remainingQuantity, 0) * 100) / 100;
+      // Get available stock from Product.quantity
+      const availableStock = Math.round((product.quantity || 0) * 100) / 100;
       const requiredStock = Math.round(item.sellQty * 100) / 100;
       
       if (availableStock >= requiredStock) {

@@ -207,10 +207,247 @@ export const submitCashCollection = async (collectionData) => {
     grandTotals: grandTotals || undefined
   });
 
-  console.log('💾 Saving cash collection with bill cancel items:', {
+  // ========== NEW: CALCULATE DIFF AMOUNT ==========
+  let expectedCollection = 0;
+  if (driverLoad) {
+    expectedCollection = driverLoad.totalExpectedCollection || 0;
+  } else if (dispatch) {
+    // For old dispatch system, try to get from picklist
+    const PickListExtracted = (await import('../models/PickListExtracted.js')).default;
+    if (dispatch.pickListId) {
+      const picklist = await PickListExtracted.findById(dispatch.pickListId);
+      // Use totalCollected (actual expected amount) instead of expectedCollection
+      expectedCollection = picklist?.totalCollected || picklist?.expectedCollection || 0;
+    }
+  }
+  
+  // Calculate totals for DIFF
+  const totalCash = totalCashCollected || 0;
+  const totalCheque = totalChequeReceived || 0;
+  const totalCredit = totalCreditGiven || 0;
+  const billCancel = totalBillCancelAmount || 0;
+  const dailyExpenseForCalc = dailyExpenseAmount || (commonCollection?.dailyExpenseAmount || 0);
+  
+  // DIFF AMOUNT FORMULA: Expected - (Cash + Cheque + Credit + BillCancel + DailyExpense)
+  // Driver accounts for: money collected + credit given + bill cancel items + daily expenses
+  const totalAccountedFor = totalCash + totalCheque + totalCredit + billCancel + dailyExpenseForCalc;
+  const diffAmount = expectedCollection - totalAccountedFor;
+  
+  cashCollection.expectedCollection = expectedCollection;
+  cashCollection.diffAmount = diffAmount;
+  cashCollection.calculationDetails = {
+    expectedCollection,
+    totalCash,
+    totalCheque,
+    totalCredit,
+    billCancelAmount: billCancel,
+    dailyExpense: dailyExpenseForCalc,
+    diffAmount
+  };
+  
+  console.log('💰 DIFF Amount Calculated:', {
+    expectedCollection,
+    totalCash,
+    totalCheque,
+    totalCredit,
+    billCancel,
+    dailyExpense: dailyExpenseForCalc,
+    diffAmount: diffAmount >= 0 ? `+${diffAmount} EXTRA` : `${diffAmount} SHORT`
+  });
+  
+  // ========== NEW: CALCULATE SEPARATELY FOR EACH SECTION ==========
+  // PICKLIST CALCULATION
+  if (picklistCollection && driverLoad) {
+    const picklistExpected = driverLoad.pickListTotals?.totalCollected || driverLoad.pickListTotals?.totalMrpValue || 0;
+    const picklistCash = picklistCollection.cashCollection?.totalCashCollected || 0;
+    const picklistCheque = picklistCollection.chequeCollection?.totalChequeReceived || 0;
+    const picklistCredit = picklistCollection.creditCollection?.totalCreditGiven || 0;
+    const picklistBillCancel = totalBillCancelAmount || 0;
+    const picklistExpense = picklistCollection.emptyBottlesCollection?.dailyExpenseAmount || 0;
+    
+    const picklistAccountedFor = picklistCash + picklistCheque + picklistCredit + picklistBillCancel + picklistExpense;
+    const picklistVariance = picklistExpected - picklistAccountedFor;
+    
+    cashCollection.picklistCalculation = {
+      expected: picklistExpected,
+      cash: picklistCash,
+      cheque: picklistCheque,
+      credit: picklistCredit,
+      billCancel: picklistBillCancel,
+      dailyExpense: picklistExpense,
+      totalAccountedFor: picklistAccountedFor,
+      variance: picklistVariance
+    };
+    
+    console.log('📄 Picklist Calculation:', {
+      expected: picklistExpected,
+      accounted: picklistAccountedFor,
+      variance: picklistVariance >= 0 ? `+${picklistVariance} SHORT` : `${Math.abs(picklistVariance)} EXTRA`
+    });
+  }
+  
+  // COUNTER SALE CALCULATION
+  if (counterSaleCollection && driverLoad) {
+    const counterExpected = driverLoad.counterSalesTotals?.totalAmount || 0;
+    const counterCash = counterSaleCollection.cashCollection?.totalCashCollected || 0;
+    const counterCheque = counterSaleCollection.chequeCollection?.totalChequeReceived || 0;
+    const counterCredit = counterSaleCollection.creditCollection?.totalCreditGiven || 0;
+    const counterBillCancel = counterSaleCollection.billCancelAmount || 0;
+    const counterExpense = counterSaleCollection.dailyExpenseAmount || 0;
+    
+    const counterAccountedFor = counterCash + counterCheque + counterCredit + counterBillCancel + counterExpense;
+    const counterVariance = counterExpected - counterAccountedFor;
+    
+    cashCollection.counterCalculation = {
+      expected: counterExpected,
+      cash: counterCash,
+      cheque: counterCheque,
+      credit: counterCredit,
+      billCancel: counterBillCancel,
+      dailyExpense: counterExpense,
+      totalAccountedFor: counterAccountedFor,
+      variance: counterVariance
+    };
+    
+    console.log('🏪 Counter Sale Calculation:', {
+      expected: counterExpected,
+      accounted: counterAccountedFor,
+      variance: counterVariance >= 0 ? `+${counterVariance} SHORT` : `${Math.abs(counterVariance)} EXTRA`
+    });
+  }
+  
+  // MANUAL PRODUCTS CALCULATION
+  if (manualProductsCollection && driverLoad) {
+    const manualExpected = driverLoad.manualProductsTotals?.totalValue || 0;
+    const manualCash = manualProductsCollection.cashCollection?.totalCashCollected || 0;
+    const manualCheque = manualProductsCollection.chequeCollection?.totalChequeReceived || 0;
+    const manualCredit = manualProductsCollection.creditCollection?.totalCreditGiven || 0;
+    const manualBillCancel = manualProductsCollection.billCancelAmount || 0;
+    const manualExpense = manualProductsCollection.dailyExpenseAmount || 0;
+    
+    const manualAccountedFor = manualCash + manualCheque + manualCredit + manualBillCancel + manualExpense;
+    const manualVariance = manualExpected - manualAccountedFor;
+    
+    cashCollection.manualCalculation = {
+      expected: manualExpected,
+      cash: manualCash,
+      cheque: manualCheque,
+      credit: manualCredit,
+      billCancel: manualBillCancel,
+      dailyExpense: manualExpense,
+      totalAccountedFor: manualAccountedFor,
+      variance: manualVariance
+    };
+    
+    console.log('🛍️ Manual Products Calculation:', {
+      expected: manualExpected,
+      accounted: manualAccountedFor,
+      variance: manualVariance >= 0 ? `+${manualVariance} SHORT` : `${Math.abs(manualVariance)} EXTRA`
+    });
+  }
+  
+  // COMMON COLLECTION CALCULATION
+  if (commonCollection) {
+    const commonCash = commonCollection.cashCollection?.totalCashCollected || 0;
+    const commonCheque = commonCollection.chequeCollection?.totalChequeReceived || 0;
+    const commonCredit = commonCollection.creditCollection?.totalCreditGiven || 0;
+    const commonCreditReceived = commonCollection.creditReceived || 0;
+    const commonBounceReceived = commonCollection.bounceReceived || 0;
+    const commonExpense = commonCollection.dailyExpenseAmount || 0;
+    
+    const commonAccountedFor = commonCash + commonCheque + commonCredit + commonCreditReceived + commonBounceReceived + commonExpense;
+    
+    cashCollection.commonCalculation = {
+      expected: 0, // Common has no expected amount
+      cash: commonCash,
+      cheque: commonCheque,
+      credit: commonCredit,
+      creditReceived: commonCreditReceived,
+      bounceReceived: commonBounceReceived,
+      dailyExpense: commonExpense,
+      totalAccountedFor: commonAccountedFor,
+      variance: 0 // No variance for common
+    };
+    
+    console.log('💼 Common Collection:', {
+      total: commonAccountedFor,
+      creditReceived: commonCreditReceived,
+      bounceReceived: commonBounceReceived
+    });
+  }
+  
+  // ========== NEW: CALCULATE RGB SHORT MORE ==========
+  if (driverLoad && driverLoad.pickListItems) {
+    // Extract RGB items from picklist
+    const rgbItems = driverLoad.pickListItems.filter(item => item.isRgb === true);
+    const totalRGBLoaded = rgbItems.reduce((sum, item) => sum + (item.loQty || 0), 0);
+    const sellQty = rgbItems.reduce((sum, item) => sum + (item.sellQty || 0), 0);
+    
+    // actualReturn = sellQty (driver returns empties equal to sold)
+    const actualReturn = sellQty;
+    
+    // RGB Calculation
+    const emptyField = totalRGBLoaded - sellQty;
+    const ans = actualReturn + emptyField;
+    const dayWiseShort = totalRGBLoaded - ans;
+    
+    // Get previous cumulative
+    const previousCollections = await CashCollection.find({ 
+      driverId,
+      createdAt: { $lt: new Date() }
+    }).sort({ createdAt: -1 }).limit(1);
+    
+    const previousCumulative = previousCollections[0]?.rgbCalculation?.cumulativeShort || 0;
+    const cumulativeShort = previousCumulative + dayWiseShort;
+    
+    cashCollection.rgbCalculation = {
+      totalRGBLoaded,
+      sellQty,
+      actualReturn,
+      expectedReturn: sellQty,
+      emptyField,
+      shortMore: dayWiseShort,
+      dayWiseShort,
+      cumulativeShort
+    };
+    
+    console.log('🍾 RGB Calculation:', {
+      totalRGBLoaded,
+      sellQty,
+      actualReturn,
+      emptyField,
+      dayWiseShort: dayWiseShort >= 0 ? `+${dayWiseShort} SHORT` : `${Math.abs(dayWiseShort)} EXTRA`,
+      cumulativeShort: cumulativeShort >= 0 ? `+${cumulativeShort} SHORT` : `${Math.abs(cumulativeShort)} EXTRA`
+    });
+  }
+  
+  // ========== NEW: ADD BACK BILL CANCEL ITEMS TO INVENTORY ==========
+  if (billCancelItems && billCancelItems.length > 0) {
+    const Product = (await import('../models/Product.js')).default;
+    
+    console.log(`📦 Adding back ${billCancelItems.length} canceled items to inventory...`);
+    
+    for (const item of billCancelItems) {
+      if (item.productId && item.quantity > 0) {
+        const product = await Product.findById(item.productId);
+        if (product) {
+          const previousQty = product.quantity;
+          product.quantity += item.quantity;
+          await product.save();
+          
+          console.log(`  ✅ ${item.productName}: Added ${item.quantity} back (${previousQty} → ${product.quantity})`);
+        }
+      }
+    }
+    
+    console.log(`✅ Bill cancel items restored to inventory`);
+  }
+
+  console.log('💾 Saving cash collection with all calculations:', {
     billCancelItemsCount: billCancelItems?.length,
-    billCancelItems: JSON.stringify(billCancelItems),
-    totalBillCancelAmount
+    totalBillCancelAmount,
+    diffAmount,
+    rgbShort: cashCollection.rgbCalculation?.dayWiseShort || 0
   });
 
   await cashCollection.save();

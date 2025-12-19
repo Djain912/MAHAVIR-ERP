@@ -46,17 +46,31 @@ class PickListExtractor:
             return None
     
     def extract_header_info(self, text):
-        """Extract header information from the first page"""
+        """Extract header information from the page"""
         lines = text.split('\n')
         
-        # Extract Pick List Number (from header like "11521003000269")
-        for line in lines[:5]:
+        # Extract Pick List Number - Try multiple patterns
+        # Pattern 1: 14-digit number at start of line (like "11521003000269")
+        for line in lines[:20]:  # Look in first 20 lines instead of just 5
             if re.match(r'^\d{14}', line):
                 self.data['pickListNumber'] = line.split()[0]
                 # Extract dates from same line
                 date_match = re.findall(r'\d{1,2}\s+\w{3}\s+\d{4}', line)
                 if date_match:
                     self.data['createdDate'] = self.parse_date(date_match[0])
+                break
+        
+        # Pattern 2: "Pick List Number : XXXXX" format
+        if not self.data['pickListNumber']:
+            pick_num_match = re.search(r'Pick\s*List\s*(?:Number|No\.?)\s*:\s*(\d+)', text, re.I)
+            if pick_num_match:
+                self.data['pickListNumber'] = pick_num_match.group(1).strip()
+        
+        # Pattern 3: Any 14-digit number in the text (as fallback)
+        if not self.data['pickListNumber']:
+            pick_num_match = re.search(r'\b(\d{14})\b', text)
+            if pick_num_match:
+                self.data['pickListNumber'] = pick_num_match.group(1).strip()
         
         # Extract Loadout Number
         loadout_match = re.search(r'Loadout No\s*:\s*([A-Z0-9-]+)', text)
@@ -137,13 +151,34 @@ class PickListExtractor:
             return item_code, item_name
         return item_str.strip(), item_str.strip()
     
-    def extract_items_from_tables(self, pdf):
-        """Extract all items from tables across all pages"""
+    def find_second_picklist_page(self, pdf):
+        """Find the page index where 'Pick List' header appears for the 2nd time"""
+        pick_list_count = 0
+        
+        for page_num, page in enumerate(pdf.pages):
+            text = page.extract_text() or ""
+            # Look for "Pick List" header at the start of the page (within first 500 chars)
+            if re.search(r'Pick\s*List', text[:500], re.I):
+                pick_list_count += 1
+                if pick_list_count == 2:
+                    print(f"Found 2nd 'Pick List' header on page {page_num + 1}", file=sys.stderr)
+                    return page_num
+        
+        # If 2nd occurrence not found, start from beginning
+        print(f"Warning: Only found {pick_list_count} 'Pick List' header(s). Starting from page 1.", file=sys.stderr)
+        return 0
+    
+    def extract_items_from_tables(self, pdf, start_page=0):
+        """Extract all items from tables across all pages starting from start_page"""
         all_items = []
         current_category1 = None
         current_category2 = None
         
         for page_num, page in enumerate(pdf.pages):
+            # Skip pages before start_page
+            if page_num < start_page:
+                continue
+                
             tables = page.extract_tables()
             
             if not tables:
@@ -217,22 +252,26 @@ class PickListExtractor:
         """Main extraction method"""
         try:
             with pdfplumber.open(self.pdf_path) as pdf:
-                # Extract header from first page
-                first_page_text = pdf.pages[0].extract_text() or ""
+                # Find the page with 2nd "Pick List" header occurrence
+                start_page = self.find_second_picklist_page(pdf)
+                
+                # Extract header from the start page (2nd Pick List page)
+                first_page_text = pdf.pages[start_page].extract_text() or ""
                 self.extract_header_info(first_page_text)
                 
-                # Extract text from all pages for summary fields
+                # Extract text from all pages starting from start_page for summary fields
                 all_pages_text = ""
-                for page in pdf.pages:
-                    page_text = page.extract_text() or ""
-                    all_pages_text += page_text + "\n"
+                for page_num, page in enumerate(pdf.pages):
+                    if page_num >= start_page:
+                        page_text = page.extract_text() or ""
+                        all_pages_text += page_text + "\n"
                 
                 # Extract summary fields (expectedCollection, totalCollected, totalItems)
                 # These can be on any page (first page or last page)
                 self.extract_summary_info(all_pages_text)
                 
-                # Extract items from all pages
-                self.data['items'] = self.extract_items_from_tables(pdf)
+                # Extract items from all pages starting from start_page
+                self.data['items'] = self.extract_items_from_tables(pdf, start_page)
                 
                 # If totalItems wasn't extracted from PDF, use items count
                 if self.data['totalItems'] == 0:

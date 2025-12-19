@@ -230,12 +230,12 @@ export default function ExpenseTracking() {
 
   const getStatusBadge = (status) => {
     const colors = {
-      Pending: 'bg-amber-100 text-amber-800',
-      Approved: 'bg-emerald-100 text-emerald-800',
-      Rejected: 'bg-rose-100 text-rose-800'
+      Pending: 'bg-amber-100 text-amber-800 border-amber-300',
+      Approved: 'bg-emerald-100 text-emerald-800 border-emerald-300',
+      Rejected: 'bg-rose-100 text-rose-800 border-rose-300'
     };
     return (
-      <span className={`px-2 py-1 rounded-full text-xs font-medium ${colors[status]}`}>
+      <span className={`px-2 py-0.5 rounded text-xs font-bold border ${colors[status]}`}>
         {status}
       </span>
     );
@@ -244,74 +244,74 @@ export default function ExpenseTracking() {
   if (loading && !expenses.length) return <Loading />;
 
   return (
-    <div className="space-y-6">
+    <div className="min-h-screen bg-white p-4">
       {/* Header */}
-      <div className="flex justify-between items-center">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-800">Expense Tracking</h1>
-          <p className="text-slate-600">Monitor daily expenses with denomination breakdown</p>
-        </div>
-        <Button onClick={() => setShowModal(true)}>
+      <div className="flex justify-between items-center mb-3 pb-2 border-b border-gray-400">
+        <h1 className="text-lg font-bold text-gray-900 uppercase flex items-center gap-2">
+          <span className="text-blue-600">💸</span>
+          EXPENSE TRACKING
+        </h1>
+        <Button onClick={() => setShowModal(true)} className="px-3 py-1.5 bg-blue-600 text-white rounded text-xs font-bold hover:bg-blue-700 border border-blue-700">
           Add Expense
         </Button>
       </div>
 
       {/* Daily Summary Cards */}
       {dailySummary?.summary && (
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-          <Card>
-            <div className="text-sm text-slate-600">Total Expenses</div>
-            <div className="text-2xl font-bold text-slate-800">{dailySummary.summary.totalExpenses}</div>
-          </Card>
-          <Card>
-            <div className="text-sm text-slate-600">Total Amount</div>
-            <div className="text-2xl font-bold text-slate-800">₹{dailySummary.summary.totalAmount?.toFixed(2)}</div>
-          </Card>
-          <Card>
-            <div className="text-sm text-slate-600">Pending</div>
-            <div className="text-2xl font-bold text-amber-500">{dailySummary.summary.byStatus?.Pending || 0}</div>
-          </Card>
-          <Card>
-            <div className="text-sm text-slate-600">Approved</div>
-            <div className="text-2xl font-bold text-emerald-600">{dailySummary.summary.byStatus?.Approved || 0}</div>
-          </Card>
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
+          <div className="bg-blue-50 border border-blue-300 rounded p-3">
+            <div className="text-xs text-blue-700 font-bold mb-1">Total Expenses</div>
+            <div className="text-xl font-bold text-blue-900">{dailySummary.summary.totalExpenses}</div>
+          </div>
+          <div className="bg-gray-50 border border-gray-300 rounded p-3">
+            <div className="text-xs text-gray-700 font-bold mb-1">Total Amount</div>
+            <div className="text-xl font-bold text-gray-900">₹{(dailySummary.summary.totalAmount || 0).toLocaleString('en-IN')}</div>
+          </div>
+          <div className="bg-amber-50 border border-amber-300 rounded p-3">
+            <div className="text-xs text-amber-700 font-bold mb-1">Pending</div>
+            <div className="text-xl font-bold text-amber-900">{dailySummary.summary.byStatus?.Pending || 0}</div>
+          </div>
+          <div className="bg-emerald-50 border border-emerald-300 rounded p-3">
+            <div className="text-xs text-emerald-700 font-bold mb-1">Approved</div>
+            <div className="text-xl font-bold text-emerald-900">{dailySummary.summary.byStatus?.Approved || 0}</div>
+          </div>
         </div>
       )}
 
       {/* Category Breakdown */}
       {dailySummary?.summary?.byCategory && Object.keys(dailySummary.summary.byCategory).length > 0 && (
-        <Card>
-          <h3 className="font-semibold text-slate-800 mb-4">Category Breakdown</h3>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div className="border border-gray-300 rounded p-3 mb-3">
+          <h3 className="text-sm font-bold uppercase text-gray-900 mb-3 pb-2 border-b border-gray-300">Category Breakdown</h3>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             {Object.entries(dailySummary.summary.byCategory).map(([category, data]) => (
-              <div key={category} className="border-l-4 border-slate-500 pl-3">
-                <div className="text-sm text-slate-600">{category}</div>
-                <div className="font-semibold text-slate-800">₹{data.amount?.toFixed(2)}</div>
-                <div className="text-xs text-slate-500">{data.count} entries</div>
+              <div key={category} className="bg-gray-50 border border-gray-300 rounded p-2">
+                <div className="text-xs font-bold text-gray-700">{category}</div>
+                <div className="text-sm font-bold text-gray-900">₹{(data.amount || 0).toLocaleString('en-IN')}</div>
+                <div className="text-xs text-gray-600">{data.count} entries</div>
               </div>
             ))}
           </div>
-        </Card>
+        </div>
       )}
 
       {/* Filters */}
-      <div className="mb-6">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
+      <div className="bg-gray-50 border border-gray-300 rounded p-3 mb-3">
+        <div className="grid grid-cols-3 gap-2">
           <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Date</label>
+            <label className="block text-xs font-bold text-gray-700 mb-1">Date</label>
             <input
               type="date"
               value={selectedDate}
               onChange={(e) => setSelectedDate(e.target.value)}
-              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500"
+              className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500"
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Status</label>
+            <label className="block text-xs font-bold text-gray-700 mb-1">Status</label>
             <select
               value={filterStatus}
               onChange={(e) => setFilterStatus(e.target.value)}
-              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500 bg-white"
+              className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500"
             >
               <option value="All">All Status</option>
               <option value="Pending">Pending</option>
@@ -320,11 +320,11 @@ export default function ExpenseTracking() {
             </select>
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Category</label>
+            <label className="block text-xs font-bold text-gray-700 mb-1">Category</label>
             <select
               value={filterCategory}
               onChange={(e) => setFilterCategory(e.target.value)}
-              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500 bg-white"
+              className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500"
             >
               <option value="All">All Categories</option>
               {EXPENSE_CATEGORIES.map(cat => (
@@ -336,18 +336,18 @@ export default function ExpenseTracking() {
       </div>
 
       {/* Expenses Table */}
-      <Card>
+      <div className="border border-gray-300 rounded overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-slate-200">
-            <thead className="bg-slate-50">
+          <table className="w-full">
+            <thead className="bg-blue-50 border-b border-gray-300">
               <tr>
-                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Date</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Category</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Description</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Amount</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Payment</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Status</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Actions</th>
+                <th className="px-3 py-2 text-left text-xs font-bold text-gray-700 uppercase">Date</th>
+                <th className="px-3 py-2 text-left text-xs font-bold text-gray-700 uppercase">Category</th>
+                <th className="px-3 py-2 text-left text-xs font-bold text-gray-700 uppercase">Description</th>
+                <th className="px-3 py-2 text-right text-xs font-bold text-gray-700 uppercase">Amount</th>
+                <th className="px-3 py-2 text-center text-xs font-bold text-gray-700 uppercase">Payment</th>
+                <th className="px-3 py-2 text-center text-xs font-bold text-gray-700 uppercase">Status</th>
+                <th className="px-3 py-2 text-center text-xs font-bold text-gray-700 uppercase">Actions</th>
               </tr>
             </thead>
             <tbody className="bg-white divide-y divide-slate-200">
@@ -408,7 +408,7 @@ export default function ExpenseTracking() {
             </tbody>
           </table>
         </div>
-      </Card>
+      </div>
 
       {/* Add Expense Modal */}
       <Modal

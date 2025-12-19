@@ -168,6 +168,7 @@ const driverLoadSchema = new mongoose.Schema({
     totalSellQty: { type: Number, default: 0 },
     totalLoadInQty: { type: Number, default: 0 },
     totalMrpValue: { type: Number, default: 0 },
+    totalCollected: { type: Number, default: 0 },
     rgbItems: { type: Number, default: 0 }
   },
   
@@ -305,7 +306,8 @@ driverLoadSchema.pre('save', function(next) {
   }
   
   // Calculate grand totals
-  const pickListValue = this.pickListTotals?.totalMrpValue || 0;
+  // Use totalCollected from picklist (actual expected amount), not MRP value
+  const pickListValue = this.pickListTotals?.totalCollected || this.pickListTotals?.totalMrpValue || 0;
   const manualValue = this.manualProductsTotals?.totalValue || 0;
   const counterSaleValue = this.counterSalesTotals?.totalAmount || 0;
   

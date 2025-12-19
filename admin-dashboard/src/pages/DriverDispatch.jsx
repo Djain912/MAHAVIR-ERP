@@ -303,69 +303,52 @@ const DriverDispatch = () => {
   };
 
   return (
-    <div>
-      <div className="flex justify-between items-center mb-6">
-        <h1 className="text-3xl font-bold text-slate-800">Driver Dispatch</h1>
+    <div className="min-h-screen bg-white p-4">
+      <div className="flex justify-between items-center mb-3 pb-2 border-b border-gray-400">
+        <h1 className="text-lg font-bold text-gray-900 uppercase flex items-center gap-2">
+          <span className="text-blue-600">🚚</span>
+          DRIVER DISPATCH
+        </h1>
         <button
           onClick={() => setShowCreateModal(true)}
-          className="flex items-center gap-2 bg-slate-800 text-white px-4 py-2 rounded-xl hover:bg-slate-700 transition-colors"
+          className="px-3 py-1.5 bg-blue-600 text-white text-xs font-bold rounded hover:bg-blue-700 transition-colors"
         >
-          <FaPlus /> Create New Dispatch
+          + Create New Dispatch
         </button>
       </div>
 
       {/* Statistics Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-6">
-        <Card>
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-slate-500 text-sm">Total Dispatches</p>
-              <p className="text-2xl font-bold text-slate-800">{stats.totalDispatches}</p>
-            </div>
-            <FaTruck className="text-3xl text-slate-600" />
-          </div>
-        </Card>
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-3">
+        <div className="bg-blue-50 border border-blue-300 rounded p-3">
+          <div className="text-xs text-blue-700 font-bold mb-1">Total Dispatches</div>
+          <div className="text-xl font-bold text-blue-900">{stats.totalDispatches}</div>
+        </div>
 
-        <Card>
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-slate-500 text-sm">Active Dispatches</p>
-              <p className="text-2xl font-bold text-emerald-600">{stats.activeDispatches}</p>
-            </div>
-            <FaTruck className="text-3xl text-emerald-600" />
-          </div>
-        </Card>
+        <div className="bg-emerald-50 border border-emerald-300 rounded p-3">
+          <div className="text-xs text-emerald-700 font-bold mb-1">Active Dispatches</div>
+          <div className="text-xl font-bold text-emerald-900">{stats.activeDispatches}</div>
+        </div>
 
-        <Card>
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-slate-500 text-sm">Completed Today</p>
-              <p className="text-2xl font-bold text-slate-700">{stats.completedToday}</p>
-            </div>
-            <FaCheck className="text-3xl text-slate-700" />
-          </div>
-        </Card>
+        <div className="bg-gray-50 border border-gray-400 rounded p-3">
+          <div className="text-xs text-gray-700 font-bold mb-1">Completed Today</div>
+          <div className="text-xl font-bold text-gray-900">{stats.completedToday}</div>
+        </div>
 
-        <Card>
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-slate-500 text-sm">Stock Value (Active)</p>
-              <p className="text-2xl font-bold text-slate-800">₹{stats.totalStockValue.toFixed(2)}</p>
-            </div>
-            <FaTruck className="text-3xl text-slate-600" />
-          </div>
-        </Card>
+        <div className="bg-amber-50 border border-amber-300 rounded p-3">
+          <div className="text-xs text-amber-700 font-bold mb-1">Stock Value (Active)</div>
+          <div className="text-xl font-bold text-amber-900">₹{stats.totalStockValue.toFixed(2)}</div>
+        </div>
       </div>
 
       {/* Filters */}
-      <div className="mb-6">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
+      <div className="bg-gray-50 border border-gray-300 rounded p-3 mb-3">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Status</label>
+            <label className="block text-xs font-bold text-gray-700 mb-1">Status</label>
             <select
               value={filterStatus}
               onChange={(e) => setFilterStatus(e.target.value)}
-              className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-slate-500 focus:border-transparent bg-white"
+              className="w-full border border-gray-300 rounded px-3 py-2 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 bg-white"
             >
               <option value="">All Statuses</option>
               <option value="Active">Active</option>
@@ -375,11 +358,11 @@ const DriverDispatch = () => {
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Driver</label>
+            <label className="block text-xs font-bold text-gray-700 mb-1">Driver</label>
             <select
               value={filterDriver}
               onChange={(e) => setFilterDriver(e.target.value)}
-              className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-slate-500 focus:border-transparent bg-white"
+              className="w-full border border-gray-300 rounded px-3 py-2 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 bg-white"
             >
               <option value="">All Drivers</option>
               {drivers.map(driver => (

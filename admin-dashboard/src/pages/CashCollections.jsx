@@ -3,6 +3,7 @@
  * Displays all cash allocations from daily cash collections
  * Two views: Day-wise and Overall
  * Shows bill-level detail linking and denomination tracking
+ * UNDO
  */
 
 import React, { useState, useEffect } from 'react';
@@ -11,7 +12,8 @@ import { toast } from 'react-toastify';
 import { 
   FaMoneyBillWave, FaCalendarDay, FaList, FaSearch, 
   FaFilter, FaDownload, FaFileInvoice, FaTimes,
-  FaCheckCircle, FaCoins, FaHistory
+  FaCheckCircle, FaCoins, FaHistory, FaSort,
+  FaSortUp, FaSortDown
 } from 'react-icons/fa';
 import api from '../services/api';
 
@@ -41,6 +43,7 @@ const CashCollections = () => {
   const [drivers, setDrivers] = useState([]);
   const [selectedCash, setSelectedCash] = useState(null);
   const [showDetailsModal, setShowDetailsModal] = useState(false);
+  const [sortConfig, setSortConfig] = useState({ key: 'date', direction: 'desc' });
 
   useEffect(() => {
     fetchDrivers();
@@ -50,6 +53,25 @@ const CashCollections = () => {
   useEffect(() => {
     applyFilters();
   }, [cashData, filters.customerSearch, filters.billNumber]);
+
+  useEffect(() => {
+    if (sortConfig.key) {
+      const sorted = [...filteredData].sort((a, b) => {
+        let aValue = a[sortConfig.key];
+        let bValue = b[sortConfig.key];
+        
+        if (sortConfig.key === 'date' || sortConfig.key === 'collectionDate') {
+          aValue = new Date(aValue || a.date || a.collectionDate);
+          bValue = new Date(bValue || b.date || b.collectionDate);
+        }
+        
+        if (aValue < bValue) return sortConfig.direction === 'asc' ? -1 : 1;
+        if (aValue > bValue) return sortConfig.direction === 'asc' ? 1 : -1;
+        return 0;
+      });
+      setFilteredData(sorted);
+    }
+  }, [sortConfig]);
 
   const fetchDrivers = async () => {
     try {
@@ -77,6 +99,7 @@ const CashCollections = () => {
         const data = response.data.data;
         setCashData(data.items || []);
         setSummary(data.summary || summary);
+        setFilteredData(data.items || []);
       }
     } catch (error) {
       console.error('Error fetching cash data:', error);
@@ -89,7 +112,6 @@ const CashCollections = () => {
   const applyFilters = () => {
     let filtered = [...cashData];
     
-    // Customer search
     if (filters.customerSearch) {
       const search = filters.customerSearch.toLowerCase();
       filtered = filtered.filter(item => 
@@ -98,7 +120,6 @@ const CashCollections = () => {
       );
     }
     
-    // Bill number search
     if (filters.billNumber) {
       const search = filters.billNumber.toLowerCase();
       filtered = filtered.filter(item => 
@@ -143,9 +164,9 @@ const CashCollections = () => {
 
   const getStatusBadge = (item) => {
     if (item.isSegregated) {
-      return <span className="px-2 py-1 bg-emerald-100 text-emerald-800 text-xs font-semibold rounded-full">Allocated</span>;
+      return <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 text-xs font-semibold border border-emerald-300">Allocated</span>;
     }
-    return <span className="px-2 py-1 bg-rose-100 text-rose-800 text-xs font-semibold rounded-full">Pending Bifurcation</span>;
+    return <span className="px-2 py-0.5 bg-rose-100 text-rose-800 text-xs font-semibold border border-rose-300">Pending</span>;
   };
 
   const handleViewDetails = (cash) => {
@@ -154,90 +175,66 @@ const CashCollections = () => {
   };
 
   const getDenominationBreakdown = (denominations) => {
-    if (!denominations || denominations.length === 0) return 'No breakdown';
+    if (!denominations || denominations.length === 0) return '-';
     return denominations.map(d => `₹${d.noteValue}×${d.noteCount}`).join(', ');
+  };
+
+  const handleSort = (key) => {
+    let direction = 'asc';
+    if (sortConfig.key === key && sortConfig.direction === 'asc') {
+      direction = 'desc';
+    }
+    setSortConfig({ key, direction });
+  };
+
+  const SortIcon = ({ columnKey }) => {
+    if (sortConfig.key !== columnKey) return <FaSort className="text-gray-400" />;
+    return sortConfig.direction === 'asc' ? 
+      <FaSortUp className="text-blue-600" /> : 
+      <FaSortDown className="text-blue-600" />;
   };
 
   const renderDayWiseView = () => {
     const groupedData = groupByDate(filteredData);
     
     return (
-      <div className="space-y-6">
+      <div className="space-y-2">
         {groupedData.length === 0 ? (
-          <div className="text-center py-12 bg-slate-50 rounded-xl">
-            <FaMoneyBillWave className="mx-auto text-6xl text-slate-300 mb-4" />
-            <p className="text-slate-500 text-lg">No cash records found</p>
-            <p className="text-slate-400 text-sm mt-2">Try adjusting your filters</p>
+          <div className="text-center py-12 bg-white border border-gray-300">
+            <FaMoneyBillWave className="mx-auto text-4xl text-gray-300 mb-4" />
+            <p className="text-gray-500">No cash records found</p>
+            <p className="text-gray-400 text-sm mt-1">Try adjusting your filters</p>
           </div>
         ) : (
           groupedData.map((dayGroup) => (
-            <div key={dayGroup.date} className="bg-white border-2 border-slate-200 rounded-xl overflow-hidden shadow-sm">
-              {/* Date Header */}
-              <div className="bg-slate-800 text-white px-6 py-3 flex justify-between items-center">
-                <div className="flex items-center gap-3">
-                  <FaCalendarDay className="text-lg" />
-                  <h3 className="text-lg font-bold">{formatDate(dayGroup.date)}</h3>
-                  <span className="text-sm opacity-80">({dayGroup.items.length} entries)</span>
+            <div key={dayGroup.date} className="bg-white border border-gray-300">
+              <div className="bg-blue-50 border-b border-gray-300 px-4 py-2 flex justify-between items-center">
+                <div className="flex items-center gap-2">
+                  <FaCalendarDay className="text-sm text-blue-600" />
+                  <h3 className="text-sm font-bold text-gray-900">{formatDate(dayGroup.date)}</h3>
+                  <span className="text-xs text-gray-600">({dayGroup.items.length} entries)</span>
                 </div>
-                <div className="flex gap-6 text-sm">
-                  <div>
-                    <span className="opacity-80">Total Cash:</span>{' '}
-                    <span className="font-bold">{formatCurrency(dayGroup.totalCash)}</span>
-                  </div>
+                <div className="text-xs font-bold text-blue-700">
+                  Total: {formatCurrency(dayGroup.totalCash)}
                 </div>
               </div>
               
-              {/* Cash Items */}
-              <div className="divide-y divide-slate-100">
+              <div className="divide-y divide-gray-200">
                 {dayGroup.items.map((cash, idx) => (
                   <div 
-                    key={cash.id || idx} 
-                    className="px-6 py-4 hover:bg-slate-50 cursor-pointer transition-colors"
+                    key={cash.id || cash._id || idx} 
+                    className="px-4 py-2 hover:bg-blue-50 cursor-pointer grid grid-cols-12 gap-2 items-center text-xs"
                     onClick={() => handleViewDetails(cash)}
                   >
-                    <div className="flex justify-between items-start">
-                      <div className="flex-1">
-                        <div className="flex items-center gap-3 mb-2">
-                          <h4 className="text-[13px] font-bold text-slate-900">{cash.customerName}</h4>
-                          {getStatusBadge(cash)}
-                        </div>
-                        <div className="grid grid-cols-3 gap-4 text-[13px]">
-                          <div>
-                            <span className="text-slate-500">Bill:</span>{' '}
-                            <span className="font-semibold text-slate-900">
-                              {cash.billNumber || cash.pickListNumber || 'N/A'}
-                            </span>
-                            {cash.billReference && (
-                              <span className="ml-2 text-xs bg-blue-100 text-blue-800 px-2 py-0.5 rounded">
-                                {cash.billReference.type}
-                              </span>
-                            )}
-                          </div>
-                          <div>
-                            <span className="text-slate-500">Load:</span>{' '}
-                            <span className="font-semibold text-slate-900">{cash.loadNumber || 'N/A'}</span>
-                          </div>
-                          <div>
-                            <span className="text-slate-500">Customer Type:</span>{' '}
-                            <span className="font-semibold text-slate-900">{cash.customerType || 'N/A'}</span>
-                          </div>
-                        </div>
-                        {cash.denominations && cash.denominations.length > 0 && (
-                          <p className="text-xs text-slate-600 mt-2">
-                            <FaCoins className="inline mr-1" />
-                            {getDenominationBreakdown(cash.denominations)}
-                            {cash.coins > 0 && ` + Coins: ₹${cash.coins}`}
-                          </p>
-                        )}
-                        {cash.remarks && (
-                          <p className="text-xs text-slate-600 mt-2 italic">"{cash.remarks}"</p>
-                        )}
-                      </div>
-                      <div className="text-right ml-6">
-                        <div className="text-[13px] text-slate-500 mb-1">Cash Amount</div>
-                        <div className="text-lg font-bold text-emerald-900">{formatCurrency(cash.amount)}</div>
-                      </div>
+                    <div className="col-span-3">
+                      <div className="font-medium text-gray-900">{cash.customerName || cash.shopName || '-'}</div>
+                      {cash.customerPhone && <div className="text-xs text-gray-500">{cash.customerPhone}</div>}
                     </div>
+                    <div className="col-span-2 text-gray-700">{cash.billNumber || cash.pickListNumber || '-'}</div>
+                    <div className="col-span-2 text-gray-700">{cash.loadNumber || cash.driverLoadNumber || '-'}</div>
+                    <div className="col-span-2 text-gray-700">{cash.customerType || cash.shopType || cash.billType || '-'}</div>
+                    <div className="col-span-2">{getStatusBadge(cash)}</div>
+                    <div className="col-span-1 text-right font-bold text-emerald-700">{formatCurrency(cash.amount)}</div>
                   </div>
                 ))}
               </div>
@@ -250,60 +247,60 @@ const CashCollections = () => {
 
   const renderOverallView = () => {
     return (
-      <div className="bg-white border-2 border-slate-200 rounded-xl overflow-hidden shadow-sm">
-        {/* Table Header */}
-        <div className="bg-slate-800 text-white">
-          <div className="grid grid-cols-7 gap-4 px-6 py-3 text-[13px] font-bold">
-            <div className="col-span-2">CUSTOMER</div>
-            <div>DATE</div>
-            <div>BILL / LOAD</div>
-            <div>TYPE</div>
-            <div>DENOMINATIONS</div>
-            <div className="text-right">AMOUNT</div>
+      <div className="bg-white border border-gray-300">
+        <div className="bg-blue-50 border-b border-gray-300">
+          <div className="grid grid-cols-12 gap-2 px-4 py-2 text-xs font-bold text-gray-700">
+            <div className="col-span-3 flex items-center gap-1">
+              <span>CUSTOMER</span>
+              <button onClick={() => handleSort('customerName')}><SortIcon columnKey="customerName" /></button>
+            </div>
+            <div className="col-span-1 flex items-center gap-1">
+              <span>DATE</span>
+              <button onClick={() => handleSort('date')}><SortIcon columnKey="date" /></button>
+            </div>
+            <div className="col-span-2">BILL NUMBER</div>
+            <div className="col-span-1">LOAD</div>
+            <div className="col-span-2">TYPE</div>
+            <div className="col-span-2">DENOMINATIONS</div>
+            <div className="col-span-1 flex items-center gap-1 justify-end">
+              <span>AMOUNT</span>
+              <button onClick={() => handleSort('amount')}><SortIcon columnKey="amount" /></button>
+            </div>
           </div>
         </div>
         
-        {/* Table Body */}
-        <div className="divide-y divide-slate-100 max-h-[calc(100vh-400px)] overflow-y-auto">
+        <div className="divide-y divide-gray-200 max-h-[calc(100vh-350px)] overflow-y-auto">
           {filteredData.length === 0 ? (
             <div className="text-center py-12">
-              <FaMoneyBillWave className="mx-auto text-6xl text-slate-300 mb-4" />
-              <p className="text-slate-500 text-lg">No cash records found</p>
-              <p className="text-slate-400 text-sm mt-2">Try adjusting your filters</p>
+              <FaMoneyBillWave className="mx-auto text-4xl text-gray-300 mb-4" />
+              <p className="text-gray-500">No cash records found</p>
+              <p className="text-gray-400 text-sm mt-1">Try adjusting your filters</p>
             </div>
           ) : (
             filteredData.map((cash, idx) => (
               <div 
-                key={cash.id || idx}
-                className="grid grid-cols-7 gap-4 px-6 py-4 hover:bg-slate-50 cursor-pointer transition-colors text-[13px]"
+                key={cash.id || cash._id || idx}
+                className="grid grid-cols-12 gap-2 px-4 py-2 hover:bg-blue-50 cursor-pointer text-xs"
                 onClick={() => handleViewDetails(cash)}
               >
-                <div className="col-span-2">
-                  <div className="font-bold text-slate-900">{cash.customerName}</div>
+                <div className="col-span-3">
+                  <div className="font-medium text-gray-900">{cash.customerName || cash.shopName || '-'}</div>
                   {cash.customerPhone && (
-                    <div className="text-xs text-slate-500">{cash.customerPhone}</div>
-                  )}
-                  <div className="mt-1">{getStatusBadge(cash)}</div>
-                </div>
-                <div className="text-slate-700">{formatDate(cash.date || cash.collectionDate)}</div>
-                <div>
-                  <div className="font-semibold text-slate-900">{cash.billNumber || 'N/A'}</div>
-                  <div className="text-xs text-slate-500">{cash.loadNumber || 'N/A'}</div>
-                  {cash.billReference && (
-                    <span className="text-xs bg-blue-100 text-blue-800 px-2 py-0.5 rounded mt-1 inline-block">
-                      {cash.billReference.type}
-                    </span>
+                    <div className="text-xs text-gray-500">{cash.customerPhone}</div>
                   )}
                 </div>
-                <div className="text-slate-700">{cash.customerType || 'N/A'}</div>
-                <div className="text-xs text-slate-600">
+                <div className="col-span-1 text-gray-700">{formatDate(cash.date || cash.collectionDate)}</div>
+                <div className="col-span-2 font-medium text-gray-900">{cash.billNumber || cash.pickListNumber || '-'}</div>
+                <div className="col-span-1 text-gray-700">{cash.loadNumber || cash.driverLoadNumber || '-'}</div>
+                <div className="col-span-2 text-gray-700">{cash.customerType || cash.shopType || cash.billType || '-'}</div>
+                <div className="col-span-2 text-xs text-gray-600">
                   {cash.denominations && cash.denominations.length > 0 ? (
                     getDenominationBreakdown(cash.denominations)
                   ) : (
-                    'No breakdown'
+                    '-'
                   )}
                 </div>
-                <div className="text-right font-bold text-emerald-900">{formatCurrency(cash.amount)}</div>
+                <div className="col-span-1 text-right font-bold text-emerald-700">{formatCurrency(cash.amount)}</div>
               </div>
             ))
           )}
@@ -313,71 +310,85 @@ const CashCollections = () => {
   };
 
   return (
-    <div className="min-h-screen bg-white p-6">
+    <div className="min-h-screen bg-white p-4">
       {/* Header */}
-      <div className="flex justify-between items-center mb-3 pb-3 border-b-2 border-gray-800">
-        <h1 className="text-xl font-bold text-gray-900 uppercase flex items-center gap-3">
-          <FaMoneyBillWave />
+      <div className="flex justify-between items-center mb-3 pb-2 border-b border-gray-400">
+        <h1 className="text-lg font-bold text-gray-900 uppercase flex items-center gap-2">
+          <FaMoneyBillWave className="text-blue-600" />
           CASH COLLECTIONS
         </h1>
-        <div className="text-sm text-gray-600">{new Date().toLocaleDateString('en-IN')}</div>
+        <div className="text-xs text-gray-600 bg-blue-50 px-3 py-1 rounded border border-blue-200">
+          {new Date().toLocaleDateString('en-IN')}
+        </div>
       </div>
 
       {/* Summary Cards */}
-      <div className="grid grid-cols-4 gap-4 mb-6">
-        <div className="bg-emerald-50 border-2 border-emerald-200 rounded-xl p-4">
-          <div className="text-[13px] text-emerald-700 font-semibold mb-1">Total Cash Allocated</div>
-          <div className="text-2xl font-bold text-emerald-900">{formatCurrency(summary.totalCashAllocated)}</div>
+      <div className="grid grid-cols-4 gap-3 mb-4">
+        <div className="bg-blue-50 border border-blue-300 rounded p-3">
+          <div className="text-xs text-blue-700 font-bold mb-1">Total Cash</div>
+          <div className="text-xl font-bold text-blue-900">{formatCurrency(summary.totalCashAllocated)}</div>
         </div>
-        <div className="bg-blue-50 border-2 border-blue-200 rounded-xl p-4">
-          <div className="text-[13px] text-blue-700 font-semibold mb-1">Total Allocations</div>
-          <div className="text-2xl font-bold text-blue-900">{summary.totalItems || 0}</div>
+        <div className="bg-gray-50 border border-gray-300 rounded p-3">
+          <div className="text-xs text-gray-700 font-bold mb-1">Total Allocations</div>
+          <div className="text-xl font-bold text-gray-900">{summary.totalItems || 0}</div>
         </div>
-        <div className="bg-slate-50 border-2 border-slate-200 rounded-xl p-4">
-          <div className="text-[13px] text-slate-700 font-semibold mb-1">Segregated</div>
-          <div className="text-2xl font-bold text-slate-900">{summary.segregatedCount || 0}</div>
+        <div className="bg-emerald-50 border border-emerald-300 rounded p-3">
+          <div className="text-xs text-emerald-700 font-bold mb-1">Segregated</div>
+          <div className="text-xl font-bold text-emerald-900">{summary.segregatedCount || 0}</div>
         </div>
-        <div className="bg-rose-50 border-2 border-rose-200 rounded-xl p-4">
-          <div className="text-[13px] text-rose-700 font-semibold mb-1">Pending Bifurcation</div>
-          <div className="text-2xl font-bold text-rose-900">{summary.pendingBifurcationCount || 0}</div>
+        <div className="bg-rose-50 border border-rose-300 rounded p-3">
+          <div className="text-xs text-rose-700 font-bold mb-1">Pending</div>
+          <div className="text-xl font-bold text-rose-900">{summary.pendingBifurcationCount || 0}</div>
         </div>
       </div>
 
-      {/* View Tabs */}
-      <div className="flex gap-2 mb-6">
-        <button
-          onClick={() => setActiveView('daywise')}
-          className={`px-6 py-2 rounded-xl font-semibold text-[13px] flex items-center gap-2 transition-all ${
-            activeView === 'daywise'
-              ? 'bg-slate-800 text-white shadow-lg'
-              : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-          }`}
-        >
-          <FaCalendarDay />
-          DAY-WISE VIEW
-        </button>
-        <button
-          onClick={() => setActiveView('overall')}
-          className={`px-6 py-2 rounded-xl font-semibold text-[13px] flex items-center gap-2 transition-all ${
-            activeView === 'overall'
-              ? 'bg-slate-800 text-white shadow-lg'
-              : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-          }`}
-        >
-          <FaList />
-          OVERALL VIEW
-        </button>
+      {/* View Tabs and Filters */}
+      <div className="flex items-center justify-between mb-3">
+        <div className="flex gap-1">
+          <button
+            onClick={() => setActiveView('daywise')}
+            className={`px-4 py-1.5 rounded text-xs font-bold flex items-center gap-1 border ${
+              activeView === 'daywise'
+                ? 'bg-blue-600 text-white border-blue-700'
+                : 'bg-gray-100 text-gray-700 border-gray-300 hover:bg-gray-200'
+            }`}
+          >
+            <FaCalendarDay className="text-xs" />
+            DAY-WISE
+          </button>
+          <button
+            onClick={() => setActiveView('overall')}
+            className={`px-4 py-1.5 rounded text-xs font-bold flex items-center gap-1 border ${
+              activeView === 'overall'
+                ? 'bg-blue-600 text-white border-blue-700'
+                : 'bg-gray-100 text-gray-700 border-gray-300 hover:bg-gray-200'
+            }`}
+          >
+            <FaList className="text-xs" />
+            OVERALL
+          </button>
+        </div>
+        
+        <div className="flex gap-2">
+          <button
+            onClick={fetchCashData}
+            className="px-3 py-1.5 bg-gray-100 border border-gray-300 rounded text-xs font-bold text-gray-700 hover:bg-gray-200 flex items-center gap-1"
+          >
+            <FaDownload className="text-xs" />
+            Refresh
+          </button>
+        </div>
       </div>
 
       {/* Filters */}
-      <div className="bg-slate-50 border-2 border-slate-200 rounded-xl p-4 mb-6">
-        <div className="grid grid-cols-5 gap-4">
+      <div className="bg-gray-50 border border-gray-300 rounded p-3 mb-3">
+        <div className="grid grid-cols-5 gap-2">
           <div>
-            <label className="block text-[13px] font-semibold text-slate-700 mb-2">Driver</label>
+            <label className="block text-xs font-bold text-gray-700 mb-1">Driver</label>
             <select
               value={filters.driverId}
               onChange={(e) => setFilters({ ...filters, driverId: e.target.value })}
-              className="w-full border-2 border-slate-300 rounded-xl px-3 py-2 text-[13px] focus:ring-2 focus:ring-slate-500"
+              className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500"
             >
               <option value="">All Drivers</option>
               {drivers.map(driver => (
@@ -386,41 +397,41 @@ const CashCollections = () => {
             </select>
           </div>
           <div>
-            <label className="block text-[13px] font-semibold text-slate-700 mb-2">Start Date</label>
+            <label className="block text-xs font-bold text-gray-700 mb-1">From</label>
             <input
               type="date"
               value={filters.startDate}
               onChange={(e) => setFilters({ ...filters, startDate: e.target.value })}
-              className="w-full border-2 border-slate-300 rounded-xl px-3 py-2 text-[13px] focus:ring-2 focus:ring-slate-500"
+              className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500"
             />
           </div>
           <div>
-            <label className="block text-[13px] font-semibold text-slate-700 mb-2">End Date</label>
+            <label className="block text-xs font-bold text-gray-700 mb-1">To</label>
             <input
               type="date"
               value={filters.endDate}
               onChange={(e) => setFilters({ ...filters, endDate: e.target.value })}
-              className="w-full border-2 border-slate-300 rounded-xl px-3 py-2 text-[13px] focus:ring-2 focus:ring-slate-500"
+              className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500"
             />
           </div>
           <div>
-            <label className="block text-[13px] font-semibold text-slate-700 mb-2">Customer</label>
+            <label className="block text-xs font-bold text-gray-700 mb-1">Customer</label>
             <input
               type="text"
               value={filters.customerSearch}
               onChange={(e) => setFilters({ ...filters, customerSearch: e.target.value })}
-              placeholder="Name or phone"
-              className="w-full border-2 border-slate-300 rounded-xl px-3 py-2 text-[13px] focus:ring-2 focus:ring-slate-500"
+              placeholder="Search..."
+              className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500"
             />
           </div>
           <div>
-            <label className="block text-[13px] font-semibold text-slate-700 mb-2">Bill Number</label>
+            <label className="block text-xs font-bold text-gray-700 mb-1">Bill Number</label>
             <input
               type="text"
               value={filters.billNumber}
               onChange={(e) => setFilters({ ...filters, billNumber: e.target.value })}
-              placeholder="Search bill"
-              className="w-full border-2 border-slate-300 rounded-xl px-3 py-2 text-[13px] focus:ring-2 focus:ring-slate-500"
+              placeholder="Search..."
+              className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500"
             />
           </div>
         </div>
@@ -428,8 +439,8 @@ const CashCollections = () => {
 
       {/* Content */}
       {loading ? (
-        <div className="flex justify-center items-center py-12">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-slate-800"></div>
+        <div className="flex justify-center items-center py-8">
+          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
         </div>
       ) : (
         <>
@@ -440,85 +451,73 @@ const CashCollections = () => {
       {/* Details Modal */}
       {showDetailsModal && selectedCash && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
-            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between sticky top-0 bg-white">
-              <h3 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-                <FaFileInvoice />
+          <div className="bg-white rounded border border-gray-400 max-w-2xl w-full max-h-[90vh] overflow-y-auto">
+            <div className="px-4 py-3 border-b border-gray-300 flex items-center justify-between bg-blue-50">
+              <h3 className="text-sm font-bold text-gray-900 flex items-center gap-2">
+                <FaFileInvoice className="text-blue-600" />
                 Cash Allocation Details
               </h3>
               <button 
                 onClick={() => setShowDetailsModal(false)}
-                className="text-slate-400 hover:text-slate-600"
+                className="text-gray-500 hover:text-gray-700"
               >
                 <FaTimes />
               </button>
             </div>
-            <div className="p-6">
+            <div className="p-4">
               <div className="space-y-4">
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <div className="text-[13px] text-slate-500 font-semibold mb-1">Customer Name</div>
-                    <div className="text-[13px] font-bold text-slate-900">{selectedCash.customerName}</div>
+                    <div className="text-xs text-gray-500 font-bold mb-1">Customer Name</div>
+                    <div className="text-sm font-bold text-gray-900">{selectedCash.customerName}</div>
                   </div>
                   <div>
-                    <div className="text-[13px] text-slate-500 font-semibold mb-1">Customer Phone</div>
-                    <div className="text-[13px] font-bold text-slate-900">{selectedCash.customerPhone || 'N/A'}</div>
+                    <div className="text-xs text-gray-500 font-bold mb-1">Customer Phone</div>
+                    <div className="text-sm font-bold text-gray-900">{selectedCash.customerPhone || '-'}</div>
                   </div>
                   <div>
-                    <div className="text-[13px] text-slate-500 font-semibold mb-1">Customer Type</div>
-                    <div className="text-[13px] font-bold text-slate-900">{selectedCash.customerType || 'N/A'}</div>
+                    <div className="text-xs text-gray-500 font-bold mb-1">Customer Type</div>
+                    <div className="text-sm font-bold text-gray-900">{selectedCash.customerType || '-'}</div>
                   </div>
                   <div>
-                    <div className="text-[13px] text-slate-500 font-semibold mb-1">Date</div>
-                    <div className="text-[13px] font-bold text-slate-900">{formatDate(selectedCash.date || selectedCash.collectionDate)}</div>
+                    <div className="text-xs text-gray-500 font-bold mb-1">Date</div>
+                    <div className="text-sm font-bold text-gray-900">{formatDate(selectedCash.date || selectedCash.collectionDate)}</div>
                   </div>
                   <div>
-                    <div className="text-[13px] text-slate-500 font-semibold mb-1">Bill Number</div>
-                    <div className="text-[13px] font-bold text-slate-900">{selectedCash.billNumber || 'N/A'}</div>
+                    <div className="text-xs text-gray-500 font-bold mb-1">Bill Number</div>
+                    <div className="text-sm font-bold text-gray-900">{selectedCash.billNumber || '-'}</div>
                   </div>
                   <div>
-                    <div className="text-[13px] text-slate-500 font-semibold mb-1">Load Number</div>
-                    <div className="text-[13px] font-bold text-slate-900">{selectedCash.loadNumber || 'N/A'}</div>
+                    <div className="text-xs text-gray-500 font-bold mb-1">Load Number</div>
+                    <div className="text-sm font-bold text-gray-900">{selectedCash.loadNumber || '-'}</div>
                   </div>
-                  {selectedCash.billReference && (
-                    <>
-                      <div>
-                        <div className="text-[13px] text-slate-500 font-semibold mb-1">Bill Type</div>
-                        <div className="text-[13px] font-bold text-blue-700">{selectedCash.billReference.type}</div>
-                      </div>
-                      <div>
-                        <div className="text-[13px] text-slate-500 font-semibold mb-1">Source Bill Number</div>
-                        <div className="text-[13px] font-bold text-slate-900">{selectedCash.billReference.billNumber || 'N/A'}</div>
-                      </div>
-                    </>
-                  )}
                 </div>
                 
-                <div className="border-t-2 border-slate-200 pt-4 mt-4">
-                  <h4 className="text-[13px] font-bold text-slate-900 mb-3">Cash Amount</h4>
-                  <div className="bg-emerald-50 rounded-xl p-4">
-                    <div className="text-2xl font-bold text-emerald-900">{formatCurrency(selectedCash.amount)}</div>
+                <div className="border-t border-gray-300 pt-3">
+                  <h4 className="text-xs font-bold text-gray-900 mb-2">Cash Amount</h4>
+                  <div className="bg-emerald-50 border border-emerald-300 rounded p-3">
+                    <div className="text-xl font-bold text-emerald-900">{formatCurrency(selectedCash.amount)}</div>
                   </div>
                 </div>
 
                 {selectedCash.denominations && selectedCash.denominations.length > 0 && (
-                  <div className="border-t-2 border-slate-200 pt-4 mt-4">
-                    <h4 className="text-[13px] font-bold text-slate-900 mb-3 flex items-center gap-2">
+                  <div className="border-t border-gray-300 pt-3">
+                    <h4 className="text-xs font-bold text-gray-900 mb-2 flex items-center gap-1">
                       <FaCoins />
                       Denomination Breakdown
                     </h4>
-                    <div className="bg-slate-50 rounded-xl p-4">
+                    <div className="bg-gray-50 border border-gray-300 rounded p-3">
                       <div className="grid grid-cols-4 gap-2">
                         {selectedCash.denominations.map((denom, idx) => (
-                          <div key={idx} className="text-[13px] bg-white rounded-lg p-2 border border-slate-200">
-                            <div className="font-bold text-slate-900">₹{denom.noteValue}</div>
-                            <div className="text-xs text-slate-600">×{denom.noteCount} = ₹{denom.totalValue}</div>
+                          <div key={idx} className="bg-white rounded border border-gray-300 p-2">
+                            <div className="font-bold text-gray-900">₹{denom.noteValue}</div>
+                            <div className="text-xs text-gray-600">×{denom.noteCount} = ₹{denom.totalValue}</div>
                           </div>
                         ))}
                         {selectedCash.coins > 0 && (
-                          <div className="text-[13px] bg-white rounded-lg p-2 border border-slate-200">
-                            <div className="font-bold text-slate-900">Coins</div>
-                            <div className="text-xs text-slate-600">₹{selectedCash.coins}</div>
+                          <div className="bg-white rounded border border-gray-300 p-2">
+                            <div className="font-bold text-gray-900">Coins</div>
+                            <div className="text-xs text-gray-600">₹{selectedCash.coins}</div>
                           </div>
                         )}
                       </div>
@@ -527,33 +526,33 @@ const CashCollections = () => {
                 )}
 
                 {selectedCash.remarks && (
-                  <div className="border-t-2 border-slate-200 pt-4 mt-4">
-                    <h4 className="text-[13px] font-bold text-slate-900 mb-2">Remarks</h4>
-                    <div className="bg-amber-50 border border-amber-200 rounded-xl p-3">
-                      <p className="text-[13px] text-slate-700 italic">"{selectedCash.remarks}"</p>
+                  <div className="border-t border-gray-300 pt-3">
+                    <h4 className="text-xs font-bold text-gray-900 mb-2">Remarks</h4>
+                    <div className="bg-amber-50 border border-amber-300 rounded p-3">
+                      <p className="text-xs text-gray-700 italic">"{selectedCash.remarks}"</p>
                     </div>
                   </div>
                 )}
                 
-                <div className="border-t-2 border-slate-200 pt-4 mt-4">
+                <div className="border-t border-gray-300 pt-3">
                   <div className="flex items-center justify-between">
-                    <h4 className="text-[13px] font-bold text-slate-900">Status</h4>
+                    <h4 className="text-xs font-bold text-gray-900">Status</h4>
                     {getStatusBadge(selectedCash)}
                   </div>
                 </div>
               </div>
             </div>
-            <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex justify-end gap-3">
+            <div className="px-4 py-3 bg-gray-50 border-t border-gray-300 flex justify-end gap-2">
               <button
                 onClick={() => navigate(`/collections/${selectedCash.collectionId}`)}
-                className="px-4 py-2 bg-blue-600 text-white rounded-xl font-semibold text-[13px] hover:bg-blue-700 transition-colors flex items-center gap-2"
+                className="px-3 py-1.5 bg-blue-600 text-white rounded text-xs font-bold hover:bg-blue-700 transition-colors flex items-center gap-1 border border-blue-700"
               >
                 <FaHistory />
-                View Full Collection
+                View Collection
               </button>
               <button
                 onClick={() => setShowDetailsModal(false)}
-                className="px-4 py-2 bg-slate-200 text-slate-700 rounded-xl font-semibold text-[13px] hover:bg-slate-300 transition-colors"
+                className="px-3 py-1.5 bg-gray-200 text-gray-700 rounded text-xs font-bold hover:bg-gray-300 transition-colors border border-gray-400"
               >
                 Close
               </button>

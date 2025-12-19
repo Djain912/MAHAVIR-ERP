@@ -266,69 +266,68 @@ export default function DriverCollectionsManagement() {
   }
 
   return (
-    <div className="space-y-2">
-      {/* Header - Excel style */}
-      <div className="flex justify-between items-center border-b-2 border-gray-400 pb-2">
-        <div>
-          <h1 className="text-lg font-bold text-black">Driver Collections Management</h1>
-          <p className="text-[13px] text-black mt-0.5">Manage cheques, credits, and bounce details for all driver collections</p>
-        </div>
-        <Button onClick={loadCollections}>
+    <div className="min-h-screen bg-white p-4">
+      {/* Header */}
+      <div className="flex justify-between items-center mb-3 pb-2 border-b border-gray-400">
+        <h1 className="text-lg font-bold text-gray-900 uppercase flex items-center gap-2">
+          <span className="text-blue-600">🚚</span>
+          DRIVER COLLECTIONS MANAGEMENT
+        </h1>
+        <button onClick={loadCollections} className="px-3 py-1.5 bg-blue-600 text-white text-xs font-bold rounded hover:bg-blue-700 transition-colors">
           Refresh
-        </Button>
+        </button>
       </div>
 
         
 
-        {/* Summary Cards - Excel Style with Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-5 gap-2">
-          <div className="excel-container">
-            <div className="text-[#000] text-[13px] font-medium">Total Collections</div>
-            <div className="text-2xl font-bold text-[#0078d4] mt-1">{filteredCollections.length}</div>
+        {/* Summary Cards */}
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-3">
+          <div className="bg-blue-50 border border-blue-300 rounded p-3">
+            <div className="text-xs text-blue-700 font-bold mb-1">Total Collections</div>
+            <div className="text-xl font-bold text-blue-900">{filteredCollections.length}</div>
           </div>
-          <div className="excel-container">
-            <div className="text-[#000] text-[13px] font-medium">Total Cash Collected</div>
-            <div className="text-2xl font-bold text-[#107c10] mt-1">
+          <div className="bg-emerald-50 border border-emerald-300 rounded p-3">
+            <div className="text-xs text-emerald-700 font-bold mb-1">Cash Collected</div>
+            <div className="text-xl font-bold text-emerald-900">
               ₹{filteredCollections.reduce((sum, c) => sum + (c.totalCashCollected || 0), 0).toLocaleString()}
             </div>
           </div>
-          <div className="excel-container">
-            <div className="text-[#000] text-[13px] font-medium">Total Cheques</div>
-            <div className="text-2xl font-bold text-[#8764b8] mt-1">
+          <div className="bg-gray-50 border border-gray-400 rounded p-3">
+            <div className="text-xs text-gray-700 font-bold mb-1">Total Cheques</div>
+            <div className="text-xl font-bold text-gray-900">
               ₹{filteredCollections.reduce((sum, c) => sum + (c.totalChequeReceived || 0), 0).toLocaleString()}
             </div>
           </div>
-          <div className="excel-container">
-            <div className="text-[#000] text-[13px] font-medium">Total Credit Given</div>
-            <div className="text-2xl font-bold text-[#d83b01] mt-1">
+          <div className="bg-amber-50 border border-amber-300 rounded p-3">
+            <div className="text-xs text-amber-700 font-bold mb-1">Credit Given</div>
+            <div className="text-xl font-bold text-amber-900">
               ₹{filteredCollections.reduce((sum, c) => sum + (c.totalCreditGiven || 0), 0).toLocaleString()}
             </div>
           </div>
-          <div className="excel-container">
-            <div className="text-[#000] text-[13px] font-medium">Bill Cancelled</div>
-            <div className="text-2xl font-bold text-[#c50f1f] mt-1">
+          <div className="bg-rose-50 border border-rose-300 rounded p-3">
+            <div className="text-xs text-rose-700 font-bold mb-1">Bill Cancelled</div>
+            <div className="text-xl font-bold text-rose-900">
               ₹{filteredCollections.reduce((sum, c) => sum + (c.totalBillCancelAmount || 0), 0).toLocaleString()}
             </div>
           </div>
         </div>
-{/* Filters - Excel Toolbar Style */}
-        <div className="excel-toolbar">
-          <h2 className="text-[13px] font-bold text-[#000]">Filters</h2>
-          <div className="grid grid-cols-1 md:grid-cols-5 gap-2 items-end">
+{/* Filters */}
+        <div className="bg-gray-50 border border-gray-300 rounded p-3 mb-3">
+          <div className="grid grid-cols-1 md:grid-cols-5 gap-3 items-end">
             <div>
-              <label className="block text-xs font-normal text-black mb-0.5">Search Driver</label>
+              <label className="block text-xs font-bold text-gray-700 mb-1">Search Driver</label>
               <input
                 type="text"
                 placeholder="Name or Phone"
                 value={filters.searchTerm}
                 onChange={(e) => setFilters({ ...filters, searchTerm: e.target.value })}
-                className="w-full px-2 py-1 border border-gray-400 text-xs focus:outline-none focus:border-black"
+                className="w-full px-3 py-2 border border-gray-300 rounded text-xs focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
               />
             </div>
             <div>
-              <label className="block text-xs font-normal text-black mb-0.5">Status</label>
+              <label className="block text-xs font-bold text-gray-700 mb-1">Status</label>
               <select
-                className="w-full px-2 py-1 border border-gray-400 text-xs focus:outline-none focus:border-black bg-white"
+                className="w-full px-3 py-2 border border-gray-300 rounded text-xs focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 bg-white"
                 value={filters.status}
                 onChange={(e) => setFilters({ ...filters, status: e.target.value })}
               >
@@ -339,64 +338,64 @@ export default function DriverCollectionsManagement() {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-normal text-black mb-0.5">Start Date</label>
+              <label className="block text-xs font-bold text-gray-700 mb-1">Start Date</label>
               <input
                 type="date"
                 value={filters.startDate}
                 onChange={(e) => setFilters({ ...filters, startDate: e.target.value })}
-                className="w-full px-2 py-1 border border-gray-400 text-xs focus:outline-none focus:border-black"
+                className="w-full px-3 py-2 border border-gray-300 rounded text-xs focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
               />
             </div>
             <div>
-              <label className="block text-xs font-normal text-black mb-0.5">End Date</label>
+              <label className="block text-xs font-bold text-gray-700 mb-1">End Date</label>
               <input
                 type="date"
                 value={filters.endDate}
                 onChange={(e) => setFilters({ ...filters, endDate: e.target.value })}
-                className="w-full px-2 py-1 border border-gray-400 text-xs focus:outline-none focus:border-black"
+                className="w-full px-3 py-2 border border-gray-300 rounded text-xs focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
               />
             </div>
             <div>
-              <label className="block text-xs font-normal text-black mb-0.5 invisible">Action</label>
+              <label className="block text-xs font-bold text-gray-700 mb-1 invisible">Action</label>
               <button
                 onClick={() => setFilters({ driverId: '', status: '', startDate: '', endDate: '', searchTerm: '' })}
-                className="w-full px-2 py-1 border border-gray-400 text-xs text-black hover:bg-gray-100 bg-white"
+                className="w-full px-3 py-2 bg-gray-600 text-white rounded text-xs font-bold hover:bg-gray-700 transition-colors"
               >
                 Clear Filters
               </button>
             </div>
           </div>
         </div>
-        {/* Collections Table - TRUE Excel Grid Style */}
-        <div className="excel-table overflow-hidden">
+        {/* Collections Table */}
+        <div className="border border-gray-300 rounded overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="min-w-full border-collapse">
-              <thead>
-                <tr className="bg-[#f0f0f0]" style={{background: 'linear-gradient(to bottom, #f9f9f9 0%, #f0f0f0 100%)'}}>
-                  <th className="px-3 py-2 text-left text-[13px] font-bold text-[#000] border-r border-b border-[#d4d4d4]">Date</th>
-                  <th className="px-3 py-2 text-left text-[13px] font-bold text-[#000] border-r border-b border-[#d4d4d4]">Driver</th>
-                  <th className="px-3 py-2 text-right text-[13px] font-bold text-[#000] border-r border-b border-[#d4d4d4]">Expected</th>
-                  <th className="px-3 py-2 text-right text-[13px] font-bold text-[#000] border-r border-b border-[#d4d4d4]">Cash</th>
-                  <th className="px-3 py-2 text-right text-[13px] font-bold text-[#000] border-r border-b border-[#d4d4d4]">Cheque</th>
-                  <th className="px-3 py-2 text-right text-[13px] font-bold text-[#000] border-r border-b border-[#d4d4d4]">Credit</th>
-                  <th className="px-3 py-2 text-right text-[13px] font-bold text-[#000] border-r border-b border-[#d4d4d4]">Cancelled</th>
-                  <th className="px-3 py-2 text-right text-[13px] font-bold text-[#000] border-r border-b border-[#d4d4d4]">Bottles</th>
-                  <th className="px-3 py-2 text-right text-[13px] font-bold text-[#000] border-r border-b border-[#d4d4d4]">Variance</th>
-                  <th className="px-3 py-2 text-center text-[13px] font-bold text-[#000] border-r border-b border-[#d4d4d4]">Actions</th>
-                  <th className="px-3 py-2 text-center text-[13px] font-bold text-[#000] border-b border-[#d4d4d4]">Status</th>
+            <table className="min-w-full">
+              <thead className="bg-blue-50 border-b border-gray-300">
+                <tr>
+                  <th className="px-3 py-2 text-left text-xs font-bold text-gray-700 uppercase">Date</th>
+                  <th className="px-3 py-2 text-left text-xs font-bold text-gray-700 uppercase">Driver</th>
+                  <th className="px-3 py-2 text-right text-xs font-bold text-gray-700 uppercase">Expected</th>
+                  <th className="px-3 py-2 text-right text-xs font-bold text-gray-700 uppercase">Cash</th>
+                  <th className="px-3 py-2 text-right text-xs font-bold text-gray-700 uppercase">Cheque</th>
+                  <th className="px-3 py-2 text-right text-xs font-bold text-gray-700 uppercase">Credit</th>
+                  <th className="px-3 py-2 text-right text-xs font-bold text-gray-700 uppercase">Cancelled</th>
+                  <th className="px-3 py-2 text-right text-xs font-bold text-gray-700 uppercase">Bottles</th>
+                  <th className="px-3 py-2 text-right text-xs font-bold text-gray-700 uppercase">Variance</th>
+                  <th className="px-3 py-2 text-center text-xs font-bold text-gray-700 uppercase">Actions</th>
+                  <th className="px-3 py-2 text-center text-xs font-bold text-gray-700 uppercase">Status</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="bg-white divide-y divide-gray-200">
                 {filteredCollections.length === 0 ? (
                   <tr>
-                    <td colSpan="11" className="px-3 py-4 text-center text-[#666] text-[11px] border-b border-[#d4d4d4]">
+                    <td colSpan="11" className="px-3 py-4 text-center text-gray-600 text-xs">
                       No collections found
                     </td>
                   </tr>
                 ) : (
                   filteredCollections.map((collection, index) => (
-                    <tr key={collection._id} className={`zebra-row ${index % 2 === 0 ? 'bg-white' : 'bg-[#fafafa]'} hover:bg-[#e7f4ff]`}>
-                      <td className="px-3 py-2 whitespace-nowrap text-[13px] text-[#000] border-r border-b border-[#d4d4d4]">
+                    <tr key={collection._id} className="hover:bg-blue-50 transition-colors">
+                      <td className="px-3 py-2 whitespace-nowrap text-xs text-gray-900">
                         {new Date(collection.collectionDate).toLocaleDateString('en-IN')}
                       </td>
                       <td className="px-3 py-2 whitespace-nowrap border-r border-b border-[#d4d4d4]">

@@ -165,7 +165,7 @@ export default function LoadDetailsScreen({ navigation, route }) {
             <View style={styles.breakdownItem}>
               <Text style={styles.breakdownLabel}>Picklist</Text>
               <Text style={styles.breakdownValue}>
-                {formatCurrency(load.pickListId?.expectedCollection || load.pickListTotals?.totalMrpValue || 0)}
+                {formatCurrency(load.pickListId?.totalCollected || load.pickListTotals?.totalCollected || load.pickListTotals?.totalMrpValue || 0)}
               </Text>
             </View>
             <View style={styles.breakdownItem}>
@@ -220,12 +220,12 @@ export default function LoadDetailsScreen({ navigation, route }) {
                 <Text style={styles.infoValue}>{load.pickListId.salesMan}</Text>
               </View>
             )}
-            {/* Expected Collection from PDF */}
-            {load.pickListId.expectedCollection > 0 && (
+            {/* Expected Collection from PDF - Use totalCollected as primary */}
+            {(load.pickListId.totalCollected || load.pickListId.expectedCollection) > 0 && (
               <View style={[styles.infoRow, styles.highlightRow]}>
                 <Text style={styles.infoLabel}>Expected Collection:</Text>
                 <Text style={[styles.infoValue, styles.moneyValue]}>
-                  {formatCurrency(load.pickListId.expectedCollection)}
+                  {formatCurrency(load.pickListId.totalCollected || load.pickListId.expectedCollection)}
                 </Text>
               </View>
             )}
@@ -257,7 +257,7 @@ export default function LoadDetailsScreen({ navigation, route }) {
       <View style={styles.statsRow}>
         <View style={[styles.statCard, styles.statPicklist]}>
           <Text style={styles.statValue}>
-            {formatCurrency(load.pickListId?.expectedCollection || load.pickListTotals?.totalMrpValue || 0)}
+            {formatCurrency(load.pickListId?.totalCollected || load.pickListTotals?.totalCollected || load.pickListTotals?.totalMrpValue || 0)}
           </Text>
           <Text style={styles.statLabel}>Picklist Value</Text>
           <Text style={styles.statSubLabel}>{load.pickListItems?.length || 0} items</Text>

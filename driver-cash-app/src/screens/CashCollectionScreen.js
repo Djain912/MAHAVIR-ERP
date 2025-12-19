@@ -200,14 +200,18 @@ export default function CashCollectionScreen({ route, navigation }) {
     setTotalReceived(total);
     setTotalCashReceived(cashTotal);
 
-    // Calculate variance
+    // Calculate DIFF (Variance)
     const expected = parseFloat(expectedCash || 0);
     const creditGiven = parseFloat(totalCreditGiven || 0);
     const actualReceived = total;
+    const billCancel = parseFloat(totalBillCancelAmount || 0);
+    const dailyExpense = parseFloat(dailyExpenseAmount || 0);
     
-    // Variance = (Cash + Cheque + Online + Credit) - Expected
-    const totalWithCredit = actualReceived + creditGiven;
-    setVariance(totalWithCredit - expected);
+    // DIFF FORMULA: Expected - (Cash + Cheque + Credit + BillCancel + DailyExpense)
+    // Driver accounts for: collected money + credit given + bill cancel items + money spent
+    const totalAccountedFor = actualReceived + creditGiven + billCancel + dailyExpense;
+    const diff = expected - totalAccountedFor;
+    setVariance(diff);
   };
 
   const updateDenominationCount = (index, count) => {
@@ -747,7 +751,7 @@ export default function CashCollectionScreen({ route, navigation }) {
                 </View>
               </View>
               <Text style={styles.breakdownValue}>
-                ₹{(driverLoad.pickListId?.expectedCollection || driverLoad.pickListTotals?.totalMrpValue || 0).toLocaleString()}
+                ₹{(driverLoad.pickListId?.totalCollected || driverLoad.pickListTotals?.totalCollected || driverLoad.pickListTotals?.totalMrpValue || 0).toLocaleString()}
               </Text>
             </View>
             
@@ -797,39 +801,89 @@ export default function CashCollectionScreen({ route, navigation }) {
         </View>
       )}
 
-      {/* Summary Card */}
-      <View style={styles.card}>
-        <Text style={styles.cardTitle}>📊 Collection Summary</Text>
+      {/* Picklist Summary - SEPARATE */}
+      {driverLoad?.pickListTotals && (
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>📄 Picklist Summary</Text>
+          <View style={styles.summaryBox}>
+            <View style={styles.summaryRow}>
+              <Text style={styles.summaryLabel}>Expected:</Text>
+              <Text style={styles.summaryValue}>
+                ₹{(driverLoad.pickListId?.totalCollected || driverLoad.pickListTotals?.totalCollected || 0).toLocaleString()}
+              </Text>
+            </View>
+            <View style={styles.summaryRow}>
+              <Text style={styles.summaryLabel}>Cancelled:</Text>
+              <Text style={[styles.summaryValue, {color: '#EF4444'}]}>-₹{totalBillCancelAmount.toLocaleString()}</Text>
+            </View>
+            <View style={styles.summaryRow}>
+              <Text style={styles.summaryLabel}>Net Expected:</Text>
+              <Text style={styles.summaryValue}>
+                ₹{((driverLoad.pickListId?.totalCollected || driverLoad.pickListTotals?.totalCollected || 0) - totalBillCancelAmount).toLocaleString()}
+              </Text>
+            </View>
+            <View style={styles.summaryDivider} />
+            <View style={styles.summaryRow}>
+              <Text style={styles.summaryLabel}>Cash:</Text>
+              <Text style={styles.summaryValue}>₹{totalCashFromDenominations.toLocaleString()}</Text>
+            </View>
+            <View style={styles.summaryRow}>
+              <Text style={styles.summaryLabel}>Cheque:</Text>
+              <Text style={styles.summaryValue}>₹{parseFloat(totalChequeReceived || 0).toLocaleString()}</Text>
+            </View>
+            <View style={styles.summaryRow}>
+              <Text style={styles.summaryLabel}>Credit:</Text>
+              <Text style={styles.summaryValue}>₹{parseFloat(totalCreditGiven || 0).toLocaleString()}</Text>
+            </View>
+            <View style={[styles.summaryRow, styles.varianceRow]}>
+              <Text style={styles.varianceLabel}>Variance:</Text>
+              <Text style={[styles.varianceValue, { color: getVarianceColor() }]}>
+                {variance >= 0 ? '+' : ''}₹{variance.toLocaleString()}
+              </Text>
+            </View>
+          </View>
+        </View>
+      )}
 
+      {/* Grand Total - ALL TABS COMBINED */}
+      <View style={styles.card}>
+        <Text style={styles.cardTitle}>💰 Grand Total</Text>
         <View style={styles.summaryBox}>
           <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>Cash (Denominations):</Text>
+            <Text style={styles.summaryLabel}>Total Expected:</Text>
+            <Text style={styles.summaryValue}>
+              ₹{(driverLoad?.grandTotals?.totalExpectedCollection || parseFloat(expectedCash || 0)).toLocaleString()}
+            </Text>
+          </View>
+          <View style={styles.summaryRow}>
+            <Text style={styles.summaryLabel}>Total Cancelled:</Text>
+            <Text style={[styles.summaryValue, {color: '#EF4444'}]}>-₹{totalBillCancelAmount.toLocaleString()}</Text>
+          </View>
+          <View style={styles.summaryDivider} />
+          <View style={styles.summaryRow}>
+            <Text style={styles.summaryLabel}>Total Cash:</Text>
             <Text style={styles.summaryValue}>₹{totalCashFromDenominations.toLocaleString()}</Text>
           </View>
           <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>Cheque:</Text>
+            <Text style={styles.summaryLabel}>Total Cheque:</Text>
             <Text style={styles.summaryValue}>₹{parseFloat(totalChequeReceived || 0).toLocaleString()}</Text>
           </View>
           <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>Online:</Text>
-            <Text style={styles.summaryValue}>₹{parseFloat(totalOnlineReceived || 0).toLocaleString()}</Text>
+            <Text style={styles.summaryLabel}>Total Credit:</Text>
+            <Text style={styles.summaryValue}>₹{parseFloat(totalCreditGiven || 0).toLocaleString()}</Text>
           </View>
           <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>Credit Given:</Text>
-            <Text style={styles.summaryValue}>₹{parseFloat(totalCreditGiven || 0).toLocaleString()}</Text>
+            <Text style={styles.summaryLabel}>Credit Received:</Text>
+            <Text style={[styles.summaryValue, {color: '#10B981'}]}>₹{parseFloat(creditReceived || 0).toLocaleString()}</Text>
+          </View>
+          <View style={styles.summaryRow}>
+            <Text style={styles.summaryLabel}>Bounce Received:</Text>
+            <Text style={[styles.summaryValue, {color: '#10B981'}]}>₹{parseFloat(bounceReceived || 0).toLocaleString()}</Text>
           </View>
           <View style={[styles.summaryRow, styles.summaryDivider]}>
             <Text style={styles.summaryTotalLabel}>Total Collected:</Text>
-            <Text style={styles.summaryTotalValue}>₹{totalReceived.toLocaleString()}</Text>
-          </View>
-          <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>Expected:</Text>
-            <Text style={styles.summaryValue}>₹{parseFloat(expectedCash || 0).toLocaleString()}</Text>
-          </View>
-          <View style={[styles.summaryRow, styles.varianceRow]}>
-            <Text style={styles.varianceLabel}>Variance:</Text>
-            <Text style={[styles.varianceValue, { color: getVarianceColor() }]}>
-              {variance >= 0 ? '+' : ''}₹{variance.toLocaleString()}
+            <Text style={[styles.summaryTotalValue, {color: '#10B981'}]}>
+              ₹{(totalReceived + parseFloat(totalCreditGiven || 0)).toLocaleString()}
             </Text>
           </View>
         </View>

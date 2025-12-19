@@ -135,10 +135,10 @@ export default function CashCollectionScreenV2({ route, navigation }) {
     if (driverLoad.pickListTotals) {
       setPicklistCollection(prev => ({
         ...prev,
-        expectedAmount: driverLoad.pickListId?.expectedCollection || driverLoad.pickListTotals?.totalMrpValue || 0,
+        expectedAmount: driverLoad.pickListId?.totalCollected || driverLoad.pickListTotals?.totalCollected || driverLoad.pickListTotals?.totalMrpValue || 0,
         billDetails: [{
           billNumber: driverLoad.pickListId?.pickListNumber || 'PDF-EXTRACT',
-          billAmount: driverLoad.pickListId?.expectedCollection || driverLoad.pickListTotals?.totalMrpValue || 0,
+          billAmount: driverLoad.pickListId?.totalCollected || driverLoad.pickListTotals?.totalCollected || driverLoad.pickListTotals?.totalMrpValue || 0,
           referenceId: driverLoad.pickListId?._id,
           referenceType: 'PickList',
         }],

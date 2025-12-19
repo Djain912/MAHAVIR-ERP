@@ -234,61 +234,63 @@ const UserManagement = () => {
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="min-h-screen bg-white p-4">
       {/* Header */}
-      <div className="flex justify-between items-center">
-        <h1 className="text-3xl font-bold text-slate-800">User Management</h1>
-        <Button
-          variant="primary"
-          icon={FaPlus}
+      <div className="flex justify-between items-center mb-3 pb-2 border-b border-gray-400">
+        <h1 className="text-lg font-bold text-gray-900 uppercase flex items-center gap-2">
+          <span className="text-blue-600">👥</span>
+          USER MANAGEMENT
+        </h1>
+        <button
           onClick={() => {
             resetForm();
             setShowModal(true);
           }}
+          className="px-3 py-1.5 bg-blue-600 text-white text-xs font-bold rounded hover:bg-blue-700 transition-colors"
         >
-          Add New User
-        </Button>
+          + Add New User
+        </button>
       </div>
 
       {/* Statistics Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-        {stats.map((stat, idx) => {
-          const Icon = stat.icon;
-          return (
-            <Card key={idx}>
-              <div className="flex items-center">
-                <div className={`flex-shrink-0 ${stat.bgColor} rounded-xl p-3`}>
-                  <Icon className={`h-6 w-6 ${stat.textColor}`} />
-                </div>
-                <div className="ml-4">
-                  <p className="text-sm font-medium text-slate-600">{stat.label}</p>
-                  <p className="text-2xl font-bold text-slate-800">{stat.count}</p>
-                </div>
-              </div>
-            </Card>
-          );
-        })}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-3">
+        <div className="bg-blue-50 border border-blue-300 rounded p-3">
+          <div className="text-xs text-blue-700 font-bold mb-1">Total Users</div>
+          <div className="text-xl font-bold text-blue-900">{stats[0].count}</div>
+        </div>
+        <div className="bg-rose-50 border border-rose-300 rounded p-3">
+          <div className="text-xs text-rose-700 font-bold mb-1">Admins</div>
+          <div className="text-xl font-bold text-rose-900">{stats[1].count}</div>
+        </div>
+        <div className="bg-gray-50 border border-gray-400 rounded p-3">
+          <div className="text-xs text-gray-700 font-bold mb-1">Supervisors</div>
+          <div className="text-xl font-bold text-gray-900">{stats[2].count}</div>
+        </div>
+        <div className="bg-emerald-50 border border-emerald-300 rounded p-3">
+          <div className="text-xs text-emerald-700 font-bold mb-1">Drivers</div>
+          <div className="text-xl font-bold text-emerald-900">{stats[3].count}</div>
+        </div>
       </div>
 
       {/* Filters */}
-      <div className="mb-6">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-end">
+      <div className="bg-gray-50 border border-gray-300 rounded p-3 mb-3">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Search</label>
+            <label className="block text-xs font-bold text-gray-700 mb-1">Search</label>
             <input
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="Search by name or phone..."
-              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500"
+              className="w-full px-3 py-2 border border-gray-300 rounded text-xs focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Filter by Role</label>
+            <label className="block text-xs font-bold text-gray-700 mb-1">Filter by Role</label>
             <select
               value={roleFilter}
               onChange={(e) => setRoleFilter(e.target.value)}
-              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500 bg-white"
+              className="w-full px-3 py-2 border border-gray-300 rounded text-xs focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 bg-white"
             >
               <option value="">All Roles</option>
               <option value="Admin">Admin</option>

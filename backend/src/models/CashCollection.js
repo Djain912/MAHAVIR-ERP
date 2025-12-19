@@ -740,6 +740,88 @@ const cashCollectionSchema = new mongoose.Schema({
   cancellationReason: String,
   cancelledAmount: { type: Number, default: 0 },
   
+  // ========== NEW: DIFF AMOUNT CALCULATION (SEPARATE FOR EACH SECTION) ==========
+  expectedCollection: {
+    type: Number,
+    default: 0
+  },
+  diffAmount: {
+    type: Number,
+    default: 0
+  },
+  
+  // PICKLIST CALCULATIONS (Separate)
+  picklistCalculation: {
+    expected: { type: Number, default: 0 },
+    cash: { type: Number, default: 0 },
+    cheque: { type: Number, default: 0 },
+    credit: { type: Number, default: 0 },
+    billCancel: { type: Number, default: 0 },
+    dailyExpense: { type: Number, default: 0 },
+    totalAccountedFor: { type: Number, default: 0 },
+    variance: { type: Number, default: 0 }
+  },
+  
+  // COUNTER SALE CALCULATIONS (Separate)
+  counterCalculation: {
+    expected: { type: Number, default: 0 },
+    cash: { type: Number, default: 0 },
+    cheque: { type: Number, default: 0 },
+    credit: { type: Number, default: 0 },
+    billCancel: { type: Number, default: 0 },
+    dailyExpense: { type: Number, default: 0 },
+    totalAccountedFor: { type: Number, default: 0 },
+    variance: { type: Number, default: 0 }
+  },
+  
+  // MANUAL PRODUCTS CALCULATIONS (Separate)
+  manualCalculation: {
+    expected: { type: Number, default: 0 },
+    cash: { type: Number, default: 0 },
+    cheque: { type: Number, default: 0 },
+    credit: { type: Number, default: 0 },
+    billCancel: { type: Number, default: 0 },
+    dailyExpense: { type: Number, default: 0 },
+    totalAccountedFor: { type: Number, default: 0 },
+    variance: { type: Number, default: 0 }
+  },
+  
+  // COMMON COLLECTION CALCULATIONS (Separate)
+  commonCalculation: {
+    expected: { type: Number, default: 0 },
+    cash: { type: Number, default: 0 },
+    cheque: { type: Number, default: 0 },
+    credit: { type: Number, default: 0 },
+    creditReceived: { type: Number, default: 0 },
+    bounceReceived: { type: Number, default: 0 },
+    dailyExpense: { type: Number, default: 0 },
+    totalAccountedFor: { type: Number, default: 0 },
+    variance: { type: Number, default: 0 }
+  },
+  
+  // LEGACY - For backward compatibility
+  calculationDetails: {
+    expectedCollection: { type: Number, default: 0 },
+    totalCash: { type: Number, default: 0 },
+    totalCheque: { type: Number, default: 0 },
+    totalCredit: { type: Number, default: 0 },
+    billCancelAmount: { type: Number, default: 0 },
+    dailyExpense: { type: Number, default: 0 },
+    diffAmount: { type: Number, default: 0 }
+  },
+  
+  // ========== NEW: RGB BOTTLE TRACKING ==========
+  rgbCalculation: {
+    totalRGBLoaded: { type: Number, default: 0 },      // loQty of RGB items
+    sellQty: { type: Number, default: 0 },             // Total sold
+    actualReturn: { type: Number, default: 0 },        // Driver returned count (= sellQty)
+    expectedReturn: { type: Number, default: 0 },      // = sellQty
+    emptyField: { type: Number, default: 0 },          // = totalRGBLoaded - sellQty
+    shortMore: { type: Number, default: 0 },           // = totalRGBLoaded - (actualReturn + emptyField)
+    dayWiseShort: { type: Number, default: 0 },        // This day's shortage
+    cumulativeShort: { type: Number, default: 0 }      // Running total
+  },
+  
   // ========== TRANSACTION HISTORY (Audit Trail) ==========
   transactionHistory: [{
     action: {

@@ -340,27 +340,27 @@ const SalaryManagement = () => {
 
   const getStatusColor = (status) => {
     const colors = {
-      'Pending': 'bg-amber-100 text-amber-800',
-      'Approved': 'bg-emerald-100 text-emerald-800',
-      'Rejected': 'bg-rose-100 text-rose-800',
-      'Paid': 'bg-slate-200 text-slate-800',
-      'Draft': 'bg-slate-100 text-slate-800',
-      'Recovering': 'bg-purple-100 text-purple-800',
-      'Recovered': 'bg-emerald-100 text-emerald-800',
-      'Cancelled': 'bg-rose-100 text-rose-800'
+      'Pending': 'bg-amber-100 text-amber-800 border border-amber-300',
+      'Approved': 'bg-emerald-100 text-emerald-800 border border-emerald-300',
+      'Rejected': 'bg-rose-100 text-rose-800 border border-rose-300',
+      'Paid': 'bg-gray-200 text-gray-800 border border-gray-400',
+      'Draft': 'bg-gray-100 text-gray-800 border border-gray-300',
+      'Recovering': 'bg-purple-100 text-purple-800 border border-purple-300',
+      'Recovered': 'bg-emerald-100 text-emerald-800 border border-emerald-300',
+      'Cancelled': 'bg-rose-100 text-rose-800 border border-rose-300'
     };
-    return colors[status] || 'bg-slate-100 text-slate-800';
+    return colors[status] || 'bg-gray-100 text-gray-800 border border-gray-300';
   };
 
   const renderFilters = () => (
-    <div className="mb-6">
+    <div className="bg-gray-50 border border-gray-300 rounded p-3 mb-3">
       <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
         <div>
-          <label className="block text-xs font-medium text-slate-600 mb-1">Month</label>
+          <label className="block text-xs font-bold text-gray-700 mb-1">Month</label>
           <select
             value={selectedMonth}
             onChange={(e) => setSelectedMonth(parseInt(e.target.value))}
-            className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500 bg-white"
+            className="w-full px-3 py-2 border border-gray-300 rounded text-xs focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 bg-white"
           >
             {[1,2,3,4,5,6,7,8,9,10,11,12].map(m => (
               <option key={m} value={m}>{getMonthName(m)}</option>
@@ -369,11 +369,11 @@ const SalaryManagement = () => {
         </div>
         
         <div>
-          <label className="block text-xs font-medium text-slate-600 mb-1">Year</label>
+          <label className="block text-xs font-bold text-gray-700 mb-1">Year</label>
           <select
             value={selectedYear}
             onChange={(e) => setSelectedYear(parseInt(e.target.value))}
-            className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500 bg-white"
+            className="w-full px-3 py-2 border border-gray-300 rounded text-xs focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 bg-white"
           >
             {[2024, 2025, 2026].map(y => (
               <option key={y} value={y}>{y}</option>
@@ -382,11 +382,11 @@ const SalaryManagement = () => {
         </div>
         
         <div>
-          <label className="block text-xs font-medium text-slate-600 mb-1">Employee</label>
+          <label className="block text-xs font-bold text-gray-700 mb-1">Employee</label>
           <select
             value={selectedEmployee}
             onChange={(e) => setSelectedEmployee(e.target.value)}
-            className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500 bg-white"
+            className="w-full px-3 py-2 border border-gray-300 rounded text-xs focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 bg-white"
           >
             <option value="">All Employees</option>
             {employees.map(emp => (
@@ -403,7 +403,7 @@ const SalaryManagement = () => {
               else if (activeTab === 'advances') loadAdvances();
               else if (activeTab === 'leaves') loadLeaves();
             }}
-            className="w-full px-3 py-2 bg-slate-800 text-white rounded-lg text-sm hover:bg-slate-700"
+            className="w-full px-3 py-2 bg-blue-600 text-white rounded text-xs font-bold hover:bg-blue-700 transition-colors"
           >
             Apply Filters
           </button>
@@ -418,56 +418,31 @@ const SalaryManagement = () => {
     const { summary } = monthlyReport;
     
     return (
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4 mb-6">
-        <Card>
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-gray-600 text-sm">Total Employees</p>
-              <p className="text-2xl font-bold">{summary.totalEmployees}</p>
-            </div>
-            <FaUserClock className="text-3xl text-blue-500" />
-          </div>
-        </Card>
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-3">
+        <div className="bg-blue-50 border border-blue-300 rounded p-3">
+          <div className="text-xs text-blue-700 font-bold mb-1">Total Employees</div>
+          <div className="text-xl font-bold text-blue-900">{summary.totalEmployees}</div>
+        </div>
         
-        <Card>
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-gray-600 text-sm">Gross Salary</p>
-              <p className="text-2xl font-bold">₹{summary.totalGrossSalary?.toLocaleString()}</p>
-            </div>
-            <FaRupeeSign className="text-3xl text-green-500" />
-          </div>
-        </Card>
+        <div className="bg-emerald-50 border border-emerald-300 rounded p-3">
+          <div className="text-xs text-emerald-700 font-bold mb-1">Gross Salary</div>
+          <div className="text-xl font-bold text-emerald-900">₹{summary.totalGrossSalary?.toLocaleString()}</div>
+        </div>
         
-        <Card>
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-gray-600 text-sm">Deductions</p>
-              <p className="text-2xl font-bold">₹{summary.totalDeductions?.toLocaleString()}</p>
-            </div>
-            <FaMoneyBillWave className="text-3xl text-red-500" />
-          </div>
-        </Card>
+        <div className="bg-rose-50 border border-rose-300 rounded p-3">
+          <div className="text-xs text-rose-700 font-bold mb-1">Deductions</div>
+          <div className="text-xl font-bold text-rose-900">₹{summary.totalDeductions?.toLocaleString()}</div>
+        </div>
         
-        <Card>
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-gray-600 text-sm">Net Salary</p>
-              <p className="text-2xl font-bold">₹{summary.totalNetSalary?.toLocaleString()}</p>
-            </div>
-            <FaFileInvoice className="text-3xl text-purple-500" />
-          </div>
-        </Card>
+        <div className="bg-gray-50 border border-gray-400 rounded p-3">
+          <div className="text-xs text-gray-700 font-bold mb-1">Net Salary</div>
+          <div className="text-xl font-bold text-gray-900">₹{summary.totalNetSalary?.toLocaleString()}</div>
+        </div>
         
-        <Card>
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-gray-600 text-sm">Pending</p>
-              <p className="text-2xl font-bold text-orange-600">₹{summary.totalPending?.toLocaleString()}</p>
-            </div>
-            <FaCalendarAlt className="text-3xl text-orange-500" />
-          </div>
-        </Card>
+        <div className="bg-amber-50 border border-amber-300 rounded p-3">
+          <div className="text-xs text-amber-700 font-bold mb-1">Pending</div>
+          <div className="text-xl font-bold text-amber-900">₹{summary.totalPending?.toLocaleString()}</div>
+        </div>
       </div>
     );
   };
@@ -476,45 +451,45 @@ const SalaryManagement = () => {
     <div>
       {renderSummaryCards()}
       
-      <div className="bg-white p-4 rounded-xl shadow mb-4">
-        <div className="flex justify-between items-center mb-4">
-          <h2 className="text-xl font-semibold text-slate-800">Salary Slips - {getMonthName(selectedMonth)} {selectedYear}</h2>
+      <div className="border border-gray-300 rounded mb-3">
+        <div className="flex justify-between items-center p-3 border-b border-gray-300 bg-gray-50">
+          <h2 className="text-xs font-bold text-gray-900 uppercase">Salary Slips - {getMonthName(selectedMonth)} {selectedYear}</h2>
           <div className="flex gap-2">
-            <Button onClick={() => setShowGenerateModal(true)} icon={FaPlus}>
-              Generate Single
-            </Button>
-            <Button onClick={handleGenerateAllSlips} variant="success">
+            <button onClick={() => setShowGenerateModal(true)} className="px-3 py-1.5 bg-blue-600 text-white text-xs font-bold rounded hover:bg-blue-700 transition-colors">
+              + Generate Single
+            </button>
+            <button onClick={handleGenerateAllSlips} className="px-3 py-1.5 bg-emerald-600 text-white text-xs font-bold rounded hover:bg-emerald-700 transition-colors">
               Generate All
-            </Button>
+            </button>
           </div>
         </div>
         
         <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-slate-200">
-            <thead className="bg-slate-50">
+          <table className="min-w-full divide-y divide-gray-200">
+            <thead className="bg-blue-50">
               <tr>
-                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Employee</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Basic</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Gross</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Deductions</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Net Salary</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Status</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Actions</th>
+                <th className="px-3 py-2 text-left text-xs font-bold text-gray-700 uppercase">Employee</th>
+                <th className="px-3 py-2 text-left text-xs font-bold text-gray-700 uppercase">Basic</th>
+                <th className="px-3 py-2 text-left text-xs font-bold text-gray-700 uppercase">Gross</th>
+                <th className="px-3 py-2 text-left text-xs font-bold text-gray-700 uppercase">Deductions</th>
+                <th className="px-3 py-2 text-left text-xs font-bold text-gray-700 uppercase">Net Salary</th>
+                <th className="px-3 py-2 text-left text-xs font-bold text-gray-700 uppercase">Status</th>
+                <th className="px-3 py-2 text-left text-xs font-bold text-gray-700 uppercase">Actions</th>
               </tr>
             </thead>
-            <tbody className="bg-white divide-y divide-slate-200">
+            <tbody className="bg-white divide-y divide-gray-200">
               {salarySlips.map((slip) => (
-                <tr key={slip._id} className="hover:bg-slate-50">
-                  <td className="px-6 py-4">
+                <tr key={slip._id} className="hover:bg-blue-50 transition-colors">
+                  <td className="px-3 py-2">
                     <div>
-                      <div className="font-medium text-slate-800">{slip.employeeId?.name}</div>
-                      <div className="text-sm text-slate-500">{slip.employeeId?.role}</div>
+                      <div className="font-bold text-xs text-gray-900">{slip.employeeId?.name}</div>
+                      <div className="text-xs text-gray-600">{slip.employeeId?.role}</div>
                     </div>
                   </td>
-                  <td className="px-6 py-4">₹{slip.basicSalary?.toLocaleString()}</td>
-                  <td className="px-6 py-4 text-emerald-600">₹{slip.grossSalary?.toLocaleString()}</td>
-                  <td className="px-6 py-4 text-rose-600">₹{slip.totalDeductions?.toLocaleString()}</td>
-                  <td className="px-6 py-4 font-bold text-slate-700">₹{slip.netSalary?.toLocaleString()}</td>
+                  <td className="px-3 py-2 text-xs">₹{slip.basicSalary?.toLocaleString()}</td>
+                  <td className="px-3 py-2 text-xs text-emerald-600">₹{slip.grossSalary?.toLocaleString()}</td>
+                  <td className="px-3 py-2 text-xs text-rose-600">₹{slip.totalDeductions?.toLocaleString()}</td>
+                  <td className="px-3 py-2 text-xs font-bold text-gray-900">₹{slip.netSalary?.toLocaleString()}</td>
                   <td className="px-6 py-4">
                     <span className={`px-2 py-1 rounded-full text-xs ${getStatusColor(slip.status)}`}>
                       {slip.status}
@@ -568,40 +543,40 @@ const SalaryManagement = () => {
 
   const renderAdvancesTab = () => (
     <div>
-      <div className="bg-white p-4 rounded-xl shadow mb-4">
-        <div className="flex justify-between items-center mb-4">
-          <h2 className="text-xl font-semibold text-slate-800">Salary Advances</h2>
-          <Button onClick={() => setShowAdvanceModal(true)} icon={FaPlus}>
-            New Advance
-          </Button>
+      <div className="border border-gray-300 rounded mb-3">
+        <div className="flex justify-between items-center p-3 border-b border-gray-300 bg-gray-50">
+          <h2 className="text-xs font-bold text-gray-900 uppercase">Salary Advances</h2>
+          <button onClick={() => setShowAdvanceModal(true)} className="px-3 py-1.5 bg-blue-600 text-white text-xs font-bold rounded hover:bg-blue-700 transition-colors">
+            + New Advance
+          </button>
         </div>
         
         <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-slate-200">
-            <thead className="bg-slate-50">
+          <table className="min-w-full divide-y divide-gray-200">
+            <thead className="bg-blue-50">
               <tr>
-                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Employee</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Amount</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Recovered</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Remaining</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Installments</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Status</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Actions</th>
+                <th className="px-3 py-2 text-left text-xs font-bold text-gray-700 uppercase">Employee</th>
+                <th className="px-3 py-2 text-left text-xs font-bold text-gray-700 uppercase">Amount</th>
+                <th className="px-3 py-2 text-left text-xs font-bold text-gray-700 uppercase">Recovered</th>
+                <th className="px-3 py-2 text-left text-xs font-bold text-gray-700 uppercase">Remaining</th>
+                <th className="px-3 py-2 text-left text-xs font-bold text-gray-700 uppercase">Installments</th>
+                <th className="px-3 py-2 text-left text-xs font-bold text-gray-700 uppercase">Status</th>
+                <th className="px-3 py-2 text-left text-xs font-bold text-gray-700 uppercase">Actions</th>
               </tr>
             </thead>
-            <tbody className="bg-white divide-y divide-slate-200">
+            <tbody className="bg-white divide-y divide-gray-200">
               {advances.map((advance) => (
-                <tr key={advance._id} className="hover:bg-slate-50">
-                  <td className="px-6 py-4">
+                <tr key={advance._id} className="hover:bg-blue-50 transition-colors">
+                  <td className="px-3 py-2">
                     <div>
-                      <div className="font-medium text-slate-800">{advance.employeeId?.name}</div>
-                      <div className="text-sm text-slate-500">{new Date(advance.advanceDate).toLocaleDateString()}</div>
+                      <div className="font-bold text-xs text-gray-900">{advance.employeeId?.name}</div>
+                      <div className="text-xs text-gray-600">{new Date(advance.advanceDate).toLocaleDateString()}</div>
                     </div>
                   </td>
-                  <td className="px-6 py-4">₹{advance.amount?.toLocaleString()}</td>
-                  <td className="px-6 py-4 text-emerald-600">₹{advance.recovery?.totalRecovered?.toLocaleString()}</td>
-                  <td className="px-6 py-4 text-amber-500">₹{advance.recovery?.remainingAmount?.toLocaleString()}</td>
-                  <td className="px-6 py-4">{advance.recoveryPlan?.installments}</td>
+                  <td className="px-3 py-2 text-xs">₹{advance.amount?.toLocaleString()}</td>
+                  <td className="px-3 py-2 text-xs text-emerald-600">₹{advance.recovery?.totalRecovered?.toLocaleString()}</td>
+                  <td className="px-3 py-2 text-xs text-amber-600">₹{advance.recovery?.remainingAmount?.toLocaleString()}</td>
+                  <td className="px-3 py-2 text-xs">{advance.recoveryPlan?.installments}</td>
                   <td className="px-6 py-4">
                     <span className={`px-2 py-1 rounded-full text-xs ${getStatusColor(advance.status)}`}>
                       {advance.status}
@@ -656,40 +631,40 @@ const SalaryManagement = () => {
 
   const renderLeavesTab = () => (
     <div>
-      <div className="bg-white p-4 rounded-xl shadow mb-4">
-        <div className="flex justify-between items-center mb-4">
-          <h2 className="text-xl font-semibold text-slate-800">Leave Applications</h2>
-          <Button onClick={() => setShowLeaveModal(true)} icon={FaPlus}>
-            Apply Leave
-          </Button>
+      <div className="border border-gray-300 rounded mb-3">
+        <div className="flex justify-between items-center p-3 border-b border-gray-300 bg-gray-50">
+          <h2 className="text-xs font-bold text-gray-900 uppercase">Leave Applications</h2>
+          <button onClick={() => setShowLeaveModal(true)} className="px-3 py-1.5 bg-blue-600 text-white text-xs font-bold rounded hover:bg-blue-700 transition-colors">
+            + Apply Leave
+          </button>
         </div>
         
         <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-slate-200">
-            <thead className="bg-slate-50">
+          <table className="min-w-full divide-y divide-gray-200">
+            <thead className="bg-blue-50">
               <tr>
-                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Employee</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Leave Type</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">From</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">To</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Days</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Status</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Actions</th>
+                <th className="px-3 py-2 text-left text-xs font-bold text-gray-700 uppercase">Employee</th>
+                <th className="px-3 py-2 text-left text-xs font-bold text-gray-700 uppercase">Leave Type</th>
+                <th className="px-3 py-2 text-left text-xs font-bold text-gray-700 uppercase">From</th>
+                <th className="px-3 py-2 text-left text-xs font-bold text-gray-700 uppercase">To</th>
+                <th className="px-3 py-2 text-left text-xs font-bold text-gray-700 uppercase">Days</th>
+                <th className="px-3 py-2 text-left text-xs font-bold text-gray-700 uppercase">Status</th>
+                <th className="px-3 py-2 text-left text-xs font-bold text-gray-700 uppercase">Actions</th>
               </tr>
             </thead>
-            <tbody className="bg-white divide-y divide-slate-200">
+            <tbody className="bg-white divide-y divide-gray-200">
               {leaves.map((leave) => (
-                <tr key={leave._id} className="hover:bg-slate-50">
-                  <td className="px-6 py-4">
+                <tr key={leave._id} className="hover:bg-blue-50 transition-colors">
+                  <td className="px-3 py-2">
                     <div>
-                      <div className="font-medium text-slate-800">{leave.employeeId?.name}</div>
-                      <div className="text-sm text-slate-500">{new Date(leave.appliedDate).toLocaleDateString()}</div>
+                      <div className="font-bold text-xs text-gray-900">{leave.employeeId?.name}</div>
+                      <div className="text-xs text-gray-600">{new Date(leave.appliedDate).toLocaleDateString()}</div>
                     </div>
                   </td>
-                  <td className="px-6 py-4">{leave.leaveType}</td>
-                  <td className="px-6 py-4">{new Date(leave.fromDate).toLocaleDateString()}</td>
-                  <td className="px-6 py-4">{new Date(leave.toDate).toLocaleDateString()}</td>
-                  <td className="px-6 py-4">{leave.numberOfDays}</td>
+                  <td className="px-3 py-2 text-xs">{leave.leaveType}</td>
+                  <td className="px-3 py-2 text-xs">{new Date(leave.fromDate).toLocaleDateString()}</td>
+                  <td className="px-3 py-2 text-xs">{new Date(leave.toDate).toLocaleDateString()}</td>
+                  <td className="px-3 py-2 text-xs">{leave.numberOfDays}</td>
                   <td className="px-6 py-4">
                     <span className={`px-2 py-1 rounded-full text-xs ${getStatusColor(leave.status)}`}>
                       {leave.status}
@@ -811,32 +786,37 @@ const SalaryManagement = () => {
   };
 
   return (
-    <div className="p-6">
-      <h1 className="text-3xl font-bold mb-6 text-slate-800">Salary Management</h1>
+    <div className="min-h-screen bg-white p-4">
+      <div className="mb-4">
+        <h1 className="text-lg font-bold text-gray-900 uppercase flex items-center gap-2">
+          <span className="text-blue-600">💰</span>
+          SALARY MANAGEMENT
+        </h1>
+      </div>
 
       {/* Tabs */}
-      <div className="flex gap-4 mb-6 border-b border-slate-200">
+      <div className="flex gap-3 mb-3 border-b border-gray-300">
         <button
           onClick={() => setActiveTab('slips')}
-          className={`pb-2 px-4 ${activeTab === 'slips' ? 'border-b-2 border-slate-700 text-slate-800 font-semibold' : 'text-slate-600'}`}
+          className={`pb-2 px-3 text-xs font-bold uppercase ${activeTab === 'slips' ? 'border-b-2 border-blue-600 text-blue-700' : 'text-gray-600 hover:text-gray-900'}`}
         >
           Salary Slips
         </button>
         <button
           onClick={() => setActiveTab('advances')}
-          className={`pb-2 px-4 ${activeTab === 'advances' ? 'border-b-2 border-slate-700 text-slate-800 font-semibold' : 'text-slate-600'}`}
+          className={`pb-2 px-3 text-xs font-bold uppercase ${activeTab === 'advances' ? 'border-b-2 border-blue-600 text-blue-700' : 'text-gray-600 hover:text-gray-900'}`}
         >
           Advances
         </button>
         <button
           onClick={() => setActiveTab('leaves')}
-          className={`pb-2 px-4 ${activeTab === 'leaves' ? 'border-b-2 border-slate-700 text-slate-800 font-semibold' : 'text-slate-600'}`}
+          className={`pb-2 px-3 text-xs font-bold uppercase ${activeTab === 'leaves' ? 'border-b-2 border-blue-600 text-blue-700' : 'text-gray-600 hover:text-gray-900'}`}
         >
           Leaves
         </button>
         <button
           onClick={() => setActiveTab('summary')}
-          className={`pb-2 px-4 ${activeTab === 'summary' ? 'border-b-2 border-slate-700 text-slate-800 font-semibold' : 'text-slate-600'}`}
+          className={`pb-2 px-3 text-xs font-bold uppercase ${activeTab === 'summary' ? 'border-b-2 border-blue-600 text-blue-700' : 'text-gray-600 hover:text-gray-900'}`}
         >
           Employee Summary
         </button>

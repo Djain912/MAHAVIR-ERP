@@ -185,6 +185,18 @@ export const updateChequeStatus = async (chequeId, status, userId, remarks = '')
     throw new Error('Cheque not found');
   }
 
+  // DEBUG: Log cheque details
+  console.log('🔍 [CHEQUE STATUS UPDATE] Cheque Details:');
+  console.log('  - Cheque Number:', cheque.chequeNumber);
+  console.log('  - Current Status:', cheque.status);
+  console.log('  - New Status:', status);
+  console.log('  - Source:', cheque.source);
+  console.log('  - CreatedFrom:', cheque.createdFrom);
+  console.log('  - CreditUpdated:', cheque.creditUpdated);
+  console.log('  - ShopType:', cheque.shopType);
+  console.log('  - RetailerId:', cheque.retailerId);
+  console.log('  - WholesalerId:', cheque.wholesalerId);
+
   // Validate status transition
   const validTransitions = {
     'Pending': ['Deposited', 'Cleared', 'Bounced', 'Cancelled'],
@@ -358,6 +370,87 @@ export const updateChequeStatus = async (chequeId, status, userId, remarks = '')
     }
   }
   // ========== END COUNTER SALE CHEQUE CREDIT UPDATE ==========
+
+  // ========== UNIVERSAL CHEQUE CREDIT UPDATE ==========
+  // When ANY cheque is CLEARED (regardless of source), update credit ledger
+  // This handles: Direct Collection, Credit Recovery, Bounce Recovery, Manual Entry
+  console.log('🔍 [UNIVERSAL CREDIT CHECK] Checking conditions:');
+  console.log('  - status === Cleared:', status === 'Cleared');
+  console.log('  - !creditUpdated:', !cheque.creditUpdated);
+  console.log('  - NOT Counter Sale:', cheque.createdFrom !== 'Counter Sale');
+  console.log('  - Has shopType:', !!cheque.shopType);
+  console.log('  - All conditions met:', status === 'Cleared' && !cheque.creditUpdated && cheque.createdFrom !== 'Counter Sale');
+  
+  // Process ALL cheques EXCEPT Counter Sale (which is handled separately above)
+  if (status === 'Cleared' && !cheque.creditUpdated && cheque.createdFrom !== 'Counter Sale') {
+    console.log('✅ [UNIVERSAL CREDIT] Conditions matched! Processing credit update...');
+    console.log('  - Cheque Source:', cheque.source);
+    console.log('  - Cheque CreatedFrom:', cheque.createdFrom);
+    
+    const partyType = cheque.shopType; // 'Retailer' or 'Wholesaler'
+    const partyId = cheque.retailerId || cheque.wholesalerId;
+    
+    if (partyType && partyId) {
+      try {
+        // Add payment to credit management - this reduces outstanding balance
+        const updatedCreditRecord = await creditService.addCreditTransaction(
+          partyType,
+          partyId,
+          {
+            transactionType: 'Payment Received',
+            amount: cheque.amount,
+            paymentMethod: 'Cheque',
+            chequeId: cheque._id,
+            remarks: `Cheque ${cheque.chequeNumber} Cleared - ${cheque.source || cheque.createdFrom} Payment`
+          },
+          userId
+        );
+        
+        // Mark cheque as credit updated
+        cheque.creditUpdated = true;
+        cheque.creditManagementId = updatedCreditRecord?._id;
+        
+        console.log(`✅ Cheque ${cheque.chequeNumber} (${cheque.source || cheque.createdFrom}) cleared - Outstanding credit reduced for ${partyType}`);
+      } catch (error) {
+        console.error(`❌ Error updating credit for cheque ${cheque.chequeNumber}:`, error);
+        // Continue with status update even if credit update fails
+      }
+    } else {
+      console.log(`⚠️ Cheque ${cheque.chequeNumber} cleared but no partyType/partyId - Skipping credit update`);
+    }
+  }
+
+  // When ANY cheque BOUNCES after being cleared, reverse the credit payment
+  if (status === 'Bounced' && cheque.creditUpdated && cheque.createdFrom !== 'Counter Sale') {
+    console.log('⚠️ [UNIVERSAL CREDIT REVERSAL] Cheque bouncing after being cleared...');
+    const partyType = cheque.shopType;
+    const partyId = cheque.retailerId || cheque.wholesalerId;
+    
+    if (partyType && partyId) {
+      try {
+        // Add adjustment to reverse the payment (increases outstanding credit back)
+        await creditService.addCreditTransaction(
+          partyType,
+          partyId,
+          {
+            transactionType: 'Credit Adjustment',
+            amount: cheque.amount,
+            paymentMethod: 'Cheque',
+            chequeId: cheque._id,
+            remarks: `Cheque ${cheque.chequeNumber} BOUNCED - Reversing ${cheque.source || cheque.createdFrom} Payment`
+          },
+          userId
+        );
+        
+        cheque.creditUpdated = false; // Reset so it can be cleared again if re-deposited
+        
+        console.log(`⚠️ Cheque ${cheque.chequeNumber} (${cheque.source || cheque.createdFrom}) bounced - Credit payment reversed for ${partyType}`);
+      } catch (error) {
+        console.error(`❌ Error reversing credit for bounced cheque ${cheque.chequeNumber}:`, error);
+      }
+    }
+  }
+  // ========== END UNIVERSAL CHEQUE CREDIT UPDATE ==========
 
   // Set modifier for pre-save hook
   cheque.modifiedBy = userId;

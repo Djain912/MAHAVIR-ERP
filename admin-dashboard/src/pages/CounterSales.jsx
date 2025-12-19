@@ -343,7 +343,8 @@ export default function CounterSales() {
       await downloadOrderBillPdf(orderId);
     } catch (error) {
       console.error('Error regenerating bill:', error);
-      alert('Failed to regenerate bill');
+      const errorMessage = error.response?.data?.message || error.message || 'Failed to regenerate bill';
+      alert(`Error: ${errorMessage}`);
     } finally {
       setLoading(false);
     }

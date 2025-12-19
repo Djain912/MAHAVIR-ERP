@@ -257,6 +257,7 @@ export const assignDriverToPicklist = async (req, res) => {
       totalSellQty: picklist.totalSellQty || picklist.items.reduce((sum, i) => sum + (i.sellQty || 0), 0),
       totalLoadInQty: picklist.totalLoadInQty || picklist.items.reduce((sum, i) => sum + (i.totalLoadInQty || 0), 0),
       totalMrpValue: picklist.items.reduce((sum, i) => sum + ((i.mrp || 0) * (i.sellQty || 0)), 0),
+      totalCollected: picklist.totalCollected || 0,  // Use totalCollected from picklist
       rgbItems: picklist.items.filter(i => i.isRgb).length
     };
 
@@ -875,38 +876,43 @@ export const finalizeDriverLoad = async (req, res) => {
       });
     }
 
-    // Step 1: Deduct stock if picklist exists (ONLY if not already deducted during approval)
+    // Step 1: ALWAYS deduct stock on finalize (NEW LOGIC - deduct sellQty for picklist items)
     if (driverLoad.pickListId && driverLoad.pickListItems.length > 0) {
-      console.log(`Finalizing load: Checking picklist ${driverLoad.pickListNumber}`);
+      // Check if picklist is already assigned (REJECT if already assigned)
+      const existingPicklist = await PickListExtracted.findById(driverLoad.pickListId).session(session);
+      const alreadyAssigned = existingPicklist && existingPicklist.status === 'Assigned';
       
-      // Check if picklist was already approved (stock already deducted)
-      const picklist = await PickListExtracted.findById(driverLoad.pickListId).session(session);
-      
-      if (!picklist) {
+      if (alreadyAssigned) {
         await session.abortTransaction();
-        return res.status(404).json({
+        return res.status(400).json({
           success: false,
-          message: `Picklist ${driverLoad.pickListNumber} not found`
+          message: `Picklist ${driverLoad.pickListNumber} is already assigned to another driver. Cannot finalize this load.`,
+          reason: 'picklist_already_assigned'
         });
       }
-
-      // If picklist is already approved, stock was deducted during approval - SKIP stock deduction
-      if (picklist.approvalStatus === 'approved') {
-        console.log(`  ✓ Picklist already approved - stock was deducted during approval, skipping`);
-      } else {
-        // Picklist not yet approved - deduct stock now
-        console.log(`  ⚠️ Picklist not approved yet - deducting stock now`);
-        const stockResult = await stockService.reduceStockBySellQty(driverLoad.pickListItems);
-        
-        if (!stockResult.success) {
-          await session.abortTransaction();
-          return res.status(400).json({
-            success: false,
-            message: 'Stock deduction failed: ' + stockResult.message,
-            insufficientItems: stockResult.insufficientItems
-          });
-        }
+      
+      console.log(`Finalizing load: Deducting stock for picklist ${driverLoad.pickListNumber}`);
+      
+      // Convert picklist items to stock deduction format (use sellQty, NOT loQty)
+      const picklistItemsForStock = driverLoad.pickListItems.map(item => ({
+        itemCode: item.itemCode || item.productCode,
+        itemName: item.itemName || item.productName,
+        sellQty: item.sellQty,  // ← IMPORTANT: Use sellQty (what was sold)
+        mrp: item.mrp || 0
+      }));
+      
+      const stockResult = await stockService.reduceStockForItems(picklistItemsForStock);
+      
+      if (!stockResult.success) {
+        await session.abortTransaction();
+        return res.status(400).json({
+          success: false,
+          message: 'Picklist stock deduction failed: ' + stockResult.message,
+          insufficientItems: stockResult.insufficientItems
+        });
       }
+      
+      console.log(`  ✅ Deducted stock for ${driverLoad.pickListItems.length} picklist items (sellQty based)`);
 
       // Step 2: Update picklist with driver assignment
       await PickListExtracted.findByIdAndUpdate(
@@ -932,6 +938,23 @@ export const finalizeDriverLoad = async (req, res) => {
       // Fetch full counter sale orders to get items for stock deduction
       const counterSaleOrders = await CounterSaleOrder.find({ _id: { $in: orderIds } }).session(session);
       
+      // Check if any orders are already assigned (REJECT if already assigned)
+      const alreadyAssignedOrders = counterSaleOrders.filter(order => order.deliveryStatus === 'Assigned');
+      
+      if (alreadyAssignedOrders.length > 0) {
+        const assignedOrderNumbers = alreadyAssignedOrders.map(o => o.orderNumber).join(', ');
+        await session.abortTransaction();
+        return res.status(400).json({
+          success: false,
+          message: `${alreadyAssignedOrders.length} counter sale order(s) already assigned: ${assignedOrderNumbers}. Cannot finalize this load.`,
+          reason: 'counter_sales_already_assigned',
+          alreadyAssignedOrders: alreadyAssignedOrders.map(o => ({
+            orderNumber: o.orderNumber,
+            assignedDriver: o.assignedDriverName
+          }))
+        });
+      }
+      
       // Deduct stock for all counter sale items
       const allCounterSaleItems = [];
       counterSaleOrders.forEach(order => {
@@ -948,6 +971,7 @@ export const finalizeDriverLoad = async (req, res) => {
       });
       
       if (allCounterSaleItems.length > 0) {
+        console.log(`Deducting stock for ${allCounterSaleItems.length} counter sale items`);
         const counterSaleStockResult = await stockService.reduceStockForItems(allCounterSaleItems);
         
         if (!counterSaleStockResult.success) {
@@ -958,6 +982,7 @@ export const finalizeDriverLoad = async (req, res) => {
             insufficientItems: counterSaleStockResult.insufficientItems
           });
         }
+        console.log(`  ✅ Deducted stock for ${allCounterSaleItems.length} counter sale items`);
       }
       
       // Update counter sale orders with driver assignment

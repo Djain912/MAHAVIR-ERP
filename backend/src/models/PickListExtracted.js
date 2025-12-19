@@ -73,14 +73,14 @@ const pickListExtractedSchema = new mongoose.Schema({
   pickListNumber: {
     type: String,
     required: [true, 'Pick list number is required'],
-    unique: true,
-    trim: true,
-    index: true
+    trim: true
   },
   loadoutNumber: {
     type: String,
-    required: true,
-    trim: true
+    required: [true, 'Loadout number is required'],
+    unique: true,
+    trim: true,
+    index: true
   },
   vehicleNumber: {
     type: String,

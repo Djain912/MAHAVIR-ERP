@@ -1,18 +1,16 @@
 /**
- * Stock In Service
- * Business logic for warehouse stock intake management
- * Simplified: Direct Product quantity update without batch tracking
+ * Stock Service - Simplified
+ * Business logic for stock management
+ * Uses Product.quantity as SINGLE SOURCE OF TRUTH
  */
 
-import StockIn from '../models/StockIn.js';
 import Product from '../models/Product.js';
-import Driver from '../models/Driver.js';
 import PickListExtracted from '../models/PickListExtracted.js';
 import mongoose from 'mongoose';
 
 /**
- * Create stock intake entry
- * Simplified: Directly updates Product.quantity instead of creating batch entries
+ * Add stock to product (Purchase/Stock In)
+ * Updates Product.quantity directly - SINGLE SOURCE OF TRUTH
  */
 export const createStockIn = async (stockData) => {
   // Verify product exists
@@ -26,7 +24,7 @@ export const createStockIn = async (stockData) => {
     throw new Error('Cannot add stock for inactive product');
   }
   
-  // Update product quantity directly
+  // Update product quantity directly (SINGLE SOURCE OF TRUTH)
   const previousQuantity = product.quantity || 0;
   product.quantity = previousQuantity + stockData.quantity;
   
@@ -37,20 +35,6 @@ export const createStockIn = async (stockData) => {
   
   product.updatedAt = new Date();
   await product.save();
-  
-  // Create a simple log record (optional - for history tracking)
-  const stockIn = new StockIn({
-    productId: stockData.productId,
-    quantity: stockData.quantity,
-    dateReceived: stockData.dateReceived || new Date(),
-    purchaseRate: stockData.purchaseRate || product.purchaseRate || 0,
-    batchNo: `AUTO-${Date.now()}`, // Auto-generated for record keeping
-    expiryDate: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000), // 1 year default
-    remainingQuantity: stockData.quantity
-  });
-  
-  await stockIn.save();
-  await stockIn.populate('productId', 'name size brandFullName code quantity');
   
   return {
     success: true,
@@ -64,317 +48,250 @@ export const createStockIn = async (stockData) => {
       code: product.code,
       quantity: product.quantity,
       purchaseRate: product.purchaseRate
-    },
-    stockRecord: stockIn
+    }
   };
 };
 
 /**
- * Get all stock intake records with filters
+ * Get all products with stock information
  */
 export const getAllStockIn = async (filters = {}) => {
-  const query = {};
+  const query = { active: true };
   
   if (filters.productId) {
-    query.productId = filters.productId;
+    query._id = filters.productId;
   }
   
-  if (filters.batchNo) {
-    query.batchNo = { $regex: filters.batchNo, $options: 'i' };
-  }
+  const products = await Product.find(query)
+    .select('name code brandFullName quantity purchaseRate mrp type updatedAt')
+    .sort({ updatedAt: -1 });
   
-  if (filters.startDate && filters.endDate) {
-    query.dateReceived = {
-      $gte: new Date(filters.startDate),
-      $lte: new Date(filters.endDate)
-    };
-  }
-  
-  const stockRecords = await StockIn.find(query)
-    .populate('productId', 'name size pricePerUnit category brandFullName')
-    .sort({ dateReceived: -1 });
-  
-  // Transform productId to product for frontend compatibility
-  return stockRecords.map(record => {
-    const obj = record.toObject();
-    obj.product = obj.productId;
-    return obj;
-  });
+  return products.map(product => ({
+    _id: product._id,
+    product: {
+      _id: product._id,
+      name: product.brandFullName || product.name,
+      code: product.code
+    },
+    productId: product._id,
+    productName: product.brandFullName || product.name,
+    productCode: product.code,
+    quantity: product.quantity,
+    remainingQuantity: product.quantity, // Alias for compatibility
+    purchaseRate: product.purchaseRate,
+    mrp: product.mrp,
+    type: product.type,
+    dateReceived: product.updatedAt
+  }));
 };
 
 /**
- * Get stock by ID
+ * Get product stock by ID
  */
-export const getStockById = async (stockId) => {
-  const stock = await StockIn.findById(stockId)
-    .populate('productId', 'name size pricePerUnit brandFullName')
-    .lean();
+export const getStockInById = async (productId) => {
+  const product = await Product.findById(productId)
+    .select('name code brandFullName quantity purchaseRate mrp type updatedAt');
   
-  if (!stock) {
-    throw new Error('Stock record not found');
+  if (!product) {
+    throw new Error('Product not found');
   }
   
-  return stock;
+  return {
+    _id: product._id,
+    productId: product._id,
+    product: {
+      _id: product._id,
+      name: product.brandFullName || product.name,
+      code: product.code
+    },
+    quantity: product.quantity,
+    remainingQuantity: product.quantity,
+    purchaseRate: product.purchaseRate,
+    mrp: product.mrp,
+    dateReceived: product.updatedAt
+  };
+};
+
+/**
+ * Get stock by ID (alias for compatibility)
+ */
+export const getStockById = async (productId) => {
+  return getStockInById(productId);
 };
 
 /**
  * Get available stock summary by product
  */
 export const getAvailableStockSummary = async () => {
-  const summary = await StockIn.aggregate([
-    {
-      $match: { remainingQuantity: { $gt: 0 } }
-    },
-    {
-      $group: {
-        _id: '$productId',
-        totalQuantity: { $sum: '$remainingQuantity' },
-        totalValue: {
-          $sum: { $multiply: ['$remainingQuantity', '$ratePerUnit'] }
-        },
-        batches: { $sum: 1 }
-      }
-    },
-    {
-      $lookup: {
-        from: 'products',
-        localField: '_id',
-        foreignField: '_id',
-        as: 'product'
-      }
-    },
-    {
-      $unwind: '$product'
-    },
-    {
-      $project: {
-        productId: '$_id',
-        productName: {
-          $cond: {
-            if: { $ne: ['$product.brandFullName', null] },
-            then: '$product.brandFullName',
-            else: {
-              $cond: {
-                if: { $ne: ['$product.name', null] },
-                then: '$product.name',
-                else: 'Unknown Product'
-              }
-            }
-          }
-        },
-        productSize: {
-          $cond: {
-            if: { $ne: ['$product.ml', null] },
-            then: '$product.ml',
-            else: {
-              $cond: {
-                if: { $ne: ['$product.size', null] },
-                then: '$product.size',
-                else: '-'
-              }
-            }
-          }
-        },
-        productCategory: {
-          $cond: {
-            if: { $ne: ['$product.brand', null] },
-            then: '$product.brand',
-            else: {
-              $cond: {
-                if: { $ne: ['$product.type', null] },
-                then: '$product.type',
-                else: '-'
-              }
-            }
-          }
-        },
-        availableQuantity: '$totalQuantity',
-        totalQuantity: 1,
-        totalValue: 1,
-        batches: 1
-      }
-    },
-    {
-      $sort: { productName: 1 }
-    }
-  ]);
+  const products = await Product.find({ active: true })
+    .select('name code brandFullName quantity purchaseRate mrp');
   
-  return summary;
+  return products.map(product => ({
+    productId: product._id,
+    productName: product.brandFullName || product.name,
+    productCode: product.code,
+    totalQuantity: product.quantity,
+    totalValue: (product.quantity || 0) * (product.purchaseRate || 0),
+    mrp: product.mrp
+  }));
 };
 
 /**
- * Get available stock for a specific product
+ * Get available stock by product
  */
 export const getAvailableStockByProduct = async (productId) => {
-  const stockRecords = await StockIn.find({
-    productId,
-    remainingQuantity: { $gt: 0 }
-  })
-  .populate('productId', 'name size pricePerUnit brandFullName')
-  .sort({ dateReceived: 1 }); // FIFO
+  const product = await Product.findById(productId)
+    .select('name code brandFullName quantity purchaseRate mrp');
   
-  const totalAvailable = stockRecords.reduce((sum, record) => sum + record.remainingQuantity, 0);
+  if (!product) {
+    throw new Error('Product not found');
+  }
   
   return {
-    totalAvailable,
-    records: stockRecords
+    productId: product._id,
+    productName: product.brandFullName || product.name,
+    productCode: product.code,
+    availableQuantity: product.quantity,
+    purchaseRate: product.purchaseRate,
+    totalValue: (product.quantity || 0) * (product.purchaseRate || 0),
+    mrp: product.mrp
   };
 };
 
 /**
- * Update stock quantity (used when dispatching to drivers)
+ * Update stock quantity
  */
-export const updateStockQuantity = async (stockId, quantityToDeduct) => {
-  const stock = await StockIn.findById(stockId);
+export const updateStock = async (productId, quantityChange) => {
+  const product = await Product.findById(productId);
   
-  if (!stock) {
-    throw new Error('Stock record not found');
+  if (!product) {
+    throw new Error('Product not found');
   }
   
-  if (stock.remainingQuantity < quantityToDeduct) {
-    throw new Error(`Insufficient stock. Available: ${stock.remainingQuantity}, Requested: ${quantityToDeduct}`);
-  }
+  product.quantity = (product.quantity || 0) + quantityChange;
+  product.updatedAt = new Date();
+  await product.save();
   
-  stock.remainingQuantity -= quantityToDeduct;
-  stock.updatedAt = Date.now();
-  await stock.save();
-  
-  return stock;
+  return product;
 };
 
 /**
  * Get low stock alerts (less than threshold)
  */
 export const getLowStockAlerts = async (threshold = 10) => {
-  const lowStockProducts = await StockIn.aggregate([
-    {
-      $group: {
-        _id: '$productId',
-        totalRemaining: { $sum: '$remainingQuantity' }
-      }
-    },
-    {
-      $match: { totalRemaining: { $lt: threshold, $gt: 0 } }
-    },
-    {
-      $lookup: {
-        from: 'products',
-        localField: '_id',
-        foreignField: '_id',
-        as: 'product'
-      }
-    },
-    {
-      $unwind: '$product'
-    },
-    {
-      $project: {
-        productId: '$_id',
-        productName: '$product.name',
-        productSize: '$product.size',
-        remainingQuantity: '$totalRemaining'
-      }
-    },
-    {
-      $sort: { remainingQuantity: 1 }
-    }
-  ]);
+  const lowStockProducts = await Product.find({
+    active: true,
+    quantity: { $lt: threshold, $gt: 0 }
+  })
+  .select('name code brandFullName quantity mrp')
+  .sort({ quantity: 1 });
   
-  return lowStockProducts;
+  return lowStockProducts.map(product => ({
+    productId: product._id,
+    productName: product.brandFullName || product.name,
+    productCode: product.code,
+    remainingQuantity: product.quantity,
+    mrp: product.mrp
+  }));
 };
 
 /**
- * Get stock intake statistics
+ * Get stock statistics
  */
-export const getStockStats = async (startDate, endDate) => {
-  const matchStage = {};
-  
-  if (startDate && endDate) {
-    matchStage.dateReceived = {
-      $gte: new Date(startDate),
-      $lte: new Date(endDate)
-    };
-  }
-  
-  const stats = await StockIn.aggregate([
-    { $match: matchStage },
+export const getStockStats = async () => {
+  const stats = await Product.aggregate([
+    { $match: { active: true } },
     {
       $group: {
         _id: null,
-        totalStockValue: { $sum: '$totalValue' },
-        totalQuantityReceived: { $sum: '$quantity' },
-        totalQuantityRemaining: { $sum: '$remainingQuantity' },
-        totalBatches: { $sum: 1 }
+        totalProducts: { $sum: 1 },
+        totalQuantity: { $sum: '$quantity' },
+        totalStockValue: { 
+          $sum: { 
+            $multiply: ['$quantity', { $toDouble: { $ifNull: ['$purchaseRate', 0] } }] 
+          } 
+        },
+        lowStockProducts: {
+          $sum: { $cond: [{ $lt: ['$quantity', 10] }, 1, 0] }
+        },
+        outOfStockProducts: {
+          $sum: { $cond: [{ $eq: ['$quantity', 0] }, 1, 0] }
+        }
       }
     }
   ]);
   
   return stats[0] || {
+    totalProducts: 0,
+    totalQuantity: 0,
     totalStockValue: 0,
-    totalQuantityReceived: 0,
-    totalQuantityRemaining: 0,
-    totalBatches: 0
+    lowStockProducts: 0,
+    outOfStockProducts: 0
   };
 };
 
 /**
- * Mark stock as damaged/returned
+ * Reduce stock for damaged items (deduct from Product.quantity)
  */
-export const returnDamagedStock = async (stockId, damageReason, damagedQuantity, userId) => {
-  const stock = await StockIn.findById(stockId);
+export const returnDamagedStock = async (productId, damageReason, damagedQuantity) => {
+  const product = await Product.findById(productId);
   
-  if (!stock) {
-    throw new Error('Stock record not found');
+  if (!product) {
+    throw new Error('Product not found');
   }
   
-  if (stock.isDamaged) {
-    throw new Error('This stock is already marked as damaged');
+  if (damagedQuantity > product.quantity) {
+    throw new Error(`Cannot remove ${damagedQuantity} units. Only ${product.quantity} units available`);
   }
   
-  if (damagedQuantity > stock.remainingQuantity) {
-    throw new Error(`Cannot return ${damagedQuantity} units. Only ${stock.remainingQuantity} units available`);
-  }
+  // Reduce quantity for damaged stock
+  product.quantity -= damagedQuantity;
+  product.updatedAt = new Date();
+  await product.save();
   
-  stock.isDamaged = true;
-  stock.damageReason = damageReason;
-  stock.damagedQuantity = damagedQuantity;
-  stock.returnedAt = new Date();
-  stock.returnedBy = userId;
-  stock.remainingQuantity -= damagedQuantity; // Reduce available stock
-  stock.updatedAt = Date.now();
-  
-  await stock.save();
-  await stock.populate('productId', 'name size pricePerUnit brandFullName');
-  await stock.populate('returnedBy', 'name phone');
-  
-  return stock;
+  return {
+    success: true,
+    message: `Removed ${damagedQuantity} damaged units`,
+    product: {
+      _id: product._id,
+      name: product.brandFullName || product.name,
+      code: product.code,
+      quantity: product.quantity
+    },
+    damagedQuantity,
+    reason: damageReason
+  };
 };
 
 /**
- * Get all damaged/returned stock
+ * Get products with low or zero stock (considered as issues)
  */
 export const getDamagedStock = async () => {
-  const damagedStock = await StockIn.find({ isDamaged: true })
-    .populate('productId', 'name size pricePerUnit category brandFullName')
-    .populate('returnedBy', 'name phone role')
-    .sort({ returnedAt: -1 });
+  const products = await Product.find({
+    active: true,
+    quantity: { $lt: 5 } // Products with critically low stock
+  })
+  .select('name code brandFullName quantity mrp')
+  .sort({ quantity: 1 });
   
-  return damagedStock.map(record => {
-    const obj = record.toObject();
-    obj.product = obj.productId;
-    return obj;
-  });
+  return products.map(product => ({
+    productId: product._id,
+    product: {
+      _id: product._id,
+      name: product.brandFullName || product.name,
+      code: product.code
+    },
+    productName: product.brandFullName || product.name,
+    productCode: product.code,
+    remainingQuantity: product.quantity,
+    quantity: product.quantity,
+    status: product.quantity === 0 ? 'Out of Stock' : 'Critically Low'
+  }));
 };
 
 /**
- * PICK LIST STOCK OPERATIONS
- */
-
-/**
- * Reduce stock when pick list is loaded
- * Uses FIFO (First In First Out) method
- * @param {String} pickListId - Pick list ID
- * @returns {Object} - Result with success status and details
+ * Reduce stock for picklist assignment
+ * Uses SINGLE SOURCE OF TRUTH: Product.quantity
  */
 export const reduceStockForPickList = async (pickListId) => {
   try {
@@ -399,21 +316,19 @@ export const reduceStockForPickList = async (pickListId) => {
     for (const item of pickList.items) {
       try {
         // Extract actual product code from itemCode (remove prefix like "1.00.")
-        // itemCode format: "1.00.DKO300" -> we need "DKO300"
         const actualCode = item.itemName || item.itemCode.split('.').pop();
         
         // Find product by item code
-        // Some products have codes like "SPR200/SPR200P", so we search for codes that contain the actualCode
         const product = await Product.findOne({ 
           $or: [
             { code: actualCode },
-            { code: { $regex: `^${actualCode}/`, $options: 'i' } },  // Match "SPR200/SPR200P" when searching for "SPR200"
-            { code: { $regex: `/${actualCode}$`, $options: 'i' } }   // Match "SPR200P/SPR200" when searching for "SPR200"
+            { code: { $regex: `^${actualCode}/`, $options: 'i' } },
+            { code: { $regex: `/${actualCode}$`, $options: 'i' } }
           ]
         });
         
         if (!product) {
-          console.warn(`⚠️ Product not found: ${actualCode} (from ${item.itemCode}) - ${item.itemName}`);
+          console.warn(`⚠️ Product not found: ${actualCode}`);
           insufficientStockItems.push({
             itemCode: item.itemCode,
             itemName: item.itemName,
@@ -422,14 +337,8 @@ export const reduceStockForPickList = async (pickListId) => {
           continue;
         }
         
-        // Find stock batches using FIFO (oldest first)
-        const stockBatches = await StockIn.find({
-          productId: product._id,
-          remainingQuantity: { $gt: 0 }
-        }).sort({ dateReceived: 1 }); // FIFO - oldest first
-        
-        // Calculate available stock
-        const availableStock = stockBatches.reduce((sum, batch) => sum + batch.remainingQuantity, 0);
+        // Get available stock from Product.quantity (SINGLE SOURCE OF TRUTH)
+        const availableStock = product.quantity || 0;
         
         if (availableStock < item.loQty) {
           insufficientStockItems.push({
@@ -443,37 +352,22 @@ export const reduceStockForPickList = async (pickListId) => {
           continue;
         }
         
-        // Deduct from batches using FIFO
-        let qtyToDeduct = item.loQty;
-        const batchesUsed = [];
-        
-        for (const batch of stockBatches) {
-          if (qtyToDeduct <= 0) break;
-          
-          const deductFromBatch = Math.min(qtyToDeduct, batch.remainingQuantity);
-          
-          batch.remainingQuantity -= deductFromBatch;
-          await batch.save();
-          
-          batchesUsed.push({
-            batchId: batch._id,
-            batchNumber: batch.batchNumber,
-            deducted: deductFromBatch,
-            remaining: batch.remainingQuantity
-          });
-          
-          qtyToDeduct -= deductFromBatch;
-        }
+        // Deduct from Product.quantity (SINGLE SOURCE OF TRUTH)
+        const previousQty = product.quantity;
+        product.quantity = previousQty - item.loQty;
+        product.updatedAt = new Date();
+        await product.save();
         
         reductionLog.push({
           itemCode: item.itemCode,
           itemName: item.itemName,
           qtyDeducted: item.loQty,
-          batchesUsed: batchesUsed.length,
+          previousQty,
+          newQty: product.quantity,
           success: true
         });
         
-        console.log(`✅ Stock reduced for ${item.itemName}: ${item.loQty} units from ${batchesUsed.length} batch(es)`);
+        console.log(`✅ Stock reduced for ${item.itemName}: ${item.loQty} units. New quantity: ${product.quantity}`);
         
       } catch (itemError) {
         console.error(`❌ Error processing item ${item.itemCode}:`, itemError.message);
@@ -500,19 +394,14 @@ export const reduceStockForPickList = async (pickListId) => {
         reductionLog
       };
     } else {
-      // Partial success
-      const errorMessage = `Stock reduction incomplete. ${insufficientStockItems.length} item(s) have insufficient stock.`;
-      pickList.stockReductionError = errorMessage;
-      await pickList.save();
-      
       return {
         success: false,
-        message: errorMessage,
+        message: `Cannot reduce stock: ${insufficientStockItems.length} item(s) have insufficient stock`,
         pickListNumber: pickList.pickListNumber,
         itemsProcessed: reductionLog.length,
         itemsFailed: insufficientStockItems.length,
-        reductionLog,
-        insufficientStockItems
+        insufficientStockItems,
+        reductionLog
       };
     }
     
@@ -523,15 +412,7 @@ export const reduceStockForPickList = async (pickListId) => {
 };
 
 /**
- * Reduce stock based on SELL QTY (not Load Out Qty)
- * This is used after admin approval - deducts actual sales quantity
- * 
- * IMPORTANT: Uses TWO-PHASE approach to prevent partial stock reduction
- * Phase 1: Validate ALL items have sufficient stock
- * Phase 2: Only if ALL pass, proceed with actual reduction
- * 
- * @param {String} pickListId - Pick list ID
- * @returns {Object} - Result with success status and details
+ * Reduce stock by sell quantities (for approval)
  */
 export const reduceStockBySellQty = async (pickListId) => {
   try {
@@ -544,13 +425,11 @@ export const reduceStockBySellQty = async (pickListId) => {
     if (pickList.stockReduced) {
       return {
         success: true,
-        message: 'Stock already reduced for this pick list',
+        message: 'Stock already reduced',
         alreadyReduced: true
       };
     }
     
-    // ============ PHASE 1: PRE-VALIDATION ============
-    // Check ALL items have sufficient stock BEFORE making any changes
     console.log(`\n📋 [Phase 1] Pre-validating stock for picklist: ${pickList.pickListNumber}`);
     
     const validationResults = [];
@@ -599,7 +478,7 @@ export const reduceStockBySellQty = async (pickListId) => {
       
       console.log(`✅ Product found: ${product.code}, quantity: ${product.quantity}`);
       
-      // Simplified: Check Product.quantity directly
+      // Check Product.quantity directly
       const availableStock = product.quantity || 0;
       const roundedAvailable = Math.round(availableStock * 100) / 100;
       const roundedRequired = Math.round(item.sellQty * 100) / 100;
@@ -625,14 +504,10 @@ export const reduceStockBySellQty = async (pickListId) => {
       }
     }
     
-    // ============ FAIL FAST: If ANY item has insufficient stock, STOP ============
+    // FAIL FAST: If ANY item has insufficient stock, STOP
     if (insufficientStockItems.length > 0) {
-      console.log(`\n❌ [Phase 1 FAILED] ${insufficientStockItems.length} item(s) have insufficient stock:`);
-      insufficientStockItems.forEach(item => {
-        console.log(`   - ${item.itemName}: Need ${item.required}, Available ${item.available} (Shortage: ${item.shortage})`);
-      });
+      console.log(`\n❌ [Phase 1 FAILED] ${insufficientStockItems.length} item(s) have insufficient stock`);
       
-      // DO NOT throw error - return structured response for controller to handle
       return {
         success: false,
         message: `Cannot approve: ${insufficientStockItems.length} item(s) have insufficient stock`,
@@ -641,14 +516,13 @@ export const reduceStockBySellQty = async (pickListId) => {
         itemsValidated: validationResults.length,
         itemsFailed: insufficientStockItems.length,
         insufficientStockItems,
-        // Provide actionable info
         suggestion: 'Please add stock for the following items before approving this picklist'
       };
     }
     
     console.log(`\n✅ [Phase 1 PASSED] All ${validationResults.length} items have sufficient stock`);
     
-    // ============ PHASE 2: ACTUAL STOCK REDUCTION ============
+    // PHASE 2: ACTUAL STOCK REDUCTION
     console.log(`\n📦 [Phase 2] Reducing stock for validated items...`);
     
     const reductionLog = [];
@@ -680,7 +554,7 @@ export const reduceStockBySellQty = async (pickListId) => {
         continue; // Should not happen due to Phase 1 validation
       }
 
-      // Simplified: Reduce Product.quantity directly
+      // Reduce Product.quantity directly
       const previousQty = product.quantity || 0;
       const qtyToDeduct = Math.round(item.sellQty * 100) / 100;
       product.quantity = Math.round((previousQty - qtyToDeduct) * 100) / 100;
@@ -723,10 +597,6 @@ export const reduceStockBySellQty = async (pickListId) => {
 
 /**
  * Reduce stock for an array of items directly (for counter sales, manual products, etc.)
- * Does NOT require a picklist - works with direct item data
- * 
- * @param {Array} items - Array of items with { itemCode, itemName, sellQty, mrp }
- * @returns {Object} - Result with success status and details
  */
 export const reduceStockForItems = async (items) => {
   try {
@@ -771,7 +641,7 @@ export const reduceStockForItems = async (items) => {
         continue;
       }
 
-      // Simplified: Check Product.quantity directly instead of StockBatch
+      // Check Product.quantity directly
       const availableQty = product.quantity || 0;
 
       if (availableQty < item.sellQty) {
@@ -828,7 +698,7 @@ export const reduceStockForItems = async (items) => {
         continue; // Should not happen due to Phase 1 validation
       }
 
-      // Simplified: Reduce Product.quantity directly
+      // Reduce Product.quantity directly
       const previousQty = product.quantity || 0;
       product.quantity = previousQty - item.sellQty;
       product.updatedAt = new Date();
@@ -850,7 +720,7 @@ export const reduceStockForItems = async (items) => {
 
     return {
       success: true,
-      message: 'Stock reduced successfully',
+      message: `Stock reduced successfully for ${reductionLog.length} items`,
       itemsProcessed: reductionLog.length,
       reductionLog
     };
@@ -862,10 +732,7 @@ export const reduceStockForItems = async (items) => {
 };
 
 /**
- * Add back stock when items are returned
- * @param {String} pickListId - Pick list ID
- * @param {Number} returnedFullCrates - Number of full crates returned
- * @returns {Object} - Result with success status
+ * Add back returned stock
  */
 export const addBackReturnedStock = async (pickListId, returnedFullCrates) => {
   try {
@@ -900,27 +767,24 @@ export const addBackReturnedStock = async (pickListId, returnedFullCrates) => {
         
         if (itemReturnedQty <= 0) continue;
         
-        // Find latest batch (LIFO for returns)
-        const latestBatch = await StockIn.findOne({
-          productId: product._id
-        }).sort({ dateReceived: -1 });
+        // Add back to Product.quantity (SINGLE SOURCE OF TRUTH)
+        const previousQty = product.quantity || 0;
+        product.quantity = previousQty + itemReturnedQty;
+        product.updatedAt = new Date();
+        await product.save();
         
-        if (latestBatch) {
-          latestBatch.remainingQuantity += itemReturnedQty;
-          await latestBatch.save();
-          
-          // Update item return tracking
-          item.returnedFullQty = itemReturnedQty;
-          
-          addBackLog.push({
-            itemCode: item.itemCode,
-            itemName: item.itemName,
-            qtyAdded: itemReturnedQty,
-            batchNumber: latestBatch.batchNumber
-          });
-          
-          console.log(`✅ Added back ${itemReturnedQty} units of ${item.itemName} to batch ${latestBatch.batchNumber}`);
-        }
+        // Update item return tracking
+        item.returnedFullQty = itemReturnedQty;
+        
+        addBackLog.push({
+          itemCode: item.itemCode,
+          itemName: item.itemName,
+          qtyAdded: itemReturnedQty,
+          previousQty,
+          newQty: product.quantity
+        });
+        
+        console.log(`✅ Added back ${itemReturnedQty} units of ${item.itemName}. New quantity: ${product.quantity}`);
         
       } catch (itemError) {
         console.error(`❌ Error adding back item ${item.itemCode}:`, itemError.message);
@@ -947,8 +811,6 @@ export const addBackReturnedStock = async (pickListId, returnedFullCrates) => {
 
 /**
  * Reverse stock reduction (undo)
- * @param {String} pickListId - Pick list ID
- * @returns {Object} - Result with success status
  */
 export const reverseStockReduction = async (pickListId) => {
   try {

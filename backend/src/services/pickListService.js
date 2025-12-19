@@ -356,8 +356,7 @@ export const confirmPickList = async (pickListId, itemsFromFrontend) => {
     console.log(`📦 Using items from frontend: ${itemsFromFrontend?.length || 0} items`);
     console.log(`📋 Items in database: ${pickList.items?.length || 0} items`);
     
-    // Import StockIn and Product models
-    const StockIn = (await import('../models/StockIn.js')).default;
+    // Import Product model
     const Product = (await import('../models/Product.js')).default;
     
     // Use items from frontend if provided, otherwise fall back to database
@@ -365,136 +364,16 @@ export const confirmPickList = async (pickListId, itemsFromFrontend) => {
       ? itemsFromFrontend 
       : pickList.items;
     
-    console.log(`✅ Processing ${itemsToProcess.length} items for stock deduction`);
+    console.log(`✅ Processing ${itemsToProcess.length} items (NO STOCK DEDUCTION - will deduct on Load Finalize)`);
     console.log(`📊 First 3 items:`, itemsToProcess.slice(0, 3).map(i => ({ itemCode: i.itemCode, sellQty: i.sellQty })));
     
-    const deductionResults = [];
-    let totalItemsProcessed = 0;
-    let totalQtyDeducted = 0;
-    let errors = [];
-    
-    // Process each item and deduct sellQty from stock
-    for (const item of itemsToProcess) {
-      console.log(`\n🔄 Processing item ${totalItemsProcessed + 1}/${itemsToProcess.length}: ${item.itemCode} (sellQty: ${item.sellQty})`);
-      
-      if (!item.sellQty || item.sellQty <= 0) {
-        console.log(`⏭️  Skipping ${item.itemCode} - No sales (sellQty = ${item.sellQty})`);
-        continue;
-      }
-      
-      try {
-        // Find product by item code
-        const product = await Product.findOne({ code: item.itemCode });
-        
-        if (!product) {
-          console.error(`❌ Product not found: ${item.itemCode}`);
-          errors.push({
-            itemCode: item.itemCode,
-            itemName: item.itemName,
-            error: `Product ${item.itemCode} does not exist in database`
-          });
-          continue;
-        }
-        
-        // Get available stock (FIFO - oldest first)
-        const availableStock = await StockIn.find({
-          productId: product._id,
-          remainingQuantity: { $gt: 0 }
-        }).sort({ dateReceived: 1 });
-        
-        const totalAvailable = availableStock.reduce(
-          (sum, stock) => sum + stock.remainingQuantity, 
-          0
-        );
-        
-        // Check if sufficient stock exists
-        if (totalAvailable === 0) {
-          console.error(`❌ No stock available for ${item.itemCode}`);
-          errors.push({
-            itemCode: item.itemCode,
-            itemName: item.itemName,
-            required: item.sellQty,
-            available: 0,
-            error: `No stock available. Please add stock for this product first.`
-          });
-          continue;
-        }
-        
-        if (totalAvailable < item.sellQty) {
-          console.error(
-            `❌ Insufficient stock for ${item.itemCode}: ` +
-            `Available=${finalAvailable}, Required=${item.sellQty}`
-          );
-          errors.push({
-            itemCode: item.itemCode,
-            itemName: item.itemName,
-            required: item.sellQty,
-            available: totalAvailable,
-            error: `Insufficient stock (need ${item.sellQty - totalAvailable} more)`
-          });
-          continue;
-        }
-        
-        // Deduct stock using FIFO
-        let remainingToDeduct = item.sellQty;
-        const batchesUsed = [];
-        
-        for (const stock of availableStock) {
-          if (remainingToDeduct === 0) break;
-          
-          const deductAmount = Math.min(stock.remainingQuantity, remainingToDeduct);
-          const previousQty = stock.remainingQuantity;
-          
-          stock.remainingQuantity -= deductAmount;
-          await stock.save();
-          
-          batchesUsed.push({
-            stockId: stock._id,
-            previousQty,
-            deducted: deductAmount,
-            newQty: stock.remainingQuantity
-          });
-          
-          remainingToDeduct -= deductAmount;
-        }
-        
-        deductionResults.push({
-          itemCode: item.itemCode,
-          itemName: item.itemName,
-          productId: product._id,
-          sellQty: item.sellQty,
-          loQty: item.loQty,
-          totLoadInQty: item.totLoadInQty,
-          variance: (item.loQty || 0) - (item.sellQty || 0) - (item.totLoadInQty || 0),
-          deducted: item.sellQty,
-          batchesUsed: batchesUsed.length,
-          success: true
-        });
-        
-        totalItemsProcessed++;
-        totalQtyDeducted += item.sellQty;
-        
-        console.log(
-          `✅ Deducted ${item.sellQty} units of ${item.itemCode} ` +
-          `(LO: ${item.loQty}, Sell: ${item.sellQty}, Return: ${item.totLoadInQty})`
-        );
-        
-      } catch (itemError) {
-        console.error(`❌ Error processing ${item.itemCode}:`, itemError.message);
-        console.error(`Stack trace:`, itemError.stack);
-        errors.push({
-          itemCode: item.itemCode,
-          error: itemError.message
-        });
-        // Continue processing next items even if one fails
-        continue;
-      }
-    }
+    // NEW LOGIC: Don't deduct stock here - will deduct when Load is Finalized
+    console.log(`⚠️  STOCK DEDUCTION SKIPPED - Will deduct when driver load is finalized`);
     
     // Update picklist status
     pickList.status = 'confirmed';
     pickList.confirmedAt = new Date();
-    pickList.stockDeducted = true;
+    pickList.stockDeducted = false;  // Set to false - stock will deduct on finalize
     
     // If items were provided from frontend, update the stored items with confirmed values
     if (itemsFromFrontend && itemsFromFrontend.length > 0) {
@@ -510,26 +389,15 @@ export const confirmPickList = async (pickListId, itemsFromFrontend) => {
     
     await pickList.save();
     
-    console.log(
-      `✅ PickList confirmed: ${totalItemsProcessed} items processed, ` +
-      `${totalQtyDeducted} units deducted`
-    );
-    
-    if (errors.length > 0) {
-      console.warn(`⚠️  ${errors.length} items had errors`);
-    }
+    console.log(`✅ PickList confirmed: ${itemsToProcess.length} items confirmed (stock will deduct on Load Finalize)`);
     
     return {
       success: true,
       pickListId: pickList._id,
       loadoutNo: pickList.loadoutNo,
-      totalItemsProcessed,
-      totalQtyDeducted,
-      deductionResults,
-      errors,
-      message: errors.length > 0 
-        ? `PickList confirmed. ${totalItemsProcessed} items processed successfully. ${errors.length} items need stock - please add via StockIn first.`
-        : `PickList confirmed successfully. ${totalItemsProcessed} items processed, ${totalQtyDeducted} units deducted.`
+      totalItemsProcessed: itemsToProcess.length,
+      stockDeducted: false,
+      message: `PickList confirmed successfully. ${itemsToProcess.length} items confirmed. Stock will be deducted when driver load is finalized.`
     };
     
   } catch (error) {

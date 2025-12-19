@@ -5,7 +5,6 @@
 
 import PickListExtracted from '../models/PickListExtracted.js';
 import RGBTracking from '../models/RGBTracking.js';
-import StockIn from '../models/StockIn.js';
 import Product from '../models/Product.js';
 import Driver from '../models/Driver.js';
 
@@ -173,52 +172,22 @@ export const approveAndAddReturnedStock = async (pickListId, userId) => {
     // Add each returned item back to inventory
     for (const item of pickList.returnedStock) {
       if (item.returnedQty > 0 && item.productId) {
-        // Find existing stock or create new entry
-        let stock = await StockIn.findOne({ 
-          productId: item.productId,
-          active: true
-        }).sort({ createdAt: -1 });
+        // Update Product.quantity directly (SINGLE SOURCE OF TRUTH)
+        const product = await Product.findById(item.productId);
         
-        if (stock) {
-          // Update existing stock
-          stock.remainingQuantity += item.returnedQty;
-          stock.returnSource = 'picklist_return';
-          stock.sourceReference = pickList._id;
-          stock.sourceType = 'PickListExtracted';
-          await stock.save();
+        if (product) {
+          const previousQty = product.quantity || 0;
+          product.quantity = previousQty + item.returnedQty;
+          product.updatedAt = new Date();
+          await product.save();
           
           addedItems.push({
             productId: item.productId,
             itemCode: item.itemCode,
             itemName: item.itemName,
             quantityAdded: item.returnedQty,
-            stockId: stock._id
-          });
-        } else {
-          // Create new stock entry
-          const product = await Product.findById(item.productId);
-          
-          const newStock = new StockIn({
-            productId: item.productId,
-            productName: product?.name || item.itemName,
-            quantity: item.returnedQty,
-            remainingQuantity: item.returnedQty,
-            purchasePrice: product?.purchasePrice || 0,
-            sellingPrice: product?.sellingPrice || 0,
-            returnSource: 'picklist_return',
-            sourceReference: pickList._id,
-            sourceType: 'PickListExtracted',
-            active: true
-          });
-          
-          await newStock.save();
-          
-          addedItems.push({
-            productId: item.productId,
-            itemCode: item.itemCode,
-            itemName: item.itemName,
-            quantityAdded: item.returnedQty,
-            stockId: newStock._id
+            previousQty,
+            newQty: product.quantity
           });
         }
       }
@@ -270,52 +239,23 @@ export const approveAndAddRGBStock = async (rgbTrackingId, userId) => {
     // Add each RGB item back to inventory
     for (const item of rgbTracking.rgbItems) {
       if (item.netToAddBack > 0 && item.productId) {
-        // Find existing stock or create new entry
-        let stock = await StockIn.findOne({ 
-          productId: item.productId,
-          active: true
-        }).sort({ createdAt: -1 });
+        // Update product quantity directly
+        const product = await Product.findById(item.productId);
         
-        if (stock) {
-          // Update existing stock
-          stock.remainingQuantity += item.netToAddBack;
-          stock.returnSource = 'rgb_return';
-          stock.sourceReference = rgbTracking._id;
-          stock.sourceType = 'RGBTracking';
-          await stock.save();
-          
-          addedItems.push({
-            productId: item.productId,
-            productName: item.productName,
-            quantityAdded: item.netToAddBack,
-            stockId: stock._id
-          });
-        } else {
-          // Create new stock entry for RGB
-          const product = await Product.findById(item.productId);
-          
-          const newStock = new StockIn({
-            productId: item.productId,
-            productName: product?.name || item.productName,
-            quantity: item.netToAddBack,
-            remainingQuantity: item.netToAddBack,
-            purchasePrice: product?.purchasePrice || 0,
-            sellingPrice: product?.sellingPrice || 0,
-            returnSource: 'rgb_return',
-            sourceReference: rgbTracking._id,
-            sourceType: 'RGBTracking',
-            active: true
-          });
-          
-          await newStock.save();
-          
-          addedItems.push({
-            productId: item.productId,
-            productName: item.productName,
-            quantityAdded: item.netToAddBack,
-            stockId: newStock._id
-          });
+        if (!product) {
+          throw new Error(`Product not found: ${item.productId}`);
         }
+        
+        // Add returned quantity back to product
+        product.quantity += item.netToAddBack;
+        await product.save();
+        
+        addedItems.push({
+          productId: item.productId,
+          productName: item.productName,
+          quantityAdded: item.netToAddBack
+        });
+      }
       }
     }
     
