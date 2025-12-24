@@ -6,8 +6,10 @@ import Driver from '../models/Driver.js';
 import ChequeManagement from '../models/ChequeManagement.js';
 import Retailer from '../models/Retailer.js';
 import Wholesaler from '../models/Wholesaler.js';
+import Expense from '../models/Expense.js';
 import * as cashManagementService from './cashManagementService.js';
 import * as creditManagementService from './creditManagementService.js';
+import { createLedgerEntry } from './creditLedgerService.js';
 
 /**
  * Submit a new cash collection
@@ -258,15 +260,16 @@ export const submitCashCollection = async (collectionData) => {
   // ========== NEW: CALCULATE SEPARATELY FOR EACH SECTION ==========
   // PICKLIST CALCULATION
   if (picklistCollection && driverLoad) {
-    const picklistExpected = driverLoad.pickListTotals?.totalCollected || driverLoad.pickListTotals?.totalMrpValue || 0;
-    const picklistCash = picklistCollection.cashCollection?.totalCashCollected || 0;
-    const picklistCheque = picklistCollection.chequeCollection?.totalChequeReceived || 0;
-    const picklistCredit = picklistCollection.creditCollection?.totalCreditGiven || 0;
-    const picklistBillCancel = totalBillCancelAmount || 0;
-    const picklistExpense = picklistCollection.emptyBottlesCollection?.dailyExpenseAmount || 0;
+    const picklistExpected = parseFloat(driverLoad.pickListTotals?.totalCollected || driverLoad.pickListTotals?.totalMrpValue || 0);
+    const picklistCash = parseFloat(picklistCollection.cashCollection?.totalCashCollected || 0);
+    const picklistCheque = parseFloat(picklistCollection.chequeCollection?.totalChequeReceived || 0);
+    const picklistCredit = parseFloat(picklistCollection.creditCollection?.totalCreditGiven || 0);
+    const picklistBillCancel = parseFloat(totalBillCancelAmount || 0);
+    const picklistExpense = parseFloat(picklistCollection.emptyBottlesCollection?.dailyExpenseAmount || 0);
     
-    const picklistAccountedFor = picklistCash + picklistCheque + picklistCredit + picklistBillCancel + picklistExpense;
-    const picklistVariance = picklistExpected - picklistAccountedFor;
+    const picklistNetExpected = picklistExpected + picklistBillCancel;
+    const picklistAccountedFor = picklistCash + picklistCheque + picklistCredit + picklistExpense;
+    const picklistVariance = picklistExpected - (picklistBillCancel + picklistCash + picklistCheque + picklistCredit + picklistExpense);
     
     cashCollection.picklistCalculation = {
       expected: picklistExpected,
@@ -275,28 +278,32 @@ export const submitCashCollection = async (collectionData) => {
       credit: picklistCredit,
       billCancel: picklistBillCancel,
       dailyExpense: picklistExpense,
+      netExpected: picklistNetExpected,
       totalAccountedFor: picklistAccountedFor,
       variance: picklistVariance
     };
     
     console.log('📄 Picklist Calculation:', {
       expected: picklistExpected,
+      billCancel: picklistBillCancel,
+      netExpected: picklistNetExpected,
       accounted: picklistAccountedFor,
-      variance: picklistVariance >= 0 ? `+${picklistVariance} SHORT` : `${Math.abs(picklistVariance)} EXTRA`
+      variance: picklistVariance > 0 ? `+${picklistVariance} SHORT` : `${Math.abs(picklistVariance)} EXTRA`
     });
   }
   
   // COUNTER SALE CALCULATION
-  if (counterSaleCollection && driverLoad) {
-    const counterExpected = driverLoad.counterSalesTotals?.totalAmount || 0;
-    const counterCash = counterSaleCollection.cashCollection?.totalCashCollected || 0;
-    const counterCheque = counterSaleCollection.chequeCollection?.totalChequeReceived || 0;
-    const counterCredit = counterSaleCollection.creditCollection?.totalCreditGiven || 0;
-    const counterBillCancel = counterSaleCollection.billCancelAmount || 0;
-    const counterExpense = counterSaleCollection.dailyExpenseAmount || 0;
+  if (counterSalesCollection && driverLoad) {
+    const counterExpected = parseFloat(driverLoad.counterSalesTotals?.totalAmount || 0);
+    const counterCash = parseFloat(counterSalesCollection.cashCollection?.totalCashCollected || 0);
+    const counterCheque = parseFloat(counterSalesCollection.chequeCollection?.totalChequeReceived || 0);
+    const counterCredit = parseFloat(counterSalesCollection.creditCollection?.totalCreditGiven || 0);
+    const counterBillCancel = parseFloat(counterSalesCollection.billCancelAmount || 0);
+    const counterExpense = parseFloat(counterSalesCollection.dailyExpenseAmount || 0);
     
-    const counterAccountedFor = counterCash + counterCheque + counterCredit + counterBillCancel + counterExpense;
-    const counterVariance = counterExpected - counterAccountedFor;
+    const counterNetExpected = counterExpected + counterBillCancel;
+    const counterAccountedFor = counterCash + counterCheque + counterCredit + counterExpense;
+    const counterVariance = counterExpected - (counterBillCancel + counterCash + counterCheque + counterCredit + counterExpense);
     
     cashCollection.counterCalculation = {
       expected: counterExpected,
@@ -305,28 +312,32 @@ export const submitCashCollection = async (collectionData) => {
       credit: counterCredit,
       billCancel: counterBillCancel,
       dailyExpense: counterExpense,
+      netExpected: counterNetExpected,
       totalAccountedFor: counterAccountedFor,
       variance: counterVariance
     };
     
     console.log('🏪 Counter Sale Calculation:', {
       expected: counterExpected,
+      billCancel: counterBillCancel,
+      netExpected: counterNetExpected,
       accounted: counterAccountedFor,
-      variance: counterVariance >= 0 ? `+${counterVariance} SHORT` : `${Math.abs(counterVariance)} EXTRA`
+      variance: counterVariance > 0 ? `+${counterVariance} SHORT` : `${Math.abs(counterVariance)} EXTRA`
     });
   }
   
   // MANUAL PRODUCTS CALCULATION
   if (manualProductsCollection && driverLoad) {
-    const manualExpected = driverLoad.manualProductsTotals?.totalValue || 0;
-    const manualCash = manualProductsCollection.cashCollection?.totalCashCollected || 0;
-    const manualCheque = manualProductsCollection.chequeCollection?.totalChequeReceived || 0;
-    const manualCredit = manualProductsCollection.creditCollection?.totalCreditGiven || 0;
-    const manualBillCancel = manualProductsCollection.billCancelAmount || 0;
-    const manualExpense = manualProductsCollection.dailyExpenseAmount || 0;
+    const manualExpected = parseFloat(driverLoad.manualProductsTotals?.totalValue || 0);
+    const manualCash = parseFloat(manualProductsCollection.cashCollection?.totalCashCollected || 0);
+    const manualCheque = parseFloat(manualProductsCollection.chequeCollection?.totalChequeReceived || 0);
+    const manualCredit = parseFloat(manualProductsCollection.creditCollection?.totalCreditGiven || 0);
+    const manualBillCancel = parseFloat(manualProductsCollection.billCancelAmount || 0);
+    const manualExpense = parseFloat(manualProductsCollection.dailyExpenseAmount || 0);
     
-    const manualAccountedFor = manualCash + manualCheque + manualCredit + manualBillCancel + manualExpense;
-    const manualVariance = manualExpected - manualAccountedFor;
+    const manualNetExpected = manualExpected + manualBillCancel;
+    const manualAccountedFor = manualCash + manualCheque + manualCredit + manualExpense;
+    const manualVariance = manualExpected - (manualBillCancel + manualCash + manualCheque + manualCredit + manualExpense);
     
     cashCollection.manualCalculation = {
       expected: manualExpected,
@@ -335,14 +346,17 @@ export const submitCashCollection = async (collectionData) => {
       credit: manualCredit,
       billCancel: manualBillCancel,
       dailyExpense: manualExpense,
+      netExpected: manualNetExpected,
       totalAccountedFor: manualAccountedFor,
       variance: manualVariance
     };
     
     console.log('🛍️ Manual Products Calculation:', {
       expected: manualExpected,
+      billCancel: manualBillCancel,
+      netExpected: manualNetExpected,
       accounted: manualAccountedFor,
-      variance: manualVariance >= 0 ? `+${manualVariance} SHORT` : `${Math.abs(manualVariance)} EXTRA`
+      variance: manualVariance > 0 ? `+${manualVariance} SHORT` : `${Math.abs(manualVariance)} EXTRA`
     });
   }
   
@@ -1064,6 +1078,7 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
     if (details.creditAllocations && details.creditAllocations.length > 0) {
       console.log(`💳 Processing ${details.creditAllocations.length} credit allocations...`);
       for (const allocation of details.creditAllocations) {
+        // Create CreditManagement transaction
         await creditManagementService.addCreditTransaction(
           allocation.shopType || 'Retailer',
           allocation.shopId,
@@ -1076,6 +1091,33 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
           },
           updatedBy
         );
+        
+        // Create CreditLedger entry
+        try {
+          // Use invoiceNumber if provided, or generate from billReference
+          const invoiceNum = allocation.invoiceNumber || 
+            allocation.billReference?.billNumber || 
+            `CR-${updatedCollection._id.toString().slice(-8)}-${Date.now().toString().slice(-6)}`;
+          
+          await createLedgerEntry({
+            customerId: allocation.shopId,
+            customerName: allocation.shopName,
+            customerType: allocation.shopType || 'Retailer',
+            transactionType: 'CREDIT_GIVEN',
+            amount: parseFloat(allocation.creditAmount),
+            invoiceNumber: invoiceNum,
+            invoiceDate: updatedCollection.collectionDate,
+            source: 'COLLECTION_BIFURCATION',
+            collectionId: updatedCollection._id,
+            driverId: updatedCollection.driverId,
+            description: `Credit given - ${allocation.remarks || 'Collection bifurcation'}`,
+            createdBy: updatedBy
+          });
+          console.log(`✅ Created ledger entry for credit given: ${allocation.shopName} - ₹${allocation.creditAmount} (Invoice: ${invoiceNum})`);
+        } catch (ledgerError) {
+          console.error(`❌ Failed to create ledger entry for ${allocation.shopName}:`, ledgerError.message);
+        }
+        
         totalCreditTransactionsCreated++;
       }
     }
@@ -1086,6 +1128,7 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
       for (const allocation of details.creditReceivedAllocations) {
         const totalPayment = (allocation.cashAmount || 0) + (allocation.chequeAmount || 0);
         if (totalPayment > 0) {
+          // Create CreditManagement transaction
           await creditManagementService.addCreditTransaction(
             allocation.shopType || 'Retailer',
             allocation.shopId,
@@ -1099,6 +1142,34 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
             },
             updatedBy
           );
+          
+          // Create CreditLedger entry
+          try {
+            // Use invoiceNumber if provided, or get from billReference
+            const invoiceNum = allocation.invoiceNumber || allocation.billReference?.billNumber;
+            
+            await createLedgerEntry({
+              customerId: allocation.shopId,
+              customerName: allocation.shopName,
+              customerType: allocation.shopType || 'Retailer',
+              transactionType: 'CREDIT_RECEIVED',
+              amount: -parseFloat(totalPayment), // Negative = payment received
+              invoiceNumber: invoiceNum,
+              paymentMode: allocation.chequeAmount > 0 ? 'CHEQUE' : 'CASH',
+              chequeNumber: allocation.chequeNumber,
+              chequeDate: allocation.chequeDate,
+              bankName: allocation.bankName,
+              source: 'COLLECTION_BIFURCATION',
+              collectionId: updatedCollection._id,
+              driverId: updatedCollection.driverId,
+              description: `Credit recovered: Cash ₹${allocation.cashAmount || 0}, Cheque ₹${allocation.chequeAmount || 0}`,
+              createdBy: updatedBy
+            });
+            console.log(`✅ Created ledger entry for credit received: ${allocation.shopName} - ₹${totalPayment}${invoiceNum ? ' (Invoice: ' + invoiceNum + ')' : ''}`);
+          } catch (ledgerError) {
+            console.error(`❌ Failed to create ledger entry for ${allocation.shopName}:`, ledgerError.message);
+          }
+          
           totalCreditTransactionsCreated++;
         }
       }
@@ -1110,6 +1181,7 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
       for (const allocation of details.bounceReceivedAllocations) {
         const totalPayment = (allocation.cashAmount || 0) + (allocation.chequeAmount || 0);
         if (totalPayment > 0) {
+          // Create CreditManagement transaction
           await creditManagementService.addCreditTransaction(
             allocation.shopType || 'Retailer',
             allocation.shopId,
@@ -1123,6 +1195,34 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
             },
             updatedBy
           );
+          
+          // Create CreditLedger entry
+          try {
+            // Use invoiceNumber if provided, or get from billReference
+            const invoiceNum = allocation.invoiceNumber || allocation.billReference?.billNumber;
+            
+            await createLedgerEntry({
+              customerId: allocation.shopId,
+              customerName: allocation.shopName,
+              customerType: allocation.shopType || 'Retailer',
+              transactionType: 'CREDIT_RECEIVED',
+              amount: -parseFloat(totalPayment), // Negative = payment received
+              invoiceNumber: invoiceNum,
+              paymentMode: allocation.chequeAmount > 0 ? 'CHEQUE' : 'CASH',
+              chequeNumber: allocation.chequeNumber,
+              chequeDate: allocation.chequeDate,
+              bankName: allocation.bankName,
+              source: 'COLLECTION_BIFURCATION',
+              collectionId: updatedCollection._id,
+              driverId: updatedCollection.driverId,
+              description: `Bounce recovery: Cash ₹${allocation.cashAmount || 0}, Cheque ₹${allocation.chequeAmount || 0}`,
+              createdBy: updatedBy
+            });
+            console.log(`✅ Created ledger entry for bounce recovery: ${allocation.shopName} - ₹${totalPayment}${invoiceNum ? ' (Invoice: ' + invoiceNum + ')' : ''}`);
+          } catch (ledgerError) {
+            console.error(`❌ Failed to create ledger entry for ${allocation.shopName}:`, ledgerError.message);
+          }
+          
           totalCreditTransactionsCreated++;
         }
       }
@@ -1133,6 +1233,33 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
     }
   } catch (error) {
     console.error('❌ Error auto-creating credit transactions:', error.message);
+  }
+
+  // ============================
+  // AUTO-CREATE DAILY EXPENSE RECORD
+  // ============================
+  try {
+    const dailyExpenseAmount = updatedCollection.commonCollection?.dailyExpenseAmount || 0;
+    
+    if (dailyExpenseAmount > 0) {
+      console.log(`💵 Creating daily expense record: ₹${dailyExpenseAmount}`);
+      
+      await Expense.create({
+        category: 'Petty Cash',
+        description: `Daily expense from driver collection - ${updatedCollection.driverId?.name || 'Unknown Driver'}`,
+        amount: parseFloat(dailyExpenseAmount),
+        date: updatedCollection.collectionDate || new Date(),
+        paymentMode: 'Cash',
+        paidTo: updatedCollection.driverId?.name || 'Driver',
+        status: 'Pending',
+        remarks: `Auto-created from cash collection bifurcation. Collection ID: ${updatedCollection._id}`,
+        createdBy: updatedBy
+      });
+      
+      console.log(`✅ Daily expense record created successfully`);
+    }
+  } catch (error) {
+    console.error('❌ Error auto-creating daily expense:', error.message);
   }
 
   return updatedCollection;

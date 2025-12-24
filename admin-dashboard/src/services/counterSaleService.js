@@ -104,7 +104,7 @@ export const getDailySummary = async (date = new Date().toISOString().split('T')
  */
 export const getAvailableProducts = async () => {
   const response = await api.get('/counter-sales/products');
-  return response.data.data || response.data;
+  return response.data.products || response.data.data || response.data;
 };
 
 /**

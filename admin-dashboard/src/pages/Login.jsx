@@ -35,24 +35,24 @@ const Login = () => {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-800 to-slate-900 px-4">
-      <div className="max-w-md w-full bg-white rounded-2xl shadow-modal p-8">
-        <div className="text-center mb-8">
-          <div className="bg-slate-800 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4">
-            <FaLock className="text-white text-2xl" />
+    <div className="min-h-screen flex items-center justify-center bg-black px-4">
+      <div className="max-w-md w-full bg-white border-2 border-black p-6">
+        <div className="text-center mb-6">
+          <div className="bg-black w-14 h-14 flex items-center justify-center mx-auto mb-3">
+            <FaLock className="text-white text-xl" />
           </div>
-          <h1 className="text-3xl font-bold text-slate-800 mb-2">Mahavir ERP</h1>
-          <p className="text-slate-500">Admin Dashboard</p>
+          <h1 className="text-xl font-bold text-black uppercase tracking-wider mb-1">Mahavir ERP</h1>
+          <p className="text-gray-500 text-[11px]">Admin Dashboard</p>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-5">
-          <div className="form-group">
-            <label className="label">
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div>
+            <label className="block text-[10px] font-bold text-black mb-0.5 uppercase">
               Phone Number
             </label>
             <div className="relative">
-              <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
-                <FaPhone className="text-slate-400" />
+              <div className="absolute inset-y-0 left-0 pl-2 flex items-center pointer-events-none">
+                <FaPhone className="text-gray-400 text-xs" />
               </div>
               <input
                 type="text"
@@ -62,18 +62,18 @@ const Login = () => {
                 placeholder="10-digit phone number"
                 maxLength="10"
                 required
-                className="input pl-11"
+                className="w-full pl-7 px-2 py-1.5 text-[11px] border border-black focus:ring-1 focus:ring-rose-400"
               />
             </div>
           </div>
 
-          <div className="form-group">
-            <label className="label">
+          <div>
+            <label className="block text-[10px] font-bold text-black mb-0.5 uppercase">
               Password
             </label>
             <div className="relative">
-              <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
-                <FaLock className="text-slate-400" />
+              <div className="absolute inset-y-0 left-0 pl-2 flex items-center pointer-events-none">
+                <FaLock className="text-gray-400 text-xs" />
               </div>
               <input
                 type="password"
@@ -82,20 +82,20 @@ const Login = () => {
                 onChange={handleChange}
                 placeholder="Enter password"
                 required
-                className="input pl-11"
+                className="w-full pl-7 px-2 py-1.5 text-[11px] border border-black focus:ring-1 focus:ring-rose-400"
               />
             </div>
           </div>
 
-          <Button type="submit" disabled={loading} className="w-full py-3">
+          <button type="submit" disabled={loading} className="w-full py-2 bg-black text-white text-[11px] font-bold uppercase tracking-wider hover:bg-gray-800 disabled:opacity-50">
             {loading ? 'Logging in...' : 'Login'}
-          </Button>
+          </button>
         </form>
 
-        <div className="mt-6 text-center text-sm text-slate-500">
-          <p className="mb-2">Default credentials:</p>
-          <p className="font-mono text-xs bg-slate-50 px-3 py-1 rounded mb-1">Admin: 9999999999 / admin123</p>
-          <p className="font-mono text-xs bg-slate-50 px-3 py-1 rounded">Driver: 9876543210 / driver123</p>
+        <div className="mt-4 text-center text-[10px] text-gray-500">
+          <p className="mb-1">Default credentials:</p>
+          <p className="font-mono text-[10px] bg-gray-100 px-2 py-0.5 border border-black mb-1">Admin: 9999999999 / admin123</p>
+          <p className="font-mono text-[10px] bg-gray-100 px-2 py-0.5 border border-black">Driver: 9876543210 / driver123</p>
         </div>
       </div>
     </div>

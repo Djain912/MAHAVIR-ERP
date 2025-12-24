@@ -127,3 +127,27 @@ export const updateCollectionDetails = async (id, details) => {
     throw error.response?.data || error;
   }
 };
+
+/**
+ * Get outstanding invoices for a customer
+ */
+export const getOutstandingInvoices = async (customerId) => {
+  try {
+    const response = await api.get(`/cash-collections/invoices/outstanding/${customerId}`);
+    return response.data;
+  } catch (error) {
+    throw error.response?.data || error;
+  }
+};
+
+/**
+ * Delete allocation from bifurcation
+ */
+export const deleteAllocation = async (collectionId, allocationType, allocationId) => {
+  try {
+    const response = await api.delete(`/cash-collections/${collectionId}/allocation/${allocationType}/${allocationId}`);
+    return response.data;
+  } catch (error) {
+    throw error.response?.data || error;
+  }
+};

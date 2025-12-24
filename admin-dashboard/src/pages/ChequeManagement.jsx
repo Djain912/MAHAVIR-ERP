@@ -12,6 +12,7 @@ import Loading from '../components/Loading';
 import * as chequeService from '../services/chequeService';
 import * as driverService from '../services/driverService';
 import * as retailerService from '../services/retailerService';
+import { handleChequeBounce } from '../services/creditLedgerService';
 
 const ChequeManagement = () => {
   // State
@@ -46,6 +47,15 @@ const ChequeManagement = () => {
   const [showBulkModal, setShowBulkModal] = useState(false);
   const [bulkStatus, setBulkStatus] = useState('Cleared');
   const [bulkRemarks, setBulkRemarks] = useState('');
+
+  // Bounce modal (NEW)
+  const [showBounceModal, setShowBounceModal] = useState(false);
+  const [selectedChequeForBounce, setSelectedChequeForBounce] = useState(null);
+  const [bounceData, setBounceData] = useState({
+    bounceReason: 'Insufficient Funds',
+    bounceDate: new Date().toISOString().split('T')[0],
+    bouncedBy: null
+  });
 
   // Bounce recovery modal
   const [showRecoveryModal, setShowRecoveryModal] = useState(false);
@@ -233,6 +243,50 @@ const ChequeManagement = () => {
       console.error('[BulkUpdate] Error:', error);
       console.error('Error details:', error.response?.data);
       alert('Failed to update cheques: ' + (error.response?.data?.error || error.message || 'Unknown error'));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // NEW: Handle Bounce Cheque
+  const handleBounceClick = (cheque) => {
+    setSelectedChequeForBounce(cheque);
+    setBounceData({
+      bounceReason: 'Insufficient Funds',
+      bounceDate: new Date().toISOString().split('T')[0],
+      bouncedBy: null
+    });
+    setShowBounceModal(true);
+  };
+
+  const handleBounceCheque = async () => {
+    if (!selectedChequeForBounce) return;
+    
+    if (!window.confirm(`Mark cheque ${selectedChequeForBounce.chequeNumber} as bounced? This will add the amount back to customer's credit.`)) {
+      return;
+    }
+
+    try {
+      setLoading(true);
+      console.log('[Bounce] Processing bounce for cheque:', selectedChequeForBounce._id);
+      
+      // Call the credit ledger service to handle bounce with reversal
+      const result = await handleChequeBounce(selectedChequeForBounce._id, bounceData);
+      
+      console.log('[Bounce] Result:', result);
+      
+      if (result.success) {
+        alert(`Cheque bounced successfully! ${result.data.reversalEntries?.length || 0} reversal entries created.`);
+        setShowBounceModal(false);
+        setSelectedChequeForBounce(null);
+        loadCheques();
+        loadSummary();
+      } else {
+        alert('Failed to process bounce: ' + (result.message || 'Unknown error'));
+      }
+    } catch (error) {
+      console.error('[Bounce] Error:', error);
+      alert('Failed to bounce cheque: ' + (error.response?.data?.message || error.message || 'Unknown error'));
     } finally {
       setLoading(false);
     }
@@ -430,67 +484,67 @@ const ChequeManagement = () => {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 p-6 space-y-6">
+    <div className="min-h-screen bg-gray-100 p-2 space-y-2">
       {/* Header */}
-      <div className="flex justify-between items-center">
-        <h1 className="text-2xl font-bold text-slate-800">Cheque Management</h1>
-        <div className="flex gap-2">
-          <Button onClick={handleImportFromSales} variant="secondary">
+      <div className="bg-black p-2 flex justify-between items-center">
+        <h1 className="text-sm font-bold text-white uppercase tracking-wider">Cheque Management</h1>
+        <div className="flex gap-1">
+          <button onClick={handleImportFromSales} className="px-2 py-1 bg-white border border-black text-[11px] font-bold text-black hover:bg-gray-100">
             Import from Sales
-          </Button>
-          <Button onClick={handleDownloadPDF}>
+          </button>
+          <button onClick={handleDownloadPDF} className="px-2 py-1 bg-rose-600 border border-black text-[11px] font-bold text-white hover:bg-rose-700">
             Download PDF
-          </Button>
+          </button>
         </div>
       </div>
 
       {/* Summary Cards */}
       {summary && (
-        <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
-          <div className="bg-blue-50 border border-blue-300 rounded p-3">
-            <div className="text-xs text-blue-700 font-bold mb-1">Total Cheques</div>
-            <div className="text-xl font-bold text-blue-900">{summary.totalCheques}</div>
-            <div className="text-xs text-blue-700">
+        <div className="grid grid-cols-1 md:grid-cols-5 gap-2">
+          <div className="bg-white border-2 border-black p-2">
+            <div className="text-[10px] text-black font-bold mb-0.5">Total Cheques</div>
+            <div className="text-lg font-bold text-black">{summary.totalCheques}</div>
+            <div className="text-[10px] text-gray-600">
               ₹{(summary.totalAmount || 0).toLocaleString('en-IN')}
             </div>
           </div>
           
-          <div className="bg-amber-50 border border-amber-300 rounded p-3">
-            <div className="text-xs text-amber-700 font-bold mb-1">Pending</div>
-            <div className="text-xl font-bold text-amber-900">
+          <div className="bg-white border-2 border-black p-2">
+            <div className="text-[10px] text-black font-bold mb-0.5">Pending</div>
+            <div className="text-lg font-bold text-black">
               {summary.pending.count}
             </div>
-            <div className="text-xs text-amber-700">
+            <div className="text-[10px] text-gray-600">
               ₹{(summary.pending.amount || 0).toLocaleString('en-IN')}
             </div>
           </div>
           
-          <div className="bg-gray-50 border border-gray-300 rounded p-3">
-            <div className="text-xs text-gray-700 font-bold mb-1">Deposited</div>
-            <div className="text-xl font-bold text-gray-900">
+          <div className="bg-gray-100 border-2 border-black p-2">
+            <div className="text-[10px] text-black font-bold mb-0.5">Deposited</div>
+            <div className="text-lg font-bold text-black">
               {summary.deposited.count}
             </div>
-            <div className="text-xs text-gray-700">
+            <div className="text-[10px] text-gray-600">
               ₹{(summary.deposited.amount || 0).toLocaleString('en-IN')}
             </div>
           </div>
           
-          <div className="bg-emerald-50 border border-emerald-300 rounded p-3">
-            <div className="text-xs text-emerald-700 font-bold mb-1">Cleared</div>
-            <div className="text-xl font-bold text-emerald-900">
+          <div className="bg-white border-2 border-black p-2">
+            <div className="text-[10px] text-black font-bold mb-0.5">Cleared</div>
+            <div className="text-lg font-bold text-black">
               {summary.cleared.count}
             </div>
-            <div className="text-xs text-emerald-700">
+            <div className="text-[10px] text-gray-600">
               ₹{(summary.cleared.amount || 0).toLocaleString('en-IN')}
             </div>
           </div>
           
-          <div className="bg-rose-50 border border-rose-300 rounded p-3">
-            <div className="text-xs text-rose-700 font-bold mb-1">Bounced</div>
-            <div className="text-xl font-bold text-rose-900">
+          <div className="bg-rose-50 border-2 border-rose-600 p-2">
+            <div className="text-[10px] text-rose-700 font-bold mb-0.5">Bounced</div>
+            <div className="text-lg font-bold text-rose-700">
               {summary.bounced.count}
             </div>
-            <div className="text-xs text-rose-700">
+            <div className="text-[10px] text-rose-600">
               ₹{(summary.bounced.amount || 0).toLocaleString('en-IN')}
             </div>
           </div>
@@ -498,58 +552,58 @@ const ChequeManagement = () => {
       )}
 
       {/* View Mode Toggle */}
-      <div className="flex gap-2 mb-3">
+      <div className="flex gap-1 mb-2">
         <button
           onClick={() => setViewMode('list')}
-          className={`px-3 py-1.5 rounded text-xs font-bold flex items-center gap-1 transition-colors ${
+          className={`px-2 py-1 text-[11px] font-bold flex items-center gap-1 transition-colors border ${
             viewMode === 'list'
-              ? 'bg-blue-600 text-white border border-blue-700'
-              : 'bg-gray-100 text-gray-700 border border-gray-300 hover:bg-gray-200'
+              ? 'bg-black text-white border-black'
+              : 'bg-white text-black border-black hover:bg-gray-100'
           }`}
         >
-          📋 LIST
+          LIST
         </button>
         <button
           onClick={() => setViewMode('daywise')}
-          className={`px-3 py-1.5 rounded text-xs font-bold flex items-center gap-1 transition-colors ${
+          className={`px-2 py-1 text-[11px] font-bold flex items-center gap-1 transition-colors border ${
             viewMode === 'daywise'
-              ? 'bg-blue-600 text-white border border-blue-700'
-              : 'bg-gray-100 text-gray-700 border border-gray-300 hover:bg-gray-200'
+              ? 'bg-black text-white border-black'
+              : 'bg-white text-black border-black hover:bg-gray-100'
           }`}
         >
-          📅 DAY-WISE
+          DAY-WISE
         </button>
       </div>
 
       {/* Filters */}
-      <div className="bg-gray-50 border border-gray-300 rounded p-3 mb-3">
+      <div className="bg-white border-2 border-black p-2 mb-2">
         <div className="grid grid-cols-4 gap-2">
           <div>
-            <label className="block text-xs font-bold text-gray-700 mb-1">Start Date</label>
+            <label className="block text-[10px] font-bold text-black mb-0.5">Start Date</label>
             <input
               type="date"
               value={filters.startDate}
               onChange={(e) => handleFilterChange('startDate', e.target.value)}
-              className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500"
+              className="w-full border border-black px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-rose-400"
             />
           </div>
           
           <div>
-            <label className="block text-xs font-bold text-gray-700 mb-1">End Date</label>
+            <label className="block text-[10px] font-bold text-black mb-0.5">End Date</label>
             <input
               type="date"
               value={filters.endDate}
               onChange={(e) => handleFilterChange('endDate', e.target.value)}
-              className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500"
+              className="w-full border border-black px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-rose-400"
             />
           </div>
           
           <div>
-            <label className="block text-xs font-bold text-gray-700 mb-1">Status</label>
+            <label className="block text-[10px] font-bold text-black mb-0.5">Status</label>
             <select
               value={filters.status}
               onChange={(e) => handleFilterChange('status', e.target.value)}
-              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500 bg-white"
+              className="w-full px-1.5 py-1 border border-black text-[11px] focus:ring-1 focus:ring-rose-400 bg-white"
             >
               <option value="">All Statuses</option>
               <option value="Pending">Pending</option>
@@ -561,22 +615,22 @@ const ChequeManagement = () => {
           </div>
           
           <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Bank Name</label>
+            <label className="block text-[10px] font-bold text-black mb-0.5">Bank Name</label>
             <input
               type="text"
               placeholder="Search by bank..."
               value={filters.bankName}
               onChange={(e) => handleFilterChange('bankName', e.target.value)}
-              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500"
+              className="w-full px-1.5 py-1 border border-black text-[11px] focus:ring-1 focus:ring-rose-400"
             />
           </div>
           
           <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Retailer</label>
+            <label className="block text-[10px] font-bold text-black mb-0.5">Retailer</label>
             <select
               value={filters.retailerId}
               onChange={(e) => handleFilterChange('retailerId', e.target.value)}
-              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500 bg-white"
+              className="w-full px-1.5 py-1 border border-black text-[11px] focus:ring-1 focus:ring-rose-400 bg-white"
             >
               <option value="">All Retailers</option>
               {retailers.map(r => (
@@ -586,11 +640,11 @@ const ChequeManagement = () => {
           </div>
           
           <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Driver</label>
+            <label className="block text-[10px] font-bold text-black mb-0.5">Driver</label>
             <select
               value={filters.driverId}
               onChange={(e) => handleFilterChange('driverId', e.target.value)}
-              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500 bg-white"
+              className="w-full px-1.5 py-1 border border-black text-[11px] focus:ring-1 focus:ring-rose-400 bg-white"
             >
               <option value="">All Drivers</option>
               {drivers.map(d => (
@@ -600,7 +654,7 @@ const ChequeManagement = () => {
           </div>
           
           <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Cheque Number</label>
+            <label className="block text-[10px] font-bold text-black mb-0.5">Cheque Number</label>
             <input
               type="text"
               placeholder="Search by number..."
@@ -778,6 +832,15 @@ const ChequeManagement = () => {
                         )}
                       </td>
                       <td className="px-4 py-3">
+                        {cheque.status === 'Pending' || cheque.status === 'Deposited' ? (
+                          <Button
+                            onClick={() => handleBounceClick(cheque)}
+                            size="sm"
+                            className="bg-red-600 hover:bg-red-700 text-white mr-2"
+                          >
+                            Mark Bounced
+                          </Button>
+                        ) : null}
                         {cheque.status === 'Bounced' && outstandingAmount > 0 && (
                           <Button
                             onClick={() => handleRecordRecovery(cheque)}
@@ -1296,6 +1359,121 @@ const ChequeManagement = () => {
                   onClick={() => {
                     setShowRecoveryModal(false);
                     setSelectedChequeForRecovery(null);
+                  }}
+                  variant="secondary"
+                  className="flex-1"
+                >
+                  Cancel
+                </Button>
+              </div>
+            </div>
+          </Card>
+        </div>
+      )}
+
+      {/* NEW: Bounce Cheque Modal */}
+      {showBounceModal && selectedChequeForBounce && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
+          <Card className="max-w-2xl w-full max-h-[90vh] overflow-y-auto">
+            <div className="flex justify-between items-center mb-6">
+              <h2 className="text-2xl font-bold text-slate-800">Mark Cheque as Bounced</h2>
+              <button
+                onClick={() => {
+                  setShowBounceModal(false);
+                  setSelectedChequeForBounce(null);
+                }}
+                className="text-slate-400 hover:text-slate-600"
+              >
+                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+
+            {/* Cheque Details */}
+            <div className="bg-red-50 border border-red-200 rounded-xl p-4 mb-6">
+              <h3 className="font-semibold text-red-800 mb-3">Cheque Details</h3>
+              <div className="grid grid-cols-2 gap-3 text-sm">
+                <div>
+                  <span className="text-slate-600">Cheque Number:</span>
+                  <span className="ml-2 font-medium">{selectedChequeForBounce.chequeNumber}</span>
+                </div>
+                <div>
+                  <span className="text-slate-600">Amount:</span>
+                  <span className="ml-2 font-medium">₹{selectedChequeForBounce.amount?.toLocaleString()}</span>
+                </div>
+                <div>
+                  <span className="text-slate-600">Customer:</span>
+                  <span className="ml-2 font-medium">{selectedChequeForBounce.retailerName}</span>
+                </div>
+                <div>
+                  <span className="text-slate-600">Bank:</span>
+                  <span className="ml-2 font-medium">{selectedChequeForBounce.bankName}</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Bounce Form */}
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">
+                  Bounce Reason *
+                </label>
+                <select
+                  value={bounceData.bounceReason}
+                  onChange={(e) => setBounceData({...bounceData, bounceReason: e.target.value})}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-red-500 focus:border-red-500"
+                >
+                  <option value="Insufficient Funds">Insufficient Funds</option>
+                  <option value="Account Closed">Account Closed</option>
+                  <option value="Signature Mismatch">Signature Mismatch</option>
+                  <option value="Stop Payment">Stop Payment</option>
+                  <option value="Refer to Drawer">Refer to Drawer</option>
+                  <option value="Post-Dated">Post-Dated Cheque</option>
+                  <option value="Other">Other</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">
+                  Bounce Date
+                </label>
+                <Input
+                  type="date"
+                  value={bounceData.bounceDate}
+                  onChange={(e) => setBounceData({...bounceData, bounceDate: e.target.value})}
+                />
+              </div>
+
+              {/* Impact Warning */}
+              <div className="bg-yellow-50 border border-yellow-200 rounded-xl p-4">
+                <h4 className="font-semibold text-yellow-800 mb-2 flex items-center">
+                  <svg className="w-5 h-5 mr-2" fill="currentColor" viewBox="0 0 20 20">
+                    <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
+                  </svg>
+                  This action will:
+                </h4>
+                <ul className="text-sm text-yellow-800 space-y-1 ml-7">
+                  <li>✓ Mark cheque status as "Bounced"</li>
+                  <li>✓ Add ₹{selectedChequeForBounce.amount?.toLocaleString()} back to customer's credit balance</li>
+                  <li>✓ Create reversal entry in credit ledger</li>
+                  {selectedChequeForBounce.allocations && selectedChequeForBounce.allocations.length > 0 && (
+                    <li>✓ Reverse {selectedChequeForBounce.allocations.length} invoice allocation(s)</li>
+                  )}
+                </ul>
+              </div>
+
+              <div className="flex gap-2 pt-4">
+                <Button
+                  onClick={handleBounceCheque}
+                  className="flex-1 bg-red-600 hover:bg-red-700"
+                >
+                  Confirm Bounce
+                </Button>
+                <Button
+                  onClick={() => {
+                    setShowBounceModal(false);
+                    setSelectedChequeForBounce(null);
                   }}
                   variant="secondary"
                   className="flex-1"

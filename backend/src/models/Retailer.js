@@ -35,6 +35,17 @@ const retailerSchema = new mongoose.Schema({
     type: Boolean,
     default: true
   },
+  
+  // Credit Tracking
+  totalCreditBalance: {
+    type: Number,
+    default: 0,
+    min: 0
+  },
+  lastCreditUpdate: {
+    type: Date
+  },
+  
   createdAt: {
     type: Date,
     default: Date.now

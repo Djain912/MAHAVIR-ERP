@@ -1,6 +1,6 @@
 /**
  * Layout Component
- * Main layout wrapper with sidebar and header - Slate Theme
+ * Main layout wrapper with sidebar and header - Spreadsheet Theme (Black/White/Pink)
  */
 
 import React, { useState } from 'react';
@@ -39,6 +39,7 @@ const Layout = () => {
     { path: '/picklist-extraction', label: 'PickList Extraction', icon: FaFilePdf },
     { path: '/picklist-management', label: 'PickList (Old)', icon: FaFilePdf },
     { path: '/rgb-reconciliation', label: 'RGB Reconciliation', icon: FaRecycle },
+    { path: '/driver-performance', label: 'Driver Performance', icon: FaChartBar },
     { path: '/reports', label: 'Reports', icon: FaChartBar },
   ];
 
@@ -53,43 +54,40 @@ const Layout = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#f5f5f5] flex">
-      {/* TRUE Excel Sidebar */}
+    <div className="min-h-screen bg-white flex">
+      {/* Spreadsheet Sidebar - Black/White Theme */}
       <aside
-        className={`border-r border-[#d4d4d4] flex-shrink-0 ${
-          sidebarOpen ? 'w-56' : 'w-16'
-        } fixed h-screen z-20`}
-        style={{
-          background: 'linear-gradient(to bottom, #f9f9f9 0%, #f0f0f0 100%)'
-        }}
+        className={`border-r-2 border-black flex-shrink-0 ${
+          sidebarOpen ? 'w-52' : 'w-14'
+        } fixed h-screen z-20 bg-white`}
       >
         <div className="h-full flex flex-col">
-          {/* Logo/Brand - Excel Ribbon Style */}
-          <div className={`flex items-center ${sidebarOpen ? 'justify-between px-3' : 'flex-col gap-1 px-2'} py-2 border-b border-[#d4d4d4] bg-white`}>
+          {/* Header */}
+          <div className={`flex items-center ${sidebarOpen ? 'justify-between px-3' : 'flex-col gap-1 px-2'} py-2 border-b-2 border-black bg-black`}>
             {sidebarOpen ? (
               <>
                 <div className="flex items-center gap-2">
-                  <div className="w-7 h-7 bg-[#0078d4] flex items-center justify-center" style={{boxShadow: '0 1px 2px rgba(0,0,0,0.2)'}}>
-                    <span className="text-white font-bold text-xs">CC</span>
+                  <div className="w-6 h-6 bg-rose-600 flex items-center justify-center">
+                    <span className="text-white font-bold text-[10px]">ME</span>
                   </div>
-                  <span className="text-[11px] font-semibold text-[#444]">Coca-Cola ERP</span>
+                  <span className="text-[11px] font-bold text-white uppercase tracking-wide">Mahavir ERP</span>
                 </div>
                 <button
                   onClick={() => setSidebarOpen(false)}
-                  className="text-[#666] hover:bg-[#e7f4ff] p-1.5"
+                  className="text-white hover:text-rose-300 p-1"
                 >
                   <FaTimes size={10} />
                 </button>
               </>
             ) : (
               <>
-                <div className="w-7 h-7 bg-[#0078d4] flex items-center justify-center" style={{boxShadow: '0 1px 2px rgba(0,0,0,0.2)'}}>
-                  <span className="text-white font-bold text-xs">CC</span>
+                <div className="w-6 h-6 bg-rose-600 flex items-center justify-center">
+                  <span className="text-white font-bold text-[10px]">ME</span>
                 </div>
                 <button
                   onClick={() => setSidebarOpen(true)}
-                  className="text-[#666] hover:bg-[#e7f4ff] p-1.5 mt-2"
-                  title="Expand sidebar"
+                  className="text-white hover:text-rose-300 p-1 mt-1"
+                  title="Expand"
                 >
                   <FaBars size={10} />
                 </button>
@@ -97,8 +95,8 @@ const Layout = () => {
             )}
           </div>
 
-          {/* Navigation - Excel Ribbon Style */}
-          <nav className={`flex-1 overflow-y-auto py-0 ${sidebarOpen ? 'px-0' : 'px-0'}`}>
+          {/* Navigation - Spreadsheet Style */}
+          <nav className={`flex-1 overflow-y-auto ${sidebarOpen ? '' : ''}`}>
             {menuItems.map((item) => {
               const Icon = item.icon;
               const isActive = location.pathname === item.path;
@@ -106,23 +104,22 @@ const Layout = () => {
                 <Link
                   key={item.path}
                   to={item.path}
-                  className={`relative group flex items-center ${sidebarOpen ? 'gap-2 px-3' : 'justify-center'} py-2 border-b border-[#e0e0e0] ${
+                  className={`relative group flex items-center ${sidebarOpen ? 'gap-2 px-3' : 'justify-center'} py-1.5 border-b border-gray-200 ${
                     isActive
-                      ? 'bg-[#cce8ff] border-l-2 border-l-[#0078d4] text-black font-semibold'
-                      : 'text-[#444] hover:bg-[#e7f4ff]'
+                      ? 'bg-rose-100 border-l-3 border-l-rose-600 text-black font-bold'
+                      : 'text-gray-700 hover:bg-rose-50'
                   }`}
                   title={!sidebarOpen ? item.label : ''}
-                  style={isActive ? {boxShadow: 'inset 0 0 0 1px #0078d4'} : {}}
                 >
                   <Icon 
-                    className={`flex-shrink-0 ${isActive ? 'text-[#0078d4]' : 'text-[#666]'}`}
-                    size={14} 
+                    className={`flex-shrink-0 ${isActive ? 'text-rose-600' : 'text-gray-500'}`}
+                    size={12} 
                   />
                   {sidebarOpen && <span className="text-[11px] truncate">{item.label}</span>}
                   
-                  {/* Excel Tooltip */}
+                  {/* Tooltip */}
                   {!sidebarOpen && (
-                    <div className="absolute left-full ml-2 px-3 py-1.5 bg-[#444] text-white text-[10px] opacity-0 invisible group-hover:opacity-100 group-hover:visible whitespace-nowrap z-50 shadow-lg">
+                    <div className="absolute left-full ml-2 px-2 py-1 bg-black text-white text-[10px] opacity-0 invisible group-hover:opacity-100 group-hover:visible whitespace-nowrap z-50">
                       {item.label}
                     </div>
                   )}
@@ -131,40 +128,39 @@ const Layout = () => {
             })}
           </nav>
 
-          {/* User & Logout at Bottom - Excel Style */}
-          <div className={`${sidebarOpen ? 'px-2 py-2 border-t border-[#d4d4d4]' : 'px-1 py-2'} bg-white`}>
+          {/* User & Logout */}
+          <div className={`${sidebarOpen ? 'px-2 py-2 border-t-2 border-black' : 'px-1 py-2'} bg-gray-100`}>
             {sidebarOpen ? (
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <div className="w-7 h-7 bg-[#0078d4] flex items-center justify-center text-white font-bold text-[12px]" style={{boxShadow: '0 1px 2px rgba(0,0,0,0.1)'}}>
+                  <div className="w-6 h-6 bg-black flex items-center justify-center text-white font-bold text-[10px]">
                     {user?.name?.charAt(0)?.toUpperCase() || 'A'}
                   </div>
                   <div className="flex flex-col min-w-0">
-                    <span className="text-[13px] font-medium text-[#000] truncate">{user?.name || 'Admin'}</span>
-                    <span className="text-[11px] text-[#000] truncate">{user?.role || 'Admin'}</span>
+                    <span className="text-[11px] font-bold text-black truncate">{user?.name || 'Admin'}</span>
+                    <span className="text-[10px] text-gray-600 truncate">{user?.role || 'Admin'}</span>
                   </div>
                 </div>
                 <button
                   onClick={handleLogout}
-                  className="p-1.5 text-[#000] hover:bg-[#e7f4ff] hover:text-[#0078d4] border border-[#d4d4d4] btn"
+                  className="p-1 text-black hover:bg-rose-100 hover:text-rose-600 border border-black"
                   title="Logout"
                 >
-                  <FaSignOutAlt size={14} />
+                  <FaSignOutAlt size={12} />
                 </button>
               </div>
             ) : (
               <div className="flex flex-col items-center gap-2">
-                <div className="w-7 h-7 bg-[#0078d4] flex items-center justify-center text-white font-bold text-[12px]" style={{boxShadow: '0 1px 2px rgba(0,0,0,0.1)'}}>
+                <div className="w-6 h-6 bg-black flex items-center justify-center text-white font-bold text-[10px]">
                   {user?.name?.charAt(0)?.toUpperCase() || 'A'}
                 </div>
                 <button
                   onClick={handleLogout}
-                  className="relative group p-1 text-[#000] hover:bg-[#e7f4ff] hover:text-[#0078d4]"
+                  className="relative group p-1 text-black hover:text-rose-600"
                   title="Logout"
                 >
-                  <FaSignOutAlt size={13} />
-                  {/* Tooltip */}
-                  <div className="absolute left-full ml-2 px-2 py-1 bg-[#444] text-white text-[10px] opacity-0 invisible group-hover:opacity-100 group-hover:visible whitespace-nowrap z-50" style={{boxShadow: '0 2px 8px rgba(0,0,0,0.3)'}}>
+                  <FaSignOutAlt size={11} />
+                  <div className="absolute left-full ml-2 px-2 py-1 bg-black text-white text-[10px] opacity-0 invisible group-hover:opacity-100 group-hover:visible whitespace-nowrap z-50">
                     Logout
                   </div>
                 </button>
@@ -174,31 +170,33 @@ const Layout = () => {
         </div>
       </aside>
 
-      {/* Main Content Area - Excel Worksheet Style */}
-      <div className={`flex-1 flex flex-col min-h-screen min-w-0 ${sidebarOpen ? 'ml-56' : 'ml-16'}`}>
-        {/* Excel Toolbar */}
-        <div className="excel-toolbar">
-          <span className="text-[13px] font-semibold text-[#000]">{user?.name || 'Admin'}</span>
-          <span className="text-[12px] text-[#000]">|</span>
-          <span className="text-[12px] text-[#000]">{user?.role || 'Administrator'}</span>
+      {/* Main Content */}
+      <div className={`flex-1 flex flex-col min-h-screen min-w-0 ${sidebarOpen ? 'ml-52' : 'ml-14'}`}>
+        {/* Header Bar */}
+        <div className="h-8 bg-black text-white flex items-center justify-between px-4 border-b-2 border-gray-300">
+          <span className="text-[11px] font-bold uppercase tracking-wider">Mahavir Enterprise</span>
+          <div className="flex items-center gap-3">
+            <span className="text-[10px]">{user?.name || 'Admin'}</span>
+            <span className="text-[10px] bg-rose-600 px-2 py-0.5">{user?.role || 'Admin'}</span>
+          </div>
         </div>
         
-        {/* Excel Worksheet Content */}
-        <main className="flex-1 p-4 overflow-x-auto bg-[#f5f5f5]">
+        {/* Content Area */}
+        <main className="flex-1 p-3 overflow-x-auto bg-gray-50">
           <Outlet />
         </main>
         
-        {/* Excel Status Bar */}
-        <div className="excel-statusbar">
+        {/* Status Bar */}
+        <div className="h-6 bg-white border-t-2 border-black flex items-center justify-between px-4 text-[10px] text-gray-600">
           <span>Ready</span>
-          <span>Mahavir ERP v1.0</span>
+          <span>Mahavir ERP v1.0 | {new Date().toLocaleDateString('en-IN')}</span>
         </div>
       </div>
 
-      {/* Mobile Sidebar Overlay */}
+      {/* Mobile Overlay */}
       {sidebarOpen && (
         <div
-          className="fixed inset-0 bg-black/20 z-10 lg:hidden"
+          className="fixed inset-0 bg-black/30 z-10 lg:hidden"
           onClick={() => setSidebarOpen(false)}
         />
       )}

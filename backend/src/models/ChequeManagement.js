@@ -202,6 +202,45 @@ const chequeManagementSchema = new mongoose.Schema({
     default: false
   },
   
+  // NEW: Multi-Invoice Allocation (One cheque can clear multiple invoices)
+  allocations: [{
+    invoiceNumber: {
+      type: String,
+      trim: true
+    },
+    amount: {
+      type: Number,
+      required: true,
+      min: 0
+    },
+    customerId: {
+      type: mongoose.Schema.Types.ObjectId,
+      refPath: 'allocations.customerType'
+    },
+    customerName: {
+      type: String,
+      trim: true
+    },
+    customerType: {
+      type: String,
+      enum: ['Retailer', 'Wholesaler']
+    },
+    creditLedgerEntryId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'CreditLedger'
+    },
+    createdAt: {
+      type: Date,
+      default: Date.now
+    }
+  }],
+  
+  // Track credit ledger entries created by this cheque
+  creditLedgerEntries: [{
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'CreditLedger'
+  }],
+  
   // Audit trail
   statusHistory: [{
     status: {

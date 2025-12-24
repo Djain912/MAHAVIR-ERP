@@ -184,88 +184,87 @@ const RetailerManagement = () => {
       label: 'Total Retailers',
       count: retailers.length,
       icon: FaStore,
-      bgColor: 'bg-slate-100',
-      textColor: 'text-slate-600'
+      bgColor: 'bg-white border-2 border-black',
+      textColor: 'text-black'
     },
     {
       label: 'Active Retailers',
       count: retailers.filter(r => r.active).length,
       icon: FaStore,
-      bgColor: 'bg-emerald-100',
-      textColor: 'text-emerald-600'
+      bgColor: 'bg-white border-2 border-black',
+      textColor: 'text-black'
     },
     {
       label: 'Total Routes',
       count: routes.length,
       icon: FaRoute,
-      bgColor: 'bg-purple-100',
-      textColor: 'text-purple-600'
+      bgColor: 'bg-white border-2 border-black',
+      textColor: 'text-black'
     },
     {
       label: 'Inactive Retailers',
       count: retailers.filter(r => !r.active).length,
       icon: FaStore,
-      bgColor: 'bg-rose-100',
-      textColor: 'text-rose-600'
+      bgColor: 'bg-rose-50 border-2 border-rose-600',
+      textColor: 'text-rose-700'
     }
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="min-h-screen bg-gray-100 p-2 space-y-2">
       {/* Header */}
-      <div className="flex justify-between items-center">
-        <h1 className="text-3xl font-bold text-slate-800">Retailer Management</h1>
-        <Button
-          variant="primary"
-          icon={FaPlus}
+      <div className="bg-black p-2 flex justify-between items-center">
+        <h1 className="text-sm font-bold text-white uppercase tracking-wider">Retailer Management</h1>
+        <button
           onClick={() => {
             resetForm();
             setShowModal(true);
           }}
+          className="px-2 py-1 bg-rose-600 border border-black text-[11px] font-bold text-white hover:bg-rose-700 flex items-center gap-1"
         >
-          Add New Retailer
-        </Button>
+          <FaPlus size={10} /> Add Retailer
+        </button>
       </div>
 
       {/* Statistics Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
         {stats.map((stat, idx) => {
           const Icon = stat.icon;
           return (
-            <Card key={idx}>
+            <div key={idx} className={`${stat.bgColor} p-2`}>
               <div className="flex items-center">
-                <div className={`flex-shrink-0 ${stat.bgColor} rounded-lg p-3`}>
-                  <Icon className={`h-6 w-6 ${stat.textColor}`} />
+                <div className="flex-shrink-0">
+                  <Icon className={`h-4 w-4 ${stat.textColor}`} />
                 </div>
-                <div className="ml-4">
-                  <p className="text-sm font-medium text-slate-600">{stat.label}</p>
-                  <p className="text-2xl font-bold text-slate-800">{stat.count}</p>
+                <div className="ml-2">
+                  <p className="text-[10px] font-bold text-black">{stat.label}</p>
+                  <p className="text-lg font-bold text-black">{stat.count}</p>
                 </div>
               </div>
-            </Card>
+            </div>
           );
         })}
       </div>
 
       {/* Filters */}
-      <div className="mb-6">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-end">
+      <div className="mb-2">
+        <div className="bg-white border-2 border-black p-2 grid grid-cols-1 md:grid-cols-2 gap-2 items-end">
           <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Search</label>
+            <label className="block text-[10px] font-bold text-black mb-0.5">Search</label>
             <input
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="Search by name, phone, or address..."
-              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500"
+              className="w-full px-1.5 py-1 border border-black text-[11px] focus:ring-1 focus:ring-rose-400"
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Filter by Route</label>
+            <label className="block text-[10px] font-bold text-black mb-0.5">Filter by Route</label>
             <select
               value={routeFilter}
               onChange={(e) => setRouteFilter(e.target.value)}
-              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500 bg-white"
+              className="w-full px-1.5 py-1 border border-black text-[11px] focus:ring-1 focus:ring-rose-400 bg-white"
             >
               <option value="">All Routes</option>
               {Array.isArray(routes) && routes.map(route => (
@@ -277,100 +276,103 @@ const RetailerManagement = () => {
       </div>
 
       {/* Retailers Table */}
-      <Card title="Retailers List">
+      <div className="border-2 border-black bg-white">
+        <div className="bg-gray-200 border-b-2 border-black px-2 py-1">
+          <h2 className="text-[11px] font-bold text-black uppercase">Retailers List</h2>
+        </div>
         <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-slate-200">
-            <thead className="bg-slate-50">
+          <table className="min-w-full">
+            <thead className="bg-gray-200 border-b-2 border-black">
               <tr>
-                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+                <th className="px-2 py-1 text-left text-[10px] font-bold text-black uppercase">
                   Retailer Name
                 </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+                <th className="px-2 py-1 text-left text-[10px] font-bold text-black uppercase">
                   Address
                 </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+                <th className="px-2 py-1 text-left text-[10px] font-bold text-black uppercase">
                   Phone
                 </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+                <th className="px-2 py-1 text-left text-[10px] font-bold text-black uppercase">
                   Route
                 </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+                <th className="px-2 py-1 text-left text-[10px] font-bold text-black uppercase">
                   Status
                 </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+                <th className="px-2 py-1 text-left text-[10px] font-bold text-black uppercase">
                   Actions
                 </th>
               </tr>
             </thead>
-            <tbody className="bg-white divide-y divide-slate-200">
+            <tbody className="bg-white">
               {loading ? (
                 <tr>
-                  <td colSpan="6" className="px-6 py-4 text-center text-slate-500">
+                  <td colSpan="6" className="px-2 py-4 text-center text-gray-500 text-[11px]">
                     Loading retailers...
                   </td>
                 </tr>
               ) : filteredRetailers.length === 0 ? (
                 <tr>
-                  <td colSpan="6" className="px-6 py-4 text-center text-slate-500">
+                  <td colSpan="6" className="px-2 py-4 text-center text-gray-500 text-[11px]">
                     No retailers found
                   </td>
                 </tr>
               ) : (
-                filteredRetailers.map((retailer) => (
-                  <tr key={retailer._id} className="hover:bg-slate-50">
-                    <td className="px-6 py-4 whitespace-nowrap">
+                filteredRetailers.map((retailer, index) => (
+                  <tr key={retailer._id} className={`border-b border-gray-300 ${index % 2 === 0 ? 'bg-white' : 'bg-gray-50'} hover:bg-rose-50`}>
+                    <td className="px-2 py-1 whitespace-nowrap">
                       <div className="flex items-center">
-                        <FaStore className="h-5 w-5 text-slate-400 mr-2" />
-                        <div className="text-sm font-medium text-slate-800">{retailer.name}</div>
+                        <FaStore className="h-3 w-3 text-gray-500 mr-1" />
+                        <div className="text-[11px] font-bold text-black">{retailer.name}</div>
                       </div>
                     </td>
-                    <td className="px-6 py-4">
+                    <td className="px-2 py-1">
                       <div className="flex items-start">
-                        <FaMapMarkerAlt className="h-4 w-4 text-slate-400 mr-2 mt-1 flex-shrink-0" />
-                        <div className="text-sm text-slate-500">{retailer.address}</div>
+                        <FaMapMarkerAlt className="h-3 w-3 text-gray-500 mr-1 mt-0.5 flex-shrink-0" />
+                        <div className="text-[10px] text-gray-600">{retailer.address}</div>
                       </div>
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
+                    <td className="px-2 py-1 whitespace-nowrap">
                       <div className="flex items-center">
-                        <FaPhone className="h-4 w-4 text-slate-400 mr-2" />
-                        <div className="text-sm text-slate-500">{retailer.phone}</div>
+                        <FaPhone className="h-3 w-3 text-gray-500 mr-1" />
+                        <div className="text-[11px] text-black">{retailer.phone}</div>
                       </div>
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
+                    <td className="px-2 py-1 whitespace-nowrap">
                       <div className="flex items-center">
-                        <FaRoute className="h-4 w-4 text-slate-400 mr-2" />
-                        <span className="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-purple-100 text-purple-800">
+                        <FaRoute className="h-3 w-3 text-gray-500 mr-1" />
+                        <span className="px-1 text-[10px] font-bold border border-black">
                           {retailer.route}
                         </span>
                       </div>
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
+                    <td className="px-2 py-1 whitespace-nowrap">
                       <button
                         onClick={() => handleToggleActive(retailer)}
-                        className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full cursor-pointer hover:opacity-80 ${
+                        className={`px-1 text-[10px] font-bold cursor-pointer hover:opacity-80 border ${
                           retailer.active
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : 'bg-rose-100 text-rose-800'
+                            ? 'bg-white text-black border-black'
+                            : 'bg-rose-100 text-rose-700 border-rose-700'
                         }`}
                       >
                         {retailer.active ? 'Active' : 'Inactive'}
                       </button>
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                      <div className="flex gap-3">
+                    <td className="px-2 py-1 whitespace-nowrap">
+                      <div className="flex gap-1">
                         <button
                           onClick={() => handleEdit(retailer)}
-                          className="text-slate-600 hover:text-slate-800"
+                          className="p-1 text-black border border-black hover:bg-gray-100"
                           title="Edit retailer"
                         >
-                          <FaEdit />
+                          <FaEdit size={10} />
                         </button>
                         <button
                           onClick={() => handleDelete(retailer._id)}
-                          className="text-rose-600 hover:text-rose-800"
+                          className="p-1 text-rose-600 border border-rose-600 hover:bg-rose-50"
                           title="Deactivate retailer"
                         >
-                          <FaTrash />
+                          <FaTrash size={10} />
                         </button>
                       </div>
                     </td>
@@ -380,7 +382,7 @@ const RetailerManagement = () => {
             </tbody>
           </table>
         </div>
-      </Card>
+      </div>
 
       {/* Add/Edit Retailer Modal */}
       <Modal

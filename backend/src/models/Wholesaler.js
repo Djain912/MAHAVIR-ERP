@@ -57,6 +57,17 @@ const wholesalerSchema = new mongoose.Schema({
       message: 'Please provide a valid 6-digit pincode'
     }
   },
+  
+  // Credit Tracking
+  totalCreditBalance: {
+    type: Number,
+    default: 0,
+    min: 0
+  },
+  lastCreditUpdate: {
+    type: Date
+  },
+  
   gstNumber: {
     type: String,
     trim: true,

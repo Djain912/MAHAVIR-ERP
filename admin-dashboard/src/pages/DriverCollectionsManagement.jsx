@@ -289,13 +289,13 @@ export default function DriverCollectionsManagement() {
           <div className="bg-emerald-50 border border-emerald-300 rounded p-3">
             <div className="text-xs text-emerald-700 font-bold mb-1">Cash Collected</div>
             <div className="text-xl font-bold text-emerald-900">
-              ₹{filteredCollections.reduce((sum, c) => sum + (c.totalCashCollected || 0), 0).toLocaleString()}
+              ₹{filteredCollections.reduce((sum, c) => sum + (c.grandTotals?.totalCashCollected || c.totalCashCollected || 0), 0).toLocaleString()}
             </div>
           </div>
           <div className="bg-gray-50 border border-gray-400 rounded p-3">
             <div className="text-xs text-gray-700 font-bold mb-1">Total Cheques</div>
             <div className="text-xl font-bold text-gray-900">
-              ₹{filteredCollections.reduce((sum, c) => sum + (c.totalChequeReceived || 0), 0).toLocaleString()}
+              ₹{filteredCollections.reduce((sum, c) => sum + (c.grandTotals?.totalChequeCollected || c.totalChequeReceived || 0), 0).toLocaleString()}
             </div>
           </div>
           <div className="bg-amber-50 border border-amber-300 rounded p-3">
@@ -406,17 +406,17 @@ export default function DriverCollectionsManagement() {
                         ₹{collection.expectedCash?.toLocaleString()}
                       </td>
                       <td className="px-3 py-2 whitespace-nowrap text-[13px] text-[#107c10] text-right currency-cell border-r border-b border-[#d4d4d4]">
-                        ₹{((collection.totalCashCollected || 0) + 
-                           (collection.creditReceivedCash || 0) + 
-                           (collection.bounceReceivedCash || 0)).toLocaleString()}
+                        ₹{((collection.grandTotals?.totalCashCollected || collection.totalCashCollected || 0) + 
+                           (collection.grandTotals?.totalCreditReceived || collection.creditReceivedCash || 0) + 
+                           (collection.grandTotals?.totalBounceReceived || collection.bounceReceivedCash || 0)).toLocaleString()}
                       </td>
                       <td className="px-3 py-2 whitespace-nowrap text-[13px] text-[#8764b8] text-right currency-cell border-r border-b border-[#d4d4d4]">
-                        ₹{((collection.totalChequeReceived || 0) + 
+                        ₹{((collection.grandTotals?.totalChequeCollected || collection.totalChequeReceived || 0) + 
                            (collection.creditReceivedCheque || 0) + 
                            (collection.bounceReceivedCheque || 0)).toLocaleString()}
                       </td>
                       <td className="px-3 py-2 whitespace-nowrap text-[13px] text-[#d83b01] text-right currency-cell border-r border-b border-[#d4d4d4]">
-                        ₹{(collection.totalCreditGiven || 0).toLocaleString()}
+                        ₹{(collection.grandTotals?.totalCreditGiven || collection.totalCreditGiven || 0).toLocaleString()}
                       </td>
                       <td className="px-3 py-2 whitespace-nowrap text-[13px] border-r border-b border-[#d4d4d4]">
                         {collection.billCancelItems?.length > 0 ? (

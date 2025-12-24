@@ -159,19 +159,19 @@ const Dashboard = () => {
   ];
 
   const StatCard = ({ title, value, icon: Icon, bgColor, subtitle, trend }) => (
-    <div className={`${bgColor} border rounded p-3`}>
+    <div className="bg-white border-2 border-black p-2">
       <div className="flex items-start justify-between mb-1">
-        <Icon className="text-gray-700" size={16} />
+        <Icon className="text-gray-700" size={14} />
         {trend && (
-          <div className={`flex items-center text-xs font-bold ${trend > 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
+          <div className={`flex items-center text-[10px] font-bold ${trend > 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
             {trend > 0 ? <FaArrowUp size={8} /> : <FaArrowDown size={8} />}
             {Math.abs(trend)}%
           </div>
         )}
       </div>
-      <p className="text-xs font-bold text-gray-700 mb-1">{title}</p>
-      <p className="text-xl font-bold text-gray-900">{value}</p>
-      {subtitle && <p className="text-xs text-gray-600">{subtitle}</p>}
+      <p className="text-[10px] font-bold text-gray-700 mb-0.5">{title}</p>
+      <p className="text-lg font-bold text-black">{value}</p>
+      {subtitle && <p className="text-[10px] text-gray-500">{subtitle}</p>}
     </div>
   );
 
@@ -225,27 +225,25 @@ const Dashboard = () => {
   ];
 
   return (
-    <div className="min-h-screen bg-white p-4">
+    <div className="min-h-screen bg-gray-100 p-2">
       <div className="max-w-7xl mx-auto">
         {/* Header */}
-        <div className="flex justify-between items-center mb-3 pb-2 border-b border-gray-400">
-          <h1 className="text-lg font-bold text-gray-900 uppercase flex items-center gap-2">
-            <span className="text-blue-600">📊</span>
+        <div className="bg-black p-2 mb-2 flex justify-between items-center">
+          <h1 className="text-sm font-bold text-white uppercase tracking-wider">
             DASHBOARD
           </h1>
-          <div className="text-xs text-gray-600 bg-blue-50 px-3 py-1 rounded border border-blue-200">
+          <div className="text-[10px] text-white bg-gray-800 px-2 py-0.5 border border-gray-600">
             {new Date().toLocaleDateString('en-IN')}
           </div>
         </div>
 
         {/* Statistics Grid */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mb-2">
           <StatCard
             title="Total Drivers"
             value={stats.drivers?.totalDrivers || 0}
             subtitle={`${stats.drivers?.activeDrivers || 0} active`}
             icon={FaUsers}
-            bgColor="bg-blue-50 border-blue-300"
             trend={12}
           />
           <StatCard
@@ -253,7 +251,6 @@ const Dashboard = () => {
             value={`₹${(stats.stock?.totalStockValue || 0).toLocaleString('en-IN')}`}
             subtitle={`${stats.stock?.totalQuantityRemaining || 0} items`}
             icon={FaBox}
-            bgColor="bg-emerald-50 border-emerald-300"
             trend={8}
           />
           <StatCard
@@ -261,7 +258,6 @@ const Dashboard = () => {
             value={stats.dispatches?.active?.count || 0}
             subtitle={`₹${(stats.dispatches?.active?.totalStockValue || 0).toLocaleString('en-IN')}`}
             icon={FaTruck}
-            bgColor="bg-amber-50 border-amber-300"
             trend={-3}
           />
           <StatCard
@@ -269,72 +265,71 @@ const Dashboard = () => {
             value={`₹${(stats.sales?.totalAmount || 0).toLocaleString('en-IN')}`}
             subtitle={`${stats.sales?.totalSales || 0} transactions`}
             icon={FaChartLine}
-            bgColor="bg-rose-50 border-rose-300"
             trend={15}
           />
         </div>
 
         {/* Analytics Charts Row 1 */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 mb-3">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-2 mb-2">
           {/* Sales Trend Chart */}
-          <Card title="Sales Trend Analysis" className="border border-gray-300 rounded">
-            <ResponsiveContainer width="100%" height={240}>
+          <Card title="Sales Trend Analysis" className="border-2 border-black bg-white">
+            <ResponsiveContainer width="100%" height={200}>
               <AreaChart data={salesTrendData}>
                 <defs>
                   <linearGradient id="colorSales" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor={COLORS.primary} stopOpacity={0.3}/>
-                    <stop offset="95%" stopColor={COLORS.primary} stopOpacity={0}/>
+                    <stop offset="5%" stopColor="#000000" stopOpacity={0.3}/>
+                    <stop offset="95%" stopColor="#000000" stopOpacity={0}/>
                   </linearGradient>
                   <linearGradient id="colorTarget" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor={COLORS.secondary} stopOpacity={0.3}/>
-                    <stop offset="95%" stopColor={COLORS.secondary} stopOpacity={0}/>
+                    <stop offset="5%" stopColor="#be123c" stopOpacity={0.3}/>
+                    <stop offset="95%" stopColor="#be123c" stopOpacity={0}/>
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                <XAxis dataKey="month" stroke="#64748b" style={{ fontSize: '12px', fontWeight: '600' }} />
-                <YAxis stroke="#64748b" style={{ fontSize: '12px', fontWeight: '600' }} />
+                <XAxis dataKey="month" stroke="#000" style={{ fontSize: '10px', fontWeight: '600' }} />
+                <YAxis stroke="#000" style={{ fontSize: '10px', fontWeight: '600' }} />
                 <Tooltip 
                   contentStyle={{ 
                     backgroundColor: '#fff', 
-                    border: '1px solid #e2e8f0', 
-                    borderRadius: '12px',
+                    border: '2px solid #000', 
+                    borderRadius: '0',
                     boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)'
                   }} 
                 />
                 <Legend wrapperStyle={{ fontSize: '12px', fontWeight: '600' }} />
-                <Area type="monotone" dataKey="sales" stroke={COLORS.primary} strokeWidth={2} fill="url(#colorSales)" name="Actual Sales" />
-                <Area type="monotone" dataKey="target" stroke={COLORS.secondary} strokeWidth={2} fill="url(#colorTarget)" name="Target" />
+                <Area type="monotone" dataKey="sales" stroke="#000" strokeWidth={2} fill="url(#colorSales)" name="Actual Sales" />
+                <Area type="monotone" dataKey="target" stroke="#be123c" strokeWidth={2} fill="url(#colorTarget)" name="Target" />
               </AreaChart>
             </ResponsiveContainer>
           </Card>
 
           {/* Stock Distribution Chart */}
-          <Card title="Top Stock Products" className="border border-slate-100">
-            <ResponsiveContainer width="100%" height={240}>
+          <Card title="Top Stock Products" className="border-2 border-black bg-white">
+            <ResponsiveContainer width="100%" height={200}>
               <BarChart data={stockChartData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
-                <XAxis dataKey="name" stroke="#6b7280" style={{ fontSize: '11px', fontWeight: '600' }} angle={-45} textAnchor="end" height={80} />
-                <YAxis stroke="#6b7280" style={{ fontSize: '12px', fontWeight: '600' }} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                <XAxis dataKey="name" stroke="#000" style={{ fontSize: '9px', fontWeight: '600' }} angle={-45} textAnchor="end" height={70} />
+                <YAxis stroke="#000" style={{ fontSize: '10px', fontWeight: '600' }} />
                 <Tooltip 
                   contentStyle={{ 
                     backgroundColor: '#fff', 
-                    border: '1px solid #e5e7eb', 
-                    borderRadius: '12px',
-                    boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)'
+                    border: '2px solid #000', 
+                    borderRadius: '0',
+                    boxShadow: 'none'
                   }} 
                 />
-                <Legend wrapperStyle={{ fontSize: '12px', fontWeight: '600' }} />
-                <Bar dataKey="quantity" fill={COLORS.primary} name="Quantity" radius={[8, 8, 0, 0]} />
+                <Legend wrapperStyle={{ fontSize: '10px', fontWeight: '600' }} />
+                <Bar dataKey="quantity" fill="#000" name="Quantity" radius={[0, 0, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </Card>
         </div>
 
         {/* Analytics Charts Row 2 */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-2 mb-2">
           {/* Dispatch Status Pie Chart */}
-          <Card title="Dispatch Status" className="border border-slate-100">
-            <ResponsiveContainer width="100%" height={220}>
+          <Card title="Dispatch Status" className="border-2 border-black bg-white">
+            <ResponsiveContainer width="100%" height={180}>
               <PieChart>
                 <Pie
                   data={dispatchStatusData}
@@ -342,19 +337,19 @@ const Dashboard = () => {
                   cy="50%"
                   labelLine={false}
                   label={({ name, percent }) => `${name}: ${(percent * 100).toFixed(0)}%`}
-                  outerRadius={80}
+                  outerRadius={60}
                   fill="#8884d8"
                   dataKey="value"
                 >
                   {dispatchStatusData.map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={entry.color} />
+                    <Cell key={`cell-${index}`} fill={index === 0 ? '#000' : index === 1 ? '#be123c' : '#9ca3af'} />
                   ))}
                 </Pie>
                 <Tooltip contentStyle={{ 
                   backgroundColor: '#fff', 
-                  border: '1px solid #e5e7eb', 
-                  borderRadius: '12px',
-                  fontSize: '12px',
+                  border: '2px solid #000', 
+                  borderRadius: '0',
+                  fontSize: '10px',
                   fontWeight: '600'
                 }} />
               </PieChart>
@@ -362,8 +357,8 @@ const Dashboard = () => {
           </Card>
 
           {/* Customer Distribution */}
-          <Card title="Customer Distribution" className="border border-slate-100">
-            <ResponsiveContainer width="100%" height={220}>
+          <Card title="Customer Distribution" className="border-2 border-black bg-white">
+            <ResponsiveContainer width="100%" height={180}>
               <PieChart>
                 <Pie
                   data={customerDistributionData}
@@ -371,19 +366,19 @@ const Dashboard = () => {
                   cy="50%"
                   labelLine={false}
                   label={({ name, value }) => `${name}: ${value}`}
-                  outerRadius={80}
+                  outerRadius={60}
                   fill="#8884d8"
                   dataKey="value"
                 >
                   {customerDistributionData.map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={entry.color} />
+                    <Cell key={`cell-${index}`} fill={index === 0 ? '#000' : '#be123c'} />
                   ))}
                 </Pie>
                 <Tooltip contentStyle={{ 
                   backgroundColor: '#fff', 
-                  border: '1px solid #e5e7eb', 
-                  borderRadius: '12px',
-                  fontSize: '12px',
+                  border: '2px solid #000', 
+                  borderRadius: '0',
+                  fontSize: '10px',
                   fontWeight: '600'
                 }} />
               </PieChart>
@@ -391,67 +386,67 @@ const Dashboard = () => {
           </Card>
 
           {/* Driver Performance */}
-          <Card title="Driver Performance" className="border border-slate-100">
-            <ResponsiveContainer width="100%" height={220}>
+          <Card title="Driver Performance" className="border-2 border-black bg-white">
+            <ResponsiveContainer width="100%" height={180}>
               <BarChart data={driverPerformanceData} layout="horizontal">
-                <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
-                <XAxis type="number" stroke="#6b7280" style={{ fontSize: '11px', fontWeight: '600' }} />
-                <YAxis type="category" dataKey="name" stroke="#6b7280" style={{ fontSize: '11px', fontWeight: '600' }} width={70} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                <XAxis type="number" stroke="#000" style={{ fontSize: '10px', fontWeight: '600' }} />
+                <YAxis type="category" dataKey="name" stroke="#000" style={{ fontSize: '9px', fontWeight: '600' }} width={60} />
                 <Tooltip 
                   contentStyle={{ 
                     backgroundColor: '#fff', 
-                    border: '1px solid #e5e7eb', 
-                    borderRadius: '12px',
-                    fontSize: '12px',
+                    border: '2px solid #000', 
+                    borderRadius: '0',
+                    fontSize: '10px',
                     fontWeight: '600'
                   }} 
                 />
-                <Bar dataKey="deliveries" fill={COLORS.secondary} radius={[0, 8, 8, 0]} name="Deliveries" />
+                <Bar dataKey="deliveries" fill="#be123c" radius={[0, 0, 0, 0]} name="Deliveries" />
               </BarChart>
             </ResponsiveContainer>
           </Card>
         </div>
 
       {/* Available Stock */}
-      <Card title="Available Stock Summary" className="mb-6 border border-slate-100 animate-fadeIn">
+      <Card title="Available Stock Summary" className="mb-2 border-2 border-black bg-white">
         {stats.availableStock.length === 0 ? (
-          <div className="text-center py-8">
-            <FaWarehouse className="mx-auto text-slate-300 mb-3" size={40} />
-            <p className="text-slate-400 text-sm">No stock available</p>
+          <div className="text-center py-4">
+            <FaWarehouse className="mx-auto text-gray-400 mb-2" size={32} />
+            <p className="text-gray-500 text-[11px]">No stock available</p>
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-100">
-              <thead className="bg-slate-50">
+            <table className="min-w-full">
+              <thead className="bg-gray-200 border-b-2 border-black">
                 <tr>
-                  <th className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase tracking-wide">Product</th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase tracking-wide">Quantity</th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase tracking-wide">Value</th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase tracking-wide">Batches</th>
+                  <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Product</th>
+                  <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Quantity</th>
+                  <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Value</th>
+                  <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Batches</th>
                 </tr>
               </thead>
-              <tbody className="bg-white divide-y divide-slate-50">
+              <tbody className="bg-white">
                 {Array.isArray(stats.availableStock) && stats.availableStock.length > 0 ? (
                   stats.availableStock.map((item, index) => (
-                    <tr key={index} className="hover:bg-slate-50 transition-colors">
-                      <td className="px-4 py-3 whitespace-nowrap">
-                        <div className="text-sm font-semibold text-slate-900">{item.productName}</div>
-                        <div className="text-xs text-slate-500">{item.productSize}</div>
+                    <tr key={index} className={`border-b border-gray-300 ${index % 2 === 0 ? 'bg-white' : 'bg-gray-50'} hover:bg-rose-50`}>
+                      <td className="px-2 py-1 whitespace-nowrap">
+                        <div className="text-[11px] font-bold text-black">{item.productName}</div>
+                        <div className="text-[10px] text-gray-500">{item.productSize}</div>
                       </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-sm font-semibold text-slate-900">
+                      <td className="px-2 py-1 whitespace-nowrap text-[11px] font-bold text-black">
                         {item.totalQuantity}
                       </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-sm font-semibold text-slate-900">
+                      <td className="px-2 py-1 whitespace-nowrap text-[11px] font-bold text-black">
                         ₹{item.totalValue?.toLocaleString() || 0}
                       </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-sm font-semibold text-slate-900">
+                      <td className="px-2 py-1 whitespace-nowrap text-[11px] font-bold text-black">
                         {item.batches}
                       </td>
                     </tr>
                   ))
                 ) : (
                   <tr>
-                    <td colSpan="4" className="px-4 py-6 text-center text-slate-400 text-sm">
+                    <td colSpan="4" className="px-2 py-4 text-center text-gray-500 text-[11px]">
                       No stock data available
                     </td>
                   </tr>

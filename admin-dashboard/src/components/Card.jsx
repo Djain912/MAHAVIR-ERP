@@ -7,17 +7,17 @@ import React from 'react';
 
 const Card = ({ title, children, className = '', actions, icon: Icon, noPadding = false }) => {
   return (
-    <div className={`bg-white border-2 border-gray-400 ${className}`}>
+    <div className={`bg-white border-2 border-black ${className}`}>
       {title && (
-        <div className="px-3 py-2 border-b-2 border-gray-600 flex items-center justify-between bg-gray-200">
+        <div className="px-2 py-1.5 border-b-2 border-black flex items-center justify-between bg-gray-200">
           <div className="flex items-center gap-1">
-            {Icon && <Icon className="text-gray-900" size={16} />}
-            <h2 className="text-sm font-bold text-gray-900 uppercase">{title}</h2>
+            {Icon && <Icon className="text-black" size={14} />}
+            <h2 className="text-[11px] font-bold text-black uppercase">{title}</h2>
           </div>
           {actions && <div className="flex items-center gap-1">{actions}</div>}
         </div>
       )}
-      <div className={noPadding ? '' : 'p-3'}>{children}</div>
+      <div className={noPadding ? '' : 'p-2'}>{children}</div>
     </div>
   );
 };

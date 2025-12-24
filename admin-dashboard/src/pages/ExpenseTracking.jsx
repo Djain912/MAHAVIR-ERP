@@ -230,12 +230,12 @@ export default function ExpenseTracking() {
 
   const getStatusBadge = (status) => {
     const colors = {
-      Pending: 'bg-amber-100 text-amber-800 border-amber-300',
-      Approved: 'bg-emerald-100 text-emerald-800 border-emerald-300',
-      Rejected: 'bg-rose-100 text-rose-800 border-rose-300'
+      Pending: 'bg-gray-200 text-black border-black',
+      Approved: 'bg-white text-black border-black',
+      Rejected: 'bg-rose-100 text-rose-700 border-rose-700'
     };
     return (
-      <span className={`px-2 py-0.5 rounded text-xs font-bold border ${colors[status]}`}>
+      <span className={`px-1.5 py-0.5 text-[10px] font-bold border ${colors[status]}`}>
         {status}
       </span>
     );
@@ -244,36 +244,35 @@ export default function ExpenseTracking() {
   if (loading && !expenses.length) return <Loading />;
 
   return (
-    <div className="min-h-screen bg-white p-4">
+    <div className="min-h-screen bg-gray-100 p-2">
       {/* Header */}
-      <div className="flex justify-between items-center mb-3 pb-2 border-b border-gray-400">
-        <h1 className="text-lg font-bold text-gray-900 uppercase flex items-center gap-2">
-          <span className="text-blue-600">💸</span>
+      <div className="bg-black p-2 flex justify-between items-center mb-2">
+        <h1 className="text-sm font-bold text-white uppercase tracking-wider">
           EXPENSE TRACKING
         </h1>
-        <Button onClick={() => setShowModal(true)} className="px-3 py-1.5 bg-blue-600 text-white rounded text-xs font-bold hover:bg-blue-700 border border-blue-700">
+        <button onClick={() => setShowModal(true)} className="px-2 py-1 bg-rose-600 border border-black text-[11px] font-bold text-white hover:bg-rose-700">
           Add Expense
-        </Button>
+        </button>
       </div>
 
       {/* Daily Summary Cards */}
       {dailySummary?.summary && (
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
-          <div className="bg-blue-50 border border-blue-300 rounded p-3">
-            <div className="text-xs text-blue-700 font-bold mb-1">Total Expenses</div>
-            <div className="text-xl font-bold text-blue-900">{dailySummary.summary.totalExpenses}</div>
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mb-2">
+          <div className="bg-white border-2 border-black p-2">
+            <div className="text-[10px] text-black font-bold mb-0.5">Total Expenses</div>
+            <div className="text-lg font-bold text-black">{dailySummary.summary.totalExpenses}</div>
           </div>
-          <div className="bg-gray-50 border border-gray-300 rounded p-3">
-            <div className="text-xs text-gray-700 font-bold mb-1">Total Amount</div>
-            <div className="text-xl font-bold text-gray-900">₹{(dailySummary.summary.totalAmount || 0).toLocaleString('en-IN')}</div>
+          <div className="bg-gray-100 border-2 border-black p-2">
+            <div className="text-[10px] text-black font-bold mb-0.5">Total Amount</div>
+            <div className="text-lg font-bold text-black">₹{(dailySummary.summary.totalAmount || 0).toLocaleString('en-IN')}</div>
           </div>
-          <div className="bg-amber-50 border border-amber-300 rounded p-3">
-            <div className="text-xs text-amber-700 font-bold mb-1">Pending</div>
-            <div className="text-xl font-bold text-amber-900">{dailySummary.summary.byStatus?.Pending || 0}</div>
+          <div className="bg-white border-2 border-black p-2">
+            <div className="text-[10px] text-black font-bold mb-0.5">Pending</div>
+            <div className="text-lg font-bold text-black">{dailySummary.summary.byStatus?.Pending || 0}</div>
           </div>
-          <div className="bg-emerald-50 border border-emerald-300 rounded p-3">
-            <div className="text-xs text-emerald-700 font-bold mb-1">Approved</div>
-            <div className="text-xl font-bold text-emerald-900">{dailySummary.summary.byStatus?.Approved || 0}</div>
+          <div className="bg-white border-2 border-black p-2">
+            <div className="text-[10px] text-black font-bold mb-0.5">Approved</div>
+            <div className="text-lg font-bold text-black">{dailySummary.summary.byStatus?.Approved || 0}</div>
           </div>
         </div>
       )}

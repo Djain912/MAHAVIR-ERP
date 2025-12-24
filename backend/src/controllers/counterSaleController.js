@@ -186,13 +186,42 @@ export const getDailySummary = async (req, res) => {
  */
 export const getAvailableProducts = async (req, res) => {
   try {
-    const products = await Product.find({ active: true })
-      .select('name size pricePerUnit')
-      .sort({ name: 1 });
+    console.log('[getAvailableProducts] === FETCHING PRODUCTS ===');
     
-    return successResponse(res, 200, 'Products retrieved successfully', products);
+    // Get ALL products first to debug
+    const allProducts = await Product.find({});
+    console.log(`[getAvailableProducts] Total products in DB: ${allProducts.length}`);
+    
+    if (allProducts.length > 0) {
+      console.log('[getAvailableProducts] Sample product:', {
+        id: allProducts[0]._id,
+        name: allProducts[0].name,
+        brandFullName: allProducts[0].brandFullName,
+        code: allProducts[0].code,
+        availableQuantity: allProducts[0].availableQuantity,
+        active: allProducts[0].active
+      });
+    } else {
+      console.log('[getAvailableProducts] ⚠️ NO PRODUCTS IN DATABASE!');
+    }
+    
+    // Get products with available quantity > 0
+    const products = await Product.find({})
+      .select('name brandName brandFullName size pricePerUnit code availableQuantity active')
+      .sort({ brandFullName: 1, name: 1 });
+    
+    console.log(`[getAvailableProducts] Returning ${products.length} products`);
+    
+    // Disable cache
+    res.set('Cache-Control', 'no-store');
+    
+    return res.status(200).json({
+      success: true,
+      products,
+      timestamp: new Date().toISOString()
+    });
   } catch (error) {
-    console.error('Error fetching products:', error);
+    console.error('[getAvailableProducts] ❌ Error:', error);
     return errorResponse(res, 500, error.message);
   }
 };

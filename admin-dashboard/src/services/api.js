@@ -5,7 +5,7 @@
 
 import axios from 'axios';
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://192.168.0.132:5000/api';
+const API_URL = import.meta.env.VITE_API_URL || 'http://172.29.124.180:5000/api';
 
 // Create axios instance
 const api = axios.create({

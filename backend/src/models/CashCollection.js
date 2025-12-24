@@ -627,6 +627,7 @@ const cashCollectionSchema = new mongoose.Schema({
     shopPhone: String,
     creditAmount: { type: Number, min: 0 },
     receivedAmount: { type: Number, min: 0, default: 0 },
+    invoiceNumber: String, // Invoice number for this credit
     remarks: String,
     billReference: {
       type: { type: String, enum: ['Picklist', 'Manual', 'Counter'] },
@@ -665,6 +666,7 @@ const cashCollectionSchema = new mongoose.Schema({
     chequeNumber: String,
     chequeDate: Date,
     bankName: String,
+    invoiceNumber: String, // Invoice number for this credit recovery
     previousCreditAmount: { type: Number, min: 0 },
     remarks: String,
     billReference: {

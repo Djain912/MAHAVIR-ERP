@@ -14,14 +14,15 @@ import {
   FaUserTie, FaReceipt, FaBan, FaUndo, FaCoins,
   FaMoneyCheck, FaShoppingCart, FaClipboardList, FaWineBottle,
   FaTruck, FaCalendarAlt, FaCashRegister, FaMoneyBill,
-  FaFileExcel, FaSort, FaFilter, FaDownload, FaEye
+  FaFileExcel, FaSort, FaFilter, FaDownload, FaEye, FaCheck
 } from 'react-icons/fa';
 import Card from '../components/Card';
 import { getCashCollectionById, updateCollectionDetails } from '../services/cashCollectionService';
-import { getAllRetailers } from '../services/retailerService';
-import { getAllWholesalers } from '../services/wholesalerService';
+import { getAllRetailers, createRetailer } from '../services/retailerService';
+import { getAllWholesalers, createWholesaler } from '../services/wholesalerService';
 import { createCheque } from '../services/chequeService';
 import { createExpense } from '../services/expenseService';
+import { createLedgerEntry } from '../services/creditLedgerService';
 
 const CollectionDetails = () => {
   const { collectionId } = useParams();
@@ -75,7 +76,7 @@ const CollectionDetails = () => {
     status: 'Pending',
     remarks: ''
   });
-  
+
   // Credit allocations
   const [creditAllocations, setCreditAllocations] = useState([]);
   const [showAddCreditModal, setShowAddCreditModal] = useState(false);
@@ -86,6 +87,10 @@ const CollectionDetails = () => {
     counterSaleOrderId: '', // To store selected counter sale order ID
     creditAmount: '',
     receivedAmount: '',
+    invoiceNumber: '',
+    creditDate: new Date().toISOString().split('T')[0], // Today's date auto
+    driverName: '', // Driver dropdown selection
+    mgr: '', // MGR from Route
     remarks: ''
   });
   
@@ -477,10 +482,22 @@ const CollectionDetails = () => {
 
   // Helper function to select shop from dropdown
   const handleSelectShop = (shop, formType) => {
+    // Determine customer type based on billType
+    let customerType = shop.type; // Default from shop data
+    
+    // Auto-determine type based on billType if shop is new/untyped
+    if (formType === 'cash' && cashForm.billType) {
+      customerType = cashForm.billType === 'Picklist' ? 'Retailer' : 'Wholesaler';
+    } else if (formType === 'cheque' && chequeForm.billType) {
+      customerType = chequeForm.billType === 'Picklist' ? 'Retailer' : 'Wholesaler';
+    } else if (formType === 'credit' && creditForm.billType) {
+      customerType = creditForm.billType === 'Picklist' ? 'Retailer' : 'Wholesaler';
+    }
+    
     const shopData = {
       shopId: shop._id,
       shopName: shop.shopName || shop.name,
-      shopType: shop.type,
+      shopType: customerType,
       shopPhone: shop.phone
     };
     
@@ -504,10 +521,21 @@ const CollectionDetails = () => {
 
   // Handle counter sale order selection - auto-fill customer info
   const handleSelectCounterSaleOrder = (order, formType) => {
+    // Determine customer type based on billType
+    let customerType = 'Counter Customer'; // Default for counter sale
+    
+    if (formType === 'cash' && cashForm.billType) {
+      customerType = cashForm.billType === 'Picklist' ? 'Retailer' : 'Wholesaler';
+    } else if (formType === 'cheque' && chequeForm.billType) {
+      customerType = chequeForm.billType === 'Picklist' ? 'Retailer' : 'Wholesaler';
+    } else if (formType === 'credit' && creditForm.billType) {
+      customerType = creditForm.billType === 'Picklist' ? 'Retailer' : 'Wholesaler';
+    }
+    
     const customerData = {
       shopId: order.customerId || order.customerPhone || '',
       shopName: order.customerName || '',
-      shopType: 'Counter Customer',
+      shopType: customerType,
       shopPhone: order.customerPhone || '',
       counterSaleOrderId: order._id || order.orderId || ''
     };
@@ -553,15 +581,15 @@ const CollectionDetails = () => {
   };
 
   const getRemainingCash = () => {
-    return (collection?.totalCashCollected || 0) - getTotalAllocatedCash();
+    return (collection?.grandTotals?.totalCashCollected || collection?.totalCashCollected || 0) - getTotalAllocatedCash();
   };
 
   const getRemainingCheque = () => {
-    return (collection?.totalChequeReceived || 0) - getTotalAllocatedCheque();
+    return (collection?.grandTotals?.totalChequeCollected || collection?.totalChequeReceived || 0) - getTotalAllocatedCheque();
   };
 
   const getRemainingCredit = () => {
-    return (collection?.totalCreditGiven || 0) - getTotalAllocatedCredit();
+    return (collection?.grandTotals?.totalCreditGiven || collection?.totalCreditGiven || 0) - getTotalAllocatedCredit();
   };
 
   // Check if all amounts are fully bifurcated (section-wise validation)
@@ -998,10 +1026,24 @@ const CollectionDetails = () => {
       ...creditForm, 
       creditAmount, 
       receivedAmount, 
+      creditDate: creditForm.creditDate || new Date().toISOString().split('T')[0],
       id: Date.now(),
       billReference: billReference
     }]);
-    setCreditForm({ shopId: '', shopName: '', shopType: '', shopPhone: '', billType: 'Picklist', creditAmount: '', receivedAmount: '', remarks: '' });
+    setCreditForm({ 
+      shopId: '', 
+      shopName: '', 
+      shopType: '', 
+      shopPhone: '', 
+      billType: 'Picklist', 
+      creditAmount: '', 
+      receivedAmount: '', 
+      invoiceNumber: '',
+      creditDate: new Date().toISOString().split('T')[0],
+      driverName: '',
+      mgr: '',
+      remarks: '' 
+    });
     setShowAddCreditModal(false);
   };
 
@@ -1251,6 +1293,51 @@ const CollectionDetails = () => {
     setBounceReceivedAllocations(bounceReceivedAllocations.filter(item => item.id !== id));
   };
 
+  // Helper function to create customer if missing - auto-creates based on bill type
+  // Picklist → Retailer, Counter Sale → Wholesaler
+  const ensureCustomerExists = async (shopId, shopName, shopType, shopPhone, billType = null) => {
+    // If shopId exists, customer already exists
+    if (shopId) {
+      return shopId;
+    }
+    
+    // Determine customer type based on billType if shopType not provided
+    let customerType = shopType;
+    if (!customerType && billType) {
+      customerType = billType === 'Picklist' ? 'Retailer' : 'Wholesaler';
+    }
+    customerType = customerType || 'Retailer'; // Default to Retailer
+    
+    // Create new customer based on type
+    try {
+      const customerData = {
+        name: shopName || 'Unknown',
+        shopName: shopName || 'Unknown', // For retailers
+        phone: shopPhone || '',
+        address: '',
+        gstin: '',
+        creditLimit: 0,
+        totalCreditBalance: 0,
+        active: true
+      };
+      
+      if (customerType === 'Retailer') {
+        console.log('[Customer] Creating new Retailer:', customerData);
+        const newRetailer = await createRetailer(customerData);
+        console.log('[OK] Retailer created:', newRetailer._id);
+        return newRetailer._id;
+      } else {
+        console.log('[Customer] Creating new Wholesaler:', customerData);
+        const newWholesaler = await createWholesaler(customerData);
+        console.log('[OK] Wholesaler created:', newWholesaler._id);
+        return newWholesaler._id;
+      }
+    } catch (error) {
+      console.error('[ERR] Failed to create customer:', error);
+      throw new Error(`Failed to create customer ${shopName}: ${error.message}`);
+    }
+  };
+
   const handleSaveAllAllocations = async () => {
     try {
       setLoading(true);
@@ -1390,7 +1477,7 @@ const CollectionDetails = () => {
           }
         });
         
-        // 3. Bounce Received Allocations (cheques from bounce recovery)
+        // 3. Bounce Received Allocations (new cheques deposited as recovery - stored as regular cheques, NOT bounce cheques)
         bounceReceivedAllocations.forEach((allocation, index) => {
           console.log(`[Cheque] Bounce Allocation ${index}:`, {
             chequeAmount: allocation.chequeAmount,
@@ -1401,7 +1488,7 @@ const CollectionDetails = () => {
           });
           
           if (allocation.chequeAmount > 0 && allocation.chequeNumber) {
-            console.log(`[OK] Creating bounce recovery cheque for: ${allocation.chequeNumber}`);
+            console.log(`[OK] Creating recovery cheque for: ${allocation.chequeNumber}`);
             allCheques.push({
               collectionId: collectionId,
               driverId: collection.driverId._id || collection.driverId,
@@ -1414,9 +1501,8 @@ const CollectionDetails = () => {
               bankName: allocation.bankName,
               amount: allocation.chequeAmount,
               status: 'Pending',
-              remarks: `Bounce Received - ${allocation.remarks || ''}`,
-              source: 'Bounce Recovery',
-              bounceHistory: allocation.bounceHistory || []
+              remarks: `Recovery from bounce - ${allocation.remarks || ''}`,
+              source: 'Direct Collection' // Store as regular cheque, NOT as bounce cheque
             });
           } else {
             console.log(`[Skip] Skipping bounce allocation ${index}:`, {
@@ -1497,6 +1583,156 @@ const CollectionDetails = () => {
             console.error('[ERR] Failed to create expense entry:', expenseError);
             toast.warning('Allocations saved but expense entry could not be created automatically');
           }
+        }
+        
+        // ========== NEW: CREATE CREDIT LEDGER ENTRIES ==========
+        try {
+          console.log('[Ledger] Creating credit ledger entries...');
+          let ledgerEntriesCreated = 0;
+          
+          // 1. Create ledger entries for CREDIT GIVEN
+          for (const credit of creditAllocations) {
+            try {
+              console.log('[Ledger] Creating credit entry for:', {
+                shopId: credit.shopId,
+                shopName: credit.shopName,
+                shopType: credit.shopType,
+                billType: credit.billType,
+                amount: credit.creditAmount
+              });
+              
+              // Ensure customer exists (create if new - Picklist→Retailer, Counter→Wholesaler)
+              const customerId = await ensureCustomerExists(
+                credit.shopId,
+                credit.shopName,
+                credit.shopType,
+                credit.shopPhone,
+                credit.billType // Pass billType for auto-type detection
+              );
+              
+              // Determine customer type based on billType
+              const customerType = credit.shopType || (credit.billType === 'Picklist' ? 'Retailer' : 'Wholesaler');
+              
+              await createLedgerEntry({
+                customerId: customerId,
+                customerName: credit.shopName,
+                customerType: customerType,
+                transactionType: 'CREDIT_GIVEN',
+                amount: parseFloat(credit.creditAmount), // Positive = credit given
+                invoiceNumber: credit.invoiceNumber || null,
+                invoiceDate: credit.creditDate || collection.collectionDate || collection.date || new Date(),
+                driverId: collection.driverId?._id || collection.driverId,
+                driverName: credit.driverName || collection.driverId?.name || collection.driverName,
+                mgr: credit.mgr || collection?.picklistCollection?.route || '',
+                paymentMode: null,
+                source: 'COLLECTION_BIFURCATION',
+                collectionId: collectionId,
+                description: `Credit given - ${credit.billType} Bill - ${credit.remarks || 'N/A'}`,
+                createdBy: null
+              });
+              ledgerEntriesCreated++;
+              console.log(`[OK] Ledger: Credit given to ${credit.shopName} - ₹${credit.creditAmount}`);
+            } catch (ledgerError) {
+              console.error(`[ERR] Ledger: Failed to create credit entry for ${credit.shopName}:`, ledgerError);
+              console.error('[ERR] Ledger: Error details:', ledgerError.response?.data || ledgerError.message);
+            }
+          }
+          
+          // 2. Create ledger entries for CHEQUE RECEIVED (credit reduction)
+          for (const cheque of chequeAllocations) {
+            try {
+              const savedCheque = allCheques.find(c => c.chequeNumber === cheque.chequeNumber);
+              
+              // If cheque has multi-invoice allocations, create separate ledger entries
+              if (cheque.allocations && cheque.allocations.length > 0) {
+                console.log('[Ledger] Processing multi-invoice cheque:', cheque.chequeNumber);
+                for (const allocation of cheque.allocations) {
+                  console.log('[Ledger] Creating cheque allocation entry:', {
+                    customerId: allocation.customerId,
+                    customerName: allocation.customerName,
+                    customerType: allocation.customerType,
+                    invoice: allocation.invoiceNumber,
+                    amount: allocation.amount
+                  });
+                  
+                  await createLedgerEntry({
+                    customerId: allocation.customerId,
+                    customerName: allocation.customerName,
+                    customerType: allocation.customerType,
+                    transactionType: 'CREDIT_RECEIVED',
+                    amount: -parseFloat(allocation.amount), // Negative = credit received/reduced
+                    invoiceNumber: allocation.invoiceNumber,
+                    invoiceDate: collection.collectionDate || collection.date || new Date(),
+                    driverId: collection.driverId?._id || collection.driverId,
+                    driverName: collection.driverId?.name || collection.driverName,
+                    paymentMode: 'CHEQUE',
+                    chequeId: savedCheque?.result?._id || null,
+                    chequeNumber: cheque.chequeNumber,
+                    chequeDate: cheque.chequeDate,
+                    bankName: cheque.bankName,
+                    source: 'COLLECTION_BIFURCATION',
+                    collectionId: collectionId,
+                    description: `Cheque allocation - Invoice ${allocation.invoiceNumber} - ${cheque.bankName}`,
+                    createdBy: null
+                  });
+                  ledgerEntriesCreated++;
+                  console.log(`[OK] Ledger: Cheque allocation to Invoice ${allocation.invoiceNumber} - ₹${allocation.amount}`);
+                }
+              } else {
+                console.log('[Ledger] Creating single cheque entry:', {
+                  shopId: cheque.shopId,
+                  shopName: cheque.shopName,
+                  shopType: cheque.shopType,
+                  billType: cheque.billType,
+                  amount: cheque.amount
+                });
+                
+                // Ensure customer exists (create if new - Picklist→Retailer, Counter→Wholesaler)
+                const customerId = await ensureCustomerExists(
+                  cheque.shopId,
+                  cheque.shopName,
+                  cheque.shopType,
+                  cheque.shopPhone,
+                  cheque.billType // Pass billType for auto-type detection
+                );
+                
+                // Determine customer type based on billType
+                const customerType = cheque.shopType || (cheque.billType === 'Picklist' ? 'Retailer' : 'Wholesaler');
+                
+                // Single cheque - auto-update Credit Ledger for the party
+                await createLedgerEntry({
+                  customerId: customerId,
+                  customerName: cheque.shopName,
+                  customerType: customerType,
+                  transactionType: 'CREDIT_RECEIVED',
+                  amount: -parseFloat(cheque.amount), // Negative = credit received/reduced
+                  invoiceNumber: null, // No invoice for direct cheque
+                  invoiceDate: collection.collectionDate || collection.date || new Date(),
+                  driverId: collection.driverId?._id || collection.driverId,
+                  driverName: collection.driverId?.name || collection.driverName,
+                  paymentMode: 'CHEQUE',
+                  chequeId: savedCheque?.result?._id || null,
+                  chequeNumber: cheque.chequeNumber,
+                  chequeDate: cheque.chequeDate,
+                  bankName: cheque.bankName,
+                  source: 'COLLECTION_BIFURCATION',
+                  collectionId: collectionId,
+                  description: `Cheque received - ${cheque.bankName} - ${cheque.billType} - ${cheque.remarks || 'Auto credit ledger update'}`,
+                  createdBy: null
+                });
+                ledgerEntriesCreated++;
+                console.log(`[OK] Ledger: Cheque from ${cheque.shopName} - ₹${cheque.amount} - Credit Ledger auto-updated`);
+              }
+            } catch (ledgerError) {
+              console.error(`[ERR] Ledger: Failed to create cheque entry for ${cheque.shopName}:`, ledgerError);
+              console.error('[ERR] Ledger: Error details:', ledgerError.response?.data || ledgerError.message);
+            }
+          }
+          
+          console.log(`[OK] Ledger: Created ${ledgerEntriesCreated} ledger entries`);
+        } catch (ledgerError) {
+          console.error('[ERR] Ledger: Error creating ledger entries:', ledgerError);
+          // Don't fail the whole operation if ledger fails
         }
 
         // Calculate RGB (Bottle) data
@@ -1616,7 +1852,7 @@ const CollectionDetails = () => {
           <div className="flex items-center justify-between">
             <div>
               <div className="text-xs text-gray-500 font-bold mb-0.5">TOTAL</div>
-              <div className="text-sm font-bold text-gray-900">{formatCurrency((collection.totalCashCollected || 0) + (collection.totalChequeReceived || 0) + (collection.totalCreditGiven || 0))}</div>
+              <div className="text-sm font-bold text-gray-900">{formatCurrency((collection.grandTotals?.totalCollected || collection.totalCashCollected || 0) + (collection.grandTotals?.totalChequeCollected || collection.totalChequeReceived || 0) + (collection.grandTotals?.totalCreditGiven || collection.totalCreditGiven || 0))}</div>
             </div>
             <FaMoneyBillWave className="text-gray-500 text-sm" />
           </div>
@@ -1626,7 +1862,7 @@ const CollectionDetails = () => {
           <div className="flex items-center justify-between">
             <div>
               <div className="text-xs text-gray-500 font-bold mb-0.5">CASH</div>
-              <div className="text-sm font-bold">{formatCurrency(collection.totalCashCollected || 0)}</div>
+              <div className="text-sm font-bold">{formatCurrency(collection.grandTotals?.totalCashCollected || collection.totalCashCollected || 0)}</div>
             </div>
             <FaMoneyBillWave className="text-sm" />
           </div>
@@ -1636,7 +1872,7 @@ const CollectionDetails = () => {
           <div className="flex items-center justify-between">
             <div>
               <div className="text-xs text-gray-500 font-bold mb-0.5">CHEQUE</div>
-              <div className="text-sm font-bold">{formatCurrency(collection.totalChequeReceived || 0)}</div>
+              <div className="text-sm font-bold">{formatCurrency(collection.grandTotals?.totalChequeCollected || collection.totalChequeReceived || 0)}</div>
             </div>
             <FaFileInvoiceDollar className="text-sm" />
           </div>
@@ -1646,7 +1882,7 @@ const CollectionDetails = () => {
           <div className="flex items-center justify-between">
             <div>
               <div className="text-xs text-gray-500 font-bold mb-0.5">CREDIT</div>
-              <div className="text-sm font-bold">{formatCurrency(collection.totalCreditGiven || 0)}</div>
+              <div className="text-sm font-bold">{formatCurrency(collection.grandTotals?.totalCreditGiven || collection.totalCreditGiven || 0)}</div>
             </div>
             <FaCreditCard className="text-sm" />
           </div>
@@ -2177,11 +2413,14 @@ const CollectionDetails = () => {
           <div className="bg-white rounded border border-gray-400 max-w-md w-full">
             <div className="bg-gray-800 text-white px-3 py-2 flex items-center justify-between">
               <h3 className="text-sm font-bold">Add Cheque</h3>
-              <button onClick={() => setShowAddChequeModal(false)} className="text-white/80 hover:text-white">
+              <button onClick={() => {
+                setShowAddChequeModal(false);
+              }} className="text-white/80 hover:text-white">
                 <FaTimes className="text-xs" />
               </button>
             </div>
-            <div className="p-3 space-y-2">
+            <div className="p-3 space-y-3">
+              {/* Customer Selection */}
               <div>
                 <label className="block text-xs font-bold text-gray-700 mb-1">Shop</label>
                 <div className="relative" ref={shopDropdownRef}>
@@ -2189,10 +2428,14 @@ const CollectionDetails = () => {
                   <input
                     type="text"
                     value={shopSearchTerm || chequeForm.shopName}
-                    onChange={(e) => setShopSearchTerm(e.target.value)}
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      setShopSearchTerm(value);
+                      setChequeForm({ ...chequeForm, shopName: value });
+                    }}
                     onFocus={() => shopSearchTerm && setShowShopDropdown(true)}
                     className="w-full border border-gray-400 rounded pl-8 pr-2 py-1.5 text-xs"
-                    placeholder="Search shop..."
+                    placeholder="Search or type customer name..."
                   />
                   {showShopDropdown && filteredShops.length > 0 && (
                     <div className="absolute z-10 w-full bg-white border border-gray-400 rounded mt-1 max-h-40 overflow-y-auto">
@@ -2209,16 +2452,34 @@ const CollectionDetails = () => {
                     </div>
                   )}
                 </div>
+                <p className="text-xs text-gray-500 mt-0.5">If customer not found, it will be auto-created on save</p>
               </div>
+
+              {/* Bill Type Selection */}
+              <div>
+                <label className="block text-xs font-bold text-gray-700 mb-1">Bill Type</label>
+                <select
+                  value={chequeForm.billType}
+                  onChange={(e) => setChequeForm({ ...chequeForm, billType: e.target.value })}
+                  className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs"
+                >
+                  <option value="Picklist">Picklist</option>
+                  <option value="Manual">Manual Products</option>
+                  <option value="Counter">Counter Sales</option>
+                </select>
+              </div>
+
+              {/* Cheque Details */}
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Cheque #</label>
+                  <label className="block text-xs font-bold text-gray-700 mb-1">Cheque # (6 digits)</label>
                   <input
                     type="text"
                     value={chequeForm.chequeNumber}
                     onChange={(e) => setChequeForm({ ...chequeForm, chequeNumber: e.target.value })}
                     className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs"
                     placeholder="123456"
+                    maxLength={6}
                   />
                 </div>
                 <div>
@@ -2244,7 +2505,7 @@ const CollectionDetails = () => {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Date</label>
+                  <label className="block text-xs font-bold text-gray-700 mb-1">Cheque Date</label>
                   <input
                     type="date"
                     value={chequeForm.chequeDate}
@@ -2253,9 +2514,32 @@ const CollectionDetails = () => {
                   />
                 </div>
               </div>
+
+              {/* Remarks */}
+              <div>
+                <label className="block text-xs font-bold text-gray-700 mb-1">Remarks</label>
+                <input
+                  type="text"
+                  value={chequeForm.remarks}
+                  onChange={(e) => setChequeForm({ ...chequeForm, remarks: e.target.value })}
+                  className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs"
+                  placeholder="Optional notes..."
+                />
+              </div>
+
+              {/* Info Message */}
+              <div className="bg-blue-50 border border-blue-200 rounded p-2">
+                <p className="text-xs text-blue-800">
+                  <span className="font-bold">Note:</span> Cheque will be stored in Cheque Management and Credit Ledger will be auto-updated for the selected party on save.
+                </p>
+              </div>
+
+              {/* Action Buttons */}
               <div className="flex gap-2 pt-2">
                 <button
-                  onClick={() => setShowAddChequeModal(false)}
+                  onClick={() => {
+                    setShowAddChequeModal(false);
+                  }}
                   className="flex-1 px-3 py-1.5 border border-gray-400 rounded text-xs font-bold text-gray-700 hover:bg-gray-50"
                 >
                   Cancel
@@ -2264,7 +2548,7 @@ const CollectionDetails = () => {
                   onClick={handleAddCheque}
                   className="flex-1 px-3 py-1.5 bg-blue-600 text-white rounded text-xs font-bold hover:bg-blue-700"
                 >
-                  Add
+                  Add Cheque
                 </button>
               </div>
             </div>
@@ -2275,25 +2559,54 @@ const CollectionDetails = () => {
       {/* Add Credit Modal - Compact */}
       {showAddCreditModal && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-3">
-          <div className="bg-white rounded border border-gray-400 max-w-md w-full">
-            <div className="bg-gray-800 text-white px-3 py-2 flex items-center justify-between">
+          <div className="bg-white rounded border border-gray-400 max-w-lg w-full max-h-[90vh] overflow-y-auto">
+            <div className="bg-gray-800 text-white px-3 py-2 flex items-center justify-between sticky top-0 z-10">
               <h3 className="text-sm font-bold">Add Credit</h3>
               <button onClick={() => setShowAddCreditModal(false)} className="text-white/80 hover:text-white">
                 <FaTimes className="text-xs" />
               </button>
             </div>
             <div className="p-3 space-y-2">
+              {/* Date (Auto Today) */}
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-xs font-bold text-gray-700 mb-1">Date</label>
+                  <input
+                    type="date"
+                    value={creditForm.creditDate || new Date().toISOString().split('T')[0]}
+                    onChange={(e) => setCreditForm({ ...creditForm, creditDate: e.target.value })}
+                    className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs bg-gray-100"
+                    readOnly
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-gray-700 mb-1">Invoice Number</label>
+                  <input
+                    type="text"
+                    value={creditForm.invoiceNumber}
+                    onChange={(e) => setCreditForm({ ...creditForm, invoiceNumber: e.target.value })}
+                    className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs"
+                    placeholder="Enter invoice #"
+                  />
+                </div>
+              </div>
+
+              {/* Outlet Name */}
               <div>
-                <label className="block text-xs font-bold text-gray-700 mb-1">Shop</label>
+                <label className="block text-xs font-bold text-gray-700 mb-1">Outlet Name</label>
                 <div className="relative" ref={shopDropdownRef}>
                   <FaSearch className="absolute left-2 top-2 text-gray-400 text-xs" />
                   <input
                     type="text"
                     value={shopSearchTerm || creditForm.shopName}
-                    onChange={(e) => setShopSearchTerm(e.target.value)}
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      setShopSearchTerm(value);
+                      setCreditForm({ ...creditForm, shopName: value });
+                    }}
                     onFocus={() => shopSearchTerm && setShowShopDropdown(true)}
                     className="w-full border border-gray-400 rounded pl-8 pr-2 py-1.5 text-xs"
-                    placeholder="Search shop..."
+                    placeholder="Search or type outlet name..."
                   />
                   {showShopDropdown && filteredShops.length > 0 && (
                     <div className="absolute z-10 w-full bg-white border border-gray-400 rounded mt-1 max-h-40 overflow-y-auto">
@@ -2310,7 +2623,24 @@ const CollectionDetails = () => {
                     </div>
                   )}
                 </div>
+                <p className="text-xs text-gray-500 mt-0.5">If outlet not found, it will be auto-created on save</p>
               </div>
+
+              {/* Bill Type */}
+              <div>
+                <label className="block text-xs font-bold text-gray-700 mb-1">Bill Type</label>
+                <select
+                  value={creditForm.billType}
+                  onChange={(e) => setCreditForm({ ...creditForm, billType: e.target.value })}
+                  className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs"
+                >
+                  <option value="Picklist">Picklist</option>
+                  <option value="Manual">Manual Products</option>
+                  <option value="Counter">Counter Sales</option>
+                </select>
+              </div>
+
+              {/* Amount Fields */}
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="block text-xs font-bold text-gray-700 mb-1">Credit Amount</label>
@@ -2323,7 +2653,7 @@ const CollectionDetails = () => {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Received</label>
+                  <label className="block text-xs font-bold text-gray-700 mb-1">Received Amount</label>
                   <input
                     type="number"
                     value={creditForm.receivedAmount}
@@ -2333,6 +2663,43 @@ const CollectionDetails = () => {
                   />
                 </div>
               </div>
+
+              {/* Driver and MGR */}
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-xs font-bold text-gray-700 mb-1">Driver (Salesman)</label>
+                  <input
+                    type="text"
+                    value={creditForm.driverName || collection?.picklistCollection?.salesMan || collection?.driverId?.name || ''}
+                    onChange={(e) => setCreditForm({ ...creditForm, driverName: e.target.value })}
+                    className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs bg-gray-50"
+                    placeholder="Driver/Salesman name"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-gray-700 mb-1">MGR (Route)</label>
+                  <input
+                    type="text"
+                    value={creditForm.mgr || collection?.picklistCollection?.route || collection?.dispatchId?.routeName || ''}
+                    onChange={(e) => setCreditForm({ ...creditForm, mgr: e.target.value })}
+                    className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs bg-gray-50"
+                    placeholder="MGR/Route"
+                  />
+                </div>
+              </div>
+
+              {/* Remarks */}
+              <div>
+                <label className="block text-xs font-bold text-gray-700 mb-1">Remarks</label>
+                <input
+                  type="text"
+                  value={creditForm.remarks}
+                  onChange={(e) => setCreditForm({ ...creditForm, remarks: e.target.value })}
+                  className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs"
+                  placeholder="Optional notes..."
+                />
+              </div>
+
               <div className="flex gap-2 pt-2">
                 <button
                   onClick={() => setShowAddCreditModal(false)}
@@ -2343,6 +2710,353 @@ const CollectionDetails = () => {
                 <button
                   onClick={handleAddCredit}
                   className="flex-1 px-3 py-1.5 bg-orange-600 text-white rounded text-xs font-bold hover:bg-orange-700"
+                >
+                  Add Credit
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Add Credit Received Modal */}
+      {showAddCreditReceivedModal && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-3">
+          <div className="bg-white rounded border border-gray-400 max-w-lg w-full max-h-[90vh] overflow-y-auto">
+            <div className="bg-teal-700 text-white px-3 py-2 flex items-center justify-between sticky top-0 z-10">
+              <h3 className="text-sm font-bold">Add Credit Received</h3>
+              <button onClick={() => setShowAddCreditReceivedModal(false)} className="text-white/80 hover:text-white">
+                <FaTimes className="text-xs" />
+              </button>
+            </div>
+            <div className="p-3 space-y-2">
+              {/* Shop Selection */}
+              <div>
+                <label className="block text-xs font-bold text-gray-700 mb-1">Shop</label>
+                <div className="relative" ref={shopDropdownRef}>
+                  <FaSearch className="absolute left-2 top-2 text-gray-400 text-xs" />
+                  <input
+                    type="text"
+                    value={shopSearchTerm || creditReceivedForm.shopName}
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      setShopSearchTerm(value);
+                      setCreditReceivedForm({ ...creditReceivedForm, shopName: value });
+                    }}
+                    onFocus={() => shopSearchTerm && setShowShopDropdown(true)}
+                    className="w-full border border-gray-400 rounded pl-8 pr-2 py-1.5 text-xs"
+                    placeholder="Search shop..."
+                  />
+                  {showShopDropdown && filteredShops.length > 0 && (
+                    <div className="absolute z-10 w-full bg-white border border-gray-400 rounded mt-1 max-h-40 overflow-y-auto">
+                      {filteredShops.map(shop => (
+                        <div
+                          key={shop._id}
+                          onClick={() => handleSelectShop(shop, 'creditReceived')}
+                          className="px-2 py-1.5 hover:bg-gray-100 cursor-pointer text-xs border-b border-gray-200"
+                        >
+                          <div className="font-medium">{shop.shopName || shop.name}</div>
+                          <div className="text-gray-500">{shop.phone} • {shop.type}</div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Amount Fields */}
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-xs font-bold text-gray-700 mb-1">Cash Amount</label>
+                  <input
+                    type="number"
+                    value={creditReceivedForm.cashAmount}
+                    onChange={(e) => setCreditReceivedForm({ ...creditReceivedForm, cashAmount: e.target.value })}
+                    className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs"
+                    placeholder="0.00"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-gray-700 mb-1">Cheque Amount</label>
+                  <input
+                    type="number"
+                    value={creditReceivedForm.chequeAmount}
+                    onChange={(e) => setCreditReceivedForm({ ...creditReceivedForm, chequeAmount: e.target.value })}
+                    className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs"
+                    placeholder="0.00"
+                  />
+                </div>
+              </div>
+
+              {/* Cheque Details (if cheque amount > 0) */}
+              {parseFloat(creditReceivedForm.chequeAmount) > 0 && (
+                <div className="border border-teal-200 rounded p-2 bg-teal-50/50">
+                  <div className="grid grid-cols-3 gap-2">
+                    <div>
+                      <label className="block text-xs font-bold text-gray-700 mb-1">Cheque #</label>
+                      <input
+                        type="text"
+                        value={creditReceivedForm.chequeNumber}
+                        onChange={(e) => setCreditReceivedForm({ ...creditReceivedForm, chequeNumber: e.target.value })}
+                        className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs"
+                        placeholder="123456"
+                        maxLength={6}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-gray-700 mb-1">Bank</label>
+                      <input
+                        type="text"
+                        value={creditReceivedForm.bankName}
+                        onChange={(e) => setCreditReceivedForm({ ...creditReceivedForm, bankName: e.target.value })}
+                        className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs"
+                        placeholder="Bank name"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-gray-700 mb-1">Date</label>
+                      <input
+                        type="date"
+                        value={creditReceivedForm.chequeDate}
+                        onChange={(e) => setCreditReceivedForm({ ...creditReceivedForm, chequeDate: e.target.value })}
+                        className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Cash Denomination (if cash amount > 0) */}
+              {parseFloat(creditReceivedForm.cashAmount) > 0 && (
+                <div className="border border-green-200 rounded p-2 bg-green-50/50">
+                  <h4 className="text-xs font-bold text-green-800 mb-2">Cash Denomination</h4>
+                  <div className="grid grid-cols-4 gap-2">
+                    {[2000, 500, 200, 100, 50, 20, 10].map(noteValue => (
+                      <div key={noteValue} className="flex items-center gap-1">
+                        <span className="text-xs font-medium text-gray-700">₹{noteValue}</span>
+                        <input
+                          type="number"
+                          min="0"
+                          value={creditReceivedForm.denominations[noteValue] || 0}
+                          onChange={(e) => setCreditReceivedForm({
+                            ...creditReceivedForm,
+                            denominations: { ...creditReceivedForm.denominations, [noteValue]: parseInt(e.target.value) || 0 }
+                          })}
+                          className="w-12 border border-gray-300 rounded px-1 py-0.5 text-xs text-center"
+                        />
+                      </div>
+                    ))}
+                    <div className="flex items-center gap-1">
+                      <span className="text-xs font-medium text-gray-700">Coins</span>
+                      <input
+                        type="number"
+                        min="0"
+                        value={creditReceivedForm.coins || 0}
+                        onChange={(e) => setCreditReceivedForm({ ...creditReceivedForm, coins: parseInt(e.target.value) || 0 })}
+                        className="w-12 border border-gray-300 rounded px-1 py-0.5 text-xs text-center"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Remarks */}
+              <div>
+                <label className="block text-xs font-bold text-gray-700 mb-1">Remarks</label>
+                <input
+                  type="text"
+                  value={creditReceivedForm.remarks}
+                  onChange={(e) => setCreditReceivedForm({ ...creditReceivedForm, remarks: e.target.value })}
+                  className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs"
+                  placeholder="Optional notes..."
+                />
+              </div>
+
+              <div className="flex gap-2 pt-2">
+                <button
+                  onClick={() => setShowAddCreditReceivedModal(false)}
+                  className="flex-1 px-3 py-1.5 border border-gray-400 rounded text-xs font-bold text-gray-700 hover:bg-gray-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleAddCreditReceived}
+                  className="flex-1 px-3 py-1.5 bg-teal-600 text-white rounded text-xs font-bold hover:bg-teal-700"
+                >
+                  Add
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Add Bounce Received Modal */}
+      {showAddBounceReceivedModal && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-3">
+          <div className="bg-white rounded border border-gray-400 max-w-lg w-full max-h-[90vh] overflow-y-auto">
+            <div className="bg-purple-700 text-white px-3 py-2 flex items-center justify-between sticky top-0 z-10">
+              <h3 className="text-sm font-bold">Add Bounce Received</h3>
+              <button onClick={() => setShowAddBounceReceivedModal(false)} className="text-white/80 hover:text-white">
+                <FaTimes className="text-xs" />
+              </button>
+            </div>
+            <div className="p-3 space-y-2">
+              {/* Shop Selection */}
+              <div>
+                <label className="block text-xs font-bold text-gray-700 mb-1">Shop</label>
+                <div className="relative" ref={shopDropdownRef}>
+                  <FaSearch className="absolute left-2 top-2 text-gray-400 text-xs" />
+                  <input
+                    type="text"
+                    value={shopSearchTerm || bounceReceivedForm.shopName}
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      setShopSearchTerm(value);
+                      setBounceReceivedForm({ ...bounceReceivedForm, shopName: value });
+                    }}
+                    onFocus={() => shopSearchTerm && setShowShopDropdown(true)}
+                    className="w-full border border-gray-400 rounded pl-8 pr-2 py-1.5 text-xs"
+                    placeholder="Search shop..."
+                  />
+                  {showShopDropdown && filteredShops.length > 0 && (
+                    <div className="absolute z-10 w-full bg-white border border-gray-400 rounded mt-1 max-h-40 overflow-y-auto">
+                      {filteredShops.map(shop => (
+                        <div
+                          key={shop._id}
+                          onClick={() => handleSelectShop(shop, 'bounceReceived')}
+                          className="px-2 py-1.5 hover:bg-gray-100 cursor-pointer text-xs border-b border-gray-200"
+                        >
+                          <div className="font-medium">{shop.shopName || shop.name}</div>
+                          <div className="text-gray-500">{shop.phone} • {shop.type}</div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Amount Fields */}
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-xs font-bold text-gray-700 mb-1">Cash Amount</label>
+                  <input
+                    type="number"
+                    value={bounceReceivedForm.cashAmount}
+                    onChange={(e) => setBounceReceivedForm({ ...bounceReceivedForm, cashAmount: e.target.value })}
+                    className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs"
+                    placeholder="0.00"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-gray-700 mb-1">Cheque Amount</label>
+                  <input
+                    type="number"
+                    value={bounceReceivedForm.chequeAmount}
+                    onChange={(e) => setBounceReceivedForm({ ...bounceReceivedForm, chequeAmount: e.target.value })}
+                    className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs"
+                    placeholder="0.00"
+                  />
+                </div>
+              </div>
+
+              {/* Cheque Details (if cheque amount > 0) */}
+              {parseFloat(bounceReceivedForm.chequeAmount) > 0 && (
+                <div className="border border-purple-200 rounded p-2 bg-purple-50/50">
+                  <div className="grid grid-cols-3 gap-2">
+                    <div>
+                      <label className="block text-xs font-bold text-gray-700 mb-1">Cheque #</label>
+                      <input
+                        type="text"
+                        value={bounceReceivedForm.chequeNumber}
+                        onChange={(e) => setBounceReceivedForm({ ...bounceReceivedForm, chequeNumber: e.target.value })}
+                        className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs"
+                        placeholder="123456"
+                        maxLength={6}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-gray-700 mb-1">Bank</label>
+                      <input
+                        type="text"
+                        value={bounceReceivedForm.bankName}
+                        onChange={(e) => setBounceReceivedForm({ ...bounceReceivedForm, bankName: e.target.value })}
+                        className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs"
+                        placeholder="Bank name"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-gray-700 mb-1">Date</label>
+                      <input
+                        type="date"
+                        value={bounceReceivedForm.chequeDate}
+                        onChange={(e) => setBounceReceivedForm({ ...bounceReceivedForm, chequeDate: e.target.value })}
+                        className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs"
+                      />
+                    </div>
+                  </div>
+                  <p className="text-xs text-purple-700 mt-1">
+                    <span className="font-bold">Note:</span> This cheque will be stored as a regular cheque (not bounce cheque).
+                  </p>
+                </div>
+              )}
+
+              {/* Cash Denomination (if cash amount > 0) */}
+              {parseFloat(bounceReceivedForm.cashAmount) > 0 && (
+                <div className="border border-green-200 rounded p-2 bg-green-50/50">
+                  <h4 className="text-xs font-bold text-green-800 mb-2">Cash Denomination</h4>
+                  <div className="grid grid-cols-4 gap-2">
+                    {[2000, 500, 200, 100, 50, 20, 10].map(noteValue => (
+                      <div key={noteValue} className="flex items-center gap-1">
+                        <span className="text-xs font-medium text-gray-700">₹{noteValue}</span>
+                        <input
+                          type="number"
+                          min="0"
+                          value={bounceReceivedForm.denominations[noteValue] || 0}
+                          onChange={(e) => setBounceReceivedForm({
+                            ...bounceReceivedForm,
+                            denominations: { ...bounceReceivedForm.denominations, [noteValue]: parseInt(e.target.value) || 0 }
+                          })}
+                          className="w-12 border border-gray-300 rounded px-1 py-0.5 text-xs text-center"
+                        />
+                      </div>
+                    ))}
+                    <div className="flex items-center gap-1">
+                      <span className="text-xs font-medium text-gray-700">Coins</span>
+                      <input
+                        type="number"
+                        min="0"
+                        value={bounceReceivedForm.coins || 0}
+                        onChange={(e) => setBounceReceivedForm({ ...bounceReceivedForm, coins: parseInt(e.target.value) || 0 })}
+                        className="w-12 border border-gray-300 rounded px-1 py-0.5 text-xs text-center"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Remarks */}
+              <div>
+                <label className="block text-xs font-bold text-gray-700 mb-1">Remarks</label>
+                <input
+                  type="text"
+                  value={bounceReceivedForm.remarks}
+                  onChange={(e) => setBounceReceivedForm({ ...bounceReceivedForm, remarks: e.target.value })}
+                  className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs"
+                  placeholder="Optional notes..."
+                />
+              </div>
+
+              <div className="flex gap-2 pt-2">
+                <button
+                  onClick={() => setShowAddBounceReceivedModal(false)}
+                  className="flex-1 px-3 py-1.5 border border-gray-400 rounded text-xs font-bold text-gray-700 hover:bg-gray-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleAddBounceReceived}
+                  className="flex-1 px-3 py-1.5 bg-purple-600 text-white rounded text-xs font-bold hover:bg-purple-700"
                 >
                   Add
                 </button>

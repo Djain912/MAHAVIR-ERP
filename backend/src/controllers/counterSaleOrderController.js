@@ -13,6 +13,7 @@ import Retailer from '../models/Retailer.js';
 import Wholesaler from '../models/Wholesaler.js';
 import Driver from '../models/Driver.js';
 import * as creditService from '../services/creditManagementService.js';
+import { createLedgerEntry } from '../services/creditLedgerService.js';
 import jwt from 'jsonwebtoken';
 import PDFDocument from 'pdfkit';
 import fs from 'fs';
@@ -411,27 +412,46 @@ export const customerLogin = async (req, res) => {
  */
 export const getAvailableProducts = async (req, res) => {
   try {
-    // Get all active products
-    const products = await Product.find({ active: true })
-      .select('code name brandFullName brandName category mrp')
+    console.log('[counterSaleOrder] === FETCHING PRODUCTS ===');
+    
+    // Get ALL products to debug
+    const allProducts = await Product.find({});
+    console.log(`[counterSaleOrder] Total products in DB: ${allProducts.length}`);
+    
+    // Get products (remove active filter for now)
+    const products = await Product.find({})
+      .select('code name brandFullName brandName category mrp quantity availableQuantity active')
       .lean();
+    
+    console.log(`[counterSaleOrder] Products after query: ${products.length}`);
 
-    // Add available quantity to products from Product.quantity
-    const productsWithStock = products
-      .map(product => ({
-        ...product,
-        // Use brandFullName or brandName as fallback if name is empty
-        name: product.name || product.brandFullName || product.brandName || 'Unnamed Product',
-        availableQuantity: product.quantity || 0
-      }))
-      .filter(p => p.availableQuantity > 0); // Only show products with stock
+    if (products.length > 0) {
+      console.log('[counterSaleOrder] Sample product:', {
+        code: products[0].code,
+        name: products[0].name,
+        brandFullName: products[0].brandFullName,
+        quantity: products[0].quantity,
+        availableQuantity: products[0].availableQuantity,
+        active: products[0].active
+      });
+    }
+
+    // Add available quantity to products
+    const productsWithStock = products.map(product => ({
+      ...product,
+      name: product.name || product.brandFullName || product.brandName || 'Unnamed Product',
+      availableQuantity: product.availableQuantity || product.quantity || 0
+    }));
+
+    console.log(`[counterSaleOrder] Products with stock: ${productsWithStock.length}`);
+    console.log(`[counterSaleOrder] Returning products to frontend...`);
 
     res.json({
       success: true,
       products: productsWithStock
     });
   } catch (error) {
-    console.error('Get products error:', error);
+    console.error('[counterSaleOrder] ❌ Get products error:', error);
     res.status(500).json({
       success: false,
       message: error.message
@@ -782,6 +802,27 @@ export const approveOrder = async (req, res) => {
       await order.save();
     }
 
+    // ✅ CREATE CREDIT LEDGER ENTRY for transaction tracking
+    try {
+      await createLedgerEntry({
+        customerId: partyId,
+        customerName: customer.name,
+        customerType: partyType,
+        transactionType: 'CREDIT_GIVEN',
+        amount: totalAmount,
+        invoiceNumber: order.orderNumber,
+        invoiceDate: order.approvedAt || new Date(),
+        paymentMode: null,
+        source: 'COUNTER_SALE',
+        description: `Counter Sale Order ${order.orderNumber} - ${customer.name}`,
+        createdBy: req.user._id
+      });
+      console.log(`✅ Credit ledger entry created for order ${order.orderNumber}`);
+    } catch (ledgerError) {
+      console.error('❌ Failed to create credit ledger entry:', ledgerError);
+      // Don't fail approval if ledger fails
+    }
+
     // Generate PDF Bill
     let billPdf = null;
     try {
@@ -919,6 +960,32 @@ export const markOrderPaid = async (req, res) => {
       }
 
       console.log(`✅ Cash payment ₹${paymentAmount} recorded and credit updated for ${customer.name}`);
+
+      // ✅ CREATE CREDIT LEDGER ENTRY for cash payment
+      try {
+        await createLedgerEntry({
+          customerId: partyId,
+          customerName: customer.name,
+          customerType: partyType,
+          transactionType: 'CREDIT_RECEIVED',
+          amount: -paymentAmount, // Negative = credit received
+          invoiceNumber: order.orderNumber,
+          invoiceDate: new Date(),
+          paymentMode: 'CASH',
+          source: 'COUNTER_SALE',
+          description: `Cash payment for Counter Sale Order ${order.orderNumber}`,
+          createdBy: req.user._id
+        });
+        console.log(`✅ Credit ledger entry created for cash payment - Order ${order.orderNumber}`);
+      } catch (ledgerError) {
+        console.error('❌ CRITICAL: Failed to create credit ledger entry for cash payment:', ledgerError);
+        // Return error to user instead of silent failure
+        return res.status(500).json({
+          success: false,
+          message: `Payment recorded but ledger entry failed: ${ledgerError.message}`,
+          error: ledgerError.message
+        });
+      }
 
     } else if (paymentType === 'Cheque') {
       if (!chequeNumber || !chequeDate || !bankName) {

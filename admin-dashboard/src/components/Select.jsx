@@ -20,11 +20,11 @@ const Select = ({
   noMargin = false,
 }) => {
   return (
-    <div className={`${noMargin ? '' : 'mb-3'} ${className}`}>
+    <div className={`${noMargin ? '' : 'mb-2'} ${className}`}>
       {label && (
-        <label className="block text-sm font-bold text-gray-900 mb-1 uppercase">
+        <label className="block text-[10px] font-bold text-black mb-0.5 uppercase">
           {label}
-          {required && <span className="text-red-600 ml-1">*</span>}
+          {required && <span className="text-rose-600 ml-0.5">*</span>}
         </label>
       )}
       <select
@@ -33,9 +33,9 @@ const Select = ({
         onChange={onChange}
         required={required}
         disabled={disabled}
-        className={`w-full px-2 py-1.5 text-sm border-2 ${
-          error ? 'border-red-600' : 'border-gray-600'
-        } disabled:bg-gray-200 disabled:cursor-not-allowed text-gray-900 bg-white`}
+        className={`w-full px-1.5 py-1 text-[11px] border ${
+          error ? 'border-rose-600' : 'border-black'
+        } disabled:bg-gray-100 disabled:cursor-not-allowed text-black bg-white focus:ring-1 focus:ring-rose-400`}
       >
         {!children && <option value="">{placeholder}</option>}
         {options && Array.isArray(options) ? (
@@ -48,7 +48,7 @@ const Select = ({
           children
         )}
       </select>
-      {error && <p className="text-sm text-rose-500 mt-1.5 font-medium">{error}</p>}
+      {error && <p className="text-[10px] text-rose-600 mt-0.5 font-bold">{error}</p>}
     </div>
   );
 };

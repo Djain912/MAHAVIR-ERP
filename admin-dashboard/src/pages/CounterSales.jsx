@@ -398,20 +398,20 @@ export default function CounterSales() {
 
   const getStatusBadge = (status) => {
     const colors = {
-      Pending: 'bg-amber-100 text-amber-700',
-      Approved: 'bg-emerald-100 text-emerald-700',
-      Cancelled: 'bg-rose-100 text-rose-700'
+      Pending: 'bg-gray-200 text-gray-800 border border-black',
+      Approved: 'bg-white text-black border border-black',
+      Cancelled: 'bg-rose-100 text-rose-700 border border-rose-700'
     };
-    return colors[status] || 'bg-slate-100 text-slate-700';
+    return colors[status] || 'bg-gray-100 text-gray-700 border border-gray-400';
   };
 
   const getPaymentBadge = (status) => {
     const colors = {
-      Credited: 'bg-rose-100 text-rose-700',
-      Partial: 'bg-amber-100 text-amber-700',
-      Paid: 'bg-emerald-100 text-emerald-700'
+      Credited: 'bg-rose-100 text-rose-700 border border-rose-700',
+      Partial: 'bg-gray-200 text-gray-800 border border-black',
+      Paid: 'bg-white text-black border border-black'
     };
-    return colors[status] || 'bg-slate-100 text-slate-700';
+    return colors[status] || 'bg-gray-100 text-gray-700 border border-gray-400';
   };
 
   const resetForm = () => {
@@ -448,45 +448,48 @@ export default function CounterSales() {
   if (loading && !sales.length && !orders.length) return <Loading />;
 
   return (
-    <div className="space-y-6">
+    <div className="min-h-screen bg-gray-100 p-2 space-y-2">
       {/* Header */}
-      <div className="flex justify-between items-center">
+      <div className="bg-black p-2 flex justify-between items-center">
         <div>
-          <h1 className="text-2xl font-bold text-slate-800">Counter Sales</h1>
-          <p className="text-slate-600 text-sm">Manage counter sale orders and direct sales</p>
+          <h1 className="text-sm font-bold text-white uppercase tracking-wider">Counter Sales</h1>
+          <p className="text-gray-400 text-[10px]">Manage counter sale orders and direct sales</p>
         </div>
-        <Button onClick={() => setShowModal(true)}>
+        <button 
+          onClick={() => setShowModal(true)}
+          className="px-3 py-1 bg-rose-600 border border-black text-[11px] font-bold text-white hover:bg-rose-700 transition-colors"
+        >
           New Sale
-        </Button>
+        </button>
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-2 border-b border-slate-200">
+      <div className="bg-white border-2 border-black flex">
         <button
           onClick={() => setActiveTab('orders')}
-          className={`flex items-center gap-2 px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
+          className={`flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold transition-colors ${
             activeTab === 'orders'
-              ? 'border-slate-800 text-slate-800'
-              : 'border-transparent text-slate-500 hover:text-slate-700'
+              ? 'bg-black text-white'
+              : 'bg-white text-black hover:bg-gray-100'
           }`}
         >
-          <FaClipboardList size={14} />
+          <FaClipboardList size={12} />
           Counter Sale Orders
           {orders.filter(o => o.status === 'Pending').length > 0 && (
-            <span className="bg-amber-500 text-white text-xs px-1.5 py-0.5 rounded-full">
+            <span className="bg-rose-600 text-white text-[10px] px-1 py-0.5">
               {orders.filter(o => o.status === 'Pending').length}
             </span>
           )}
         </button>
         <button
           onClick={() => setActiveTab('sales')}
-          className={`flex items-center gap-2 px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
+          className={`flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold border-l border-black transition-colors ${
             activeTab === 'sales'
-              ? 'border-slate-800 text-slate-800'
-              : 'border-transparent text-slate-500 hover:text-slate-700'
+              ? 'bg-black text-white'
+              : 'bg-white text-black hover:bg-gray-100'
           }`}
         >
-          <FaShoppingCart size={14} />
+          <FaShoppingCart size={12} />
           Direct Sales
         </button>
       </div>
@@ -495,13 +498,13 @@ export default function CounterSales() {
       {activeTab === 'orders' && (
         <>
           {/* Order Filters */}
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
+          <div className="bg-white border-2 border-black p-2 grid grid-cols-1 md:grid-cols-4 gap-2 items-end">
             <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Status</label>
+              <label className="block text-[10px] font-bold text-black mb-0.5">Status</label>
               <select
                 value={orderFilter.status}
                 onChange={(e) => setOrderFilter({ ...orderFilter, status: e.target.value })}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-slate-500 focus:border-slate-500 bg-white"
+                className="w-full px-1.5 py-1 text-[11px] border border-black focus:ring-1 focus:ring-rose-400 bg-white"
               >
                 <option value="">All Status</option>
                 <option value="Pending">Pending</option>
@@ -510,11 +513,11 @@ export default function CounterSales() {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Payment Status</label>
+              <label className="block text-[10px] font-bold text-black mb-0.5">Payment Status</label>
               <select
                 value={orderFilter.paymentStatus}
                 onChange={(e) => setOrderFilter({ ...orderFilter, paymentStatus: e.target.value })}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-slate-500 focus:border-slate-500 bg-white"
+                className="w-full px-1.5 py-1 text-[11px] border border-black focus:ring-1 focus:ring-rose-400 bg-white"
               >
                 <option value="">All Payments</option>
                 <option value="Credited">Unpaid</option>
@@ -525,7 +528,7 @@ export default function CounterSales() {
             <div>
               <button
                 onClick={() => setOrderFilter({ status: '', paymentStatus: '' })}
-                className="px-3 py-2 text-sm text-slate-600 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition-colors"
+                className="px-2 py-1 text-[11px] text-black border border-black hover:bg-gray-100 transition-colors"
               >
                 Clear Filters
               </button>
@@ -533,67 +536,67 @@ export default function CounterSales() {
           </div>
 
           {/* Orders Table */}
-          <Card>
+          <div className="border-2 border-black bg-white">
             <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-slate-200">
-                <thead className="bg-slate-50">
+              <table className="min-w-full">
+                <thead className="bg-gray-200 border-b-2 border-black">
                   <tr>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Order #</th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Customer</th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Items</th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Amount</th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Status</th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Payment</th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Date</th>
-                    <th className="px-4 py-3 text-center text-xs font-medium text-slate-500 uppercase">View</th>
+                    <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Order #</th>
+                    <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Customer</th>
+                    <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Items</th>
+                    <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Amount</th>
+                    <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Status</th>
+                    <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Payment</th>
+                    <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Date</th>
+                    <th className="px-2 py-1.5 text-center text-[10px] font-bold text-black uppercase">View</th>
                   </tr>
                 </thead>
-                <tbody className="bg-white divide-y divide-slate-200">
+                <tbody className="bg-white">
                   {orders.length === 0 ? (
                     <tr>
-                      <td colSpan="8" className="px-4 py-8 text-center text-slate-500">
+                      <td colSpan="8" className="px-2 py-4 text-center text-gray-500 text-[11px]">
                         No orders found
                       </td>
                     </tr>
                   ) : (
-                    orders.map((order) => (
-                      <tr key={order._id} className="hover:bg-slate-50">
-                        <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-slate-800">
+                    orders.map((order, index) => (
+                      <tr key={order._id} className={`border-b border-gray-300 ${index % 2 === 0 ? 'bg-white' : 'bg-gray-50'} hover:bg-rose-50`}>
+                        <td className="px-2 py-1 whitespace-nowrap text-[11px] font-bold text-black">
                           {order.orderNumber}
                         </td>
-                        <td className="px-4 py-3 text-sm">
-                          <div className="font-medium text-slate-800">{order.customerName}</div>
-                          <div className="text-slate-500 text-xs">{order.customerPhone} • {order.customerType}</div>
+                        <td className="px-2 py-1 text-[11px]">
+                          <div className="font-bold text-black">{order.customerName}</div>
+                          <div className="text-gray-500 text-[10px]">{order.customerPhone} • {order.customerType}</div>
                         </td>
-                        <td className="px-4 py-3 text-sm text-slate-600">
+                        <td className="px-2 py-1 text-[11px] text-black">
                           {order.items?.length} item{order.items?.length !== 1 ? 's' : ''}
                         </td>
-                        <td className="px-4 py-3 whitespace-nowrap text-sm font-semibold text-slate-800">
+                        <td className="px-2 py-1 whitespace-nowrap text-[11px] font-bold text-black">
                           ₹{(order.totalAmount || 0).toFixed(2)}
                         </td>
-                        <td className="px-4 py-3 whitespace-nowrap">
-                          <span className={`px-2 py-1 rounded-full text-xs font-medium ${getStatusBadge(order.status)}`}>
+                        <td className="px-2 py-1 whitespace-nowrap">
+                          <span className={`px-1.5 py-0.5 text-[10px] font-bold ${getStatusBadge(order.status)}`}>
                             {order.status}
                           </span>
                         </td>
-                        <td className="px-4 py-3 whitespace-nowrap">
-                          <span className={`px-2 py-1 rounded-full text-xs font-medium ${getPaymentBadge(order.paymentStatus)}`}>
+                        <td className="px-2 py-1 whitespace-nowrap">
+                          <span className={`px-1.5 py-0.5 text-[10px] font-bold ${getPaymentBadge(order.paymentStatus)}`}>
                             {order.paymentStatus}
                           </span>
                         </td>
-                        <td className="px-4 py-3 whitespace-nowrap text-xs text-slate-500">
+                        <td className="px-2 py-1 whitespace-nowrap text-[10px] text-gray-600">
                           {new Date(order.createdAt).toLocaleDateString()}
                           <br />
                           {new Date(order.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                         </td>
-                        <td className="px-4 py-3 whitespace-nowrap">
+                        <td className="px-2 py-1 whitespace-nowrap">
                           <div className="flex items-center gap-1">
                             <button
                               onClick={() => {
                                 setSelectedOrder(order);
                                 setShowDetailsModal(true);
                               }}
-                              className="p-1.5 text-xs font-medium text-slate-600 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition-colors"
+                              className="p-1 text-[10px] font-bold text-black border border-black hover:bg-gray-100 transition-colors"
                               title="View Details"
                             >
                               <FaEye size={14} />
@@ -624,7 +627,7 @@ export default function CounterSales() {
                 </tbody>
               </table>
             </div>
-          </Card>
+          </div>
         </>
       )}
 
@@ -633,94 +636,94 @@ export default function CounterSales() {
         <>
           {/* Daily Summary Cards */}
           {dailySummary?.summary && (
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-              <Card>
-                <div className="text-sm text-slate-600">Total Sales</div>
-                <div className="text-2xl font-bold text-slate-800">{dailySummary.summary.totalSales}</div>
-              </Card>
-              <Card>
-                <div className="text-sm text-slate-600">Total Amount</div>
-                <div className="text-2xl font-bold text-slate-800">₹{dailySummary.summary.totalAmount?.toFixed(2)}</div>
-              </Card>
-              <Card>
-                <div className="text-sm text-slate-600">Cash Collected</div>
-                <div className="text-2xl font-bold text-emerald-600">
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
+              <div className="bg-white border-2 border-black p-2">
+                <div className="text-[10px] font-bold text-black">Total Sales</div>
+                <div className="text-lg font-bold text-black">{dailySummary.summary.totalSales}</div>
+              </div>
+              <div className="bg-white border-2 border-black p-2">
+                <div className="text-[10px] font-bold text-black">Total Amount</div>
+                <div className="text-lg font-bold text-black">₹{dailySummary.summary.totalAmount?.toFixed(2)}</div>
+              </div>
+              <div className="bg-white border-2 border-black p-2">
+                <div className="text-[10px] font-bold text-black">Cash Collected</div>
+                <div className="text-lg font-bold text-black">
                   ₹{dailySummary.summary.byPaymentMode?.Cash?.amount?.toFixed(2) || 0}
                 </div>
-              </Card>
-              <Card>
-                <div className="text-sm text-slate-600">Digital Payment</div>
-                <div className="text-2xl font-bold text-purple-600">
+              </div>
+              <div className="bg-white border-2 border-black p-2">
+                <div className="text-[10px] font-bold text-black">Digital Payment</div>
+                <div className="text-lg font-bold text-black">
                   ₹{((dailySummary.summary.byPaymentMode?.UPI?.amount || 0) + 
                      (dailySummary.summary.byPaymentMode?.Card?.amount || 0)).toFixed(2)}
                 </div>
-              </Card>
+              </div>
             </div>
           )}
 
           {/* Date Filter */}
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
+          <div className="bg-white border-2 border-black p-2 grid grid-cols-1 md:grid-cols-4 gap-2 items-end">
             <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Date</label>
+              <label className="block text-[10px] font-bold text-black mb-0.5">Date</label>
               <input
                 type="date"
                 value={selectedDate}
                 onChange={(e) => setSelectedDate(e.target.value)}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-slate-500 focus:border-slate-500"
+                className="w-full px-1.5 py-1 text-[11px] border border-black focus:ring-1 focus:ring-rose-400"
               />
             </div>
           </div>
 
           {/* Sales Table */}
-          <Card>
+          <div className="border-2 border-black bg-white">
             <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-slate-200">
-                <thead className="bg-slate-50">
+              <table className="min-w-full">
+                <thead className="bg-gray-200 border-b-2 border-black">
                   <tr>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Sale #</th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Date</th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Customer</th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Items</th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Amount</th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Payment</th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Actions</th>
+                    <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Sale #</th>
+                    <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Date</th>
+                    <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Customer</th>
+                    <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Items</th>
+                    <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Amount</th>
+                    <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Payment</th>
+                    <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="bg-white divide-y divide-slate-200">
+                <tbody className="bg-white">
                   {sales.length === 0 ? (
                     <tr>
-                      <td colSpan="7" className="px-4 py-8 text-center text-slate-500">
+                      <td colSpan="7" className="px-2 py-4 text-center text-gray-500 text-[11px]">
                         No sales found for selected date
                       </td>
                     </tr>
                   ) : (
-                    sales.map((sale) => (
-                      <tr key={sale._id} className="hover:bg-slate-50">
-                        <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-slate-800">
+                    sales.map((sale, index) => (
+                      <tr key={sale._id} className={`border-b border-gray-300 ${index % 2 === 0 ? 'bg-white' : 'bg-gray-50'} hover:bg-rose-50`}>
+                        <td className="px-2 py-1 whitespace-nowrap text-[11px] font-bold text-black">
                           {sale.saleNumber}
                         </td>
-                        <td className="px-4 py-3 whitespace-nowrap text-sm text-slate-600">
+                        <td className="px-2 py-1 whitespace-nowrap text-[11px] text-black">
                           {new Date(sale.date).toLocaleDateString()}
                         </td>
-                        <td className="px-4 py-3 text-sm">
-                          <div className="font-medium text-slate-800">{sale.customerName || 'Walk-in'}</div>
-                          <div className="text-slate-500 text-xs">{sale.customerType}</div>
+                        <td className="px-2 py-1 text-[11px]">
+                          <div className="font-bold text-black">{sale.customerName || 'Walk-in'}</div>
+                          <div className="text-gray-500 text-[10px]">{sale.customerType}</div>
                         </td>
-                        <td className="px-4 py-3 text-sm text-slate-600">
+                        <td className="px-2 py-1 text-[11px] text-black">
                           {sale.items?.length} items
                         </td>
-                        <td className="px-4 py-3 whitespace-nowrap text-sm font-semibold text-slate-800">
+                        <td className="px-2 py-1 whitespace-nowrap text-[11px] font-bold text-black">
                           ₹{sale.finalAmount?.toFixed(2)}
                         </td>
-                        <td className="px-4 py-3 whitespace-nowrap text-sm">
-                          <span className="px-2 py-1 rounded-full text-xs bg-slate-100 text-slate-800">
+                        <td className="px-2 py-1 whitespace-nowrap">
+                          <span className="px-1.5 py-0.5 text-[10px] font-bold border border-black">
                             {sale.paymentMode}
                           </span>
                         </td>
-                        <td className="px-4 py-3 whitespace-nowrap text-sm">
+                        <td className="px-2 py-1 whitespace-nowrap">
                           <button
                             onClick={() => handleDelete(sale._id)}
-                            className="text-rose-600 hover:text-rose-800"
+                            className="px-1.5 py-0.5 text-[10px] font-bold text-rose-600 border border-rose-600 hover:bg-rose-50"
                           >
                             Delete
                           </button>
@@ -731,7 +734,7 @@ export default function CounterSales() {
                 </tbody>
               </table>
             </div>
-          </Card>
+          </div>
         </>
       )}
 

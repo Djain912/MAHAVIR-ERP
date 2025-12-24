@@ -82,11 +82,17 @@ const OrderPage = ({ user, onLogout }) => {
   const fetchProducts = async () => {
     try {
       setProductsLoading(true);
+      console.log('[OrderPage] Fetching products from /api/counter-sale/products...');
       const response = await axios.get('/api/counter-sale/products');
+      console.log('[OrderPage] Products response:', response.data);
+      console.log('[OrderPage] Products count:', response.data.products?.length || 0);
       setProducts(response.data.products);
       setFilteredProducts(response.data.products);
     } catch (err) {
-      console.error('Error fetching products:', err);
+      console.error('[OrderPage] Error fetching products:', err);
+      console.error('[OrderPage] Error response:', err.response?.data);
+      console.error('[OrderPage] Error status:', err.response?.status);
+      setError('Failed to load products. Please check your connection.');
     } finally {
       setProductsLoading(false);
     }
