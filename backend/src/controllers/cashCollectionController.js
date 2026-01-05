@@ -339,3 +339,45 @@ export const getCashAllocations = async (req, res, next) => {
     next(error);
   }
 };
+
+/**
+ * Get driver-wise RGB statistics
+ * For admin dashboard RGB tab
+ */
+export const getDriverWiseRGBStats = async (req, res, next) => {
+  try {
+    const { startDate, endDate } = req.query;
+    const data = await cashCollectionService.getDriverWiseRGBStats(startDate, endDate);
+
+    res.status(200).json({
+      success: true,
+      data
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Get Invoice-wise Credit Report for Driver
+ * Shows all invoices with credit for this driver with payment ledger
+ */
+export const getDriverInvoiceCreditReport = async (req, res, next) => {
+  try {
+    const driverId = req.params.driverId || req.user._id;
+    const { startDate, endDate, outletName } = req.query;
+    
+    const data = await cashCollectionService.getDriverInvoiceCreditReport(driverId, {
+      startDate,
+      endDate,
+      outletName
+    });
+
+    res.status(200).json({
+      success: true,
+      data
+    });
+  } catch (error) {
+    next(error);
+  }
+};

@@ -73,6 +73,12 @@ const cashManagementSchema = new mongoose.Schema({
     amount: Number
   }],
   
+  // Coins amount
+  coins: {
+    type: Number,
+    default: 0
+  },
+  
   // Bank deposit details
   depositedToBank: {
     type: Boolean,

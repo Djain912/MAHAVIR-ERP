@@ -30,7 +30,10 @@ class PickListExtractor:
             'expectedCollection': 0,
             'totalCollected': 0,
             'totalItems': 0,
-            'pdfFileName': Path(pdf_path).name
+            'pdfFileName': Path(pdf_path).name,
+            # RGB Total from "Total of RGB" row in Category 2 column
+            'rgbTotalSellQty': 0,
+            'rgbTotalLoQty': 0
         }
         
     def parse_date(self, date_str):
@@ -198,6 +201,43 @@ class PickListExtractor:
                     # Update current categories
                     if category1:
                         current_category1 = category1.strip()
+                    
+                    # Check for "Total of RGB" row in Category 2 column (or just "Total" when in RGB section)
+                    category2_str = str(category2).strip() if category2 else ''
+                    is_rgb_total_row = (
+                        'Total of RGB' in category2_str or 
+                        'total of rgb' in category2_str.lower() or
+                        # Also check if this is a "Total" row within RGB category section
+                        (category2_str == 'Total' and current_category1 and 'RGB' in str(current_category1).upper())
+                    )
+                    
+                    if is_rgb_total_row:
+                        # Extract RGB totals from this row
+                        try:
+                            # Get the sell qty from sell_qty_vals column
+                            if sell_qty_vals:
+                                sell_qty_str = str(sell_qty_vals).strip().split('\n')[0]
+                                parsed_sell_qty = float(sell_qty_str) if sell_qty_str else 0
+                                # For subcategory totals within RGB, accumulate them
+                                # For "Total of RGB" row, this will be the final total
+                                if 'Total of RGB' in category2_str:
+                                    self.data['rgbTotalSellQty'] = parsed_sell_qty
+                                else:
+                                    # This is a subcategory total (e.g., Total for RGB 200)
+                                    # We'll track these but will calculate cumulative later if needed
+                                    self.data['rgbTotalSellQty'] = self.data.get('rgbTotalSellQty', 0) + parsed_sell_qty
+                            if lo_qty_vals:
+                                lo_qty_str = str(lo_qty_vals).strip().split('\n')[0]
+                                parsed_lo_qty = float(lo_qty_str) if lo_qty_str else 0
+                                if 'Total of RGB' in category2_str:
+                                    self.data['rgbTotalLoQty'] = parsed_lo_qty
+                                else:
+                                    self.data['rgbTotalLoQty'] = self.data.get('rgbTotalLoQty', 0) + parsed_lo_qty
+                            print(f"🍾 Found RGB Total row (category1={current_category1}, category2={category2_str}): SellQty={self.data['rgbTotalSellQty']}, LoQty={self.data['rgbTotalLoQty']}", file=sys.stderr)
+                        except (ValueError, IndexError) as e:
+                            print(f"Warning: Error parsing RGB totals: {e}", file=sys.stderr)
+                        continue
+                    
                     if category2 and category2 != 'Total':
                         current_category2 = category2.strip()
                     
@@ -277,10 +317,29 @@ class PickListExtractor:
                 if self.data['totalItems'] == 0:
                     self.data['totalItems'] = len(self.data['items'])
                 
+                # Fallback: If rgbTotalSellQty is still 0, calculate from RGB items
+                if self.data['rgbTotalSellQty'] == 0:
+                    rgb_sell_total = 0
+                    rgb_lo_total = 0
+                    for item in self.data['items']:
+                        # Check if item belongs to RGB category (category1 or category2 contains RGB)
+                        cat1 = str(item.get('category1', '')).upper()
+                        cat2 = str(item.get('category2', '')).upper()
+                        if 'RGB' in cat1 or 'RGB' in cat2:
+                            rgb_sell_total += item.get('sellQty', 0)
+                            rgb_lo_total += item.get('loQty', 0)
+                    
+                    if rgb_sell_total > 0:
+                        self.data['rgbTotalSellQty'] = rgb_sell_total
+                        self.data['rgbTotalLoQty'] = rgb_lo_total
+                        print(f"🍾 Fallback RGB calculation from items: SellQty={rgb_sell_total}, LoQty={rgb_lo_total}", file=sys.stderr)
+                
                 # Round totals to 2 decimal places
                 self.data['totalLoQty'] = round(self.data['totalLoQty'], 2)
                 self.data['totalSellQty'] = round(self.data['totalSellQty'], 2)
                 self.data['totalLoadInQty'] = round(self.data['totalLoadInQty'], 2)
+                self.data['rgbTotalSellQty'] = round(self.data['rgbTotalSellQty'], 2)
+                self.data['rgbTotalLoQty'] = round(self.data['rgbTotalLoQty'], 2)
                 
                 return self.data
                 

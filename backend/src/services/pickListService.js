@@ -44,6 +44,8 @@ export const extractPickListFromPDF = async (filePath, fileName) => {
     console.log(`   - Total LO Qty: ${extractedData.totalLoQty}`);
     console.log(`   - Expected Collection: ₹${extractedData.expectedCollection || 0}`);
     console.log(`   - Total Collected: ₹${extractedData.totalCollected || 0}`);
+    console.log(`   - RGB Total Sell Qty: ${extractedData.rgbTotalSellQty || 0}`);
+    console.log(`   - RGB Total LO Qty: ${extractedData.rgbTotalLoQty || 0}`);
     
     // Transform Python output to match our schema
     const result = {
@@ -69,6 +71,9 @@ export const extractPickListFromPDF = async (filePath, fileName) => {
       totalLIQty: extractedData.totalLoadInQty || 0,
       expectedCollection: extractedData.expectedCollection || 0,
       totalCollected: extractedData.totalCollected || 0,
+      // RGB Totals from "Total of RGB" row
+      rgbTotalSellQty: extractedData.rgbTotalSellQty || 0,
+      rgbTotalLoQty: extractedData.rgbTotalLoQty || 0,
       status: 'pending',
       pdfFileName: fileName
     };

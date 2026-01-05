@@ -461,10 +461,12 @@ export const getRGBItemsForReconciliation = async (req, res, next) => {
 
     console.log(`[RGB] Found ${pickLists.length} pick lists`);
 
-    // Helper function to check if item is RGB based on category1 field from PDF
+    // Helper function to check if item is RGB based on category1 or category2 field from PDF
+    // Category1 can be "RGB 200", "RGB 300", etc. - so check if it CONTAINS 'RGB'
     const isRgbItem = (item) => {
       const category1 = (item.category1 || '').toUpperCase().trim();
-      return category1 === 'RGB';
+      const category2 = (item.category2 || '').toUpperCase().trim();
+      return category1.includes('RGB') || category2.includes('RGB');
     };
 
     // Filter pick lists that have RGB items and extract only RGB items

@@ -13,11 +13,11 @@ import { isAuthenticated } from './services/authService';
 
 // Pages
 import Login from './pages/Login';
-import Dashboard from './pages/Dashboard';
+import Dashboard from './pages/DashboardNew';
 import StockIntake from './pages/StockIntake';
 import DriverDispatch from './pages/DriverDispatch';
 import UserManagement from './pages/UserManagement';
-import Reports from './pages/Reports';
+import Reports from './pages/ReportsNew';
 import RetailerManagement from './pages/RetailerManagement';
 import ProductManagement from './pages/ProductManagement';
 import WholesalerManagement from './pages/WholesalerManagement';

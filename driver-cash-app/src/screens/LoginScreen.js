@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -6,22 +6,54 @@ import {
   TouchableOpacity,
   StyleSheet,
   Alert,
-  Image,
   KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
+  Animated,
+  Dimensions,
 } from 'react-native';
 import { login, isAuthenticated } from '../services/authService';
+
+const { width, height } = Dimensions.get('window');
 
 export default function LoginScreen({ navigation }) {
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [checkingAuth, setCheckingAuth] = useState(true);
+  const [focused, setFocused] = useState(null);
+
+  // Animations
+  const fadeAnim = useRef(new Animated.Value(0)).current;
+  const slideAnim = useRef(new Animated.Value(50)).current;
+  const logoScale = useRef(new Animated.Value(0.8)).current;
 
   useEffect(() => {
     checkAuth();
+    startAnimations();
   }, []);
+
+  const startAnimations = () => {
+    Animated.parallel([
+      Animated.spring(logoScale, {
+        toValue: 1,
+        tension: 50,
+        friction: 7,
+        useNativeDriver: true,
+      }),
+      Animated.timing(fadeAnim, {
+        toValue: 1,
+        duration: 600,
+        useNativeDriver: true,
+      }),
+      Animated.spring(slideAnim, {
+        toValue: 0,
+        tension: 50,
+        friction: 8,
+        useNativeDriver: true,
+      }),
+    ]).start();
+  };
 
   const checkAuth = async () => {
     try {
@@ -38,12 +70,12 @@ export default function LoginScreen({ navigation }) {
 
   const handleLogin = async () => {
     if (!phone || !password) {
-      Alert.alert('Error', 'Please enter phone and password');
+      Alert.alert('Missing Information', 'Please enter your phone number and password');
       return;
     }
 
     if (phone.length !== 10) {
-      Alert.alert('Error', 'Phone number must be 10 digits');
+      Alert.alert('Invalid Phone', 'Phone number must be 10 digits');
       return;
     }
 
@@ -54,17 +86,13 @@ export default function LoginScreen({ navigation }) {
       console.log('✅ Login response received:', JSON.stringify(response, null, 2));
       
       if (response.user.role !== 'Driver') {
-        Alert.alert('Error', 'This app is only for drivers');
+        Alert.alert('Access Denied', 'This app is only for drivers');
         setLoading(false);
         return;
       }
 
-      // Wait a bit to ensure token is saved to AsyncStorage
       await new Promise(resolve => setTimeout(resolve, 100));
-      
       console.log('✅ Navigating to Home screen');
-      
-      // Navigate directly without alert to avoid delay
       navigation.replace('Home');
     } catch (error) {
       console.error('❌ Login error:', error.message);
@@ -72,13 +100,10 @@ export default function LoginScreen({ navigation }) {
       let errorMessage = 'Login failed. Please try again.';
       
       if (error.response) {
-        // Server responded with error
         errorMessage = error.response.data?.message || error.response.data?.error || 'Invalid credentials';
       } else if (error.request) {
-        // No response from server
         errorMessage = 'Cannot connect to server. Please check your network connection.';
       } else {
-        // Other errors
         errorMessage = error.message || 'An unexpected error occurred';
       }
       
@@ -89,8 +114,9 @@ export default function LoginScreen({ navigation }) {
 
   if (checkingAuth) {
     return (
-      <View style={styles.container}>
-        <ActivityIndicator size="large" color="#000000" />
+      <View style={styles.loadingContainer}>
+        <ActivityIndicator size="large" color="#111827" />
+        <Text style={styles.loadingText}>Checking session...</Text>
       </View>
     );
   }
@@ -100,54 +126,101 @@ export default function LoginScreen({ navigation }) {
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       style={styles.container}
     >
+      <View style={styles.backgroundPattern}>
+        <View style={styles.circle1} />
+        <View style={styles.circle2} />
+      </View>
+      
       <View style={styles.content}>
-        {/* Logo */}
-        <View style={styles.logoContainer}>
-          <View style={styles.logoCircle}>
-            <Text style={styles.logoText}>M</Text>
+        {/* Logo Section */}
+        <Animated.View 
+          style={[
+            styles.logoContainer,
+            { 
+              opacity: fadeAnim,
+              transform: [{ scale: logoScale }]
+            }
+          ]}
+        >
+          <View style={styles.logoWrapper}>
+            <Text style={styles.logoIcon}>🚚</Text>
           </View>
           <Text style={styles.title}>Mahavir ERP</Text>
-          <Text style={styles.subtitle}>Driver Cash Collection</Text>
-        </View>
+          <Text style={styles.subtitle}>Driver Portal</Text>
+        </Animated.View>
 
-        {/* Login Form */}
-        <View style={styles.formContainer}>
-          <Text style={styles.label}>Phone Number</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="Enter 10-digit phone number"
-            value={phone}
-            onChangeText={setPhone}
-            keyboardType="phone-pad"
-            maxLength={10}
-            autoCapitalize="none"
-          />
+        {/* Form Section */}
+        <Animated.View 
+          style={[
+            styles.formContainer,
+            { 
+              opacity: fadeAnim,
+              transform: [{ translateY: slideAnim }]
+            }
+          ]}
+        >
+          <View style={styles.inputWrapper}>
+            <Text style={styles.inputLabel}>Phone Number</Text>
+            <View style={[
+              styles.inputContainer,
+              focused === 'phone' && styles.inputFocused
+            ]}>
+              <Text style={styles.inputPrefix}>+91</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="Enter 10-digit number"
+                placeholderTextColor="#9CA3AF"
+                value={phone}
+                onChangeText={setPhone}
+                keyboardType="phone-pad"
+                maxLength={10}
+                autoCapitalize="none"
+                onFocus={() => setFocused('phone')}
+                onBlur={() => setFocused(null)}
+              />
+            </View>
+          </View>
 
-          <Text style={styles.label}>Password</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="Enter password"
-            value={password}
-            onChangeText={setPassword}
-            secureTextEntry
-            autoCapitalize="none"
-          />
+          <View style={styles.inputWrapper}>
+            <Text style={styles.inputLabel}>Password</Text>
+            <View style={[
+              styles.inputContainer,
+              focused === 'password' && styles.inputFocused
+            ]}>
+              <Text style={styles.inputPrefix}>🔒</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="Enter your password"
+                placeholderTextColor="#9CA3AF"
+                value={password}
+                onChangeText={setPassword}
+                secureTextEntry
+                autoCapitalize="none"
+                onFocus={() => setFocused('password')}
+                onBlur={() => setFocused(null)}
+              />
+            </View>
+          </View>
 
           <TouchableOpacity
-            style={[styles.button, loading && styles.buttonDisabled]}
+            style={[styles.loginButton, loading && styles.loginButtonDisabled]}
             onPress={handleLogin}
             disabled={loading}
+            activeOpacity={0.8}
           >
             {loading ? (
-              <ActivityIndicator color="#fff" />
+              <ActivityIndicator color="#FFFFFF" size="small" />
             ) : (
-              <Text style={styles.buttonText}>Login</Text>
+              <Text style={styles.loginButtonText}>Sign In</Text>
             )}
           </TouchableOpacity>
-        </View>
+        </Animated.View>
 
         {/* Footer */}
-        <Text style={styles.footer}>Version 1.0.0</Text>
+        <Animated.View style={[styles.footer, { opacity: fadeAnim }]}>
+          <Text style={styles.footerText}>Driver Cash Collection App</Text>
+          <Text style={styles.versionText}>v2.0.0</Text>
+        </Animated.View>
       </View>
     </KeyboardAvoidingView>
   );
@@ -158,93 +231,163 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#FFFFFF',
   },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+  },
+  loadingText: {
+    marginTop: 12,
+    fontSize: 14,
+    color: '#6B7280',
+  },
+  backgroundPattern: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    overflow: 'hidden',
+  },
+  circle1: {
+    position: 'absolute',
+    top: -100,
+    right: -100,
+    width: 300,
+    height: 300,
+    borderRadius: 150,
+    backgroundColor: '#F3F4F6',
+  },
+  circle2: {
+    position: 'absolute',
+    bottom: -150,
+    left: -100,
+    width: 350,
+    height: 350,
+    borderRadius: 175,
+    backgroundColor: '#F9FAFB',
+  },
   content: {
     flex: 1,
     justifyContent: 'center',
-    padding: 20,
+    paddingHorizontal: 24,
   },
   logoContainer: {
     alignItems: 'center',
-    marginBottom: 50,
+    marginBottom: 48,
   },
-  logoCircle: {
-    width: 100,
-    height: 100,
-    borderRadius: 50,
-    backgroundColor: '#F3F4F6',
+  logoWrapper: {
+    width: 88,
+    height: 88,
+    borderRadius: 24,
+    backgroundColor: '#111827',
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 20,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.15,
+    shadowRadius: 16,
+    elevation: 8,
   },
-  logoText: {
-    fontSize: 48,
-    fontWeight: '800',
-    color: '#000000',
-    fontFamily: 'Inter',
+  logoIcon: {
+    fontSize: 40,
   },
   title: {
     fontSize: 28,
     fontWeight: '800',
     color: '#111827',
-    marginBottom: 5,
-    fontFamily: 'Inter',
+    letterSpacing: -0.5,
   },
   subtitle: {
-    fontSize: 14,
+    fontSize: 16,
     color: '#6B7280',
-    opacity: 0.95,
-    fontFamily: 'Inter',
+    marginTop: 4,
+    fontWeight: '500',
   },
   formContainer: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 18,
-    padding: 22,
+    borderRadius: 24,
+    padding: 24,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 16,
+    elevation: 5,
     borderWidth: 1,
     borderColor: '#F3F4F6',
+  },
+  inputWrapper: {
+    marginBottom: 20,
+  },
+  inputLabel: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#374151',
+    marginBottom: 8,
+    marginLeft: 4,
+  },
+  inputContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F9FAFB',
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: '#E5E7EB',
+    paddingHorizontal: 16,
+    height: 54,
+  },
+  inputFocused: {
+    borderColor: '#111827',
+    backgroundColor: '#FFFFFF',
+  },
+  inputPrefix: {
+    fontSize: 16,
+    color: '#6B7280',
+    marginRight: 10,
+    fontWeight: '600',
+  },
+  input: {
+    flex: 1,
+    fontSize: 16,
+    color: '#111827',
+    fontWeight: '500',
+  },
+  loginButton: {
+    backgroundColor: '#111827',
+    borderRadius: 14,
+    height: 54,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginTop: 8,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.06,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
     shadowRadius: 8,
     elevation: 4,
   },
-  label: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#111827',
-    marginBottom: 8,
-    marginTop: 10,
-    fontFamily: 'Inter',
-  },
-  input: {
-    borderWidth: 2,
-    borderColor: '#E5E7EB',
-    borderRadius: 12,
-    padding: 14,
-    fontSize: 16,
-    backgroundColor: '#FFFFFF',
-    fontFamily: 'Inter',
-  },
-  button: {
-    backgroundColor: '#000000',
-    borderRadius: 14,
-    padding: 14,
-    alignItems: 'center',
-    marginTop: 20,
-  },
-  buttonDisabled: {
+  loginButtonDisabled: {
     backgroundColor: '#9CA3AF',
   },
-  buttonText: {
-    color: '#fff',
-    fontSize: 16,
+  loginButtonText: {
+    color: '#FFFFFF',
+    fontSize: 17,
     fontWeight: '700',
-    fontFamily: 'Inter',
+    letterSpacing: 0.3,
   },
   footer: {
-    textAlign: 'center',
-    color: '#6B7280',
-    marginTop: 30,
-    fontFamily: 'Inter',
-    opacity: 0.9,
+    alignItems: 'center',
+    marginTop: 48,
+  },
+  footerText: {
+    fontSize: 13,
+    color: '#9CA3AF',
+    fontWeight: '500',
+  },
+  versionText: {
+    fontSize: 12,
+    color: '#D1D5DB',
+    marginTop: 4,
   },
 });

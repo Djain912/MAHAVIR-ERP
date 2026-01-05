@@ -221,6 +221,77 @@ export default function CollectionDetailsScreen({ route }) {
         </View>
       )}
 
+      {/* RGB Calculation - Show after admin settles */}
+      {collection.rgbCalculation && collection.segregationStatus !== 'Pending' && (
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>🍾 RGB Bottle Calculation</Text>
+          
+          {/* Main Metrics */}
+          <View style={styles.rgbGrid}>
+            <View style={styles.rgbStat}>
+              <Text style={styles.rgbLabel}>RGB Load</Text>
+              <Text style={styles.rgbValue}>{collection.rgbCalculation.totalRGBLoaded || 0}</Text>
+            </View>
+            <View style={styles.rgbStat}>
+              <Text style={styles.rgbLabel}>Sell Qty</Text>
+              <Text style={styles.rgbValue}>{collection.rgbCalculation.sellQty || 0}</Text>
+            </View>
+            <View style={styles.rgbStat}>
+              <Text style={styles.rgbLabel}>Actual Return</Text>
+              <Text style={styles.rgbValue}>{collection.rgbCalculation.actualReturn || 0}</Text>
+            </View>
+            <View style={styles.rgbStat}>
+              <Text style={styles.rgbLabel}>Empty Field</Text>
+              <Text style={styles.rgbValue}>{collection.rgbCalculation.emptyField || 0}</Text>
+            </View>
+          </View>
+          
+          {/* Day-Wise and Cumulative Cards */}
+          <View style={styles.rgbResultRow}>
+            <View style={[
+              styles.rgbResultCard, 
+              { backgroundColor: (collection.rgbCalculation.dayWiseShort || 0) > 0 ? '#FEF2F2' : '#EFF6FF' }
+            ]}>
+              <Text style={styles.rgbResultLabel}>Day-Wise</Text>
+              <Text style={[
+                styles.rgbResultValue, 
+                { color: (collection.rgbCalculation.dayWiseShort || 0) > 0 ? '#DC2626' : '#2563EB' }
+              ]}>
+                {(collection.rgbCalculation.dayWiseShort || 0) > 0 ? '+' : ''}{collection.rgbCalculation.dayWiseShort || 0}
+              </Text>
+              <Text style={styles.rgbResultNote}>
+                {(collection.rgbCalculation.dayWiseShort || 0) > 0 ? 'Short' : (collection.rgbCalculation.dayWiseShort || 0) < 0 ? 'More' : 'Balanced'}
+              </Text>
+            </View>
+            <View style={[
+              styles.rgbResultCard, 
+              { backgroundColor: (collection.rgbCalculation.cumulativeShort || 0) > 0 ? '#FEF2F2' : '#F0FDF4' }
+            ]}>
+              <Text style={styles.rgbResultLabel}>Cumulative</Text>
+              <Text style={[
+                styles.rgbResultValue, 
+                { color: (collection.rgbCalculation.cumulativeShort || 0) > 0 ? '#DC2626' : '#16A34A' }
+              ]}>
+                {(collection.rgbCalculation.cumulativeShort || 0) > 0 ? '+' : ''}{collection.rgbCalculation.cumulativeShort || 0}
+              </Text>
+              <Text style={styles.rgbResultNote}>
+                {(collection.rgbCalculation.cumulativeShort || 0) > 0 ? 'Pending Recovery' : (collection.rgbCalculation.cumulativeShort || 0) < 0 ? 'Excess' : 'Clear'}
+              </Text>
+            </View>
+          </View>
+          
+          {/* Formula Display */}
+          <View style={styles.rgbFormula}>
+            <Text style={styles.rgbFormulaText}>
+              Empty = {collection.rgbCalculation.totalRGBLoaded || 0} - {collection.rgbCalculation.sellQty || 0} = {collection.rgbCalculation.emptyField || 0}
+            </Text>
+            <Text style={styles.rgbFormulaText}>
+              Day Short = {collection.rgbCalculation.totalRGBLoaded || 0} - ({collection.rgbCalculation.actualReturn || 0} + {collection.rgbCalculation.emptyField || 0}) = {collection.rgbCalculation.dayWiseShort || 0}
+            </Text>
+          </View>
+        </View>
+      )}
+
       {/* Verification Info */}
       {collection.verifiedBy && (
         <View style={styles.card}>
@@ -245,46 +316,44 @@ export default function CollectionDetailsScreen({ route }) {
 
 const badgeStyles = StyleSheet.create({
   badge: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 20,
   },
   text: {
-    fontSize: 14,
-    fontWeight: '600',
+    fontSize: 13,
+    fontWeight: '700',
   },
 });
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#F8FAFC',
   },
   loadingContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
+    backgroundColor: '#F8FAFC',
   },
   card: {
     backgroundColor: '#FFFFFF',
-    margin: 16,
-    marginBottom: 8,
-    borderRadius: 18,
-    padding: 18,
-    borderWidth: 1,
-    borderColor: '#F3F4F6',
+    marginHorizontal: 16,
+    marginTop: 12,
+    borderRadius: 20,
+    padding: 20,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 6,
-    elevation: 3,
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    elevation: 2,
   },
   cardTitle: {
-    fontSize: 18,
+    fontSize: 17,
     fontWeight: '800',
     color: '#111827',
-    marginBottom: 12,
-    fontFamily: 'Inter',
+    marginBottom: 14,
   },
   headerRow: {
     flexDirection: 'row',
@@ -295,70 +364,72 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: '800',
     color: '#111827',
-    fontFamily: 'Inter',
   },
   timeText: {
-    fontSize: 12,
+    fontSize: 13,
     color: '#6B7280',
     marginTop: 4,
-    fontFamily: 'Inter',
   },
   summaryBox: {
     backgroundColor: '#F9FAFB',
     padding: 16,
-    borderRadius: 8,
+    borderRadius: 14,
   },
   summaryRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginBottom: 8,
+    marginBottom: 10,
   },
   summaryLabel: {
     fontSize: 14,
     color: '#6B7280',
   },
   summaryValue: {
-    fontSize: 14,
-    fontWeight: '600',
+    fontSize: 15,
+    fontWeight: '700',
     color: '#111827',
   },
   varianceRow: {
-    backgroundColor: '#fff',
-    padding: 12,
-    borderRadius: 6,
-    marginTop: 8,
+    backgroundColor: '#FFFFFF',
+    padding: 14,
+    borderRadius: 10,
+    marginTop: 10,
   },
   varianceLabel: {
-    fontSize: 16,
-    fontWeight: 'bold',
+    fontSize: 15,
+    fontWeight: '800',
     color: '#111827',
   },
   varianceValue: {
-    fontSize: 18,
-    fontWeight: 'bold',
+    fontSize: 20,
+    fontWeight: '800',
   },
   denominationRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 8,
+    paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#F3F4F6',
+    borderBottomColor: '#F1F5F9',
   },
   denominationLabel: {
     flex: 1,
     fontSize: 16,
-    fontWeight: '600',
+    fontWeight: '700',
     color: '#111827',
   },
   denominationCount: {
     fontSize: 14,
     color: '#6B7280',
     marginRight: 16,
+    backgroundColor: '#F1F5F9',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 8,
   },
   denominationTotal: {
     fontSize: 16,
-    fontWeight: '600',
-    color: '#16A34A',
+    fontWeight: '700',
+    color: '#059669',
     minWidth: 100,
     textAlign: 'right',
   },
@@ -366,81 +437,79 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginTop: 12,
-    padding: 12,
-    backgroundColor: '#FEF3C7',
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#FCD34D',
+    marginTop: 14,
+    padding: 14,
+    backgroundColor: '#FEF9C3',
+    borderRadius: 12,
   },
   coinsLabel: {
     fontSize: 14,
-    fontWeight: '600',
-    color: '#92400E',
+    fontWeight: '700',
+    color: '#854D0E',
   },
   coinsValue: {
     fontSize: 16,
-    fontWeight: '600',
-    color: '#92400E',
+    fontWeight: '700',
+    color: '#854D0E',
   },
   totalRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    paddingTop: 12,
-    marginTop: 8,
+    alignItems: 'center',
+    paddingTop: 14,
+    marginTop: 10,
     borderTopWidth: 2,
     borderTopColor: '#E5E7EB',
   },
   totalLabel: {
     fontSize: 18,
-    fontWeight: 'bold',
+    fontWeight: '800',
     color: '#111827',
   },
   totalValue: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#16A34A',
+    fontSize: 20,
+    fontWeight: '800',
+    color: '#059669',
   },
   paymentRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    paddingVertical: 8,
+    paddingVertical: 10,
   },
   paymentLabel: {
     fontSize: 14,
     color: '#6B7280',
   },
   paymentValue: {
-    fontSize: 14,
-    fontWeight: '600',
+    fontSize: 15,
+    fontWeight: '700',
     color: '#111827',
   },
   totalPaymentRow: {
     borderTopWidth: 2,
     borderTopColor: '#E5E7EB',
-    paddingTop: 12,
-    marginTop: 8,
+    paddingTop: 14,
+    marginTop: 10,
   },
   totalPaymentLabel: {
     fontSize: 16,
-    fontWeight: 'bold',
+    fontWeight: '800',
     color: '#111827',
   },
   totalPaymentValue: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#16A34A',
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#059669',
   },
   notesText: {
     fontSize: 14,
     color: '#374151',
-    lineHeight: 20,
-    fontFamily: 'Inter',
+    lineHeight: 22,
   },
   infoRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginBottom: 8,
+    marginBottom: 10,
   },
   infoLabel: {
     fontSize: 14,
@@ -448,7 +517,72 @@ const styles = StyleSheet.create({
   },
   infoValue: {
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: '700',
     color: '#111827',
+  },
+  // RGB Calculation Styles
+  rgbGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+    marginBottom: 14,
+  },
+  rgbStat: {
+    flex: 1,
+    minWidth: '45%',
+    backgroundColor: '#F9FAFB',
+    borderRadius: 12,
+    padding: 12,
+    alignItems: 'center',
+  },
+  rgbLabel: {
+    fontSize: 11,
+    color: '#6B7280',
+    marginBottom: 4,
+    fontWeight: '600',
+    textTransform: 'uppercase',
+  },
+  rgbValue: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: '#111827',
+  },
+  rgbResultRow: {
+    flexDirection: 'row',
+    gap: 12,
+    marginTop: 10,
+  },
+  rgbResultCard: {
+    flex: 1,
+    borderRadius: 14,
+    padding: 16,
+    alignItems: 'center',
+  },
+  rgbResultLabel: {
+    fontSize: 12,
+    color: '#6B7280',
+    fontWeight: '600',
+  },
+  rgbResultValue: {
+    fontSize: 28,
+    fontWeight: '800',
+    marginTop: 6,
+  },
+  rgbResultNote: {
+    fontSize: 11,
+    color: '#6B7280',
+    marginTop: 4,
+  },
+  rgbFormula: {
+    marginTop: 14,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: '#E5E7EB',
+  },
+  rgbFormulaText: {
+    fontSize: 11,
+    color: '#9CA3AF',
+    fontFamily: 'monospace',
+    marginBottom: 4,
   },
 });

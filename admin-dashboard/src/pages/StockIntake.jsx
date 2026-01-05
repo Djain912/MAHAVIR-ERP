@@ -20,12 +20,10 @@ const StockIntake = () => {
   const [loading, setLoading] = useState(false);
   const [showForm, setShowForm] = useState(false);
 
-  // Form state
+  // Form state - Simplified: No batch tracking, directly updates Product.quantity
   const [formData, setFormData] = useState({
     product: '',
     quantity: '',
-    batchNumber: '',
-    expiryDate: '',
     purchaseRate: ''
   });
 
@@ -180,14 +178,7 @@ const StockIntake = () => {
 
     if (!formData.product) newErrors.product = 'Product is required';
     if (!formData.quantity || formData.quantity <= 0) newErrors.quantity = 'Valid quantity is required';
-    if (!formData.batchNumber) newErrors.batchNumber = 'Batch number is required';
-    if (!formData.expiryDate) newErrors.expiryDate = 'Expiry date is required';
     if (!formData.purchaseRate || formData.purchaseRate <= 0) newErrors.purchaseRate = 'Valid purchase rate is required';
-
-    // Check if expiry date is in the future
-    if (formData.expiryDate && new Date(formData.expiryDate) <= new Date()) {
-      newErrors.expiryDate = 'Expiry date must be in the future';
-    }
 
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
@@ -206,19 +197,15 @@ const StockIntake = () => {
       await stockService.createStock({
         product: formData.product,
         quantity: parseInt(formData.quantity),
-        batchNumber: formData.batchNumber,
-        expiryDate: formData.expiryDate,
         purchaseRate: parseFloat(formData.purchaseRate)
       });
 
-      toast.success('Purchase recorded successfully!');
+      toast.success('Purchase recorded successfully! Product quantity updated.');
       
       // Reset form
       setFormData({
         product: '',
         quantity: '',
-        batchNumber: '',
-        expiryDate: '',
         purchaseRate: ''
       });
       setSearchTerm('');
@@ -393,6 +380,16 @@ const StockIntake = () => {
       {/* Add Purchase Form */}
       {showForm && (
         <Card title="Add New Purchase">
+          {/* Info Banner */}
+          <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 mb-4">
+            <div className="flex items-start gap-2">
+              <span className="text-blue-600">ℹ️</span>
+              <div className="text-sm text-blue-800">
+                <strong>Direct Stock Update:</strong> The quantity you enter will be directly added to the product's total stock. 
+                No batch tracking required.
+              </div>
+            </div>
+          </div>
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {/* Searchable Product Dropdown */}
@@ -459,27 +456,8 @@ const StockIntake = () => {
                 value={formData.quantity}
                 onChange={handleInputChange}
                 error={errors.quantity}
-                placeholder="Enter quantity"
+                placeholder="Enter quantity to add"
                 min="1"
-              />
-
-              <Input
-                label="Batch Number *"
-                type="text"
-                name="batchNumber"
-                value={formData.batchNumber}
-                onChange={handleInputChange}
-                error={errors.batchNumber}
-                placeholder="e.g., BATCH001"
-              />
-
-              <Input
-                label="Expiry Date *"
-                type="date"
-                name="expiryDate"
-                value={formData.expiryDate}
-                onChange={handleInputChange}
-                error={errors.expiryDate}
               />
 
               <Input
@@ -494,6 +472,29 @@ const StockIntake = () => {
                 min="0"
               />
             </div>
+
+            {/* Stock Update Preview */}
+            {selectedProduct && formData.quantity && (
+              <div className="bg-slate-100 border border-slate-300 rounded-xl p-4">
+                <h4 className="font-semibold text-slate-900 mb-2">📦 Stock Update Preview</h4>
+                <div className="grid grid-cols-3 gap-4 text-sm">
+                  <div>
+                    <p className="text-slate-600">Current Stock</p>
+                    <p className="font-bold text-slate-800">{selectedProduct.quantity || 0}</p>
+                  </div>
+                  <div>
+                    <p className="text-slate-600">Adding</p>
+                    <p className="font-bold text-blue-600">+ {parseInt(formData.quantity) || 0}</p>
+                  </div>
+                  <div>
+                    <p className="text-slate-600">New Total</p>
+                    <p className="font-bold text-emerald-600">
+                      {(selectedProduct.quantity || 0) + (parseInt(formData.quantity) || 0)}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
 
             {selectedProduct && selectedProduct.pricePerUnit && formData.purchaseRate && (
               <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4">

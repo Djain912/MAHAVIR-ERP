@@ -169,7 +169,10 @@ const driverLoadSchema = new mongoose.Schema({
     totalLoadInQty: { type: Number, default: 0 },
     totalMrpValue: { type: Number, default: 0 },
     totalCollected: { type: Number, default: 0 },
-    rgbItems: { type: Number, default: 0 }
+    rgbItems: { type: Number, default: 0 },
+    // RGB Total from "Total of RGB" row - for RGB bottle tracking
+    rgbTotalSellQty: { type: Number, default: 0 },
+    rgbTotalLoQty: { type: Number, default: 0 }
   },
   
   // ====== MANUAL PRODUCTS ======

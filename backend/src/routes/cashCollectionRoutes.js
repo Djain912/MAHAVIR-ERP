@@ -31,6 +31,12 @@ router.get('/credit-report/:driverId?',
   cashCollectionController.getDriverCreditReport
 );
 
+// Get invoice-wise credit report for driver (Excel-like format)
+router.get('/invoice-credits/:driverId?',
+  authorize('Admin', 'Supervisor', 'Driver'),
+  cashCollectionController.getDriverInvoiceCreditReport
+);
+
 // Get all credit collections (admin dashboard)
 router.get('/credit-collections',
   authorize('Admin', 'Supervisor'),
@@ -41,6 +47,12 @@ router.get('/credit-collections',
 router.get('/cash-allocations',
   authorize('Admin', 'Supervisor'),
   cashCollectionController.getCashAllocations
+);
+
+// Get driver-wise RGB statistics (Admin dashboard RGB tab)
+router.get('/rgb-stats/driver-wise',
+  authorize('Admin', 'Supervisor'),
+  cashCollectionController.getDriverWiseRGBStats
 );
 
 // Get cash collection by ID

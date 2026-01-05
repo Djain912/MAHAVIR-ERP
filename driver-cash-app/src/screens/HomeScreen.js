@@ -9,11 +9,14 @@ import {
   Alert,
   ActivityIndicator,
   Animated,
+  Dimensions,
 } from 'react-native';
 import { getStoredUser, logout } from '../services/authService';
 import { getActiveDispatch } from '../services/dispatchService';
 import { getDriverCurrentLoad, getDriverTodayLoads } from '../services/driverLoadService';
 import { getDriverStats } from '../services/cashCollectionService';
+
+const { width } = Dimensions.get('window');
 
 export default function HomeScreen({ navigation }) {
   const [user, setUser] = useState(null);
@@ -208,165 +211,152 @@ export default function HomeScreen({ navigation }) {
   if (loading) {
     return (
       <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#000000" />
+        <ActivityIndicator size="large" color="#111827" />
+        <Text style={styles.loadingText}>Loading your dashboard...</Text>
       </View>
     );
   }
 
   return (
-      <ScrollView
+    <ScrollView
       style={styles.container}
+      contentContainerStyle={styles.scrollContent}
       refreshControl={
-        <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#000000']} />
+        <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#111827']} tintColor="#111827" />
       }
+      showsVerticalScrollIndicator={false}
     >
       {/* Header */}
       <Animated.View style={[styles.header, { opacity: fadeAnim }]}>
-        <View>
-          <Text style={styles.greeting}>Welcome back,</Text>
-          <Text style={styles.userName}>{user?.name || 'Driver'}</Text>
+        <View style={styles.headerLeft}>
+          <Text style={styles.greeting}>Hello,</Text>
+          <Text style={styles.userName}>{user?.name || 'Driver'} 👋</Text>
+          <Text style={styles.dateText}>
+            {new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'short' })}
+          </Text>
         </View>
-        <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}>
-          <Text style={styles.logoutButtonText}>Logout</Text>
+        <TouchableOpacity style={styles.logoutButton} onPress={handleLogout} activeOpacity={0.7}>
+          <Text style={styles.logoutIcon}>⏻</Text>
         </TouchableOpacity>
       </Animated.View>
 
       {/* Driver Load Card (New System) */}
       {driverLoad ? (
-        <TouchableOpacity 
-          style={styles.card}
-          onPress={() => navigation.navigate('LoadDetails', { driverLoad })}
-          activeOpacity={0.7}
-        >
-          <View style={styles.cardHeader}>
-            <Text style={styles.cardTitle}>Today's Load</Text>
-            <View style={[styles.badge, driverLoad.status === 'InProgress' ? styles.badgeInProgress : styles.badgeActive]}>
-              <Text style={[styles.badgeText, driverLoad.status === 'InProgress' && styles.badgeTextInProgress]}>
-                {driverLoad.status}
-              </Text>
-            </View>
-          </View>
-          <View style={styles.dispatchInfo}>
-            <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Load #:</Text>
-              <Text style={styles.infoValue}>{driverLoad.loadNumber || 'N/A'}</Text>
-            </View>
-            <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Scheduled:</Text>
-              <Text style={styles.infoValue}>
-                {new Date(driverLoad.scheduledDate || driverLoad.loadDate).toLocaleDateString('en-IN', {
-                  weekday: 'short', day: '2-digit', month: 'short'
-                })}
-              </Text>
-            </View>
-            {driverLoad.pickListId && (
-              <>
-                <View style={styles.infoRow}>
-                  <Text style={styles.infoLabel}>Pick List:</Text>
-                  <Text style={styles.infoValue}>{driverLoad.pickListId.pickListNumber || 'N/A'}</Text>
-                </View>
-                <View style={styles.infoRow}>
-                  <Text style={styles.infoLabel}>Vehicle:</Text>
-                  <Text style={styles.infoValue}>{driverLoad.pickListId.vehicleNumber || 'N/A'}</Text>
-                </View>
-                <View style={styles.infoRow}>
-                  <Text style={styles.infoLabel}>Route:</Text>
-                  <Text style={styles.infoValue}>{driverLoad.pickListId.route || 'N/A'}</Text>
-                </View>
-              </>
-            )}
-            {/* Summary Section */}
-            <View style={styles.summarySection}>
-              <Text style={styles.summaryTitle}>Load Summary</Text>
-              <View style={styles.summaryRow}>
-                <Text style={styles.summaryLabel}>Pick List Items:</Text>
-                <Text style={styles.summaryValue}>{driverLoad.pickListItems?.length || 0}</Text>
+        <Animated.View style={[styles.loadCardWrapper, { opacity: fadeAnim, transform: [{ translateY: slideAnim }] }]}>
+          <TouchableOpacity 
+            style={styles.loadCard}
+            onPress={() => navigation.navigate('LoadDetails', { driverLoad })}
+            activeOpacity={0.8}
+          >
+            <View style={styles.loadCardHeader}>
+              <View style={styles.loadTitleRow}>
+                <Text style={styles.loadIcon}>📦</Text>
+                <Text style={styles.loadTitle}>Today's Load</Text>
               </View>
-              <View style={styles.summaryRow}>
-                <Text style={styles.summaryLabel}>Manual Products:</Text>
-                <Text style={styles.summaryValue}>{driverLoad.manualProducts?.length || 0}</Text>
-              </View>
-              <View style={styles.summaryRow}>
-                <Text style={styles.summaryLabel}>Counter Sales:</Text>
-                <Text style={styles.summaryValue}>{driverLoad.counterSaleOrders?.length || 0}</Text>
-              </View>
-              <View style={styles.summaryRow}>
-                <Text style={styles.summaryLabel}>Parties Assigned:</Text>
-                <Text style={styles.summaryValue}>{driverLoad.assignedParties?.length || 0}</Text>
-              </View>
-              <View style={[styles.summaryRow, styles.totalRow]}>
-                <Text style={styles.totalLabel}>Total Expected:</Text>
-                <Text style={styles.totalValue}>₹{(driverLoad.totalValue || 0).toLocaleString()}</Text>
+              <View style={[styles.statusBadge, driverLoad.status === 'InProgress' ? styles.statusInProgress : styles.statusActive]}>
+                <Text style={[styles.statusText, driverLoad.status === 'InProgress' && styles.statusTextInProgress]}>
+                  {driverLoad.status}
+                </Text>
               </View>
             </View>
-          </View>
-          
-          {/* Tap hint */}
-          <View style={styles.tapHint}>
-            <Text style={styles.tapHintText}>Tap to see full details</Text>
-          </View>
-        </TouchableOpacity>
+
+            <View style={styles.loadDetails}>
+              <View style={styles.loadDetailRow}>
+                <Text style={styles.loadLabel}>Load #</Text>
+                <Text style={styles.loadValue}>{driverLoad.loadNumber || 'N/A'}</Text>
+              </View>
+              {driverLoad.pickListId && (
+                <>
+                  <View style={styles.loadDetailRow}>
+                    <Text style={styles.loadLabel}>Vehicle</Text>
+                    <Text style={styles.loadValue}>{driverLoad.pickListId.vehicleNumber || 'N/A'}</Text>
+                  </View>
+                  <View style={styles.loadDetailRow}>
+                    <Text style={styles.loadLabel}>Route</Text>
+                    <Text style={styles.loadValue}>{driverLoad.pickListId.route || 'N/A'}</Text>
+                  </View>
+                </>
+              )}
+            </View>
+
+            <View style={styles.loadSummary}>
+              <View style={styles.summaryItem}>
+                <Text style={styles.summaryNumber}>{driverLoad.pickListItems?.length || 0}</Text>
+                <Text style={styles.summaryLabel}>Items</Text>
+              </View>
+              <View style={styles.summaryDivider} />
+              <View style={styles.summaryItem}>
+                <Text style={styles.summaryNumber}>{driverLoad.assignedParties?.length || 0}</Text>
+                <Text style={styles.summaryLabel}>Parties</Text>
+              </View>
+              <View style={styles.summaryDivider} />
+              <View style={styles.summaryItem}>
+                <Text style={[styles.summaryNumber, styles.totalAmount]}>₹{((driverLoad.totalValue || 0) / 1000).toFixed(1)}K</Text>
+                <Text style={styles.summaryLabel}>Expected</Text>
+              </View>
+            </View>
+
+            <View style={styles.tapHint}>
+              <Text style={styles.tapHintText}>Tap for details →</Text>
+            </View>
+          </TouchableOpacity>
+        </Animated.View>
       ) : activeDispatch ? (
-        // Fallback to old dispatch system
-        <View style={styles.card}>
-          <View style={styles.cardHeader}>
-            <Text style={styles.cardTitle}>Active Dispatch</Text>
-            <View style={[styles.badge, styles.badgeActive]}>
-              <Text style={styles.badgeText}>Active</Text>
+        <Animated.View style={[styles.loadCardWrapper, { opacity: fadeAnim }]}>
+          <View style={styles.loadCard}>
+            <View style={styles.loadCardHeader}>
+              <View style={styles.loadTitleRow}>
+                <Text style={styles.loadIcon}>📦</Text>
+                <Text style={styles.loadTitle}>Active Dispatch</Text>
+              </View>
+              <View style={[styles.statusBadge, styles.statusActive]}>
+                <Text style={styles.statusText}>Active</Text>
+              </View>
+            </View>
+            <View style={styles.loadDetails}>
+              <View style={styles.loadDetailRow}>
+                <Text style={styles.loadLabel}>Date</Text>
+                <Text style={styles.loadValue}>{new Date(activeDispatch.date).toLocaleDateString()}</Text>
+              </View>
+              <View style={styles.loadDetailRow}>
+                <Text style={styles.loadLabel}>Stock Value</Text>
+                <Text style={styles.loadValue}>₹{activeDispatch.totalStockValue?.toLocaleString() || '0'}</Text>
+              </View>
             </View>
           </View>
-          <View style={styles.dispatchInfo}>
-            <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Date:</Text>
-              <Text style={styles.infoValue}>
-                {new Date(activeDispatch.date).toLocaleDateString()}
-              </Text>
-            </View>
-            <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Stock Value:</Text>
-              <Text style={styles.infoValue}>
-                ₹{activeDispatch.totalStockValue?.toLocaleString() || '0'}
-              </Text>
-            </View>
-            <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Cash Given:</Text>
-              <Text style={styles.infoValue}>
-                ₹{activeDispatch.totalCashValue?.toLocaleString() || '0'}
-              </Text>
-            </View>
-          </View>
-        </View>
+        </Animated.View>
       ) : (
-        <Animated.View style={[styles.card, { opacity: fadeAnim }]}>
-          <Text style={styles.noDispatchText}>No Active Load</Text>
-          <Text style={styles.noDispatchSubtext}>
-            Contact admin to assign today's delivery load
-          </Text>
+        <Animated.View style={[styles.emptyCard, { opacity: fadeAnim }]}>
+          <Text style={styles.emptyIcon}>📭</Text>
+          <Text style={styles.emptyTitle}>No Active Load</Text>
+          <Text style={styles.emptySubtitle}>Contact admin to assign today's delivery</Text>
         </Animated.View>
       )}
 
-      {/* Statistics Card */}
+      {/* Quick Stats */}
       {stats && (
-        <Animated.View style={[styles.card, { opacity: fadeAnim }]}>
-          <Text style={styles.cardTitle}>Your Statistics</Text>
+        <Animated.View style={[styles.statsSection, { opacity: fadeAnim }]}>
+          <Text style={styles.sectionTitle}>Your Performance</Text>
           <View style={styles.statsGrid}>
-            <View style={styles.statItem}>
+            <View style={styles.statCard}>
+              <Text style={styles.statIcon}>📊</Text>
               <Text style={styles.statValue}>{stats.totalCollections || 0}</Text>
-              <Text style={styles.statLabel}>Total Collections</Text>
+              <Text style={styles.statLabel}>Collections</Text>
             </View>
-            <View style={styles.statItem}>
-              <Text style={styles.statValue}>
-                ₹{(stats.totalCashCollected || 0).toLocaleString()}
-              </Text>
+            <View style={styles.statCard}>
+              <Text style={styles.statIcon}>💰</Text>
+              <Text style={styles.statValue}>₹{((stats.totalCashCollected || 0) / 1000).toFixed(0)}K</Text>
               <Text style={styles.statLabel}>Cash Collected</Text>
             </View>
-            <View style={styles.statItem}>
-              <Text style={[styles.statValue, { color: (stats.cumulativeVariance || stats.totalVariance || 0) < 0 ? '#DC2626' : '#16A34A' }]}>
+            <View style={[styles.statCard, (stats.cumulativeVariance || stats.totalVariance || 0) < 0 && styles.statCardDanger]}>
+              <Text style={styles.statIcon}>{(stats.cumulativeVariance || stats.totalVariance || 0) >= 0 ? '✅' : '⚠️'}</Text>
+              <Text style={[styles.statValue, { color: (stats.cumulativeVariance || stats.totalVariance || 0) < 0 ? '#DC2626' : '#059669' }]}>
                 {(stats.cumulativeVariance || stats.totalVariance || 0) >= 0 ? '+' : ''}₹{Math.abs(stats.cumulativeVariance || stats.totalVariance || 0).toLocaleString()}
               </Text>
-              <Text style={styles.statLabel}>Running Variance</Text>
+              <Text style={styles.statLabel}>Variance</Text>
             </View>
-            <View style={styles.statItem}>
+            <View style={styles.statCard}>
+              <Text style={styles.statIcon}>✓</Text>
               <Text style={styles.statValue}>{stats.verified || 0}</Text>
               <Text style={styles.statLabel}>Verified</Text>
             </View>
@@ -374,30 +364,69 @@ export default function HomeScreen({ navigation }) {
         </Animated.View>
       )}
 
+      {/* RGB Stats */}
+      {stats?.rgbStats && (
+        <Animated.View style={[styles.rgbSection, { opacity: fadeAnim }]}>
+          <Text style={styles.sectionTitle}>🍾 RGB Status</Text>
+          <View style={styles.rgbGrid}>
+            <View style={styles.rgbItem}>
+              <Text style={styles.rgbValue}>{stats.rgbStats.totalSold || 0}</Text>
+              <Text style={styles.rgbLabel}>Sell Qty</Text>
+            </View>
+            <View style={styles.rgbItem}>
+              <Text style={styles.rgbValue}>{stats.rgbStats.totalReturned || 0}</Text>
+              <Text style={styles.rgbLabel}>Returned</Text>
+            </View>
+            <View style={styles.rgbItem}>
+              <Text style={[styles.rgbValue, { color: (stats.rgbStats.dayWiseShort || 0) > 0 ? '#DC2626' : '#059669' }]}>
+                {(stats.rgbStats.dayWiseShort || 0) > 0 ? '+' : ''}{stats.rgbStats.dayWiseShort || 0}
+              </Text>
+              <Text style={styles.rgbLabel}>Day Short</Text>
+            </View>
+            <View style={styles.rgbItem}>
+              <Text style={[styles.rgbValue, { color: (stats.rgbStats.cumulativeShort || 0) > 0 ? '#DC2626' : '#059669' }]}>
+                {(stats.rgbStats.cumulativeShort || 0) > 0 ? '+' : ''}{stats.rgbStats.cumulativeShort || 0}
+              </Text>
+              <Text style={styles.rgbLabel}>Cumulative</Text>
+            </View>
+          </View>
+        </Animated.View>
+      )}
+
       {/* Action Buttons */}
-      <Animated.View style={[styles.actionContainer, { opacity: fadeAnim }]}>
+      <Animated.View style={[styles.actionsSection, { opacity: fadeAnim }]}>
         <TouchableOpacity
-          style={[styles.actionButton, styles.primaryButton, (!driverLoad && !activeDispatch) && styles.disabledButton]}
+          style={[styles.primaryButton, (!driverLoad && !activeDispatch) && styles.buttonDisabled]}
           onPress={handleSubmitCash}
           disabled={!driverLoad && !activeDispatch}
+          activeOpacity={0.8}
         >
-          <Text style={styles.actionButtonText}>Submit Cash Collection</Text>
+          <Text style={styles.primaryButtonIcon}>💵</Text>
+          <Text style={styles.primaryButtonText}>Submit Cash Collection</Text>
         </TouchableOpacity>
 
-        <TouchableOpacity
-          style={[styles.actionButton, styles.secondaryButton]}
-          onPress={() => navigation.navigate('CollectionHistory')}
-        >
-          <Text style={styles.actionButtonText}>View History</Text>
-        </TouchableOpacity>
+        <View style={styles.secondaryButtonsRow}>
+          <TouchableOpacity
+            style={styles.secondaryButton}
+            onPress={() => navigation.navigate('CollectionHistory')}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.secondaryButtonIcon}>📋</Text>
+            <Text style={styles.secondaryButtonText}>History</Text>
+          </TouchableOpacity>
 
-        <TouchableOpacity
-          style={[styles.actionButton, styles.creditButton]}
-          onPress={() => navigation.navigate('CreditReport', { driverId: user?._id })}
-        >
-          <Text style={styles.creditButtonText}>Credit Report</Text>
-        </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.secondaryButton}
+            onPress={() => navigation.navigate('CreditReport', { driverId: user?._id })}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.secondaryButtonIcon}>📊</Text>
+            <Text style={styles.secondaryButtonText}>Credit Report</Text>
+          </TouchableOpacity>
+        </View>
       </Animated.View>
+
+      <View style={styles.bottomPadding} />
     </ScrollView>
   );
 }
@@ -405,230 +434,329 @@ export default function HomeScreen({ navigation }) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#F8FAFC',
+  },
+  scrollContent: {
+    paddingBottom: 20,
   },
   loadingContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
+    backgroundColor: '#F8FAFC',
+  },
+  loadingText: {
+    marginTop: 12,
+    fontSize: 14,
+    color: '#6B7280',
   },
   header: {
     backgroundColor: '#FFFFFF',
-    padding: 20,
-    paddingTop: 10,
+    paddingHorizontal: 20,
+    paddingTop: 16,
+    paddingBottom: 20,
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
+    alignItems: 'flex-start',
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
   },
+  headerLeft: {},
   greeting: {
-    color: '#6B7280',
+    color: '#9CA3AF',
     fontSize: 14,
-    opacity: 0.95,
-    fontFamily: 'Inter',
+    fontWeight: '500',
   },
   userName: {
     color: '#111827',
-    fontSize: 22,
+    fontSize: 24,
     fontWeight: '800',
-    fontFamily: 'Inter',
+    marginTop: 2,
+  },
+  dateText: {
+    color: '#6B7280',
+    fontSize: 13,
+    marginTop: 4,
   },
   logoutButton: {
-    backgroundColor: '#000000',
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#FEE2E2',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  logoutIcon: {
+    fontSize: 18,
+    color: '#DC2626',
+  },
+  loadCardWrapper: {
     paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 12,
+    paddingTop: 16,
   },
-  logoutButtonText: {
-    color: '#fff',
-    fontWeight: '700',
-    fontFamily: 'Inter',
-  },
-  card: {
+  loadCard: {
     backgroundColor: '#FFFFFF',
-    margin: 16,
-    marginBottom: 8,
-    borderRadius: 18,
-    padding: 18,
-    borderWidth: 1,
-    borderColor: '#F3F4F6',
+    borderRadius: 20,
+    padding: 20,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 6,
-    elevation: 3,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    elevation: 4,
   },
-  cardHeader: {
+  loadCardHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 16,
   },
-  cardTitle: {
+  loadTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  loadIcon: {
+    fontSize: 20,
+  },
+  loadTitle: {
     fontSize: 18,
-    fontWeight: 'bold',
+    fontWeight: '700',
     color: '#111827',
   },
-  badge: {
+  statusBadge: {
     paddingHorizontal: 12,
-    paddingVertical: 4,
-    borderRadius: 12,
+    paddingVertical: 6,
+    borderRadius: 20,
   },
-  badgeActive: {
+  statusActive: {
     backgroundColor: '#DCFCE7',
   },
-  badgeInProgress: {
+  statusInProgress: {
     backgroundColor: '#FEF3C7',
   },
-  badgeText: {
-    color: '#16A34A',
+  statusText: {
     fontSize: 12,
-    fontWeight: '600',
+    fontWeight: '700',
+    color: '#059669',
   },
-  badgeTextInProgress: {
+  statusTextInProgress: {
     color: '#D97706',
   },
-  dispatchInfo: {
-    gap: 12,
+  loadDetails: {
+    gap: 10,
   },
-  infoRow: {
+  loadDetailRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
   },
-  infoLabel: {
+  loadLabel: {
     fontSize: 14,
     color: '#6B7280',
   },
-  infoValue: {
+  loadValue: {
     fontSize: 14,
     fontWeight: '600',
     color: '#111827',
   },
-  noDispatchText: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#6B7280',
-    textAlign: 'center',
-  },
-  noDispatchSubtext: {
-    fontSize: 14,
-    color: '#9CA3AF',
-    textAlign: 'center',
-    marginTop: 8,
-  },
-  summarySection: {
-    marginTop: 16,
+  loadSummary: {
+    flexDirection: 'row',
+    marginTop: 20,
     paddingTop: 16,
     borderTopWidth: 1,
-    borderTopColor: '#E5E7EB',
+    borderTopColor: '#F1F5F9',
   },
-  summaryTitle: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#374151',
-    marginBottom: 10,
+  summaryItem: {
+    flex: 1,
+    alignItems: 'center',
   },
-  summaryRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingVertical: 4,
+  summaryDivider: {
+    width: 1,
+    backgroundColor: '#E5E7EB',
   },
-  summaryLabel: {
-    fontSize: 13,
-    color: '#6B7280',
-  },
-  summaryValue: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#374151',
-  },
-  totalRow: {
-    marginTop: 8,
-    paddingTop: 8,
-    borderTopWidth: 1,
-    borderTopColor: '#E5E7EB',
-  },
-  totalLabel: {
-    fontSize: 14,
-    fontWeight: '600',
+  summaryNumber: {
+    fontSize: 22,
+    fontWeight: '800',
     color: '#111827',
   },
-  totalValue: {
-    fontSize: 16,
-    fontWeight: '800',
+  summaryLabel: {
+    fontSize: 11,
+    color: '#6B7280',
+    marginTop: 2,
+    textTransform: 'uppercase',
+    fontWeight: '600',
+  },
+  totalAmount: {
     color: '#059669',
+  },
+  tapHint: {
+    marginTop: 16,
+    alignItems: 'center',
+  },
+  tapHintText: {
+    fontSize: 13,
+    color: '#9CA3AF',
+    fontWeight: '500',
+  },
+  emptyCard: {
+    margin: 16,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    padding: 32,
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  emptyIcon: {
+    fontSize: 48,
+    marginBottom: 12,
+  },
+  emptyTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#374151',
+  },
+  emptySubtitle: {
+    fontSize: 14,
+    color: '#9CA3AF',
+    marginTop: 4,
+    textAlign: 'center',
+  },
+  statsSection: {
+    paddingHorizontal: 16,
+    paddingTop: 20,
+  },
+  sectionTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#374151',
+    marginBottom: 12,
+    paddingLeft: 4,
   },
   statsGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    marginTop: 12,
-    gap: 12,
+    gap: 10,
   },
-  statItem: {
-    flex: 1,
-    minWidth: '45%',
-    backgroundColor: '#F9FAFB',
-    padding: 14,
-    borderRadius: 12,
+  statCard: {
+    width: (width - 42) / 2,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 16,
     alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  statCardDanger: {
+    backgroundColor: '#FEF2F2',
+  },
+  statIcon: {
+    fontSize: 24,
+    marginBottom: 8,
   },
   statValue: {
     fontSize: 20,
     fontWeight: '800',
     color: '#111827',
-    fontFamily: 'Inter',
   },
   statLabel: {
-    fontSize: 12,
+    fontSize: 11,
     color: '#6B7280',
     marginTop: 4,
-    textAlign: 'center',
-    fontFamily: 'Inter',
+    textTransform: 'uppercase',
+    fontWeight: '600',
   },
-  actionContainer: {
+  rgbSection: {
+    paddingHorizontal: 16,
+    paddingTop: 20,
+  },
+  rgbGrid: {
+    flexDirection: 'row',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
     padding: 16,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  rgbItem: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  rgbValue: {
+    fontSize: 22,
+    fontWeight: '800',
+    color: '#111827',
+  },
+  rgbLabel: {
+    fontSize: 11,
+    color: '#6B7280',
+    marginTop: 4,
+    textTransform: 'uppercase',
+    fontWeight: '600',
+  },
+  actionsSection: {
+    paddingHorizontal: 16,
+    paddingTop: 24,
     gap: 12,
   },
-  actionButton: {
-    padding: 14,
-    borderRadius: 14,
-    alignItems: 'center',
-  },
   primaryButton: {
-    backgroundColor: '#000000',
+    backgroundColor: '#111827',
+    borderRadius: 16,
+    paddingVertical: 18,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  buttonDisabled: {
+    backgroundColor: '#D1D5DB',
+  },
+  primaryButtonIcon: {
+    fontSize: 22,
+  },
+  primaryButtonText: {
+    color: '#FFFFFF',
+    fontSize: 17,
+    fontWeight: '700',
+  },
+  secondaryButtonsRow: {
+    flexDirection: 'row',
+    gap: 10,
   },
   secondaryButton: {
-    backgroundColor: '#F43F5E',
-  },
-  creditButton: {
+    flex: 1,
     backgroundColor: '#FFFFFF',
-    borderWidth: 1.5,
-    borderColor: '#111827',
-  },
-  creditButtonText: {
-    color: '#111827',
-    fontSize: 16,
-    fontWeight: '700',
-    fontFamily: 'Inter',
-  },
-  disabledButton: {
-    backgroundColor: '#9CA3AF',
-  },
-  actionButtonText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: '700',
-    fontFamily: 'Inter',
-  },
-  tapHint: {
-    marginTop: 12,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: '#E5E7EB',
+    borderRadius: 14,
+    paddingVertical: 16,
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    borderWidth: 1.5,
+    borderColor: '#E5E7EB',
   },
-  tapHintText: {
-    fontSize: 13,
-    color: '#6B7280',
-    fontStyle: 'italic',
+  secondaryButtonIcon: {
+    fontSize: 18,
+  },
+  secondaryButtonText: {
+    color: '#374151',
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  bottomPadding: {
+    height: 20,
   },
 });

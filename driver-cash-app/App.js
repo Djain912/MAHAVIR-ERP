@@ -23,12 +23,18 @@ export default function App() {
         screenOptions={{
           headerStyle: {
             backgroundColor: '#FFFFFF',
+            elevation: 0,
+            shadowOpacity: 0,
+            borderBottomWidth: 1,
+            borderBottomColor: '#F1F5F9',
           },
           headerTintColor: '#111827',
           headerTitleStyle: {
-            fontWeight: '700',
-            fontFamily: 'Inter'
+            fontWeight: '800',
+            fontSize: 18,
           },
+          headerBackTitleVisible: false,
+          cardStyle: { backgroundColor: '#F8FAFC' },
         }}
       >
         <Stack.Screen 
@@ -40,29 +46,28 @@ export default function App() {
           name="Home" 
           component={HomeScreen}
           options={{ 
-            headerLeft: null,
-            title: 'Mahavir ERP - Driver'
+            headerShown: false,
           }}
         />
         <Stack.Screen 
           name="CashCollection" 
           component={CashCollectionScreen}
-          options={{ title: 'Submit Cash Collection' }}
+          options={{ title: 'Cash Collection' }}
         />
         <Stack.Screen 
           name="CollectionHistory" 
           component={CollectionHistoryScreen}
-          options={{ title: 'Collection History' }}
+          options={{ title: 'History' }}
         />
         <Stack.Screen 
           name="CollectionDetails" 
           component={CollectionDetailsScreen}
-          options={{ title: 'Collection Details' }}
+          options={{ title: 'Details' }}
         />
         <Stack.Screen 
           name="LoadDetails" 
           component={LoadDetailsScreen}
-          options={{ title: "Today's Load Details" }}
+          options={{ title: 'Load Details' }}
         />
         <Stack.Screen 
           name="CreditReport" 

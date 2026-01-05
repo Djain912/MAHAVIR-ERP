@@ -35,7 +35,8 @@ const CreditManagement = () => {
     startDate: '',
     endDate: '',
     partyType: '',
-    search: ''
+    search: '',
+    managerSearch: '' // MGR search filter
   });
   const [invoiceViewMode, setInvoiceViewMode] = useState('all'); // 'all' | 'daywise'
   
@@ -407,7 +408,7 @@ const CreditManagement = () => {
         <div className="mb-2">
           {/* Invoice Report Filters - Spreadsheet Style */}
           <div className="bg-gray-100 border-2 border-black p-2 mb-2">
-            <div className="grid grid-cols-6 gap-2">
+            <div className="grid grid-cols-7 gap-2">
               <div>
                 <label className="block text-[10px] font-bold text-black mb-0.5">Start Date</label>
                 <input
@@ -445,6 +446,16 @@ const CreditManagement = () => {
                   value={invoiceFilters.search}
                   onChange={(e) => setInvoiceFilters({ ...invoiceFilters, search: e.target.value })}
                   placeholder="Customer/Invoice..."
+                  className="w-full border border-black px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-rose-400"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-black mb-0.5">MGR Name</label>
+                <input
+                  type="text"
+                  value={invoiceFilters.managerSearch}
+                  onChange={(e) => setInvoiceFilters({ ...invoiceFilters, managerSearch: e.target.value })}
+                  placeholder="Manager name..."
                   className="w-full border border-black px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-rose-400"
                 />
               </div>
@@ -537,6 +548,7 @@ const CreditManagement = () => {
                             <th className="px-2 py-1 text-center text-xs font-bold text-gray-600">Received Date</th>
                             <th className="px-2 py-1 text-right text-xs font-bold text-gray-600">Balance</th>
                             <th className="px-2 py-1 text-center text-xs font-bold text-gray-600">Salesman</th>
+                            <th className="px-2 py-1 text-center text-xs font-bold text-gray-600">MGR</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -551,6 +563,7 @@ const CreditManagement = () => {
                               </td>
                               <td className="px-2 py-1.5 text-xs text-right font-bold text-rose-600">₹{inv.balanceAmount.toLocaleString('en-IN')}</td>
                               <td className="px-2 py-1.5 text-xs text-center text-gray-700">{inv.salesmanName}</td>
+                              <td className="px-2 py-1.5 text-xs text-center text-gray-700">{inv.managerName || '-'}</td>
                             </tr>
                           ))}
                         </tbody>
@@ -573,13 +586,14 @@ const CreditManagement = () => {
                       <th className="px-3 py-2 text-center text-xs font-bold text-gray-700 uppercase">Received Date</th>
                       <th className="px-3 py-2 text-right text-xs font-bold text-gray-700 uppercase">Balance</th>
                       <th className="px-3 py-2 text-center text-xs font-bold text-gray-700 uppercase">Salesman</th>
+                      <th className="px-3 py-2 text-center text-xs font-bold text-gray-700 uppercase">MGR</th>
                       <th className="px-3 py-2 text-center text-xs font-bold text-gray-700 uppercase">Type</th>
                     </tr>
                   </thead>
                   <tbody>
                     {invoiceReportData?.invoices?.length === 0 ? (
                       <tr>
-                        <td colSpan="9" className="px-3 py-8 text-center text-gray-600 text-sm">
+                        <td colSpan="10" className="px-3 py-8 text-center text-gray-600 text-sm">
                           No invoices found
                         </td>
                       </tr>
@@ -598,6 +612,7 @@ const CreditManagement = () => {
                           </td>
                           <td className="px-3 py-2 text-xs text-right font-bold text-rose-600">₹{inv.balanceAmount.toLocaleString('en-IN')}</td>
                           <td className="px-3 py-2 text-xs text-center text-gray-700">{inv.salesmanName}</td>
+                          <td className="px-3 py-2 text-xs text-center text-gray-700">{inv.managerName || '-'}</td>
                           <td className="px-3 py-2 text-center">
                             <span className={`px-2 py-0.5 text-xs font-bold rounded ${
                               inv.customerType === 'Retailer' ? 'bg-gray-100 text-gray-800 border border-gray-300' : 'bg-purple-100 text-purple-800 border border-purple-300'

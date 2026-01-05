@@ -174,3 +174,49 @@ export const prepareRGBTracking = async (req, res, next) => {
     next(error);
   }
 };
+
+/**
+ * Get RGB stats for all drivers (day-wise and cumulative)
+ * GET /api/returned-stock/rgb/stats
+ */
+export const getRGBStats = async (req, res, next) => {
+  try {
+    const { startDate, endDate, driverId } = req.query;
+    
+    const result = await returnedStockService.getRGBStats({
+      startDate,
+      endDate,
+      driverId
+    });
+    
+    res.status(200).json({
+      success: true,
+      data: result
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Get RGB stats for a specific driver
+ * GET /api/returned-stock/rgb/stats/:driverId
+ */
+export const getDriverRGBStats = async (req, res, next) => {
+  try {
+    const { driverId } = req.params;
+    const { startDate, endDate } = req.query;
+    
+    const result = await returnedStockService.getDriverRGBStats(driverId, {
+      startDate,
+      endDate
+    });
+    
+    res.status(200).json({
+      success: true,
+      data: result
+    });
+  } catch (error) {
+    next(error);
+  }
+};

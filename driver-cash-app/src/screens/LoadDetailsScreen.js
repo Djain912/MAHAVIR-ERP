@@ -93,6 +93,49 @@ export default function LoadDetailsScreen({ navigation, route }) {
     );
   }
 
+  // PickList Dropdown Component
+  const PickListDropdown = ({ items, formatCurrency }) => {
+    const [isExpanded, setIsExpanded] = useState(false);
+    
+    const totalValue = items.reduce((sum, item) => sum + ((item.sellQty || 0) * (item.mrp || 0)), 0);
+    
+    return (
+      <View style={styles.section}>
+        <TouchableOpacity 
+          style={styles.dropdownHeader}
+          onPress={() => setIsExpanded(!isExpanded)}
+        >
+          <View style={styles.dropdownHeaderLeft}>
+            <Text style={styles.sectionTitle}>📦 Picklist Items ({items.length})</Text>
+            <Text style={styles.dropdownSubtitle}>Total: {formatCurrency(totalValue)}</Text>
+          </View>
+          <Text style={styles.dropdownArrow}>{isExpanded ? '▲' : '▼'}</Text>
+        </TouchableOpacity>
+        
+        {isExpanded && (
+          <View style={styles.itemsCard}>
+            {items.map((item, idx) => (
+              <View key={idx} style={styles.itemRow}>
+                <View style={styles.itemIndex}>
+                  <Text style={styles.itemIndexText}>{idx + 1}</Text>
+                </View>
+                <View style={styles.itemDetails}>
+                  <Text style={styles.itemName}>{item.itemName}</Text>
+                  <Text style={styles.itemMeta}>
+                    Qty: <Text style={styles.itemQty}>{item.sellQty || 0}</Text> | MRP: {formatCurrency(item.mrp)}
+                  </Text>
+                </View>
+                <Text style={styles.itemTotal}>
+                  {formatCurrency((item.sellQty || 0) * (item.mrp || 0))}
+                </Text>
+              </View>
+            ))}
+          </View>
+        )}
+      </View>
+    );
+  };
+
   if (!load) {
     return (
       <View style={styles.emptyContainer}>
@@ -278,29 +321,12 @@ export default function LoadDetailsScreen({ navigation, route }) {
         </View>
       </View>
 
-      {/* Picklist Items */}
+      {/* Picklist Items - Collapsible Dropdown */}
       {(load.pickListItems || []).length > 0 && (
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Picklist Items ({load.pickListItems.length})</Text>
-          <View style={styles.itemsCard}>
-            {load.pickListItems.map((item, idx) => (
-              <View key={idx} style={styles.itemRow}>
-                <View style={styles.itemIndex}>
-                  <Text style={styles.itemIndexText}>{idx + 1}</Text>
-                </View>
-                <View style={styles.itemDetails}>
-                  <Text style={styles.itemName}>{item.itemName}</Text>
-                  <Text style={styles.itemMeta}>
-                    Qty: <Text style={styles.itemQty}>{item.sellQty || 0}</Text> | MRP: {formatCurrency(item.mrp)}
-                  </Text>
-                </View>
-                <Text style={styles.itemTotal}>
-                  {formatCurrency((item.sellQty || 0) * (item.mrp || 0))}
-                </Text>
-              </View>
-            ))}
-          </View>
-        </View>
+        <PickListDropdown 
+          items={load.pickListItems} 
+          formatCurrency={formatCurrency}
+        />
       )}
 
       {/* Manual Products by Party */}
@@ -937,5 +963,31 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '500',
     color: '#16A34A',
+  },
+  
+  // Dropdown styles
+  dropdownHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    backgroundColor: '#F8FAFC',
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    marginBottom: 8,
+  },
+  dropdownHeaderLeft: {
+    flex: 1,
+  },
+  dropdownSubtitle: {
+    fontSize: 12,
+    color: '#64748B',
+    marginTop: 2,
+  },
+  dropdownArrow: {
+    fontSize: 14,
+    color: '#64748B',
+    marginLeft: 8,
   },
 });

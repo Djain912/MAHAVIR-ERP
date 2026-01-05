@@ -391,47 +391,95 @@ export const submitCashCollection = async (collectionData) => {
   }
   
   // ========== NEW: CALCULATE RGB SHORT MORE ==========
-  if (driverLoad && driverLoad.pickListItems) {
-    // Extract RGB items from picklist
-    const rgbItems = driverLoad.pickListItems.filter(item => item.isRgb === true);
-    const totalRGBLoaded = rgbItems.reduce((sum, item) => sum + (item.loQty || 0), 0);
-    const sellQty = rgbItems.reduce((sum, item) => sum + (item.sellQty || 0), 0);
+  // Uses "Total of RGB" row's Sell Qty from PDF (not individual item sum)
+  // Formula: RGB Total Sell Qty - Empty Bottles Received = Short/More
+  if (driverLoad) {
+    // Get RGB Total Sell Qty from pickListTotals (extracted from PDF's "Total of RGB" row)
+    let rgbTotalSellQty = driverLoad.pickListTotals?.rgbTotalSellQty || 0;
     
-    // actualReturn = sellQty (driver returns empties equal to sold)
-    const actualReturn = sellQty;
+    // FALLBACK: If rgbTotalSellQty is 0, calculate from RGB items in pickListItems
+    if (rgbTotalSellQty === 0 && driverLoad.pickListItems && driverLoad.pickListItems.length > 0) {
+      const rgbItemsTotal = driverLoad.pickListItems
+        .filter(item => {
+          const cat1 = (item.category1 || '').toUpperCase();
+          const cat2 = (item.category2 || '').toUpperCase();
+          return cat1.includes('RGB') || cat2.includes('RGB');
+        })
+        .reduce((sum, item) => sum + (item.sellQty || 0), 0);
+      
+      if (rgbItemsTotal > 0) {
+        rgbTotalSellQty = rgbItemsTotal;
+        console.log(`🍾 [RGB FALLBACK] Calculated from items: ${rgbTotalSellQty}`);
+      }
+    }
     
-    // RGB Calculation
-    const emptyField = totalRGBLoaded - sellQty;
-    const ans = actualReturn + emptyField;
-    const dayWiseShort = totalRGBLoaded - ans;
+    // Get Empty Bottles Received from driver input (cashCollection already has it)
+    const driverEmptyBottlesReceived = cashCollection.emptyBottlesReceived || 0;
     
-    // Get previous cumulative
-    const previousCollections = await CashCollection.find({ 
+    console.log('🍾 [RGB DEBUG] Using Total of RGB row:');
+    console.log(`   - RGB Total Sell Qty (from PDF): ${rgbTotalSellQty}`);
+    console.log(`   - Empty Bottles Received (driver input): ${driverEmptyBottlesReceived}`);
+    
+    // Calculate day-wise short/more
+    // Positive = Short (driver needs to return more), Negative = More (driver returned extra)
+    const dayWiseShortMore = rgbTotalSellQty - driverEmptyBottlesReceived;
+    
+    // Get previous cumulative from last RGB tracking entry for this driver
+    const RGBTracking = (await import('../models/RGBTracking.js')).default;
+    const previousRGBEntry = await RGBTracking.findOne({ 
       driverId,
-      createdAt: { $lt: new Date() }
-    }).sort({ createdAt: -1 }).limit(1);
+      date: { $lt: new Date() }
+    }).sort({ date: -1 }).limit(1);
     
-    const previousCumulative = previousCollections[0]?.rgbCalculation?.cumulativeShort || 0;
-    const cumulativeShort = previousCumulative + dayWiseShort;
+    const previousCumulative = previousRGBEntry?.cumulativeShortMore || 0;
+    const cumulativeShortMore = previousCumulative + dayWiseShortMore;
     
+    // Store in cash collection for backward compatibility
     cashCollection.rgbCalculation = {
-      totalRGBLoaded,
-      sellQty,
-      actualReturn,
-      expectedReturn: sellQty,
-      emptyField,
-      shortMore: dayWiseShort,
-      dayWiseShort,
-      cumulativeShort
+      totalRGBLoaded: driverLoad.pickListTotals?.rgbTotalLoQty || 0,
+      sellQty: rgbTotalSellQty,
+      actualReturn: driverEmptyBottlesReceived,
+      expectedReturn: rgbTotalSellQty,
+      emptyField: 0, // Not used in new formula
+      shortMore: dayWiseShortMore,
+      dayWiseShort: dayWiseShortMore,
+      cumulativeShort: cumulativeShortMore
     };
     
-    console.log('🍾 RGB Calculation:', {
-      totalRGBLoaded,
-      sellQty,
-      actualReturn,
-      emptyField,
-      dayWiseShort: dayWiseShort >= 0 ? `+${dayWiseShort} SHORT` : `${Math.abs(dayWiseShort)} EXTRA`,
-      cumulativeShort: cumulativeShort >= 0 ? `+${cumulativeShort} SHORT` : `${Math.abs(cumulativeShort)} EXTRA`
+    // Create/Update RGB Tracking entry for this driver and date
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    
+    try {
+      await RGBTracking.findOneAndUpdate(
+        { driverId, date: { $gte: today, $lt: new Date(today.getTime() + 24 * 60 * 60 * 1000) } },
+        {
+          driverId,
+          driverName: driverLoad.driverName,
+          driverLoadId: driverLoad._id,
+          cashCollectionId: cashCollection._id,
+          loadNumber: driverLoad.loadNumber,
+          pickListNumber: driverLoad.pickListId?.loadoutNo || '',
+          date: new Date(),
+          rgbTotalSellQty,
+          emptyBottlesReceived: driverEmptyBottlesReceived,
+          dayWiseShortMore,
+          previousCumulative,
+          cumulativeShortMore,
+          status: dayWiseShortMore > 0 ? 'Short' : (dayWiseShortMore < 0 ? 'More' : 'Equal')
+        },
+        { upsert: true, new: true }
+      );
+      console.log(`✅ RGB Tracking entry saved for driver ${driverLoad.driverName}`);
+    } catch (rgbError) {
+      console.error('❌ Failed to save RGB tracking:', rgbError);
+    }
+    
+    console.log('🍾 RGB Calculation (NEW FORMULA):', {
+      rgbTotalSellQty,
+      emptyBottlesReceived: driverEmptyBottlesReceived,
+      dayWiseShortMore: dayWiseShortMore >= 0 ? `+${dayWiseShortMore} SHORT` : `${Math.abs(dayWiseShortMore)} MORE`,
+      cumulativeShortMore: cumulativeShortMore >= 0 ? `+${cumulativeShortMore} SHORT` : `${Math.abs(cumulativeShortMore)} MORE`
     });
   }
   
@@ -640,10 +688,10 @@ export const getCashCollectionById = async (collectionId) => {
     .populate('billCancelItems.productId', 'name code')
     .populate({
       path: 'driverLoadId',
-      select: 'loadNumber scheduledDate pickListId pickListTotals manualProductsTotals counterSalesTotals grandTotals',
+      select: 'loadNumber scheduledDate pickListId pickListTotals pickListItems manualProductsTotals counterSalesTotals grandTotals route salesMan',
       populate: {
         path: 'pickListId',
-        select: 'pickListNumber expectedCollection totalCollected totalItems totalSellQty'
+        select: 'pickListNumber expectedCollection totalCollected totalItems totalSellQty route salesMan rgbTotalSellQty rgbTotalLoQty'
       }
     });
 
@@ -728,10 +776,64 @@ export const updateCashCollection = async (collectionId, updateData) => {
     throw new Error('Only submitted collections can be updated');
   }
 
-  const { denominations, expectedCash, notes } = updateData;
+  const { denominations, expectedCash, notes, coins, totalCash } = updateData;
 
+  // ✅ UPDATE ROOT-LEVEL denominations (legacy)
   if (denominations) {
     collection.denominations = denominations;
+  }
+
+  if (coins !== undefined) {
+    collection.coins = coins;
+  }
+
+  if (totalCash !== undefined) {
+    collection.totalCash = totalCash;
+    // Also update related fields
+    collection.totalCashCollected = totalCash;
+    
+    // ✅ UPDATE V2 STRUCTURES: Sync cash amounts to V2 collections
+    // The cash should be distributed proportionally or to the main section
+    // For simplicity, if picklistCollection has cash, update it there
+    if (collection.picklistCollection && collection.picklistCollection.cashCollection) {
+      const oldPicklistCash = collection.picklistCollection.cashCollection.totalCash || 0;
+      const oldManualCash = collection.manualProductsCollection?.cashCollection?.totalCash || 0;
+      const oldCounterCash = collection.counterSalesCollection?.totalCashCollected || 0;
+      const oldTotal = oldPicklistCash + oldManualCash + oldCounterCash;
+      
+      if (oldTotal > 0) {
+        // Proportionally distribute new total
+        const ratio = totalCash / oldTotal;
+        if (collection.picklistCollection.cashCollection && oldPicklistCash > 0) {
+          collection.picklistCollection.cashCollection.totalCash = Math.round(oldPicklistCash * ratio);
+          if (denominations) {
+            collection.picklistCollection.cashCollection.denominations = denominations;
+          }
+        }
+        if (collection.manualProductsCollection?.cashCollection && oldManualCash > 0) {
+          collection.manualProductsCollection.cashCollection.totalCash = Math.round(oldManualCash * ratio);
+        }
+        if (collection.counterSalesCollection && oldCounterCash > 0) {
+          collection.counterSalesCollection.totalCashCollected = Math.round(oldCounterCash * ratio);
+        }
+      } else {
+        // All cash was in root level, put it in picklistCollection
+        collection.picklistCollection.cashCollection.totalCash = totalCash;
+        if (denominations) {
+          collection.picklistCollection.cashCollection.denominations = denominations;
+        }
+      }
+    }
+    
+    // ✅ UPDATE grandTotals manually since pre-save may not recalculate
+    if (collection.grandTotals) {
+      collection.grandTotals.totalCashCollected = totalCash;
+      collection.grandTotals.totalCollected = totalCash + 
+        (collection.grandTotals.totalChequeCollected || 0) + 
+        (collection.grandTotals.totalOnlineCollected || 0) + 
+        (collection.grandTotals.totalCreditReceived || 0) + 
+        (collection.grandTotals.totalBounceReceived || 0);
+    }
   }
 
   if (expectedCash !== undefined) {
@@ -741,8 +843,67 @@ export const updateCashCollection = async (collectionId, updateData) => {
   if (notes) {
     collection.notes = notes;
   }
+  
+  // ✅ SYNC TO CASH ALLOCATIONS: If there's only one cash allocation, update its denominations/coins too
+  if (collection.cashAllocations && collection.cashAllocations.length === 1 && (denominations || coins !== undefined)) {
+    const cashAlloc = collection.cashAllocations[0];
+    if (denominations) {
+      cashAlloc.denominations = denominations;
+    }
+    if (coins !== undefined) {
+      cashAlloc.coins = coins;
+    }
+    // Recalculate amount if totalCash provided
+    if (totalCash !== undefined) {
+      cashAlloc.amount = totalCash;
+    }
+    console.log(`✅ Synced denominations/coins to single cash allocation`);
+  }
+  
+  // Mark the subdocuments as modified so Mongoose saves them
+  collection.markModified('picklistCollection');
+  collection.markModified('manualProductsCollection');
+  collection.markModified('counterSalesCollection');
+  collection.markModified('grandTotals');
+  collection.markModified('cashAllocations');
 
   await collection.save();
+
+  // ✅ SYNC TO CASH MANAGEMENT: Update denominations in all linked CashManagement records
+  if (denominations || totalCash !== undefined || coins !== undefined) {
+    try {
+      const CashManagement = (await import('../models/CashManagement.js')).default;
+      
+      // Find all CashManagement records linked to this collection
+      const cashMgmtRecords = await CashManagement.find({ collectionId: collectionId });
+      
+      if (cashMgmtRecords.length > 0) {
+        const denominationsFormatted = denominations ? denominations.map(d => ({
+          note: d.noteValue,
+          count: d.noteCount,
+          amount: d.totalValue
+        })) : null;
+        
+        for (const record of cashMgmtRecords) {
+          if (denominationsFormatted) {
+            record.denominations = denominationsFormatted;
+          }
+          if (coins !== undefined) {
+            record.coins = coins;
+          }
+          if (totalCash !== undefined) {
+            record.amount = totalCash;
+          }
+          await record.save();
+        }
+        
+        console.log(`✅ Synced denominations/coins to ${cashMgmtRecords.length} CashManagement record(s)`);
+      }
+    } catch (syncError) {
+      console.error('⚠️ Failed to sync to CashManagement:', syncError.message);
+      // Don't throw - collection is still updated
+    }
+  }
 
   return await CashCollection.findById(collectionId)
     .populate('driverId', 'name phone')
@@ -777,13 +938,64 @@ export const getDriverCashStats = async (driverId, startDate, endDate) => {
     cumulativeVariance: 0,
     submitted: 0,
     verified: 0,
-    reconciled: 0
+    reconciled: 0,
+    // RGB Stats
+    rgbStats: {
+      totalLoaded: 0,
+      totalSold: 0,
+      totalReturned: 0,
+      dayWiseShort: 0,
+      cumulativeShort: 0
+    }
   };
 
-  // Get the latest cumulative variance (from most recent collection)
+  // Get the latest cumulative variance and RGB stats (from most recent collection)
   if (collections.length > 0) {
     stats.cumulativeVariance = collections[0].cumulativeVariance || 0;
+    
+    // Get latest RGB calculation
+    if (collections[0].rgbCalculation) {
+      let sellQty = collections[0].rgbCalculation.sellQty || 0;
+      let totalLoaded = collections[0].rgbCalculation.totalRGBLoaded || 0;
+      const actualReturn = collections[0].rgbCalculation.actualReturn || 0;
+      
+      // FALLBACK: If sellQty is 0, try to calculate from driverLoad
+      if (sellQty === 0 && collections[0].driverLoadId) {
+        const DriverLoad = (await import('../models/DriverLoad.js')).default;
+        const driverLoad = await DriverLoad.findById(collections[0].driverLoadId);
+        if (driverLoad) {
+          // Try pickListTotals first
+          sellQty = driverLoad.pickListTotals?.rgbTotalSellQty || 0;
+          totalLoaded = driverLoad.pickListTotals?.rgbTotalLoQty || 0;
+          
+          // If still 0, calculate from pickListItems
+          if (sellQty === 0 && driverLoad.pickListItems?.length > 0) {
+            const rgbItems = driverLoad.pickListItems.filter(item => {
+              const cat1 = (item.category1 || '').toUpperCase();
+              const cat2 = (item.category2 || '').toUpperCase();
+              return cat1.includes('RGB') || cat2.includes('RGB');
+            });
+            sellQty = rgbItems.reduce((sum, item) => sum + (item.sellQty || 0), 0);
+            totalLoaded = rgbItems.reduce((sum, item) => sum + (item.loQty || 0), 0);
+            console.log(`📊 RGB Fallback calculation: sellQty=${sellQty}, loQty=${totalLoaded}`);
+          }
+        }
+      }
+      
+      // Recalculate short with correct sellQty
+      const dayWiseShort = sellQty - actualReturn;
+      
+      stats.rgbStats = {
+        totalLoaded: totalLoaded,
+        totalSold: sellQty,
+        totalReturned: actualReturn,
+        dayWiseShort: dayWiseShort,
+        cumulativeShort: collections[0].rgbCalculation.cumulativeShort || dayWiseShort
+      };
+    }
+    
     console.log(`📊 Latest collection cumulative variance: ${stats.cumulativeVariance}`);
+    console.log(`📊 Latest RGB stats:`, stats.rgbStats);
     console.log(`📊 Latest collection data:`, {
       id: collections[0]._id,
       date: collections[0].collectionDate,
@@ -815,6 +1027,18 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
 
   if (!collection) {
     throw new Error('Cash collection not found');
+  }
+
+  console.log('🔍 Checking segregation status:', {
+    collectionId,
+    currentStatus: collection.segregationStatus,
+    segregatedAt: collection.segregatedAt
+  });
+
+  // ✅ BLOCK RE-SUBMISSION: If already fully segregated, don't allow changes
+  if (collection.segregationStatus === 'Fully Segregated') {
+    console.log('❌ BLOCKED: Collection already fully segregated');
+    throw new Error('Collection already segregated. Cannot re-submit bifurcation.');
   }
 
   // Update fields based on what's provided
@@ -886,11 +1110,24 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
   }
 
   // ✅ SEGREGATION STATUS - Auto-calculate based on bifurcation
-  const cashTotal = collection.totalCashCollected || 0;
-  const chequeTotal = collection.totalChequeReceived || 0;
-  const creditTotal = collection.totalCreditGiven || 0;
-  const creditReceivedTotal = (collection.creditReceivedCash || 0) + (collection.creditReceivedCheque || 0);
-  const bounceReceivedTotal = (collection.bounceReceivedCash || 0) + (collection.bounceReceivedCheque || 0);
+  // Use grandTotals if available, otherwise fallback to legacy fields
+  const cashTotal = collection.grandTotals?.totalCashCollected || collection.totalCashCollected || 0;
+  const chequeTotal = collection.grandTotals?.totalChequeCollected || collection.totalChequeReceived || 0;
+  const creditTotal = collection.grandTotals?.totalCreditGiven || collection.totalCreditGiven || 0;
+  const creditReceivedTotal = collection.grandTotals?.totalCreditReceived || 
+    (collection.commonCollection?.totalCreditReceived) ||
+    ((collection.creditReceivedCash || 0) + (collection.creditReceivedCheque || 0));
+  const bounceReceivedTotal = collection.grandTotals?.totalBounceReceived ||
+    (collection.commonCollection?.totalBounceReceived) ||
+    ((collection.bounceReceivedCash || 0) + (collection.bounceReceivedCheque || 0));
+  
+  console.log('📊 Segregation Calculation:', {
+    cashTotal,
+    chequeTotal,
+    creditTotal,
+    creditReceivedTotal,
+    bounceReceivedTotal
+  });
 
   if (details.cashAllocations || details.chequeAllocations || details.creditAllocations || 
       details.creditReceivedAllocations || details.bounceReceivedAllocations) {
@@ -903,22 +1140,45 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
     const bounceReceivedAllocated = (details.bounceReceivedAllocations || []).reduce((sum, item) => 
       sum + (parseFloat(item.cashAmount) || 0) + (parseFloat(item.chequeAmount) || 0), 0);
 
-    const isCashFullySegregated = cashTotal === 0 || Math.abs(cashTotal - cashAllocated) < 0.01;
+    // ✅ CASH GOES TO CASH MANAGEMENT AUTOMATICALLY - No need to bifurcate cash
+    // So we consider cash as "fully segregated" by default
+    const isCashFullySegregated = true; // Cash goes to Cash Management automatically
     const isChequeFullySegregated = chequeTotal === 0 || Math.abs(chequeTotal - chequeAllocated) < 0.01;
     const isCreditFullySegregated = creditTotal === 0 || Math.abs(creditTotal - creditAllocated) < 0.01;
     const isCreditReceivedFullySegregated = creditReceivedTotal === 0 || Math.abs(creditReceivedTotal - creditReceivedAllocated) < 0.01;
     const isBounceReceivedFullySegregated = bounceReceivedTotal === 0 || Math.abs(bounceReceivedTotal - bounceReceivedAllocated) < 0.01;
+
+    console.log('📊 Segregation Check:', {
+      cashTotal,
+      cashAllocated,
+      chequeTotal,
+      chequeAllocated,
+      creditTotal,
+      creditAllocated,
+      creditReceivedTotal,
+      creditReceivedAllocated,
+      bounceReceivedTotal,
+      bounceReceivedAllocated,
+      isCashFullySegregated: '(auto - goes to Cash Mgmt)',
+      isChequeFullySegregated,
+      isCreditFullySegregated,
+      isCreditReceivedFullySegregated,
+      isBounceReceivedFullySegregated
+    });
 
     if (isCashFullySegregated && isChequeFullySegregated && isCreditFullySegregated && 
         isCreditReceivedFullySegregated && isBounceReceivedFullySegregated) {
       updateData.segregationStatus = 'Fully Segregated';
       updateData.segregatedBy = updatedBy;
       updateData.segregatedAt = new Date();
+      console.log('✅ Setting status to: Fully Segregated');
     } else if (cashAllocated > 0 || chequeAllocated > 0 || creditAllocated > 0 || 
                creditReceivedAllocated > 0 || bounceReceivedAllocated > 0) {
       updateData.segregationStatus = 'Partially Segregated';
+      console.log('⚠️ Setting status to: Partially Segregated');
     } else {
       updateData.segregationStatus = 'Pending';
+      console.log('⏳ Setting status to: Pending');
     }
   }
 
@@ -1450,6 +1710,7 @@ export const getDriverCreditReport = async (driverId, filters = {}) => {
           customerId: alloc.shopId,
           
           // Bill info
+          invoiceNumber: alloc.invoiceNumber || alloc.billNumber || 'N/A',
           billNumber: alloc.billNumber || 'N/A',
           pickListNumber: collection.picklistCollection?.pickListNumber || collection.pickListId?.pickListNumber || 'N/A',
           
@@ -1631,6 +1892,54 @@ export const getDriverCreditReport = async (driverId, filters = {}) => {
   const pendingBifurcationItems = allCreditItems.filter(item => !item.isSegregated);
   const settledItems = allCreditItems.filter(item => item.isSettled);
 
+  // Group credits by party (customer) - for driver to see all invoices per customer
+  const partyWiseCredits = {};
+  for (const item of allCreditItems) {
+    // Skip if already settled
+    if (item.isSettled) continue;
+    
+    const partyKey = item.customerId || item.customerName || 'Unknown';
+    if (!partyWiseCredits[partyKey]) {
+      partyWiseCredits[partyKey] = {
+        customerId: item.customerId,
+        customerName: item.customerName,
+        customerPhone: item.customerPhone,
+        customerType: item.customerType,
+        invoices: [],
+        totalCredit: 0,
+        totalReceived: 0,
+        totalPending: 0,
+        invoiceCount: 0
+      };
+    }
+    
+    partyWiseCredits[partyKey].invoices.push({
+      id: item.id,
+      collectionId: item.collectionId,
+      date: item.date,
+      loadNumber: item.loadNumber,
+      invoiceNumber: item.invoiceNumber || item.billNumber, // Invoice number for display
+      billNumber: item.billNumber,
+      pickListNumber: item.pickListNumber,
+      billReference: item.billReference,
+      creditAmount: item.creditAmount,
+      receivedAmount: item.receivedAmount || 0,
+      pendingAmount: item.pendingAmount,
+      status: item.status,
+      remarks: item.remarks,
+      sourceType: item.sourceType
+    });
+    
+    partyWiseCredits[partyKey].totalCredit += item.creditAmount;
+    partyWiseCredits[partyKey].totalReceived += (item.receivedAmount || 0);
+    partyWiseCredits[partyKey].totalPending += item.pendingAmount;
+    partyWiseCredits[partyKey].invoiceCount++;
+  }
+
+  // Sort parties by pending amount (highest first)
+  const partyWiseArray = Object.values(partyWiseCredits)
+    .sort((a, b) => b.totalPending - a.totalPending);
+
   return {
     summary: {
       driverId,
@@ -1643,6 +1952,7 @@ export const getDriverCreditReport = async (driverId, filters = {}) => {
       segregatedCount: segregatedItems.length,
       pendingBifurcationCount: pendingBifurcationItems.length,
       settledCount: settledItems.length,
+      partyCount: partyWiseArray.length,
       today: {
         creditsGiven: todayData.totalCreditsGiven,
         creditsReceived: todayData.totalCreditsReceived,
@@ -1656,6 +1966,8 @@ export const getDriverCreditReport = async (driverId, filters = {}) => {
     pendingBifurcation: pendingBifurcationItems.sort((a, b) => new Date(b.collectionDate) - new Date(a.collectionDate)),
     // Settled credits - Already collected
     settledCredits: settledItems.sort((a, b) => new Date(b.collectionDate) - new Date(a.collectionDate)),
+    // Party-wise grouped credits - invoices grouped by customer
+    partyWiseCredits: partyWiseArray,
     // All credit items
     creditItems: allCreditItems.sort((a, b) => new Date(b.collectionDate) - new Date(a.collectionDate)),
     // Day-wise grouped data
@@ -1921,7 +2233,7 @@ export const getCashAllocations = async (filters = {}) => {
           shopId: cashAlloc.shopId?.toString(),
           shopType: cashAlloc.shopType,
           
-          amount: cashAlloc.cashAmount || 0,
+          amount: cashAlloc.amount || cashAlloc.cashAmount || 0,
           denominations: cashAlloc.denominations || [],
           coins: cashAlloc.coins || 0,
           
@@ -1936,7 +2248,7 @@ export const getCashAllocations = async (filters = {}) => {
           status: 'Allocated'
         });
         
-        totalCashAllocated += cashAlloc.cashAmount || 0;
+        totalCashAllocated += cashAlloc.amount || cashAlloc.cashAmount || 0;
         segregatedCount++;
       }
     }
@@ -1964,7 +2276,7 @@ export const getCashAllocations = async (filters = {}) => {
         
         amount: totalCashInCollection,
         denominations: collection.denominations || [],
-        coins: 0,
+        coins: collection.coins || 0,
         
         billNumber: 'N/A',
         pickListNumber: collection.picklistCollection?.pickListNumber || 'N/A',
@@ -1982,15 +2294,373 @@ export const getCashAllocations = async (filters = {}) => {
     }
   }
   
+  // Calculate denomination totals
+  const denominationTotals = {};
+  let totalCoins = 0;
+  
+  for (const item of allCashItems) {
+    if (item.denominations && item.denominations.length > 0) {
+      for (const denom of item.denominations) {
+        const noteValue = denom.noteValue;
+        const noteCount = denom.noteCount || 0;
+        if (!denominationTotals[noteValue]) {
+          denominationTotals[noteValue] = { noteValue, noteCount: 0, totalAmount: 0 };
+        }
+        denominationTotals[noteValue].noteCount += noteCount;
+        denominationTotals[noteValue].totalAmount += noteValue * noteCount;
+      }
+    }
+    if (item.coins) {
+      totalCoins += item.coins;
+    }
+  }
+  
+  // Convert to sorted array (highest denomination first)
+  const denominationBreakdown = Object.values(denominationTotals)
+    .sort((a, b) => b.noteValue - a.noteValue);
+  
   const summary = {
     totalCashAllocated,
     segregatedCount,
     pendingBifurcationCount,
-    totalItems: allCashItems.length
+    totalItems: allCashItems.length,
+    denominationBreakdown,
+    totalCoins,
+    totalFromDenominations: denominationBreakdown.reduce((sum, d) => sum + d.totalAmount, 0) + totalCoins
   };
   
   return {
     summary,
     items: allCashItems
+  };
+};
+
+/**
+ * Get driver-wise RGB statistics
+ * Returns RGB stats grouped by driver for admin dashboard
+ */
+export const getDriverWiseRGBStats = async (startDate, endDate) => {
+  const query = {};
+  
+  if (startDate || endDate) {
+    query.collectionDate = {};
+    if (startDate) {
+      // Start of day
+      const startDateObj = new Date(startDate);
+      startDateObj.setHours(0, 0, 0, 0);
+      query.collectionDate.$gte = startDateObj;
+    }
+    if (endDate) {
+      // End of day
+      const endDateObj = new Date(endDate);
+      endDateObj.setHours(23, 59, 59, 999);
+      query.collectionDate.$lte = endDateObj;
+    }
+  }
+  
+  console.log('[RGB Stats] Query:', JSON.stringify(query));
+  
+  // First, let's check how many total CashCollections exist
+  const totalCollections = await CashCollection.countDocuments({});
+  const collectionsWithRgb = await CashCollection.countDocuments({ 'rgbCalculation': { $exists: true } });
+  console.log(`[RGB Stats] Total collections: ${totalCollections}, With rgbCalculation: ${collectionsWithRgb}`);
+  
+  // Get all collections with RGB data grouped by driver
+  // Simplified query - just check if rgbCalculation exists
+  const collections = await CashCollection.find({
+    ...query,
+    'rgbCalculation': { $exists: true, $ne: null }
+  })
+    .populate('driverId', 'name phone')
+    .populate('driverLoadId', 'pickListTotals pickListItems')
+    .sort({ collectionDate: -1 });
+  
+  console.log(`[RGB Stats] Found ${collections.length} collections with RGB data`);
+  
+  // Group by driver
+  const driverStatsMap = new Map();
+  
+  for (const collection of collections) {
+    const driverId = collection.driverId?._id?.toString();
+    if (!driverId) continue;
+    
+    const rgb = collection.rgbCalculation;
+    if (!rgb) continue;
+    
+    // Get sellQty with fallback
+    let sellQty = rgb.sellQty || 0;
+    let totalLoaded = rgb.totalRGBLoaded || 0;
+    const actualReturn = rgb.actualReturn || 0;
+    
+    // FALLBACK: If sellQty is 0, calculate from driverLoad
+    if (sellQty === 0 && collection.driverLoadId) {
+      sellQty = collection.driverLoadId.pickListTotals?.rgbTotalSellQty || 0;
+      totalLoaded = collection.driverLoadId.pickListTotals?.rgbTotalLoQty || 0;
+      
+      // If still 0, calculate from pickListItems
+      if (sellQty === 0 && collection.driverLoadId.pickListItems?.length > 0) {
+        const rgbItems = collection.driverLoadId.pickListItems.filter(item => {
+          const cat1 = (item.category1 || '').toUpperCase();
+          const cat2 = (item.category2 || '').toUpperCase();
+          return cat1.includes('RGB') || cat2.includes('RGB');
+        });
+        sellQty = rgbItems.reduce((sum, item) => sum + (item.sellQty || 0), 0);
+        totalLoaded = rgbItems.reduce((sum, item) => sum + (item.loQty || 0), 0);
+      }
+    }
+    
+    // Recalculate short with correct values
+    const dayWiseShort = sellQty - actualReturn;
+    
+    if (!driverStatsMap.has(driverId)) {
+      driverStatsMap.set(driverId, {
+        driverId,
+        driverName: collection.driverId?.name || 'Unknown',
+        driverPhone: collection.driverId?.phone || '',
+        totalLoaded: 0,
+        totalSold: 0,
+        totalReturned: 0,
+        totalDayWiseShort: 0,
+        latestCumulativeShort: 0,
+        collectionsCount: 0,
+        latestCollectionDate: null
+      });
+    }
+    
+    const stats = driverStatsMap.get(driverId);
+    stats.totalLoaded += totalLoaded;
+    stats.totalSold += sellQty;
+    stats.totalReturned += actualReturn;
+    stats.totalDayWiseShort += dayWiseShort;
+    stats.collectionsCount++;
+    
+    // Keep the latest cumulative short from the most recent collection
+    if (!stats.latestCollectionDate || new Date(collection.collectionDate) > new Date(stats.latestCollectionDate)) {
+      stats.latestCumulativeShort = rgb.cumulativeShort || dayWiseShort;
+      stats.latestCollectionDate = collection.collectionDate;
+    }
+  }
+  
+  // Convert map to array and sort by cumulative short (most short first)
+  const driverStats = Array.from(driverStatsMap.values())
+    .sort((a, b) => b.latestCumulativeShort - a.latestCumulativeShort);
+  
+  // Calculate totals
+  const totals = driverStats.reduce((acc, driver) => ({
+    totalLoaded: acc.totalLoaded + driver.totalLoaded,
+    totalSold: acc.totalSold + driver.totalSold,
+    totalReturned: acc.totalReturned + driver.totalReturned,
+    totalDayWiseShort: acc.totalDayWiseShort + driver.totalDayWiseShort,
+    totalCumulativeShort: acc.totalCumulativeShort + driver.latestCumulativeShort
+  }), { totalLoaded: 0, totalSold: 0, totalReturned: 0, totalDayWiseShort: 0, totalCumulativeShort: 0 });
+  
+  return {
+    drivers: driverStats,
+    totals,
+    count: driverStats.length
+  };
+};
+
+/**
+ * Get Invoice-wise Credit Report for Driver
+ * Shows all invoices with credit for this driver with payment ledger
+ * Format matches client's Excel report
+ */
+export const getDriverInvoiceCreditReport = async (driverId, filters = {}) => {
+  const { startDate, endDate, outletName } = filters;
+
+  // Import CreditLedger for payment history
+  const CreditLedger = (await import('../models/CreditLedger.js')).default;
+
+  // Build date query
+  const dateQuery = {};
+  if (startDate) {
+    dateQuery.$gte = new Date(startDate);
+  }
+  if (endDate) {
+    const end = new Date(endDate);
+    end.setHours(23, 59, 59, 999);
+    dateQuery.$lte = end;
+  }
+
+  const query = { driverId };
+  
+  if (Object.keys(dateQuery).length > 0) {
+    query.collectionDate = dateQuery;
+  }
+
+  // Get all collections for this driver
+  const collections = await CashCollection.find(query)
+    .populate('driverLoadId', 'loadNumber scheduledDate')
+    .populate('pickListId', 'pickListNumber')
+    .sort({ collectionDate: -1 });
+
+  // Collect all invoices with credit
+  const invoiceMap = new Map();
+  
+  for (const collection of collections) {
+    const collectionDate = collection.collectionDate;
+    const dateStr = collectionDate.toLocaleDateString('en-IN', { 
+      day: '2-digit', 
+      month: '2-digit', 
+      year: 'numeric' 
+    });
+    
+    // Process credit allocations (admin-bifurcated credits)
+    const creditAllocations = collection.creditAllocations || [];
+    
+    for (const alloc of creditAllocations) {
+      const creditAmount = alloc.creditAmount || 0;
+      if (creditAmount <= 0) continue;
+      
+      const invoiceNumber = alloc.invoiceNumber || alloc.billNumber || 'N/A';
+      const shopName = alloc.shopName || 'Unknown';
+      const key = `${invoiceNumber}_${shopName}`;
+      
+      if (!invoiceMap.has(key)) {
+        invoiceMap.set(key, {
+          invoiceNumber,
+          outletName: shopName,
+          outletPhone: alloc.shopPhone || '',
+          outletType: alloc.shopType || 'Retailer',
+          invoiceDate: dateStr,
+          invoiceAmount: creditAmount,
+          creditReceivedAmount: alloc.receivedAmount || 0,
+          creditReceivedDate: alloc.receivedDate ? new Date(alloc.receivedDate).toLocaleDateString('en-IN') : '',
+          balanceAmount: creditAmount - (alloc.receivedAmount || 0),
+          remarks: alloc.remarks || '',
+          salesmanName: '', // Will be populated from driver
+          managersName: '',
+          distName: 'Mahavir',
+          payments: [], // Payment history
+          collectionId: collection._id
+        });
+      } else {
+        // Same invoice found again - might be additional payment
+        const existing = invoiceMap.get(key);
+        existing.creditReceivedAmount += (alloc.receivedAmount || 0);
+        existing.balanceAmount = existing.invoiceAmount - existing.creditReceivedAmount;
+      }
+    }
+    
+    // Process counter sales credits
+    const counterOrders = collection.counterSalesCollection?.orders || [];
+    for (const order of counterOrders) {
+      const creditAmount = order.creditAmount || 0;
+      if (creditAmount <= 0) continue;
+      
+      const invoiceNumber = order.orderNumber || `CS-${order._id}`;
+      const shopName = order.customerName || 'Counter Sale';
+      const key = `${invoiceNumber}_${shopName}`;
+      
+      if (!invoiceMap.has(key)) {
+        invoiceMap.set(key, {
+          invoiceNumber,
+          outletName: shopName,
+          outletPhone: order.customerPhone || '',
+          outletType: 'Counter Sale',
+          invoiceDate: dateStr,
+          invoiceAmount: creditAmount,
+          creditReceivedAmount: 0,
+          creditReceivedDate: '',
+          balanceAmount: creditAmount,
+          remarks: 'Counter Sale Credit',
+          salesmanName: '',
+          managersName: '',
+          distName: 'Mahavir',
+          payments: [],
+          collectionId: collection._id
+        });
+      }
+    }
+  }
+
+  // Get payment history from CreditLedger for each invoice
+  const invoices = Array.from(invoiceMap.values());
+  
+  for (const invoice of invoices) {
+    if (invoice.invoiceNumber && invoice.invoiceNumber !== 'N/A') {
+      try {
+        const ledgerEntries = await CreditLedger.find({
+          invoiceNumber: invoice.invoiceNumber
+        }).sort({ createdAt: -1 });
+        
+        invoice.payments = ledgerEntries.map(entry => ({
+          date: entry.createdAt.toLocaleDateString('en-IN'),
+          type: entry.transactionType,
+          amount: Math.abs(entry.amount),
+          mode: entry.paymentMode || '',
+          remarks: entry.remarks || ''
+        }));
+        
+        // Recalculate from ledger
+        const totalReceived = ledgerEntries
+          .filter(e => e.transactionType === 'CREDIT_RECEIVED')
+          .reduce((sum, e) => sum + Math.abs(e.amount), 0);
+        
+        const bounces = ledgerEntries
+          .filter(e => e.transactionType === 'CHEQUE_BOUNCE')
+          .reduce((sum, e) => sum + Math.abs(e.amount), 0);
+        
+        invoice.creditReceivedAmount = totalReceived - bounces;
+        invoice.balanceAmount = invoice.invoiceAmount - invoice.creditReceivedAmount;
+        
+        // Get last payment date
+        const lastPayment = ledgerEntries.find(e => e.transactionType === 'CREDIT_RECEIVED');
+        if (lastPayment) {
+          invoice.creditReceivedDate = lastPayment.createdAt.toLocaleDateString('en-IN');
+        }
+      } catch (err) {
+        console.log(`No ledger entries for ${invoice.invoiceNumber}`);
+      }
+    }
+  }
+
+  // Filter by outlet name if provided
+  let filteredInvoices = invoices;
+  if (outletName) {
+    const searchLower = outletName.toLowerCase();
+    filteredInvoices = invoices.filter(inv => 
+      inv.outletName.toLowerCase().includes(searchLower)
+    );
+  }
+
+  // Sort by balance amount descending (highest pending first)
+  filteredInvoices.sort((a, b) => b.balanceAmount - a.balanceAmount);
+
+  // Group by outlet for summary
+  const outletSummary = {};
+  for (const inv of filteredInvoices) {
+    const outletKey = inv.outletName;
+    if (!outletSummary[outletKey]) {
+      outletSummary[outletKey] = {
+        outletName: inv.outletName,
+        outletPhone: inv.outletPhone,
+        outletType: inv.outletType,
+        totalInvoiceAmount: 0,
+        totalCreditReceived: 0,
+        totalBalance: 0,
+        invoiceCount: 0
+      };
+    }
+    outletSummary[outletKey].totalInvoiceAmount += inv.invoiceAmount;
+    outletSummary[outletKey].totalCreditReceived += inv.creditReceivedAmount;
+    outletSummary[outletKey].totalBalance += inv.balanceAmount;
+    outletSummary[outletKey].invoiceCount++;
+  }
+
+  // Calculate totals
+  const totals = filteredInvoices.reduce((acc, inv) => ({
+    totalInvoiceAmount: acc.totalInvoiceAmount + inv.invoiceAmount,
+    totalCreditReceived: acc.totalCreditReceived + inv.creditReceivedAmount,
+    totalBalance: acc.totalBalance + inv.balanceAmount
+  }), { totalInvoiceAmount: 0, totalCreditReceived: 0, totalBalance: 0 });
+
+  return {
+    invoices: filteredInvoices,
+    outletSummary: Object.values(outletSummary).sort((a, b) => b.totalBalance - a.totalBalance),
+    totals,
+    count: filteredInvoices.length,
+    outletCount: Object.keys(outletSummary).length
   };
 };

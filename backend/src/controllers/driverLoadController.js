@@ -258,7 +258,10 @@ export const assignDriverToPicklist = async (req, res) => {
       totalLoadInQty: picklist.totalLoadInQty || picklist.items.reduce((sum, i) => sum + (i.totalLoadInQty || 0), 0),
       totalMrpValue: picklist.items.reduce((sum, i) => sum + ((i.mrp || 0) * (i.sellQty || 0)), 0),
       totalCollected: picklist.totalCollected || 0,  // Use totalCollected from picklist
-      rgbItems: picklist.items.filter(i => i.isRgb).length
+      rgbItems: picklist.items.filter(i => i.isRgb).length,
+      // RGB Total from "Total of RGB" row in PDF (for RGB bottle tracking)
+      rgbTotalSellQty: picklist.rgbTotalSellQty || 0,
+      rgbTotalLoQty: picklist.rgbTotalLoQty || 0
     };
 
     await driverLoad.save();
@@ -955,35 +958,67 @@ export const finalizeDriverLoad = async (req, res) => {
         });
       }
       
-      // Deduct stock for all counter sale items
-      const allCounterSaleItems = [];
-      counterSaleOrders.forEach(order => {
-        if (order.items && order.items.length > 0) {
-          order.items.forEach(item => {
-            allCounterSaleItems.push({
-              itemCode: item.productCode || item.productName,
-              itemName: item.productName,
-              sellQty: item.quantity,
-              mrp: item.mrp || 0
-            });
-          });
-        }
-      });
+      // ======== SMART STOCK DEDUCTION FOR COUNTER SALES ========
+      // Only deduct stock for orders that haven't had their stock deducted yet
+      // Orders that received partial/full payment already had stock deducted
+      const ordersNeedingStockDeduction = counterSaleOrders.filter(order => !order.stockDeducted);
+      const ordersAlreadyDeducted = counterSaleOrders.filter(order => order.stockDeducted);
       
-      if (allCounterSaleItems.length > 0) {
-        console.log(`Deducting stock for ${allCounterSaleItems.length} counter sale items`);
-        const counterSaleStockResult = await stockService.reduceStockForItems(allCounterSaleItems);
-        
-        if (!counterSaleStockResult.success) {
-          await session.abortTransaction();
-          return res.status(400).json({
-            success: false,
-            message: 'Counter sale stock deduction failed: ' + counterSaleStockResult.message,
-            insufficientItems: counterSaleStockResult.insufficientItems
-          });
-        }
-        console.log(`  ✅ Deducted stock for ${allCounterSaleItems.length} counter sale items`);
+      if (ordersAlreadyDeducted.length > 0) {
+        console.log(`  ⏭️ Skipping stock deduction for ${ordersAlreadyDeducted.length} orders (already deducted on payment)`);
+        ordersAlreadyDeducted.forEach(order => {
+          console.log(`     - ${order.orderNumber} (deducted at ${order.stockDeductedAt})`);
+        });
       }
+      
+      // Deduct stock only for orders that need it
+      if (ordersNeedingStockDeduction.length > 0) {
+        const allCounterSaleItems = [];
+        const orderIdsToMarkDeducted = [];
+        
+        ordersNeedingStockDeduction.forEach(order => {
+          orderIdsToMarkDeducted.push(order._id);
+          if (order.items && order.items.length > 0) {
+            order.items.forEach(item => {
+              allCounterSaleItems.push({
+                itemCode: item.productCode || item.productName,
+                itemName: item.productName,
+                sellQty: item.quantity,
+                mrp: item.mrp || 0
+              });
+            });
+          }
+        });
+        
+        if (allCounterSaleItems.length > 0) {
+          console.log(`  📦 Deducting stock for ${allCounterSaleItems.length} items from ${ordersNeedingStockDeduction.length} orders`);
+          const counterSaleStockResult = await stockService.reduceStockForItems(allCounterSaleItems);
+          
+          if (!counterSaleStockResult.success) {
+            await session.abortTransaction();
+            return res.status(400).json({
+              success: false,
+              message: 'Counter sale stock deduction failed: ' + counterSaleStockResult.message,
+              insufficientItems: counterSaleStockResult.insufficientItems
+            });
+          }
+          console.log(`  ✅ Deducted stock for ${allCounterSaleItems.length} counter sale items`);
+          
+          // Mark these orders as having stock deducted
+          await CounterSaleOrder.updateMany(
+            { _id: { $in: orderIdsToMarkDeducted } },
+            {
+              stockDeducted: true,
+              stockDeductedAt: new Date(),
+              stockDeductedBy: req.user?._id
+            },
+            { session }
+          );
+        }
+      } else {
+        console.log(`  ✅ All ${counterSaleOrders.length} counter sale orders already had stock deducted`);
+      }
+      // ======== END SMART STOCK DEDUCTION ========
       
       // Update counter sale orders with driver assignment
       await CounterSaleOrder.updateMany(

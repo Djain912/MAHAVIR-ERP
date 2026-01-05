@@ -102,6 +102,15 @@ const pickListSchema = new mongoose.Schema({
     type: Number,
     default: 0
   },
+  // RGB Total from "Total of RGB" row
+  rgbTotalSellQty: {
+    type: Number,
+    default: 0
+  },
+  rgbTotalLoQty: {
+    type: Number,
+    default: 0
+  },
   fileName: {
     type: String,
     trim: true

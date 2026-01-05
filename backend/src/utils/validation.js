@@ -93,27 +93,23 @@ export const productValidation = {
   }).min(1)
 };
 
-// Stock Validation Schema
+// Stock Validation Schema - Simplified (No batch tracking)
 export const stockValidation = {
   create: Joi.object({
     productId: Joi.string().regex(/^[0-9a-fA-F]{24}$/).required().messages({
       'string.pattern.base': 'Invalid product ID format',
       'any.required': 'Product is required'
     }),
-    product: Joi.string().optional(), // Allow but will be stripped
+    product: Joi.string().optional(), // Allow but will be mapped to productId
     quantity: Joi.number().integer().min(1).required().messages({
       'number.min': 'Quantity must be at least 1',
       'any.required': 'Quantity is required'
     }),
-    batchNo: Joi.string().max(100).required().messages({
-      'string.max': 'Batch number cannot exceed 100 characters',
-      'any.required': 'Batch number is required'
-    }),
-    batchNumber: Joi.string().optional(), // Allow but will be stripped
+    // Batch tracking removed - these are now optional for backward compatibility
+    batchNo: Joi.string().max(100).optional(),
+    batchNumber: Joi.string().optional(),
     dateReceived: Joi.date().optional(),
-    expiryDate: Joi.date().required().messages({
-      'any.required': 'Expiry date is required'
-    }),
+    expiryDate: Joi.date().optional(),
     ratePerUnit: Joi.number().min(0).optional(),
     purchaseRate: Joi.number().min(0).required().messages({
       'number.min': 'Purchase rate cannot be negative',

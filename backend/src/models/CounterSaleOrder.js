@@ -100,7 +100,17 @@ const counterSaleOrderSchema = new mongoose.Schema({
     enum: ['NotAssigned', 'Assigned', 'InTransit', 'Delivered', 'PartialDelivery', 'Returned'],
     default: 'NotAssigned'
   },
-  deliveredAt: Date
+  deliveredAt: Date,
+  // Stock deduction tracking - to prevent double deduction
+  stockDeducted: {
+    type: Boolean,
+    default: false
+  },
+  stockDeductedAt: Date,
+  stockDeductedBy: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User'
+  }
 }, {
   timestamps: true
 });

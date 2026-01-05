@@ -42,6 +42,20 @@ router.post(
 
 // RGB Tracking Routes
 
+// Get RGB stats (day-wise and cumulative) for all drivers or specific driver
+router.get(
+  '/rgb/stats',
+  authorize('Admin', 'Supervisor'),
+  returnedStockController.getRGBStats
+);
+
+// Get RGB stats for a specific driver
+router.get(
+  '/rgb/stats/:driverId',
+  authorize('Admin', 'Supervisor', 'Driver'),
+  returnedStockController.getDriverRGBStats
+);
+
 // Prepare RGB tracking after PDF extraction (Admin/Supervisor only)
 router.post(
   '/rgb/prepare/:pickListId',

@@ -9,7 +9,6 @@ const rgbTrackingSchema = new mongoose.Schema({
   pickListId: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'PickListExtracted',
-    required: true,
     index: true
   },
   driverId: {
@@ -18,12 +17,55 @@ const rgbTrackingSchema = new mongoose.Schema({
     required: true,
     index: true
   },
+  driverName: {
+    type: String
+  },
+  driverLoadId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'DriverLoad',
+    index: true
+  },
+  cashCollectionId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'CashCollection'
+  },
+  loadNumber: String,
+  pickListNumber: String,
   date: {
     type: Date,
     required: true,
     default: Date.now,
     index: true
   },
+  
+  // ======== NEW: Simple RGB Calculation ========
+  // From PDF "Total of RGB" row (Category 2 column)
+  rgbTotalSellQty: {
+    type: Number,
+    default: 0
+  },
+  // Driver input from Empty Bottles Received field
+  emptyBottlesReceived: {
+    type: Number,
+    default: 0
+  },
+  // Calculation: rgbTotalSellQty - emptyBottlesReceived
+  // Positive = Short, Negative = More
+  dayWiseShortMore: {
+    type: Number,
+    default: 0
+  },
+  // Cumulative short/more for this driver
+  cumulativeShortMore: {
+    type: Number,
+    default: 0
+  },
+  // Previous cumulative (for audit trail)
+  previousCumulative: {
+    type: Number,
+    default: 0
+  },
+  // ======== END NEW ========
   
   // Full bottle returns (unsold)
   totalLoadedCrates: {

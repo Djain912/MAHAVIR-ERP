@@ -9,6 +9,7 @@ import Wholesaler from '../models/Wholesaler.js';
 import ChequeManagement from '../models/ChequeManagement.js';
 import CounterSaleOrder from '../models/CounterSaleOrder.js';
 import CreditManagement from '../models/CreditManagement.js';
+import CashCollection from '../models/CashCollection.js';
 import mongoose from 'mongoose';
 
 /**
@@ -91,6 +92,48 @@ export const createLedgerEntry = async (data) => {
     totalCreditBalance: runningBalance,
     lastCreditUpdate: new Date()
   });
+
+  // ============ SYNC TO CASHCOLLECTION.creditAllocations (FOR DRIVER APP) ============
+  // When credit is received (negative amount), sync to CashCollection.creditAllocations
+  if (transactionType === 'CREDIT_RECEIVED' && amount < 0 && customerId && invoiceNumber) {
+    try {
+      const receivedAmount = Math.abs(amount);
+      
+      // Find CashCollections with this customer's credit allocation matching the invoice
+      const collections = await CashCollection.find({
+        'creditAllocations.shopId': customerId,
+        $or: [
+          { 'creditAllocations.invoiceNumber': invoiceNumber },
+          { 'creditAllocations.billReference.billNumber': invoiceNumber }
+        ]
+      });
+
+      for (const collection of collections) {
+        let updated = false;
+        for (const creditAlloc of collection.creditAllocations) {
+          // Match by shopId AND (invoiceNumber OR billReference.billNumber)
+          const shopIdMatch = creditAlloc.shopId?.toString() === customerId.toString();
+          const invoiceMatch = creditAlloc.invoiceNumber === invoiceNumber ||
+                               creditAlloc.billReference?.billNumber === invoiceNumber;
+          
+          if (shopIdMatch && invoiceMatch) {
+            // Update receivedAmount
+            creditAlloc.receivedAmount = (creditAlloc.receivedAmount || 0) + receivedAmount;
+            updated = true;
+            console.log(`📝 [createLedgerEntry] Synced CashCollection creditAllocation: ${creditAlloc.shopName} - Invoice ${invoiceNumber}, Received: ₹${creditAlloc.receivedAmount}`);
+          }
+        }
+        
+        if (updated) {
+          await collection.save();
+        }
+      }
+    } catch (syncError) {
+      console.error(`⚠️ [createLedgerEntry] Failed to sync to CashCollection:`, syncError.message);
+      // Don't throw - just log warning, ledger entry is still valid
+    }
+  }
+  // ============ END SYNC TO CASHCOLLECTION ============
 
   return ledgerEntry;
   } catch (error) {
@@ -638,6 +681,42 @@ export const allocatePaymentToInvoices = async (paymentData) => {
       console.log(`📝 Updated CreditManagement for ${customerName}: Outstanding ₹${newOutstanding}, Total Received ₹${newTotalReceived}`);
     }
 
+    // ============ SYNC TO CASHCOLLECTION.creditAllocations (FOR DRIVER APP) ============
+    // This is CRITICAL - driver app fetches credits from CashCollection.creditAllocations
+    // When credit is received, we MUST update the receivedAmount in creditAllocations
+    for (const allocation of allocations) {
+      // Find CashCollections with this customer's credit allocation matching the invoice
+      const collections = await CashCollection.find({
+        'creditAllocations.shopId': customerId,
+        $or: [
+          { 'creditAllocations.invoiceNumber': allocation.invoiceNumber },
+          { 'creditAllocations.billReference.billNumber': allocation.invoiceNumber }
+        ]
+      }).session(session);
+
+      for (const collection of collections) {
+        let updated = false;
+        for (const creditAlloc of collection.creditAllocations) {
+          // Match by shopId AND (invoiceNumber OR billReference.billNumber)
+          const shopIdMatch = creditAlloc.shopId?.toString() === customerId.toString();
+          const invoiceMatch = creditAlloc.invoiceNumber === allocation.invoiceNumber ||
+                               creditAlloc.billReference?.billNumber === allocation.invoiceNumber;
+          
+          if (shopIdMatch && invoiceMatch) {
+            // Update receivedAmount
+            creditAlloc.receivedAmount = (creditAlloc.receivedAmount || 0) + parseFloat(allocation.amount);
+            updated = true;
+            console.log(`📝 Synced CashCollection creditAllocation: ${creditAlloc.shopName} - Invoice ${allocation.invoiceNumber}, Received: ₹${creditAlloc.receivedAmount}`);
+          }
+        }
+        
+        if (updated) {
+          await collection.save({ session });
+        }
+      }
+    }
+    // ============ END SYNC TO CASHCOLLECTION ============
+
     // Update customer's total credit balance
     const CustomerModel = customerType === 'Retailer' ? Retailer : Wholesaler;
     const finalBalance = await CreditLedger.getCurrentBalance(customerId);
@@ -725,7 +804,7 @@ export const getCustomerOutstandingInvoices = async (customerId, customerType) =
  */
 export const getDayWiseInvoiceReport = async (filters = {}) => {
   try {
-    const { startDate, endDate, partyType, search, salesmanId, driverId } = filters;
+    const { startDate, endDate, partyType, search, salesmanId, driverId, managerSearch } = filters;
     
     // Build query
     const query = {
@@ -809,6 +888,7 @@ export const getDayWiseInvoiceReport = async (filters = {}) => {
           balanceAmount: balance?.remainingBalance || Math.abs(entry.amount || 0),
           remarks: entry.description || '',
           salesmanName: entry.driverName || entry.driverId?.name || '-',
+          managerName: entry.managerName || '-', // MGR Name
           driverId: entry.driverId,
           createdAt: entry.createdAt
         });
@@ -816,7 +896,15 @@ export const getDayWiseInvoiceReport = async (filters = {}) => {
     }
     
     // Convert to array
-    const invoices = Array.from(invoiceMap.values());
+    let invoices = Array.from(invoiceMap.values());
+    
+    // Filter by manager name if provided
+    if (managerSearch) {
+      const managerSearchLower = managerSearch.toLowerCase();
+      invoices = invoices.filter(inv => 
+        inv.managerName && inv.managerName.toLowerCase().includes(managerSearchLower)
+      );
+    }
     
     // Group by date for day-wise view
     const dayWiseData = {};

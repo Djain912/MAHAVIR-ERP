@@ -283,7 +283,7 @@ const WholesalerManagement = () => {
         </div>
         
         {/* Tab Navigation */}
-        <div className="mb-3">
+        {/* <div className="mb-3">
           <div className="border-b-2 border-gray-400">
             <nav className="flex gap-2">
               <button
@@ -308,7 +308,7 @@ const WholesalerManagement = () => {
               </button>
             </nav>
           </div>
-        </div>
+        </div> */}
 
         {/* Wholesalers Tab Content */}
         {activeTab === 'wholesalers' && (

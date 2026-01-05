@@ -1072,6 +1072,50 @@ export const markOrderPaid = async (req, res) => {
       order.paymentStatus = 'Partial';
     }
 
+    // ======== STOCK DEDUCTION ON PAYMENT ========
+    // Deduct stock when payment is made (Partial or Paid) if not already deducted
+    // This ensures stock is deducted at payment time, not just at load finalization
+    if (!order.stockDeducted && (order.paymentStatus === 'Partial' || order.paymentStatus === 'Paid')) {
+      try {
+        console.log(`📦 Deducting stock for counter sale order ${order.orderNumber}`);
+        
+        for (const item of order.items) {
+          if (!item.productId || !item.quantity) continue;
+          
+          const product = await Product.findById(item.productId);
+          if (product) {
+            const previousQty = product.quantity || 0;
+            const newQty = Math.max(0, previousQty - item.quantity);
+            
+            await Product.findByIdAndUpdate(item.productId, {
+              quantity: newQty,
+              $push: {
+                quantityHistory: {
+                  date: new Date(),
+                  quantity: -item.quantity,
+                  reason: `Counter Sale Order ${order.orderNumber} - Payment (${order.paymentStatus})`,
+                  balanceAfter: newQty
+                }
+              }
+            });
+            
+            console.log(`  - ${item.productName}: ${previousQty} → ${newQty} (deducted ${item.quantity})`);
+          }
+        }
+        
+        // Mark stock as deducted to prevent double deduction during finalize
+        order.stockDeducted = true;
+        order.stockDeductedAt = new Date();
+        order.stockDeductedBy = req.user._id;
+        
+        console.log(`✅ Stock deducted for order ${order.orderNumber} on payment`);
+      } catch (stockError) {
+        console.error(`❌ Error deducting stock for order ${order.orderNumber}:`, stockError);
+        // Don't fail the payment if stock deduction fails
+      }
+    }
+    // ======== END STOCK DEDUCTION ========
+
     await order.save();
 
     // Get updated credit info

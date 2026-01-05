@@ -27,7 +27,6 @@ const DENOMINATIONS = [
 
 const DISPATCH_TABS = [
   { key: 'Picklist', label: 'Picklist', color: '#3B82F6' },
-  { key: 'ManualProducts', label: 'Manual', color: '#8B5CF6' },
   { key: 'CounterSales', label: 'Counter', color: '#10B981' },
   { key: 'Common', label: 'Common', color: '#F59E0B' },
 ];
@@ -70,9 +69,8 @@ export default function CashCollectionScreenV2({ route, navigation }) {
   const [showProductSearch, setShowProductSearch] = useState(false);
   const [productSearch, setProductSearch] = useState('');
 
-  // Collection sections for each dispatch type
+  // Collection sections for each dispatch type (ManualProducts removed)
   const [picklistCollection, setPicklistCollection] = useState(getDefaultSection());
-  const [manualProductsCollection, setManualProductsCollection] = useState(getDefaultSection());
   const [counterSalesCollection, setCounterSalesCollection] = useState(getDefaultSection());
   
   // Common tab - for common fields only (not counted in grand totals)
@@ -82,18 +80,30 @@ export default function CashCollectionScreenV2({ route, navigation }) {
   const [dailyExpenseAmount, setDailyExpenseAmount] = useState('');
   const [expenseNotes, setExpenseNotes] = useState('');
   const [emptyBottlesReceived, setEmptyBottlesReceived] = useState('');
-  const [creditReceivedAmount, setCreditReceivedAmount] = useState('');
-  const [bounceReceivedAmount, setBounceReceivedAmount] = useState('');
+  // Credit Received - Cash and Cheque separately
+  const [creditReceivedCash, setCreditReceivedCash] = useState('');
+  const [creditReceivedCheque, setCreditReceivedCheque] = useState('');
+  // Bounce Received - Cash and Cheque separately
+  const [bounceReceivedCash, setBounceReceivedCash] = useState('');
+  const [bounceReceivedCheque, setBounceReceivedCheque] = useState('');
   const [notes, setNotes] = useState('');
 
   // Wrapped setters with logging for debugging
-  const handleSetCreditReceivedAmount = (value) => {
-    console.log('[State Update] Credit Received Amount:', value);
-    setCreditReceivedAmount(value);
+  const handleSetCreditReceivedCash = (value) => {
+    console.log('[State Update] Credit Received Cash:', value);
+    setCreditReceivedCash(value);
   };
-  const handleSetBounceReceivedAmount = (value) => {
-    console.log('[State Update] Bounce Received Amount:', value);
-    setBounceReceivedAmount(value);
+  const handleSetCreditReceivedCheque = (value) => {
+    console.log('[State Update] Credit Received Cheque:', value);
+    setCreditReceivedCheque(value);
+  };
+  const handleSetBounceReceivedCash = (value) => {
+    console.log('[State Update] Bounce Received Cash:', value);
+    setBounceReceivedCash(value);
+  };
+  const handleSetBounceReceivedCheque = (value) => {
+    console.log('[State Update] Bounce Received Cheque:', value);
+    setBounceReceivedCheque(value);
   };
   const handleSetDailyExpenseAmount = (value) => {
     console.log('[State Update] Daily Expense Amount:', value);
@@ -145,19 +155,8 @@ export default function CashCollectionScreenV2({ route, navigation }) {
       }));
     }
 
-    // Initialize Manual Products section
-    if (driverLoad.manualProductsTotals) {
-      setManualProductsCollection(prev => ({
-        ...prev,
-        expectedAmount: driverLoad.manualProductsTotals?.totalValue || 0,
-        billDetails: driverLoad.manualProducts?.map((mp, idx) => ({
-          billNumber: `MP-${idx + 1}`,
-          billAmount: (mp.quantity || 0) * (mp.mrp || mp.price || 0),
-          referenceId: mp.productId,
-          referenceType: 'ManualProduct',
-        })) || [],
-      }));
-    }
+    // Initialize Manual Products section - REMOVED: Manual Products feature disabled
+    // manualProductsTotals is no longer used
 
     // Initialize Counter Sales section with full order details
     if (driverLoad.counterSalesTotals) {
@@ -222,7 +221,6 @@ export default function CashCollectionScreenV2({ route, navigation }) {
   const getCurrentSection = () => {
     switch (activeTab) {
       case 'Picklist': return picklistCollection;
-      case 'ManualProducts': return manualProductsCollection;
       case 'CounterSales': return counterSalesCollection;
       case 'Common': return commonCollection;
       default: return picklistCollection;
@@ -233,9 +231,6 @@ export default function CashCollectionScreenV2({ route, navigation }) {
     switch (activeTab) {
       case 'Picklist':
         setPicklistCollection(typeof updater === 'function' ? updater : () => updater);
-        break;
-      case 'ManualProducts':
-        setManualProductsCollection(typeof updater === 'function' ? updater : () => updater);
         break;
       case 'CounterSales':
         setCounterSalesCollection(typeof updater === 'function' ? updater : () => updater);
@@ -341,26 +336,25 @@ export default function CashCollectionScreenV2({ route, navigation }) {
     }).slice(0, 20);
   };
 
-  // Calculate grand totals (from all 3 sections)
+  // Calculate grand totals (from 2 sections: Picklist and Counter - ManualProducts removed)
   const getGrandTotals = () => {
     const picklistTotals = calculateSectionTotals(picklistCollection);
-    const manualTotals = calculateSectionTotals(manualProductsCollection);
     const counterTotals = calculateSectionTotals(counterSalesCollection);
 
     return {
-      totalExpected: parseFloat(picklistCollection.expectedAmount || 0) + parseFloat(manualProductsCollection.expectedAmount || 0) + parseFloat(counterSalesCollection.expectedAmount || 0),
-      totalCash: parseFloat(picklistTotals.cashTotal || 0) + parseFloat(manualTotals.cashTotal || 0) + parseFloat(counterTotals.cashTotal || 0),
-      totalCheque: parseFloat(picklistTotals.chequeTotal || 0) + parseFloat(manualTotals.chequeTotal || 0) + parseFloat(counterTotals.chequeTotal || 0),
-      totalCredit: parseFloat(picklistTotals.creditTotal || 0) + parseFloat(manualTotals.creditTotal || 0) + parseFloat(counterTotals.creditTotal || 0),
-      totalCancelled: parseFloat(picklistTotals.cancelTotal || 0) + parseFloat(manualTotals.cancelTotal || 0) + parseFloat(counterTotals.cancelTotal || 0),
-      totalCollected: parseFloat(picklistTotals.totalCollected || 0) + parseFloat(manualTotals.totalCollected || 0) + parseFloat(counterTotals.totalCollected || 0) + (parseFloat(dailyExpenseAmount) || 0),
+      totalExpected: parseFloat(picklistCollection.expectedAmount || 0) + parseFloat(counterSalesCollection.expectedAmount || 0),
+      totalCash: parseFloat(picklistTotals.cashTotal || 0) + parseFloat(counterTotals.cashTotal || 0),
+      totalCheque: parseFloat(picklistTotals.chequeTotal || 0) + parseFloat(counterTotals.chequeTotal || 0),
+      totalCredit: parseFloat(picklistTotals.creditTotal || 0) + parseFloat(counterTotals.creditTotal || 0),
+      totalCancelled: parseFloat(picklistTotals.cancelTotal || 0) + parseFloat(counterTotals.cancelTotal || 0),
+      totalCollected: parseFloat(picklistTotals.totalCollected || 0) + parseFloat(counterTotals.totalCollected || 0) + (parseFloat(dailyExpenseAmount) || 0),
     };
   };
 
   const handleSubmit = async () => {
     const grandTotals = getGrandTotals();
 
-    // Totals from 3 sections only (no separate common section)
+    // Totals from 2 sections only (Picklist + Counter, ManualProducts removed)
     const finalTotalCollected = grandTotals.totalCollected;
     const finalTotalCredit = grandTotals.totalCredit;
 
@@ -369,19 +363,22 @@ export default function CashCollectionScreenV2({ route, navigation }) {
       return;
     }
 
+    // Calculate total credit/bounce received
+    const totalCreditReceived = (parseFloat(creditReceivedCash) || 0) + (parseFloat(creditReceivedCheque) || 0);
+    const totalBounceReceived = (parseFloat(bounceReceivedCash) || 0) + (parseFloat(bounceReceivedCheque) || 0);
+
     const variance = grandTotals.totalExpected - (grandTotals.totalCancelled + finalTotalCollected + finalTotalCredit);
 
     Alert.alert(
       'Confirm Submission',
       `Picklist: ₹${formatCurrency(calculateSectionTotals(picklistCollection).totalCollected)}\n` +
-      `Manual: ₹${formatCurrency(calculateSectionTotals(manualProductsCollection).totalCollected)}\n` +
       `Counter: ₹${formatCurrency(calculateSectionTotals(counterSalesCollection).totalCollected)}\n\n` +
       `Total Cash: ₹${formatCurrency(grandTotals.totalCash)}\n` +
       `Total Cheque: ₹${formatCurrency(grandTotals.totalCheque)}\n` +
       `Total Credit: ₹${formatCurrency(finalTotalCredit)}\n` +
       `Total Cancelled: ₹${formatCurrency(grandTotals.totalCancelled)}\n\n` +
-      `Credit Received: ₹${formatCurrency(creditReceivedAmount || 0)}\n` +
-      `Bounce Received: ₹${formatCurrency(bounceReceivedAmount || 0)}\n` +
+      `Credit Received: ₹${formatCurrency(totalCreditReceived)} (Cash: ₹${formatCurrency(creditReceivedCash)}, Cheque: ₹${formatCurrency(creditReceivedCheque)})\n` +
+      `Bounce Received: ₹${formatCurrency(totalBounceReceived)} (Cash: ₹${formatCurrency(bounceReceivedCash)}, Cheque: ₹${formatCurrency(bounceReceivedCheque)})\n` +
       `Daily Expense: ₹${formatCurrency(dailyExpenseAmount || 0)}\n` +
       `Empty Bottles: ${emptyBottlesReceived || 0}\n\n` +
       `Variance: ₹${formatCurrency(variance)}\n\n` +
@@ -500,7 +497,7 @@ export default function CashCollectionScreenV2({ route, navigation }) {
         
         // ========== SEPARATE SECTIONS ==========
         picklistCollection: formatSection(picklistCollection),
-        manualProductsCollection: formatSection(manualProductsCollection),
+        manualProductsCollection: formatSection({ denominations: [], coins: 0, chequeDetails: [], billCancelItems: [], productsAdded: [] }), // Empty for backward compatibility
         counterSalesCollection: formatSection(counterSalesCollection, true), // Include orders with customer details
         
         // ========== COMMON COLLECTION (aggregated from common fields) ==========
@@ -510,13 +507,13 @@ export default function CashCollectionScreenV2({ route, navigation }) {
           emptyBottlesReceived: parseInt(emptyBottlesReceived) || 0,
           fullCratesReturned: 0,
           emptyCratesReturned: 0,
-          // Credit/Bounce Received - Store as TOTAL only, admin will bifurcate cash/cheque later
-          creditReceivedCash: 0,
-          creditReceivedCheque: 0,
-          totalCreditReceived: parseFloat(creditReceivedAmount) || 0,
-          bounceReceivedCash: 0,
-          bounceReceivedCheque: 0,
-          totalBounceReceived: parseFloat(bounceReceivedAmount) || 0,
+          // Credit/Bounce Received - Now with Cash and Cheque breakdown
+          creditReceivedCash: parseFloat(creditReceivedCash) || 0,
+          creditReceivedCheque: parseFloat(creditReceivedCheque) || 0,
+          totalCreditReceived: (parseFloat(creditReceivedCash) || 0) + (parseFloat(creditReceivedCheque) || 0),
+          bounceReceivedCash: parseFloat(bounceReceivedCash) || 0,
+          bounceReceivedCheque: parseFloat(bounceReceivedCheque) || 0,
+          totalBounceReceived: (parseFloat(bounceReceivedCash) || 0) + (parseFloat(bounceReceivedCheque) || 0),
           creditReceivedAt: new Date().toISOString(),
           bounceReceivedAt: new Date().toISOString(),
           expenseAddedAt: new Date().toISOString(),
@@ -524,7 +521,7 @@ export default function CashCollectionScreenV2({ route, navigation }) {
           submittedAt: new Date().toISOString(),
         },
         
-        // Grand totals (from 3 sections: Picklist, Manual, Counter)
+        // Grand totals (from 2 sections: Picklist, Counter)
         grandTotals: {
           totalExpected: grandTotals.totalExpected,
           totalCollected: grandTotals.totalCollected,
@@ -532,8 +529,12 @@ export default function CashCollectionScreenV2({ route, navigation }) {
           totalCheque: grandTotals.totalCheque,
           totalCredit: grandTotals.totalCredit,
           totalCancelled: grandTotals.totalCancelled,
-          totalCreditReceived: parseFloat(creditReceivedAmount) || 0,
-          totalBounceReceived: parseFloat(bounceReceivedAmount) || 0,
+          totalCreditReceived: (parseFloat(creditReceivedCash) || 0) + (parseFloat(creditReceivedCheque) || 0),
+          totalBounceReceived: (parseFloat(bounceReceivedCash) || 0) + (parseFloat(bounceReceivedCheque) || 0),
+          creditReceivedCash: parseFloat(creditReceivedCash) || 0,
+          creditReceivedCheque: parseFloat(creditReceivedCheque) || 0,
+          bounceReceivedCash: parseFloat(bounceReceivedCash) || 0,
+          bounceReceivedCheque: parseFloat(bounceReceivedCheque) || 0,
           variance: grandTotals.totalExpected - (grandTotals.totalCancelled + grandTotals.totalCollected + grandTotals.totalCredit),
         },
 
@@ -541,7 +542,6 @@ export default function CashCollectionScreenV2({ route, navigation }) {
         // Format legacy denominations with correct field names
         denominations: [
           ...picklistCollection.denominations,
-          ...manualProductsCollection.denominations,
           ...counterSalesCollection.denominations,
         ].filter(d => d.count > 0).map(d => ({
           noteValue: d.denomination,    // Schema expects noteValue
@@ -549,20 +549,18 @@ export default function CashCollectionScreenV2({ route, navigation }) {
           totalValue: d.total || (d.denomination * (parseInt(d.count) || 0)),  // Schema expects totalValue
         })),
         coins: (parseFloat(picklistCollection.coins) || 0) + 
-               (parseFloat(manualProductsCollection.coins) || 0) + 
                (parseFloat(counterSalesCollection.coins) || 0),
         totalCashCollected: grandTotals.totalCash,
         totalChequeReceived: grandTotals.totalCheque,
         totalOnlineReceived: 0,
         totalCreditGiven: grandTotals.totalCredit,
-        // Credit/Bounce Received - Store as TOTAL only, admin bifurcates later
-        creditReceivedCash: 0,
-        creditReceivedCheque: 0,
-        bounceReceivedCash: 0,
-        bounceReceivedCheque: 0,
+        // Credit/Bounce Received - Now with Cash and Cheque breakdown
+        creditReceivedCash: parseFloat(creditReceivedCash) || 0,
+        creditReceivedCheque: parseFloat(creditReceivedCheque) || 0,
+        bounceReceivedCash: parseFloat(bounceReceivedCash) || 0,
+        bounceReceivedCheque: parseFloat(bounceReceivedCheque) || 0,
         billCancelItems: [
           ...picklistCollection.billCancelItems,
-          ...manualProductsCollection.billCancelItems,
           ...counterSalesCollection.billCancelItems,
         ].filter(item => item.productId && item.quantity).map(item => ({
           productId: item.productId,
@@ -581,8 +579,10 @@ export default function CashCollectionScreenV2({ route, navigation }) {
 
       console.log('[Submit] Collection V2:', JSON.stringify(collectionData, null, 2));
       console.log('[Submit] Common Fields State:', {
-        creditReceivedAmount,
-        bounceReceivedAmount,
+        creditReceivedCash,
+        creditReceivedCheque,
+        bounceReceivedCash,
+        bounceReceivedCheque,
         dailyExpenseAmount,
         emptyBottlesReceived,
         expenseNotes,
@@ -628,7 +628,6 @@ export default function CashCollectionScreenV2({ route, navigation }) {
           let tabTotals;
           switch(tab.key) {
             case 'Picklist': tabTotals = calculateSectionTotals(picklistCollection); break;
-            case 'ManualProducts': tabTotals = calculateSectionTotals(manualProductsCollection); break;
             case 'CounterSales': tabTotals = calculateSectionTotals(counterSalesCollection); break;
             case 'Common': tabTotals = { cashTotal: 0, chequeTotal: 0, creditTotal: 0, totalCollected: 0 }; break;
             default: tabTotals = { totalCollected: 0 };
@@ -901,14 +900,23 @@ export default function CashCollectionScreenV2({ route, navigation }) {
             <Text style={styles.summaryLabel}>Credit:</Text>
             <Text style={[styles.summaryValue, { color: '#F59E0B' }]}>₹{formatCurrency(sectionTotals.creditTotal)}</Text>
           </View>
+          {/* Show Daily Expense in Picklist section summary */}
+          {activeTab === 'Picklist' && (parseFloat(dailyExpenseAmount) || 0) > 0 && (
+            <View style={styles.summaryRow}>
+              <Text style={styles.summaryLabel}>Expense:</Text>
+              <Text style={[styles.summaryValue, { color: '#DC2626' }]}>₹{formatCurrency(dailyExpenseAmount)}</Text>
+            </View>
+          )}
           {!isCommonTab && (
             <View style={[styles.summaryRow, styles.varianceRow]}>
               <Text style={styles.varianceLabel}>Variance:</Text>
+              {/* Variance = Expected - (Cancelled + Cash + Cheque + Credit + Expense) */}
+              {/* Expense is only added for Picklist section since that's where expected collection comes from */}
               <Text style={[styles.varianceValue, { 
-                color: (section.expectedAmount - (sectionTotals.cancelTotal + sectionTotals.totalCollected + sectionTotals.creditTotal)) <= 0 ? '#16A34A' : '#DC2626' 
+                color: (section.expectedAmount - (sectionTotals.cancelTotal + sectionTotals.totalCollected + sectionTotals.creditTotal + (activeTab === 'Picklist' ? (parseFloat(dailyExpenseAmount) || 0) : 0))) <= 0 ? '#16A34A' : '#DC2626' 
               }]}>
-                {(section.expectedAmount - (sectionTotals.cancelTotal + sectionTotals.totalCollected + sectionTotals.creditTotal)) <= 0 ? '' : '+'}
-                ₹{formatCurrency(Math.abs(section.expectedAmount - (sectionTotals.cancelTotal + sectionTotals.totalCollected + sectionTotals.creditTotal)))}
+                {(section.expectedAmount - (sectionTotals.cancelTotal + sectionTotals.totalCollected + sectionTotals.creditTotal + (activeTab === 'Picklist' ? (parseFloat(dailyExpenseAmount) || 0) : 0))) <= 0 ? '' : '+'}
+                ₹{formatCurrency(Math.abs(section.expectedAmount - (sectionTotals.cancelTotal + sectionTotals.totalCollected + sectionTotals.creditTotal + (activeTab === 'Picklist' ? (parseFloat(dailyExpenseAmount) || 0) : 0))))}
               </Text>
             </View>
           )}
@@ -923,25 +931,61 @@ export default function CashCollectionScreenV2({ route, navigation }) {
           {/* Credit Received */}
           <View style={styles.commonFieldGroup}>
             <Text style={styles.commonFieldLabel}>Credit Received (Previous Credit Collection)</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="₹0"
-              keyboardType="numeric"
-              value={creditReceivedAmount}
-              onChangeText={handleSetCreditReceivedAmount}
-            />
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 12, color: '#16A34A', marginBottom: 4, fontWeight: '600' }}>Cash</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="₹0"
+                  keyboardType="numeric"
+                  value={creditReceivedCash}
+                  onChangeText={handleSetCreditReceivedCash}
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 12, color: '#3B82F6', marginBottom: 4, fontWeight: '600' }}>Cheque</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="₹0"
+                  keyboardType="numeric"
+                  value={creditReceivedCheque}
+                  onChangeText={handleSetCreditReceivedCheque}
+                />
+              </View>
+            </View>
+            <Text style={{ fontSize: 12, color: '#666', marginTop: 4 }}>
+              Total: ₹{formatCurrency((parseFloat(creditReceivedCash) || 0) + (parseFloat(creditReceivedCheque) || 0))}
+            </Text>
           </View>
 
           {/* Bounce Received */}
           <View style={styles.commonFieldGroup}>
             <Text style={styles.commonFieldLabel}>Bounce Received (Bounced Cheque Recovery)</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="₹0"
-              keyboardType="numeric"
-              value={bounceReceivedAmount}
-              onChangeText={handleSetBounceReceivedAmount}
-            />
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 12, color: '#16A34A', marginBottom: 4, fontWeight: '600' }}>Cash</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="₹0"
+                  keyboardType="numeric"
+                  value={bounceReceivedCash}
+                  onChangeText={handleSetBounceReceivedCash}
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 12, color: '#3B82F6', marginBottom: 4, fontWeight: '600' }}>Cheque</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="₹0"
+                  keyboardType="numeric"
+                  value={bounceReceivedCheque}
+                  onChangeText={handleSetBounceReceivedCheque}
+                />
+              </View>
+            </View>
+            <Text style={{ fontSize: 12, color: '#666', marginTop: 4 }}>
+              Total: ₹{formatCurrency((parseFloat(bounceReceivedCash) || 0) + (parseFloat(bounceReceivedCheque) || 0))}
+            </Text>
           </View>
 
           {/* Daily Expense */}
@@ -1002,11 +1046,15 @@ export default function CashCollectionScreenV2({ route, navigation }) {
           </View>
           <View style={styles.grandTotalRow}>
             <Text style={styles.grandLabel}>Credit Received:</Text>
-            <Text style={[styles.grandValue, { color: '#86EFAC' }]}>₹{formatCurrency(creditReceivedAmount || 0)}</Text>
+            <Text style={[styles.grandValue, { color: '#86EFAC' }]}>
+              ₹{formatCurrency((parseFloat(creditReceivedCash) || 0) + (parseFloat(creditReceivedCheque) || 0))}
+            </Text>
           </View>
           <View style={styles.grandTotalRow}>
             <Text style={styles.grandLabel}>Bounce Received:</Text>
-            <Text style={[styles.grandValue, { color: '#86EFAC' }]}>₹{formatCurrency(bounceReceivedAmount || 0)}</Text>
+            <Text style={[styles.grandValue, { color: '#86EFAC' }]}>
+              ₹{formatCurrency((parseFloat(bounceReceivedCash) || 0) + (parseFloat(bounceReceivedCheque) || 0))}
+            </Text>
           </View>
           <View style={styles.grandTotalRow}>
             <Text style={styles.grandLabel}>Daily Expense:</Text>
@@ -1088,90 +1136,99 @@ export default function CashCollectionScreenV2({ route, navigation }) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F3F4F6',
+    backgroundColor: '#F8FAFC',
   },
   tabBar: {
     flexDirection: 'row',
-    backgroundColor: '#fff',
-    elevation: 4,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    gap: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
   },
   tab: {
     flex: 1,
-    paddingVertical: 10,
+    paddingVertical: 12,
+    paddingHorizontal: 8,
     alignItems: 'center',
-    borderBottomWidth: 3,
-    borderBottomColor: 'transparent',
+    borderRadius: 12,
+    backgroundColor: '#F1F5F9',
   },
   tabLabel: {
-    fontSize: 10,
-    fontWeight: '600',
+    fontSize: 12,
+    fontWeight: '700',
     color: '#6B7280',
   },
   tabLabelActive: {
-    color: '#fff',
+    color: '#FFFFFF',
   },
   tabAmount: {
-    fontSize: 9,
+    fontSize: 10,
     color: '#9CA3AF',
-    marginTop: 2,
+    marginTop: 3,
+    fontWeight: '600',
   },
   tabAmountActive: {
-    color: '#fff',
+    color: 'rgba(255,255,255,0.9)',
   },
   scrollView: {
     flex: 1,
   },
   card: {
-    backgroundColor: '#fff',
-    margin: 12,
-    marginBottom: 8,
-    borderRadius: 12,
-    padding: 16,
-    elevation: 2,
+    backgroundColor: '#FFFFFF',
+    marginHorizontal: 16,
+    marginTop: 12,
+    borderRadius: 16,
+    padding: 18,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.1,
-    shadowRadius: 2,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    elevation: 2,
   },
   cardTitle: {
-    fontSize: 16,
-    fontWeight: 'bold',
+    fontSize: 17,
+    fontWeight: '800',
     color: '#111827',
-    marginBottom: 12,
+    marginBottom: 10,
   },
   subtitle: {
     fontSize: 13,
     color: '#6B7280',
-    marginBottom: 12,
+    marginBottom: 14,
+    lineHeight: 18,
   },
   expectedRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginBottom: 8,
+    alignItems: 'center',
+    backgroundColor: '#F0FDF4',
+    padding: 14,
+    borderRadius: 12,
+    marginBottom: 10,
   },
   expectedLabel: {
     fontSize: 14,
-    color: '#374151',
+    color: '#166534',
+    fontWeight: '600',
   },
   expectedValue: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#16A34A',
+    fontSize: 22,
+    fontWeight: '800',
+    color: '#059669',
   },
   billsList: {
     marginTop: 8,
-    padding: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
     backgroundColor: '#F9FAFB',
-    borderRadius: 8,
+    borderRadius: 10,
   },
   billItem: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    paddingVertical: 4,
+    paddingVertical: 6,
   },
   billNumber: {
     fontSize: 13,
@@ -1179,50 +1236,53 @@ const styles = StyleSheet.create({
   },
   billAmount: {
     fontSize: 13,
-    fontWeight: '600',
+    fontWeight: '700',
     color: '#374151',
   },
   addBtn: {
-    backgroundColor: '#DC2626',
-    padding: 12,
-    borderRadius: 8,
+    backgroundColor: '#FEE2E2',
+    padding: 14,
+    borderRadius: 12,
     alignItems: 'center',
-    marginBottom: 12,
+    marginBottom: 14,
+    borderWidth: 1.5,
+    borderColor: '#FECACA',
+    borderStyle: 'dashed',
   },
   addBtnText: {
-    color: '#fff',
-    fontWeight: 'bold',
+    color: '#DC2626',
+    fontWeight: '700',
     fontSize: 14,
   },
   cancelItemCard: {
     backgroundColor: '#FEF2F2',
-    padding: 12,
-    borderRadius: 8,
-    marginBottom: 8,
+    padding: 14,
+    borderRadius: 12,
+    marginBottom: 10,
     borderWidth: 1,
-    borderColor: '#FCA5A5',
+    borderColor: '#FECACA',
   },
   itemHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 8,
+    marginBottom: 10,
   },
   itemName: {
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: '700',
     color: '#111827',
     flex: 1,
   },
   removeBtn: {
-    fontSize: 18,
+    fontSize: 20,
     color: '#DC2626',
     fontWeight: 'bold',
-    paddingHorizontal: 8,
+    paddingHorizontal: 10,
   },
   itemInputs: {
     flexDirection: 'row',
-    gap: 8,
+    gap: 10,
   },
   inputGroup: {
     flex: 1,
@@ -1230,174 +1290,188 @@ const styles = StyleSheet.create({
   inputLabel: {
     fontSize: 11,
     color: '#6B7280',
-    marginBottom: 4,
+    marginBottom: 5,
+    fontWeight: '600',
+    textTransform: 'uppercase',
   },
   smallInput: {
-    backgroundColor: '#fff',
-    padding: 8,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: '#D1D5DB',
-    fontSize: 14,
+    backgroundColor: '#FFFFFF',
+    padding: 10,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: '#E5E7EB',
+    fontSize: 15,
+    fontWeight: '600',
+    textAlign: 'center',
   },
   itemTotal: {
-    fontSize: 16,
-    fontWeight: 'bold',
+    fontSize: 17,
+    fontWeight: '800',
     color: '#DC2626',
-    paddingTop: 8,
+    paddingTop: 10,
   },
   denominationRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 8,
+    marginBottom: 10,
     backgroundColor: '#F9FAFB',
-    padding: 10,
-    borderRadius: 8,
+    padding: 12,
+    borderRadius: 12,
   },
   denominationLabel: {
     flex: 1,
   },
   denominationText: {
-    fontSize: 15,
-    fontWeight: '600',
+    fontSize: 16,
+    fontWeight: '700',
     color: '#111827',
   },
   denominationInput: {
-    width: 70,
-    borderWidth: 1,
-    borderColor: '#D1D5DB',
-    borderRadius: 6,
-    padding: 8,
-    fontSize: 14,
+    width: 72,
+    borderWidth: 1.5,
+    borderColor: '#E5E7EB',
+    borderRadius: 10,
+    padding: 10,
+    fontSize: 16,
     textAlign: 'center',
-    backgroundColor: '#fff',
-    marginRight: 10,
+    backgroundColor: '#FFFFFF',
+    marginRight: 12,
+    fontWeight: '600',
   },
   denominationTotal: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#16A34A',
-    minWidth: 70,
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#059669',
+    minWidth: 75,
     textAlign: 'right',
   },
   coinsSection: {
-    marginTop: 12,
-    padding: 12,
-    backgroundColor: '#FEF3C7',
-    borderRadius: 8,
+    marginTop: 14,
+    padding: 14,
+    backgroundColor: '#FEF9C3',
+    borderRadius: 12,
   },
   coinsLabel: {
     fontSize: 13,
-    fontWeight: '600',
-    color: '#92400E',
-    marginBottom: 8,
+    fontWeight: '700',
+    color: '#854D0E',
+    marginBottom: 10,
   },
   coinsInput: {
-    backgroundColor: '#fff',
-    borderWidth: 1,
-    borderColor: '#D1D5DB',
-    borderRadius: 6,
-    padding: 10,
-    fontSize: 14,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1.5,
+    borderColor: '#E5E7EB',
+    borderRadius: 10,
+    padding: 12,
+    fontSize: 16,
+    fontWeight: '600',
   },
   totalRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginTop: 12,
-    paddingTop: 12,
+    alignItems: 'center',
+    marginTop: 14,
+    paddingTop: 14,
     borderTopWidth: 2,
     borderTopColor: '#E5E7EB',
   },
   totalLabel: {
     fontSize: 16,
-    fontWeight: 'bold',
+    fontWeight: '800',
     color: '#111827',
   },
   totalValue: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#16A34A',
+    fontSize: 20,
+    fontWeight: '800',
+    color: '#059669',
   },
   input: {
-    borderWidth: 1,
-    borderColor: '#D1D5DB',
-    borderRadius: 8,
-    padding: 12,
+    borderWidth: 1.5,
+    borderColor: '#E5E7EB',
+    borderRadius: 12,
+    padding: 14,
     fontSize: 16,
-    backgroundColor: '#fff',
+    backgroundColor: '#FFFFFF',
+    fontWeight: '500',
   },
   summaryRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginBottom: 6,
+    marginBottom: 8,
   },
   summaryDivider: {
-    paddingTop: 8,
-    marginTop: 4,
+    paddingTop: 10,
+    marginTop: 6,
     borderTopWidth: 1,
-    borderTopColor: '#D1D5DB',
+    borderTopColor: '#E5E7EB',
   },
   summaryLabel: {
     fontSize: 14,
-    color: '#374151',
+    color: '#6B7280',
   },
   summaryValue: {
-    fontSize: 14,
-    fontWeight: '600',
+    fontSize: 15,
+    fontWeight: '700',
     color: '#111827',
   },
   varianceRow: {
     backgroundColor: '#F0F9FF',
-    padding: 10,
-    borderRadius: 6,
-    marginTop: 8,
+    padding: 12,
+    borderRadius: 10,
+    marginTop: 10,
   },
   varianceLabel: {
     fontSize: 15,
-    fontWeight: 'bold',
+    fontWeight: '800',
     color: '#111827',
   },
   varianceValue: {
-    fontSize: 16,
-    fontWeight: 'bold',
+    fontSize: 17,
+    fontWeight: '800',
   },
   commonFieldGroup: {
-    marginBottom: 16,
+    marginBottom: 18,
   },
   commonFieldLabel: {
     fontSize: 14,
-    fontWeight: '600',
-    color: '#92400E',
-    marginBottom: 8,
+    fontWeight: '700',
+    color: '#854D0E',
+    marginBottom: 10,
   },
   grandTotalRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginBottom: 6,
+    marginBottom: 8,
   },
   grandLabel: {
     fontSize: 14,
-    color: '#D1D5DB',
+    color: 'rgba(255,255,255,0.75)',
   },
   grandValue: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: '#fff',
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#FFFFFF',
   },
   submitButton: {
-    backgroundColor: '#000',
-    margin: 12,
-    padding: 16,
-    borderRadius: 12,
+    backgroundColor: '#111827',
+    marginHorizontal: 16,
+    marginTop: 16,
+    padding: 18,
+    borderRadius: 16,
     alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 8,
+    elevation: 4,
   },
   submitButtonDisabled: {
     backgroundColor: '#9CA3AF',
   },
   submitButtonText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: 'bold',
+    color: '#FFFFFF',
+    fontSize: 17,
+    fontWeight: '800',
   },
   // Modal styles
   modalOverlay: {
@@ -1406,82 +1480,84 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   modalContent: {
-    backgroundColor: '#fff',
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    padding: 16,
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    padding: 20,
     maxHeight: '80%',
   },
   modalHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 12,
+    marginBottom: 16,
   },
   modalTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
+    fontSize: 20,
+    fontWeight: '800',
     color: '#111827',
   },
   modalClose: {
-    fontSize: 24,
+    fontSize: 28,
     color: '#6B7280',
     padding: 4,
   },
   searchInput: {
-    borderWidth: 1,
-    borderColor: '#D1D5DB',
-    borderRadius: 8,
-    padding: 12,
+    borderWidth: 1.5,
+    borderColor: '#E5E7EB',
+    borderRadius: 12,
+    padding: 14,
     fontSize: 16,
-    marginBottom: 12,
+    marginBottom: 14,
+    backgroundColor: '#F9FAFB',
   },
   productList: {
     maxHeight: 400,
   },
   productItem: {
-    padding: 14,
+    padding: 16,
     borderBottomWidth: 1,
-    borderBottomColor: '#E5E7EB',
+    borderBottomColor: '#F1F5F9',
   },
   productName: {
     fontSize: 15,
-    fontWeight: '600',
+    fontWeight: '700',
     color: '#111827',
   },
   productCode: {
     fontSize: 12,
     color: '#6B7280',
-    marginTop: 2,
+    marginTop: 3,
   },
   productPrice: {
-    fontSize: 13,
-    color: '#16A34A',
-    fontWeight: '600',
-    marginTop: 2,
+    fontSize: 14,
+    color: '#059669',
+    fontWeight: '700',
+    marginTop: 3,
   },
   breakdownChipsContainer: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 8,
-    marginBottom: 12,
+    gap: 10,
+    marginBottom: 14,
   },
   breakdownChip: {
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderWidth: 1,
-    borderColor: '#0EA5E9',
+    backgroundColor: '#F0F9FF',
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderWidth: 1.5,
+    borderColor: '#BAE6FD',
   },
   breakdownChipText: {
     fontSize: 14,
-    fontWeight: 'bold',
+    fontWeight: '800',
     color: '#0369A1',
   },
   breakdownChipAmount: {
     fontSize: 12,
     color: '#0EA5E9',
-    marginTop: 2,
+    marginTop: 3,
+    fontWeight: '600',
   },
 });

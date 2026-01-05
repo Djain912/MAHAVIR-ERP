@@ -814,7 +814,7 @@ export default function DriverLoadBuilder() {
 
       {/* Step 1: Select Source */}
       {activeStep === 'picklist' && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* Left Column - Upload or Select Picklist */}
           <Card>
             <div className="p-1">
@@ -910,64 +910,10 @@ export default function DriverLoadBuilder() {
             </div>
           </Card>
 
-          {/* Right Column - Create Without Picklist */}
+          {/* Right Column - Counter Sales Only */}
           <Card>
             <div className="p-1">
-              <h2 className="text-lg font-semibold text-slate-800 mb-4">Option 2: Manual Load</h2>
-              <p className="text-sm text-slate-500 mb-6">
-                Create a load without picklist for Counter Sales or Manual Products only.
-                Perfect for scheduled deliveries decided a day before.
-              </p>
-
-              <div className="space-y-4">
-                {/* Driver Selection */}
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1.5">Select Driver *</label>
-                  <select
-                    value={selectedDriverId}
-                    onChange={(e) => setSelectedDriverId(e.target.value)}
-                    className="w-full px-3 py-2.5 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500 bg-white"
-                  >
-                    <option value="">-- Choose Driver --</option>
-                    {drivers.map(driver => (
-                      <option key={driver._id} value={driver._id}>
-                        {driver.name} ({driver.phone})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* Scheduled Date */}
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1.5">
-                    Scheduled Delivery Date *
-                  </label>
-                  <input
-                    type="date"
-                    value={scheduledDate}
-                    onChange={(e) => setScheduledDate(e.target.value)}
-                    min={new Date().toISOString().split('T')[0]}
-                    className="w-full px-3 py-2.5 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500"
-                  />
-                  <p className="text-xs text-slate-400 mt-1">Driver will see this load on the selected date</p>
-                </div>
-
-                {/* Create Button */}
-                <button
-                  onClick={handleCreateLoadWithoutPicklist}
-                  disabled={!selectedDriverId || assigningDriver}
-                  className="w-full mt-4 px-4 py-3 bg-slate-800 text-white font-medium rounded-lg hover:bg-slate-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                >
-                  {assigningDriver ? 'Creating...' : 'Create Manual Load →'}
-                </button>
-              </div>
-            </div>
-          </Card>
-
-          {/* Third Column - Counter Sales Only */}
-          <Card>
-            <div className="p-1">
-              <h2 className="text-lg font-semibold text-slate-800 mb-4">Option 3: Counter Sales Only</h2>
+              <h2 className="text-lg font-semibold text-slate-800 mb-4">Option 2: Counter Sales Only</h2>
               <p className="text-sm text-slate-500 mb-6">
                 Assign counter sale orders directly to a driver without picklist.
                 Quick assignment for counter sales deliveries.
@@ -1210,16 +1156,11 @@ export default function DriverLoadBuilder() {
 
           {/* Summary Stats */}
           {loadTotals && (
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <div className="grid grid-cols-3 gap-4">
               <div className="bg-white rounded-lg border border-slate-200 p-4 text-center">
                 <div className="text-2xl font-bold text-slate-800">{loadTotals.picklistCount}</div>
                 <div className="text-xs text-slate-500 font-medium">PICKLIST ITEMS</div>
                 <div className="text-xs text-slate-400 mt-1">{loadTotals.picklistQty} units</div>
-              </div>
-              <div className="bg-white rounded-lg border border-amber-200 p-4 text-center">
-                <div className="text-2xl font-bold text-amber-600">{loadTotals.manualCount}</div>
-                <div className="text-xs text-amber-600 font-medium">MANUAL PRODUCTS</div>
-                <div className="text-xs text-amber-500 mt-1">{loadTotals.manualQty} units</div>
               </div>
               <div className="bg-white rounded-lg border border-purple-200 p-4 text-center">
                 <div className="text-2xl font-bold text-purple-600">{loadTotals.counterSaleCount}</div>
@@ -1228,237 +1169,16 @@ export default function DriverLoadBuilder() {
               </div>
               <div className="bg-emerald-50 rounded-lg border border-emerald-200 p-4 text-center">
                 <div className="text-2xl font-bold text-emerald-700">
-                  {formatCurrency(loadTotals.picklistValue + loadTotals.manualValue + loadTotals.counterSaleValue)}
+                  {formatCurrency(loadTotals.picklistValue + loadTotals.counterSaleValue)}
                 </div>
                 <div className="text-xs text-emerald-600 font-medium">TOTAL VALUE</div>
               </div>
             </div>
           )}
 
-          {/* Two Column Layout */}
-          <div className="grid md:grid-cols-2 gap-6">
-            {/* Left: Manual Products */}
-            <Card>
-              <div className="p-1">
-                <h3 className="text-base font-semibold text-slate-800 mb-4">Add Manual Products</h3>
-                
-                {/* Add Product Form */}
-                <div className="bg-slate-50 rounded-lg p-4 mb-4 space-y-3">
-                  {/* Party Search with Dropdown */}
-                  <div className="relative">
-                    <label className="block text-xs font-medium text-slate-600 mb-1.5">
-                      Party (Wholesaler/Retailer) *
-                    </label>
-                    <input
-                      type="text"
-                      value={partySearch}
-                      onChange={(e) => {
-                        setPartySearch(e.target.value);
-                        setNewProduct({...newProduct, partyId: '', partyName: '', partyType: ''});
-                      }}
-                      onFocus={() => {
-                        fetchParties(partySearch);
-                        setShowPartyDropdown(true);
-                      }}
-                      placeholder="Search wholesaler or retailer..."
-                      className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-slate-400"
-                    />
-                    {newProduct.partyType && (
-                      <span className={`absolute right-3 top-7 text-xs font-medium px-2 py-0.5 rounded ${
-                        newProduct.partyType === 'Wholesaler' 
-                          ? 'bg-blue-100 text-blue-700' 
-                          : 'bg-green-100 text-green-700'
-                      }`}>
-                        {newProduct.partyType}
-                      </span>
-                  )}
-                  
-                  {/* Party Dropdown */}
-                  {showPartyDropdown && (
-                    <div className="absolute z-20 w-full mt-1 bg-white border border-slate-200 rounded-lg shadow-lg max-h-60 overflow-y-auto">
-                      {loadingParties ? (
-                        <div className="p-3 text-center text-slate-500 text-sm">Loading...</div>
-                      ) : parties.length === 0 ? (
-                        <div className="p-3 text-center text-slate-400 text-sm">No parties found</div>
-                      ) : (
-                        <>
-                          {/* Group by Wholesaler */}
-                          {parties.filter(p => p.partyType === 'Wholesaler').length > 0 && (
-                            <>
-                              <div className="px-3 py-1.5 bg-blue-50 text-blue-700 text-xs font-semibold sticky top-0">
-                                WHOLESALERS
-                              </div>
-                              {parties.filter(p => p.partyType === 'Wholesaler').map(party => (
-                                <div
-                                  key={party._id}
-                                  onClick={() => handleSelectParty(party)}
-                                  className="px-3 py-2 hover:bg-blue-50 cursor-pointer border-b border-slate-100"
-                                >
-                                  <div className="font-medium text-sm text-slate-800">{party.name}</div>
-                                  <div className="text-xs text-slate-500">{party.phone || ''} {party.address ? `• ${party.address}` : ''}</div>
-                                </div>
-                              ))}
-                            </>
-                          )}
-                          
-                          {/* Group by Retailer */}
-                          {parties.filter(p => p.partyType === 'Retailer').length > 0 && (
-                            <>
-                              <div className="px-3 py-1.5 bg-green-50 text-green-700 text-xs font-semibold sticky top-0">
-                                🏪 RETAILERS
-                              </div>
-                              {parties.filter(p => p.partyType === 'Retailer').map(party => (
-                                <div
-                                  key={party._id}
-                                  onClick={() => handleSelectParty(party)}
-                                  className="px-3 py-2 hover:bg-green-50 cursor-pointer border-b border-slate-100"
-                                >
-                                  <div className="font-medium text-sm text-slate-800">{party.name}</div>
-                                  <div className="text-xs text-slate-500">{party.phone || ''} {party.address ? `• ${party.address}` : ''}</div>
-                                </div>
-                              ))}
-                            </>
-                          )}
-                        </>
-                      )}
-                      <div 
-                        className="px-3 py-2 text-center text-xs text-slate-400 border-t cursor-pointer hover:bg-slate-50"
-                        onClick={() => setShowPartyDropdown(false)}
-                      >
-                        Close ✕
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* Product Search with Dropdown */}
-                <div className="relative">
-                  <label className="block text-xs font-medium text-slate-600 mb-1">Product *</label>
-                  <input
-                    type="text"
-                    value={productSearch}
-                    onChange={(e) => {
-                      setProductSearch(e.target.value);
-                      setNewProduct({...newProduct, productName: '', productCode: '', mrp: 0});
-                    }}
-                    onFocus={() => {
-                      fetchProducts(productSearch);
-                      setShowProductDropdown(true);
-                    }}
-                    placeholder="Search product..."
-                    className="w-full px-3 py-2 border rounded-lg text-sm"
-                  />
-                  
-                  {/* Product Dropdown */}
-                  {showProductDropdown && (
-                    <div className="absolute z-20 w-full mt-1 bg-white border border-slate-200 rounded-lg shadow-lg max-h-60 overflow-y-auto">
-                      {loadingProducts ? (
-                        <div className="p-3 text-center text-slate-500 text-sm">Loading...</div>
-                      ) : products.length === 0 ? (
-                        <div className="p-3 text-center text-slate-400 text-sm">No products found</div>
-                      ) : (
-                        products.map(product => (
-                          <div
-                            key={product._id}
-                            onClick={() => handleSelectProduct(product)}
-                            className="px-3 py-2 hover:bg-amber-50 cursor-pointer border-b border-slate-100"
-                          >
-                            <div className="flex justify-between">
-                              <span className="font-medium text-sm text-slate-800">
-                                {product.name || product.brandFullName || product.brandName}
-                              </span>
-                              <span className="text-sm text-amber-600 font-medium">
-                                ₹{product.mrp || product.pricePerUnit || 0}
-                              </span>
-                            </div>
-                            <div className="text-xs text-slate-500">
-                              {product.code && `Code: ${product.code}`}
-                            </div>
-                          </div>
-                        ))
-                      )}
-                      <div 
-                        className="px-3 py-2 text-center text-xs text-slate-400 border-t cursor-pointer hover:bg-slate-50"
-                        onClick={() => setShowProductDropdown(false)}
-                      >
-                        Close ✕
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* Quantity and MRP */}
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-medium text-slate-600 mb-1">Quantity *</label>
-                    <input
-                      type="number"
-                      value={newProduct.quantity}
-                      onChange={(e) => setNewProduct({...newProduct, quantity: parseInt(e.target.value) || 0})}
-                      min="1"
-                      className="w-full px-3 py-2 border rounded-lg text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-slate-600 mb-1">MRP</label>
-                    <input
-                      type="number"
-                      value={newProduct.mrp}
-                      onChange={(e) => setNewProduct({...newProduct, mrp: parseFloat(e.target.value) || 0})}
-                      step="0.01"
-                      className="w-full px-3 py-2 border rounded-lg text-sm"
-                    />
-                  </div>
-                </div>
-                
-                <Button
-                  onClick={handleAddManualProduct}
-                  disabled={addingProduct || !newProduct.partyName || !newProduct.productName || !newProduct.quantity}
-                  className="w-full bg-amber-500 hover:bg-amber-600 text-white"
-                >
-                  {addingProduct ? 'Adding...' : '+ Add Product'}
-                </Button>
-              </div>
-
-              {/* Manual Products List */}
-              <div className="max-h-64 overflow-y-auto">
-                {(currentDriverLoad.manualProducts || []).length === 0 ? (
-                  <div className="text-center py-6 text-slate-400">
-                    <div className="text-3xl mb-2 text-slate-400">+</div>
-                    <p className="text-sm">No manual products added yet</p>
-                  </div>
-                ) : (
-                  <div className="space-y-2">
-                    {currentDriverLoad.manualProducts.map((product, idx) => (
-                      <div key={idx} className="flex items-center justify-between p-3 bg-white border rounded-lg">
-                        <div>
-                          <div className="font-medium text-sm">{product.productName}</div>
-                          <div className="text-xs text-slate-500">
-                            <span className={`inline-block px-1.5 py-0.5 rounded mr-1 ${
-                              product.partyType === 'Wholesaler' 
-                                ? 'bg-blue-100 text-blue-700' 
-                                : 'bg-green-100 text-green-700'
-                            }`}>
-                              {product.partyType || 'Party'}
-                            </span>
-                            {product.partyName} | Qty: {product.quantity} | {formatCurrency(product.mrp)}
-                          </div>
-                        </div>
-                        <button
-                          onClick={() => handleRemoveManualProduct(idx)}
-                          className="text-red-500 hover:text-red-700 p-1"
-                        >
-                          ✕
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-              </div>
-            </Card>
-
-            {/* Right: Counter Sales */}
+          {/* Counter Sales Section */}
+          <div className="grid md:grid-cols-1 gap-6">
+            {/* Counter Sales */}
             <Card>
               <div className="p-1">
                 <h3 className="text-base font-semibold text-slate-800 mb-4">Assign Counter Sales</h3>

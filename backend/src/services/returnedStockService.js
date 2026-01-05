@@ -403,3 +403,156 @@ export const getPendingApprovals = async (filters = {}) => {
     throw error;
   }
 };
+
+/**
+ * Get RGB stats for all drivers (day-wise and cumulative)
+ * @param {Object} options - Query options
+ * @returns {Object} - RGB stats
+ */
+export const getRGBStats = async (options = {}) => {
+  try {
+    const { startDate, endDate, driverId } = options;
+    
+    const query = {};
+    
+    // Date range filter
+    if (startDate || endDate) {
+      query.date = {};
+      if (startDate) query.date.$gte = new Date(startDate);
+      if (endDate) query.date.$lte = new Date(endDate);
+    }
+    
+    // Driver filter
+    if (driverId) {
+      query.driverId = driverId;
+    }
+    
+    // Get all RGB tracking entries
+    const rgbEntries = await RGBTracking.find(query)
+      .populate('driverId', 'name phone')
+      .sort({ date: -1 })
+      .lean();
+    
+    // Calculate cumulative stats per driver
+    const driverStats = {};
+    
+    for (const entry of rgbEntries) {
+      const driverIdStr = entry.driverId?._id?.toString() || 'unknown';
+      
+      if (!driverStats[driverIdStr]) {
+        driverStats[driverIdStr] = {
+          driverId: entry.driverId?._id,
+          driverName: entry.driverName || entry.driverId?.name || 'Unknown',
+          phone: entry.driverId?.phone,
+          totalDays: 0,
+          totalRgbSellQty: 0,
+          totalEmptyBottlesReceived: 0,
+          totalShortMore: 0,
+          latestCumulative: 0,
+          dayWiseEntries: []
+        };
+      }
+      
+      driverStats[driverIdStr].totalDays++;
+      driverStats[driverIdStr].totalRgbSellQty += entry.rgbTotalSellQty || 0;
+      driverStats[driverIdStr].totalEmptyBottlesReceived += entry.emptyBottlesReceived || 0;
+      driverStats[driverIdStr].totalShortMore += entry.dayWiseShortMore || 0;
+      driverStats[driverIdStr].latestCumulative = entry.cumulativeShortMore || 0;
+      driverStats[driverIdStr].dayWiseEntries.push({
+        date: entry.date,
+        loadNumber: entry.loadNumber,
+        rgbTotalSellQty: entry.rgbTotalSellQty,
+        emptyBottlesReceived: entry.emptyBottlesReceived,
+        dayWiseShortMore: entry.dayWiseShortMore,
+        cumulativeShortMore: entry.cumulativeShortMore,
+        status: entry.dayWiseShortMore > 0 ? 'Short' : (entry.dayWiseShortMore < 0 ? 'More' : 'Equal')
+      });
+    }
+    
+    return {
+      summary: {
+        totalDrivers: Object.keys(driverStats).length,
+        totalEntries: rgbEntries.length
+      },
+      driverStats: Object.values(driverStats),
+      recentEntries: rgbEntries.slice(0, 20)
+    };
+  } catch (error) {
+    console.error('Error getting RGB stats:', error);
+    throw error;
+  }
+};
+
+/**
+ * Get RGB stats for a specific driver
+ * @param {String} driverId - Driver ID
+ * @param {Object} options - Query options
+ * @returns {Object} - Driver RGB stats
+ */
+export const getDriverRGBStats = async (driverId, options = {}) => {
+  try {
+    const { startDate, endDate } = options;
+    
+    const query = { driverId };
+    
+    // Date range filter
+    if (startDate || endDate) {
+      query.date = {};
+      if (startDate) query.date.$gte = new Date(startDate);
+      if (endDate) query.date.$lte = new Date(endDate);
+    }
+    
+    // Get driver info
+    const driver = await Driver.findById(driverId).lean();
+    
+    // Get all RGB tracking entries for this driver
+    const rgbEntries = await RGBTracking.find(query)
+      .sort({ date: -1 })
+      .lean();
+    
+    // Calculate totals
+    let totalRgbSellQty = 0;
+    let totalEmptyBottlesReceived = 0;
+    let totalShortMore = 0;
+    
+    const dayWiseData = rgbEntries.map(entry => {
+      totalRgbSellQty += entry.rgbTotalSellQty || 0;
+      totalEmptyBottlesReceived += entry.emptyBottlesReceived || 0;
+      totalShortMore += entry.dayWiseShortMore || 0;
+      
+      return {
+        date: entry.date,
+        loadNumber: entry.loadNumber,
+        pickListNumber: entry.pickListNumber,
+        rgbTotalSellQty: entry.rgbTotalSellQty || 0,
+        emptyBottlesReceived: entry.emptyBottlesReceived || 0,
+        dayWiseShortMore: entry.dayWiseShortMore || 0,
+        cumulativeShortMore: entry.cumulativeShortMore || 0,
+        status: entry.dayWiseShortMore > 0 ? 'Short' : (entry.dayWiseShortMore < 0 ? 'More' : 'Equal')
+      };
+    });
+    
+    // Get latest cumulative
+    const latestCumulative = rgbEntries.length > 0 ? rgbEntries[0].cumulativeShortMore : 0;
+    
+    return {
+      driver: {
+        _id: driver?._id,
+        name: driver?.name || 'Unknown',
+        phone: driver?.phone
+      },
+      summary: {
+        totalDays: rgbEntries.length,
+        totalRgbSellQty,
+        totalEmptyBottlesReceived,
+        totalShortMore,
+        cumulativeShortMore: latestCumulative,
+        status: latestCumulative > 0 ? 'Short' : (latestCumulative < 0 ? 'More' : 'Equal')
+      },
+      dayWiseData
+    };
+  } catch (error) {
+    console.error('Error getting driver RGB stats:', error);
+    throw error;
+  }
+};
