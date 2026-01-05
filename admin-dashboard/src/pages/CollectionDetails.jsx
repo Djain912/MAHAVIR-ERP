@@ -1632,8 +1632,13 @@ const CollectionDetails = () => {
         return;
       }
       
-      // Validation: Check if at least one allocation exists
-      if (cashAllocations.length === 0 && chequeAllocations.length === 0 && creditAllocations.length === 0) {
+      // Validation: Only require allocations if there's something to allocate
+      // If cheque=0, credit=0, creditReceived=0, bounceReceived=0 - then no allocations needed
+      const totalCheque = collection?.chequeAmount || 0;
+      const totalCredit = collection?.creditAmount || 0;
+      const hasSomethingToAllocate = totalCheque > 0 || totalCredit > 0 || creditReceivedTotal > 0 || bounceReceivedTotal > 0;
+      
+      if (hasSomethingToAllocate && cashAllocations.length === 0 && chequeAllocations.length === 0 && creditAllocations.length === 0 && creditReceivedAllocations.length === 0 && bounceReceivedAllocations.length === 0) {
         toast.error('Please add at least one allocation before saving');
         setLoading(false);
         return;

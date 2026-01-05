@@ -22,6 +22,7 @@ export default function HomeScreen({ navigation }) {
   const [user, setUser] = useState(null);
   const [activeDispatch, setActiveDispatch] = useState(null);
   const [driverLoad, setDriverLoad] = useState(null);
+  const [todayLoads, setTodayLoads] = useState([]); // All loads for today
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -63,10 +64,14 @@ export default function HomeScreen({ navigation }) {
           const todayLoadsData = await getDriverTodayLoads(userData._id);
           console.log('[Today Loads] Response:', JSON.stringify(todayLoadsData, null, 2));
           
+          // Store all today's loads
+          const allLoads = todayLoadsData.driverLoads || [];
+          setTodayLoads(allLoads);
+          
           // Get the first active load (Draft, Assigned, or InProgress)
-          const activeLoad = todayLoadsData.driverLoads?.find(
+          const activeLoad = allLoads.find(
             load => ['Draft', 'Assigned', 'InProgress'].includes(load.status)
-          ) || todayLoadsData.driverLoads?.[0] || null;
+          ) || allLoads[0] || null;
           
           if (activeLoad) {
             console.log('[Load] Found scheduled load for today:', activeLoad.loadNumber);
@@ -240,66 +245,77 @@ export default function HomeScreen({ navigation }) {
         </TouchableOpacity>
       </Animated.View>
 
-      {/* Driver Load Card (New System) */}
-      {driverLoad ? (
+      {/* Driver Load Cards (New System - supports multiple loads) */}
+      {todayLoads.length > 0 ? (
         <Animated.View style={[styles.loadCardWrapper, { opacity: fadeAnim, transform: [{ translateY: slideAnim }] }]}>
-          <TouchableOpacity 
-            style={styles.loadCard}
-            onPress={() => navigation.navigate('LoadDetails', { driverLoad })}
-            activeOpacity={0.8}
-          >
-            <View style={styles.loadCardHeader}>
-              <View style={styles.loadTitleRow}>
-                <Text style={styles.loadIcon}>📦</Text>
-                <Text style={styles.loadTitle}>Today's Load</Text>
-              </View>
-              <View style={[styles.statusBadge, driverLoad.status === 'InProgress' ? styles.statusInProgress : styles.statusActive]}>
-                <Text style={[styles.statusText, driverLoad.status === 'InProgress' && styles.statusTextInProgress]}>
-                  {driverLoad.status}
-                </Text>
-              </View>
+          {/* Header showing load count */}
+          {todayLoads.length > 1 && (
+            <View style={styles.multiLoadHeader}>
+              <Text style={styles.multiLoadTitle}>📦 Today's Loads ({todayLoads.length})</Text>
             </View>
+          )}
+          
+          {/* Render each load as a card */}
+          {todayLoads.map((load, index) => (
+            <TouchableOpacity 
+              key={load._id}
+              style={[styles.loadCard, todayLoads.length > 1 && index < todayLoads.length - 1 && styles.loadCardWithMargin]}
+              onPress={() => navigation.navigate('LoadDetails', { driverLoad: load })}
+              activeOpacity={0.8}
+            >
+              <View style={styles.loadCardHeader}>
+                <View style={styles.loadTitleRow}>
+                  <Text style={styles.loadIcon}>📦</Text>
+                  <Text style={styles.loadTitle}>{todayLoads.length > 1 ? `Load ${index + 1}` : "Today's Load"}</Text>
+                </View>
+                <View style={[styles.statusBadge, load.status === 'InProgress' ? styles.statusInProgress : load.status === 'Completed' ? styles.statusCompleted : styles.statusActive]}>
+                  <Text style={[styles.statusText, load.status === 'InProgress' && styles.statusTextInProgress]}>
+                    {load.status}
+                  </Text>
+                </View>
+              </View>
 
-            <View style={styles.loadDetails}>
-              <View style={styles.loadDetailRow}>
-                <Text style={styles.loadLabel}>Load #</Text>
-                <Text style={styles.loadValue}>{driverLoad.loadNumber || 'N/A'}</Text>
+              <View style={styles.loadDetails}>
+                <View style={styles.loadDetailRow}>
+                  <Text style={styles.loadLabel}>Load #</Text>
+                  <Text style={styles.loadValue}>{load.loadNumber || 'N/A'}</Text>
+                </View>
+                {load.pickListId && (
+                  <>
+                    <View style={styles.loadDetailRow}>
+                      <Text style={styles.loadLabel}>Vehicle</Text>
+                      <Text style={styles.loadValue}>{load.pickListId.vehicleNumber || 'N/A'}</Text>
+                    </View>
+                    <View style={styles.loadDetailRow}>
+                      <Text style={styles.loadLabel}>Route</Text>
+                      <Text style={styles.loadValue}>{load.pickListId.route || 'N/A'}</Text>
+                    </View>
+                  </>
+                )}
               </View>
-              {driverLoad.pickListId && (
-                <>
-                  <View style={styles.loadDetailRow}>
-                    <Text style={styles.loadLabel}>Vehicle</Text>
-                    <Text style={styles.loadValue}>{driverLoad.pickListId.vehicleNumber || 'N/A'}</Text>
-                  </View>
-                  <View style={styles.loadDetailRow}>
-                    <Text style={styles.loadLabel}>Route</Text>
-                    <Text style={styles.loadValue}>{driverLoad.pickListId.route || 'N/A'}</Text>
-                  </View>
-                </>
-              )}
-            </View>
 
-            <View style={styles.loadSummary}>
-              <View style={styles.summaryItem}>
-                <Text style={styles.summaryNumber}>{driverLoad.pickListItems?.length || 0}</Text>
-                <Text style={styles.summaryLabel}>Items</Text>
+              <View style={styles.loadSummary}>
+                <View style={styles.summaryItem}>
+                  <Text style={styles.summaryNumber}>{load.pickListItems?.length || 0}</Text>
+                  <Text style={styles.summaryLabel}>Items</Text>
+                </View>
+                <View style={styles.summaryDivider} />
+                <View style={styles.summaryItem}>
+                  <Text style={styles.summaryNumber}>{load.assignedParties?.length || 0}</Text>
+                  <Text style={styles.summaryLabel}>Parties</Text>
+                </View>
+                <View style={styles.summaryDivider} />
+                <View style={styles.summaryItem}>
+                  <Text style={[styles.summaryNumber, styles.totalAmount]}>₹{((load.grandTotals?.totalExpectedCollection || load.totalValue || 0) / 1000).toFixed(1)}K</Text>
+                  <Text style={styles.summaryLabel}>Expected</Text>
+                </View>
               </View>
-              <View style={styles.summaryDivider} />
-              <View style={styles.summaryItem}>
-                <Text style={styles.summaryNumber}>{driverLoad.assignedParties?.length || 0}</Text>
-                <Text style={styles.summaryLabel}>Parties</Text>
-              </View>
-              <View style={styles.summaryDivider} />
-              <View style={styles.summaryItem}>
-                <Text style={[styles.summaryNumber, styles.totalAmount]}>₹{((driverLoad.totalValue || 0) / 1000).toFixed(1)}K</Text>
-                <Text style={styles.summaryLabel}>Expected</Text>
-              </View>
-            </View>
 
-            <View style={styles.tapHint}>
-              <Text style={styles.tapHintText}>Tap for details →</Text>
-            </View>
-          </TouchableOpacity>
+              <View style={styles.tapHint}>
+                <Text style={styles.tapHintText}>Tap for details →</Text>
+              </View>
+            </TouchableOpacity>
+          ))}
         </Animated.View>
       ) : activeDispatch ? (
         <Animated.View style={[styles.loadCardWrapper, { opacity: fadeAnim }]}>
@@ -494,6 +510,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 16,
   },
+  multiLoadHeader: {
+    marginBottom: 12,
+  },
+  multiLoadTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#374151',
+  },
   loadCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: 20,
@@ -503,6 +527,9 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.08,
     shadowRadius: 12,
     elevation: 4,
+  },
+  loadCardWithMargin: {
+    marginBottom: 12,
   },
   loadCardHeader: {
     flexDirection: 'row',
@@ -533,6 +560,9 @@ const styles = StyleSheet.create({
   },
   statusInProgress: {
     backgroundColor: '#FEF3C7',
+  },
+  statusCompleted: {
+    backgroundColor: '#E0E7FF',
   },
   statusText: {
     fontSize: 12,

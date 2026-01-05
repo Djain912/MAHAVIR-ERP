@@ -1065,12 +1065,16 @@ export default function DriverLoadBuilder() {
                   <option 
                     key={driver._id} 
                     value={driver._id}
-                    disabled={driver.hasLoadToday}
                   >
-                    {driver.name} ({driver.phone}) {driver.hasLoadToday ? '(Has Load)' : ''}
+                    {driver.name} ({driver.phone}) {driver.todayLoadsCount > 0 ? `(${driver.todayLoadsCount} load${driver.todayLoadsCount > 1 ? 's' : ''} today)` : ''}
                   </option>
                 ))}
               </select>
+              {selectedDriverId && drivers.find(d => d._id === selectedDriverId)?.todayLoadsCount > 0 && (
+                <p className="mt-1 text-xs text-amber-600">
+                  ⚠️ This driver already has {drivers.find(d => d._id === selectedDriverId)?.todayLoadsCount} active load(s) today
+                </p>
+              )}
             </div>
 
             {/* Action Buttons */}

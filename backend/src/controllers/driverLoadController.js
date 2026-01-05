@@ -104,7 +104,7 @@ export const getDriversForAssignment = async (req, res) => {
         .sort({ name: 1 });
     }
     
-    // Check which drivers have loads today
+    // Check which drivers have loads today (now supports multiple loads)
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     const tomorrow = new Date(today);
@@ -113,18 +113,30 @@ export const getDriversForAssignment = async (req, res) => {
     const todayLoads = await DriverLoad.find({
       loadDate: { $gte: today, $lt: tomorrow },
       status: { $in: ['Draft', 'Assigned', 'InProgress'] }
-    }).select('driverId pickListNumber');
+    }).select('driverId pickListNumber loadNumber status');
     
-    const driverLoadMap = {};
+    // Map driver to their loads (now returns array of loads)
+    const driverLoadsMap = {};
     todayLoads.forEach(load => {
-      driverLoadMap[load.driverId.toString()] = load.pickListNumber;
+      const driverId = load.driverId.toString();
+      if (!driverLoadsMap[driverId]) {
+        driverLoadsMap[driverId] = [];
+      }
+      driverLoadsMap[driverId].push({
+        loadNumber: load.loadNumber,
+        pickListNumber: load.pickListNumber,
+        status: load.status
+      });
     });
     
-    // Add hasLoadToday flag to each driver
+    // Add load info to each driver (now shows count and active loads)
     const driversWithStatus = drivers.map(d => ({
       ...d.toObject(),
-      hasLoadToday: !!driverLoadMap[d._id.toString()],
-      todayPicklist: driverLoadMap[d._id.toString()] || null
+      hasLoadToday: !!driverLoadsMap[d._id.toString()],
+      todayLoadsCount: driverLoadsMap[d._id.toString()]?.length || 0,
+      todayLoads: driverLoadsMap[d._id.toString()] || [],
+      // Legacy field for backward compatibility
+      todayPicklist: driverLoadsMap[d._id.toString()]?.[0]?.pickListNumber || null
     }));
     
     console.log('Drivers found:', drivers.length);
@@ -199,42 +211,22 @@ export const assignDriverToPicklist = async (req, res) => {
       });
     }
 
-    let driverLoad = await DriverLoad.findOne({
+    // Create a new draft load for this picklist
+    // Multiple loads per day are now allowed - each picklist gets its own load
+    let driverLoad = new DriverLoad({
       driverId,
-      loadDate: { $gte: today, $lt: tomorrow },
-      status: 'Draft', // Only look for Draft loads, not Assigned
-      isDraft: true
+      driverName: driver.name,
+      driverPhone: driver.phone,
+      loadDate: new Date(),
+      scheduledDate: today, // Scheduled for today when assigning from picklist
+      pickListId: picklist._id,
+      pickListNumber: picklist.pickListNumber,
+      vehicleNumber: picklist.vehicleNumber,
+      route: picklist.route,
+      status: 'Draft',
+      isDraft: true,
+      createdBy: req.user?._id
     });
-
-    // Create or update driver load - KEEP IN DRAFT MODE
-    if (!driverLoad) {
-      driverLoad = new DriverLoad({
-        driverId,
-        driverName: driver.name,
-        driverPhone: driver.phone,
-        loadDate: new Date(),
-        scheduledDate: today, // Scheduled for today when assigning from picklist
-        pickListId: picklist._id,
-        pickListNumber: picklist.pickListNumber,
-        vehicleNumber: picklist.vehicleNumber,
-        route: picklist.route,
-        status: 'Draft', // Changed from 'Assigned' to 'Draft'
-        isDraft: true, // Mark as draft - not finalized yet
-        createdBy: req.user?._id
-      });
-    } else {
-      // Update existing DRAFT load with picklist
-      if (driverLoad.pickListId) {
-        return res.status(400).json({ 
-          success: false, 
-          message: `Driver "${driver.name}" already has a draft picklist ${driverLoad.pickListNumber}. Please finalize or cancel that load first, or select a different driver.`
-        });
-      }
-      driverLoad.pickListId = picklist._id;
-      driverLoad.pickListNumber = picklist.pickListNumber;
-      driverLoad.vehicleNumber = picklist.vehicleNumber || driverLoad.vehicleNumber;
-      driverLoad.route = picklist.route || driverLoad.route;
-    }
 
     // Copy picklist items to driver load
     driverLoad.pickListItems = picklist.items.map(item => ({
@@ -791,20 +783,8 @@ export const createDriverLoad = async (req, res) => {
     const schedEndDate = new Date(schedDate);
     schedEndDate.setHours(23, 59, 59, 999);
 
-    // Check if driver already has a load for the scheduled date
-    const existingLoad = await DriverLoad.findOne({
-      driverId,
-      scheduledDate: { $gte: schedDate, $lte: schedEndDate },
-      status: { $in: ['Draft', 'Assigned', 'InProgress'] }
-    });
-
-    if (existingLoad) {
-      return res.status(400).json({ 
-        success: false, 
-        message: `Driver already has an active load for ${schedDate.toDateString()}`,
-        existingLoadId: existingLoad._id
-      });
-    }
+    // Multiple loads per day are now allowed for drivers
+    // No longer checking for existing loads on the same day
 
     const driverLoad = new DriverLoad({
       driverId,
