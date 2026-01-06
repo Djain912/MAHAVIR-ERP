@@ -137,6 +137,28 @@ class PickListExtractor:
         match = re.search(r'Total\s*Item\s*:?\s*(\d+(?:\.\d{1,2})?)', all_pages_text, re.I)
         if match:
             self.data['totalItems'] = float(match.group(1))
+        
+        # ========== EXTRACT PRE-CALCULATED TOTALS FROM PDF FOOTER ==========
+        # These are more accurate than manual calculation from items
+        # Format in PDF: "Total LO Qty : 176.00" or "Total LO Qty  : 176.00"
+        
+        # Total LO Qty (Load Out Quantity)
+        match = re.search(r'Total\s*LO\s*Qty\s*:?\s*(\d+(?:\.\d{1,2})?)', all_pages_text, re.I)
+        if match:
+            self.data['pdfTotalLoQty'] = float(match.group(1))
+            print(f"📊 Found PDF Total LO Qty: {self.data['pdfTotalLoQty']}", file=sys.stderr)
+        
+        # Total Sales Qty (Sell Quantity)
+        match = re.search(r'Total\s*Sales\s*Qty\s*:?\s*(\d+(?:\.\d{1,2})?)', all_pages_text, re.I)
+        if match:
+            self.data['pdfTotalSellQty'] = float(match.group(1))
+            print(f"📊 Found PDF Total Sales Qty: {self.data['pdfTotalSellQty']}", file=sys.stderr)
+        
+        # Total LI Qty (Load In Quantity)
+        match = re.search(r'Total\s*LI\s*Qty\s*:?\s*(\d+(?:\.\d{1,2})?)', all_pages_text, re.I)
+        if match:
+            self.data['pdfTotalLoadInQty'] = float(match.group(1))
+            print(f"📊 Found PDF Total LI Qty: {self.data['pdfTotalLoadInQty']}", file=sys.stderr)
 
     def parse_item_code_name(self, item_str):
         """Parse item code and name from string like '1.00.DKO300'
@@ -333,6 +355,20 @@ class PickListExtractor:
                         self.data['rgbTotalSellQty'] = rgb_sell_total
                         self.data['rgbTotalLoQty'] = rgb_lo_total
                         print(f"🍾 Fallback RGB calculation from items: SellQty={rgb_sell_total}, LoQty={rgb_lo_total}", file=sys.stderr)
+                
+                # ========== USE PDF PRE-CALCULATED TOTALS (MORE ACCURATE) ==========
+                # Use PDF footer totals if available, otherwise use calculated totals
+                if 'pdfTotalLoQty' in self.data and self.data['pdfTotalLoQty'] > 0:
+                    print(f"📊 Using PDF Total LO Qty: {self.data['pdfTotalLoQty']} (calculated was: {self.data['totalLoQty']})", file=sys.stderr)
+                    self.data['totalLoQty'] = self.data['pdfTotalLoQty']
+                
+                if 'pdfTotalSellQty' in self.data and self.data['pdfTotalSellQty'] > 0:
+                    print(f"📊 Using PDF Total Sales Qty: {self.data['pdfTotalSellQty']} (calculated was: {self.data['totalSellQty']})", file=sys.stderr)
+                    self.data['totalSellQty'] = self.data['pdfTotalSellQty']
+                
+                if 'pdfTotalLoadInQty' in self.data and self.data['pdfTotalLoadInQty'] > 0:
+                    print(f"📊 Using PDF Total LI Qty: {self.data['pdfTotalLoadInQty']} (calculated was: {self.data['totalLoadInQty']})", file=sys.stderr)
+                    self.data['totalLoadInQty'] = self.data['pdfTotalLoadInQty']
                 
                 # Round totals to 2 decimal places
                 self.data['totalLoQty'] = round(self.data['totalLoQty'], 2)

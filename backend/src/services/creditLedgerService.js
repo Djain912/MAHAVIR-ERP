@@ -43,8 +43,8 @@ export const createLedgerEntry = async (data) => {
     if (!customerId) {
       throw new Error('customerId is required');
     }
-    if (!customerType || !['Retailer', 'Wholesaler'].includes(customerType)) {
-      throw new Error('customerType must be either Retailer or Wholesaler');
+    if (!customerType || !['Retailer', 'Wholesaler', 'Other'].includes(customerType)) {
+      throw new Error('customerType must be either Retailer, Wholesaler, or Other');
     }
     if (!transactionType) {
       throw new Error('transactionType is required');

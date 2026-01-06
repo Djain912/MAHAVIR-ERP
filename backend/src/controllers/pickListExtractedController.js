@@ -33,8 +33,8 @@ export const extractAndSavePickList = async (req, res, next) => {
     }
 
     const pdfPath = req.file.path;
-    // Use v2 extraction script
-    const pythonScript = path.join(__dirname, '../../extract_picklist_v2.py');
+    // Use advanced extraction script with PDF footer totals support
+    const pythonScript = path.join(__dirname, '../../extract_picklist_advanced.py');
     
     // Try to use venv Python first, fall back to system Python
     const isWindows = process.platform === 'win32';
@@ -77,6 +77,16 @@ export const extractAndSavePickList = async (req, res, next) => {
           expectedCollection: extractedData.expectedCollection,
           totalCollected: extractedData.totalCollected,
           pdfTotalItems: extractedData.pdfTotalItems
+        });
+        
+        // Log PDF TOTALS - these should match the footer of the PDF
+        console.log('[PDF TOTALS] From Python extraction:', {
+          totalLoQty: extractedData.totalLoQty,
+          totalSellQty: extractedData.totalSellQty,
+          totalLoadInQty: extractedData.totalLoadInQty,
+          pdfTotalLoQty: extractedData.pdfTotalLoQty,
+          pdfTotalSellQty: extractedData.pdfTotalSellQty,
+          pdfTotalLoadInQty: extractedData.pdfTotalLoadInQty
         });
 
         // Enrich items with isRgb flag based on product category

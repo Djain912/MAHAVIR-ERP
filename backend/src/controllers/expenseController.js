@@ -4,6 +4,7 @@
  */
 
 import Expense from '../models/Expense.js';
+import CashManagement from '../models/CashManagement.js';
 import { successResponse, errorResponse } from '../utils/response.js';
 
 /**
@@ -18,6 +19,65 @@ export const createExpense = async (req, res) => {
     };
     
     const expense = await Expense.create(expenseData);
+    
+    // If payment mode is Cash, create CashManagement entry for deduction
+    if (expense.paymentMode === 'Cash' && expense.amount > 0) {
+      try {
+        // Convert expense denominations to CashManagement format
+        const denominationsArray = [];
+        if (expense.denominations) {
+          const denomMap = {
+            note2000: 2000,
+            note500: 500,
+            note200: 200,
+            note100: 100,
+            note50: 50,
+            note20: 20,
+            note10: 10
+          };
+          
+          for (const [key, count] of Object.entries(expense.denominations.toObject ? expense.denominations.toObject() : expense.denominations)) {
+            if (count > 0 && denomMap[key]) {
+              denominationsArray.push({
+                note: denomMap[key],
+                count: count,
+                amount: denomMap[key] * count
+              });
+            }
+          }
+        }
+        
+        // Calculate coins total
+        let coinsTotal = 0;
+        if (expense.denominations) {
+          const coinMap = { coin10: 10, coin5: 5, coin2: 2, coin1: 1 };
+          for (const [key, count] of Object.entries(expense.denominations.toObject ? expense.denominations.toObject() : expense.denominations)) {
+            if (count > 0 && coinMap[key]) {
+              coinsTotal += coinMap[key] * count;
+            }
+          }
+        }
+        
+        await CashManagement.create({
+          expenseId: expense._id,
+          transactionType: 'Expense',
+          amount: expense.amount,
+          collectionDate: expense.date,
+          source: 'Expense Deduction',
+          reconciliationStatus: 'Verified', // Expenses are auto-verified
+          denominations: denominationsArray,
+          coins: coinsTotal,
+          remarks: `${expense.category}: ${expense.description}`,
+          createdBy: req.user.id
+        });
+        
+        console.log(`💸 Created cash deduction entry for expense: ₹${expense.amount} (${expense.category})`);
+      } catch (cashError) {
+        console.error('Error creating cash deduction entry:', cashError);
+        // Don't fail expense creation if cash entry fails
+      }
+    }
+    
     const populatedExpense = await Expense.findById(expense._id)
       .populate('createdBy', 'name role')
       .populate('approvedBy', 'name role');
@@ -140,6 +200,16 @@ export const deleteExpense = async (req, res) => {
       return errorResponse(res, 404, 'Expense not found');
     }
     
+    // Also delete the corresponding CashManagement entry
+    try {
+      const deletedCashEntry = await CashManagement.findOneAndDelete({ expenseId: expense._id });
+      if (deletedCashEntry) {
+        console.log(`💸 Deleted cash deduction entry for expense: ₹${deletedCashEntry.amount}`);
+      }
+    } catch (cashError) {
+      console.error('Error deleting cash entry:', cashError);
+    }
+    
     return successResponse(res, 200, 'Expense deleted successfully');
   } catch (error) {
     console.error('Error deleting expense:', error);
@@ -154,12 +224,14 @@ export const deleteExpense = async (req, res) => {
 export const getDailySummary = async (req, res) => {
   try {
     const date = req.query.date || new Date();
-    const { summary, total } = await Expense.getDailySummary(date);
+    const { summary, total, cashExpenseCount, denominationsUsed } = await Expense.getDailySummary(date);
     
     return successResponse(res, 200, 'Daily summary retrieved successfully', {
       date,
       summary,
-      total
+      total,
+      cashExpenseCount,
+      denominationsUsed
     });
   } catch (error) {
     console.error('Error fetching daily summary:', error);

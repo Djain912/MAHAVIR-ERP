@@ -144,7 +144,7 @@ expenseSchema.virtual('denominationTotal').get(function() {
   );
 });
 
-// Static method to get daily summary
+// Static method to get daily summary with denomination breakdown
 expenseSchema.statics.getDailySummary = async function(date) {
   const startOfDay = new Date(date);
   startOfDay.setHours(0, 0, 0, 0);
@@ -152,6 +152,7 @@ expenseSchema.statics.getDailySummary = async function(date) {
   const endOfDay = new Date(date);
   endOfDay.setHours(23, 59, 59, 999);
   
+  // Get category-wise summary
   const summary = await this.aggregate([
     {
       $match: {
@@ -173,7 +174,33 @@ expenseSchema.statics.getDailySummary = async function(date) {
   
   const total = summary.reduce((sum, item) => sum + item.totalAmount, 0);
   
-  return { summary, total };
+  // Get all cash expenses for denomination tracking
+  const cashExpenses = await this.find({
+    date: { $gte: startOfDay, $lte: endOfDay },
+    paymentMode: 'Cash'
+  }).select('denominations amount').lean();
+  
+  // Aggregate denominations used
+  const denominationTotals = {
+    note2000: 0, note500: 0, note200: 0, note100: 0,
+    note50: 0, note20: 0, note10: 0,
+    coin10: 0, coin5: 0, coin2: 0, coin1: 0
+  };
+  
+  for (const expense of cashExpenses) {
+    if (expense.denominations) {
+      for (const key of Object.keys(denominationTotals)) {
+        denominationTotals[key] += expense.denominations[key] || 0;
+      }
+    }
+  }
+  
+  return { 
+    summary, 
+    total,
+    cashExpenseCount: cashExpenses.length,
+    denominationsUsed: denominationTotals
+  };
 };
 
 // Static method to get monthly summary

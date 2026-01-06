@@ -293,6 +293,62 @@ export default function ExpenseTracking() {
         </div>
       )}
 
+      {/* Cash Denominations Used */}
+      {dailySummary?.denominationsUsed && dailySummary.cashExpenseCount > 0 && (
+        <div className="border-2 border-black bg-white rounded p-3 mb-3">
+          <h3 className="text-sm font-bold uppercase text-rose-800 mb-3 pb-2 border-b border-rose-300">
+            💸 Cash Denominations Used Today ({dailySummary.cashExpenseCount} cash expenses)
+          </h3>
+          <div className="grid grid-cols-4 md:grid-cols-7 gap-2">
+            {DENOMINATION_FIELDS.filter(d => d.key.startsWith('note')).map(field => (
+              <div key={field.key} className="bg-white border border-rose-300 rounded p-2 text-center">
+                <div className="text-[10px] text-rose-600 font-bold">{field.label.replace(' Notes', '')}</div>
+                <div className="text-lg font-bold text-rose-800">{dailySummary.denominationsUsed[field.key] || 0}</div>
+                <div className="text-[9px] text-rose-500">
+                  ₹{((dailySummary.denominationsUsed[field.key] || 0) * field.value).toLocaleString('en-IN')}
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="grid grid-cols-4 gap-2 mt-2">
+            {DENOMINATION_FIELDS.filter(d => d.key.startsWith('coin')).map(field => (
+              <div key={field.key} className="bg-white border border-rose-300 rounded p-2 text-center">
+                <div className="text-[10px] text-rose-600 font-bold">{field.label.replace(' Coins', '')}</div>
+                <div className="text-sm font-bold text-rose-800">{dailySummary.denominationsUsed[field.key] || 0}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Cash Denominations Used
+      {dailySummary?.denominationsUsed && dailySummary.cashExpenseCount > 0 && (
+        <div className="border-2 border-rose-400 bg-rose-50 rounded p-3 mb-3">
+          <h3 className="text-sm font-bold uppercase text-rose-800 mb-3 pb-2 border-b border-rose-300">
+            💸 Cash Denominations Used Today ({dailySummary.cashExpenseCount} cash expenses)
+          </h3>
+          <div className="grid grid-cols-4 md:grid-cols-7 gap-2">
+            {DENOMINATION_FIELDS.filter(d => d.key.startsWith('note')).map(field => (
+              <div key={field.key} className="bg-white border border-rose-300 rounded p-2 text-center">
+                <div className="text-[10px] text-rose-600 font-bold">{field.label.replace(' Notes', '')}</div>
+                <div className="text-lg font-bold text-rose-800">{dailySummary.denominationsUsed[field.key] || 0}</div>
+                <div className="text-[9px] text-rose-500">
+                  ₹{((dailySummary.denominationsUsed[field.key] || 0) * field.value).toLocaleString('en-IN')}
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="grid grid-cols-4 gap-2 mt-2">
+            {DENOMINATION_FIELDS.filter(d => d.key.startsWith('coin')).map(field => (
+              <div key={field.key} className="bg-white border border-rose-300 rounded p-2 text-center">
+                <div className="text-[10px] text-rose-600 font-bold">{field.label.replace(' Coins', '')}</div>
+                <div className="text-sm font-bold text-rose-800">{dailySummary.denominationsUsed[field.key] || 0}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )} */}
+
       {/* Filters */}
       <div className="bg-gray-50 border border-gray-300 rounded p-3 mb-3">
         <div className="grid grid-cols-3 gap-2">

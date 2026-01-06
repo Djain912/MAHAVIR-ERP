@@ -1078,34 +1078,137 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
     updateData.notes = details.notes;
   }
 
+  // ✅ Helper function to clean allocations (convert empty shopId to null)
+  const cleanAllocations = (allocations) => {
+    if (!allocations || !Array.isArray(allocations)) return allocations;
+    return allocations.map(alloc => ({
+      ...alloc,
+      shopId: alloc.shopId && alloc.shopId !== '' ? alloc.shopId : null
+    }));
+  };
+
+  // ✅ Helper function to auto-create Retailer/Wholesaler if shopId is null
+  const autoCreateCustomerIfNeeded = async (allocation) => {
+    // If shopId exists, return as-is
+    if (allocation.shopId && allocation.shopId !== '') {
+      return allocation;
+    }
+    
+    // If no shopName, can't create customer
+    if (!allocation.shopName || allocation.shopName.trim() === '') {
+      console.warn('⚠️ Cannot create customer: no shopName provided');
+      return allocation;
+    }
+    
+    try {
+      const shopType = allocation.shopType || 'Retailer';
+      const shopName = allocation.shopName.trim();
+      const shopPhone = allocation.shopPhone?.trim() || `9999${Date.now().toString().slice(-6)}`; // Generate unique phone if not provided
+      
+      console.log(`🆕 Auto-creating ${shopType}: ${shopName}`);
+      
+      // Check if customer already exists by name (case-insensitive)
+      const Model = shopType === 'Wholesaler' ? Wholesaler : Retailer;
+      let existingCustomer = await Model.findOne({
+        name: { $regex: new RegExp(`^${shopName}$`, 'i') }
+      });
+      
+      // Also check by phone if provided
+      if (!existingCustomer && allocation.shopPhone) {
+        existingCustomer = await Model.findOne({ phone: allocation.shopPhone });
+      }
+      
+      if (existingCustomer) {
+        console.log(`✅ Found existing ${shopType}: ${existingCustomer.name} (${existingCustomer._id})`);
+        return {
+          ...allocation,
+          shopId: existingCustomer._id,
+          shopName: existingCustomer.name,
+          shopPhone: existingCustomer.phone
+        };
+      }
+      
+      // Create new customer
+      let newCustomer;
+      if (shopType === 'Wholesaler') {
+        newCustomer = await Wholesaler.create({
+          name: shopName,
+          phone: shopPhone,
+          address: allocation.address || 'Address pending',
+          businessName: shopName,
+          city: 'N/A',
+          state: 'N/A'
+        });
+      } else {
+        // Default to Retailer
+        newCustomer = await Retailer.create({
+          name: shopName,
+          phone: shopPhone,
+          address: allocation.address || 'Address pending',
+          route: allocation.route || 'General' // Default route
+        });
+      }
+      
+      console.log(`✅ Created new ${shopType}: ${newCustomer.name} (${newCustomer._id})`);
+      
+      return {
+        ...allocation,
+        shopId: newCustomer._id,
+        shopPhone: newCustomer.phone
+      };
+    } catch (error) {
+      console.error(`❌ Failed to auto-create customer: ${error.message}`);
+      // Return original allocation, it will be saved without shopId
+      return allocation;
+    }
+  };
+
+  // ✅ Process allocations and auto-create customers where needed
+  const processAllocationsWithCustomerCreation = async (allocations) => {
+    if (!allocations || !Array.isArray(allocations)) return allocations;
+    const processed = [];
+    for (const alloc of allocations) {
+      const processedAlloc = await autoCreateCustomerIfNeeded(alloc);
+      processed.push({
+        ...processedAlloc,
+        shopId: processedAlloc.shopId && processedAlloc.shopId !== '' ? processedAlloc.shopId : null
+      });
+    }
+    return processed;
+  };
+
   // ✅ BIFURCATION/ALLOCATION ARRAYS
   if (details.cashAllocations !== undefined) {
-    updateData.cashAllocations = details.cashAllocations;
+    updateData.cashAllocations = cleanAllocations(details.cashAllocations);
     console.log(`💵 Saving ${details.cashAllocations.length} cash allocations`);
   }
 
   if (details.chequeAllocations !== undefined) {
-    updateData.chequeAllocations = details.chequeAllocations;
+    // Cheque allocations may need customer creation for credit ledger
+    updateData.chequeAllocations = await processAllocationsWithCustomerCreation(details.chequeAllocations);
     console.log(`💳 Saving ${details.chequeAllocations.length} cheque allocations`);
   }
 
   if (details.creditAllocations !== undefined) {
-    updateData.creditAllocations = details.creditAllocations;
+    // Credit allocations need customer creation for credit ledger
+    updateData.creditAllocations = await processAllocationsWithCustomerCreation(details.creditAllocations);
     console.log(`📝 Saving ${details.creditAllocations.length} credit allocations`);
   }
 
   if (details.previousCredits !== undefined) {
-    updateData.previousCredits = details.previousCredits;
+    updateData.previousCredits = await processAllocationsWithCustomerCreation(details.previousCredits);
     console.log(`📋 Saving ${details.previousCredits.length} previous credits`);
   }
 
   if (details.creditReceivedAllocations !== undefined) {
-    updateData.creditReceivedAllocations = details.creditReceivedAllocations;
+    // Credit received allocations need customer creation for credit ledger
+    updateData.creditReceivedAllocations = await processAllocationsWithCustomerCreation(details.creditReceivedAllocations);
     console.log(`✅ Saving ${details.creditReceivedAllocations.length} credit received allocations`);
   }
 
   if (details.bounceReceivedAllocations !== undefined) {
-    updateData.bounceReceivedAllocations = details.bounceReceivedAllocations;
+    // Bounce received allocations need customer creation for credit ledger
+    updateData.bounceReceivedAllocations = await processAllocationsWithCustomerCreation(details.bounceReceivedAllocations);
     console.log(`⚠️ Saving ${details.bounceReceivedAllocations.length} bounce received allocations`);
   }
 
@@ -1222,31 +1325,34 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
   let totalChequesCreated = 0;
   
   try {
-    // Source 1: Cheque Allocations (bifurcated tab)
-    if (details.chequeAllocations && details.chequeAllocations.length > 0) {
+    // Source 1: Cheque Allocations (bifurcated tab) - use updateData for processed allocations
+    const processedChequeAllocations = updateData.chequeAllocations || [];
+    if (processedChequeAllocations.length > 0) {
       const created = await autoCreateChequesFromAllocations(
         updatedCollection,
-        details.chequeAllocations,
+        processedChequeAllocations,
         'Direct Collection'
       );
       totalChequesCreated += created;
     }
 
-    // Source 2: Credit Received Allocations (with cheques)
-    if (details.creditReceivedAllocations && details.creditReceivedAllocations.length > 0) {
+    // Source 2: Credit Received Allocations (with cheques) - use updateData
+    const processedCreditReceivedForCheques = updateData.creditReceivedAllocations || [];
+    if (processedCreditReceivedForCheques.length > 0) {
       const created = await autoCreateChequesFromAllocations(
         updatedCollection,
-        details.creditReceivedAllocations,
+        processedCreditReceivedForCheques,
         'Credit Recovery'
       );
       totalChequesCreated += created;
     }
 
-    // Source 3: Bounce Received Allocations (with cheques)
-    if (details.bounceReceivedAllocations && details.bounceReceivedAllocations.length > 0) {
+    // Source 3: Bounce Received Allocations (with cheques) - use updateData
+    const processedBounceReceivedForCheques = updateData.bounceReceivedAllocations || [];
+    if (processedBounceReceivedForCheques.length > 0) {
       const created = await autoCreateChequesFromAllocations(
         updatedCollection,
-        details.bounceReceivedAllocations,
+        processedBounceReceivedForCheques,
         'Bounce Recovery'
       );
       totalChequesCreated += created;
@@ -1334,10 +1440,17 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
   try {
     let totalCreditTransactionsCreated = 0;
     
-    // Credit given
-    if (details.creditAllocations && details.creditAllocations.length > 0) {
-      console.log(`💳 Processing ${details.creditAllocations.length} credit allocations...`);
-      for (const allocation of details.creditAllocations) {
+    // Credit given - use updateData (which has processed allocations with new customer IDs)
+    const processedCreditAllocations = updateData.creditAllocations || [];
+    if (processedCreditAllocations.length > 0) {
+      console.log(`💳 Processing ${processedCreditAllocations.length} credit allocations...`);
+      for (const allocation of processedCreditAllocations) {
+        // Skip if no shopId (customer creation failed)
+        if (!allocation.shopId) {
+          console.warn(`⚠️ Skipping credit transaction for ${allocation.shopName} - no shopId`);
+          continue;
+        }
+        
         // Create CreditManagement transaction
         await creditManagementService.addCreditTransaction(
           allocation.shopType || 'Retailer',
@@ -1382,10 +1495,17 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
       }
     }
     
-    // Credit received (payments)
-    if (details.creditReceivedAllocations && details.creditReceivedAllocations.length > 0) {
-      console.log(`💵 Processing ${details.creditReceivedAllocations.length} credit received allocations...`);
-      for (const allocation of details.creditReceivedAllocations) {
+    // Credit received (payments) - use updateData
+    const processedCreditReceivedAllocations = updateData.creditReceivedAllocations || [];
+    if (processedCreditReceivedAllocations.length > 0) {
+      console.log(`💵 Processing ${processedCreditReceivedAllocations.length} credit received allocations...`);
+      for (const allocation of processedCreditReceivedAllocations) {
+        // Skip if no shopId (customer creation failed)
+        if (!allocation.shopId) {
+          console.warn(`⚠️ Skipping credit received transaction for ${allocation.shopName} - no shopId`);
+          continue;
+        }
+        
         const totalPayment = (allocation.cashAmount || 0) + (allocation.chequeAmount || 0);
         if (totalPayment > 0) {
           // Create CreditManagement transaction
@@ -1435,10 +1555,17 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
       }
     }
     
-    // Bounce received (payments from bounced cheques)
-    if (details.bounceReceivedAllocations && details.bounceReceivedAllocations.length > 0) {
-      console.log(`🔄 Processing ${details.bounceReceivedAllocations.length} bounce received allocations...`);
-      for (const allocation of details.bounceReceivedAllocations) {
+    // Bounce received (payments from bounced cheques) - use updateData
+    const processedBounceReceivedAllocations = updateData.bounceReceivedAllocations || [];
+    if (processedBounceReceivedAllocations.length > 0) {
+      console.log(`🔄 Processing ${processedBounceReceivedAllocations.length} bounce received allocations...`);
+      for (const allocation of processedBounceReceivedAllocations) {
+        // Skip if no shopId (customer creation failed)
+        if (!allocation.shopId) {
+          console.warn(`⚠️ Skipping bounce received transaction for ${allocation.shopName} - no shopId`);
+          continue;
+        }
+        
         const totalPayment = (allocation.cashAmount || 0) + (allocation.chequeAmount || 0);
         if (totalPayment > 0) {
           // Create CreditManagement transaction

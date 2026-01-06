@@ -201,6 +201,37 @@ export const deleteCashEntry = async (req, res) => {
   }
 };
 
+/**
+ * Get net denomination breakdown (collections - expenses)
+ * GET /api/cash-management/denomination-breakdown
+ */
+export const getNetDenominationBreakdown = async (req, res) => {
+  try {
+    const { startDate, endDate } = req.query;
+    
+    // Default to today if no dates provided
+    const start = startDate || new Date().toISOString().split('T')[0];
+    const end = endDate || new Date().toISOString().split('T')[0];
+    
+    // Set proper date range
+    const startDateTime = new Date(start);
+    startDateTime.setHours(0, 0, 0, 0);
+    
+    const endDateTime = new Date(end);
+    endDateTime.setHours(23, 59, 59, 999);
+    
+    const breakdown = await cashService.getNetDenominationBreakdown(startDateTime, endDateTime);
+    res.json({
+      success: true,
+      data: breakdown,
+      dateRange: { startDate: start, endDate: end }
+    });
+  } catch (error) {
+    console.error('Error getting denomination breakdown:', error);
+    res.status(500).json({ error: error.message });
+  }
+};
+
 export default {
   createCashEntry,
   getAllCashEntries,
@@ -211,5 +242,6 @@ export default {
   markAsDeposited,
   getCashSummary,
   getDriverWiseSummary,
-  deleteCashEntry
+  deleteCashEntry,
+  getNetDenominationBreakdown
 };

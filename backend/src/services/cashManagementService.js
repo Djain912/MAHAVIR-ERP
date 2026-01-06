@@ -192,10 +192,49 @@ export const markAsDeposited = async (entryIds, depositData, userId) => {
 };
 
 /**
- * Get cash summary
+ * Get cash summary with collections and expenses separated
  */
 export const getCashSummary = async (startDate, endDate) => {
-  const summary = await CashManagement.getSummary(startDate, endDate);
+  // Get separate summaries for collections and expenses
+  const [collectionsSummary, expensesSummary] = await Promise.all([
+    CashManagement.aggregate([
+      {
+        $match: {
+          collectionDate: {
+            $gte: new Date(startDate),
+            $lte: new Date(endDate)
+          },
+          transactionType: { $ne: 'Expense' } // Collections only
+        }
+      },
+      {
+        $group: {
+          _id: '$reconciliationStatus',
+          count: { $sum: 1 },
+          totalAmount: { $sum: '$amount' },
+          totalVariance: { $sum: '$variance' }
+        }
+      }
+    ]),
+    CashManagement.aggregate([
+      {
+        $match: {
+          collectionDate: {
+            $gte: new Date(startDate),
+            $lte: new Date(endDate)
+          },
+          transactionType: 'Expense' // Expenses only
+        }
+      },
+      {
+        $group: {
+          _id: null,
+          count: { $sum: 1 },
+          totalAmount: { $sum: '$amount' }
+        }
+      }
+    ])
+  ]);
   
   const totals = {
     totalEntries: 0,
@@ -204,10 +243,14 @@ export const getCashSummary = async (startDate, endDate) => {
     pending: { count: 0, amount: 0 },
     verified: { count: 0, amount: 0 },
     reconciled: { count: 0, amount: 0 },
-    discrepancy: { count: 0, amount: 0 }
+    discrepancy: { count: 0, amount: 0 },
+    // Add expense tracking
+    totalExpenses: 0,
+    totalExpenseAmount: 0,
+    netCashAvailable: 0
   };
   
-  summary.forEach(item => {
+  collectionsSummary.forEach(item => {
     totals.totalEntries += item.count;
     totals.totalAmount += item.totalAmount;
     totals.totalVariance += item.totalVariance;
@@ -218,6 +261,15 @@ export const getCashSummary = async (startDate, endDate) => {
       totals[status].amount = item.totalAmount;
     }
   });
+  
+  // Add expense data
+  if (expensesSummary.length > 0) {
+    totals.totalExpenses = expensesSummary[0].count;
+    totals.totalExpenseAmount = expensesSummary[0].totalAmount;
+  }
+  
+  // Calculate net cash available
+  totals.netCashAvailable = totals.totalAmount - totals.totalExpenseAmount;
   
   return totals;
 };
@@ -242,6 +294,86 @@ export const deleteCashEntry = async (entryId) => {
   return { message: 'Cash entry deleted successfully' };
 };
 
+/**
+ * Get net denomination breakdown (collections - expenses)
+ */
+export const getNetDenominationBreakdown = async (startDate, endDate) => {
+  const dateFilter = {
+    collectionDate: {
+      $gte: new Date(startDate),
+      $lte: new Date(endDate)
+    }
+  };
+  
+  // Get all cash entries with denominations
+  const entries = await CashManagement.find(dateFilter).select('transactionType denominations coins').lean();
+  
+  // Aggregate denominations
+  const denominationTotals = {};
+  let totalCoinsCollected = 0;
+  let totalCoinsExpensed = 0;
+  
+  for (const entry of entries) {
+    const isExpense = entry.transactionType === 'Expense';
+    
+    if (entry.denominations && entry.denominations.length > 0) {
+      for (const denom of entry.denominations) {
+        const noteValue = denom.note;
+        const count = denom.count || 0;
+        
+        if (!denominationTotals[noteValue]) {
+          denominationTotals[noteValue] = { 
+            noteValue, 
+            collected: 0, 
+            expensed: 0, 
+            net: 0,
+            collectedAmount: 0,
+            expensedAmount: 0,
+            netAmount: 0
+          };
+        }
+        
+        if (isExpense) {
+          denominationTotals[noteValue].expensed += count;
+          denominationTotals[noteValue].expensedAmount += noteValue * count;
+        } else {
+          denominationTotals[noteValue].collected += count;
+          denominationTotals[noteValue].collectedAmount += noteValue * count;
+        }
+        
+        denominationTotals[noteValue].net = denominationTotals[noteValue].collected - denominationTotals[noteValue].expensed;
+        denominationTotals[noteValue].netAmount = denominationTotals[noteValue].collectedAmount - denominationTotals[noteValue].expensedAmount;
+      }
+    }
+    
+    if (entry.coins) {
+      if (isExpense) {
+        totalCoinsExpensed += entry.coins;
+      } else {
+        totalCoinsCollected += entry.coins;
+      }
+    }
+  }
+  
+  // Convert to sorted array (highest denomination first)
+  const denominationBreakdown = Object.values(denominationTotals)
+    .sort((a, b) => b.noteValue - a.noteValue);
+  
+  return {
+    denominations: denominationBreakdown,
+    coins: {
+      collected: totalCoinsCollected,
+      expensed: totalCoinsExpensed,
+      net: totalCoinsCollected - totalCoinsExpensed
+    },
+    summary: {
+      totalCollected: denominationBreakdown.reduce((sum, d) => sum + d.collectedAmount, 0) + totalCoinsCollected,
+      totalExpensed: denominationBreakdown.reduce((sum, d) => sum + d.expensedAmount, 0) + totalCoinsExpensed,
+      netAvailable: denominationBreakdown.reduce((sum, d) => sum + d.netAmount, 0) + (totalCoinsCollected - totalCoinsExpensed)
+    }
+  };
+};
+
 export default {
   createCashEntry,
   getAllCashEntries,
@@ -252,5 +384,6 @@ export default {
   markAsDeposited,
   getCashSummary,
   getDriverWiseSummary,
-  deleteCashEntry
+  deleteCashEntry,
+  getNetDenominationBreakdown
 };

@@ -35,6 +35,8 @@ const Layout = () => {
     { path: '/salary-new', label: 'Salary Management', icon: FaFileInvoiceDollar, shortcut: 'D' },
     { path: '/expenses', label: 'Expense Tracking', icon: FaReceipt, shortcut: 'X' },
     { path: '/counter-sales', label: 'Counter Sales', icon: FaCashRegister, shortcut: 'C' },
+      { path: '/picklist-extraction', label: 'PickList Extraction', icon: FaFilePdf },
+    { path: '/driver-performance', label: 'Driver Performance', icon: FaChartBar },
     { path: '/rgb-reconciliation', label: 'RGB Reconciliation', icon: FaRecycle, shortcut: 'R' },
     { path: '/reports', label: 'Reports', icon: FaChartBar, shortcut: 'P' },
   ];

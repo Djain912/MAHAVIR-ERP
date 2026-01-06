@@ -9,7 +9,7 @@ const creditManagementSchema = new mongoose.Schema({
   // Party reference (Retailer or Wholesaler)
   partyType: {
     type: String,
-    enum: ['Retailer', 'Wholesaler'],
+    enum: ['Retailer', 'Wholesaler', 'Other'],
     required: true,
     index: true
   },

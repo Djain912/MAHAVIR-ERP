@@ -14,6 +14,7 @@ router.use(authenticate);
 // Summary routes (must be before :id routes)
 router.get('/summary', authorize(['Admin', 'Supervisor']), cashController.getCashSummary);
 router.get('/driver-summary', authorize(['Admin', 'Supervisor']), cashController.getDriverWiseSummary);
+router.get('/denomination-breakdown', authorize(['Admin', 'Supervisor']), cashController.getNetDenominationBreakdown);
 
 // Bulk operations
 router.put('/bulk-status', authorize(['Admin', 'Supervisor']), cashController.bulkUpdateReconciliation);

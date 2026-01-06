@@ -587,9 +587,9 @@ const cashCollectionSchema = new mongoose.Schema({
   
   // Legacy allocations (for backward compatibility)
   cashAllocations: [{
-    shopId: mongoose.Schema.Types.ObjectId,
+    shopId: { type: mongoose.Schema.Types.ObjectId, default: null },
     shopName: String,
-    shopType: { type: String, enum: ['Retailer', 'Wholesaler'] },
+    shopType: { type: String, enum: ['Retailer', 'Wholesaler', 'Other'] },
     shopPhone: String,
     amount: { type: Number, min: 0 },
     remarks: String,
@@ -603,9 +603,9 @@ const cashCollectionSchema = new mongoose.Schema({
     }
   }],
   chequeAllocations: [{
-    shopId: mongoose.Schema.Types.ObjectId,
+    shopId: { type: mongoose.Schema.Types.ObjectId, default: null },
     shopName: String,
-    shopType: { type: String, enum: ['Retailer', 'Wholesaler'] },
+    shopType: { type: String, enum: ['Retailer', 'Wholesaler', 'Other'] },
     shopPhone: String,
     chequeNumber: String,
     chequeDate: Date,
@@ -621,9 +621,9 @@ const cashCollectionSchema = new mongoose.Schema({
     }
   }],
   creditAllocations: [{
-    shopId: mongoose.Schema.Types.ObjectId,
+    shopId: { type: mongoose.Schema.Types.ObjectId, default: null },
     shopName: String,
-    shopType: { type: String, enum: ['Retailer', 'Wholesaler'] },
+    shopType: { type: String, enum: ['Retailer', 'Wholesaler', 'Other'] },
     shopPhone: String,
     creditAmount: { type: Number, min: 0 },
     receivedAmount: { type: Number, min: 0, default: 0 },
@@ -639,9 +639,9 @@ const cashCollectionSchema = new mongoose.Schema({
   
   // Previous credits (from earlier days)
   previousCredits: [{
-    shopId: mongoose.Schema.Types.ObjectId,
+    shopId: { type: mongoose.Schema.Types.ObjectId, default: null },
     shopName: String,
-    shopType: { type: String, enum: ['Retailer', 'Wholesaler'] },
+    shopType: { type: String, enum: ['Retailer', 'Wholesaler', 'Other'] },
     shopPhone: String,
     creditAmount: { type: Number, min: 0 },
     creditDate: Date,
@@ -657,9 +657,9 @@ const cashCollectionSchema = new mongoose.Schema({
   
   // Credit received allocations (credit recovered today)
   creditReceivedAllocations: [{
-    shopId: mongoose.Schema.Types.ObjectId,
+    shopId: { type: mongoose.Schema.Types.ObjectId, default: null },
     shopName: String,
-    shopType: { type: String, enum: ['Retailer', 'Wholesaler'] },
+    shopType: { type: String, enum: ['Retailer', 'Wholesaler', 'Other'] },
     shopPhone: String,
     cashAmount: { type: Number, min: 0, default: 0 },
     chequeAmount: { type: Number, min: 0, default: 0 },
@@ -680,9 +680,9 @@ const cashCollectionSchema = new mongoose.Schema({
   
   // Bounce received allocations (bounce recovered today)
   bounceReceivedAllocations: [{
-    shopId: mongoose.Schema.Types.ObjectId,
+    shopId: { type: mongoose.Schema.Types.ObjectId, default: null },
     shopName: String,
-    shopType: { type: String, enum: ['Retailer', 'Wholesaler'] },
+    shopType: { type: String, enum: ['Retailer', 'Wholesaler', 'Other'] },
     shopPhone: String,
     cashAmount: { type: Number, min: 0, default: 0 },
     chequeAmount: { type: Number, min: 0, default: 0 },

@@ -22,7 +22,7 @@ const creditLedgerSchema = new mongoose.Schema({
   customerType: {
     type: String,
     required: true,
-    enum: ['Retailer', 'Wholesaler'],
+    enum: ['Retailer', 'Wholesaler', 'Other'],
     index: true
   },
   

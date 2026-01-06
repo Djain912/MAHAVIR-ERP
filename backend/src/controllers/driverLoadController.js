@@ -242,13 +242,16 @@ export const assignDriverToPicklist = async (req, res) => {
       isRgb: item.isRgb
     }));
 
-    // Calculate picklist totals
+    // Calculate picklist totals - USE PDF EXTRACTED VALUES, DO NOT RECALCULATE
+    // The totals from PDF are more accurate than summing items (due to rounding/decimal issues)
+    console.log(`📊 Using PDF Totals - LO: ${picklist.totalLoQty}, Sell: ${picklist.totalSellQty}, LoadIn: ${picklist.totalLoadInQty}`);
     driverLoad.pickListTotals = {
-      totalItems: picklist.items.length,
-      totalLoQty: picklist.totalLoQty || picklist.items.reduce((sum, i) => sum + (i.loQty || 0), 0),
-      totalSellQty: picklist.totalSellQty || picklist.items.reduce((sum, i) => sum + (i.sellQty || 0), 0),
-      totalLoadInQty: picklist.totalLoadInQty || picklist.items.reduce((sum, i) => sum + (i.totalLoadInQty || 0), 0),
-      totalMrpValue: picklist.items.reduce((sum, i) => sum + ((i.mrp || 0) * (i.sellQty || 0)), 0),
+      totalItems: picklist.totalItems || picklist.items.length,
+      // ALWAYS use PDF extracted totals - they are pre-calculated in the original PDF
+      totalLoQty: picklist.totalLoQty || 0,
+      totalSellQty: picklist.totalSellQty || 0,
+      totalLoadInQty: picklist.totalLoadInQty || 0,
+      totalMrpValue: picklist.expectedCollection || picklist.items.reduce((sum, i) => sum + ((i.mrp || 0) * (i.sellQty || 0)), 0),
       totalCollected: picklist.totalCollected || 0,  // Use totalCollected from picklist
       rgbItems: picklist.items.filter(i => i.isRgb).length,
       // RGB Total from "Total of RGB" row in PDF (for RGB bottle tracking)

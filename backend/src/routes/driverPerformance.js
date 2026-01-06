@@ -4,7 +4,7 @@
  */
 
 import express from 'express';
-import { getDriverPerformanceReport, getAllDrivers, getAllManagers } from '../services/driverPerformanceService.js';
+import { getDriverPerformanceReport, getAllDrivers, getAllManagers, getPicklistDetails } from '../services/driverPerformanceService.js';
 
 const router = express.Router();
 
@@ -28,6 +28,25 @@ router.get('/report', async (req, res) => {
     res.json(result);
   } catch (error) {
     console.error('Error fetching driver performance report:', error);
+    res.status(500).json({
+      success: false,
+      message: error.message
+    });
+  }
+});
+
+/**
+ * @route   GET /api/driver-performance/picklist/:id
+ * @desc    Get picklist details with items grouped by category
+ * @access  Private
+ */
+router.get('/picklist/:id', async (req, res) => {
+  try {
+    console.log('[GET /driver-performance/picklist] ID:', req.params.id);
+    const result = await getPicklistDetails(req.params.id);
+    res.json(result);
+  } catch (error) {
+    console.error('Error fetching picklist details:', error);
     res.status(500).json({
       success: false,
       message: error.message

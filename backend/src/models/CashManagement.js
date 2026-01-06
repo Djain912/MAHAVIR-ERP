@@ -13,6 +13,13 @@ const cashManagementSchema = new mongoose.Schema({
     index: true
   },
   
+  // Reference to expense (for expense deductions)
+  expenseId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Expense',
+    index: true
+  },
+  
   // Reference to retailer
   retailerId: {
     type: mongoose.Schema.Types.ObjectId,
@@ -24,6 +31,14 @@ const cashManagementSchema = new mongoose.Schema({
   driverId: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Driver',
+    index: true
+  },
+  
+  // Transaction type: Collection (incoming) or Expense (outgoing)
+  transactionType: {
+    type: String,
+    enum: ['Collection', 'Expense'],
+    default: 'Collection',
     index: true
   },
   
@@ -43,7 +58,7 @@ const cashManagementSchema = new mongoose.Schema({
   // Source of cash
   source: {
     type: String,
-    enum: ['Direct Collection', 'Bill Payment', 'Credit Recovery', 'Advance Payment'],
+    enum: ['Direct Collection', 'Bill Payment', 'Credit Recovery', 'Advance Payment', 'Expense Deduction'],
     default: 'Direct Collection'
   },
   

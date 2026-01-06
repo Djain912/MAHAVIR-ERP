@@ -695,7 +695,7 @@ export default function DriverLoadBuilder() {
     return `₹${(amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   };
 
-  // Calculate totals
+  // Calculate totals - USE PDF EXTRACTED VALUES FROM STORED TOTALS
   const loadTotals = useMemo(() => {
     if (!currentDriverLoad) return null;
     
@@ -703,10 +703,13 @@ export default function DriverLoadBuilder() {
     const manualItems = currentDriverLoad.manualProducts || [];
     const counterSales = currentDriverLoad.counterSaleOrders || [];
     
+    // Use stored pickListTotals from backend (which uses PDF extracted values)
+    const pickListTotals = currentDriverLoad.pickListTotals || {};
+    
     return {
-      picklistCount: picklistItems.length,
-      picklistQty: picklistItems.reduce((sum, i) => sum + (i.sellQty || 0), 0),
-      picklistValue: picklistItems.reduce((sum, i) => sum + ((i.mrp || 0) * (i.sellQty || 0)), 0),
+      picklistCount: pickListTotals.totalItems || picklistItems.length,
+      picklistQty: pickListTotals.totalSellQty || picklistItems.reduce((sum, i) => sum + (i.sellQty || 0), 0),
+      picklistValue: pickListTotals.totalMrpValue || picklistItems.reduce((sum, i) => sum + ((i.mrp || 0) * (i.sellQty || 0)), 0),
       manualCount: manualItems.length,
       manualQty: manualItems.reduce((sum, i) => sum + (i.quantity || 0), 0),
       manualValue: manualItems.reduce((sum, i) => sum + ((i.mrp || 0) * (i.quantity || 0)), 0),

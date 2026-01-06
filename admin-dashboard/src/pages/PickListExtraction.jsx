@@ -257,17 +257,18 @@ export default function PickListExtraction() {
     }
   };
 
-  // Calculate totals for details view
+  // Calculate totals for details view - USE PDF EXTRACTED VALUES, NOT MANUAL CALCULATION
   const detailsTotals = useMemo(() => {
     if (!selectedPickList?.items) return null;
     
     const items = selectedPickList.items;
+    // Use stored PDF totals if available, otherwise fall back to calculation
     return {
-      totalItems: items.length,
-      totalLoQty: items.reduce((sum, item) => sum + (item.loQty || 0), 0),
-      totalSellQty: items.reduce((sum, item) => sum + (item.sellQty || 0), 0),
-      totalLoadInQty: items.reduce((sum, item) => sum + (item.totalLoadInQty || 0), 0),
-      totalMrpValue: items.reduce((sum, item) => sum + ((item.mrp || 0) * (item.sellQty || 0)), 0)
+      totalItems: selectedPickList.totalItems || items.length,
+      totalLoQty: selectedPickList.totalLoQty || items.reduce((sum, item) => sum + (item.loQty || 0), 0),
+      totalSellQty: selectedPickList.totalSellQty || items.reduce((sum, item) => sum + (item.sellQty || 0), 0),
+      totalLoadInQty: selectedPickList.totalLoadInQty || items.reduce((sum, item) => sum + (item.totalLoadInQty || 0), 0),
+      totalMrpValue: selectedPickList.expectedCollection || items.reduce((sum, item) => sum + ((item.mrp || 0) * (item.sellQty || 0)), 0)
     };
   }, [selectedPickList]);
 

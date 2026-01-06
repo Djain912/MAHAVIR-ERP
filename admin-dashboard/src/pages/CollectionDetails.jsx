@@ -1085,6 +1085,19 @@ const CollectionDetails = () => {
       return;
     }
 
+    // Auto-set shopType based on billType if shop was manually typed (not selected from dropdown)
+    // Picklist = Retailer, Counter = Wholesaler
+    let shopType = chequeForm.shopType;
+    if (!shopType || shopType === '') {
+      if (chequeForm.billType === 'Picklist') {
+        shopType = 'Retailer';
+      } else if (chequeForm.billType === 'Counter') {
+        shopType = 'Wholesaler';
+      } else {
+        shopType = 'Other';
+      }
+    }
+
     // Map billType to section
     const sectionMap = {
       'Picklist': 'picklist',
@@ -1113,6 +1126,7 @@ const CollectionDetails = () => {
 
     setChequeAllocations([...chequeAllocations, { 
       ...chequeForm, 
+      shopType, // Use the determined shopType
       amount, 
       id: Date.now(),
       billReference: billReference
@@ -1173,6 +1187,19 @@ const CollectionDetails = () => {
       return;
     }
 
+    // Auto-set shopType based on billType if shop was manually typed (not selected from dropdown)
+    // Picklist = Retailer, Counter = Wholesaler
+    let shopType = creditForm.shopType;
+    if (!shopType || shopType === '') {
+      if (creditForm.billType === 'Picklist') {
+        shopType = 'Retailer';
+      } else if (creditForm.billType === 'Counter') {
+        shopType = 'Wholesaler';
+      } else {
+        shopType = 'Other';
+      }
+    }
+
     // Map billType to section
     const sectionMap = {
       'Picklist': 'picklist',
@@ -1201,6 +1228,7 @@ const CollectionDetails = () => {
 
     setCreditAllocations([...creditAllocations, { 
       ...creditForm, 
+      shopType, // Use the determined shopType
       creditAmount, 
       receivedAmount, 
       creditDate: creditForm.creditDate || new Date().toISOString().split('T')[0],
@@ -1306,6 +1334,13 @@ const CollectionDetails = () => {
       return;
     }
 
+    // Auto-set shopType if not set (for manually typed shop names)
+    // Default to Retailer for credit recovery
+    let shopType = creditReceivedForm.shopType;
+    if (!shopType || shopType === '') {
+      shopType = 'Retailer';
+    }
+
     // Validate denomination breakdown only if user has entered any denominations
     const denominationTotal = getCreditReceivedDenominationTotal();
     const hasDenominationsEntered = denominationTotal > 0;
@@ -1342,6 +1377,7 @@ const CollectionDetails = () => {
 
     const newAllocation = { 
       ...creditReceivedForm, 
+      shopType, // Use the determined shopType
       cashAmount, 
       chequeAmount,
       totalAmount,
@@ -1401,6 +1437,13 @@ const CollectionDetails = () => {
       return;
     }
 
+    // Auto-set shopType if not set (for manually typed shop names)
+    // Default to Retailer for bounce recovery
+    let shopType = bounceReceivedForm.shopType;
+    if (!shopType || shopType === '') {
+      shopType = 'Retailer';
+    }
+
     // Validate denomination breakdown only if user has entered any denominations
     const denominationTotal = getBounceReceivedDenominationTotal();
     const hasDenominationsEntered = denominationTotal > 0;
@@ -1437,6 +1480,7 @@ const CollectionDetails = () => {
 
     const newAllocation = { 
       ...bounceReceivedForm, 
+      shopType, // Use the determined shopType
       cashAmount, 
       chequeAmount,
       totalAmount,
@@ -2310,8 +2354,10 @@ const CollectionDetails = () => {
                   <div className="col-span-2">
                     <input
                       type="text"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
                       value={chequeForm.chequeNumber}
-                      onChange={(e) => setChequeForm({ ...chequeForm, chequeNumber: e.target.value })}
+                      onChange={(e) => setChequeForm({ ...chequeForm, chequeNumber: e.target.value.replace(/\D/g, '').slice(0, 6) })}
                       onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddCheque)}
                       className="w-full border border-green-400 rounded px-2 py-1.5 text-xs focus:ring-2 focus:ring-green-500"
                       placeholder="6-digit cheque #"
@@ -2842,8 +2888,10 @@ const CollectionDetails = () => {
                           <label className="block text-xs font-bold text-gray-600 mb-1">Cheque Number</label>
                           <input
                             type="text"
+                            inputMode="numeric"
+                            pattern="[0-9]*"
                             value={creditReceivedForm.chequeNumber}
-                            onChange={(e) => setCreditReceivedForm({ ...creditReceivedForm, chequeNumber: e.target.value })}
+                            onChange={(e) => setCreditReceivedForm({ ...creditReceivedForm, chequeNumber: e.target.value.replace(/\D/g, '').slice(0, 6) })}
                             className="w-full border border-blue-300 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500"
                             placeholder="6-digit number"
                             maxLength={6}
@@ -3140,8 +3188,10 @@ const CollectionDetails = () => {
                           <label className="block text-xs font-bold text-gray-600 mb-1">Cheque Number</label>
                           <input
                             type="text"
+                            inputMode="numeric"
+                            pattern="[0-9]*"
                             value={bounceReceivedForm.chequeNumber}
-                            onChange={(e) => setBounceReceivedForm({ ...bounceReceivedForm, chequeNumber: e.target.value })}
+                            onChange={(e) => setBounceReceivedForm({ ...bounceReceivedForm, chequeNumber: e.target.value.replace(/\D/g, '').slice(0, 6) })}
                             className="w-full border border-blue-300 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500"
                             placeholder="6-digit number"
                             maxLength={6}
@@ -3513,8 +3563,10 @@ const CollectionDetails = () => {
                   <label className="block text-xs font-bold text-gray-700 mb-1">Cheque # (6 digits)</label>
                   <input
                     type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
                     value={chequeForm.chequeNumber}
-                    onChange={(e) => setChequeForm({ ...chequeForm, chequeNumber: e.target.value })}
+                    onChange={(e) => setChequeForm({ ...chequeForm, chequeNumber: e.target.value.replace(/\D/g, '').slice(0, 6) })}
                     className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs"
                     placeholder="123456"
                     maxLength={6}
@@ -3834,8 +3886,10 @@ const CollectionDetails = () => {
                       <label className="block text-xs font-bold text-gray-700 mb-1">Cheque #</label>
                       <input
                         type="text"
+                        inputMode="numeric"
+                        pattern="[0-9]*"
                         value={creditReceivedForm.chequeNumber}
-                        onChange={(e) => setCreditReceivedForm({ ...creditReceivedForm, chequeNumber: e.target.value })}
+                        onChange={(e) => setCreditReceivedForm({ ...creditReceivedForm, chequeNumber: e.target.value.replace(/\D/g, '').slice(0, 6) })}
                         className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs"
                         placeholder="123456"
                         maxLength={6}
@@ -4053,8 +4107,10 @@ const CollectionDetails = () => {
                       <label className="block text-xs font-bold text-gray-700 mb-1">Cheque #</label>
                       <input
                         type="text"
+                        inputMode="numeric"
+                        pattern="[0-9]*"
                         value={bounceReceivedForm.chequeNumber}
-                        onChange={(e) => setBounceReceivedForm({ ...bounceReceivedForm, chequeNumber: e.target.value })}
+                        onChange={(e) => setBounceReceivedForm({ ...bounceReceivedForm, chequeNumber: e.target.value.replace(/\D/g, '').slice(0, 6) })}
                         className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs"
                         placeholder="123456"
                         maxLength={6}
