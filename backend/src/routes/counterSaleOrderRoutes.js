@@ -37,6 +37,8 @@ router.get('/admin/orders', authenticate, authorize('Admin', 'Supervisor'), getA
 router.get('/admin/orders/:id', authenticate, authorize('Admin', 'Supervisor'), getOrderById);
 router.post('/admin/orders/:id/approve', authenticate, authorize('Admin', 'Supervisor'), approveOrder);
 router.post('/admin/orders/:id/payment', authenticate, authorize('Admin', 'Supervisor', 'Cashier'), markOrderPaid);
+// Credit payment uses the same markOrderPaid function - it handles both initial payments and credit recovery
+router.post('/admin/orders/:id/credit-payment', authenticate, authorize('Admin', 'Supervisor', 'Cashier'), markOrderPaid);
 router.get('/admin/stats', authenticate, authorize('Admin', 'Supervisor'), getCounterSaleStats);
 
 // Bill PDF routes

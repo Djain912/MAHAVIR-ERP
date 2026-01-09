@@ -31,7 +31,7 @@ export const getAllRetailers = async (req, res, next) => {
     };
     
     const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 50;
+    const limit = parseInt(req.query.limit) || 500; // Increased from 50 to show all retailers
     
     const result = await retailerService.getAllRetailers(filters, page, limit);
     

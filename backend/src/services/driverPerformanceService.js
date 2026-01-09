@@ -19,9 +19,10 @@ export const getDriverPerformanceReport = async (filters = {}) => {
   try {
     const { startDate, endDate, driverId, managerId } = filters;
     
-    // Build query for PickListExtracted - use lowercase approvalStatus values
+    // Build query for PickListExtracted - ONLY show approved (finalized) picklists
+    // Pending picklists are still in extraction/review phase and should not count
     const query = {
-      approvalStatus: { $in: ['approved', 'Approved', 'pending', 'Pending'] },
+      approvalStatus: { $in: ['approved', 'Approved'] },
       active: true
     };
     

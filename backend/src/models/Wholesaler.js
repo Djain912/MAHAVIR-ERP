@@ -32,8 +32,8 @@ const wholesalerSchema = new mongoose.Schema({
   },
   address: {
     type: String,
-    required: [true, 'Address is required'],
-    maxlength: [500, 'Address cannot exceed 500 characters']
+    maxlength: [500, 'Address cannot exceed 500 characters'],
+    default: ''
   },
   city: {
     type: String,
@@ -94,6 +94,19 @@ const wholesalerSchema = new mongoose.Schema({
     type: Boolean,
     default: true
   },
+  
+  // Counter Sale Customer Flag - identifies customers created via Counter Sale App
+  isCounterCustomer: {
+    type: Boolean,
+    default: false
+  },
+  
+  // Reference to CounterSaleCustomer if created from counter sale
+  counterSaleCustomerId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'CounterSaleCustomer'
+  },
+  
   notes: {
     type: String,
     maxlength: [1000, 'Notes cannot exceed 1000 characters']

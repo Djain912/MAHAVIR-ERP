@@ -17,7 +17,7 @@ export const createRetailer = async (retailerData) => {
 /**
  * Get all retailers with optional filters and pagination
  */
-export const getAllRetailers = async (filters = {}, page = 1, limit = 50) => {
+export const getAllRetailers = async (filters = {}, page = 1, limit = 500) => {
   const query = {};
   
   if (filters.route) {
@@ -32,7 +32,7 @@ export const getAllRetailers = async (filters = {}, page = 1, limit = 50) => {
   
   const [retailers, total] = await Promise.all([
     Retailer.find(query)
-      .select('name address phone route active createdAt')
+      .select('name managerName address phone route active createdAt')
       .sort({ name: 1 })
       .skip(skip)
       .limit(limit)
@@ -57,7 +57,7 @@ export const getAllRetailers = async (filters = {}, page = 1, limit = 50) => {
  */
 export const getRetailerById = async (retailerId) => {
   const retailer = await Retailer.findById(retailerId)
-    .select('name address phone route active createdAt')
+    .select('name managerName address phone route active createdAt')
     .lean();
   
   if (!retailer) {
@@ -126,6 +126,17 @@ export const getRetailerStats = async () => {
     },
     { $sort: { _id: 1 } }
   ]);
+
+  const managerStats = await Retailer.aggregate([
+    { $match: { active: true } },
+    {
+      $group: {
+        _id: '$managerName',
+        count: { $sum: 1 }
+      }
+    },
+    { $sort: { count: -1 } }
+  ]);
   
   return {
     totalRetailers,
@@ -133,6 +144,10 @@ export const getRetailerStats = async () => {
     inactiveRetailers: totalRetailers - activeRetailers,
     routeDistribution: routeStats.map(stat => ({
       route: stat._id,
+      count: stat.count
+    })),
+    managerDistribution: managerStats.map(stat => ({
+      manager: stat._id,
       count: stat.count
     }))
   };

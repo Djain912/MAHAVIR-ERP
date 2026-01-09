@@ -10,7 +10,7 @@ const creditLedgerSchema = new mongoose.Schema({
   // Customer Information
   customerId: {
     type: mongoose.Schema.Types.ObjectId,
-    required: true,
+    required: false, // Not required for Counter Sales
     refPath: 'customerType'
   },
   customerName: {
@@ -22,7 +22,7 @@ const creditLedgerSchema = new mongoose.Schema({
   customerType: {
     type: String,
     required: true,
-    enum: ['Retailer', 'Wholesaler', 'Other'],
+    enum: ['Retailer', 'Wholesaler', 'Other', 'Counter Sale'],
     index: true
   },
   
@@ -34,7 +34,8 @@ const creditLedgerSchema = new mongoose.Schema({
       'CREDIT_GIVEN',        // Credit given during sale
       'CREDIT_RECEIVED',     // Credit payment received (cash/cheque)
       'CHEQUE_BOUNCE',       // Reversal due to cheque bounce
-      'ADJUSTMENT'           // Manual adjustment by admin
+      'ADJUSTMENT',          // Manual adjustment by admin
+      'BILL_CANCELLED'       // Partial or full bill cancellation (reduces credit)
     ],
     index: true
   },
@@ -94,7 +95,17 @@ const creditLedgerSchema = new mongoose.Schema({
   // Source Tracking
   source: {
     type: String,
-    enum: ['COUNTER_SALE', 'PICKLIST_SALE', 'MANUAL_SALE', 'COLLECTION_BIFURCATION', 'CHEQUE_BOUNCE', 'MANUAL_ADJUSTMENT'],
+    enum: [
+      'COUNTER_SALE', 
+      'PICKLIST_SALE', 
+      'MANUAL_SALE', 
+      'COLLECTION_BIFURCATION', 
+      'CHEQUE_BOUNCE', 
+      'MANUAL_ADJUSTMENT',
+      'COUNTER_SALE_BIFURCATION',
+      'COUNTER_SALE_BOUNCE_RECOVERY',
+      'COUNTER_SALE_BILL_CANCEL'
+    ],
     required: true,
     index: true
   },

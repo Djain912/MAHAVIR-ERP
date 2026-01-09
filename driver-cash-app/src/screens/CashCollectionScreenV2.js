@@ -471,9 +471,32 @@ export default function CashCollectionScreenV2({ route, navigation }) {
               deliveryStatus: 'Pending',
               totalCollected: index === 0 ? sectionTotals.totalCollected : 0,
               variance: index === 0 ? (sectionTotals.totalCollected + sectionTotals.creditTotal - order.expectedAmount) : (0 - order.expectedAmount),
-              billCancelItems: order.billCancelItems || [],
+              // Bill Cancel Items - use order's own billCancelItems if present, otherwise section's for first order
+              billCancelItems: (order.billCancelItems && order.billCancelItems.length > 0) 
+                ? order.billCancelItems.filter(item => item.productId && item.quantity).map(item => ({
+                    productId: item.productId,
+                    productCode: item.productCode || '',
+                    productName: item.productName,
+                    quantity: parseFloat(item.quantity) || 0,
+                    price: parseFloat(item.price) || 0,
+                    total: (parseFloat(item.quantity) || 0) * (parseFloat(item.price) || 0),
+                  }))
+                : (index === 0 ? section.billCancelItems.filter(item => item.productId && item.quantity).map(item => ({
+                    productId: item.productId,
+                    productCode: item.productCode || '',
+                    productName: item.productName,
+                    quantity: parseFloat(item.quantity) || 0,
+                    price: parseFloat(item.price) || 0,
+                    total: (parseFloat(item.quantity) || 0) * (parseFloat(item.price) || 0),
+                  })) : []),
               productsAdded: order.productsAdded || [],
-              totalBillCancelAmount: 0,
+              // Calculate totalBillCancelAmount from billCancelItems
+              totalBillCancelAmount: (() => {
+                const items = (order.billCancelItems && order.billCancelItems.length > 0) 
+                  ? order.billCancelItems 
+                  : (index === 0 ? section.billCancelItems : []);
+                return items.reduce((sum, item) => sum + ((parseFloat(item.quantity) || 0) * (parseFloat(item.price) || 0)), 0);
+              })(),
               totalProductsAddedAmount: 0,
               submittedAt: new Date().toISOString(),
             }));

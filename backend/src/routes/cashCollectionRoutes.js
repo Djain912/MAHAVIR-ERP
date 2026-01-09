@@ -103,4 +103,10 @@ router.delete('/:id',
   cashCollectionController.deleteCashCollection
 );
 
+// Allocate bill cancellation for counter sales (Admin/Supervisor only)
+router.post('/:id/allocate-bill-cancellation',
+  authorize('Admin', 'Supervisor'),
+  cashCollectionController.allocateBillCancellation
+);
+
 export default router;

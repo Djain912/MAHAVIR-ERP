@@ -20,7 +20,8 @@ const Layout = () => {
   const menuItems = [
     { path: '/', label: 'Dashboard', icon: FaHome, shortcut: '1' },
     { path: '/stock-intake', label: 'Purchase', icon: FaBox, shortcut: '2' },
-    { path: '/driver-loads', label: 'Driver Loads', icon: FaShippingFast, shortcut: '3' },
+    { path: '/driver-performance', label: 'Driver Performance', icon: FaChartBar, shortcut: 'D' },
+    // { path: '/driver-loads', label: 'Driver Loads', icon: FaShippingFast, shortcut: '3' },
     { path: '/driver-load-builder', label: 'Create Driver Load', icon: FaShippingFast, shortcut: '4' },
     { path: '/users', label: 'User Management', icon: FaUsers, shortcut: '5' },
     { path: '/retailers', label: 'Retailers', icon: FaStore, shortcut: '6' },
@@ -36,7 +37,6 @@ const Layout = () => {
     { path: '/expenses', label: 'Expense Tracking', icon: FaReceipt, shortcut: 'X' },
     { path: '/counter-sales', label: 'Counter Sales', icon: FaCashRegister, shortcut: 'C' },
       { path: '/picklist-extraction', label: 'PickList Extraction', icon: FaFilePdf },
-    { path: '/driver-performance', label: 'Driver Performance', icon: FaChartBar },
     { path: '/rgb-reconciliation', label: 'RGB Reconciliation', icon: FaRecycle, shortcut: 'R' },
     { path: '/reports', label: 'Reports', icon: FaChartBar, shortcut: 'P' },
   ];

@@ -309,6 +309,7 @@ export const checkPhone = async (req, res) => {
 /**
  * Register New Customer
  * POST /api/counter-sale/register
+ * Also creates entry in Retailer/Wholesaler table for collection bifurcation
  */
 export const registerCustomer = async (req, res) => {
   try {
@@ -331,7 +332,7 @@ export const registerCustomer = async (req, res) => {
       });
     }
 
-    // Check if customer already exists
+    // Check if customer already exists in CounterSaleCustomer
     const existingCustomer = await CounterSaleCustomer.findOne({ phone });
     if (existingCustomer) {
       return res.status(400).json({
@@ -340,16 +341,75 @@ export const registerCustomer = async (req, res) => {
       });
     }
 
-    // Create new customer
+    // Check if phone exists in Retailer or Wholesaler tables
+    const existingRetailer = await Retailer.findOne({ phone });
+    const existingWholesaler = await Wholesaler.findOne({ phone });
+    
+    let originalCustomerId = null;
+    let originalCustomerType = null;
+
+    // Create entry in Retailer/Wholesaler table if not exists
+    // This allows counter sale customers to appear in collection details dropdowns
+    if (customerType === 'Retailer') {
+      if (existingRetailer) {
+        // Phone already exists in Retailer table, use that
+        originalCustomerId = existingRetailer._id;
+        originalCustomerType = 'Retailer';
+      } else {
+        // Create new Retailer entry for this counter sale customer
+        const newRetailer = await Retailer.create({
+          name,
+          phone,
+          route: 'Counter Sale',  // Default route for counter sale customers
+          address: '',
+          isCounterCustomer: true,
+          active: true
+        });
+        originalCustomerId = newRetailer._id;
+        originalCustomerType = 'Retailer';
+        console.log(`✅ Created Retailer entry for counter sale customer: ${name} (${phone})`);
+      }
+    } else if (customerType === 'Wholesaler') {
+      if (existingWholesaler) {
+        // Phone already exists in Wholesaler table, use that
+        originalCustomerId = existingWholesaler._id;
+        originalCustomerType = 'Wholesaler';
+      } else {
+        // Create new Wholesaler entry for this counter sale customer
+        const newWholesaler = await Wholesaler.create({
+          name,
+          businessName: name,  // Use same name for business name
+          phone,
+          address: 'Counter Sale Customer',  // Default address for counter sale customers
+          isCounterCustomer: true,
+          active: true
+        });
+        originalCustomerId = newWholesaler._id;
+        originalCustomerType = 'Wholesaler';
+        console.log(`✅ Created Wholesaler entry for counter sale customer: ${name} (${phone})`);
+      }
+    }
+
+    // Create CounterSaleCustomer with reference to Retailer/Wholesaler
     const customer = await CounterSaleCustomer.create({
       name,
       phone,
-      customerType
+      customerType,
+      originalCustomerId,
+      originalCustomerType
     });
+
+    // Update Retailer/Wholesaler with counterSaleCustomerId reference
+    if (originalCustomerId && originalCustomerType === 'Retailer') {
+      await Retailer.findByIdAndUpdate(originalCustomerId, { counterSaleCustomerId: customer._id });
+    } else if (originalCustomerId && originalCustomerType === 'Wholesaler') {
+      await Wholesaler.findByIdAndUpdate(originalCustomerId, { counterSaleCustomerId: customer._id });
+    }
 
     res.status(201).json({
       success: true,
-      customer
+      customer,
+      message: `Customer registered successfully as ${customerType}`
     });
   } catch (error) {
     console.error('Customer registration error:', error);
@@ -363,6 +423,7 @@ export const registerCustomer = async (req, res) => {
 /**
  * Customer Login/Registration (OLD - DEPRECATED)
  * POST /api/counter-sale/login
+ * Also creates entry in Retailer/Wholesaler table for collection bifurcation
  */
 export const customerLogin = async (req, res) => {
   try {
@@ -385,12 +446,65 @@ export const customerLogin = async (req, res) => {
       customer.customerType = customerType;
       await customer.save();
     } else {
-      // Create new customer
+      // New customer - also create in Retailer/Wholesaler table
+      let originalCustomerId = null;
+      let originalCustomerType = null;
+
+      // Check if phone exists in Retailer or Wholesaler tables
+      const existingRetailer = await Retailer.findOne({ phone });
+      const existingWholesaler = await Wholesaler.findOne({ phone });
+
+      if (customerType === 'Retailer') {
+        if (existingRetailer) {
+          originalCustomerId = existingRetailer._id;
+          originalCustomerType = 'Retailer';
+        } else {
+          const newRetailer = await Retailer.create({
+            name,
+            phone,
+            route: 'Counter Sale',
+            address: '',
+            isCounterCustomer: true,
+            active: true
+          });
+          originalCustomerId = newRetailer._id;
+          originalCustomerType = 'Retailer';
+          console.log(`✅ [customerLogin] Created Retailer for counter sale: ${name} (${phone})`);
+        }
+      } else if (customerType === 'Wholesaler') {
+        if (existingWholesaler) {
+          originalCustomerId = existingWholesaler._id;
+          originalCustomerType = 'Wholesaler';
+        } else {
+          const newWholesaler = await Wholesaler.create({
+            name,
+            businessName: name,  // Use same name for business name
+            phone,
+            address: 'Counter Sale Customer',
+            isCounterCustomer: true,
+            active: true
+          });
+          originalCustomerId = newWholesaler._id;
+          originalCustomerType = 'Wholesaler';
+          console.log(`✅ [customerLogin] Created Wholesaler for counter sale: ${name} (${phone})`);
+        }
+      }
+
+      // Create CounterSaleCustomer with reference
       customer = await CounterSaleCustomer.create({
         name,
         phone,
-        customerType
+        customerType,
+        originalCustomerId,
+        originalCustomerType
       });
+
+      // Update Retailer/Wholesaler with counterSaleCustomerId reference
+      if (originalCustomerId && originalCustomerType === 'Retailer') {
+        await Retailer.findByIdAndUpdate(originalCustomerId, { counterSaleCustomerId: customer._id });
+      } else if (originalCustomerId && originalCustomerType === 'Wholesaler') {
+        await Wholesaler.findByIdAndUpdate(originalCustomerId, { counterSaleCustomerId: customer._id });
+      }
     }
 
     res.json({

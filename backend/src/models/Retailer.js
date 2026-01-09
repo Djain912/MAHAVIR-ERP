@@ -13,17 +13,21 @@ const retailerSchema = new mongoose.Schema({
     minlength: [2, 'Name must be at least 2 characters long'],
     maxlength: [200, 'Name cannot exceed 200 characters']
   },
+  managerName: {
+    type: String,
+    trim: true,
+    maxlength: [100, 'Manager name cannot exceed 100 characters']
+  },
   address: {
     type: String,
-    required: [true, 'Address is required'],
     trim: true,
-    maxlength: [500, 'Address cannot exceed 500 characters']
+    maxlength: [500, 'Address cannot exceed 500 characters'],
+    default: ''
   },
   phone: {
     type: String,
-    required: [true, 'Phone number is required'],
     trim: true,
-    match: [/^[0-9]{10}$/, 'Please enter a valid 10-digit phone number']
+    default: ''
   },
   route: {
     type: String,
@@ -34,6 +38,18 @@ const retailerSchema = new mongoose.Schema({
   active: {
     type: Boolean,
     default: true
+  },
+  
+  // Counter Sale Customer Flag - identifies customers created via Counter Sale App
+  isCounterCustomer: {
+    type: Boolean,
+    default: false
+  },
+  
+  // Reference to CounterSaleCustomer if created from counter sale
+  counterSaleCustomerId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'CounterSaleCustomer'
   },
   
   // Credit Tracking
@@ -60,9 +76,9 @@ const retailerSchema = new mongoose.Schema({
 
 // Indexes for performance optimization
 retailerSchema.index({ route: 1, active: 1 }); // Route-based active retailers
-retailerSchema.index({ phone: 1 }); // Phone lookup
+retailerSchema.index({ managerName: 1, active: 1 }); // Manager-based active retailers
 retailerSchema.index({ active: 1, route: 1 }); // Active retailers by route
-retailerSchema.index({ name: 'text', address: 'text' }); // Text search
+retailerSchema.index({ name: 'text', address: 'text', managerName: 'text' }); // Text search
 retailerSchema.index({ active: 1, createdAt: -1 }); // Recent active retailers
 retailerSchema.index({ route: 1, name: 1 }); // Sorted by route and name
 

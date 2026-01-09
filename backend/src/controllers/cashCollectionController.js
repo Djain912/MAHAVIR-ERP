@@ -381,3 +381,36 @@ export const getDriverInvoiceCreditReport = async (req, res, next) => {
     next(error);
   }
 };
+
+/**
+ * Allocate Bill Cancellation for Counter Sales
+ * Partial cancellation - only cancels the entered amount, not the full bill
+ * POST /api/cash-collections/:id/allocate-bill-cancellation
+ */
+export const allocateBillCancellation = async (req, res, next) => {
+  try {
+    const { collectionId } = req.params;
+    const { allocations } = req.body;
+
+    if (!allocations || !Array.isArray(allocations) || allocations.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Bill cancellation allocations are required'
+      });
+    }
+
+    const result = await cashCollectionService.allocateBillCancellation(
+      collectionId,
+      allocations,
+      req.user._id
+    );
+
+    res.status(200).json({
+      success: true,
+      message: 'Bill cancellations allocated successfully',
+      data: result
+    });
+  } catch (error) {
+    next(error);
+  }
+};

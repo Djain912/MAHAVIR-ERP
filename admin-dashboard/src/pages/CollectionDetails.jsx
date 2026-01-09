@@ -156,6 +156,25 @@ const CollectionDetails = () => {
     coins: 0
   });
 
+  // Bill Cancelled allocations (for Counter Sales)
+  const [billCancelledAllocations, setBillCancelledAllocations] = useState([]);
+  const [billCancelledForm, setBillCancelledForm] = useState({
+    counterSaleOrderId: '',
+    orderNumber: '',
+    customerName: '',
+    customerPhone: '',
+    originalAmount: 0,
+    cancelledAmount: '',
+    remarks: ''
+  });
+  // Counter Sales bill search for Credit Received / Bounce Received / Bill Cancelled
+  const [counterSaleBillSearch, setCounterSaleBillSearch] = useState('');
+  const [counterSaleBills, setCounterSaleBills] = useState([]);
+  const [showCounterSaleBillDropdown, setShowCounterSaleBillDropdown] = useState(false);
+  const [selectedCounterSaleBill, setSelectedCounterSaleBill] = useState(null);
+  // Toggle for Counter Sale Bill search in Credit Received / Bounce Received
+  const [useCounterSaleBillSearch, setUseCounterSaleBillSearch] = useState(false);
+
   // Expense tracking state
   const [expenseCreated, setExpenseCreated] = useState(false);
   const [expenseData, setExpenseData] = useState(null);
@@ -207,16 +226,17 @@ const CollectionDetails = () => {
         return;
       }
       
-      // Tab switching with Ctrl+1/2/3/4/5/6
-      if (e.ctrlKey && ['1', '2', '3', '4', '5', '6'].includes(e.key)) {
+      // Tab switching with Ctrl+1/2/3/4/5/6/7
+      if (e.ctrlKey && ['1', '2', '3', '4', '5', '6', '7'].includes(e.key)) {
         e.preventDefault();
         const tabMap = {
           '1': 'cheque',
           '2': 'credit', 
           '3': 'creditReceived',
           '4': 'bounceReceived',
-          '5': 'expense',
-          '6': 'rgb'
+          '5': 'billCancelled',
+          '6': 'expense',
+          '7': 'rgb'
         };
         setActiveTab(tabMap[e.key]);
         setIsAddingNew(false);
@@ -303,6 +323,13 @@ const CollectionDetails = () => {
         denominations: { 2000: 0, 500: 0, 200: 0, 100: 0, 50: 0, 20: 0, 10: 0 },
         coins: 0
       });
+    } else if (activeTab === 'billCancelled') {
+      setBillCancelledForm({
+        counterSaleOrderId: '', orderNumber: '', customerName: '',
+        customerPhone: '', originalAmount: 0, cancelledAmount: '', remarks: ''
+      });
+      setCounterSaleBillSearch('');
+      setSelectedCounterSaleBill(null);
     }
   };
 
@@ -311,6 +338,10 @@ const CollectionDetails = () => {
     setIsAddingNew(false);
     setShopSearchTerm('');
     setShowShopDropdown(false);
+    setCounterSaleBillSearch('');
+    setShowCounterSaleBillDropdown(false);
+    setSelectedCounterSaleBill(null);
+    setUseCounterSaleBillSearch(false);
   };
 
   // Handle Enter key in inline form - submit the entry
@@ -1318,6 +1349,132 @@ const CollectionDetails = () => {
     return total - getTotalAllocatedBounceReceived();
   };
 
+  // Bill Cancelled calculation functions
+  const getTotalBillCancelled = () => {
+    return billCancelledAllocations.reduce((sum, item) => 
+      sum + parseFloat(item.cancelledAmount || 0), 0
+    );
+  };
+
+  const getRemainingBillCancelled = () => {
+    const total = collection?.counterSalesCollection?.totalBillCancelAmount || 0;
+    return total - getTotalBillCancelled();
+  };
+
+  // Counter Sales Bill Search handler
+  const handleCounterSaleBillSearch = async (searchTerm) => {
+    if (!searchTerm || searchTerm.length < 2) {
+      setCounterSaleBills([]);
+      setShowCounterSaleBillDropdown(false);
+      return;
+    }
+
+    try {
+      // Search from collection's counter sales orders
+      const orders = collection?.counterSalesCollection?.orders || [];
+      const filtered = orders.filter(order => 
+        (order.orderNumber && order.orderNumber.toLowerCase().includes(searchTerm.toLowerCase())) ||
+        (order.customerName && order.customerName.toLowerCase().includes(searchTerm.toLowerCase()))
+      ).map(order => ({
+        _id: order.counterSaleOrderId || order._id,
+        orderNumber: order.orderNumber,
+        customerName: order.customerName,
+        customerPhone: order.customerPhone,
+        totalAmount: order.expectedAmount || 0,
+        billCancelAmount: order.totalBillCancelAmount || 0
+      }));
+
+      setCounterSaleBills(filtered);
+      setShowCounterSaleBillDropdown(true);
+    } catch (error) {
+      console.error('Error searching counter sale bills:', error);
+    }
+  };
+
+  // Handle selecting a counter sale bill
+  const handleSelectCounterSaleBill = (bill, formType) => {
+    setSelectedCounterSaleBill(bill);
+    setCounterSaleBillSearch(bill.orderNumber);
+    setShowCounterSaleBillDropdown(false);
+
+    if (formType === 'billCancelled') {
+      setBillCancelledForm({
+        ...billCancelledForm,
+        counterSaleOrderId: bill._id,
+        orderNumber: bill.orderNumber,
+        customerName: bill.customerName,
+        customerPhone: bill.customerPhone,
+        originalAmount: bill.totalAmount
+      });
+    } else if (formType === 'creditReceived') {
+      setCreditReceivedForm({
+        ...creditReceivedForm,
+        shopId: bill._id,
+        shopName: bill.customerName,
+        counterSaleOrderId: bill._id,
+        counterSaleOrderNumber: bill.orderNumber
+      });
+    } else if (formType === 'bounceReceived') {
+      setBounceReceivedForm({
+        ...bounceReceivedForm,
+        shopId: bill._id,
+        shopName: bill.customerName,
+        counterSaleOrderId: bill._id,
+        counterSaleOrderNumber: bill.orderNumber
+      });
+    }
+  };
+
+  // Bill Cancelled handlers
+  const handleAddBillCancelled = () => {
+    if (!selectedCounterSaleBill) {
+      toast.error('Please select a Counter Sales bill');
+      return;
+    }
+
+    const cancelledAmount = parseFloat(billCancelledForm.cancelledAmount || 0);
+
+    if (cancelledAmount <= 0) {
+      toast.error('Please enter cancelled amount');
+      return;
+    }
+
+    const remaining = getRemainingBillCancelled();
+    if (cancelledAmount > remaining) {
+      toast.error(`Amount exceeds remaining bill cancel amount (₹${remaining.toLocaleString()})`);
+      return;
+    }
+
+    const newAllocation = {
+      id: Date.now(),
+      counterSaleOrderId: billCancelledForm.counterSaleOrderId,
+      orderNumber: billCancelledForm.orderNumber,
+      customerName: billCancelledForm.customerName,
+      customerPhone: billCancelledForm.customerPhone,
+      originalAmount: billCancelledForm.originalAmount,
+      cancelledAmount: cancelledAmount,
+      remarks: billCancelledForm.remarks,
+      createdAt: new Date().toISOString()
+    };
+
+    setBillCancelledAllocations(prev => [...prev, newAllocation]);
+    toast.success(`Bill cancellation of ₹${cancelledAmount.toLocaleString()} allocated to ${billCancelledForm.orderNumber}`);
+
+    // Reset form
+    setBillCancelledForm({
+      counterSaleOrderId: '', orderNumber: '', customerName: '',
+      customerPhone: '', originalAmount: 0, cancelledAmount: '', remarks: ''
+    });
+    setCounterSaleBillSearch('');
+    setSelectedCounterSaleBill(null);
+    setIsAddingNew(false);
+  };
+
+  const handleDeleteBillCancelled = (id) => {
+    setBillCancelledAllocations(prev => prev.filter(item => item.id !== id));
+    toast.success('Bill cancellation removed');
+  };
+
   // Credit Received handlers
   const handleAddCreditReceived = () => {
     if (!creditReceivedForm.shopName) {
@@ -1687,6 +1844,15 @@ const CollectionDetails = () => {
         setLoading(false);
         return;
       }
+
+      // Validate bill cancellation - must be fully allocated if there are any
+      const remainingBillCancelled = getRemainingBillCancelled();
+      const totalBillCancelledAvailable = getTotalBillCancelled();
+      if (totalBillCancelledAvailable > 0 && remainingBillCancelled > 0 && billCancelledAllocations.length > 0) {
+        // Only warn if they started allocating but didn't finish
+        // Allow partial allocation since bill cancel may not be fully done yet
+        console.log(`[Save] Bill Cancelled: ₹${remainingBillCancelled} remaining out of ₹${totalBillCancelledAvailable}`);
+      }
       
       const data = {
         cashAllocations,
@@ -1694,7 +1860,16 @@ const CollectionDetails = () => {
         creditAllocations,
         previousCredits,
         creditReceivedAllocations,
-        bounceReceivedAllocations
+        bounceReceivedAllocations,
+        billCancelledAllocations: billCancelledAllocations.map(item => ({
+          counterSaleOrderId: item.counterSaleOrderId,
+          orderNumber: item.orderNumber,
+          customerName: item.customerName,
+          customerPhone: item.customerPhone,
+          originalAmount: item.originalAmount,
+          cancelledAmount: item.cancelledAmount,
+          remarks: item.remarks
+        }))
       };
       
       console.log('[Save] Saving allocations:', data);
@@ -1918,8 +2093,9 @@ const CollectionDetails = () => {
     { id: 'credit', label: 'CREDIT', icon: FaCreditCard, color: 'orange', shortcut: '2' },
     { id: 'creditReceived', label: 'CREDIT RECV', icon: FaCoins, color: 'teal', shortcut: '3' },
     { id: 'bounceReceived', label: 'BOUNCE RECV', icon: FaBan, color: 'purple', shortcut: '4' },
-    { id: 'expense', label: 'EXPENSE', icon: FaMoneyBill, color: 'red', shortcut: '5' },
-    { id: 'rgb', label: 'RGB', icon: FaWineBottle, color: 'green', shortcut: '6' }
+    { id: 'billCancelled', label: 'BILL CANCEL', icon: FaTimesCircle, color: 'red', shortcut: '5' },
+    { id: 'expense', label: 'EXPENSE', icon: FaMoneyBill, color: 'pink', shortcut: '6' },
+    { id: 'rgb', label: 'RGB', icon: FaWineBottle, color: 'green', shortcut: '7' }
   ];
 
   const formatCurrency = (amount) => {
@@ -2559,7 +2735,7 @@ const CollectionDetails = () => {
                       </div>
                     )}
                   </div>
-                  {/* Bill Type */}
+                  {/* Bill Type - Counter Sales not allowed (credit already allocated at bill creation) */}
                   <div className="col-span-2">
                     <label className="block text-xs font-bold text-gray-600 mb-1">Bill Type</label>
                     <select
@@ -2569,8 +2745,9 @@ const CollectionDetails = () => {
                     >
                       <option value="Picklist">Picklist</option>
                       <option value="Manual">Manual</option>
-                      <option value="Counter">Counter</option>
+                      {/* Counter Sales excluded - credit is already allocated when bill is created/approved */}
                     </select>
+                    <div className="text-xs text-gray-400 mt-0.5">Counter Sales credit is auto-allocated</div>
                   </div>
                   {/* Driver/Salesman */}
                   <div className="col-span-3">
@@ -2757,7 +2934,42 @@ const CollectionDetails = () => {
                   </div>
                 </div>
 
-                {/* Shop Selection */}
+                {/* Search Type Toggle */}
+                <div className="mb-4">
+                  <label className="block text-xs font-bold text-gray-700 mb-2">Search Type</label>
+                  <div className="flex gap-4">
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="radio"
+                        name="creditReceivedSearchType"
+                        checked={!useCounterSaleBillSearch}
+                        onChange={() => {
+                          setUseCounterSaleBillSearch(false);
+                          setSelectedCounterSaleBill(null);
+                          setCounterSaleBillSearch('');
+                        }}
+                        className="text-teal-600"
+                      />
+                      <span className="text-sm">Retailer/Wholesaler</span>
+                    </label>
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="radio"
+                        name="creditReceivedSearchType"
+                        checked={useCounterSaleBillSearch}
+                        onChange={() => {
+                          setUseCounterSaleBillSearch(true);
+                          setShopSearchTerm('');
+                        }}
+                        className="text-orange-600"
+                      />
+                      <span className="text-sm text-orange-700 font-medium">Counter Sale Bill</span>
+                    </label>
+                  </div>
+                </div>
+
+                {/* Shop Selection - Regular */}
+                {!useCounterSaleBillSearch && (
                 <div className="mb-4">
                   <label className="block text-xs font-bold text-gray-700 mb-1">Shop Name *</label>
                   <div className="relative">
@@ -2792,6 +3004,47 @@ const CollectionDetails = () => {
                     )}
                   </div>
                 </div>
+                )}
+
+                {/* Counter Sale Bill Selection */}
+                {useCounterSaleBillSearch && (
+                <div className="mb-4">
+                  <label className="block text-xs font-bold text-orange-700 mb-1">Counter Sale Bill *</label>
+                  <div className="relative">
+                    <input
+                      ref={firstInputRef}
+                      type="text"
+                      value={counterSaleBillSearch}
+                      onChange={(e) => {
+                        setCounterSaleBillSearch(e.target.value);
+                        handleCounterSaleBillSearch(e.target.value);
+                      }}
+                      className="w-full md:w-1/2 border border-orange-400 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-orange-500"
+                      placeholder="Search by bill number or customer name..."
+                    />
+                    {showCounterSaleBillDropdown && counterSaleBills.length > 0 && (
+                      <div className="absolute z-20 w-full md:w-1/2 bg-white border border-orange-400 rounded mt-1 max-h-40 overflow-y-auto shadow-lg">
+                        {counterSaleBills.map((bill) => (
+                          <div
+                            key={bill._id}
+                            onClick={() => handleSelectCounterSaleBill(bill, 'creditReceived')}
+                            className="px-3 py-2 cursor-pointer text-sm border-b border-gray-200 hover:bg-orange-100"
+                          >
+                            <div className="font-medium text-orange-800">{bill.orderNumber}</div>
+                            <div className="text-gray-500 text-xs">{bill.customerName} • ₹{bill.totalAmount?.toLocaleString()}</div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  {selectedCounterSaleBill && (
+                    <div className="mt-2 p-2 bg-orange-100 rounded border border-orange-300">
+                      <div className="text-sm font-medium text-orange-800">{selectedCounterSaleBill.orderNumber}</div>
+                      <div className="text-xs text-gray-600">{selectedCounterSaleBill.customerName} • ₹{selectedCounterSaleBill.totalAmount?.toLocaleString()}</div>
+                    </div>
+                  )}
+                </div>
+                )}
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                   {/* CASH Section */}
@@ -3057,7 +3310,42 @@ const CollectionDetails = () => {
                   </div>
                 </div>
 
-                {/* Shop Selection */}
+                {/* Search Type Toggle */}
+                <div className="mb-4">
+                  <label className="block text-xs font-bold text-gray-700 mb-2">Search Type</label>
+                  <div className="flex gap-4">
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="radio"
+                        name="bounceReceivedSearchType"
+                        checked={!useCounterSaleBillSearch}
+                        onChange={() => {
+                          setUseCounterSaleBillSearch(false);
+                          setSelectedCounterSaleBill(null);
+                          setCounterSaleBillSearch('');
+                        }}
+                        className="text-purple-600"
+                      />
+                      <span className="text-sm">Retailer/Wholesaler</span>
+                    </label>
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="radio"
+                        name="bounceReceivedSearchType"
+                        checked={useCounterSaleBillSearch}
+                        onChange={() => {
+                          setUseCounterSaleBillSearch(true);
+                          setShopSearchTerm('');
+                        }}
+                        className="text-orange-600"
+                      />
+                      <span className="text-sm text-orange-700 font-medium">Counter Sale Bill</span>
+                    </label>
+                  </div>
+                </div>
+
+                {/* Shop Selection - Regular */}
+                {!useCounterSaleBillSearch && (
                 <div className="mb-4">
                   <label className="block text-xs font-bold text-gray-700 mb-1">Shop Name *</label>
                   <div className="relative">
@@ -3092,6 +3380,47 @@ const CollectionDetails = () => {
                     )}
                   </div>
                 </div>
+                )}
+
+                {/* Counter Sale Bill Selection */}
+                {useCounterSaleBillSearch && (
+                <div className="mb-4">
+                  <label className="block text-xs font-bold text-orange-700 mb-1">Counter Sale Bill *</label>
+                  <div className="relative">
+                    <input
+                      ref={firstInputRef}
+                      type="text"
+                      value={counterSaleBillSearch}
+                      onChange={(e) => {
+                        setCounterSaleBillSearch(e.target.value);
+                        handleCounterSaleBillSearch(e.target.value);
+                      }}
+                      className="w-full md:w-1/2 border border-orange-400 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-orange-500"
+                      placeholder="Search by bill number or customer name..."
+                    />
+                    {showCounterSaleBillDropdown && counterSaleBills.length > 0 && (
+                      <div className="absolute z-20 w-full md:w-1/2 bg-white border border-orange-400 rounded mt-1 max-h-40 overflow-y-auto shadow-lg">
+                        {counterSaleBills.map((bill) => (
+                          <div
+                            key={bill._id}
+                            onClick={() => handleSelectCounterSaleBill(bill, 'bounceReceived')}
+                            className="px-3 py-2 cursor-pointer text-sm border-b border-gray-200 hover:bg-orange-100"
+                          >
+                            <div className="font-medium text-orange-800">{bill.orderNumber}</div>
+                            <div className="text-gray-500 text-xs">{bill.customerName} • ₹{bill.totalAmount?.toLocaleString()}</div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  {selectedCounterSaleBill && (
+                    <div className="mt-2 p-2 bg-orange-100 rounded border border-orange-300">
+                      <div className="text-sm font-medium text-orange-800">{selectedCounterSaleBill.orderNumber}</div>
+                      <div className="text-xs text-gray-600">{selectedCounterSaleBill.customerName} • ₹{selectedCounterSaleBill.totalAmount?.toLocaleString()}</div>
+                    </div>
+                  )}
+                </div>
+                )}
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                   {/* CASH Section */}
@@ -3295,6 +3624,189 @@ const CollectionDetails = () => {
                       {!isAlreadySegregated && (
                         <button
                           onClick={() => handleDeleteBounceReceived(item.id)}
+                          className="text-red-600 hover:text-red-800"
+                          title="Delete"
+                        >
+                          <FaTrash className="text-xs" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Bill Cancelled Tab - For Counter Sales */}
+        {activeTab === 'billCancelled' && (
+          <div>
+            <div className="flex justify-between items-center p-2 border-b border-gray-300">
+              <div>
+                <div className="text-sm font-bold text-gray-900">Bill Cancelled (Counter Sales)</div>
+                <div className="text-xs text-gray-500">
+                  Total Cancelled: {formatCurrency(getTotalBillCancelled())} / Available: {formatCurrency(collection?.counterSalesCollection?.totalBillCancelAmount || 0)}
+                  <span className="ml-2 text-blue-600">Press <kbd className="px-1 bg-gray-100 rounded font-mono">+</kbd> to add</span>
+                </div>
+              </div>
+              {!isAlreadySegregated && (collection?.counterSalesCollection?.totalBillCancelAmount || 0) > 0 && getRemainingBillCancelled() > 0 && !isAddingNew && (
+                <button
+                  onClick={startAddingNewEntry}
+                  className="flex items-center gap-1 px-2 py-1 text-xs font-bold rounded bg-red-600 text-white hover:bg-red-700"
+                  tabIndex={-1}
+                >
+                  <FaPlus /> Add (Insert)
+                </button>
+              )}
+            </div>
+
+            {/* Inline Add Form for Bill Cancelled */}
+            {isAddingNew && activeTab === 'billCancelled' && (
+              <div className="bg-red-50 border-b-2 border-red-400 p-4">
+                <div className="flex items-center justify-between mb-4">
+                  <div className="flex items-center gap-2">
+                    <FaPlus className="text-red-600" />
+                    <span className="text-sm font-bold text-red-800">Allocate Bill Cancellation</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={handleAddBillCancelled}
+                      className="flex items-center gap-1 px-3 py-1.5 bg-red-600 text-white rounded hover:bg-red-700 text-xs font-bold"
+                      title="Save (Enter)"
+                    >
+                      <FaCheck /> Save
+                    </button>
+                    <button
+                      onClick={cancelAddingNewEntry}
+                      className="flex items-center gap-1 px-3 py-1.5 bg-gray-400 text-white rounded hover:bg-gray-500 text-xs font-bold"
+                      title="Cancel (Esc)"
+                    >
+                      <FaTimes /> Cancel
+                    </button>
+                  </div>
+                </div>
+
+                {/* Counter Sales Bill Search */}
+                <div className="mb-4">
+                  <label className="block text-xs font-bold text-gray-700 mb-1">Search Counter Sales Bill *</label>
+                  <div className="relative">
+                    <input
+                      ref={firstInputRef}
+                      type="text"
+                      value={counterSaleBillSearch}
+                      onChange={(e) => {
+                        setCounterSaleBillSearch(e.target.value);
+                        handleCounterSaleBillSearch(e.target.value);
+                      }}
+                      onFocus={() => counterSaleBillSearch && setShowCounterSaleBillDropdown(true)}
+                      className="w-full md:w-1/2 border border-red-400 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-red-500"
+                      placeholder="Search by Bill Number or Customer Name..."
+                    />
+                    {showCounterSaleBillDropdown && counterSaleBills.length > 0 && (
+                      <div className="absolute z-20 w-full md:w-1/2 bg-white border border-gray-400 rounded mt-1 max-h-48 overflow-y-auto shadow-lg">
+                        {counterSaleBills.map((bill) => (
+                          <div
+                            key={bill._id}
+                            onClick={() => handleSelectCounterSaleBill(bill, 'billCancelled')}
+                            className="px-3 py-2 cursor-pointer text-sm border-b border-gray-200 hover:bg-red-100"
+                          >
+                            <div className="flex justify-between items-center">
+                              <span className="font-medium">{bill.orderNumber}</span>
+                              <span className="text-xs text-green-600 font-bold">{formatCurrency(bill.totalAmount)}</span>
+                            </div>
+                            <div className="text-gray-500 text-xs">{bill.customerName} • {bill.customerPhone}</div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Selected Bill Info */}
+                {selectedCounterSaleBill && (
+                  <div className="mb-4 bg-white border border-red-300 rounded p-3">
+                    <div className="flex justify-between items-start">
+                      <div>
+                        <div className="text-sm font-bold text-gray-900">{selectedCounterSaleBill.orderNumber}</div>
+                        <div className="text-xs text-gray-600">{selectedCounterSaleBill.customerName} • {selectedCounterSaleBill.customerPhone}</div>
+                      </div>
+                      <div className="text-right">
+                        <div className="text-xs text-gray-500">Bill Amount</div>
+                        <div className="text-sm font-bold text-green-600">{formatCurrency(selectedCounterSaleBill.totalAmount)}</div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Cancelled Amount Input */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-bold text-gray-600 mb-1">Cancelled Amount *</label>
+                    <input
+                      type="number"
+                      value={billCancelledForm.cancelledAmount}
+                      onChange={(e) => setBillCancelledForm({ ...billCancelledForm, cancelledAmount: e.target.value })}
+                      onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddBillCancelled)}
+                      className="w-full border border-red-400 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-red-500"
+                      placeholder="Enter cancelled amount"
+                      min="0"
+                    />
+                    <div className="text-xs text-gray-500 mt-1">
+                      Only enter the amount to be cancelled (partial cancellation allowed)
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-gray-600 mb-1">Remarks</label>
+                    <input
+                      type="text"
+                      value={billCancelledForm.remarks}
+                      onChange={(e) => setBillCancelledForm({ ...billCancelledForm, remarks: e.target.value })}
+                      onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddBillCancelled)}
+                      className="w-full border border-red-400 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-red-500"
+                      placeholder="Optional remarks"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Bill Cancelled List */}
+            {billCancelledAllocations.length === 0 && !isAddingNew ? (
+              <div className="p-4 text-center text-gray-500 text-sm">
+                No bill cancellations allocated yet. Press <kbd className="px-1 bg-gray-200 rounded font-mono">+</kbd> to add.
+              </div>
+            ) : (
+              <div className="divide-y divide-gray-200">
+                {/* Header */}
+                <div className="grid grid-cols-12 gap-2 p-2 bg-gray-100 text-xs font-bold text-gray-600 sticky top-0">
+                  <div className="col-span-2">Bill Number</div>
+                  <div className="col-span-3">Customer</div>
+                  <div className="col-span-2">Bill Amount</div>
+                  <div className="col-span-2">Cancelled Amt</div>
+                  <div className="col-span-2">Remarks</div>
+                  <div className="col-span-1">Actions</div>
+                </div>
+                {/* Rows */}
+                {billCancelledAllocations.map((item, index) => (
+                  <div key={item.id || index} className="grid grid-cols-12 gap-2 p-2 hover:bg-red-50 items-center">
+                    <div className="col-span-2 text-xs font-mono text-gray-900">{item.orderNumber || '-'}</div>
+                    <div className="col-span-3 text-xs">
+                      <div className="font-medium text-gray-900">{item.customerName || '-'}</div>
+                      <div className="text-gray-500">{item.customerPhone || ''}</div>
+                    </div>
+                    <div className="col-span-2 text-xs font-bold text-gray-700">
+                      {formatCurrency(item.originalAmount || 0)}
+                    </div>
+                    <div className="col-span-2 text-xs font-bold text-red-600">
+                      {formatCurrency(item.cancelledAmount || 0)}
+                    </div>
+                    <div className="col-span-2 text-xs text-gray-600 truncate" title={item.remarks || ''}>
+                      {item.remarks || '-'}
+                    </div>
+                    <div className="col-span-1">
+                      {!isAlreadySegregated && (
+                        <button
+                          onClick={() => handleDeleteBillCancelled(item.id)}
                           className="text-red-600 hover:text-red-800"
                           title="Delete"
                         >

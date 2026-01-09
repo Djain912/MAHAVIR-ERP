@@ -10,7 +10,7 @@ import Button from '../components/Button';
 import Input from '../components/Input';
 import Select from '../components/Select';
 import Modal from '../components/Modal';
-import { FaPlus, FaEdit, FaTrash, FaStore, FaMapMarkerAlt, FaPhone, FaRoute } from 'react-icons/fa';
+import { FaPlus, FaEdit, FaTrash, FaStore, FaMapMarkerAlt, FaPhone, FaRoute, FaUserTie } from 'react-icons/fa';
 import * as retailerService from '../services/retailerService';
 
 const RetailerManagement = () => {
@@ -21,8 +21,10 @@ const RetailerManagement = () => {
   const [editingRetailer, setEditingRetailer] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [routeFilter, setRouteFilter] = useState('');
+  const [managerFilter, setManagerFilter] = useState('');
   const [formData, setFormData] = useState({
     name: '',
+    managerName: '',
     address: '',
     phone: '',
     route: ''
@@ -74,13 +76,8 @@ const RetailerManagement = () => {
       newErrors.name = 'Name must be at least 2 characters';
     }
     
-    if (!formData.address.trim()) {
-      newErrors.address = 'Address is required';
-    }
-    
-    if (!formData.phone.trim()) {
-      newErrors.phone = 'Phone is required';
-    } else if (!/^[0-9]{10}$/.test(formData.phone)) {
+    // Phone is optional, but if provided must be valid
+    if (formData.phone && formData.phone.trim() && !/^[0-9]{10}$/.test(formData.phone)) {
       newErrors.phone = 'Phone must be 10 digits';
     }
     
@@ -126,8 +123,9 @@ const RetailerManagement = () => {
     setEditingRetailer(retailer);
     setFormData({
       name: retailer.name,
-      address: retailer.address,
-      phone: retailer.phone,
+      managerName: retailer.managerName || '',
+      address: retailer.address || '',
+      phone: retailer.phone || '',
       route: retailer.route
     });
     setShowModal(true);
@@ -162,6 +160,7 @@ const RetailerManagement = () => {
   const resetForm = () => {
     setFormData({
       name: '',
+      managerName: '',
       address: '',
       phone: '',
       route: ''
@@ -170,13 +169,18 @@ const RetailerManagement = () => {
     setErrors({});
   };
 
+  // Get unique managers for filter
+  const managers = [...new Set(retailers.map(r => r.managerName).filter(Boolean))].sort();
+
   const filteredRetailers = retailers.filter(retailer => {
     const matchesSearch = 
       retailer.name.toLowerCase().includes(searchTerm.toLowerCase()) || 
-      retailer.phone.includes(searchTerm) ||
-      retailer.address.toLowerCase().includes(searchTerm.toLowerCase());
+      (retailer.phone && retailer.phone.includes(searchTerm)) ||
+      (retailer.address && retailer.address.toLowerCase().includes(searchTerm.toLowerCase())) ||
+      (retailer.managerName && retailer.managerName.toLowerCase().includes(searchTerm.toLowerCase()));
     const matchesRoute = !routeFilter || retailer.route === routeFilter;
-    return matchesSearch && matchesRoute;
+    const matchesManager = !managerFilter || retailer.managerName === managerFilter;
+    return matchesSearch && matchesRoute && matchesManager;
   });
 
   const stats = [
@@ -248,16 +252,29 @@ const RetailerManagement = () => {
 
       {/* Filters */}
       <div className="mb-2">
-        <div className="bg-white border-2 border-black p-2 grid grid-cols-1 md:grid-cols-2 gap-2 items-end">
+        <div className="bg-white border-2 border-black p-2 grid grid-cols-1 md:grid-cols-3 gap-2 items-end">
           <div>
             <label className="block text-[10px] font-bold text-black mb-0.5">Search</label>
             <input
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Search by name, phone, or address..."
+              placeholder="Search by name, manager, phone..."
               className="w-full px-1.5 py-1 border border-black text-[11px] focus:ring-1 focus:ring-rose-400"
             />
+          </div>
+          <div>
+            <label className="block text-[10px] font-bold text-black mb-0.5">Filter by Manager</label>
+            <select
+              value={managerFilter}
+              onChange={(e) => setManagerFilter(e.target.value)}
+              className="w-full px-1.5 py-1 border border-black text-[11px] focus:ring-1 focus:ring-rose-400 bg-white"
+            >
+              <option value="">All Managers</option>
+              {managers.map(manager => (
+                <option key={manager} value={manager}>{manager}</option>
+              ))}
+            </select>
           </div>
           <div>
             <label className="block text-[10px] font-bold text-black mb-0.5">Filter by Route</label>
@@ -278,23 +295,23 @@ const RetailerManagement = () => {
       {/* Retailers Table */}
       <div className="border-2 border-black bg-white">
         <div className="bg-gray-200 border-b-2 border-black px-2 py-1">
-          <h2 className="text-[11px] font-bold text-black uppercase">Retailers List</h2>
+          <h2 className="text-[11px] font-bold text-black uppercase">Retailers List ({filteredRetailers.length})</h2>
         </div>
         <div className="overflow-x-auto">
           <table className="min-w-full">
             <thead className="bg-gray-200 border-b-2 border-black">
               <tr>
                 <th className="px-2 py-1 text-left text-[10px] font-bold text-black uppercase">
-                  Retailer Name
+                  Outlet Name
                 </th>
                 <th className="px-2 py-1 text-left text-[10px] font-bold text-black uppercase">
-                  Address
-                </th>
-                <th className="px-2 py-1 text-left text-[10px] font-bold text-black uppercase">
-                  Phone
+                  Manager
                 </th>
                 <th className="px-2 py-1 text-left text-[10px] font-bold text-black uppercase">
                   Route
+                </th>
+                <th className="px-2 py-1 text-left text-[10px] font-bold text-black uppercase">
+                  Phone
                 </th>
                 <th className="px-2 py-1 text-left text-[10px] font-bold text-black uppercase">
                   Status
@@ -326,16 +343,10 @@ const RetailerManagement = () => {
                         <div className="text-[11px] font-bold text-black">{retailer.name}</div>
                       </div>
                     </td>
-                    <td className="px-2 py-1">
-                      <div className="flex items-start">
-                        <FaMapMarkerAlt className="h-3 w-3 text-gray-500 mr-1 mt-0.5 flex-shrink-0" />
-                        <div className="text-[10px] text-gray-600">{retailer.address}</div>
-                      </div>
-                    </td>
                     <td className="px-2 py-1 whitespace-nowrap">
                       <div className="flex items-center">
-                        <FaPhone className="h-3 w-3 text-gray-500 mr-1" />
-                        <div className="text-[11px] text-black">{retailer.phone}</div>
+                        <FaUserTie className="h-3 w-3 text-blue-500 mr-1" />
+                        <span className="text-[11px] font-medium text-blue-700">{retailer.managerName || '-'}</span>
                       </div>
                     </td>
                     <td className="px-2 py-1 whitespace-nowrap">
@@ -344,6 +355,12 @@ const RetailerManagement = () => {
                         <span className="px-1 text-[10px] font-bold border border-black">
                           {retailer.route}
                         </span>
+                      </div>
+                    </td>
+                    <td className="px-2 py-1 whitespace-nowrap">
+                      <div className="flex items-center">
+                        <FaPhone className="h-3 w-3 text-gray-500 mr-1" />
+                        <div className="text-[11px] text-black">{retailer.phone || '-'}</div>
                       </div>
                     </td>
                     <td className="px-2 py-1 whitespace-nowrap">
@@ -396,45 +413,24 @@ const RetailerManagement = () => {
       >
         <form onSubmit={handleSubmit} className="space-y-4">
           <Input
-            label="Retailer Name *"
+            label="Outlet Name *"
             type="text"
             name="name"
             value={formData.name}
             onChange={handleInputChange}
             error={errors.name}
-            placeholder="Enter retailer/shop name"
+            placeholder="Enter outlet/shop name"
           />
-          
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">
-              Address *
-            </label>
-            <textarea
-              name="address"
-              value={formData.address}
-              onChange={handleInputChange}
-              placeholder="Enter complete address"
-              rows="3"
-              className={`w-full px-3 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-slate-500 ${
-                errors.address ? 'border-rose-500' : 'border-slate-300'
-              }`}
-            />
-            {errors.address && (
-              <p className="mt-1 text-sm text-rose-600">{errors.address}</p>
-            )}
-          </div>
-          
+
           <Input
-            label="Phone *"
+            label="Manager Name"
             type="text"
-            name="phone"
-            value={formData.phone}
+            name="managerName"
+            value={formData.managerName}
             onChange={handleInputChange}
-            error={errors.phone}
-            placeholder="10-digit phone number"
-            maxLength="10"
+            placeholder="Enter manager name (e.g., Ajay, Salman)"
           />
-          
+
           <Input
             label="Route *"
             type="text"
@@ -442,7 +438,32 @@ const RetailerManagement = () => {
             value={formData.route}
             onChange={handleInputChange}
             error={errors.route}
-            placeholder="Enter route name (e.g., Route A, North Zone)"
+            placeholder="Enter route name (e.g., Marine Drive Route)"
+          />
+          
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">
+              Address (Optional)
+            </label>
+            <textarea
+              name="address"
+              value={formData.address}
+              onChange={handleInputChange}
+              placeholder="Enter complete address"
+              rows="2"
+              className="w-full px-3 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-slate-500 border-slate-300"
+            />
+          </div>
+          
+          <Input
+            label="Phone (Optional)"
+            type="text"
+            name="phone"
+            value={formData.phone}
+            onChange={handleInputChange}
+            error={errors.phone}
+            placeholder="10-digit phone number"
+            maxLength="10"
           />
           
           <div className="flex justify-end gap-3 mt-6">

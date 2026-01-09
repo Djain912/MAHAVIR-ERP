@@ -572,10 +572,13 @@ export const getDriverTodayLoads = async (req, res) => {
 
     console.log(`📅 Fetching loads for driver ${driverId} scheduled for ${startOfDay.toDateString()}`);
 
+    // Only show FINALIZED loads to driver (Draft loads are not visible until finalized)
+    // Draft = load being built, Assigned = finalized and ready for driver
     const driverLoads = await DriverLoad.find({
       driverId,
       scheduledDate: { $gte: startOfDay, $lte: endOfDay },
-      status: { $in: ['Draft', 'Assigned', 'InProgress', 'Completed'] }
+      status: { $in: ['Assigned', 'InProgress', 'Completed'] },
+      isDraft: { $ne: true } // Extra safety: exclude any draft loads
     })
       .populate('driverId', 'name phone')
       .populate('pickListId', 'pickListNumber vehicleNumber route salesMan expectedCollection totalCollected')
@@ -825,46 +828,54 @@ export const createDriverLoad = async (req, res) => {
  * - Update counter sale orders with driver assignment
  * - Change load status from Draft to Assigned
  * All operations are atomic using MongoDB transactions
+ * Includes retry logic for write conflicts
  */
 export const finalizeDriverLoad = async (req, res) => {
-  const session = await mongoose.startSession();
-  session.startTransaction();
+  const MAX_RETRIES = 3;
+  let retryCount = 0;
+  
+  while (retryCount < MAX_RETRIES) {
+    const session = await mongoose.startSession();
+    session.startTransaction();
 
-  try {
-    const { loadId } = req.params;
+    try {
+      const { loadId } = req.params;
 
-    const driverLoad = await DriverLoad.findById(loadId).session(session);
-    if (!driverLoad) {
-      await session.abortTransaction();
-      return res.status(404).json({ success: false, message: 'Driver load not found' });
-    }
+      const driverLoad = await DriverLoad.findById(loadId).session(session);
+      if (!driverLoad) {
+        await session.abortTransaction();
+        session.endSession();
+        return res.status(404).json({ success: false, message: 'Driver load not found' });
+      }
 
-    // Check if already finalized
-    if (driverLoad.status !== 'Draft' || driverLoad.isDraft === false) {
-      await session.abortTransaction();
-      return res.status(400).json({ 
-        success: false, 
-        message: 'Load is already finalized or not in draft mode' 
-      });
-    }
+      // Check if already finalized
+      if (driverLoad.status !== 'Draft' || driverLoad.isDraft === false) {
+        await session.abortTransaction();
+        session.endSession();
+        return res.status(400).json({ 
+          success: false, 
+          message: 'Load is already finalized or not in draft mode' 
+        });
+      }
 
-    // Validate load has content
-    const hasContent = 
-      (driverLoad.pickListItems && driverLoad.pickListItems.length > 0) ||
-      (driverLoad.manualProducts && driverLoad.manualProducts.length > 0) ||
-      (driverLoad.counterSaleOrders && driverLoad.counterSaleOrders.length > 0);
+      // Validate load has content
+      const hasContent = 
+        (driverLoad.pickListItems && driverLoad.pickListItems.length > 0) ||
+        (driverLoad.manualProducts && driverLoad.manualProducts.length > 0) ||
+        (driverLoad.counterSaleOrders && driverLoad.counterSaleOrders.length > 0);
 
-    if (!hasContent) {
-      await session.abortTransaction();
-      return res.status(400).json({ 
-        success: false, 
-        message: 'Cannot finalize empty load. Add picklist, products, or counter sales first.' 
-      });
-    }
+      if (!hasContent) {
+        await session.abortTransaction();
+        session.endSession();
+        return res.status(400).json({ 
+          success: false, 
+          message: 'Cannot finalize empty load. Add picklist, products, or counter sales first.' 
+        });
+      }
 
-    // Step 1: ALWAYS deduct stock on finalize (NEW LOGIC - deduct sellQty for picklist items)
-    if (driverLoad.pickListId && driverLoad.pickListItems.length > 0) {
-      // Check if picklist is already assigned (REJECT if already assigned)
+      // Step 1: ALWAYS deduct stock on finalize (NEW LOGIC - deduct sellQty for picklist items)
+      if (driverLoad.pickListId && driverLoad.pickListItems.length > 0) {
+        // Check if picklist is already assigned (REJECT if already assigned)
       const existingPicklist = await PickListExtracted.findById(driverLoad.pickListId).session(session);
       const alreadyAssigned = existingPicklist && existingPicklist.status === 'Assigned';
       
@@ -1051,6 +1062,7 @@ export const finalizeDriverLoad = async (req, res) => {
 
     // Commit transaction
     await session.commitTransaction();
+    session.endSession();
 
     console.log(`✅ Driver load ${driverLoad.loadNumber} finalized successfully`);
     console.log(`   - Picklist stock deducted: ${driverLoad.pickListItems?.length || 0} items`);
@@ -1058,23 +1070,40 @@ export const finalizeDriverLoad = async (req, res) => {
     console.log(`   - Counter sales stock deducted: ${driverLoad.counterSaleOrders?.length || 0} orders`);
     console.log(`   - Status changed: Draft → Assigned`);
 
-    res.json({
+    return res.json({
       success: true,
       message: 'Driver load finalized successfully! All stock deducted, assignments updated.',
       driverLoad: await DriverLoad.findById(loadId)
         .populate('driverId', 'name phone')
         .populate('pickListId', 'pickListNumber vehicleNumber')
     });
-  } catch (error) {
-    await session.abortTransaction();
-    console.error('Finalize driver load error:', error);
-    res.status(500).json({ 
-      success: false, 
-      message: 'Finalization failed: ' + error.message 
-    });
-  } finally {
-    session.endSession();
+    
+    } catch (error) {
+      await session.abortTransaction();
+      session.endSession();
+      
+      // Check if it's a write conflict error - retry
+      if (error.message && error.message.includes('Write conflict') && retryCount < MAX_RETRIES - 1) {
+        retryCount++;
+        console.log(`⚠️ Write conflict detected, retrying... (attempt ${retryCount + 1}/${MAX_RETRIES})`);
+        // Small delay before retry
+        await new Promise(resolve => setTimeout(resolve, 100 * retryCount));
+        continue; // Retry the while loop
+      }
+      
+      console.error('Finalize driver load error:', error);
+      return res.status(500).json({ 
+        success: false, 
+        message: 'Finalization failed: ' + error.message 
+      });
+    }
   }
+  
+  // If we've exhausted all retries
+  return res.status(500).json({ 
+    success: false, 
+    message: 'Finalization failed after multiple retries. Please try again.' 
+  });
 };
 
 /**

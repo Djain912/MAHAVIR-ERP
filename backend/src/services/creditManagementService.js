@@ -81,6 +81,10 @@ export const addCreditTransaction = async (partyType, partyId, transactionData, 
     } else if (transactionData.transactionType === 'Credit Adjustment') {
       // Can be positive or negative
       creditRecord.totalCreditGiven += transactionData.amount;
+    } else if (transactionData.transactionType === 'bill_cancelled') {
+      // Bill cancellation reduces the outstanding balance (treated as payment)
+      creditRecord.totalPaymentReceived += transactionData.amount;
+      creditRecord.lastPaymentDate = transaction.date;
     }
     
     // Calculate days past due
@@ -292,6 +296,60 @@ export const syncAllParties = async () => {
   }
 };
 
+/**
+ * Process Bill Cancellation for Counter Sales
+ * Deducts cancelled amount from credit records
+ * @param {Object} data - Bill cancellation data
+ * @param {string} data.counterSaleOrderId - Counter Sale Order ID
+ * @param {string} data.orderNumber - Order number for reference
+ * @param {string} data.partyType - 'Retailer' or 'Wholesaler'
+ * @param {string} data.partyId - Party ID
+ * @param {number} data.cancelledAmount - Amount to cancel/deduct
+ * @param {string} data.remarks - Optional remarks
+ * @param {string} userId - User performing the action
+ */
+export const processBillCancellation = async (data, userId) => {
+  try {
+    const { counterSaleOrderId, orderNumber, partyType, partyId, partyName, cancelledAmount, remarks } = data;
+
+    if (!partyType || !cancelledAmount || cancelledAmount <= 0) {
+      throw new Error('Invalid bill cancellation data');
+    }
+
+    // Get or create credit record for this party
+    const creditRecord = await getOrCreateCreditRecord(partyType, partyId);
+
+    if (!creditRecord) {
+      throw new Error('Could not find or create credit record');
+    }
+
+    // Create a credit transaction to reduce the outstanding balance
+    const transactionData = {
+      transactionType: 'bill_cancelled',
+      amount: cancelledAmount,
+      referenceType: 'CounterSaleOrder',
+      referenceId: counterSaleOrderId,
+      description: `Bill cancelled - ${orderNumber}${remarks ? ': ' + remarks : ''}`,
+      paymentMode: 'adjustment'
+    };
+
+    // Add transaction (this will reduce the outstanding balance)
+    const updatedRecord = await addCreditTransaction(partyType, partyId, transactionData, userId);
+
+    console.log(`✅ Bill cancellation processed: ₹${cancelledAmount} deducted from ${partyName || partyId}`);
+
+    return {
+      success: true,
+      creditRecord: updatedRecord,
+      cancelledAmount,
+      message: `Bill cancellation of ₹${cancelledAmount} processed successfully`
+    };
+  } catch (error) {
+    console.error('Error processing bill cancellation:', error);
+    throw error;
+  }
+};
+
 export default {
   getOrCreateCreditRecord,
   addCreditTransaction,
@@ -300,5 +358,6 @@ export default {
   updateCreditLimit,
   getCreditSummary,
   getTopDebtors,
-  syncAllParties
+  syncAllParties,
+  processBillCancellation
 };

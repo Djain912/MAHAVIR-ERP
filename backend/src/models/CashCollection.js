@@ -702,6 +702,19 @@ const cashCollectionSchema = new mongoose.Schema({
     }
   }],
   
+  // Bill cancelled allocations (Counter Sales partial cancellation)
+  billCancelledAllocations: [{
+    counterSaleOrderId: { type: String },
+    orderNumber: { type: String },
+    customerName: { type: String },
+    customerPhone: { type: String },
+    originalAmount: { type: Number, min: 0, default: 0 },
+    cancelledAmount: { type: Number, min: 0, default: 0 },
+    remarks: { type: String },
+    cancelledAt: { type: Date, default: Date.now },
+    cancelledBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }
+  }],
+  
   // General notes
   notes: {
     type: String,

@@ -4,12 +4,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 // Use environment variable for API URL
 // IMPORTANT: This must match your computer's IP address
 // Find it: Windows Command Prompt → ipconfig → IPv4 Address
-const API_URL = process.env.EXPO_PUBLIC_API_URL || 'http://192.168.0.128:5000/api';
+const API_URL = process.env.EXPO_PUBLIC_API_URL || 'http://192.168.0.155:5000/api';
 
 console.log('🌐 API Configuration:');
 console.log('   Env API_URL:', process.env.EXPO_PUBLIC_API_URL);
 console.log('   Final API_URL:', API_URL);
-console.log('   Backend health: http://192.168.0.128:5000/health');
+console.log('   Backend health: http://192.168.0.155:5000/health');
 
 const api = axios.create({
   baseURL: API_URL,
