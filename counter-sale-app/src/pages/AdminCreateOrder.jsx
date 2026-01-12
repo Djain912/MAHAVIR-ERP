@@ -9,11 +9,7 @@ const DENOMINATION_FIELDS = [
   { key: 'note100', label: '₹100', value: 100 },
   { key: 'note50', label: '₹50', value: 50 },
   { key: 'note20', label: '₹20', value: 20 },
-  { key: 'note10', label: '₹10', value: 10 },
-  { key: 'coin10', label: '₹10 coin', value: 10 },
-  { key: 'coin5', label: '₹5', value: 5 },
-  { key: 'coin2', label: '₹2', value: 2 },
-  { key: 'coin1', label: '₹1', value: 1 }
+  { key: 'note10', label: '₹10', value: 10 }
 ];
 
 const AdminCreateOrder = ({ admin }) => {
@@ -47,8 +43,9 @@ const AdminCreateOrder = ({ admin }) => {
     amount: 0,
     denominations: {
       note2000: 0, note500: 0, note200: 0, note100: 0, note50: 0,
-      note20: 0, note10: 0, coin10: 0, coin5: 0, coin2: 0, coin1: 0
-    }
+      note20: 0, note10: 0
+    },
+    coins: 0  // Total coins amount
   });
   const [chequePayment, setChequePayment] = useState({
     amount: 0,
@@ -175,11 +172,12 @@ const AdminCreateOrder = ({ admin }) => {
     }, 0);
   };
 
-  const calculateDenominationTotal = (denominations) => {
-    if (!denominations) return 0;
-    return DENOMINATION_FIELDS.reduce((sum, field) => {
+  const calculateDenominationTotal = (denominations, coins = 0) => {
+    if (!denominations) return coins || 0;
+    const noteTotal = DENOMINATION_FIELDS.reduce((sum, field) => {
       return sum + ((denominations[field.key] || 0) * field.value);
     }, 0);
+    return noteTotal + (parseFloat(coins) || 0);
   };
 
   const handleDenominationChange = (key, count) => {
@@ -187,10 +185,20 @@ const AdminCreateOrder = ({ admin }) => {
       ...cashPayment.denominations,
       [key]: parseInt(count) || 0
     };
-    const denominationTotal = calculateDenominationTotal(newDenominations);
+    const denominationTotal = calculateDenominationTotal(newDenominations, cashPayment.coins);
     setCashPayment({
       ...cashPayment,
       denominations: newDenominations,
+      amount: denominationTotal
+    });
+  };
+
+  const handleCoinsChange = (value) => {
+    const newCoins = parseFloat(value) || 0;
+    const denominationTotal = calculateDenominationTotal(cashPayment.denominations, newCoins);
+    setCashPayment({
+      ...cashPayment,
+      coins: newCoins,
       amount: denominationTotal
     });
   };
@@ -300,7 +308,10 @@ const AdminCreateOrder = ({ admin }) => {
         payment: paymentMode === 'Cash' ? {
           type: 'Cash',
           amount: cashPayment.amount,
-          denominations: cashPayment.denominations
+          denominations: {
+            ...cashPayment.denominations,
+            coins: cashPayment.coins || 0  // Include coins in denominations
+          }
         } : paymentMode === 'Cheque' ? {
           type: 'Cheque',
           amount: totalAmount,

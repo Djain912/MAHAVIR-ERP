@@ -9,11 +9,7 @@ const DENOMINATION_FIELDS = [
   { key: 'note100', label: '₹100', value: 100 },
   { key: 'note50', label: '₹50', value: 50 },
   { key: 'note20', label: '₹20', value: 20 },
-  { key: 'note10', label: '₹10', value: 10 },
-  { key: 'coin10', label: '₹10 coin', value: 10 },
-  { key: 'coin5', label: '₹5', value: 5 },
-  { key: 'coin2', label: '₹2', value: 2 },
-  { key: 'coin1', label: '₹1', value: 1 }
+  { key: 'note10', label: '₹10', value: 10 }
 ];
 
 const AdminOrderDetail = ({ admin }) => {
@@ -40,8 +36,9 @@ const AdminOrderDetail = ({ admin }) => {
     selected: true,
     denominations: {
       note2000: 0, note500: 0, note200: 0, note100: 0, note50: 0,
-      note20: 0, note10: 0, coin10: 0, coin5: 0, coin2: 0, coin1: 0
-    }
+      note20: 0, note10: 0
+    },
+    coins: 0  // Total coins amount
   });
   const [chequePayment, setChequePayment] = useState({ 
     amount: 0, 
@@ -114,12 +111,13 @@ const AdminOrderDetail = ({ admin }) => {
     }, 0);
   };
 
-  // Calculate denomination total
-  const calculateDenominationTotal = (denominations) => {
-    if (!denominations) return 0;
-    return DENOMINATION_FIELDS.reduce((sum, field) => {
+  // Calculate denomination total (notes + coins)
+  const calculateDenominationTotal = (denominations, coins = 0) => {
+    if (!denominations) return parseFloat(coins) || 0;
+    const noteTotal = DENOMINATION_FIELDS.reduce((sum, field) => {
       return sum + ((denominations[field.key] || 0) * field.value);
     }, 0);
+    return noteTotal + (parseFloat(coins) || 0);
   };
 
   // Handle denomination change
@@ -128,10 +126,21 @@ const AdminOrderDetail = ({ admin }) => {
       ...cashPayment.denominations,
       [key]: parseInt(count) || 0
     };
-    const denominationTotal = calculateDenominationTotal(newDenominations);
+    const denominationTotal = calculateDenominationTotal(newDenominations, cashPayment.coins);
     setCashPayment({
       ...cashPayment,
       denominations: newDenominations,
+      amount: denominationTotal
+    });
+  };
+
+  // Handle coins change
+  const handleCoinsChange = (value) => {
+    const newCoins = parseFloat(value) || 0;
+    const denominationTotal = calculateDenominationTotal(cashPayment.denominations, newCoins);
+    setCashPayment({
+      ...cashPayment,
+      coins: newCoins,
       amount: denominationTotal
     });
   };
@@ -209,7 +218,10 @@ const AdminOrderDetail = ({ admin }) => {
             paymentType: 'Cash', 
             amount: cashPayment.amount, 
             notes: cashPayment.notes,
-            denominations: cashPayment.denominations 
+            denominations: {
+              ...cashPayment.denominations,
+              coins: cashPayment.coins || 0  // Include coins in denominations
+            }
           }
         : { 
             paymentType: 'Cheque', 
@@ -237,8 +249,9 @@ const AdminOrderDetail = ({ admin }) => {
           selected: true,
           denominations: {
             note2000: 0, note500: 0, note200: 0, note100: 0, note50: 0,
-            note20: 0, note10: 0, coin10: 0, coin5: 0, coin2: 0, coin1: 0
-          }
+            note20: 0, note10: 0
+          },
+          coins: 0  // Total coins amount
         });
         setChequePayment({ amount: 0, chequeNumber: '', chequeDate: '', bankName: '', notes: '', selected: false });
         
@@ -726,11 +739,27 @@ const AdminOrderDetail = ({ admin }) => {
                         </span>
                       </div>
                     ))}
+                    {/* Coins - single total amount field */}
+                    <div className="flex items-center gap-1.5 bg-yellow-50 p-1.5 rounded-lg col-span-2">
+                      <label className="text-[10px] font-medium text-yellow-700 w-12">🪙 Coins</label>
+                      <input
+                        type="number"
+                        min="0"
+                        step="1"
+                        value={cashPayment.coins || 0}
+                        onChange={(e) => handleCoinsChange(e.target.value)}
+                        placeholder="Total coin amount"
+                        className="flex-1 px-1.5 py-1 text-xs border border-yellow-300 rounded text-center focus:outline-none focus:ring-1 focus:ring-yellow-500 bg-white"
+                      />
+                      <span className="text-[9px] text-yellow-600">
+                        ₹{(cashPayment.coins || 0).toLocaleString()}
+                      </span>
+                    </div>
                   </div>
                   <div className="mt-2 pt-2 border-t border-emerald-200 flex justify-between items-center">
                     <span className="text-xs font-medium text-emerald-700">Total</span>
                     <span className="font-bold text-emerald-800">
-                      ₹{calculateDenominationTotal(cashPayment.denominations).toLocaleString()}
+                      ₹{calculateDenominationTotal(cashPayment.denominations, cashPayment.coins).toLocaleString()}
                     </span>
                   </div>
                 </div>

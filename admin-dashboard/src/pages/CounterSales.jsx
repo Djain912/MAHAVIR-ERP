@@ -36,11 +36,7 @@ const DENOMINATION_FIELDS = [
   { key: 'note100', label: '₹100', value: 100 },
   { key: 'note50', label: '₹50', value: 50 },
   { key: 'note20', label: '₹20', value: 20 },
-  { key: 'note10', label: '₹10', value: 10 },
-  { key: 'coin10', label: '₹10', value: 10 },
-  { key: 'coin5', label: '₹5', value: 5 },
-  { key: 'coin2', label: '₹2', value: 2 },
-  { key: 'coin1', label: '₹1', value: 1 }
+  { key: 'note10', label: '₹10', value: 10 }
 ];
 
 export default function CounterSales() {
@@ -72,12 +68,9 @@ export default function CounterSales() {
       note100: 0,
       note50: 0,
       note20: 0,
-      note10: 0,
-      coin10: 0,
-      coin5: 0,
-      coin2: 0,
-      coin1: 0
-    }
+      note10: 0
+    },
+    coins: 0  // Total coins amount
   });
 
   const [formData, setFormData] = useState({
@@ -96,12 +89,9 @@ export default function CounterSales() {
       note100: 0,
       note50: 0,
       note20: 0,
-      note10: 0,
-      coin10: 0,
-      coin5: 0,
-      coin2: 0,
-      coin1: 0
+      note10: 0
     },
+    coins: 0,  // Total coins amount
     digitalPayment: {
       amount: 0,
       transactionId: '',
@@ -387,12 +377,9 @@ export default function CounterSales() {
         note100: 0,
         note50: 0,
         note20: 0,
-        note10: 0,
-        coin10: 0,
-        coin5: 0,
-        coin2: 0,
-        coin1: 0
-      }
+        note10: 0
+      },
+      coins: 0  // Total coins amount
     });
     setShowPaymentModal(true);
   };
@@ -409,12 +396,13 @@ export default function CounterSales() {
     return total - paid;
   };
 
-  // Helper function to calculate denomination total for payment
-  const calculatePaymentDenominationTotal = (denominations) => {
-    if (!denominations) return 0;
-    return DENOMINATION_FIELDS.reduce((sum, field) => {
+  // Helper function to calculate denomination total for payment (notes + coins)
+  const calculatePaymentDenominationTotal = (denominations, coins = 0) => {
+    if (!denominations) return parseFloat(coins) || 0;
+    const noteTotal = DENOMINATION_FIELDS.reduce((sum, field) => {
       return sum + ((denominations[field.key] || 0) * field.value);
     }, 0);
+    return noteTotal + (parseFloat(coins) || 0);
   };
 
   // Helper function to handle payment denomination change
@@ -423,11 +411,22 @@ export default function CounterSales() {
       ...paymentData.denominations,
       [key]: parseInt(count) || 0
     };
-    const denominationTotal = calculatePaymentDenominationTotal(newDenominations);
+    const denominationTotal = calculatePaymentDenominationTotal(newDenominations, paymentData.coins);
     setPaymentData({
       ...paymentData,
       denominations: newDenominations,
       amount: denominationTotal // Auto-update amount based on denomination total
+    });
+  };
+
+  // Helper function to handle coins change
+  const handlePaymentCoinsChange = (value) => {
+    const newCoins = parseFloat(value) || 0;
+    const denominationTotal = calculatePaymentDenominationTotal(paymentData.denominations, newCoins);
+    setPaymentData({
+      ...paymentData,
+      coins: newCoins,
+      amount: denominationTotal
     });
   };
 
@@ -436,7 +435,15 @@ export default function CounterSales() {
     
     try {
       setLoading(true);
-      await markOrderPaid(selectedOrder._id, paymentData);
+      // Include coins in denominations when sending to backend
+      const dataToSend = {
+        ...paymentData,
+        denominations: {
+          ...paymentData.denominations,
+          coins: paymentData.coins || 0
+        }
+      };
+      await markOrderPaid(selectedOrder._id, dataToSend);
       alert('Payment recorded successfully');
       setShowPaymentModal(false);
       setSelectedOrder(null);
@@ -1252,15 +1259,31 @@ export default function CounterSales() {
                           </span>
                         </div>
                       ))}
+                      {/* Coins - single total amount field */}
+                      <div className="flex items-center gap-1 col-span-3 bg-yellow-50 p-2 rounded-lg border border-yellow-300">
+                        <label className="text-[10px] font-medium text-yellow-700 w-12">🪙 Coins</label>
+                        <input
+                          type="number"
+                          min="0"
+                          step="1"
+                          value={paymentData.coins || 0}
+                          onChange={(e) => handlePaymentCoinsChange(e.target.value)}
+                          placeholder="Total coin amount"
+                          className="flex-1 px-2 py-1 text-xs border border-yellow-400 rounded text-center bg-white"
+                        />
+                        <span className="text-[9px] text-yellow-600">
+                          ₹{(paymentData.coins || 0).toLocaleString()}
+                        </span>
+                      </div>
                     </div>
                     <div className="mt-2 pt-2 border-t border-green-300 flex justify-between items-center">
                       <span className="text-xs font-medium text-green-800">Total from Denominations:</span>
                       <span className="text-sm font-bold text-green-700">
-                        ₹{calculatePaymentDenominationTotal(paymentData.denominations).toLocaleString()}
+                        ₹{calculatePaymentDenominationTotal(paymentData.denominations, paymentData.coins).toLocaleString()}
                       </span>
                     </div>
-                    {calculatePaymentDenominationTotal(paymentData.denominations) > 0 && 
-                     calculatePaymentDenominationTotal(paymentData.denominations) !== paymentData.amount && (
+                    {calculatePaymentDenominationTotal(paymentData.denominations, paymentData.coins) > 0 && 
+                     calculatePaymentDenominationTotal(paymentData.denominations, paymentData.coins) !== paymentData.amount && (
                       <div className="text-[10px] text-orange-600 mt-1">
                         ⚠️ Amount will be updated to match denomination total
                       </div>

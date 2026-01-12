@@ -3101,6 +3101,54 @@ const CollectionDetails = () => {
                   <span className="text-xs text-gray-500 ml-2">Tab to move, Enter to save, Esc to cancel</span>
                 </div>
                 <div className="grid grid-cols-12 gap-2">
+                   {/* Date */}
+                  <div className="col-span-2">
+                    <input
+                      type="date"
+                      value={chequeForm.chequeDate}
+                      onChange={(e) => setChequeForm({ ...chequeForm, chequeDate: e.target.value })}
+                      onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddCheque)}
+                      className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs focus:ring-2 focus:ring-gray-500"
+                    />
+                  </div>
+                  {/* Bank */}
+                  <div className="col-span-2">
+                    <input
+                      type="text"
+                      value={chequeForm.bankName}
+                      onChange={(e) => setChequeForm({ ...chequeForm, bankName: e.target.value })}
+                      onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddCheque)}
+                      className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs focus:ring-2 focus:ring-gray-500"
+                      placeholder="Bank name"
+                    />
+                  </div>
+                   {/* Cheque Number */}
+                  <div className="col-span-2">
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      value={chequeForm.chequeNumber}
+                      onChange={(e) => setChequeForm({ ...chequeForm, chequeNumber: e.target.value.replace(/\D/g, '').slice(0, 6) })}
+                      onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddCheque)}
+                      className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs focus:ring-2 focus:ring-gray-500"
+                      placeholder="6-digit cheque #"
+                      maxLength={6}
+                    />
+                  </div>
+                  
+                 
+                  {/* Amount */}
+                  <div className="col-span-1">
+                    <input
+                      type="number"
+                      value={chequeForm.amount}
+                      onChange={(e) => setChequeForm({ ...chequeForm, amount: e.target.value })}
+                      onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddCheque)}
+                      className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs focus:ring-2 focus:ring-gray-500"
+                      placeholder="₹"
+                    />
+                  </div>
                   {/* Shop Name */}
                   <div className="col-span-3 relative">
                     <input
@@ -3144,52 +3192,7 @@ const CollectionDetails = () => {
                       <option value="Counter">Counter</option>
                     </select>
                   </div>
-                  {/* Cheque Number */}
-                  <div className="col-span-2">
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      pattern="[0-9]*"
-                      value={chequeForm.chequeNumber}
-                      onChange={(e) => setChequeForm({ ...chequeForm, chequeNumber: e.target.value.replace(/\D/g, '').slice(0, 6) })}
-                      onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddCheque)}
-                      className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs focus:ring-2 focus:ring-gray-500"
-                      placeholder="6-digit cheque #"
-                      maxLength={6}
-                    />
-                  </div>
-                  {/* Bank */}
-                  <div className="col-span-2">
-                    <input
-                      type="text"
-                      value={chequeForm.bankName}
-                      onChange={(e) => setChequeForm({ ...chequeForm, bankName: e.target.value })}
-                      onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddCheque)}
-                      className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs focus:ring-2 focus:ring-gray-500"
-                      placeholder="Bank name"
-                    />
-                  </div>
-                  {/* Date */}
-                  <div className="col-span-2">
-                    <input
-                      type="date"
-                      value={chequeForm.chequeDate}
-                      onChange={(e) => setChequeForm({ ...chequeForm, chequeDate: e.target.value })}
-                      onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddCheque)}
-                      className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs focus:ring-2 focus:ring-gray-500"
-                    />
-                  </div>
-                  {/* Amount */}
-                  <div className="col-span-1">
-                    <input
-                      type="number"
-                      value={chequeForm.amount}
-                      onChange={(e) => setChequeForm({ ...chequeForm, amount: e.target.value })}
-                      onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddCheque)}
-                      className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs focus:ring-2 focus:ring-gray-500"
-                      placeholder="₹"
-                    />
-                  </div>
+                 
                   {/* Actions */}
                   <div className="col-span-1 flex items-center gap-1">
                     <button
@@ -3353,6 +3356,18 @@ const CollectionDetails = () => {
                       </div>
                     )}
                   </div>
+                  {/* Invoice Number */}
+                  <div className="col-span-4">
+                    <label className="block text-xs font-bold text-gray-600 mb-1">Invoice #</label>
+                    <input
+                      type="text"
+                      value={creditForm.invoiceNumber}
+                      onChange={(e) => setCreditForm({ ...creditForm, invoiceNumber: e.target.value })}
+                      onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddCredit)}
+                      className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs focus:ring-2 focus:ring-gray-500"
+                      placeholder="Invoice number"
+                    />
+                  </div>
                   {/* Bill Type - Only Picklist (Counter Sales credit auto-allocated, Manual not used) */}
                   <div className="col-span-2">
                     <label className="block text-xs font-bold text-gray-600 mb-1">Bill Type</label>
@@ -3366,6 +3381,36 @@ const CollectionDetails = () => {
                     </select>
                     <div className="text-xs text-gray-400 mt-0.5">Counter Sales credit is auto-allocated</div>
                   </div>
+                  {/* Credit Amount */}
+                  <div className="col-span-4">
+                    <label className="block text-xs font-bold text-gray-600 mb-1">Credit Amount *</label>
+                    <input
+                      type="number"
+                      value={creditForm.creditAmount}
+                      onChange={(e) => setCreditForm({ ...creditForm, creditAmount: e.target.value })}
+                      onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddCredit)}
+                      className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs focus:ring-2 focus:ring-gray-500"
+                      placeholder="Credit ₹"
+                    />
+                  </div>
+                  
+                  {/* Remarks */}
+                  <div className="col-span-4">
+                    <label className="block text-xs font-bold text-gray-600 mb-1">Remarks</label>
+                    <input
+                      type="text"
+                      value={creditForm.remarks}
+                      onChange={(e) => setCreditForm({ ...creditForm, remarks: e.target.value })}
+                      onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddCredit)}
+                      className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs focus:ring-2 focus:ring-gray-500"
+                      placeholder="Optional notes"
+                    />
+                  </div>
+                  
+                </div>
+
+                {/* Row 2: Credit Amount, Invoice, Remarks */}
+                <div className="grid grid-cols-12 gap-2">
                   {/* Driver (who submitted collection) */}
                   <div className="col-span-3">
                     <label className="block text-xs font-bold text-gray-600 mb-1">Driver (Submitter)</label>
@@ -3388,46 +3433,6 @@ const CollectionDetails = () => {
                       onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddCredit)}
                       className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs focus:ring-2 focus:ring-gray-500 bg-gray-50"
                       placeholder="Auto-fetch from picklist"
-                    />
-                  </div>
-                </div>
-
-                {/* Row 2: Credit Amount, Invoice, Remarks */}
-                <div className="grid grid-cols-12 gap-2">
-                  {/* Credit Amount */}
-                  <div className="col-span-4">
-                    <label className="block text-xs font-bold text-gray-600 mb-1">Credit Amount *</label>
-                    <input
-                      type="number"
-                      value={creditForm.creditAmount}
-                      onChange={(e) => setCreditForm({ ...creditForm, creditAmount: e.target.value })}
-                      onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddCredit)}
-                      className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs focus:ring-2 focus:ring-gray-500"
-                      placeholder="Credit ₹"
-                    />
-                  </div>
-                  {/* Invoice Number */}
-                  <div className="col-span-4">
-                    <label className="block text-xs font-bold text-gray-600 mb-1">Invoice #</label>
-                    <input
-                      type="text"
-                      value={creditForm.invoiceNumber}
-                      onChange={(e) => setCreditForm({ ...creditForm, invoiceNumber: e.target.value })}
-                      onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddCredit)}
-                      className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs focus:ring-2 focus:ring-gray-500"
-                      placeholder="Invoice number"
-                    />
-                  </div>
-                  {/* Remarks */}
-                  <div className="col-span-4">
-                    <label className="block text-xs font-bold text-gray-600 mb-1">Remarks</label>
-                    <input
-                      type="text"
-                      value={creditForm.remarks}
-                      onChange={(e) => setCreditForm({ ...creditForm, remarks: e.target.value })}
-                      onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddCredit)}
-                      className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs focus:ring-2 focus:ring-gray-500"
-                      placeholder="Optional notes"
                     />
                   </div>
                 </div>

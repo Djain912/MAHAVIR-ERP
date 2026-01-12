@@ -79,10 +79,7 @@ const counterSaleOrderSchema = new mongoose.Schema({
       note50: { type: Number, default: 0 },
       note20: { type: Number, default: 0 },
       note10: { type: Number, default: 0 },
-      coin10: { type: Number, default: 0 },
-      coin5: { type: Number, default: 0 },
-      coin2: { type: Number, default: 0 },
-      coin1: { type: Number, default: 0 }
+      coins: { type: Number, default: 0 }  // Total coins amount (not individual counts)
     },
     paidAt: Date,
     paidBy: {

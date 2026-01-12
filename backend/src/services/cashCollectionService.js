@@ -873,6 +873,15 @@ export const updateCashCollection = async (collectionId, updateData) => {
 
   if (coins !== undefined) {
     collection.coins = coins;
+    
+    // ✅ SYNC COINS TO V2 STRUCTURES
+    if (collection.picklistCollection && collection.picklistCollection.cashCollection) {
+      collection.picklistCollection.cashCollection.coins = coins;
+      console.log(`✅ Synced coins (₹${coins}) to picklistCollection.cashCollection`);
+    }
+    if (collection.manualProductsCollection && collection.manualProductsCollection.cashCollection) {
+      collection.manualProductsCollection.cashCollection.coins = coins;
+    }
   }
 
   if (totalCash !== undefined) {
@@ -3666,38 +3675,43 @@ export const recordCounterSaleCashPayment = async (paymentData, userId) => {
         'note100': 100,
         'note50': 50,
         'note20': 20,
-        'note10': 10,
-        'coin10': 10,
-        'coin5': 5,
-        'coin2': 2,
-        'coin1': 1
+        'note10': 10
       };
 
       for (const [key, count] of Object.entries(denominations)) {
         if (count > 0 && denomMap[key]) {
           const value = denomMap[key];
-          // Only add notes (10-2000), not coins (coins are tracked separately)
-          if (!key.startsWith('coin') && [10, 20, 50, 100, 200, 500, 2000].includes(value)) {
+          // Only add notes (10-2000) to denomination array
+          if ([10, 20, 50, 100, 200, 500, 2000].includes(value)) {
             denominationTotal += value * count;
             denominationArray.push({
               noteValue: value,
               noteCount: count,
               totalValue: value * count
             });
-          } else if (key.startsWith('coin')) {
-            // Add coins to total but don't add to denomination array (schema doesn't support coins there)
-            denominationTotal += value * count;
           }
         }
       }
     }
 
-    // Calculate coins total (for coin fields)
-    const coinsTotal = denominations ? 
-      (denominations.coin10 || 0) * 10 + 
-      (denominations.coin5 || 0) * 5 + 
-      (denominations.coin2 || 0) * 2 + 
-      (denominations.coin1 || 0) * 1 : 0;
+    // Calculate coins total - now uses single 'coins' field (total amount, not counts)
+    // Support both old format (coin10, coin5, coin2, coin1 counts) and new format (coins = total amount)
+    let coinsTotal = 0;
+    if (denominations) {
+      if (denominations.coins !== undefined) {
+        // New format: coins is already the total amount
+        coinsTotal = parseFloat(denominations.coins) || 0;
+      } else {
+        // Old format fallback: individual coin counts (for backward compatibility)
+        coinsTotal = 
+          (denominations.coin10 || 0) * 10 + 
+          (denominations.coin5 || 0) * 5 + 
+          (denominations.coin2 || 0) * 2 + 
+          (denominations.coin1 || 0) * 1;
+      }
+      // Add coins to denomination total
+      denominationTotal += coinsTotal;
+    }
 
     if (!collection) {
       // Create a new counter sale collection
