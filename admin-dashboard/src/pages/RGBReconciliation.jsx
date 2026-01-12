@@ -35,7 +35,7 @@ const RGBReconciliation = () => {
 
   const fetchDrivers = async () => {
     try {
-      const response = await api.get('/users?role=Driver');
+      const response = await api.get('/drivers');
       if (response.data.success) {
         setDrivers(response.data.data || []);
       }
@@ -241,7 +241,7 @@ const RGBReconciliation = () => {
             >
               <FaUser className="text-xs" /> Driver-wise
             </button>
-            <button
+            {/* <button
               onClick={() => setActiveView('picklists')}
               className={`px-3 py-1.5 rounded text-xs font-medium flex items-center gap-1.5 transition-colors ${
                 activeView === 'picklists' 
@@ -250,7 +250,7 @@ const RGBReconciliation = () => {
               }`}
             >
               <FaRecycle className="text-xs" /> Pick Lists
-            </button>
+            </button> */}
           </div>
         </div>
       </div>

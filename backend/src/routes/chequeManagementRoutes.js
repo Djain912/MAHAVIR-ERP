@@ -17,12 +17,15 @@ router.get('/summary', chequeController.getChequeSummary);
 router.get('/bank-summary', chequeController.getBankWiseSummary);
 router.get('/stats', chequeController.getChequeStats);
 router.get('/pdf', chequeController.generateChequePDF);
+router.get('/bounced-search', chequeController.searchBouncedCheques);
+router.get('/debug-bounced', chequeController.debugBouncedCheques); // Temp debug route
 router.get('/', chequeController.getAllCheques);
 router.get('/:id', chequeController.getChequeById);
 
 // POST routes
 router.post('/', chequeController.createCheque);
 router.post('/import-from-sales', chequeController.importChequesFromSales);
+router.post('/:id/recovery', chequeController.recordBounceRecovery);
 
 // PUT routes
 router.put('/bulk-status', chequeController.bulkUpdateChequeStatus);

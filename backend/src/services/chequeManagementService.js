@@ -9,6 +9,7 @@ import Retailer from '../models/Retailer.js';
 import Driver from '../models/Driver.js';
 import CounterSaleOrder from '../models/CounterSaleOrder.js';
 import * as creditService from './creditManagementService.js';
+import { createLedgerEntry } from './creditLedgerService.js';
 import mongoose from 'mongoose';
 
 /**
@@ -75,6 +76,8 @@ export const getAllCheques = async (filters = {}) => {
     retailerId,
     driverId,
     chequeNumber,
+    amountMin,
+    amountMax,
     page = 1,
     limit = 50,
     sortBy = 'depositDate',
@@ -106,6 +109,13 @@ export const getAllCheques = async (filters = {}) => {
   if (driverId) query.driverId = driverId;
   if (chequeNumber) {
     query.chequeNumber = new RegExp(chequeNumber, 'i');
+  }
+
+  // Amount range filter
+  if (amountMin || amountMax) {
+    query.amount = {};
+    if (amountMin) query.amount.$gte = parseFloat(amountMin);
+    if (amountMax) query.amount.$lte = parseFloat(amountMax);
   }
 
   // Execute query with pagination
@@ -259,7 +269,7 @@ export const updateChequeStatus = async (chequeId, status, userId, remarks = '')
   }
 
   // ========== COUNTER SALE CHEQUE CREDIT UPDATE ==========
-  // When cheque from Counter Sale is CLEARED, update credit management
+  // When cheque from Counter Sale is CLEARED, update credit management AND ledger
   if (status === 'Cleared' && !cheque.creditUpdated && cheque.createdFrom === 'Counter Sale') {
     const partyType = cheque.shopType; // 'Retailer' or 'Wholesaler'
     const partyId = cheque.retailerId || cheque.wholesalerId;
@@ -280,6 +290,30 @@ export const updateChequeStatus = async (chequeId, status, userId, remarks = '')
           },
           userId
         );
+        
+        // ✅ CREATE CREDIT LEDGER ENTRY for cleared cheque
+        try {
+          const order = cheque.counterSaleOrderId ? await CounterSaleOrder.findById(cheque.counterSaleOrderId) : null;
+          await createLedgerEntry({
+            customerId: partyId,
+            customerName: cheque.retailerName || 'Unknown',
+            customerType: partyType,
+            transactionType: 'CREDIT_RECEIVED',
+            amount: -cheque.amount, // Negative = credit received (reduces outstanding)
+            invoiceNumber: order?.orderNumber || `CHQ-${cheque.chequeNumber}`,
+            invoiceDate: new Date(),
+            paymentMode: 'CHEQUE',
+            chequeNumber: cheque.chequeNumber,
+            bankName: cheque.bankName,
+            source: 'COUNTER_SALE',
+            description: `Cheque ${cheque.chequeNumber} Cleared - Counter Sale Payment`,
+            createdBy: userId
+          });
+          console.log(`✅ Credit ledger entry created for cleared cheque ${cheque.chequeNumber}`);
+        } catch (ledgerError) {
+          console.error(`❌ Failed to create ledger entry for cheque ${cheque.chequeNumber}:`, ledgerError);
+          // Continue - credit management already updated
+        }
         
         // Mark cheque as credit updated
         cheque.creditUpdated = true;
@@ -346,6 +380,29 @@ export const updateChequeStatus = async (chequeId, status, userId, remarks = '')
           userId
         );
         
+        // ✅ CREATE CREDIT LEDGER ENTRY for cheque bounce (reversal)
+        try {
+          const order = cheque.counterSaleOrderId ? await CounterSaleOrder.findById(cheque.counterSaleOrderId) : null;
+          await createLedgerEntry({
+            customerId: partyId,
+            customerName: cheque.retailerName || 'Unknown',
+            customerType: partyType,
+            transactionType: 'CHEQUE_BOUNCE',
+            amount: cheque.amount, // Positive = increases outstanding
+            invoiceNumber: order?.orderNumber || `CHQ-${cheque.chequeNumber}`,
+            invoiceDate: new Date(),
+            paymentMode: 'CHEQUE',
+            chequeNumber: cheque.chequeNumber,
+            bankName: cheque.bankName,
+            source: 'COUNTER_SALE',
+            description: `Cheque ${cheque.chequeNumber} BOUNCED - Reversing Counter Sale Payment`,
+            createdBy: userId
+          });
+          console.log(`⚠️ Credit ledger entry created for bounced cheque ${cheque.chequeNumber}`);
+        } catch (ledgerError) {
+          console.error(`❌ Failed to create ledger entry for bounced cheque ${cheque.chequeNumber}:`, ledgerError);
+        }
+        
         cheque.creditUpdated = false; // Reset so it can be cleared again if re-deposited
         
         console.log(`⚠️ Cheque ${cheque.chequeNumber} bounced - Credit reversed for ${partyType}`);
@@ -406,6 +463,28 @@ export const updateChequeStatus = async (chequeId, status, userId, remarks = '')
           userId
         );
         
+        // ✅ CREATE CREDIT LEDGER ENTRY for cleared cheque (universal)
+        try {
+          await createLedgerEntry({
+            customerId: partyId,
+            customerName: cheque.retailerName || 'Unknown',
+            customerType: partyType,
+            transactionType: 'CREDIT_RECEIVED',
+            amount: -cheque.amount, // Negative = credit received (reduces outstanding)
+            invoiceNumber: `CHQ-${cheque.chequeNumber}`,
+            invoiceDate: new Date(),
+            paymentMode: 'CHEQUE',
+            chequeNumber: cheque.chequeNumber,
+            bankName: cheque.bankName,
+            source: cheque.source || cheque.createdFrom || 'DIRECT_COLLECTION',
+            description: `Cheque ${cheque.chequeNumber} Cleared - ${cheque.source || cheque.createdFrom} Payment`,
+            createdBy: userId
+          });
+          console.log(`✅ Credit ledger entry created for cleared cheque ${cheque.chequeNumber}`);
+        } catch (ledgerError) {
+          console.error(`❌ Failed to create ledger entry for cheque ${cheque.chequeNumber}:`, ledgerError);
+        }
+        
         // Mark cheque as credit updated
         cheque.creditUpdated = true;
         cheque.creditManagementId = updatedCreditRecord?._id;
@@ -441,6 +520,28 @@ export const updateChequeStatus = async (chequeId, status, userId, remarks = '')
           },
           userId
         );
+        
+        // ✅ CREATE CREDIT LEDGER ENTRY for cheque bounce (universal)
+        try {
+          await createLedgerEntry({
+            customerId: partyId,
+            customerName: cheque.retailerName || 'Unknown',
+            customerType: partyType,
+            transactionType: 'CHEQUE_BOUNCE',
+            amount: cheque.amount, // Positive = increases outstanding
+            invoiceNumber: `CHQ-${cheque.chequeNumber}`,
+            invoiceDate: new Date(),
+            paymentMode: 'CHEQUE',
+            chequeNumber: cheque.chequeNumber,
+            bankName: cheque.bankName,
+            source: cheque.source || cheque.createdFrom || 'DIRECT_COLLECTION',
+            description: `Cheque ${cheque.chequeNumber} BOUNCED - Reversing ${cheque.source || cheque.createdFrom} Payment`,
+            createdBy: userId
+          });
+          console.log(`⚠️ Credit ledger entry created for bounced cheque ${cheque.chequeNumber}`);
+        } catch (ledgerError) {
+          console.error(`❌ Failed to create ledger entry for bounced cheque ${cheque.chequeNumber}:`, ledgerError);
+        }
         
         cheque.creditUpdated = false; // Reset so it can be cleared again if re-deposited
         
@@ -595,6 +696,206 @@ export const deleteCheque = async (chequeId) => {
 
   await cheque.deleteOne();
   return { message: 'Cheque deleted successfully' };
+};
+
+/**
+ * Search bounced cheques for recovery
+ * @param {string} searchTerm - Search term (cheque number, customer name, bank name)
+ * @param {number} limit - Max results
+ */
+export const searchBouncedCheques = async (searchTerm, limit = 50) => {
+  // Build base query - just find bounced cheques
+  let query = { status: 'Bounced' };
+
+  // If search term provided, add search condition
+  if (searchTerm && searchTerm.trim()) {
+    const searchRegex = new RegExp(searchTerm.trim(), 'i');
+    query = {
+      status: 'Bounced',
+      $or: [
+        { chequeNumber: searchRegex },
+        { bankName: searchRegex },
+        { retailerName: searchRegex },
+        { distributorName: searchRegex },
+        { shopName: searchRegex }
+      ]
+    };
+  }
+  
+  console.log('[searchBouncedCheques] Search term:', searchTerm);
+
+  const cheques = await ChequeManagement.find(query)
+    .populate('retailerId', 'name shopName phone')
+    .populate('wholesalerId', 'name phone')
+    .sort({ bouncedAt: -1, depositDate: -1 })
+    .limit(limit)
+    .lean();
+
+  console.log('[searchBouncedCheques] Found cheques:', cheques.length);
+
+  // Calculate outstanding for each cheque
+  const enrichedCheques = cheques.map(cheque => {
+    // Calculate outstanding - if not set, use full amount
+    const totalRecovered = cheque.totalRecovered || 0;
+    const outstanding = cheque.outstandingAmount !== undefined && cheque.outstandingAmount !== null
+      ? cheque.outstandingAmount 
+      : cheque.amount - totalRecovered;
+    
+    return {
+      ...cheque,
+      outstandingAmount: Math.max(0, outstanding), // Ensure non-negative
+      totalRecovered: totalRecovered,
+      customerName: cheque.retailerName || cheque.distributorName || cheque.shopName || cheque.retailerId?.name || cheque.retailerId?.shopName || 'Unknown',
+      customerPhone: cheque.retailerPhone || cheque.retailerId?.phone || ''
+    };
+  });
+
+  // DON'T filter by outstanding - show all bounced cheques
+  // User can see which ones still have outstanding amount
+  console.log('[searchBouncedCheques] Returning cheques:', enrichedCheques.length);
+
+  return {
+    success: true,
+    cheques: enrichedCheques
+  };
+};
+
+/**
+ * Record bounce recovery for a cheque
+ * This is called from Collection Details - Bounce Received tab
+ * NO credit management effects - just record recovery against the bounced cheque
+ * 
+ * @param {string} parentChequeId - The bounced cheque ID
+ * @param {object} recoveryData - Recovery details
+ * @param {string} userId - User recording the recovery
+ */
+export const recordBounceRecovery = async (parentChequeId, recoveryData, userId) => {
+  const session = await mongoose.startSession();
+  session.startTransaction();
+
+  try {
+    // Find the parent (bounced) cheque
+    const parentCheque = await ChequeManagement.findById(parentChequeId);
+    if (!parentCheque) {
+      throw new Error('Bounced cheque not found');
+    }
+
+    if (parentCheque.status !== 'Bounced') {
+      throw new Error('Can only record recovery for bounced cheques');
+    }
+
+    const {
+      recoveryMethod, // 'Cash' or 'Cheque'
+      amount,
+      // For cheque recovery
+      chequeNumber,
+      chequeDate,
+      bankName,
+      // Collection reference
+      collectionId,
+      remarks
+    } = recoveryData;
+
+    // Ensure amount is a number
+    const recoveryAmount = parseFloat(amount) || 0;
+    
+    if (recoveryAmount <= 0) {
+      throw new Error('Recovery amount must be greater than 0');
+    }
+
+    // Calculate current outstanding - ALWAYS use amount - totalRecovered
+    // Don't trust stored outstandingAmount as it may not be set correctly
+    const totalRecovered = parentCheque.totalRecovered || 0;
+    const currentOutstanding = parentCheque.amount - totalRecovered;
+    
+    console.log(`[recordBounceRecovery] Cheque ${parentCheque.chequeNumber}: amount=${parentCheque.amount}, totalRecovered=${totalRecovered}, outstanding=${currentOutstanding}`);
+
+    if (recoveryAmount > currentOutstanding) {
+      throw new Error(`Recovery amount (₹${recoveryAmount}) exceeds outstanding (₹${currentOutstanding})`);
+    }
+
+    let recoveryCheque = null;
+
+    if (recoveryMethod === 'Cheque') {
+      // Create a new recovery cheque linked to the parent
+      recoveryCheque = await ChequeManagement.create([{
+        chequeNumber: chequeNumber,
+        amount: recoveryAmount,
+        depositDate: chequeDate || new Date(),
+        bankName: bankName || 'Not Specified',
+        status: 'Pending',
+        retailerId: parentCheque.retailerId,
+        wholesalerId: parentCheque.wholesalerId,
+        retailerName: parentCheque.retailerName,
+        retailerPhone: parentCheque.retailerPhone,
+        shopType: parentCheque.shopType,
+        // Link to parent cheque
+        parentChequeId: parentCheque._id,
+        isRecoveryCheque: true,
+        bounceRecoveryMethod: 'Cheque',
+        recoveryAmount: recoveryAmount,
+        recoveryDate: new Date(),
+        recoveryCollectionId: collectionId,
+        source: 'Bounce Recovery',
+        remarks: remarks || `Recovery for bounced cheque ${parentCheque.chequeNumber}`,
+        createdBy: userId
+      }], { session });
+
+      recoveryCheque = recoveryCheque[0];
+      console.log(`✅ Recovery cheque created: ${chequeNumber} for ₹${recoveryAmount}`);
+    } else {
+      // Cash recovery - no new cheque, just update parent
+      console.log(`✅ Cash recovery recorded: ₹${recoveryAmount} for cheque ${parentCheque.chequeNumber}`);
+    }
+
+    // Update parent cheque's recovery tracking
+    const newTotalRecovered = (parentCheque.totalRecovered || 0) + recoveryAmount;
+    const newOutstanding = parentCheque.amount - newTotalRecovered;
+
+    parentCheque.totalRecovered = newTotalRecovered;
+    parentCheque.outstandingAmount = Math.max(0, newOutstanding);
+    parentCheque.bounceRecoveryMethod = recoveryMethod;
+    parentCheque.recoveryDate = new Date();
+    parentCheque.recoveryCollectionId = collectionId;
+    
+    // If fully recovered, update status
+    if (newOutstanding <= 0) {
+      parentCheque.status = 'Cleared';
+      parentCheque.clearedAt = new Date();
+      parentCheque.clearedBy = userId;
+      console.log(`✅ Bounced cheque ${parentCheque.chequeNumber} fully recovered - status changed to Cleared`);
+    }
+
+    parentCheque.modifiedBy = userId;
+    await parentCheque.save({ session });
+
+    await session.commitTransaction();
+
+    return {
+      success: true,
+      message: `Recovery of ₹${recoveryAmount} recorded successfully`,
+      parentCheque: {
+        _id: parentCheque._id,
+        chequeNumber: parentCheque.chequeNumber,
+        amount: parentCheque.amount,
+        totalRecovered: parentCheque.totalRecovered,
+        outstandingAmount: parentCheque.outstandingAmount,
+        status: parentCheque.status
+      },
+      recoveryCheque: recoveryCheque ? {
+        _id: recoveryCheque._id,
+        chequeNumber: recoveryCheque.chequeNumber,
+        amount: recoveryCheque.amount,
+        status: recoveryCheque.status
+      } : null
+    };
+
+  } catch (error) {
+    await session.abortTransaction();
+    throw error;
+  } finally {
+    session.endSession();
+  }
 };
 
 /**

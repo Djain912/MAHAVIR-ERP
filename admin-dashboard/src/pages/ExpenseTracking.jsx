@@ -10,7 +10,8 @@ import {
   getDailySummary,
   approveExpense,
   rejectExpense,
-  deleteExpense 
+  deleteExpense,
+  getAvailableDenominations
 } from '../services/expenseService';
 import Card from '../components/Card';
 import Button from '../components/Button';
@@ -36,14 +37,20 @@ const EXPENSE_CATEGORIES = [
 
 const PAYMENT_MODES = ['Cash', 'Bank Transfer', 'UPI', 'Cheque', 'Card'];
 
-const DENOMINATION_FIELDS = [
+// Note denominations only - coins handled separately as total amount
+const NOTE_DENOMINATION_FIELDS = [
   { key: 'note2000', label: '₹2000 Notes', value: 2000 },
   { key: 'note500', label: '₹500 Notes', value: 500 },
   { key: 'note200', label: '₹200 Notes', value: 200 },
   { key: 'note100', label: '₹100 Notes', value: 100 },
   { key: 'note50', label: '₹50 Notes', value: 50 },
   { key: 'note20', label: '₹20 Notes', value: 20 },
-  { key: 'note10', label: '₹10 Notes', value: 10 },
+  { key: 'note10', label: '₹10 Notes', value: 10 }
+];
+
+// Legacy field for backward compatibility
+const DENOMINATION_FIELDS = [
+  ...NOTE_DENOMINATION_FIELDS,
   { key: 'coin10', label: '₹10 Coins', value: 10 },
   { key: 'coin5', label: '₹5 Coins', value: 5 },
   { key: 'coin2', label: '₹2 Coins', value: 2 },
@@ -58,6 +65,8 @@ export default function ExpenseTracking() {
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
   const [filterStatus, setFilterStatus] = useState('All');
   const [filterCategory, setFilterCategory] = useState('All');
+  const [availableDenoms, setAvailableDenoms] = useState(null);
+  const [loadingDenoms, setLoadingDenoms] = useState(false);
   
   const [formData, setFormData] = useState({
     category: 'COIN',
@@ -72,18 +81,36 @@ export default function ExpenseTracking() {
       note100: 0,
       note50: 0,
       note20: 0,
-      note10: 0,
-      coin10: 0,
-      coin5: 0,
-      coin2: 0,
-      coin1: 0
-    }
+      note10: 0
+    },
+    totalCoins: 0  // Single coins field as total amount
   });
 
   useEffect(() => {
     fetchExpenses();
     fetchDailySummary();
   }, [selectedDate, filterStatus, filterCategory]);
+
+  // Fetch available denominations when modal opens
+  useEffect(() => {
+    if (showModal) {
+      fetchAvailableDenominations();
+    }
+  }, [showModal]);
+
+  const fetchAvailableDenominations = async () => {
+    try {
+      setLoadingDenoms(true);
+      const data = await getAvailableDenominations();
+      console.log('Available denominations:', data);
+      setAvailableDenoms(data);
+    } catch (error) {
+      console.error('Error fetching available denominations:', error);
+      setAvailableDenoms(null);
+    } finally {
+      setLoadingDenoms(false);
+    }
+  };
 
   const fetchExpenses = async () => {
     try {
@@ -117,9 +144,12 @@ export default function ExpenseTracking() {
   };
 
   const calculateDenominationTotal = () => {
-    return DENOMINATION_FIELDS.reduce((total, field) => {
-      return total + (formData.denominations[field.key] * field.value);
+    // Calculate notes total
+    const notesTotal = NOTE_DENOMINATION_FIELDS.reduce((total, field) => {
+      return total + ((formData.denominations[field.key] || 0) * field.value);
     }, 0);
+    // Add coins total (stored as amount, not count)
+    return notesTotal + (parseFloat(formData.totalCoins) || 0);
   };
 
   const handleDenominationChange = (key, value) => {
@@ -144,11 +174,60 @@ export default function ExpenseTracking() {
         alert(`Denomination total (₹${denominationTotal}) doesn't match amount (₹${enteredAmount})`);
         return;
       }
+      
+      // Validate if denominations are sufficient
+      if (availableDenoms?.available) {
+        const insufficientDenoms = [];
+        const denominationLabels = {
+          note2000: '₹2000 Notes',
+          note500: '₹500 Notes',
+          note200: '₹200 Notes',
+          note100: '₹100 Notes',
+          note50: '₹50 Notes',
+          note20: '₹20 Notes',
+          note10: '₹10 Notes'
+        };
+        
+        // Check notes
+        for (const [key, count] of Object.entries(formData.denominations)) {
+          if (count > 0) {
+            const available = availableDenoms.available[key] || 0;
+            if (count > available) {
+              insufficientDenoms.push(`${denominationLabels[key]}: Need ${count}, Available ${available}`);
+            }
+          }
+        }
+        
+        // Check coins (as total amount)
+        const coinsNeeded = parseFloat(formData.totalCoins) || 0;
+        const coinsAvailable = availableDenoms.available.coins || 0;
+        if (coinsNeeded > coinsAvailable) {
+          insufficientDenoms.push(`Coins: Need ₹${coinsNeeded}, Available ₹${coinsAvailable}`);
+        }
+        
+        if (insufficientDenoms.length > 0) {
+          alert(`Insufficient denominations available!\n\n${insufficientDenoms.join('\n')}\n\nPlease adjust your denomination breakdown or check if more cash collections are needed.`);
+          return;
+        }
+      }
     }
     
     try {
       setLoading(true);
-      await createExpense(formData);
+      // Convert totalCoins to coin denominations for storage (best effort)
+      const coinsAmount = parseFloat(formData.totalCoins) || 0;
+      const expenseData = {
+        ...formData,
+        denominations: {
+          ...formData.denominations,
+          // Store coins as coin10 count for simplicity (amount / 10, remainder in coin1)
+          coin10: Math.floor(coinsAmount / 10),
+          coin5: 0,
+          coin2: 0,
+          coin1: coinsAmount % 10
+        }
+      };
+      await createExpense(expenseData);
       alert('Expense created successfully');
       setShowModal(false);
       resetForm();
@@ -219,20 +298,18 @@ export default function ExpenseTracking() {
         note100: 0,
         note50: 0,
         note20: 0,
-        note10: 0,
-        coin10: 0,
-        coin5: 0,
-        coin2: 0,
-        coin1: 0
-      }
+        note10: 0
+      },
+      totalCoins: 0
     });
+    setAvailableDenoms(null);
   };
 
   const getStatusBadge = (status) => {
     const colors = {
       Pending: 'bg-gray-200 text-black border-black',
       Approved: 'bg-white text-black border-black',
-      Rejected: 'bg-rose-100 text-rose-700 border-rose-700'
+      Rejected: 'bg-gray-100 text-black border-black'
     };
     return (
       <span className={`px-1.5 py-0.5 text-[10px] font-bold border ${colors[status]}`}>
@@ -250,7 +327,7 @@ export default function ExpenseTracking() {
         <h1 className="text-sm font-bold text-white uppercase tracking-wider">
           EXPENSE TRACKING
         </h1>
-        <button onClick={() => setShowModal(true)} className="px-2 py-1 bg-rose-600 border border-black text-[11px] font-bold text-white hover:bg-rose-700">
+        <button onClick={() => setShowModal(true)} className="px-2 py-1 bg-black border border-black text-sm font-medium text-white hover:bg-gray-800">
           Add Expense
         </button>
       </div>
@@ -279,14 +356,14 @@ export default function ExpenseTracking() {
 
       {/* Category Breakdown */}
       {dailySummary?.summary?.byCategory && Object.keys(dailySummary.summary.byCategory).length > 0 && (
-        <div className="border border-gray-300 rounded p-3 mb-3">
-          <h3 className="text-sm font-bold uppercase text-gray-900 mb-3 pb-2 border-b border-gray-300">Category Breakdown</h3>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <div className="border-2 border-black bg-white p-2 mb-2">
+          <h3 className="text-[11px] font-bold uppercase text-black mb-2 pb-1 border-b border-black">Category Breakdown</h3>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
             {Object.entries(dailySummary.summary.byCategory).map(([category, data]) => (
-              <div key={category} className="bg-gray-50 border border-gray-300 rounded p-2">
-                <div className="text-xs font-bold text-gray-700">{category}</div>
-                <div className="text-sm font-bold text-gray-900">₹{(data.amount || 0).toLocaleString('en-IN')}</div>
-                <div className="text-xs text-gray-600">{data.count} entries</div>
+              <div key={category} className="bg-gray-50 border border-black p-2">
+                <div className="text-[10px] font-bold text-black">{category}</div>
+                <div className="text-[11px] font-bold text-black">₹{(data.amount || 0).toLocaleString('en-IN')}</div>
+                <div className="text-[10px] text-gray-600">{data.count} entries</div>
               </div>
             ))}
           </div>
@@ -295,16 +372,16 @@ export default function ExpenseTracking() {
 
       {/* Cash Denominations Used */}
       {dailySummary?.denominationsUsed && dailySummary.cashExpenseCount > 0 && (
-        <div className="border-2 border-black bg-white rounded p-3 mb-3">
-          <h3 className="text-sm font-bold uppercase text-rose-800 mb-3 pb-2 border-b border-rose-300">
+        <div className="border-2 border-black bg-white p-3 mb-2">
+          <h3 className="text-sm font-bold uppercase text-black mb-3 pb-2 border-b border-black">
             💸 Cash Denominations Used Today ({dailySummary.cashExpenseCount} cash expenses)
           </h3>
           <div className="grid grid-cols-4 md:grid-cols-7 gap-2">
             {DENOMINATION_FIELDS.filter(d => d.key.startsWith('note')).map(field => (
-              <div key={field.key} className="bg-white border border-rose-300 rounded p-2 text-center">
-                <div className="text-[10px] text-rose-600 font-bold">{field.label.replace(' Notes', '')}</div>
-                <div className="text-lg font-bold text-rose-800">{dailySummary.denominationsUsed[field.key] || 0}</div>
-                <div className="text-[9px] text-rose-500">
+              <div key={field.key} className="bg-gray-50 border border-black p-2 text-center">
+                <div className="text-[10px] text-black font-bold">{field.label.replace(' Notes', '')}</div>
+                <div className="text-lg font-bold text-black">{dailySummary.denominationsUsed[field.key] || 0}</div>
+                <div className="text-[9px] text-gray-600">
                   ₹{((dailySummary.denominationsUsed[field.key] || 0) * field.value).toLocaleString('en-IN')}
                 </div>
               </div>
@@ -312,9 +389,9 @@ export default function ExpenseTracking() {
           </div>
           <div className="grid grid-cols-4 gap-2 mt-2">
             {DENOMINATION_FIELDS.filter(d => d.key.startsWith('coin')).map(field => (
-              <div key={field.key} className="bg-white border border-rose-300 rounded p-2 text-center">
-                <div className="text-[10px] text-rose-600 font-bold">{field.label.replace(' Coins', '')}</div>
-                <div className="text-sm font-bold text-rose-800">{dailySummary.denominationsUsed[field.key] || 0}</div>
+              <div key={field.key} className="bg-gray-50 border border-black p-2 text-center">
+                <div className="text-[10px] text-black font-bold">{field.label.replace(' Coins', '')}</div>
+                <div className="text-sm font-bold text-black">{dailySummary.denominationsUsed[field.key] || 0}</div>
               </div>
             ))}
           </div>
@@ -350,23 +427,23 @@ export default function ExpenseTracking() {
       )} */}
 
       {/* Filters */}
-      <div className="bg-gray-50 border border-gray-300 rounded p-3 mb-3">
+      <div className="bg-white border-2 border-black p-2 mb-2">
         <div className="grid grid-cols-3 gap-2">
           <div>
-            <label className="block text-xs font-bold text-gray-700 mb-1">Date</label>
+            <label className="block text-[10px] font-bold text-black mb-0.5">Date</label>
             <input
               type="date"
               value={selectedDate}
               onChange={(e) => setSelectedDate(e.target.value)}
-              className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500"
+              className="w-full border border-black px-2 py-1 text-[11px] focus:outline-none"
             />
           </div>
           <div>
-            <label className="block text-xs font-bold text-gray-700 mb-1">Status</label>
+            <label className="block text-[10px] font-bold text-black mb-0.5">Status</label>
             <select
               value={filterStatus}
               onChange={(e) => setFilterStatus(e.target.value)}
-              className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500"
+              className="w-full border border-black px-2 py-1 text-[11px] focus:outline-none bg-white"
             >
               <option value="All">All Status</option>
               <option value="Pending">Pending</option>
@@ -375,11 +452,11 @@ export default function ExpenseTracking() {
             </select>
           </div>
           <div>
-            <label className="block text-xs font-bold text-gray-700 mb-1">Category</label>
+            <label className="block text-[10px] font-bold text-black mb-0.5">Category</label>
             <select
               value={filterCategory}
               onChange={(e) => setFilterCategory(e.target.value)}
-              className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500"
+              className="w-full border border-black px-2 py-1 text-[11px] focus:outline-none bg-white"
             >
               <option value="All">All Categories</option>
               {EXPENSE_CATEGORIES.map(cat => (
@@ -391,21 +468,21 @@ export default function ExpenseTracking() {
       </div>
 
       {/* Expenses Table */}
-      <div className="border border-gray-300 rounded overflow-hidden">
+      <div className="border-2 border-black bg-white">
         <div className="overflow-x-auto">
           <table className="w-full">
-            <thead className="bg-blue-50 border-b border-gray-300">
+            <thead className="bg-gray-200 border-b-2 border-black">
               <tr>
-                <th className="px-3 py-2 text-left text-xs font-bold text-gray-700 uppercase">Date</th>
-                <th className="px-3 py-2 text-left text-xs font-bold text-gray-700 uppercase">Category</th>
-                <th className="px-3 py-2 text-left text-xs font-bold text-gray-700 uppercase">Description</th>
-                <th className="px-3 py-2 text-right text-xs font-bold text-gray-700 uppercase">Amount</th>
-                <th className="px-3 py-2 text-center text-xs font-bold text-gray-700 uppercase">Payment</th>
-                <th className="px-3 py-2 text-center text-xs font-bold text-gray-700 uppercase">Status</th>
-                <th className="px-3 py-2 text-center text-xs font-bold text-gray-700 uppercase">Actions</th>
+                <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Date</th>
+                <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Category</th>
+                <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Description</th>
+                <th className="px-2 py-1.5 text-right text-[10px] font-bold text-black uppercase">Amount</th>
+                <th className="px-2 py-1.5 text-center text-[10px] font-bold text-black uppercase">Payment</th>
+                <th className="px-2 py-1.5 text-center text-[10px] font-bold text-black uppercase">Status</th>
+                <th className="px-2 py-1.5 text-center text-[10px] font-bold text-black uppercase">Actions</th>
               </tr>
             </thead>
-            <tbody className="bg-white divide-y divide-slate-200">
+            <tbody className="bg-white">
               {expenses.length === 0 ? (
                 <tr>
                   <td colSpan="7" className="px-6 py-4 text-center text-slate-500">
@@ -413,38 +490,38 @@ export default function ExpenseTracking() {
                   </td>
                 </tr>
               ) : (
-                expenses.map((expense) => (
-                  <tr key={expense._id}>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-600">
+                expenses.map((expense, index) => (
+                  <tr key={expense._id} className={`border-b border-gray-300 ${index % 2 === 0 ? 'bg-white' : 'bg-gray-50'}`}>
+                    <td className="px-2 py-1.5 whitespace-nowrap text-[11px] text-black">
                       {new Date(expense.date).toLocaleDateString()}
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      <span className="text-sm font-medium text-slate-800">{expense.category}</span>
+                    <td className="px-2 py-1.5 whitespace-nowrap">
+                      <span className="text-[11px] font-bold text-black">{expense.category}</span>
                     </td>
-                    <td className="px-6 py-4 text-sm text-slate-600">
+                    <td className="px-2 py-1.5 text-[11px] text-gray-600">
                       {expense.description || '-'}
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-slate-800">
+                    <td className="px-2 py-1.5 whitespace-nowrap text-[11px] font-bold text-black text-right">
                       ₹{expense.amount?.toFixed(2)}
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm">
+                    <td className="px-2 py-1.5 whitespace-nowrap text-[11px] text-center">
                       {expense.paymentMode}
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
+                    <td className="px-2 py-1.5 whitespace-nowrap text-center">
                       {getStatusBadge(expense.status)}
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm flex gap-2">
+                    <td className="px-2 py-1.5 whitespace-nowrap text-[11px] flex gap-1">
                       {expense.status === 'Pending' && (
                         <>
                           <button
                             onClick={() => handleApprove(expense._id)}
-                            className="text-emerald-600 hover:text-emerald-800"
+                            className="text-black hover:bg-gray-100 px-1 border border-black"
                           >
                             Approve
                           </button>
                           <button
                             onClick={() => handleReject(expense._id)}
-                            className="text-rose-600 hover:text-rose-800"
+                            className="text-black hover:bg-gray-100 px-1 border border-black"
                           >
                             Reject
                           </button>
@@ -452,7 +529,7 @@ export default function ExpenseTracking() {
                       )}
                       <button
                         onClick={() => handleDelete(expense._id)}
-                        className="text-slate-600 hover:text-slate-800"
+                        className="text-black hover:bg-gray-100 px-1 border border-black"
                       >
                         Delete
                       </button>
@@ -523,21 +600,86 @@ export default function ExpenseTracking() {
                   Total: ₹{calculateDenominationTotal()}
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                {DENOMINATION_FIELDS.map((field) => (
-                  <div key={field.key}>
-                    <label className="block text-sm font-medium text-slate-700 mb-1">
-                      {field.label}
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      value={formData.denominations[field.key]}
-                      onChange={(e) => handleDenominationChange(field.key, e.target.value)}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-slate-500"
-                    />
+              
+              {/* Available Denominations Summary */}
+              {loadingDenoms ? (
+                <div className="bg-gray-100 border border-gray-300 p-2 mb-3 text-center text-sm">
+                  Loading available denominations...
+                </div>
+              ) : availableDenoms?.totals ? (
+                <div className="bg-green-50 border border-green-300 p-2 mb-3">
+                  <div className="text-xs font-bold text-green-800 mb-1">💰 Total Cash Available in Drawer</div>
+                  <div className="text-sm text-green-700">
+                    Total Available: <span className="font-bold text-lg">₹{availableDenoms.totals.totalAvailable?.toLocaleString('en-IN')}</span>
+                    <span className="text-xs ml-2">(All Collections: ₹{availableDenoms.totals.totalCollected?.toLocaleString('en-IN')} - All Expenses: ₹{availableDenoms.totals.totalUsed?.toLocaleString('en-IN')})</span>
                   </div>
-                ))}
+                </div>
+              ) : null}
+              
+              <div className="grid grid-cols-2 gap-3">
+                {NOTE_DENOMINATION_FIELDS.map((field) => {
+                  const available = availableDenoms?.available?.[field.key] || 0;
+                  const entered = formData.denominations[field.key] || 0;
+                  const isInsufficient = entered > available && availableDenoms?.available;
+                  
+                  return (
+                    <div key={field.key}>
+                      <label className="block text-sm font-medium text-slate-700 mb-1">
+                        {field.label}
+                        {availableDenoms?.available && (
+                          <span className={`ml-2 text-xs ${isInsufficient ? 'text-red-600 font-bold' : 'text-gray-500'}`}>
+                            (Avail: {available})
+                          </span>
+                        )}
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        value={formData.denominations[field.key]}
+                        onChange={(e) => handleDenominationChange(field.key, e.target.value)}
+                        className={`w-full px-3 py-2 border rounded-xl focus:ring-2 ${
+                          isInsufficient 
+                            ? 'border-red-500 bg-red-50 focus:ring-red-500' 
+                            : 'border-slate-300 focus:ring-slate-500'
+                        }`}
+                      />
+                      {isInsufficient && (
+                        <div className="text-xs text-red-600 mt-0.5">
+                          Insufficient! Need {entered}, have {available}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+                
+                {/* Coins - Single Total Amount Field */}
+                <div className="col-span-2 mt-2 pt-2 border-t border-gray-200">
+                  <label className="block text-sm font-medium text-slate-700 mb-1">
+                    🪙 Total Coins Amount (₹)
+                    {availableDenoms?.available && (
+                      <span className={`ml-2 text-xs ${(parseFloat(formData.totalCoins) || 0) > (availableDenoms.available.coins || 0) ? 'text-red-600 font-bold' : 'text-gray-500'}`}>
+                        (Avail: ₹{availableDenoms.available.coins || 0})
+                      </span>
+                    )}
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={formData.totalCoins}
+                    onChange={(e) => setFormData({ ...formData, totalCoins: parseFloat(e.target.value) || 0 })}
+                    className={`w-full px-3 py-2 border rounded-xl focus:ring-2 ${
+                      (parseFloat(formData.totalCoins) || 0) > (availableDenoms?.available?.coins || 0) && availableDenoms?.available
+                        ? 'border-red-500 bg-red-50 focus:ring-red-500' 
+                        : 'border-slate-300 focus:ring-slate-500'
+                    }`}
+                    placeholder="Enter total coin amount"
+                  />
+                  {(parseFloat(formData.totalCoins) || 0) > (availableDenoms?.available?.coins || 0) && availableDenoms?.available && (
+                    <div className="text-xs text-red-600 mt-0.5">
+                      Insufficient! Need ₹{formData.totalCoins}, have ₹{availableDenoms.available.coins || 0}
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           )}

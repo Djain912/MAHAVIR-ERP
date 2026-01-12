@@ -71,7 +71,7 @@ const creditLedgerSchema = new mongoose.Schema({
   // Payment Details (for CREDIT_RECEIVED transactions)
   paymentMode: {
     type: String,
-    enum: ['CASH', 'CHEQUE', 'ONLINE', null],
+    enum: ['CASH', 'CHEQUE', 'ONLINE', 'ICICI', 'UNION', null],
     default: null
   },
   
@@ -131,6 +131,13 @@ const creditLedgerSchema = new mongoose.Schema({
     type: String,
     trim: true,
     maxlength: 500
+  },
+  
+  // Transaction Date (optional override - used for ICICI/UNION bank payments where date may differ from createdAt)
+  transactionDate: {
+    type: Date,
+    default: null,
+    index: true
   },
   
   // Metadata

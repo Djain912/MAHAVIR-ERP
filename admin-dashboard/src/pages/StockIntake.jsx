@@ -540,7 +540,7 @@ const StockIntake = () => {
       )}
 
       {/* Available Stock Summary */}
-      <Card title="Available Stock Summary">
+      {/* <Card title="Available Stock Summary">
         <div className="overflow-x-auto">
           <table className="min-w-full divide-y divide-slate-200">
             <thead className="bg-slate-50">
@@ -602,7 +602,7 @@ const StockIntake = () => {
           totalItems={stockSummary.length}
           label="items"
         />
-      </Card>
+      </Card> */}
 
       {/* Purchase History */}
       <Card title="Purchase History">
@@ -613,27 +613,27 @@ const StockIntake = () => {
                 <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
                   Product
                 </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+                {/* <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
                   Batch Number
-                </th>
+                </th> */}
                 <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
                   Quantity
                 </th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
                   Remaining
                 </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+                {/* <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
                   Expiry Date
-                </th>
+                </th> */}
                 <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
                   Purchase Rate
                 </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+                {/* <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
                   Profit/Unit
                 </th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
                   Date Added
-                </th>
+                </th> */}
                 <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
                   Actions
                 </th>
@@ -659,22 +659,22 @@ const StockIntake = () => {
                           {stock.product?.size || stock.productId?.size || '-'}
                         </div>
                       </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-800">
+                      {/* <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-800">
                         {stock.batchNumber}
-                      </td>
+                      </td> */}
                       <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-800">
                         {stock.quantity}
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-slate-800">
                         {stock.remainingQuantity}
                       </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-500">
+                      {/* <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-500">
                         {formatDate(stock.expiryDate)}
-                      </td>
+                      </td> */}
                       <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-800">
                         ₹{stock.purchaseRate}
                       </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm">
+                      {/* <td className="px-6 py-4 whitespace-nowrap text-sm">
                         {profitData ? (
                           <div>
                             <div className="font-semibold text-emerald-600">
@@ -690,7 +690,7 @@ const StockIntake = () => {
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-500">
                         {formatDate(stock.createdAt)}
-                      </td>
+                      </td> */}
                       <td className="px-6 py-4 whitespace-nowrap text-sm">
                         {!stock.isDamaged && stock.remainingQuantity > 0 && (
                           <Button

@@ -163,7 +163,7 @@ const Dashboard = () => {
       <div className="flex items-start justify-between mb-1">
         <Icon className="text-gray-700" size={14} />
         {trend && (
-          <div className={`flex items-center text-[10px] font-bold ${trend > 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
+          <div className={`flex items-center text-[10px] font-bold ${trend > 0 ? 'text-black' : 'text-gray-600'}`}>
             {trend > 0 ? <FaArrowUp size={8} /> : <FaArrowDown size={8} />}
             {Math.abs(trend)}%
           </div>
@@ -175,19 +175,19 @@ const Dashboard = () => {
     </div>
   );
 
-  // Colors for charts
+  // Colors for charts - Grayscale palette
   const COLORS = {
-    primary: '#1e293b',      // Slate
-    secondary: '#10b981',    // Emerald
-    tertiary: '#f59e0b',     // Amber
-    success: '#10b981',      // Emerald
-    warning: '#f59e0b',      // Amber
-    danger: '#f43f5e',       // Rose
-    info: '#0ea5e9',         // Sky
-    purple: '#a855f7'        // Purple
+    primary: '#000000',      // Black
+    secondary: '#333333',    // Dark Gray
+    tertiary: '#666666',     // Medium Gray
+    success: '#333333',      // Dark Gray
+    warning: '#666666',      // Medium Gray
+    danger: '#999999',       // Light Gray
+    info: '#CCCCCC',         // Very Light Gray
+    purple: '#666666'        // Medium Gray
   };
 
-  const CHART_COLORS = ['#1e293b', '#10b981', '#f59e0b', '#0ea5e9', '#a855f7', '#f43f5e'];
+  const CHART_COLORS = ['#000000', '#333333', '#666666', '#999999', '#CCCCCC', '#E5E5E5'];
 
   // Prepare chart data
   const stockChartData = stats.availableStock.slice(0, 8).map(item => ({
@@ -281,8 +281,8 @@ const Dashboard = () => {
                     <stop offset="95%" stopColor="#000000" stopOpacity={0}/>
                   </linearGradient>
                   <linearGradient id="colorTarget" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#be123c" stopOpacity={0.3}/>
-                    <stop offset="95%" stopColor="#be123c" stopOpacity={0}/>
+                    <stop offset="5%" stopColor="#666666" stopOpacity={0.3}/>
+                    <stop offset="95%" stopColor="#666666" stopOpacity={0}/>
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
@@ -298,7 +298,7 @@ const Dashboard = () => {
                 />
                 <Legend wrapperStyle={{ fontSize: '12px', fontWeight: '600' }} />
                 <Area type="monotone" dataKey="sales" stroke="#000" strokeWidth={2} fill="url(#colorSales)" name="Actual Sales" />
-                <Area type="monotone" dataKey="target" stroke="#be123c" strokeWidth={2} fill="url(#colorTarget)" name="Target" />
+                <Area type="monotone" dataKey="target" stroke="#666666" strokeWidth={2} fill="url(#colorTarget)" name="Target" />
               </AreaChart>
             </ResponsiveContainer>
           </Card>
@@ -342,7 +342,7 @@ const Dashboard = () => {
                   dataKey="value"
                 >
                   {dispatchStatusData.map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={index === 0 ? '#000' : index === 1 ? '#be123c' : '#9ca3af'} />
+                    <Cell key={`cell-${index}`} fill={index === 0 ? '#000000' : index === 1 ? '#666666' : '#CCCCCC'} />
                   ))}
                 </Pie>
                 <Tooltip contentStyle={{ 
@@ -371,7 +371,7 @@ const Dashboard = () => {
                   dataKey="value"
                 >
                   {customerDistributionData.map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={index === 0 ? '#000' : '#be123c'} />
+                    <Cell key={`cell-${index}`} fill={index === 0 ? '#000000' : '#666666'} />
                   ))}
                 </Pie>
                 <Tooltip contentStyle={{ 
@@ -401,7 +401,7 @@ const Dashboard = () => {
                     fontWeight: '600'
                   }} 
                 />
-                <Bar dataKey="deliveries" fill="#be123c" radius={[0, 0, 0, 0]} name="Deliveries" />
+                <Bar dataKey="deliveries" fill="#333333" radius={[0, 0, 0, 0]} name="Deliveries" />
               </BarChart>
             </ResponsiveContainer>
           </Card>
@@ -428,7 +428,7 @@ const Dashboard = () => {
               <tbody className="bg-white">
                 {Array.isArray(stats.availableStock) && stats.availableStock.length > 0 ? (
                   stats.availableStock.map((item, index) => (
-                    <tr key={index} className={`border-b border-gray-300 ${index % 2 === 0 ? 'bg-white' : 'bg-gray-50'} hover:bg-rose-50`}>
+                    <tr key={index} className={`border-b border-gray-300 ${index % 2 === 0 ? 'bg-white' : 'bg-gray-50'} hover:bg-gray-100`}>
                       <td className="px-2 py-1 whitespace-nowrap">
                         <div className="text-[11px] font-bold text-black">{item.productName}</div>
                         <div className="text-[10px] text-gray-500">{item.productSize}</div>
@@ -460,14 +460,14 @@ const Dashboard = () => {
       {/* Customers Overview */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
         {/* Wholesalers */}
-        <Card title="Wholesalers Summary" className="border border-slate-100 animate-fadeIn">
-          <div className="mb-4 p-3 bg-emerald-50 rounded-xl border border-emerald-200">
+        <Card title="Wholesalers Summary" className="border-2 border-black">
+          <div className="mb-4 p-3 bg-gray-100 border border-black">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-xs font-medium text-slate-600 mb-0.5">Total Wholesalers</p>
-                <span className="text-2xl font-bold text-slate-900">{stats.wholesalers?.length || 0}</span>
+                <p className="text-xs font-medium text-gray-600 mb-0.5">Total Wholesalers</p>
+                <span className="text-2xl font-bold text-black">{stats.wholesalers?.length || 0}</span>
               </div>
-              <div className="p-2 bg-emerald-500 rounded-xl">
+              <div className="p-2 bg-black">
                 <FaStore className="text-white" size={20} />
               </div>
             </div>
@@ -475,40 +475,40 @@ const Dashboard = () => {
           {stats.wholesalers && stats.wholesalers.length > 0 ? (
             <div className="space-y-2 max-h-80 overflow-y-auto pr-2">
               {stats.wholesalers.slice(0, 5).map((wholesaler) => (
-                <div key={wholesaler._id} className="flex items-center justify-between p-3 bg-slate-50 hover:bg-slate-100 rounded-xl transition-colors">
+                <div key={wholesaler._id} className="flex items-center justify-between p-3 bg-gray-50 hover:bg-gray-100 border border-gray-300 transition-colors">
                   <div className="flex-1">
-                    <div className="font-semibold text-sm text-slate-900">{wholesaler.businessName || wholesaler.name}</div>
-                    <div className="text-xs text-slate-500 mt-0.5">{wholesaler.phone}</div>
+                    <div className="font-semibold text-sm text-black">{wholesaler.businessName || wholesaler.name}</div>
+                    <div className="text-xs text-gray-500 mt-0.5">{wholesaler.phone}</div>
                   </div>
                   <div className="text-right ml-4">
-                    <div className="text-xs text-slate-500 uppercase">Credit</div>
-                    <div className="text-sm font-bold text-slate-900">₹{(wholesaler.creditLimit || 0).toLocaleString()}</div>
+                    <div className="text-xs text-gray-500 uppercase">Credit</div>
+                    <div className="text-sm font-bold text-black">₹{(wholesaler.creditLimit || 0).toLocaleString()}</div>
                   </div>
                 </div>
               ))}
               {stats.wholesalers.length > 5 && (
-                <a href="/wholesalers" className="block text-center text-sm font-semibold text-slate-700 hover:text-slate-900 py-2 px-3 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors">
+                <a href="/wholesalers" className="block text-center text-sm font-semibold text-black hover:text-gray-700 py-2 px-3 bg-gray-100 hover:bg-gray-200 border border-black transition-colors">
                   View all {stats.wholesalers.length} wholesalers →
                 </a>
               )}
             </div>
           ) : (
             <div className="text-center py-8">
-              <FaStore className="mx-auto text-slate-300 mb-2" size={32} />
-              <p className="text-slate-400 text-sm">No wholesalers found</p>
+              <FaStore className="mx-auto text-gray-400 mb-2" size={32} />
+              <p className="text-gray-500 text-sm">No wholesalers found</p>
             </div>
           )}
         </Card>
 
         {/* Retailers */}
-        <Card title="Retailers Summary" className="border border-slate-100 animate-fadeIn">
-          <div className="mb-4 p-3 bg-amber-50 rounded-xl border border-amber-200">
+        <Card title="Retailers Summary" className="border-2 border-black">
+          <div className="mb-4 p-3 bg-gray-100 border border-black">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-xs font-medium text-slate-600 mb-0.5">Total Retailers</p>
-                <span className="text-2xl font-bold text-slate-900">{stats.retailers?.length || 0}</span>
+                <p className="text-xs font-medium text-gray-600 mb-0.5">Total Retailers</p>
+                <span className="text-2xl font-bold text-black">{stats.retailers?.length || 0}</span>
               </div>
-              <div className="p-2 bg-amber-500 rounded-xl">
+              <div className="p-2 bg-black">
                 <FaStore className="text-white" size={20} />
               </div>
             </div>
@@ -516,55 +516,55 @@ const Dashboard = () => {
           {stats.retailers && stats.retailers.length > 0 ? (
             <div className="space-y-2 max-h-80 overflow-y-auto pr-2">
               {stats.retailers.slice(0, 5).map((retailer) => (
-                <div key={retailer._id} className="flex items-center justify-between p-3 bg-slate-50 hover:bg-slate-100 rounded-xl transition-colors">
+                <div key={retailer._id} className="flex items-center justify-between p-3 bg-gray-50 hover:bg-gray-100 border border-gray-300 transition-colors">
                   <div className="flex-1">
-                    <div className="font-semibold text-sm text-slate-900">{retailer.shopName || retailer.name}</div>
-                    <div className="text-xs text-slate-500 mt-0.5">{retailer.phone}</div>
+                    <div className="font-semibold text-sm text-black">{retailer.shopName || retailer.name}</div>
+                    <div className="text-xs text-gray-500 mt-0.5">{retailer.phone}</div>
                   </div>
                   <div className="text-right ml-4">
-                    <div className="text-xs text-slate-500 font-medium uppercase tracking-wide">Credit Limit</div>
-                    <div className="text-sm font-bold text-slate-800">₹{(retailer.creditLimit || 0).toLocaleString()}</div>
+                    <div className="text-xs text-gray-500 font-medium uppercase tracking-wide">Credit Limit</div>
+                    <div className="text-sm font-bold text-black">₹{(retailer.creditLimit || 0).toLocaleString()}</div>
                   </div>
                 </div>
               ))}
               {stats.retailers.length > 5 && (
-                <a href="/retailers" className="block text-center text-sm font-semibold text-rose-500 hover:text-rose-600 py-3 px-4 bg-rose-50 hover:bg-rose-100 rounded-xl transition-colors">
+                <a href="/retailers" className="block text-center text-sm font-semibold text-black hover:text-gray-700 py-3 px-4 bg-gray-100 hover:bg-gray-200 border border-black transition-colors">
                   View all {stats.retailers.length} retailers →
                 </a>
               )}
             </div>
           ) : (
             <div className="text-center py-12">
-              <FaStore className="mx-auto text-slate-300 mb-3" size={40} />
-              <p className="text-slate-400 font-medium text-sm">No retailers found</p>
+              <FaStore className="mx-auto text-gray-400 mb-3" size={40} />
+              <p className="text-gray-500 font-medium text-sm">No retailers found</p>
             </div>
           )}
         </Card>
       </div>
 
       {/* Quick Actions */}
-      <Card title="Quick Actions" className="border border-slate-100 animate-fadeIn">
+      <Card title="Quick Actions" className="border-2 border-black">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <a
             href="/stock-intake"
-            className="group flex items-center justify-center gap-3 p-6 border-2 border-slate-200 rounded-2xl hover:border-slate-800 hover:bg-slate-50 transition-all duration-300"
+            className="group flex items-center justify-center gap-3 p-6 border-2 border-gray-300 hover:border-black hover:bg-gray-50 transition-all duration-300"
           >
-            <FaBox className="text-slate-800 group-hover:scale-110 transition-transform" size={24} />
-            <span className="font-semibold text-slate-800">Add Stock</span>
+            <FaBox className="text-black group-hover:scale-110 transition-transform" size={24} />
+            <span className="font-semibold text-black">Add Stock</span>
           </a>
           <a
             href="/dispatch"
-            className="group flex items-center justify-center gap-3 p-6 border-2 border-slate-200 rounded-2xl hover:border-slate-800 hover:bg-slate-50 transition-all duration-300"
+            className="group flex items-center justify-center gap-3 p-6 border-2 border-gray-300 hover:border-black hover:bg-gray-50 transition-all duration-300"
           >
-            <FaTruck className="text-slate-800 group-hover:scale-110 transition-transform" size={24} />
-            <span className="font-semibold text-slate-800">Create Dispatch</span>
+            <FaTruck className="text-black group-hover:scale-110 transition-transform" size={24} />
+            <span className="font-semibold text-black">Create Dispatch</span>
           </a>
           <a
             href="/reports"
-            className="group flex items-center justify-center gap-3 p-6 border-2 border-slate-200 rounded-2xl hover:border-rose-500 hover:bg-rose-50 transition-all duration-300"
+            className="group flex items-center justify-center gap-3 p-6 border-2 border-gray-300 hover:border-black hover:bg-gray-50 transition-all duration-300"
           >
-            <FaChartLine className="text-rose-500 group-hover:scale-110 transition-transform" size={24} />
-            <span className="font-semibold text-slate-800 group-hover:text-rose-500">View Reports</span>
+            <FaChartLine className="text-black group-hover:scale-110 transition-transform" size={24} />
+            <span className="font-semibold text-black">View Reports</span>
           </a>
         </div>
       </Card>

@@ -136,6 +136,72 @@ export const getDayWiseInvoiceReport = async (filters = {}) => {
   return response.data;
 };
 
+/**
+ * Search invoices by invoice number or customer name
+ * Used for Credit Received allocation in Collection Details
+ * @param {string} search - Search term (invoice number or customer name)
+ * @param {string} customerType - Optional: 'Retailer' or 'Wholesaler'
+ * @param {number} limit - Max results (default 20)
+ */
+export const searchInvoices = async (search, customerType = null, limit = 20) => {
+  const response = await api.get(`${CREDIT_LEDGER_API}/search-invoices`, {
+    params: { search, customerType, limit }
+  });
+  return response.data;
+};
+
+/**
+ * Get all ledger entries with filters (for All Parties Ledger view)
+ * @param {Object} filters - Optional filters
+ * @param {string} filters.startDate - Start date (YYYY-MM-DD)
+ * @param {string} filters.endDate - End date (YYYY-MM-DD)
+ * @param {string} filters.transactionType - CREDIT_GIVEN, CREDIT_RECEIVED, etc.
+ * @param {string} filters.paymentMode - CASH, CHEQUE, ICICI, UNION
+ * @param {string} filters.customerType - Retailer, Wholesaler
+ * @param {string} filters.search - Search in customer name, invoice number
+ * @param {number} filters.page - Page number (default 1)
+ * @param {number} filters.limit - Results per page (default 100)
+ */
+export const getAllLedgerEntries = async (filters = {}) => {
+  const response = await api.get(`${CREDIT_LEDGER_API}/all-entries`, {
+    params: filters
+  });
+  return response.data;
+};
+
+/**
+ * Download PDF report for all ledger entries with filters
+ * @param {Object} filters - Same filters as getAllLedgerEntries
+ */
+export const downloadAllLedgerPDF = async (filters = {}) => {
+  const params = new URLSearchParams();
+  
+  if (filters.startDate) params.append('startDate', filters.startDate);
+  if (filters.endDate) params.append('endDate', filters.endDate);
+  if (filters.transactionType) params.append('transactionType', filters.transactionType);
+  if (filters.paymentMode) params.append('paymentMode', filters.paymentMode);
+  if (filters.customerType) params.append('customerType', filters.customerType);
+  if (filters.search) params.append('search', filters.search);
+  if (filters.bankPaymentStartDate) params.append('bankPaymentStartDate', filters.bankPaymentStartDate);
+  if (filters.bankPaymentEndDate) params.append('bankPaymentEndDate', filters.bankPaymentEndDate);
+
+  const response = await api.get(`${CREDIT_LEDGER_API}/all-entries-pdf?${params.toString()}`, {
+    responseType: 'blob'
+  });
+
+  // Create download link
+  const url = window.URL.createObjectURL(new Blob([response.data]));
+  const link = document.createElement('a');
+  link.href = url;
+  link.setAttribute('download', `all-parties-ledger-${Date.now()}.pdf`);
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.URL.revokeObjectURL(url);
+
+  return response.data;
+};
+
 export default {
   createLedgerEntry,
   getCustomerLedger,
@@ -147,5 +213,7 @@ export default {
   getPaidInvoices,
   getCustomerOutstandingInvoices,
   allocatePaymentToInvoices,
-  getDayWiseInvoiceReport
+  getDayWiseInvoiceReport,
+  searchInvoices,
+  getAllLedgerEntries
 };

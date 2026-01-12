@@ -1,0 +1,682 @@
+import { useState, useEffect, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
+import axios from 'axios';
+
+const DENOMINATION_FIELDS = [
+  { key: 'note2000', label: '₹2000', value: 2000 },
+  { key: 'note500', label: '₹500', value: 500 },
+  { key: 'note200', label: '₹200', value: 200 },
+  { key: 'note100', label: '₹100', value: 100 },
+  { key: 'note50', label: '₹50', value: 50 },
+  { key: 'note20', label: '₹20', value: 20 },
+  { key: 'note10', label: '₹10', value: 10 },
+  { key: 'coin10', label: '₹10 coin', value: 10 },
+  { key: 'coin5', label: '₹5', value: 5 },
+  { key: 'coin2', label: '₹2', value: 2 },
+  { key: 'coin1', label: '₹1', value: 1 }
+];
+
+const AdminCreateOrder = ({ admin }) => {
+  const navigate = useNavigate();
+  const searchInputRef = useRef(null);
+  const customerSearchRef = useRef(null);
+
+  // Customer state
+  const [customers, setCustomers] = useState([]);
+  const [customerSearch, setCustomerSearch] = useState('');
+  const [filteredCustomers, setFilteredCustomers] = useState([]);
+  const [selectedCustomer, setSelectedCustomer] = useState(null);
+  const [showCustomerDropdown, setShowCustomerDropdown] = useState(false);
+  const [newCustomerMode, setNewCustomerMode] = useState(false);
+  const [newCustomerForm, setNewCustomerForm] = useState({
+    name: '',
+    phone: '',
+    customerType: 'Retailer'
+  });
+
+  // Product state
+  const [products, setProducts] = useState([]);
+  const [productSearch, setProductSearch] = useState('');
+  const [filteredProducts, setFilteredProducts] = useState([]);
+  const [selectedProducts, setSelectedProducts] = useState({}); // { productId: { ...productData, quantity, pricePerUnit } }
+  const [showProductDropdown, setShowProductDropdown] = useState(false);
+
+  // Payment state
+  const [paymentMode, setPaymentMode] = useState('Credit'); // 'Credit', 'Cash', 'Cheque'
+  const [cashPayment, setCashPayment] = useState({
+    amount: 0,
+    denominations: {
+      note2000: 0, note500: 0, note200: 0, note100: 0, note50: 0,
+      note20: 0, note10: 0, coin10: 0, coin5: 0, coin2: 0, coin1: 0
+    }
+  });
+  const [chequePayment, setChequePayment] = useState({
+    amount: 0,
+    chequeNumber: '',
+    chequeDate: '',
+    bankName: ''
+  });
+
+  // UI state
+  const [loading, setLoading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+
+  // Fetch customers and products on mount
+  useEffect(() => {
+    fetchCustomers();
+    fetchProducts();
+  }, []);
+
+  // Filter customers based on search
+  useEffect(() => {
+    if (customerSearch.trim()) {
+      const term = customerSearch.toLowerCase();
+      const filtered = customers.filter(c =>
+        c.name?.toLowerCase().includes(term) ||
+        c.phone?.includes(term)
+      );
+      setFilteredCustomers(filtered);
+      setShowCustomerDropdown(filtered.length > 0);
+    } else {
+      setFilteredCustomers([]);
+      setShowCustomerDropdown(false);
+    }
+  }, [customerSearch, customers]);
+
+  // Filter products based on search
+  useEffect(() => {
+    if (productSearch.trim()) {
+      const term = productSearch.toLowerCase();
+      const filtered = products.filter(p =>
+        (p.brandFullName || p.name || '').toLowerCase().includes(term) ||
+        (p.code || '').toLowerCase().includes(term) ||
+        (p.brandName || '').toLowerCase().includes(term)
+      );
+      setFilteredProducts(filtered);
+      setShowProductDropdown(filtered.length > 0);
+    } else {
+      setFilteredProducts([]);
+      setShowProductDropdown(false);
+    }
+  }, [productSearch, products]);
+
+  const fetchCustomers = async () => {
+    try {
+      // Fetch from counter sale customers (existing customers in the system)
+      const response = await axios.get('/api/counter-sale/admin/customers', {
+        headers: { Authorization: `Bearer ${admin.token}` }
+      });
+      setCustomers(response.data.customers || []);
+    } catch (err) {
+      console.error('Error fetching customers:', err);
+      // If no endpoint exists, we'll allow manual entry
+    }
+  };
+
+  const fetchProducts = async () => {
+    try {
+      setLoading(true);
+      const response = await axios.get('/api/counter-sale/products');
+      setProducts(response.data.products || []);
+    } catch (err) {
+      console.error('Error fetching products:', err);
+      setError('Failed to load products');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSelectCustomer = (customer) => {
+    setSelectedCustomer(customer);
+    setCustomerSearch(customer.name);
+    setShowCustomerDropdown(false);
+    setNewCustomerMode(false);
+  };
+
+  const handleAddProduct = (product) => {
+    if (!selectedProducts[product._id]) {
+      setSelectedProducts({
+        ...selectedProducts,
+        [product._id]: {
+          productId: product._id,
+          productCode: product.code || '',
+          productName: product.brandFullName || product.name || product.code,
+          quantity: 1,
+          pricePerUnit: 0,
+          availableQuantity: product.quantity || 0
+        }
+      });
+    }
+    setProductSearch('');
+    setShowProductDropdown(false);
+  };
+
+  const handleUpdateProduct = (productId, field, value) => {
+    setSelectedProducts({
+      ...selectedProducts,
+      [productId]: {
+        ...selectedProducts[productId],
+        [field]: field === 'quantity' ? parseInt(value) || 0 : parseFloat(value) || 0
+      }
+    });
+  };
+
+  const handleRemoveProduct = (productId) => {
+    const newSelected = { ...selectedProducts };
+    delete newSelected[productId];
+    setSelectedProducts(newSelected);
+  };
+
+  const calculateTotal = () => {
+    return Object.values(selectedProducts).reduce((sum, item) => {
+      return sum + (item.quantity * item.pricePerUnit);
+    }, 0);
+  };
+
+  const calculateDenominationTotal = (denominations) => {
+    if (!denominations) return 0;
+    return DENOMINATION_FIELDS.reduce((sum, field) => {
+      return sum + ((denominations[field.key] || 0) * field.value);
+    }, 0);
+  };
+
+  const handleDenominationChange = (key, count) => {
+    const newDenominations = {
+      ...cashPayment.denominations,
+      [key]: parseInt(count) || 0
+    };
+    const denominationTotal = calculateDenominationTotal(newDenominations);
+    setCashPayment({
+      ...cashPayment,
+      denominations: newDenominations,
+      amount: denominationTotal
+    });
+  };
+
+  const validateOrder = () => {
+    // Validate customer
+    if (!selectedCustomer && !newCustomerMode) {
+      setError('Please select a customer or create a new one');
+      return false;
+    }
+    
+    if (newCustomerMode) {
+      if (!newCustomerForm.name.trim()) {
+        setError('Please enter customer name');
+        return false;
+      }
+      if (!newCustomerForm.phone.trim() || !/^\d{10}$/.test(newCustomerForm.phone)) {
+        setError('Please enter a valid 10-digit phone number');
+        return false;
+      }
+    }
+
+    // Validate products
+    const items = Object.values(selectedProducts);
+    if (items.length === 0) {
+      setError('Please add at least one product');
+      return false;
+    }
+
+    for (const item of items) {
+      if (item.quantity <= 0) {
+        setError(`Invalid quantity for ${item.productName}`);
+        return false;
+      }
+      if (item.pricePerUnit <= 0) {
+        setError(`Please set price for ${item.productName}`);
+        return false;
+      }
+      if (item.quantity > item.availableQuantity && item.availableQuantity > 0) {
+        setError(`Insufficient stock for ${item.productName}. Available: ${item.availableQuantity}`);
+        return false;
+      }
+    }
+
+    // Validate payment for Cash/Cheque modes
+    const totalAmount = calculateTotal();
+    if (paymentMode === 'Cash') {
+      if (cashPayment.amount < totalAmount) {
+        setError(`Cash amount (₹${cashPayment.amount}) is less than order total (₹${totalAmount.toFixed(2)})`);
+        return false;
+      }
+    }
+    if (paymentMode === 'Cheque') {
+      if (!chequePayment.chequeNumber) {
+        setError('Please enter cheque number');
+        return false;
+      }
+      if (!chequePayment.chequeDate) {
+        setError('Please enter cheque date');
+        return false;
+      }
+      if (!chequePayment.bankName) {
+        setError('Please enter bank name');
+        return false;
+      }
+      chequePayment.amount = totalAmount;
+    }
+
+    return true;
+  };
+
+  const handleSubmitOrder = async () => {
+    setError('');
+    setSuccess('');
+    
+    if (!validateOrder()) return;
+
+    setSubmitting(true);
+
+    try {
+      const items = Object.values(selectedProducts).map(item => ({
+        productId: item.productId,
+        productCode: item.productCode,
+        productName: item.productName,
+        quantity: item.quantity,
+        pricePerUnit: item.pricePerUnit
+      }));
+
+      const totalAmount = calculateTotal();
+
+      // Prepare order data
+      const orderData = {
+        customer: selectedCustomer ? {
+          customerId: selectedCustomer._id,
+          name: selectedCustomer.name,
+          phone: selectedCustomer.phone,
+          customerType: selectedCustomer.customerType
+        } : {
+          name: newCustomerForm.name,
+          phone: newCustomerForm.phone,
+          customerType: newCustomerForm.customerType,
+          isNew: true
+        },
+        items,
+        totalAmount,
+        paymentMode,
+        payment: paymentMode === 'Cash' ? {
+          type: 'Cash',
+          amount: cashPayment.amount,
+          denominations: cashPayment.denominations
+        } : paymentMode === 'Cheque' ? {
+          type: 'Cheque',
+          amount: totalAmount,
+          chequeNumber: chequePayment.chequeNumber,
+          chequeDate: chequePayment.chequeDate,
+          bankName: chequePayment.bankName
+        } : null
+      };
+
+      const response = await axios.post('/api/counter-sale/admin/orders/create', orderData, {
+        headers: { Authorization: `Bearer ${admin.token}` }
+      });
+
+      if (response.data.success) {
+        setSuccess(`Order ${response.data.order.orderNumber} created successfully!${paymentMode === 'Credit' ? ' Credit entry created.' : ' Payment recorded.'}`);
+        setTimeout(() => {
+          navigate('/admin/dashboard');
+        }, 2000);
+      }
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to create order');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const totalAmount = calculateTotal();
+
+  return (
+    <div className="min-h-screen bg-gray-50 pb-24">
+      {/* Minimal Header */}
+      <header className="bg-white border-b border-gray-200 sticky top-0 z-50 safe-area-top">
+        <div className="px-4 py-3">
+          <div className="flex items-center gap-3">
+            <button
+              onClick={() => navigate('/admin/dashboard')}
+              className="p-1.5 -ml-1.5 text-gray-500 hover:text-gray-900 hover:bg-gray-100 rounded-lg transition-colors"
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+              </svg>
+            </button>
+            <div className="flex-1">
+              <h1 className="text-base font-semibold text-gray-900">Create Order</h1>
+              <p className="text-xs text-gray-500">Admin initiated</p>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <main className="px-4 py-4 max-w-4xl mx-auto">
+        {/* Toast Messages */}
+        {(error || success) && (
+          <div className="mb-4">
+            {error && (
+              <div className="flex items-center gap-2 px-3 py-2.5 bg-red-50 border border-red-100 text-red-700 rounded-lg text-sm">
+                <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                <span>{error}</span>
+              </div>
+            )}
+            {success && (
+              <div className="flex items-center gap-2 px-3 py-2.5 bg-emerald-50 border border-emerald-100 text-emerald-700 rounded-lg text-sm">
+                <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                </svg>
+                <span>{success}</span>
+              </div>
+            )}
+          </div>
+        )}
+
+        <div className="space-y-4">
+          {/* Customer Selection Card */}
+          <div className="bg-white rounded-xl border border-gray-100 overflow-hidden">
+            <div className="px-4 py-3 border-b border-gray-100 flex items-center gap-2">
+              <svg className="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+              </svg>
+              <h2 className="text-sm font-semibold text-gray-900">Customer</h2>
+            </div>
+
+            <div className="p-4">
+              {!selectedCustomer && !newCustomerMode && (
+                <div className="space-y-3">
+                  <div className="relative">
+                    <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                    </svg>
+                    <input
+                      ref={customerSearchRef}
+                      type="text"
+                      value={customerSearch}
+                      onChange={(e) => setCustomerSearch(e.target.value)}
+                      placeholder="Search by name or phone..."
+                      className="w-full pl-9 pr-4 py-2.5 bg-gray-100 border-0 rounded-lg text-sm text-gray-900 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-gray-900/10"
+                    />
+                    {showCustomerDropdown && (
+                      <div className="absolute z-10 w-full mt-1 bg-white border border-gray-200 rounded-lg shadow-lg max-h-60 overflow-auto">
+                        {filteredCustomers.map(customer => (
+                          <button
+                            key={customer._id}
+                            onClick={() => handleSelectCustomer(customer)}
+                            className="w-full px-3 py-2.5 text-left hover:bg-gray-50 border-b border-gray-100 last:border-0"
+                          >
+                            <div className="font-medium text-gray-900 text-sm">{customer.name}</div>
+                            <div className="text-xs text-gray-500">{customer.phone} • {customer.customerType}</div>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    onClick={() => {
+                      setNewCustomerMode(true);
+                      setCustomerSearch('');
+                    }}
+                    className="w-full py-2.5 px-4 border border-dashed border-gray-300 text-gray-500 rounded-lg text-sm hover:border-gray-900 hover:text-gray-900 transition-colors"
+                  >
+                    + New Customer
+                  </button>
+                </div>
+              )}
+
+              {/* New Customer Form */}
+              {newCustomerMode && !selectedCustomer && (
+                <div className="space-y-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-medium text-gray-600 mb-1">Name *</label>
+                      <input
+                        type="text"
+                        value={newCustomerForm.name}
+                        onChange={(e) => setNewCustomerForm({ ...newCustomerForm, name: e.target.value })}
+                        className="w-full px-3 py-2 bg-gray-100 border-0 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-gray-900/10"
+                        placeholder="Customer name"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-gray-600 mb-1">Phone *</label>
+                      <input
+                        type="tel"
+                        value={newCustomerForm.phone}
+                        onChange={(e) => setNewCustomerForm({ ...newCustomerForm, phone: e.target.value })}
+                        className="w-full px-3 py-2 bg-gray-100 border-0 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-gray-900/10"
+                        placeholder="10-digit phone"
+                        maxLength={10}
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="block text-xs font-medium text-gray-600 mb-1">Type</label>
+                      <select
+                        value={newCustomerForm.customerType}
+                        onChange={(e) => setNewCustomerForm({ ...newCustomerForm, customerType: e.target.value })}
+                        className="w-full px-3 py-2 bg-gray-100 border-0 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-gray-900/10"
+                      >
+                        <option value="Retailer">Retailer</option>
+                        <option value="Wholesaler">Wholesaler</option>
+                      </select>
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => {
+                      setNewCustomerMode(false);
+                      setNewCustomerForm({ name: '', phone: '', customerType: 'Retailer' });
+                    }}
+                    className="text-xs text-gray-500 hover:text-gray-700"
+                  >
+                    ← Back to search
+                  </button>
+                </div>
+              )}
+
+              {/* Selected Customer */}
+              {selectedCustomer && (
+                <div className="flex items-center justify-between bg-emerald-50 p-3 rounded-lg">
+                  <div>
+                    <div className="font-medium text-emerald-900 text-sm">{selectedCustomer.name}</div>
+                    <div className="text-xs text-emerald-700">{selectedCustomer.phone} • {selectedCustomer.customerType}</div>
+                  </div>
+                  <button
+                    onClick={() => {
+                      setSelectedCustomer(null);
+                      setCustomerSearch('');
+                    }}
+                    className="p-1.5 text-emerald-600 hover:text-emerald-800 hover:bg-emerald-100 rounded-lg transition-colors"
+                  >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Products Card */}
+          <div className="bg-white rounded-xl border border-gray-100 overflow-hidden">
+            <div className="px-4 py-3 border-b border-gray-100 flex items-center gap-2">
+              <svg className="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+              </svg>
+              <h2 className="text-sm font-semibold text-gray-900">Products</h2>
+            </div>
+
+            <div className="p-4">
+              {/* Product Search */}
+              <div className="relative mb-4">
+                <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                </svg>
+                <input
+                  ref={searchInputRef}
+                  type="text"
+                  value={productSearch}
+                  onChange={(e) => setProductSearch(e.target.value)}
+                  placeholder="Search products..."
+                  className="w-full pl-9 pr-4 py-2.5 bg-gray-100 border-0 rounded-lg text-sm text-gray-900 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-gray-900/10"
+                />
+                {showProductDropdown && (
+                  <div className="absolute z-10 w-full mt-1 bg-white border border-gray-200 rounded-lg shadow-lg max-h-60 overflow-auto">
+                    {filteredProducts.map(product => (
+                      <button
+                        key={product._id}
+                        onClick={() => handleAddProduct(product)}
+                        disabled={selectedProducts[product._id]}
+                        className={`w-full px-3 py-2.5 text-left border-b border-gray-100 last:border-0 ${
+                          selectedProducts[product._id] 
+                            ? 'bg-gray-50 text-gray-400 cursor-not-allowed' 
+                            : 'hover:bg-gray-50'
+                        }`}
+                      >
+                        <div className="flex justify-between items-center">
+                          <div>
+                            <div className="font-medium text-gray-900 text-sm">{product.brandFullName || product.name}</div>
+                            <div className="text-xs text-gray-500">{product.code}</div>
+                          </div>
+                          <span className={`text-xs px-1.5 py-0.5 rounded ${product.quantity > 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'}`}>
+                            {product.quantity || 0}
+                          </span>
+                        </div>
+                        {selectedProducts[product._id] && (
+                          <div className="text-[10px] text-gray-400 mt-0.5">Already added</div>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Selected Products */}
+              {Object.keys(selectedProducts).length > 0 ? (
+                <div className="space-y-2">
+                  {Object.values(selectedProducts).map(item => (
+                    <div key={item.productId} className="bg-gray-50 rounded-lg p-3">
+                      <div className="flex items-start justify-between gap-2 mb-2">
+                        <div className="flex-1 min-w-0">
+                          <div className="font-medium text-gray-900 text-sm truncate">{item.productName}</div>
+                          <div className="text-[10px] text-gray-400 font-mono">{item.productCode}</div>
+                          {item.availableQuantity > 0 && (
+                            <div className="text-[10px] text-emerald-600">Stock: {item.availableQuantity}</div>
+                          )}
+                        </div>
+                        <button
+                          onClick={() => handleRemoveProduct(item.productId)}
+                          className="p-1 text-red-500 hover:bg-red-50 rounded transition-colors"
+                        >
+                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                          </svg>
+                        </button>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <div className="flex-1">
+                          <label className="block text-[10px] text-gray-500 mb-0.5">Qty</label>
+                          <input
+                            type="number"
+                            min="1"
+                            max={item.availableQuantity || 999}
+                            value={item.quantity}
+                            onChange={(e) => handleUpdateProduct(item.productId, 'quantity', e.target.value)}
+                            className="w-full px-2 py-1.5 text-center bg-white border border-gray-200 rounded text-sm focus:outline-none focus:ring-1 focus:ring-gray-900/20"
+                          />
+                        </div>
+                        <div className="flex-1">
+                          <label className="block text-[10px] text-gray-500 mb-0.5">Price ₹</label>
+                          <input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            value={item.pricePerUnit || ''}
+                            onChange={(e) => handleUpdateProduct(item.productId, 'pricePerUnit', e.target.value)}
+                            className="w-full px-2 py-1.5 text-center bg-white border border-gray-200 rounded text-sm focus:outline-none focus:ring-1 focus:ring-gray-900/20"
+                            placeholder="0"
+                          />
+                        </div>
+                        <div className="flex-1 text-right">
+                          <label className="block text-[10px] text-gray-500 mb-0.5">Amount</label>
+                          <div className="py-1.5 font-medium text-gray-900 text-sm">
+                            ₹{(item.quantity * item.pricePerUnit).toFixed(0)}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="text-center py-8">
+                  <div className="w-12 h-12 bg-gray-100 rounded-xl flex items-center justify-center mx-auto mb-2">
+                    <svg className="w-6 h-6 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+                    </svg>
+                  </div>
+                  <p className="text-sm text-gray-500">Search and add products</p>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Order Summary Card */}
+          <div className="bg-white rounded-xl border border-gray-100 overflow-hidden">
+            <div className="px-4 py-3 border-b border-gray-100 flex items-center gap-2">
+              <svg className="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+              </svg>
+              <h2 className="text-sm font-semibold text-gray-900">Summary</h2>
+            </div>
+
+            <div className="p-4 space-y-2">
+              <div className="flex justify-between text-sm">
+                <span className="text-gray-500">Products</span>
+                <span className="text-gray-900">{Object.keys(selectedProducts).length}</span>
+              </div>
+              <div className="flex justify-between text-sm">
+                <span className="text-gray-500">Total Units</span>
+                <span className="text-gray-900">{Object.values(selectedProducts).reduce((sum, p) => sum + p.quantity, 0)}</span>
+              </div>
+              <hr className="border-gray-100" />
+              <div className="flex justify-between">
+                <span className="font-medium text-gray-900">Total</span>
+                <span className="font-bold text-gray-900 text-lg">₹{totalAmount.toFixed(0)}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+
+      {/* Fixed Bottom Bar */}
+      <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 safe-area-bottom z-40">
+        <div className="px-4 py-3 max-w-4xl mx-auto">
+          <button
+            onClick={handleSubmitOrder}
+            disabled={submitting || Object.keys(selectedProducts).length === 0}
+            className={`w-full py-3 rounded-xl font-medium text-sm transition-all ${
+              submitting || Object.keys(selectedProducts).length === 0
+                ? 'bg-gray-200 text-gray-400 cursor-not-allowed'
+                : 'bg-gray-900 text-white active:scale-[0.98]'
+            }`}
+          >
+            {submitting ? (
+              <span className="flex items-center justify-center gap-2">
+                <svg className="animate-spin h-4 w-4" fill="none" viewBox="0 0 24 24">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                </svg>
+                Creating...
+              </span>
+            ) : (
+              `Create Order (Credit) • ₹${totalAmount.toFixed(0)}`
+            )}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default AdminCreateOrder;

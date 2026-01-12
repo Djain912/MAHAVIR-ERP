@@ -1,6 +1,6 @@
 /**
  * Select Component
- * Reusable select with consistent theme styling
+ * Clean black & white select styling
  */
 
 import React from 'react';
@@ -20,11 +20,11 @@ const Select = ({
   noMargin = false,
 }) => {
   return (
-    <div className={`${noMargin ? '' : 'mb-2'} ${className}`}>
+    <div className={`${noMargin ? '' : 'mb-3'} ${className}`}>
       {label && (
-        <label className="block text-[10px] font-bold text-black mb-0.5 uppercase">
+        <label className="block text-xs font-medium text-black mb-1">
           {label}
-          {required && <span className="text-rose-600 ml-0.5">*</span>}
+          {required && <span className="text-black ml-0.5">*</span>}
         </label>
       )}
       <select
@@ -33,9 +33,9 @@ const Select = ({
         onChange={onChange}
         required={required}
         disabled={disabled}
-        className={`w-full px-1.5 py-1 text-[11px] border ${
-          error ? 'border-rose-600' : 'border-black'
-        } disabled:bg-gray-100 disabled:cursor-not-allowed text-black bg-white focus:ring-1 focus:ring-rose-400`}
+        className={`w-full px-2 py-1.5 text-sm border ${
+          error ? 'border-black border-2' : 'border-black'
+        } bg-white disabled:bg-gray-100 disabled:cursor-not-allowed text-black focus:outline-none focus:ring-1 focus:ring-black`}
       >
         {!children && <option value="">{placeholder}</option>}
         {options && Array.isArray(options) ? (
@@ -48,7 +48,7 @@ const Select = ({
           children
         )}
       </select>
-      {error && <p className="text-[10px] text-rose-600 mt-0.5 font-bold">{error}</p>}
+      {error && <p className="text-xs text-black mt-1 font-medium">{error}</p>}
     </div>
   );
 };

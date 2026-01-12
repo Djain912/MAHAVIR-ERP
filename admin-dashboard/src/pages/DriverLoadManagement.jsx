@@ -250,9 +250,9 @@ export default function DriverLoadManagement() {
 
   const getStatusBadge = (status) => {
     const styles = {
-      active: 'bg-green-100 text-green-800 border-green-200',
-      completed: 'bg-blue-100 text-blue-800 border-blue-200',
-      cancelled: 'bg-red-100 text-red-800 border-red-200'
+      active: 'bg-black text-white',
+      completed: 'bg-gray-100 text-black border border-black',
+      cancelled: 'bg-white text-black border border-black'
     };
     
     const labels = {
@@ -262,7 +262,7 @@ export default function DriverLoadManagement() {
     };
     
     return (
-      <span className={`px-2 py-1 text-xs font-medium rounded-full border ${styles[status] || styles.active}`}>
+      <span className={`px-2 py-1 text-xs font-bold ${styles[status] || styles.active}`}>
         {labels[status] || 'Active'}
       </span>
     );
@@ -305,46 +305,46 @@ export default function DriverLoadManagement() {
   }, [selectedLoad]);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+      <div className="bg-black p-2 flex flex-col md:flex-row md:items-center md:justify-between gap-2">
         <div>
-          <h1 className="text-2xl font-bold text-slate-800">🚛 Driver Load Management</h1>
-          <p className="text-slate-500">Manage driver loads: Picklist + Manual + Counter Sale Orders</p>
+          <h1 className="text-sm font-bold text-white uppercase tracking-wider">🚛 Driver Load Management</h1>
+          <p className="text-gray-400 text-[10px]">Manage driver loads: Picklist + Manual + Counter Sale Orders</p>
         </div>
       </div>
 
       {/* Draft Loads Section - HIGH PRIORITY */}
       <div>
-        <h2 className="text-xl font-bold text-slate-800 mb-4">⚠️ Draft Loads (Action Required)</h2>
+        <h2 className="text-sm font-bold text-black mb-2 uppercase border-b border-black pb-1">⚠️ Draft Loads (Action Required)</h2>
         <DraftLoadsManager onLoadFinalized={fetchDriverLoads} onLoadCanceled={fetchDriverLoads} />
       </div>
 
       {/* Stats Cards */}
       {stats && (
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          <Card className="bg-gradient-to-br from-green-50 to-green-100 border-green-200">
-            <div className="text-center">
-              <div className="text-3xl font-bold text-green-700">{stats.activeLoads || 0}</div>
-              <div className="text-sm text-green-600">Active Loads</div>
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+          <Card className="bg-black text-white border-none">
+            <div className="text-center p-2">
+              <div className="text-xl font-bold">{stats.activeLoads || 0}</div>
+              <div className="text-[10px] text-gray-300">Active Loads</div>
             </div>
           </Card>
-          <Card className="bg-gradient-to-br from-blue-50 to-blue-100 border-blue-200">
-            <div className="text-center">
-              <div className="text-3xl font-bold text-blue-700">{stats.completedLoads || 0}</div>
-              <div className="text-sm text-blue-600">Completed</div>
+          <Card className="bg-gray-100 border-2 border-black">
+            <div className="text-center p-2">
+              <div className="text-xl font-bold text-black">{stats.completedLoads || 0}</div>
+              <div className="text-[10px] text-gray-600">Completed</div>
             </div>
           </Card>
-          <Card className="bg-gradient-to-br from-amber-50 to-amber-100 border-amber-200">
-            <div className="text-center">
-              <div className="text-3xl font-bold text-amber-700">{stats.totalManualProducts || 0}</div>
-              <div className="text-sm text-amber-600">Manual Products</div>
+          <Card className="bg-white border-2 border-black">
+            <div className="text-center p-2">
+              <div className="text-xl font-bold text-black">{stats.totalManualProducts || 0}</div>
+              <div className="text-[10px] text-gray-600">Manual Products</div>
             </div>
           </Card>
-          <Card className="bg-gradient-to-br from-purple-50 to-purple-100 border-purple-200">
-            <div className="text-center">
-              <div className="text-3xl font-bold text-purple-700">{stats.totalCounterSales || 0}</div>
-              <div className="text-sm text-purple-600">Counter Sale Orders</div>
+          <Card className="bg-white border-2 border-black">
+            <div className="text-center p-2">
+              <div className="text-xl font-bold text-black">{stats.totalCounterSales || 0}</div>
+              <div className="text-[10px] text-gray-600">Counter Sale Orders</div>
             </div>
           </Card>
         </div>
@@ -352,16 +352,16 @@ export default function DriverLoadManagement() {
 
       {/* Tabs & Search */}
       <Card>
-        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-4">
-          <div className="flex gap-2">
+        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2 mb-2">
+          <div className="flex gap-1">
             {['active', 'completed', 'all'].map(tab => (
               <button
                 key={tab}
                 onClick={() => setActiveTab(tab)}
-                className={`px-4 py-2 text-sm font-medium rounded-lg transition-colors ${
+                className={`px-3 py-1 text-[11px] font-bold transition-colors border ${
                   activeTab === tab
-                    ? 'bg-blue-600 text-white'
-                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                    ? 'bg-black text-white border-black'
+                    : 'bg-white text-black border-black hover:bg-gray-100'
                 }`}
               >
                 {tab.charAt(0).toUpperCase() + tab.slice(1)}
@@ -374,7 +374,7 @@ export default function DriverLoadManagement() {
               placeholder="Search driver or load number..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full"
+              className="w-full text-[11px]"
             />
           </div>
         </div>
@@ -391,16 +391,16 @@ export default function DriverLoadManagement() {
           <div className="overflow-x-auto">
             <table className="w-full">
               <thead>
-                <tr className="bg-slate-50 border-b border-slate-200">
-                  <th className="text-left py-3 px-4 font-semibold text-slate-600">Load #</th>
-                  <th className="text-left py-3 px-4 font-semibold text-slate-600">Driver</th>
-                  <th className="text-left py-3 px-4 font-semibold text-slate-600">Date</th>
-                  <th className="text-center py-3 px-4 font-semibold text-slate-600">Picklist</th>
-                  <th className="text-center py-3 px-4 font-semibold text-slate-600">Manual</th>
-                  <th className="text-center py-3 px-4 font-semibold text-slate-600">Counter</th>
-                  <th className="text-right py-3 px-4 font-semibold text-slate-600">Expected Collection</th>
-                  <th className="text-center py-3 px-4 font-semibold text-slate-600">Status</th>
-                  <th className="text-center py-3 px-4 font-semibold text-slate-600">Actions</th>
+                <tr className="bg-gray-200 border-b-2 border-black">
+                  <th className="text-left py-2 px-3 font-bold text-black text-[10px] uppercase">Load #</th>
+                  <th className="text-left py-2 px-3 font-bold text-black text-[10px] uppercase">Driver</th>
+                  <th className="text-left py-2 px-3 font-bold text-black text-[10px] uppercase">Date</th>
+                  <th className="text-center py-2 px-3 font-bold text-black text-[10px] uppercase">Picklist</th>
+                  <th className="text-center py-2 px-3 font-bold text-black text-[10px] uppercase">Manual</th>
+                  <th className="text-center py-2 px-3 font-bold text-black text-[10px] uppercase">Counter</th>
+                  <th className="text-right py-2 px-3 font-bold text-black text-[10px] uppercase">Expected Collection</th>
+                  <th className="text-center py-2 px-3 font-bold text-black text-[10px] uppercase">Status</th>
+                  <th className="text-center py-2 px-3 font-bold text-black text-[10px] uppercase">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -412,43 +412,43 @@ export default function DriverLoadManagement() {
                   const totalExpected = load.grandTotals?.totalExpectedCollection || (picklistValue + manualValue + counterValue);
                   
                   return (
-                  <tr key={load._id} className="border-b border-slate-100 hover:bg-slate-50">
-                    <td className="py-3 px-4 font-medium text-blue-600">{load.loadNumber}</td>
-                    <td className="py-3 px-4">{load.driverName || load.driverId?.name || '-'}</td>
-                    <td className="py-3 px-4">{formatDate(load.scheduledDate || load.date)}</td>
-                    <td className="py-3 px-4 text-center">
+                  <tr key={load._id} className="border-b border-gray-300 hover:bg-gray-50">
+                    <td className="py-2 px-3 font-bold text-black text-[11px]">{load.loadNumber}</td>
+                    <td className="py-2 px-3 text-[11px]">{load.driverName || load.driverId?.name || '-'}</td>
+                    <td className="py-2 px-3 text-[11px]">{formatDate(load.scheduledDate || load.date)}</td>
+                    <td className="py-2 px-3 text-center">
                       <div className="flex flex-col items-center">
-                        <span className="px-2 py-0.5 bg-slate-100 rounded text-xs font-medium">
+                        <span className="px-2 py-0.5 bg-gray-100 border border-black text-[10px] font-bold">
                           {load.pickListItems?.length || load.picklistItems?.length || 0} items
                         </span>
-                        <span className="text-[10px] text-slate-500">{formatCurrency(picklistValue)}</span>
+                        <span className="text-[10px] text-gray-600">{formatCurrency(picklistValue)}</span>
                       </div>
                     </td>
-                    <td className="py-3 px-4 text-center">
+                    <td className="py-2 px-3 text-center">
                       <div className="flex flex-col items-center">
-                        <span className="px-2 py-0.5 bg-amber-100 rounded text-xs font-medium">
+                        <span className="px-2 py-0.5 bg-gray-50 border border-black text-[10px] font-bold">
                           {load.manualProducts?.length || load.manualItems?.length || 0} items
                         </span>
-                        <span className="text-[10px] text-amber-600">{formatCurrency(manualValue)}</span>
+                        <span className="text-[10px] text-gray-600">{formatCurrency(manualValue)}</span>
                       </div>
                     </td>
-                    <td className="py-3 px-4 text-center">
+                    <td className="py-2 px-3 text-center">
                       <div className="flex flex-col items-center">
-                        <span className="px-2 py-0.5 bg-purple-100 rounded text-xs font-medium">
+                        <span className="px-2 py-0.5 bg-white border border-black text-[10px] font-bold">
                           {load.counterSaleOrders?.length || load.counterSaleItems?.length || 0} orders
                         </span>
-                        <span className="text-[10px] text-purple-600">{formatCurrency(counterValue)}</span>
+                        <span className="text-[10px] text-gray-600">{formatCurrency(counterValue)}</span>
                       </div>
                     </td>
-                    <td className="py-3 px-4 text-right">
-                      <span className="font-bold text-green-700">{formatCurrency(totalExpected)}</span>
+                    <td className="py-2 px-3 text-right">
+                      <span className="font-bold text-black">{formatCurrency(totalExpected)}</span>
                     </td>
-                    <td className="py-3 px-4 text-center">{getStatusBadge(load.status)}</td>
-                    <td className="py-3 px-4">
-                      <div className="flex items-center justify-center gap-2">
+                    <td className="py-2 px-3 text-center">{getStatusBadge(load.status)}</td>
+                    <td className="py-2 px-3">
+                      <div className="flex items-center justify-center gap-1">
                         <button
                           onClick={() => handleViewDetails(load)}
-                          className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                          className="p-1 text-black hover:bg-gray-100 border border-black transition-colors text-[10px]"
                           title="View Details"
                         >
                           👁️
@@ -457,21 +457,21 @@ export default function DriverLoadManagement() {
                           <>
                             <button
                               onClick={() => openManualProductModal(load)}
-                              className="p-1.5 text-amber-600 hover:bg-amber-50 rounded-lg transition-colors"
+                              className="p-1 text-black hover:bg-gray-100 border border-black transition-colors text-[10px]"
                               title="Add Manual Products"
                             >
                               ➕
                             </button>
                             <button
                               onClick={() => openCounterSaleModal(load)}
-                              className="p-1.5 text-purple-600 hover:bg-purple-50 rounded-lg transition-colors text-xs font-medium"
+                              className="p-1 text-black hover:bg-gray-100 border border-black transition-colors text-[10px] font-bold"
                               title="Assign Counter Sale Orders"
                             >
                               +CS
                             </button>
                             <button
                               onClick={() => handleCompleteLoad(load)}
-                              className="p-1.5 text-green-600 hover:bg-green-50 rounded-lg transition-colors text-xs font-medium"
+                              className="p-1 text-black hover:bg-gray-100 border border-black transition-colors text-[10px] font-bold"
                               title="Mark Complete"
                             >
                               Done

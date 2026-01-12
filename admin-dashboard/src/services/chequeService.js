@@ -120,6 +120,40 @@ export const getChequeStats = async () => {
 };
 
 /**
+ * Search bounced cheques for recovery
+ * @param {string} searchTerm - Search by cheque number, customer name, bank name
+ */
+export const searchBouncedCheques = async (searchTerm) => {
+  try {
+    const params = new URLSearchParams();
+    params.append('status', 'Bounced');
+    if (searchTerm) params.append('search', searchTerm);
+    params.append('limit', '50');
+    
+    const response = await api.get(`/cheques/bounced-search?${params.toString()}`);
+    return response.data;
+  } catch (error) {
+    console.error('Error searching bounced cheques:', error);
+    throw error;
+  }
+};
+
+/**
+ * Record bounce recovery for a cheque
+ * @param {string} chequeId - Parent cheque ID
+ * @param {object} recoveryData - Recovery details (method, amount, cheque details if applicable)
+ */
+export const recordBounceRecovery = async (chequeId, recoveryData) => {
+  try {
+    const response = await api.post(`/cheques/${chequeId}/recovery`, recoveryData);
+    return response.data;
+  } catch (error) {
+    console.error('Error recording bounce recovery:', error);
+    throw error;
+  }
+};
+
+/**
  * Import cheques from sales
  */
 export const importChequesFromSales = async () => {
@@ -128,10 +162,15 @@ export const importChequesFromSales = async () => {
 };
 
 /**
- * Download PDF report
+ * Download PDF report for selected cheques only
  */
 export const downloadChequePDF = async (filters = {}) => {
   const params = new URLSearchParams();
+  
+  // If specific cheque IDs are provided, use those
+  if (filters.chequeIds && filters.chequeIds.length > 0) {
+    params.append('chequeIds', filters.chequeIds.join(','));
+  }
   
   if (filters.startDate) params.append('startDate', filters.startDate);
   if (filters.endDate) params.append('endDate', filters.endDate);
@@ -139,6 +178,8 @@ export const downloadChequePDF = async (filters = {}) => {
   if (filters.bankName) params.append('bankName', filters.bankName);
   if (filters.retailerId) params.append('retailerId', filters.retailerId);
   if (filters.driverId) params.append('driverId', filters.driverId);
+  if (filters.amountMin) params.append('amountMin', filters.amountMin);
+  if (filters.amountMax) params.append('amountMax', filters.amountMax);
 
   const response = await api.get(`/cheques/pdf?${params.toString()}`, {
     responseType: 'blob'
@@ -168,6 +209,8 @@ export default {
   getChequeSummary,
   getBankWiseSummary,
   getChequeStats,
+  searchBouncedCheques,
+  recordBounceRecovery,
   importChequesFromSales,
   downloadChequePDF
 };

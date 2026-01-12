@@ -10,7 +10,6 @@ import {
   Animated,
   Dimensions,
 } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { getStoredUser } from '../services/authService';
 import { getDriverCollections } from '../services/cashCollectionService';
 
@@ -177,11 +176,7 @@ export default function CollectionHistoryScreen({ navigation }) {
   if (loading) {
     return (
       <View style={styles.loadingContainer}>
-        <LinearGradient
-          colors={['#f8fafc', '#e2e8f0']}
-          style={StyleSheet.absoluteFill}
-        />
-        <ActivityIndicator size="large" color="#e94560" />
+        <ActivityIndicator size="large" color="#000000" />
         <Text style={styles.loadingText}>Loading history...</Text>
       </View>
     );
@@ -197,12 +192,7 @@ export default function CollectionHistoryScreen({ navigation }) {
           transform: [{ scale: headerAnim }]
         }
       ]}>
-        <LinearGradient
-          colors={['#1a1a2e', '#16213e']}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.summaryGradient}
-        >
+        <View style={styles.summaryGradient}>
           <View style={styles.summaryRow}>
             <View style={styles.summaryItem}>
               <Text style={styles.summaryValue}>{summaryStats.total}</Text>
@@ -210,7 +200,7 @@ export default function CollectionHistoryScreen({ navigation }) {
             </View>
             <View style={styles.summaryDivider} />
             <View style={styles.summaryItem}>
-              <Text style={[styles.summaryValue, { color: '#10B981' }]}>{summaryStats.verified}</Text>
+              <Text style={styles.summaryValue}>{summaryStats.verified}</Text>
               <Text style={styles.summaryLabel}>Verified</Text>
             </View>
             <View style={styles.summaryDivider} />
@@ -219,7 +209,7 @@ export default function CollectionHistoryScreen({ navigation }) {
               <Text style={styles.summaryLabel}>Collected</Text>
             </View>
           </View>
-        </LinearGradient>
+        </View>
       </Animated.View>
 
       <FlatList
@@ -251,7 +241,7 @@ export default function CollectionHistoryScreen({ navigation }) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f8fafc',
+    backgroundColor: '#FFFFFF',
   },
   loadingContainer: {
     flex: 1,
@@ -260,7 +250,7 @@ const styles = StyleSheet.create({
   },
   loadingText: {
     marginTop: 16,
-    color: '#64748b',
+    color: '#666666',
     fontSize: 14,
   },
   // Summary Header
@@ -270,6 +260,7 @@ const styles = StyleSheet.create({
   summaryGradient: {
     paddingVertical: 16,
     paddingHorizontal: 20,
+    backgroundColor: '#000000',
   },
   summaryRow: {
     flexDirection: 'row',
@@ -281,13 +272,15 @@ const styles = StyleSheet.create({
   },
   summaryValue: {
     color: '#FFFFFF',
-    fontSize: 20,
-    fontWeight: '800',
+    fontSize: 18,
+    fontWeight: '700',
   },
   summaryLabel: {
     color: 'rgba(255, 255, 255, 0.7)',
-    fontSize: 11,
+    fontSize: 10,
     marginTop: 2,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
   },
   summaryDivider: {
     width: 1,
@@ -305,13 +298,9 @@ const styles = StyleSheet.create({
   },
   collectionCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 20,
     padding: 16,
-    elevation: 4,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
+    borderWidth: 1,
+    borderColor: '#E0E0E0',
   },
   cardHeader: {
     flexDirection: 'row',
@@ -320,7 +309,7 @@ const styles = StyleSheet.create({
     marginBottom: 16,
     paddingBottom: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
+    borderBottomColor: '#E0E0E0',
   },
   dateContainer: {
     flexDirection: 'row',
@@ -328,33 +317,35 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   dateDay: {
-    fontSize: 28,
-    fontWeight: '800',
-    color: '#1e293b',
+    fontSize: 26,
+    fontWeight: '700',
+    color: '#000000',
   },
   dateMonth: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#64748b',
+    color: '#666666',
   },
   dateYear: {
     fontSize: 11,
-    color: '#94a3b8',
+    color: '#999999',
   },
   statusBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 20,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderWidth: 1,
+    borderColor: '#000000',
     gap: 4,
   },
   statusIcon: {
     fontSize: 12,
   },
   statusText: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '600',
+    color: '#000000',
   },
   // Amount Grid
   amountGrid: {
@@ -364,26 +355,30 @@ const styles = StyleSheet.create({
   },
   amountItem: {
     flex: 1,
-    backgroundColor: '#f8fafc',
+    backgroundColor: '#F5F5F5',
     padding: 12,
-    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E0E0E0',
   },
   amountLabel: {
-    fontSize: 11,
-    color: '#64748b',
+    fontSize: 10,
+    color: '#666666',
     marginBottom: 4,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
   },
   amountValue: {
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: '700',
-    color: '#1e293b',
+    color: '#000000',
   },
   // Variance Section
   varianceSection: {
     flexDirection: 'row',
-    backgroundColor: '#f1f5f9',
-    borderRadius: 12,
+    backgroundColor: '#F5F5F5',
     padding: 12,
+    borderWidth: 1,
+    borderColor: '#E0E0E0',
   },
   varianceItem: {
     flex: 1,
@@ -391,33 +386,37 @@ const styles = StyleSheet.create({
   },
   varianceDivider: {
     width: 1,
-    backgroundColor: '#e2e8f0',
+    backgroundColor: '#E0E0E0',
     marginHorizontal: 8,
   },
   varianceLabel: {
     fontSize: 10,
-    color: '#64748b',
+    color: '#666666',
     marginBottom: 4,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
   },
   varianceValue: {
     fontSize: 14,
     fontWeight: '700',
+    color: '#000000',
   },
   runningTotal: {
     fontSize: 16,
-    fontWeight: '800',
+    fontWeight: '700',
+    color: '#000000',
   },
   // Verified Badge
   verifiedBadge: {
     marginTop: 12,
     paddingTop: 10,
     borderTopWidth: 1,
-    borderTopColor: '#f1f5f9',
+    borderTopColor: '#E0E0E0',
     alignItems: 'center',
   },
   verifiedText: {
     fontSize: 12,
-    color: '#10b981',
+    color: '#000000',
     fontWeight: '500',
   },
   // Tap Hint
@@ -427,7 +426,7 @@ const styles = StyleSheet.create({
   },
   tapHintText: {
     fontSize: 11,
-    color: '#94a3b8',
+    color: '#999999',
   },
   // Empty State
   emptyContainer: {
@@ -437,18 +436,18 @@ const styles = StyleSheet.create({
     paddingTop: 80,
   },
   emptyIcon: {
-    fontSize: 64,
+    fontSize: 48,
     marginBottom: 16,
   },
   emptyTitle: {
-    fontSize: 20,
+    fontSize: 18,
     fontWeight: '700',
-    color: '#1e293b',
+    color: '#000000',
     marginBottom: 8,
   },
   emptySubtitle: {
     fontSize: 14,
-    color: '#64748b',
+    color: '#666666',
     textAlign: 'center',
   },
 });

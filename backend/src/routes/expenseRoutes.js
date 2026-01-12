@@ -12,7 +12,8 @@ import {
   getDailySummary,
   getMonthlySummary,
   approveExpense,
-  rejectExpense
+  rejectExpense,
+  getAvailableDenominations
 } from '../controllers/expenseController.js';
 import { authenticate } from '../middlewares/auth.js';
 
@@ -26,6 +27,7 @@ router.post('/', createExpense);
 router.get('/', getAllExpenses);
 router.get('/summary/daily', getDailySummary);
 router.get('/summary/monthly', getMonthlySummary);
+router.get('/available-denominations', getAvailableDenominations);
 router.get('/:id', getExpenseById);
 router.put('/:id', updateExpense);
 router.delete('/:id', deleteExpense);

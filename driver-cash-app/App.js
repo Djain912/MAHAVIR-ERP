@@ -26,15 +26,15 @@ export default function App() {
             elevation: 0,
             shadowOpacity: 0,
             borderBottomWidth: 1,
-            borderBottomColor: '#F1F5F9',
+            borderBottomColor: '#000000',
           },
-          headerTintColor: '#111827',
+          headerTintColor: '#000000',
           headerTitleStyle: {
-            fontWeight: '800',
-            fontSize: 18,
+            fontWeight: '600',
+            fontSize: 16,
           },
           headerBackTitleVisible: false,
-          cardStyle: { backgroundColor: '#F8FAFC' },
+          cardStyle: { backgroundColor: '#FFFFFF' },
         }}
       >
         <Stack.Screen 

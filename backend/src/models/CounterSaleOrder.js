@@ -39,6 +39,13 @@ const counterSaleOrderSchema = new mongoose.Schema({
     type: Number,
     default: 0
   },
+  // Paid amount tracking for credit payments
+  paidAmount: {
+    type: Number,
+    default: 0
+  },
+  lastPaymentDate: Date,
+  lastPaymentMode: String,
   status: {
     type: String,
     enum: ['Pending', 'Approved', 'Cancelled'],
@@ -58,6 +65,25 @@ const counterSaleOrderSchema = new mongoose.Schema({
     chequeNumber: String,
     chequeDate: Date,
     bankName: String,
+    chequeId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'ChequeManagement'
+    },
+    chequeStatus: String,
+    creditUpdated: Boolean,
+    denominations: {
+      note2000: { type: Number, default: 0 },
+      note500: { type: Number, default: 0 },
+      note200: { type: Number, default: 0 },
+      note100: { type: Number, default: 0 },
+      note50: { type: Number, default: 0 },
+      note20: { type: Number, default: 0 },
+      note10: { type: Number, default: 0 },
+      coin10: { type: Number, default: 0 },
+      coin5: { type: Number, default: 0 },
+      coin2: { type: Number, default: 0 },
+      coin1: { type: Number, default: 0 }
+    },
     paidAt: Date,
     paidBy: {
       type: mongoose.Schema.Types.ObjectId,

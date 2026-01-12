@@ -85,6 +85,15 @@ export const rejectExpense = async (id, remarks) => {
   return response.data.data || response.data;
 };
 
+/**
+ * Get available denominations (total cash in drawer)
+ * Returns collected, used, and available denominations across all time
+ */
+export const getAvailableDenominations = async () => {
+  const response = await api.get(`/expenses/available-denominations`);
+  return response.data.data || response.data;
+};
+
 export default {
   createExpense,
   getAllExpenses,
@@ -94,5 +103,6 @@ export default {
   getDailySummary,
   getMonthlySummary,
   approveExpense,
-  rejectExpense
+  rejectExpense,
+  getAvailableDenominations
 };

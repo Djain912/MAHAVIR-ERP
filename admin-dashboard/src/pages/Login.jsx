@@ -62,7 +62,7 @@ const Login = () => {
                 placeholder="10-digit phone number"
                 maxLength="10"
                 required
-                className="w-full pl-7 px-2 py-1.5 text-[11px] border border-black focus:ring-1 focus:ring-rose-400"
+                className="w-full pl-7 px-2 py-1.5 text-sm border border-black focus:outline-none focus:ring-1 focus:ring-black"
               />
             </div>
           </div>
@@ -82,7 +82,7 @@ const Login = () => {
                 onChange={handleChange}
                 placeholder="Enter password"
                 required
-                className="w-full pl-7 px-2 py-1.5 text-[11px] border border-black focus:ring-1 focus:ring-rose-400"
+                className="w-full pl-7 px-2 py-1.5 text-sm border border-black focus:outline-none focus:ring-1 focus:ring-black"
               />
             </div>
           </div>

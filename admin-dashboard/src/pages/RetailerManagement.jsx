@@ -313,9 +313,9 @@ const RetailerManagement = () => {
                 <th className="px-2 py-1 text-left text-[10px] font-bold text-black uppercase">
                   Phone
                 </th>
-                <th className="px-2 py-1 text-left text-[10px] font-bold text-black uppercase">
+                {/* <th className="px-2 py-1 text-left text-[10px] font-bold text-black uppercase">
                   Status
-                </th>
+                </th> */}
                 <th className="px-2 py-1 text-left text-[10px] font-bold text-black uppercase">
                   Actions
                 </th>
@@ -363,7 +363,7 @@ const RetailerManagement = () => {
                         <div className="text-[11px] text-black">{retailer.phone || '-'}</div>
                       </div>
                     </td>
-                    <td className="px-2 py-1 whitespace-nowrap">
+                    {/* <td className="px-2 py-1 whitespace-nowrap">
                       <button
                         onClick={() => handleToggleActive(retailer)}
                         className={`px-1 text-[10px] font-bold cursor-pointer hover:opacity-80 border ${
@@ -374,7 +374,7 @@ const RetailerManagement = () => {
                       >
                         {retailer.active ? 'Active' : 'Inactive'}
                       </button>
-                    </td>
+                    </td> */}
                     <td className="px-2 py-1 whitespace-nowrap">
                       <div className="flex gap-1">
                         <button

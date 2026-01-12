@@ -342,7 +342,7 @@ const WholesalerManagement = () => {
                     />
                   </div>
                   
-                  <div>
+                  {/* <div>
                     <label className="block text-xs font-bold text-gray-700 mb-1 uppercase">Status</label>
                     <select
                       className="w-full px-2 py-1 border border-gray-400 text-xs bg-white"
@@ -359,7 +359,7 @@ const WholesalerManagement = () => {
                       <option value="true">Active</option>
                       <option value="false">Inactive</option>
                     </select>
-                  </div>
+                  </div> */}
                 </div>
               </div>
             </div>
@@ -381,7 +381,7 @@ const WholesalerManagement = () => {
                   <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
                     Location
                   </th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+                  {/* <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
                     Credit Limit
                   </th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
@@ -389,7 +389,7 @@ const WholesalerManagement = () => {
                   </th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
                     Status
-                  </th>
+                  </th> */}
                   <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
                     Actions
                   </th>
@@ -413,7 +413,7 @@ const WholesalerManagement = () => {
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-800">
                       {wholesaler.city ? `${wholesaler.city}, ${wholesaler.state}` : '-'}
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-800">
+                    {/* <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-800">
                       ₹{wholesaler.creditLimit.toLocaleString()}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
@@ -422,8 +422,8 @@ const WholesalerManagement = () => {
                       }`}>
                         ₹{wholesaler.outstandingBalance.toLocaleString()}
                       </span>
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
+                    </td> */}
+                    {/* <td className="px-6 py-4 whitespace-nowrap">
                       <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${
                         wholesaler.active 
                           ? 'bg-emerald-100 text-emerald-800' 
@@ -431,7 +431,7 @@ const WholesalerManagement = () => {
                       }`}>
                         {wholesaler.active ? 'Active' : 'Inactive'}
                       </span>
-                    </td>
+                    </td> */}
                     <td className="px-6 py-4 whitespace-nowrap text-sm font-medium gap-2 flex">
                       <button
                         onClick={() => handleEdit(wholesaler)}

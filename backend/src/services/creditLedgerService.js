@@ -10,6 +10,7 @@ import ChequeManagement from '../models/ChequeManagement.js';
 import CounterSaleOrder from '../models/CounterSaleOrder.js';
 import CreditManagement from '../models/CreditManagement.js';
 import CashCollection from '../models/CashCollection.js';
+import Driver from '../models/Driver.js';
 import mongoose from 'mongoose';
 
 /**
@@ -513,6 +514,8 @@ export const allocatePaymentToInvoices = async (paymentData) => {
       totalAmount,
       allocations,
       chequeDetails,
+      denominations, // NEW: Cash denominations for counter sale payments
+      paymentDate,   // NEW: Custom payment date for ICICI/UNION bank payments
       driverId,
       driverName,
       source,
@@ -521,6 +524,19 @@ export const allocatePaymentToInvoices = async (paymentData) => {
       createdBy
     } = paymentData;
 
+    console.log('[allocatePaymentToInvoices] Received paymentData:', {
+      customerId, paymentMode, totalAmount,
+      allocations: allocations?.length,
+      hasDenominations: !!denominations,
+      denominations: denominations,
+      paymentDate: paymentDate,
+      paymentDateType: typeof paymentDate
+    });
+    
+    // Parse paymentDate if it's a string
+    const parsedPaymentDate = paymentDate ? new Date(paymentDate) : null;
+    console.log('[allocatePaymentToInvoices] Parsed paymentDate:', parsedPaymentDate);
+
     // Validate inputs
     if (!customerId || !customerType) {
       throw new Error('Customer ID and type are required');
@@ -528,8 +544,8 @@ export const allocatePaymentToInvoices = async (paymentData) => {
     if (!allocations || allocations.length === 0) {
       throw new Error('At least one invoice allocation is required');
     }
-    if (!paymentMode || !['CASH', 'CHEQUE', 'ONLINE'].includes(paymentMode)) {
-      throw new Error('Valid payment mode (CASH, CHEQUE, ONLINE) is required');
+    if (!paymentMode || !['CASH', 'CHEQUE', 'ONLINE', 'ICICI', 'UNION'].includes(paymentMode)) {
+      throw new Error('Valid payment mode (CASH, CHEQUE, ICICI, UNION) is required');
     }
 
     // Calculate total allocated
@@ -582,8 +598,163 @@ export const allocatePaymentToInvoices = async (paymentData) => {
       chequeRecord = chequeRecord[0];
     }
 
+    // If payment is by CASH, record to CashCollection with denominations
+    if (paymentMode === 'CASH') {
+      try {
+        // Get today's date for collection
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        const tomorrow = new Date(today);
+        tomorrow.setDate(tomorrow.getDate() + 1);
+
+        // Find ANY cash collection for today (not just counter sale)
+        let cashCollection = await CashCollection.findOne({
+          collectionDate: { $gte: today, $lt: tomorrow }
+        }).sort({ createdAt: -1 }).session(session);
+
+        // Get a driver for association (fallback to any driver)
+        let driver = await Driver.findOne({ isActive: true }).session(session);
+        if (!driver) {
+          driver = await Driver.findOne().session(session);
+        }
+
+        // Process denominations if provided (new simplified format with totalCoins)
+        let denominationArray = [];
+        let denominationTotal = 0;
+        let coinsTotal = 0;
+        
+        if (denominations && typeof denominations === 'object') {
+          // New simplified format: note500, note200, note100, note50, note20, note10, totalCoins
+          const denomMap = {
+            'note500': 500, 'note200': 200, 'note100': 100,
+            'note50': 50, 'note20': 20, 'note10': 10
+          };
+
+          for (const [key, count] of Object.entries(denominations)) {
+            if (key === 'totalCoins' && count > 0) {
+              // totalCoins is already an amount, not a count
+              coinsTotal = count;
+              denominationTotal += count;
+            } else if (count > 0 && denomMap[key]) {
+              const value = denomMap[key];
+              denominationTotal += value * count;
+              denominationArray.push({
+                noteValue: value,
+                noteCount: count,
+                totalValue: value * count
+              });
+            }
+          }
+          console.log(`📝 Credit Payment - Denominations processed: Notes ₹${denominationTotal - coinsTotal}, Coins ₹${coinsTotal}, Total ₹${denominationTotal}`);
+          console.log(`📝 Denomination Array:`, JSON.stringify(denominationArray));
+        }
+
+        // Create new collection if none exists
+        if (!cashCollection && driver) {
+          console.log(`📝 Creating new CashCollection for credit payment`);
+          cashCollection = new CashCollection({
+            driverId: driver._id,
+            collectionDate: today,
+            status: 'Submitted',
+            isCreditPaymentCollection: true, // ✅ Mark as credit payment collection
+            denominations: denominationArray,
+            coins: coinsTotal,
+            totalCashCollected: denominationTotal || totalAmount,
+            totalCollected: totalAmount,
+            grandTotals: {
+              totalExpected: 0,
+              totalCashCollected: denominationTotal || totalAmount,
+              totalCollected: totalAmount
+            },
+            // Add credit payment entry
+            creditPayments: [{
+              invoiceNumber: allocations.map(a => a.invoiceNumber).join(', '),
+              customerName,
+              customerType,
+              amount: totalAmount,
+              denominations: denominationArray,
+              coins: coinsTotal,
+              paymentDate: new Date(),
+              description: description || 'Credit Payment Received'
+            }],
+            submittedAt: new Date()
+          });
+          await cashCollection.save({ session });
+          console.log(`✅ Created new CashCollection ${cashCollection._id} with denominations (isCreditPaymentCollection=true)`);
+        } else if (cashCollection) {
+          // UPDATE EXISTING COLLECTION - Add denominations to root level
+          console.log(`📝 Updating existing CashCollection ${cashCollection._id}`);
+          
+          // Merge denominations with existing ones
+          const existingDenoms = cashCollection.denominations || [];
+          for (const newDenom of denominationArray) {
+            const existing = existingDenoms.find(d => d.noteValue === newDenom.noteValue);
+            if (existing) {
+              existing.noteCount = (existing.noteCount || 0) + newDenom.noteCount;
+              existing.totalValue = (existing.totalValue || 0) + newDenom.totalValue;
+            } else {
+              existingDenoms.push({
+                noteValue: newDenom.noteValue,
+                noteCount: newDenom.noteCount,
+                totalValue: newDenom.totalValue
+              });
+            }
+          }
+          
+          // Update collection
+          cashCollection.denominations = existingDenoms;
+          cashCollection.coins = (cashCollection.coins || 0) + coinsTotal;
+          cashCollection.totalCashCollected = (cashCollection.totalCashCollected || 0) + (denominationTotal || totalAmount);
+          cashCollection.totalCollected = (cashCollection.totalCollected || 0) + totalAmount;
+          
+          // Update grandTotals
+          if (!cashCollection.grandTotals) {
+            cashCollection.grandTotals = {};
+          }
+          cashCollection.grandTotals.totalCashCollected = (cashCollection.grandTotals.totalCashCollected || 0) + (denominationTotal || totalAmount);
+          cashCollection.grandTotals.totalCollected = (cashCollection.grandTotals.totalCollected || 0) + totalAmount;
+          
+          // Add to credit payments array (or create if doesn't exist)
+          if (!cashCollection.creditPayments) {
+            cashCollection.creditPayments = [];
+          }
+          cashCollection.creditPayments.push({
+            invoiceNumber: allocations.map(a => a.invoiceNumber).join(', '),
+            customerName,
+            customerType,
+            amount: totalAmount,
+            denominations: denominationArray,
+            coins: coinsTotal,
+            paymentDate: new Date(),
+            description: description || 'Credit Payment Received'
+          });
+          
+          cashCollection.markModified('denominations');
+          cashCollection.markModified('grandTotals');
+          cashCollection.markModified('creditPayments');
+          await cashCollection.save({ session });
+          
+          console.log(`✅ Updated CashCollection ${cashCollection._id}:`);
+          console.log(`   - Added ${denominationArray.length} denominations, coins: ₹${coinsTotal}`);
+          console.log(`   - New totalCashCollected: ₹${cashCollection.totalCashCollected}`);
+          console.log(`   - Updated denominations:`, JSON.stringify(cashCollection.denominations));
+        }
+      } catch (cashError) {
+        console.error('⚠️ Failed to record cash to CashCollection:', cashError);
+        console.error('⚠️ Error details:', cashError.message);
+        // Don't fail the transaction for this non-critical operation
+      }
+    }
+
     // Create ledger entries for each invoice allocation
     for (const allocation of allocations) {
+      // Determine the transaction date - use parsedPaymentDate for ICICI/UNION, otherwise null (will use createdAt)
+      const transactionDate = (paymentMode === 'ICICI' || paymentMode === 'UNION') && parsedPaymentDate
+        ? parsedPaymentDate
+        : null;
+      
+      console.log('[allocatePaymentToInvoices] Creating entry with transactionDate:', transactionDate);
+      
       const ledgerEntry = await CreditLedger.create([{
         customerId,
         customerName,
@@ -602,6 +773,7 @@ export const allocatePaymentToInvoices = async (paymentData) => {
         collectionId,
         runningBalance: 0, // Will be calculated
         previousBalance: 0, // Will be calculated
+        transactionDate, // Custom date for ICICI/UNION payments
         description: description || `Payment allocated to invoice ${allocation.invoiceNumber}`,
         createdBy
       }], { session });
@@ -635,33 +807,73 @@ export const allocatePaymentToInvoices = async (paymentData) => {
 
     // Update CounterSaleOrder records for each invoice allocation
     for (const allocation of allocations) {
+      console.log(`🔍 Processing allocation: ${allocation.invoiceNumber}, Amount: ${allocation.amount}`);
+      
       if (allocation.invoiceNumber && allocation.invoiceNumber.startsWith('CS-')) {
+        console.log(`🔍 Looking up CounterSaleOrder with orderNumber: ${allocation.invoiceNumber}`);
+        
         const order = await CounterSaleOrder.findOne({ 
           orderNumber: allocation.invoiceNumber 
         }).session(session);
         
         if (order) {
           const paymentAmount = parseFloat(allocation.amount);
-          const newPaidAmount = (order.paidAmount || 0) + paymentAmount;
-          const grandTotal = order.grandTotal || order.totalAmount || 0;
+          // Use totalAmount (the actual field in the schema)
+          const orderTotal = order.totalAmount || 0;
+          // Calculate current paid amount from paymentDetails if paidAmount not set
+          const currentPaid = order.paidAmount || 
+            (order.paymentDetails || []).reduce((sum, p) => sum + (p.amount || 0), 0);
+          const newPaidAmount = currentPaid + paymentAmount;
+          
+          console.log(`✅ Found CounterSaleOrder: ${order._id}, Current paidAmount: ${currentPaid}, totalAmount: ${orderTotal}`);
           
           // Determine payment status
-          let newPaymentStatus = order.paymentStatus || 'Pending';
-          if (newPaidAmount >= grandTotal) {
+          let newPaymentStatus = 'Credited';
+          if (newPaidAmount >= orderTotal) {
             newPaymentStatus = 'Paid';
           } else if (newPaidAmount > 0) {
             newPaymentStatus = 'Partial';
           }
           
-          await CounterSaleOrder.findByIdAndUpdate(order._id, {
-            paidAmount: newPaidAmount,
-            paymentStatus: newPaymentStatus,
-            lastPaymentDate: new Date(),
-            lastPaymentMode: paymentMode
-          }, { session });
+          // Add payment to paymentDetails array AND update paidAmount
+          const paymentEntry = {
+            paymentType: paymentMode === 'CASH' ? 'Cash' : (paymentMode === 'CHEQUE' ? 'Cheque' : 'Cash'),
+            amount: paymentAmount,
+            paidAt: new Date(),
+            creditUpdated: true
+          };
           
-          console.log(`📝 Updated CounterSaleOrder ${allocation.invoiceNumber}: Paid ₹${newPaidAmount}/${grandTotal}, Status: ${newPaymentStatus}`);
+          // If cheque payment, add cheque details
+          if (paymentMode === 'CHEQUE' && chequeDetails) {
+            paymentEntry.chequeNumber = chequeDetails.chequeNumber;
+            paymentEntry.chequeDate = chequeDetails.chequeDate;
+            paymentEntry.bankName = chequeDetails.bankName;
+          }
+          
+          // Use findOneAndUpdate with $set and $push to update both fields
+          const updatedOrder = await CounterSaleOrder.findByIdAndUpdate(
+            order._id, 
+            {
+              $set: {
+                paidAmount: newPaidAmount,
+                paymentStatus: newPaymentStatus,
+                lastPaymentDate: new Date(),
+                lastPaymentMode: paymentMode
+              },
+              $push: {
+                paymentDetails: paymentEntry
+              }
+            }, 
+            { session, new: true }
+          );
+          
+          console.log(`📝 Updated CounterSaleOrder ${allocation.invoiceNumber}: Paid ₹${newPaidAmount}/${orderTotal}, Status: ${newPaymentStatus}`);
+          console.log(`✅ Verified update - paidAmount now: ${updatedOrder?.paidAmount}, paymentStatus: ${updatedOrder?.paymentStatus}`);
+        } else {
+          console.log(`⚠️ CounterSaleOrder NOT FOUND for orderNumber: ${allocation.invoiceNumber}`);
         }
+      } else {
+        console.log(`ℹ️ Skipping non-CS invoice: ${allocation.invoiceNumber}`);
       }
     }
 

@@ -13,7 +13,7 @@ import { isAuthenticated } from './services/authService';
 
 // Pages
 import Login from './pages/Login';
-import Dashboard from './pages/DashboardNew';
+import Dashboard from './pages/DashboardEnhanced';
 import StockIntake from './pages/StockIntake';
 import DriverDispatch from './pages/DriverDispatch';
 import UserManagement from './pages/UserManagement';
@@ -40,6 +40,7 @@ import CounterSales from './pages/CounterSales';
 import DriverCollectionsManagement from './pages/DriverCollectionsManagement';
 import CollectionDetails from './pages/CollectionDetails';
 import DriverPerformanceReport from './pages/DriverPerformanceReport';
+import BusinessAnalytics from './pages/BusinessAnalytics';
 
 // Layout
 import Layout from './components/Layout';
@@ -93,6 +94,7 @@ function App() {
           <Route path="collection-details/:collectionId" element={<CollectionDetails />} />
           <Route path="driver-performance" element={<DriverPerformanceReport />} />
           <Route path="reports" element={<Reports />} />
+          <Route path="analytics" element={<BusinessAnalytics />} />
           <Route path="collections/:collectionId" element={<CollectionDetails />} />
         
         </Route>

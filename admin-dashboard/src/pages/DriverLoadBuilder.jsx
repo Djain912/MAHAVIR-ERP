@@ -751,17 +751,17 @@ export default function DriverLoadBuilder() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* Header - Clean ERP Style */}
-      <div className="flex justify-between items-center">
+      <div className="bg-black p-2 flex justify-between items-center">
         <div>
-          <h1 className="text-2xl font-bold text-slate-800">Driver Load Builder</h1>
-          <p className="text-sm text-slate-500 mt-1">Build complete driver loads: Picklist + Manual Products + Counter Sales</p>
+          <h1 className="text-sm font-bold text-white uppercase tracking-wider">Driver Load Builder</h1>
+          <p className="text-[10px] text-gray-400 mt-0.5">Build complete driver loads: Picklist + Manual Products + Counter Sales</p>
         </div>
         {activeStep !== 'picklist' && (
           <button
             onClick={handleStartNew}
-            className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-sm font-medium transition-colors"
+            className="px-3 py-1 bg-white text-black text-[11px] font-bold border border-black hover:bg-gray-100 transition-colors"
           >
             ← Start New Load
           </button>
@@ -772,12 +772,12 @@ export default function DriverLoadBuilder() {
       {isRestoring ? (
         <Card className="text-center py-12">
           <Loading />
-          <p className="mt-4 text-slate-500">Checking for saved progress...</p>
+          <p className="mt-4 text-gray-500">Checking for saved progress...</p>
         </Card>
       ) : (
         <>
       {/* Progress Steps - Clean Horizontal Stepper */}
-      <div className="bg-white rounded-lg border border-slate-200 p-4">
+      <div className="bg-white border-2 border-black p-3">
         <div className="flex items-center justify-between max-w-2xl mx-auto">
           {[
             { key: 'picklist', num: '1', label: 'Select Source' },
@@ -788,25 +788,25 @@ export default function DriverLoadBuilder() {
             return (
               <div key={step.key} className="flex items-center flex-1">
                 <div className="flex flex-col items-center">
-                  <div className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold transition-all ${
+                  <div className={`w-8 h-8 flex items-center justify-center text-[11px] font-bold transition-all ${
                     status === 'active' 
-                      ? 'bg-slate-800 text-white shadow-lg' 
+                      ? 'bg-black text-white' 
                       : status === 'completed'
-                        ? 'bg-emerald-500 text-white'
-                        : 'bg-slate-100 text-slate-400'
+                        ? 'bg-gray-200 text-black border-2 border-black'
+                        : 'bg-gray-100 text-gray-400 border border-gray-300'
                   }`}>
                     {status === 'completed' ? '✓' : step.num}
                   </div>
-                  <span className={`text-xs mt-2 font-medium ${
-                    status === 'active' ? 'text-slate-800' : 
-                    status === 'completed' ? 'text-emerald-600' : 'text-slate-400'
+                  <span className={`text-[10px] mt-1 font-bold ${
+                    status === 'active' ? 'text-black' : 
+                    status === 'completed' ? 'text-gray-600' : 'text-gray-400'
                   }`}>
                     {step.label}
                   </span>
                 </div>
                 {idx < 2 && (
-                  <div className={`flex-1 h-0.5 mx-4 ${
-                    status === 'completed' ? 'bg-emerald-500' : 'bg-slate-200'
+                  <div className={`flex-1 h-0.5 mx-3 ${
+                    status === 'completed' ? 'bg-black' : 'bg-gray-200'
                   }`} />
                 )}
               </div>
@@ -821,12 +821,12 @@ export default function DriverLoadBuilder() {
           {/* Left Column - Upload or Select Picklist */}
           <Card>
             <div className="p-1">
-              <h2 className="text-lg font-semibold text-slate-800 mb-4">Option 1: Use Picklist</h2>
+              <h2 className="text-lg font-semibold text-black mb-4">Option 1: Use Picklist</h2>
               
               {/* Upload Section */}
               <div className="border-2 border-dashed border-slate-200 rounded-lg p-6 text-center hover:border-slate-400 transition-colors">
-                <div className="text-4xl mb-3 text-slate-400">PDF</div>
-                <p className="text-sm text-slate-600 mb-3">Upload Picklist PDF</p>
+                <div className="text-4xl mb-3 text-gray-400">PDF</div>
+                <p className="text-sm text-gray-600 mb-3">Upload Picklist PDF</p>
                 <input
                   type="file"
                   accept=".pdf"
@@ -836,17 +836,17 @@ export default function DriverLoadBuilder() {
                 />
                 <label
                   htmlFor="picklist-upload"
-                  className="inline-block px-4 py-2 bg-slate-800 text-white text-sm font-medium rounded-lg cursor-pointer hover:bg-slate-700 transition-colors"
+                  className="inline-block px-4 py-2 bg-black text-white text-sm font-medium cursor-pointer hover:bg-gray-800 transition-colors"
                 >
                   Choose File
                 </label>
                 {selectedFile && (
                   <div className="mt-3 flex items-center justify-center gap-2">
-                    <span className="text-sm text-slate-600">{selectedFile.name}</span>
+                    <span className="text-sm text-gray-600">{selectedFile.name}</span>
                     <button
                       onClick={handleUploadAndExtract}
                       disabled={uploading}
-                      className="px-3 py-1.5 bg-emerald-600 text-white text-sm font-medium rounded-lg hover:bg-emerald-700 disabled:opacity-50"
+                      className="px-3 py-1.5 bg-black text-white text-sm font-medium hover:bg-gray-800 disabled:opacity-50"
                     >
                       {uploading ? 'Processing...' : 'Extract & Continue →'}
                     </button>
@@ -856,19 +856,19 @@ export default function DriverLoadBuilder() {
 
               {/* Divider */}
               <div className="flex items-center gap-4 my-6">
-                <div className="flex-1 h-px bg-slate-200"></div>
-                <span className="text-xs text-slate-400 font-medium">OR SELECT EXISTING</span>
-                <div className="flex-1 h-px bg-slate-200"></div>
+                <div className="flex-1 h-px bg-gray-300"></div>
+                <span className="text-xs text-gray-400 font-medium">OR SELECT EXISTING</span>
+                <div className="flex-1 h-px bg-gray-300"></div>
               </div>
 
               {/* Existing Picklists */}
               <div>
                 <div className="flex items-center justify-between mb-3">
-                  <span className="text-sm font-medium text-slate-700">Approved Picklists</span>
+                  <span className="text-sm font-medium text-gray-700">Approved Picklists</span>
                   <div className="flex gap-2">
                     <button
                       onClick={() => { fetchApprovedPickLists(); fetchDrivers(); }}
-                      className="px-2 py-1 text-xs bg-slate-100 hover:bg-slate-200 rounded transition-colors"
+                      className="px-2 py-1 text-xs bg-gray-100 hover:bg-gray-200 transition-colors"
                     >
                       ↻ Refresh
                     </button>
@@ -887,7 +887,7 @@ export default function DriverLoadBuilder() {
                 ) : filteredPickLists.length === 0 ? (
                   <div className="text-center py-8 border border-slate-200 rounded-lg">
                     <div className="text-3xl mb-2 opacity-50">📭</div>
-                    <p className="text-sm text-slate-500">No approved picklists available</p>
+                    <p className="text-sm text-gray-500">No approved picklists available</p>
                   </div>
                 ) : (
                   <div className="space-y-2 max-h-64 overflow-y-auto">
@@ -895,15 +895,15 @@ export default function DriverLoadBuilder() {
                       <div
                         key={pickList._id}
                         onClick={() => handleSelectPickList(pickList)}
-                        className="flex items-center justify-between p-3 border border-slate-200 rounded-lg hover:border-slate-400 hover:bg-slate-50 cursor-pointer transition-all"
+                        className="flex items-center justify-between p-3 border border-gray-200 hover:border-black hover:bg-gray-50 cursor-pointer transition-all"
                       >
                         <div>
-                          <div className="font-medium text-sm text-slate-800">{pickList.pickListNumber}</div>
-                          <div className="text-xs text-slate-500">{pickList.vehicleNumber} • {formatDate(pickList.loadOutDate)}</div>
+                          <div className="font-medium text-sm text-black">{pickList.pickListNumber}</div>
+                          <div className="text-xs text-gray-500">{pickList.vehicleNumber} • {formatDate(pickList.loadOutDate)}</div>
                         </div>
                         <div className="text-right">
-                          <div className="text-sm font-semibold text-slate-800">{pickList.items?.length || 0} items</div>
-                          <div className="text-xs text-emerald-600">{formatCurrency(pickList.expectedCollection || 0)}</div>
+                          <div className="text-sm font-semibold text-black">{pickList.items?.length || 0} items</div>
+                          <div className="text-xs text-black font-bold">{formatCurrency(pickList.expectedCollection || 0)}</div>
                         </div>
                       </div>
                     ))}
@@ -916,8 +916,8 @@ export default function DriverLoadBuilder() {
           {/* Right Column - Counter Sales Only */}
           <Card>
             <div className="p-1">
-              <h2 className="text-lg font-semibold text-slate-800 mb-4">Option 2: Counter Sales Only</h2>
-              <p className="text-sm text-slate-500 mb-6">
+              <h2 className="text-lg font-semibold text-black mb-4">Option 2: Counter Sales Only</h2>
+              <p className="text-sm text-gray-500 mb-6">
                 Assign counter sale orders directly to a driver without picklist.
                 Quick assignment for counter sales deliveries.
               </p>
@@ -925,11 +925,11 @@ export default function DriverLoadBuilder() {
               <div className="space-y-4">
                 {/* Driver Selection */}
                 <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1.5">Select Driver *</label>
+                  <label className="block text-xs font-medium text-gray-600 mb-1.5">Select Driver *</label>
                   <select
                     value={selectedDriverId}
                     onChange={(e) => setSelectedDriverId(e.target.value)}
-                    className="w-full px-3 py-2.5 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500 bg-white"
+                    className="w-full px-3 py-2.5 border border-gray-200 text-sm focus:ring-2 focus:ring-black focus:border-black bg-white"
                   >
                     <option value="">-- Choose Driver --</option>
                     {drivers.map(driver => (
@@ -942,7 +942,7 @@ export default function DriverLoadBuilder() {
 
                 {/* Scheduled Date */}
                 <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1.5">
+                  <label className="block text-xs font-medium text-gray-600 mb-1.5">
                     Scheduled Delivery Date *
                   </label>
                   <input
@@ -950,23 +950,23 @@ export default function DriverLoadBuilder() {
                     value={scheduledDate}
                     onChange={(e) => setScheduledDate(e.target.value)}
                     min={new Date().toISOString().split('T')[0]}
-                    className="w-full px-3 py-2.5 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500"
+                    className="w-full px-3 py-2.5 border border-gray-200 text-sm focus:ring-2 focus:ring-black focus:border-black"
                   />
                 </div>
 
                 {/* Counter Sales Selection */}
                 <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-2">Select Counter Sales *</label>
+                  <label className="block text-xs font-medium text-gray-600 mb-2">Select Counter Sales *</label>
                   {loadingCounterSales ? (
-                    <div className="text-center py-4 text-slate-400 text-sm">Loading...</div>
+                    <div className="text-center py-4 text-gray-400 text-sm">Loading...</div>
                   ) : availableCounterSales.length === 0 ? (
-                    <div className="text-center py-4 text-slate-400 text-sm">No available counter sales</div>
+                    <div className="text-center py-4 text-gray-400 text-sm">No available counter sales</div>
                   ) : (
-                    <div className="max-h-[200px] overflow-y-auto border border-slate-200 rounded-lg">
+                    <div className="max-h-[200px] overflow-y-auto border border-gray-200">
                       {availableCounterSales.map(order => (
                         <label
                           key={order._id}
-                          className="flex items-center p-2 hover:bg-slate-50 cursor-pointer border-b border-slate-100 last:border-b-0"
+                          className="flex items-center p-2 hover:bg-gray-50 cursor-pointer border-b border-gray-100 last:border-b-0"
                         >
                           <input
                             type="checkbox"
@@ -978,11 +978,11 @@ export default function DriverLoadBuilder() {
                                 setSelectedCounterSales(selectedCounterSales.filter(id => id !== order._id));
                               }
                             }}
-                            className="w-4 h-4 text-slate-600 rounded"
+                            className="w-4 h-4 text-black"
                           />
                           <div className="ml-2 flex-1 text-xs">
-                            <div className="font-medium text-slate-800">{order.orderNumber}</div>
-                            <div className="text-slate-500">
+                            <div className="font-medium text-black">{order.orderNumber}</div>
+                            <div className="text-gray-500">
                               {order.customerName} • {order.items?.length || 0} items • ₹{order.totalAmount}
                             </div>
                           </div>
@@ -996,7 +996,7 @@ export default function DriverLoadBuilder() {
                 <button
                   onClick={handleAssignCounterSalesOnly}
                   disabled={!selectedDriverId || selectedCounterSales.length === 0 || assigningDriver}
-                  className="w-full mt-4 px-4 py-3 bg-purple-600 text-white font-medium rounded-lg hover:bg-purple-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                  className="w-full mt-4 px-4 py-3 bg-black text-white font-medium hover:bg-gray-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                 >
                   {assigningDriver ? 'Assigning...' : `Assign ${selectedCounterSales.length} Counter Sale(s) →`}
                 </button>
@@ -1010,45 +1010,45 @@ export default function DriverLoadBuilder() {
       {activeStep === 'assign' && selectedPickList && (
         <Card>
           <div className="p-1">
-            <h2 className="text-lg font-semibold text-slate-800 mb-4">Assign Driver to Picklist</h2>
+            <h2 className="text-lg font-semibold text-black mb-4">Assign Driver to Picklist</h2>
             
             {/* Selected Picklist Summary */}
-            <div className="bg-slate-50 rounded-lg p-4 mb-6">
+            <div className="bg-gray-50 p-4 mb-6">
               <div className="grid grid-cols-2 md:grid-cols-5 gap-4 text-sm">
                 <div>
-                  <span className="text-slate-500 text-xs">Picklist</span>
-                  <p className="font-semibold text-slate-800">{selectedPickList.pickListNumber}</p>
+                  <span className="text-gray-500 text-xs">Picklist</span>
+                  <p className="font-semibold text-black">{selectedPickList.pickListNumber}</p>
                 </div>
                 <div>
-                  <span className="text-slate-500 text-xs">Vehicle</span>
+                  <span className="text-gray-500 text-xs">Vehicle</span>
                   <p className="font-medium">{selectedPickList.vehicleNumber}</p>
                 </div>
                 <div>
-                  <span className="text-slate-500 text-xs">Total Items</span>
+                  <span className="text-gray-500 text-xs">Total Items</span>
                   <p className="font-medium">{selectedPickList.totalItems || selectedPickList.items?.length || 0}</p>
                 </div>
                 <div>
-                  <span className="text-slate-500 text-xs">Expected (PDF)</span>
-                  <p className="font-semibold text-emerald-600">{formatCurrency(selectedPickList.expectedCollection || 0)}</p>
+                  <span className="text-gray-500 text-xs">Expected (PDF)</span>
+                  <p className="font-semibold text-black">{formatCurrency(selectedPickList.expectedCollection || 0)}</p>
                 </div>
                 <div>
-                  <span className="text-slate-500 text-xs">Collected (PDF)</span>
-                  <p className="font-semibold text-blue-600">{formatCurrency(selectedPickList.totalCollected || 0)}</p>
+                  <span className="text-gray-500 text-xs">Collected (PDF)</span>
+                  <p className="font-semibold text-black">{formatCurrency(selectedPickList.totalCollected || 0)}</p>
                 </div>
               </div>
               {/* Additional PDF Summary Info */}
               {selectedPickList.totalSellQty > 0 && (
-                <div className="grid grid-cols-3 gap-4 mt-3 pt-3 border-t border-slate-200 text-xs">
+                <div className="grid grid-cols-3 gap-4 mt-3 pt-3 border-t border-gray-200 text-xs">
                   <div>
-                    <span className="text-slate-500">LO Qty</span>
+                    <span className="text-gray-500">LO Qty</span>
                     <span className="ml-2 font-medium">{selectedPickList.totalLoQty || 0}</span>
                   </div>
                   <div>
-                    <span className="text-slate-500">Sell Qty</span>
-                    <span className="ml-2 font-medium text-green-600">{selectedPickList.totalSellQty || 0}</span>
+                    <span className="text-gray-500">Sell Qty</span>
+                    <span className="ml-2 font-medium text-black">{selectedPickList.totalSellQty || 0}</span>
                   </div>
                   <div>
-                    <span className="text-slate-500">Load In Qty</span>
+                    <span className="text-gray-500">Load In Qty</span>
                     <span className="ml-2 font-medium">{selectedPickList.totalLoadInQty || 0}</span>
                   </div>
                 </div>
@@ -1057,11 +1057,11 @@ export default function DriverLoadBuilder() {
 
             {/* Driver Selection */}
             <div className="max-w-md">
-              <label className="block text-xs font-medium text-slate-600 mb-1.5">Select Driver *</label>
+              <label className="block text-xs font-medium text-gray-600 mb-1.5">Select Driver *</label>
               <select
                 value={selectedDriverId}
                 onChange={(e) => setSelectedDriverId(e.target.value)}
-                className="w-full px-3 py-2.5 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500 bg-white"
+                className="w-full px-3 py-2.5 border border-gray-200 text-sm focus:ring-2 focus:ring-black focus:border-black bg-white"
               >
                 <option value="">-- Choose Driver --</option>
                 {drivers.map(driver => (
@@ -1074,7 +1074,7 @@ export default function DriverLoadBuilder() {
                 ))}
               </select>
               {selectedDriverId && drivers.find(d => d._id === selectedDriverId)?.todayLoadsCount > 0 && (
-                <p className="mt-1 text-xs text-amber-600">
+                <p className="mt-1 text-xs text-gray-600">
                   ⚠️ This driver already has {drivers.find(d => d._id === selectedDriverId)?.todayLoadsCount} active load(s) today
                 </p>
               )}
@@ -1087,14 +1087,14 @@ export default function DriverLoadBuilder() {
                   setActiveStep('picklist');
                   setSelectedPickList(null);
                 }}
-                className="px-4 py-2 border border-slate-300 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-50 transition-colors"
+                className="px-4 py-2 border border-black text-black text-sm font-medium hover:bg-gray-50 transition-colors"
               >
                 ← Back
               </button>
               <button
                 onClick={handleAssignDriver}
                 disabled={!selectedDriverId || assigningDriver}
-                className="px-6 py-2 bg-slate-800 text-white rounded-lg text-sm font-medium hover:bg-slate-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                className="px-6 py-2 bg-black text-white text-sm font-medium hover:bg-gray-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
               >
                 {assigningDriver ? 'Assigning...' : 'Assign & Continue →'}
               </button>
@@ -1109,32 +1109,32 @@ export default function DriverLoadBuilder() {
       {activeStep === 'build' && currentDriverLoad && (
         <div className="space-y-6">
           {/* Load Summary Header */}
-          <div className="bg-white rounded-lg border border-slate-200 p-4">
+          <div className="bg-white border border-gray-200 p-4">
             <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
               <div>
                 <div className="flex items-center gap-3">
-                  <h2 className="text-lg font-bold text-slate-800">
+                  <h2 className="text-lg font-bold text-black">
                     Load: {currentDriverLoad.loadNumber}
                   </h2>
                   {currentDriverLoad.isDraft ? (
-                    <span className="px-2 py-1 bg-amber-100 text-amber-700 text-xs font-semibold rounded flex items-center gap-1">
-                      <span className="w-2 h-2 bg-amber-500 rounded-full animate-pulse"></span>
+                    <span className="px-2 py-1 bg-gray-200 text-black text-xs font-semibold flex items-center gap-1">
+                      <span className="w-2 h-2 bg-gray-600 rounded-full animate-pulse"></span>
                       DRAFT MODE
                     </span>
                   ) : (
-                    <span className="px-2 py-1 bg-emerald-100 text-emerald-700 text-xs font-semibold rounded">
+                    <span className="px-2 py-1 bg-black text-white text-xs font-semibold">
                       Building
                     </span>
                   )}
                 </div>
-                <div className="text-sm text-slate-500 mt-1">
-                  Driver: <span className="font-medium text-slate-700">{currentDriverLoad.driverName}</span>
+                <div className="text-sm text-gray-500 mt-1">
+                  Driver: <span className="font-medium text-black">{currentDriverLoad.driverName}</span>
                   {currentDriverLoad.pickListNumber && (
-                    <> • Picklist: <span className="font-medium text-slate-700">{currentDriverLoad.pickListNumber}</span></>
+                    <> • Picklist: <span className="font-medium text-black">{currentDriverLoad.pickListNumber}</span></>
                   )}
                 </div>
                 {currentDriverLoad.isDraft && (
-                  <div className="mt-2 text-xs text-amber-600 bg-amber-50 px-3 py-1.5 rounded inline-flex items-center gap-2">
+                  <div className="mt-2 text-xs text-gray-600 bg-gray-100 px-3 py-1.5 inline-flex items-center gap-2">
                     <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
                       <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd"/>
                     </svg>
@@ -1146,7 +1146,7 @@ export default function DriverLoadBuilder() {
                 {currentDriverLoad.isDraft && (
                   <button
                     onClick={() => setShowCancelConfirm(true)}
-                    className="px-5 py-2.5 bg-white hover:bg-red-50 text-red-600 font-medium rounded-lg border-2 border-red-300 hover:border-red-400 transition-colors"
+                    className="px-5 py-2.5 bg-white hover:bg-gray-100 text-black font-medium border-2 border-black hover:border-gray-800 transition-colors"
                   >
                     ✕ Cancel Draft
                   </button>

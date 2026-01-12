@@ -74,7 +74,51 @@ export default function DriverCollectionsManagement() {
       console.log('First collection driverId:', response.data?.[0]?.driverId);
       
       if (response.success) {
-        setCollections(response.data || []);
+        // ✅ Filter out counter sale collections AND credit payment collections
+        // These belong to Cash Collections page, not Driver Collections
+        // A collection should be filtered out if:
+        // 1. isCounterSaleCollection is explicitly true, OR
+        // 2. isCreditPaymentCollection is explicitly true, OR
+        // 3. It has creditPayments array (created from Credit Management), OR
+        // 4. It has counter sales orders but NO picklist/manual products data
+        const driverCollections = (response.data || []).filter(c => {
+          // Explicitly marked as counter sale collection
+          if (c.isCounterSaleCollection === true) {
+            console.log(`🚫 Filtering out counter sale collection: ${c._id}`);
+            return false;
+          }
+          
+          // Explicitly marked as credit payment collection
+          if (c.isCreditPaymentCollection === true) {
+            console.log(`🚫 Filtering out credit payment collection: ${c._id}`);
+            return false;
+          }
+          
+          // Has credit payments (from Credit Management receive payment)
+          if (c.creditPayments && c.creditPayments.length > 0 && !c.driverLoadId && !c.dispatchId) {
+            console.log(`🚫 Filtering out collection with credit payments only: ${c._id}`);
+            return false;
+          }
+          
+          // Check if this is a "counter sale only" collection (has counter sales but no real driver data)
+          const hasCounterSalesOrders = c.counterSalesCollection?.orders?.length > 0;
+          const hasPicklistData = c.picklistCollection?.expectedAmount > 0 || 
+                                  c.picklistCollection?.cashCollection?.totalCash > 0;
+          const hasManualProductsData = c.manualProductsCollection?.expectedAmount > 0 || 
+                                        c.manualProductsCollection?.cashCollection?.totalCash > 0;
+          const hasDriverLoadId = !!c.driverLoadId;
+          
+          // If it has counter sales but NO other driver-related data, filter it out
+          if (hasCounterSalesOrders && !hasPicklistData && !hasManualProductsData && !hasDriverLoadId) {
+            console.log(`🚫 Filtering out counter-sale-only collection: ${c._id}`);
+            return false;
+          }
+          
+          return true;
+        });
+        
+        console.log(`✅ Filtered: ${response.data?.length || 0} total -> ${driverCollections.length} driver collections (excluded counter sale & credit payment collections)`);
+        setCollections(driverCollections);
       }
     } catch (error) {
       console.error('Error loading collections:', error);
@@ -94,6 +138,9 @@ export default function DriverCollectionsManagement() {
 
   const applyFilters = () => {
     let filtered = [...collections];
+
+    // ✅ FIRST: Exclude counter sale collections - they belong to Cash Collections page, not here
+    filtered = filtered.filter(c => c.isCounterSaleCollection !== true);
 
     // Driver filter
     if (filters.driverId) {

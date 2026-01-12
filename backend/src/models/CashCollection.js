@@ -585,6 +585,23 @@ const cashCollectionSchema = new mongoose.Schema({
   dailyExpenseAmount: { type: Number, default: 0 },
   expenseNotes: String,
   
+  // ========== CREDIT PAYMENTS RECEIVED ==========
+  // Tracks cash payments received for credit recovery (from Credit Management)
+  creditPayments: [{
+    invoiceNumber: String,
+    customerName: String,
+    customerType: { type: String, enum: ['Retailer', 'Wholesaler', 'Other', 'Counter Sale'] },
+    amount: { type: Number, min: 0 },
+    denominations: [denominationSchema],
+    coins: { type: Number, default: 0 },
+    paymentDate: { type: Date, default: Date.now },
+    description: String
+  }],
+  
+  // Flag to identify credit payment collections (from Credit Management)
+  // These should NOT appear in Driver Collections page
+  isCreditPaymentCollection: { type: Boolean, default: false },
+  
   // Legacy allocations (for backward compatibility)
   cashAllocations: [{
     shopId: { type: mongoose.Schema.Types.ObjectId, default: null },

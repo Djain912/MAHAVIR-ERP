@@ -632,10 +632,28 @@ export const getAllCashCollections = async (filters = {}) => {
     startDate,
     endDate,
     page = 1,
-    limit = 20
+    limit = 20,
+    includeCounterSales = false, // By default, exclude counter sale collections
+    includeCreditPayments = false // By default, exclude credit payment collections
   } = filters;
 
   const query = {};
+
+  // By default, exclude counter sale collections from driver collections list
+  // Counter sale collections have isCounterSaleCollection: true and should appear
+  // in Cash Collections page, not Driver Collections page
+  if (!includeCounterSales) {
+    query.isCounterSaleCollection = { $ne: true };
+  }
+  
+  // By default, exclude credit payment collections from driver collections list
+  // Credit payment collections are created when receiving payment from Credit Management
+  // They have isCreditPaymentCollection: true
+  if (!includeCreditPayments) {
+    query.isCreditPaymentCollection = { $ne: true };
+  }
+  
+  console.log(`📋 getAllCashCollections: includeCounterSales=${includeCounterSales}, includeCreditPayments=${includeCreditPayments}`);
 
   if (driverId) {
     query.driverId = driverId;
@@ -656,6 +674,8 @@ export const getAllCashCollections = async (filters = {}) => {
   }
 
   const skip = (page - 1) * limit;
+  
+  console.log(`📋 getAllCashCollections query:`, JSON.stringify(query));
 
   const [collections, total] = await Promise.all([
     CashCollection.find(query)
@@ -668,6 +688,13 @@ export const getAllCashCollections = async (filters = {}) => {
       .limit(limit),
     CashCollection.countDocuments(query)
   ]);
+  
+  console.log(`📋 getAllCashCollections: Found ${total} collections (after filtering)`);
+  // Log if any counter sale collections slipped through
+  const counterSaleCollections = collections.filter(c => c.isCounterSaleCollection === true);
+  if (counterSaleCollections.length > 0) {
+    console.log(`⚠️ WARNING: ${counterSaleCollections.length} counter sale collections in results despite filter!`);
+  }
 
   return {
     collections,
@@ -775,11 +802,69 @@ export const updateCashCollection = async (collectionId, updateData) => {
     throw new Error('Cash collection not found');
   }
 
-  if (collection.status !== 'Submitted') {
-    throw new Error('Only submitted collections can be updated');
+  // Allow editing in any status except 'Verified' - removed restriction to allow editing before submission
+  if (collection.status === 'Verified') {
+    throw new Error('Verified collections cannot be updated');
   }
 
-  const { denominations, expectedCash, notes, coins, totalCash } = updateData;
+  const { denominations, expectedCash, notes, coins, totalCash, commonCollection, picklistCollection, counterSalesCollection, recalculateGrandTotals } = updateData;
+
+  // ✅ UPDATE commonCollection (Credit Received, Bounce Received, Daily Expense)
+  if (commonCollection) {
+    console.log('📝 Updating commonCollection:', commonCollection);
+    
+    // Merge with existing commonCollection
+    collection.commonCollection = {
+      ...collection.commonCollection,
+      ...commonCollection
+    };
+    
+    // Also update root-level legacy fields for backward compatibility
+    if (commonCollection.creditReceivedCash !== undefined) {
+      collection.creditReceivedCash = commonCollection.creditReceivedCash;
+    }
+    if (commonCollection.creditReceivedCheque !== undefined) {
+      collection.creditReceivedCheque = commonCollection.creditReceivedCheque;
+    }
+    if (commonCollection.bounceReceivedCash !== undefined) {
+      collection.bounceReceivedCash = commonCollection.bounceReceivedCash;
+    }
+    if (commonCollection.bounceReceivedCheque !== undefined) {
+      collection.bounceReceivedCheque = commonCollection.bounceReceivedCheque;
+    }
+    if (commonCollection.dailyExpenseAmount !== undefined) {
+      collection.dailyExpenseAmount = commonCollection.dailyExpenseAmount;
+    }
+    
+    // Update grandTotals
+    if (collection.grandTotals) {
+      collection.grandTotals.totalCreditReceived = (commonCollection.creditReceivedCash || 0) + (commonCollection.creditReceivedCheque || 0);
+      collection.grandTotals.totalBounceReceived = (commonCollection.bounceReceivedCash || 0) + (commonCollection.bounceReceivedCheque || 0);
+      collection.grandTotals.totalDailyExpense = commonCollection.dailyExpenseAmount || 0;
+    }
+    
+    collection.markModified('commonCollection');
+  }
+  
+  // ✅ UPDATE picklistCollection (Cash, Cheque, Credit from Picklist)
+  if (picklistCollection) {
+    console.log('📝 Updating picklistCollection:', picklistCollection);
+    collection.picklistCollection = {
+      ...collection.picklistCollection,
+      ...picklistCollection
+    };
+    collection.markModified('picklistCollection');
+  }
+  
+  // ✅ UPDATE counterSalesCollection (Cash, Cheque, Credit from Counter Sales)
+  if (counterSalesCollection) {
+    console.log('📝 Updating counterSalesCollection:', counterSalesCollection);
+    collection.counterSalesCollection = {
+      ...collection.counterSalesCollection,
+      ...counterSalesCollection
+    };
+    collection.markModified('counterSalesCollection');
+  }
 
   // ✅ UPDATE ROOT-LEVEL denominations (legacy)
   if (denominations) {
@@ -869,6 +954,82 @@ export const updateCashCollection = async (collectionId, updateData) => {
   collection.markModified('counterSalesCollection');
   collection.markModified('grandTotals');
   collection.markModified('cashAllocations');
+
+  // ✅ RECALCULATE GRAND TOTALS: When source data is edited, recalculate everything
+  if (recalculateGrandTotals) {
+    console.log('📊 Recalculating grand totals from source data...');
+    
+    // Get values from all sources
+    const picklistCash = collection.picklistCollection?.cashCollection?.totalCash || 0;
+    const picklistCheque = collection.picklistCollection?.chequeCollection?.totalChequeReceived || collection.picklistCollection?.chequeAmount || 0;
+    const picklistCredit = collection.picklistCollection?.creditCollection?.totalCreditGiven || collection.picklistCollection?.creditAmount || 0;
+    const picklistBillCancel = collection.picklistCollection?.billCancelAmount || 0;
+    
+    const counterCash = collection.counterSalesCollection?.totalCashCollected || 0;
+    const counterCheque = collection.counterSalesCollection?.totalChequeCollected || 0;
+    const counterCredit = collection.counterSalesCollection?.totalCreditGiven || 0;
+    const counterBillCancel = collection.counterSalesCollection?.totalBillCancelAmount || 0;
+    
+    const creditReceivedCash = collection.commonCollection?.creditReceivedCash || collection.creditReceivedCash || 0;
+    const creditReceivedCheque = collection.commonCollection?.creditReceivedCheque || collection.creditReceivedCheque || 0;
+    const bounceReceivedCash = collection.commonCollection?.bounceReceivedCash || collection.bounceReceivedCash || 0;
+    const bounceReceivedCheque = collection.commonCollection?.bounceReceivedCheque || collection.bounceReceivedCheque || 0;
+    const dailyExpense = collection.commonCollection?.dailyExpenseAmount || collection.dailyExpenseAmount || 0;
+    
+    // Calculate totals
+    const totalCashCollected = picklistCash + counterCash;
+    const totalChequeCollected = picklistCheque + counterCheque;
+    const totalCreditGiven = picklistCredit + counterCredit;
+    const totalBillCancelAmount = picklistBillCancel + counterBillCancel;
+    const totalCreditReceived = creditReceivedCash + creditReceivedCheque;
+    const totalBounceReceived = bounceReceivedCash + bounceReceivedCheque;
+    
+    // What driver accounts for = Cash + Cheque + Credit + BillCancel + DailyExpense
+    const totalAccountedFor = totalCashCollected + totalChequeCollected + totalCreditGiven + totalBillCancelAmount + dailyExpense;
+    
+    // Get expected collection
+    const expectedCollection = collection.expectedCollection || 0;
+    
+    // Variance = Expected - Accounted For (positive = SHORT, negative = EXTRA)
+    const diffAmount = expectedCollection - totalAccountedFor;
+    
+    // Update root-level fields
+    collection.totalCashCollected = totalCashCollected;
+    collection.totalCash = totalCashCollected;
+    collection.totalChequeReceived = totalChequeCollected;
+    collection.totalCreditGiven = totalCreditGiven;
+    collection.totalBillCancelAmount = totalBillCancelAmount;
+    collection.diffAmount = diffAmount;
+    
+    // Update grandTotals
+    if (!collection.grandTotals) {
+      collection.grandTotals = {};
+    }
+    collection.grandTotals.totalCashCollected = totalCashCollected;
+    collection.grandTotals.totalChequeCollected = totalChequeCollected;
+    collection.grandTotals.totalCreditGiven = totalCreditGiven;
+    collection.grandTotals.totalBillCancelAmount = totalBillCancelAmount;
+    collection.grandTotals.totalCreditReceived = totalCreditReceived;
+    collection.grandTotals.totalBounceReceived = totalBounceReceived;
+    collection.grandTotals.totalDailyExpense = dailyExpense;
+    collection.grandTotals.totalCollected = totalCashCollected + totalChequeCollected + totalCreditReceived + totalBounceReceived;
+    collection.grandTotals.diffAmount = diffAmount;
+    
+    console.log('📊 Grand Totals Recalculated:', {
+      totalCashCollected,
+      totalChequeCollected,
+      totalCreditGiven,
+      totalBillCancelAmount,
+      totalCreditReceived,
+      totalBounceReceived,
+      dailyExpense,
+      expectedCollection,
+      totalAccountedFor,
+      diffAmount: diffAmount >= 0 ? `+${diffAmount} SHORT` : `${diffAmount} EXTRA`
+    });
+    
+    collection.markModified('grandTotals');
+  }
 
   await collection.save();
 
@@ -1421,7 +1582,13 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
   try {
     let totalCashEntriesCreated = 0;
     
+    // Get total cash from the collection
+    const collectionTotalCash = updatedCollection.grandTotals?.totalCashCollected || 
+                                updatedCollection.totalCashCollected || 
+                                updatedCollection.totalCash || 0;
+    
     if (details.cashAllocations && details.cashAllocations.length > 0) {
+      // User provided explicit cash allocations - create entry for each
       console.log(`💰 Processing ${details.cashAllocations.length} cash allocations...`);
       for (const allocation of details.cashAllocations) {
         await cashManagementService.createCashEntry({
@@ -1435,11 +1602,49 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
           variance: 0,
           reconciliationStatus: 'Pending',
           remarks: allocation.remarks || '',
+          denominations: updatedCollection.denominations || [],
+          coins: updatedCollection.coins || 0,
           createdBy: updatedBy
         });
         totalCashEntriesCreated++;
       }
-      console.log(`✅ Created ${totalCashEntriesCreated} cash management entries`);
+      console.log(`✅ Created ${totalCashEntriesCreated} cash management entries from allocations`);
+    } else if (collectionTotalCash > 0) {
+      // No explicit allocations but there IS cash - create single auto-entry
+      console.log(`💰 No explicit cash allocations, creating auto-entry for total cash: ₹${collectionTotalCash}`);
+      
+      // Check if entry already exists for this collection
+      const CashManagement = (await import('../models/CashManagement.js')).default;
+      const existingEntry = await CashManagement.findOne({ collectionId: updatedCollection._id });
+      
+      if (!existingEntry) {
+        await cashManagementService.createCashEntry({
+          collectionId: updatedCollection._id,
+          driverId: updatedCollection.driverId._id || updatedCollection.driverId,
+          amount: collectionTotalCash,
+          collectionDate: updatedCollection.collectionDate,
+          source: 'Driver Collection',
+          expectedAmount: collectionTotalCash,
+          variance: 0,
+          reconciliationStatus: 'Pending',
+          remarks: `Auto-created from collection bifurcation`,
+          denominations: (updatedCollection.denominations || []).map(d => ({
+            note: d.noteValue,
+            count: d.noteCount,
+            amount: d.totalValue
+          })),
+          coins: updatedCollection.coins || 0,
+          createdBy: updatedBy
+        });
+        totalCashEntriesCreated++;
+        console.log(`✅ Created auto cash management entry for ₹${collectionTotalCash}`);
+      } else {
+        console.log(`ℹ️ Cash Management entry already exists for this collection`);
+      }
+    }
+    
+    if (totalCashEntriesCreated > 0) {
+      console.log(`💰 Total cash entries created: ${totalCashEntriesCreated}`);
     }
   } catch (error) {
     console.error('❌ Error auto-creating cash entries:', error.message);
@@ -2706,7 +2911,6 @@ export const getCashAllocations = async (filters = {}) => {
       query.collectionDate.$gte = new Date(startDate);
     }
     if (endDate) {
-      // End date should include the entire day
       const endDateObj = new Date(endDate);
       endDateObj.setHours(23, 59, 59, 999);
       query.collectionDate.$lte = endDateObj;
@@ -2717,117 +2921,154 @@ export const getCashAllocations = async (filters = {}) => {
     .populate('driverId', 'name')
     .sort({ collectionDate: -1 });
   
+  console.log(`📊 getCashAllocations: Found ${collections.length} collections`);
+  
   const allCashItems = [];
   let totalCashAllocated = 0;
   let segregatedCount = 0;
   let pendingBifurcationCount = 0;
   
+  // Helper to normalize denomination format
+  const normalizeDenominations = (denoms) => {
+    if (!denoms || !Array.isArray(denoms) || denoms.length === 0) return [];
+    return denoms.map(d => ({
+      noteValue: d.noteValue || d.note || 0,
+      noteCount: d.noteCount || d.count || 0,
+      totalAmount: d.totalValue || d.amount || (d.noteValue || d.note || 0) * (d.noteCount || d.count || 0)
+    })).filter(d => d.noteValue > 0 && d.noteCount > 0);
+  };
+  
   for (const collection of collections) {
-    const isSegregated = collection.isSegregated || false;
+    const driverName = collection.driverId?.name || 'Unknown Driver';
+    const driverId = collection.driverId?._id?.toString();
+    const collectionDate = collection.collectionDate;
+    const collectionId = collection._id?.toString();
     
-    // 1. Process cash allocations (from bifurcated collections)
-    if (collection.cashAllocations && collection.cashAllocations.length > 0) {
-      for (const cashAlloc of collection.cashAllocations) {
-        let customerName = 'Unknown Customer';
-        let customerPhone = '';
-        let customerType = '';
-        
-        // Try to get customer details
-        if (cashAlloc.shopId) {
-          if (cashAlloc.shopType === 'Retailer') {
-            const retailer = await Retailer.findById(cashAlloc.shopId);
-            if (retailer) {
-              customerName = retailer.shopName;
-              customerPhone = retailer.contactNumber;
-              customerType = 'Retailer';
-            }
-          } else if (cashAlloc.shopType === 'Wholesaler') {
-            const wholesaler = await Wholesaler.findById(cashAlloc.shopId);
-            if (wholesaler) {
-              customerName = wholesaler.shopName;
-              customerPhone = wholesaler.contactNumber;
-              customerType = 'Wholesaler';
-            }
-          }
-        }
-        
-        allCashItems.push({
-          id: cashAlloc._id?.toString(),
-          collectionId: collection._id?.toString(),
-          driverId: collection.driverId?._id?.toString(),
-          driverName: collection.driverId?.name || 'Unknown Driver',
-          
-          date: collection.collectionDate,
-          collectionDate: collection.collectionDate,
-          
-          customerName,
-          customerPhone,
-          customerType,
-          shopId: cashAlloc.shopId?.toString(),
-          shopType: cashAlloc.shopType,
-          
-          amount: cashAlloc.amount || cashAlloc.cashAmount || 0,
-          denominations: cashAlloc.denominations || [],
-          coins: cashAlloc.coins || 0,
-          
-          billNumber: cashAlloc.billNumber || 'N/A',
-          pickListNumber: collection.picklistCollection?.pickListNumber || 'N/A',
-          loadNumber: collection.driverLoadId?.loadNumber || collection.dispatchId?.dispatchNumber || 'N/A',
-          billReference: cashAlloc.billReference || null,
-          
-          remarks: cashAlloc.remarks || '',
-          
-          isSegregated: true,
-          status: 'Allocated'
-        });
-        
-        totalCashAllocated += cashAlloc.amount || cashAlloc.cashAmount || 0;
-        segregatedCount++;
-      }
-    }
+    // Get root-level denominations as primary fallback (this is where driver app stores them)
+    const rootDenoms = collection.denominations || [];
+    const rootCoins = collection.coins || 0;
     
-    // 2. Process collections pending bifurcation
-    // If collection has cash but no allocations yet, show as pending
-    const totalCashInCollection = collection.grandTotals?.cash || 
-                                   collection.totalCashCollected || 
-                                   0;
+    console.log(`📊 Collection ${collectionId} - rootDenoms:`, JSON.stringify(rootDenoms?.slice(0, 2)), 'rootCoins:', rootCoins);
     
-    if (totalCashInCollection > 0 && (!collection.cashAllocations || collection.cashAllocations.length === 0)) {
-      // This collection has cash but hasn't been bifurcated yet
+    // ===== SOURCE 1: PICKLIST CASH =====
+    const picklistCash = collection.picklistCollection?.cashCollection?.totalCash || 
+                         collection.grandTotals?.totalCashCollected || 
+                         collection.totalCashCollected || 0;
+    // PRIORITY: 1. picklistCollection.cashCollection.denominations, 2. root denominations, 3. empty
+    const picklistDenoms = (collection.picklistCollection?.cashCollection?.denominations?.length > 0 
+                          ? collection.picklistCollection.cashCollection.denominations 
+                          : rootDenoms) || [];
+    const picklistCoins = (collection.picklistCollection?.cashCollection?.coins !== undefined 
+                          ? collection.picklistCollection.cashCollection.coins 
+                          : rootCoins) || 0;
+    
+    if (picklistCash > 0) {
+      console.log(`   [Picklist] Collection ${collectionId}: ₹${picklistCash}, denoms=${JSON.stringify(picklistDenoms)}`);
       allCashItems.push({
-        id: `pending-${collection._id}`,
-        collectionId: collection._id?.toString(),
-        driverId: collection.driverId?._id?.toString(),
-        driverName: collection.driverId?.name || 'Unknown Driver',
-        
-        date: collection.collectionDate,
-        collectionDate: collection.collectionDate,
-        
-        customerName: 'Pending Bifurcation',
+        id: `picklist-${collectionId}`,
+        collectionId,
+        driverId,
+        driverName,
+        date: collectionDate,
+        collectionDate,
+        customerName: 'Picklist Collection',
         customerPhone: '',
-        customerType: '',
-        
-        amount: totalCashInCollection,
-        denominations: collection.denominations || [],
-        coins: collection.coins || 0,
-        
+        customerType: 'Picklist',
+        amount: picklistCash,
+        denominations: normalizeDenominations(picklistDenoms),
+        coins: picklistCoins,
         billNumber: 'N/A',
         pickListNumber: collection.picklistCollection?.pickListNumber || 'N/A',
         loadNumber: collection.driverLoadId?.loadNumber || collection.dispatchId?.dispatchNumber || 'N/A',
-        billReference: null,
-        
-        remarks: 'This cash needs to be bifurcated by admin to specific customers',
-        
-        isSegregated: false,
-        status: 'Pending - Admin Bifurcation Required'
+        remarks: 'Picklist Cash Collection',
+        isSegregated: collection.segregationStatus === 'Fully Segregated',
+        status: collection.segregationStatus === 'Fully Segregated' ? 'Segregated' : 'Pending Bifurcation',
+        source: 'Picklist'
       });
-      
-      totalCashAllocated += totalCashInCollection;
-      pendingBifurcationCount++;
+      totalCashAllocated += picklistCash;
+      if (collection.segregationStatus === 'Fully Segregated') {
+        segregatedCount++;
+      } else {
+        pendingBifurcationCount++;
+      }
+    }
+    
+    // ===== SOURCE 2: MANUAL PRODUCTS CASH =====
+    const manualCash = collection.manualProductsCollection?.cashCollection?.totalCash || 0;
+    const manualDenoms = collection.manualProductsCollection?.cashCollection?.denominations || [];
+    const manualCoins = collection.manualProductsCollection?.cashCollection?.coins || 0;
+    
+    if (manualCash > 0) {
+      console.log(`   [Manual] Collection ${collectionId}: ₹${manualCash}`);
+      allCashItems.push({
+        id: `manual-${collectionId}`,
+        collectionId,
+        driverId,
+        driverName,
+        date: collectionDate,
+        collectionDate,
+        customerName: 'Manual Products Collection',
+        customerPhone: '',
+        customerType: 'Manual',
+        amount: manualCash,
+        denominations: normalizeDenominations(manualDenoms),
+        coins: manualCoins,
+        billNumber: 'Manual-' + collectionId?.substring(0, 8),
+        pickListNumber: 'N/A',
+        loadNumber: collection.driverLoadId?.loadNumber || 'N/A',
+        remarks: 'Manual Products Cash Collection',
+        isSegregated: collection.segregationStatus === 'Fully Segregated',
+        status: collection.segregationStatus === 'Fully Segregated' ? 'Segregated' : 'Pending Bifurcation',
+        source: 'Manual'
+      });
+      totalCashAllocated += manualCash;
+      if (collection.segregationStatus === 'Fully Segregated') {
+        segregatedCount++;
+      } else {
+        pendingBifurcationCount++;
+      }
+    }
+    
+    // ===== SOURCE 3: COUNTER SALE ORDERS CASH =====
+    if (collection.counterSalesCollection?.orders && collection.counterSalesCollection.orders.length > 0) {
+      for (const order of collection.counterSalesCollection.orders) {
+        const orderCash = order.cashCollection?.totalCash || order.totalCollected || 0;
+        const orderDenoms = order.cashCollection?.denominations || [];
+        const orderCoins = order.cashCollection?.coins || 0;
+        
+        if (orderCash > 0) {
+          console.log(`   [Counter Sale] Order ${order.orderNumber}: ₹${orderCash}, denoms=${JSON.stringify(orderDenoms)}`);
+          allCashItems.push({
+            id: `cs-${order.counterSaleOrderId || order._id || collectionId}`,
+            collectionId,
+            driverId,
+            driverName: 'Counter Sale',
+            date: collectionDate,
+            collectionDate,
+            customerName: order.customerName || 'Counter Sale Customer',
+            customerPhone: order.customerPhone || '',
+            customerType: 'Counter Sale',
+            amount: orderCash,
+            denominations: normalizeDenominations(orderDenoms),
+            coins: orderCoins,
+            billNumber: order.orderNumber || 'CS-N/A',
+            pickListNumber: 'Counter Sale',
+            loadNumber: 'Counter Sale',
+            billReference: order.counterSaleOrderId?.toString() || null,
+            remarks: order.notes || 'Counter Sale Cash Payment',
+            isSegregated: true,
+            status: 'Counter Sale',
+            isCounterSale: true,
+            source: 'CounterSale'
+          });
+          totalCashAllocated += orderCash;
+          segregatedCount++;
+        }
+      }
     }
   }
   
-  // Calculate denomination totals
+  // Calculate denomination totals from all items
   const denominationTotals = {};
   let totalCoins = 0;
   
@@ -2836,11 +3077,13 @@ export const getCashAllocations = async (filters = {}) => {
       for (const denom of item.denominations) {
         const noteValue = denom.noteValue;
         const noteCount = denom.noteCount || 0;
-        if (!denominationTotals[noteValue]) {
-          denominationTotals[noteValue] = { noteValue, noteCount: 0, totalAmount: 0 };
+        if (noteValue > 0 && noteCount > 0) {
+          if (!denominationTotals[noteValue]) {
+            denominationTotals[noteValue] = { noteValue, noteCount: 0, totalAmount: 0 };
+          }
+          denominationTotals[noteValue].noteCount += noteCount;
+          denominationTotals[noteValue].totalAmount += noteValue * noteCount;
         }
-        denominationTotals[noteValue].noteCount += noteCount;
-        denominationTotals[noteValue].totalAmount += noteValue * noteCount;
       }
     }
     if (item.coins) {
@@ -2861,6 +3104,9 @@ export const getCashAllocations = async (filters = {}) => {
     totalCoins,
     totalFromDenominations: denominationBreakdown.reduce((sum, d) => sum + d.totalAmount, 0) + totalCoins
   };
+  
+  console.log(`📊 getCashAllocations RESULT: ${allCashItems.length} items, totalCash: ${totalCashAllocated}`);
+  console.log(`📊 Denominations: ${JSON.stringify(denominationBreakdown)}`);
   
   return {
     summary,
@@ -3355,6 +3601,277 @@ export const allocateBillCancellation = async (collectionId, allocations, userId
     await session.abortTransaction();
     session.endSession();
     console.error('Error in allocateBillCancellation:', error);
+    throw error;
+  }
+};
+
+/**
+ * Record counter sale cash payment with denominations
+ * Creates or updates a CashCollection record with counter sale payment
+ * @param {Object} paymentData - Payment data including denominations
+ * @param {ObjectId} userId - User making the payment
+ */
+export const recordCounterSaleCashPayment = async (paymentData, userId) => {
+  const {
+    orderId,
+    orderNumber,
+    customerName,
+    customerPhone,
+    customerType,
+    amount,
+    denominations,
+    notes
+  } = paymentData;
+
+  console.log('📝 Recording counter sale cash payment with denominations:', {
+    orderId,
+    orderNumber,
+    amount,
+    denominationsCount: denominations?.length
+  });
+
+  try {
+    // Get today's date for collection
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const tomorrow = new Date(today);
+    tomorrow.setDate(tomorrow.getDate() + 1);
+
+    // Find or create a counter sale cash collection for today
+    // We use a special "counter-sale-admin" driver ID or create a generic collection
+    let collection = await CashCollection.findOne({
+      collectionDate: { $gte: today, $lt: tomorrow },
+      'counterSalesCollection.orders.counterSaleOrderId': orderId
+    });
+
+    // If no existing collection with this order, find today's counter sale collection or create new
+    if (!collection) {
+      collection = await CashCollection.findOne({
+        collectionDate: { $gte: today, $lt: tomorrow },
+        isCounterSaleCollection: true
+      });
+    }
+
+    // Calculate denomination total
+    let denominationTotal = 0;
+    const denominationArray = [];
+    
+    if (denominations && typeof denominations === 'object') {
+      // Convert denominations object to array format
+      // Schema requires: noteValue, noteCount, totalValue
+      const denomMap = {
+        'note2000': 2000,
+        'note500': 500,
+        'note200': 200,
+        'note100': 100,
+        'note50': 50,
+        'note20': 20,
+        'note10': 10,
+        'coin10': 10,
+        'coin5': 5,
+        'coin2': 2,
+        'coin1': 1
+      };
+
+      for (const [key, count] of Object.entries(denominations)) {
+        if (count > 0 && denomMap[key]) {
+          const value = denomMap[key];
+          // Only add notes (10-2000), not coins (coins are tracked separately)
+          if (!key.startsWith('coin') && [10, 20, 50, 100, 200, 500, 2000].includes(value)) {
+            denominationTotal += value * count;
+            denominationArray.push({
+              noteValue: value,
+              noteCount: count,
+              totalValue: value * count
+            });
+          } else if (key.startsWith('coin')) {
+            // Add coins to total but don't add to denomination array (schema doesn't support coins there)
+            denominationTotal += value * count;
+          }
+        }
+      }
+    }
+
+    // Calculate coins total (for coin fields)
+    const coinsTotal = denominations ? 
+      (denominations.coin10 || 0) * 10 + 
+      (denominations.coin5 || 0) * 5 + 
+      (denominations.coin2 || 0) * 2 + 
+      (denominations.coin1 || 0) * 1 : 0;
+
+    if (!collection) {
+      // Create a new counter sale collection
+      // We need a driver - use the first available (check isActive first, then fallback to any)
+      let driver = await Driver.findOne({ isActive: true }).sort({ name: 1 });
+      
+      // Fallback: If no isActive driver found, get any driver (isActive may not be set)
+      if (!driver) {
+        driver = await Driver.findOne().sort({ name: 1 });
+      }
+      
+      if (!driver) {
+        throw new Error('No driver found to associate counter sale collection');
+      }
+
+      collection = new CashCollection({
+        driverId: driver._id,
+        collectionDate: today,
+        isCounterSaleCollection: true,
+        status: 'Submitted',
+        counterSalesCollection: {
+          orders: [{
+            counterSaleOrderId: orderId,
+            orderNumber,
+            customerName,
+            customerPhone,
+            customerType,
+            expectedAmount: amount,
+            cashCollection: {
+              denominations: denominationArray,
+              coins: coinsTotal,
+              totalCash: denominationTotal > 0 ? denominationTotal : amount,
+              collectedAt: new Date()
+            },
+            totalCollected: amount,
+            notes,
+            submittedAt: new Date()
+          }],
+          totalExpected: amount,
+          totalCashCollected: denominationTotal > 0 ? denominationTotal : amount,
+          totalCollected: amount,
+          notes,
+          submittedAt: new Date()
+        },
+        // Grand totals
+        totalCashCollected: denominationTotal > 0 ? denominationTotal : amount,
+        totalCollected: amount,
+        grandTotals: {
+          totalExpected: amount,
+          totalCashCollected: denominationTotal > 0 ? denominationTotal : amount,
+          totalCollected: amount,
+          counterSalesAmount: amount
+        },
+        submittedBy: userId,
+        submittedAt: new Date()
+      });
+
+      await collection.save();
+      console.log('✅ Created new counter sale cash collection:', collection._id);
+
+    } else {
+      // Update existing collection - ensure it's marked as counter sale collection
+      collection.isCounterSaleCollection = true;
+      
+      if (!collection.counterSalesCollection) {
+        collection.counterSalesCollection = {
+          orders: [],
+          totalExpected: 0,
+          totalCashCollected: 0,
+          totalCollected: 0
+        };
+      }
+
+      // Check if this order already exists in the collection
+      const existingOrderIndex = collection.counterSalesCollection.orders.findIndex(
+        o => o.counterSaleOrderId?.toString() === orderId.toString()
+      );
+
+      if (existingOrderIndex >= 0) {
+        // Update existing order entry
+        const existingOrder = collection.counterSalesCollection.orders[existingOrderIndex];
+        
+        // Add to existing cash collection
+        if (!existingOrder.cashCollection) {
+          existingOrder.cashCollection = {
+            denominations: [],
+            coins: 0,
+            totalCash: 0
+          };
+        }
+
+        // Merge denominations - using correct field names: noteValue, noteCount, totalValue
+        for (const newDenom of denominationArray) {
+          const existingDenom = existingOrder.cashCollection.denominations.find(
+            d => d.noteValue === newDenom.noteValue
+          );
+          if (existingDenom) {
+            existingDenom.noteCount += newDenom.noteCount;
+            existingDenom.totalValue += newDenom.totalValue;
+          } else {
+            existingOrder.cashCollection.denominations.push(newDenom);
+          }
+        }
+
+        existingOrder.cashCollection.coins += coinsTotal;
+        existingOrder.cashCollection.totalCash += (denominationTotal > 0 ? denominationTotal : amount);
+        existingOrder.cashCollection.collectedAt = new Date();
+        existingOrder.totalCollected += amount;
+
+        collection.counterSalesCollection.orders[existingOrderIndex] = existingOrder;
+      } else {
+        // Add new order entry
+        collection.counterSalesCollection.orders.push({
+          counterSaleOrderId: orderId,
+          orderNumber,
+          customerName,
+          customerPhone,
+          customerType,
+          expectedAmount: amount,
+          cashCollection: {
+            denominations: denominationArray,
+            coins: coinsTotal,
+            totalCash: denominationTotal > 0 ? denominationTotal : amount,
+            collectedAt: new Date()
+          },
+          totalCollected: amount,
+          notes,
+          submittedAt: new Date()
+        });
+      }
+
+      // Recalculate totals
+      let totalCashCollected = 0;
+      let totalExpected = 0;
+      let totalCollected = 0;
+
+      for (const order of collection.counterSalesCollection.orders) {
+        totalCashCollected += order.cashCollection?.totalCash || 0;
+        totalExpected += order.expectedAmount || 0;
+        totalCollected += order.totalCollected || 0;
+      }
+
+      collection.counterSalesCollection.totalCashCollected = totalCashCollected;
+      collection.counterSalesCollection.totalExpected = totalExpected;
+      collection.counterSalesCollection.totalCollected = totalCollected;
+
+      // Update grand totals
+      collection.totalCashCollected = (collection.totalCashCollected || 0) + (denominationTotal > 0 ? denominationTotal : amount);
+      collection.totalCollected = (collection.totalCollected || 0) + amount;
+
+      if (!collection.grandTotals) {
+        collection.grandTotals = {};
+      }
+      collection.grandTotals.totalCashCollected = (collection.grandTotals.totalCashCollected || 0) + (denominationTotal > 0 ? denominationTotal : amount);
+      collection.grandTotals.totalCollected = (collection.grandTotals.totalCollected || 0) + amount;
+      collection.grandTotals.counterSalesAmount = (collection.grandTotals.counterSalesAmount || 0) + amount;
+
+      collection.markModified('counterSalesCollection');
+      collection.markModified('grandTotals');
+
+      await collection.save();
+      console.log('✅ Updated counter sale cash collection:', collection._id);
+    }
+
+    return {
+      success: true,
+      collectionId: collection._id,
+      message: 'Counter sale cash payment recorded successfully',
+      denominationTotal,
+      denominationsRecorded: denominationArray.length > 0
+    };
+
+  } catch (error) {
+    console.error('❌ Error recording counter sale cash payment:', error);
     throw error;
   }
 };

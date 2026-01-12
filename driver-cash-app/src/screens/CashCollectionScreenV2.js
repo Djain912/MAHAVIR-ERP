@@ -10,10 +10,14 @@ import {
   ActivityIndicator,
   Modal,
   Animated,
+  PanResponder,
+  Dimensions,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getStoredUser } from '../services/authService';
 import { submitCashCollection } from '../services/cashCollectionService';
+
+const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 const DENOMINATIONS = [
   { value: 2000, label: '₹2000' },
@@ -26,9 +30,9 @@ const DENOMINATIONS = [
 ];
 
 const DISPATCH_TABS = [
-  { key: 'Picklist', label: 'Picklist', color: '#3B82F6' },
-  { key: 'CounterSales', label: 'Counter', color: '#10B981' },
-  { key: 'Common', label: 'Common', color: '#F59E0B' },
+  { key: 'Picklist', label: 'Picklist', color: '#000000' },
+  { key: 'CounterSales', label: 'Counter', color: '#000000' },
+  { key: 'Common', label: 'Common', color: '#000000' },
 ];
 
 // Default collection section state - SIMPLIFIED (only amounts for cheque/credit)
@@ -63,6 +67,7 @@ export default function CashCollectionScreenV2({ route, navigation }) {
   // Animation
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const slideAnim = useRef(new Animated.Value(20)).current;
+  const swipeAnim = useRef(new Animated.Value(0)).current;
   
   // Products for bill cancel
   const [products, setProducts] = useState([]);
@@ -87,6 +92,46 @@ export default function CashCollectionScreenV2({ route, navigation }) {
   const [bounceReceivedCash, setBounceReceivedCash] = useState('');
   const [bounceReceivedCheque, setBounceReceivedCheque] = useState('');
   const [notes, setNotes] = useState('');
+
+  // Swipe handler for tab navigation
+  const switchToTab = (direction) => {
+    const currentIndex = DISPATCH_TABS.findIndex(t => t.key === activeTab);
+    let newIndex = currentIndex;
+    
+    if (direction === 'left' && currentIndex < DISPATCH_TABS.length - 1) {
+      newIndex = currentIndex + 1;
+    } else if (direction === 'right' && currentIndex > 0) {
+      newIndex = currentIndex - 1;
+    }
+    
+    if (newIndex !== currentIndex) {
+      setActiveTab(DISPATCH_TABS[newIndex].key);
+    }
+  };
+
+  const panResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => false,
+      onMoveShouldSetPanResponder: (_, gestureState) => {
+        // Only respond to horizontal swipes
+        return Math.abs(gestureState.dx) > Math.abs(gestureState.dy) && Math.abs(gestureState.dx) > 20;
+      },
+      onPanResponderMove: (_, gestureState) => {
+        swipeAnim.setValue(gestureState.dx);
+      },
+      onPanResponderRelease: (_, gestureState) => {
+        if (gestureState.dx > 50) {
+          switchToTab('right');
+        } else if (gestureState.dx < -50) {
+          switchToTab('left');
+        }
+        Animated.spring(swipeAnim, {
+          toValue: 0,
+          useNativeDriver: true,
+        }).start();
+      },
+    })
+  ).current;
 
   // Wrapped setters with logging for debugging
   const handleSetCreditReceivedCash = (value) => {
@@ -636,50 +681,59 @@ export default function CashCollectionScreenV2({ route, navigation }) {
 
   const getTabColor = (tabKey) => {
     const tab = DISPATCH_TABS.find(t => t.key === tabKey);
-    return tab?.color || '#3B82F6';
+    return tab?.color || '#000000';
   };
 
   // Check if current tab is Common
   const isCommonTab = activeTab === 'Common';
+  
+  // Get current tab index for indicator
+  const currentTabIndex = DISPATCH_TABS.findIndex(t => t.key === activeTab);
+
+  // Render Tab Bar (used both top and bottom)
+  const renderTabBar = () => (
+    <View style={styles.tabBar}>
+      {DISPATCH_TABS.map((tab, index) => {
+        const isActive = activeTab === tab.key;
+        let tabTotals;
+        switch(tab.key) {
+          case 'Picklist': tabTotals = calculateSectionTotals(picklistCollection); break;
+          case 'CounterSales': tabTotals = calculateSectionTotals(counterSalesCollection); break;
+          case 'Common': tabTotals = { cashTotal: 0, chequeTotal: 0, creditTotal: 0, totalCollected: 0 }; break;
+          default: tabTotals = { totalCollected: 0 };
+        }
+
+        return (
+          <TouchableOpacity
+            key={tab.key}
+            style={[
+              styles.tab,
+              isActive && styles.tabActive
+            ]}
+            onPress={() => setActiveTab(tab.key)}
+          >
+            <Text style={[styles.tabLabel, isActive && styles.tabLabelActive]}>
+              {tab.label}
+            </Text>
+            <Text style={[styles.tabAmount, isActive && styles.tabAmountActive]}>
+              ₹{formatCurrency(tabTotals.totalCollected)}
+            </Text>
+          </TouchableOpacity>
+        );
+      })}
+    </View>
+  );
 
   return (
     <Animated.View style={[styles.container, { opacity: fadeAnim, transform: [{ translateY: slideAnim }] }]}>
-      {/* Tab Bar */}
-      <View style={styles.tabBar}>
-        {DISPATCH_TABS.map(tab => {
-          const isActive = activeTab === tab.key;
-          let tabTotals;
-          switch(tab.key) {
-            case 'Picklist': tabTotals = calculateSectionTotals(picklistCollection); break;
-            case 'CounterSales': tabTotals = calculateSectionTotals(counterSalesCollection); break;
-            case 'Common': tabTotals = { cashTotal: 0, chequeTotal: 0, creditTotal: 0, totalCollected: 0 }; break;
-            default: tabTotals = { totalCollected: 0 };
-          }
-
-          return (
-            <TouchableOpacity
-              key={tab.key}
-              style={[
-                styles.tab,
-                isActive && { backgroundColor: tab.color, borderBottomColor: tab.color }
-              ]}
-              onPress={() => setActiveTab(tab.key)}
-            >
-              <Text style={[styles.tabLabel, isActive && styles.tabLabelActive]}>
-                {tab.label}
-              </Text>
-              <Text style={[styles.tabAmount, isActive && styles.tabAmountActive]}>
-                ₹{formatCurrency(tabTotals.totalCollected)}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
-
-      <ScrollView style={styles.scrollView}>
-        {/* Expected Amount Card (not for Common tab) */}
-        {!isCommonTab && (
-          <View style={[styles.card, { borderLeftColor: getTabColor(activeTab), borderLeftWidth: 4 }]}>
+      <Animated.View 
+        style={[styles.swipeContainer, { transform: [{ translateX: swipeAnim }] }]}
+        {...panResponder.panHandlers}
+      >
+        <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}>
+          {/* Expected Amount Card (not for Common tab) */}
+          {!isCommonTab && (
+            <View style={[styles.card, { borderLeftColor: getTabColor(activeTab), borderLeftWidth: 4 }]}>
             <Text style={styles.cardTitle}>{activeTab} Expected</Text>
             <View style={styles.expectedRow}>
               <Text style={styles.expectedLabel}>Expected Amount:</Text>
@@ -700,7 +754,7 @@ export default function CashCollectionScreenV2({ route, navigation }) {
 
         {/* Cash Breakdown Display */}
         {sectionTotals.cashTotal > 0 && (
-          <View style={[styles.card, { backgroundColor: '#E0F2FE', borderColor: '#0EA5E9', borderWidth: 1 }]}>
+          <View style={[styles.card, { backgroundColor: '#F5F5F5', borderColor: '#000000', borderWidth: 1 }]}>
             <Text style={styles.cardTitle}>💰 Cash Breakdown</Text>
             <View style={styles.breakdownChipsContainer}>
               {section.denominations.map((denom, index) => {
@@ -1116,8 +1170,12 @@ export default function CashCollectionScreenV2({ route, navigation }) {
           )}
         </TouchableOpacity>
 
-        <View style={{ height: 50 }} />
+        <View style={{ height: 100 }} />
       </ScrollView>
+      </Animated.View>
+
+      {/* Bottom Tab Bar */}
+      {renderTabBar()}
 
       {/* Product Search Modal */}
       <Modal visible={showProductSearch} animationType="slide" transparent>
@@ -1159,41 +1217,50 @@ export default function CashCollectionScreenV2({ route, navigation }) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#FFFFFF',
+  },
+  swipeContainer: {
+    flex: 1,
   },
   tabBar: {
     flexDirection: 'row',
     backgroundColor: '#FFFFFF',
-    paddingHorizontal: 12,
+    paddingHorizontal: 8,
     paddingVertical: 8,
-    gap: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
+    gap: 6,
+    borderTopWidth: 2,
+    borderTopColor: '#000000',
   },
   tab: {
     flex: 1,
-    paddingVertical: 12,
-    paddingHorizontal: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 6,
     alignItems: 'center',
-    borderRadius: 12,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E0E0E0',
+  },
+  tabActive: {
+    backgroundColor: '#000000',
+    borderColor: '#000000',
   },
   tabLabel: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '700',
-    color: '#6B7280',
+    color: '#666666',
+    textTransform: 'uppercase',
   },
   tabLabelActive: {
     color: '#FFFFFF',
   },
   tabAmount: {
     fontSize: 10,
-    color: '#9CA3AF',
+    color: '#999999',
     marginTop: 3,
     fontWeight: '600',
   },
   tabAmountActive: {
-    color: 'rgba(255,255,255,0.9)',
+    color: 'rgba(255,255,255,0.8)',
   },
   scrollView: {
     flex: 1,
@@ -1202,23 +1269,19 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     marginHorizontal: 16,
     marginTop: 12,
-    borderRadius: 16,
-    padding: 18,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    elevation: 2,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#E0E0E0',
   },
   cardTitle: {
-    fontSize: 17,
-    fontWeight: '800',
-    color: '#111827',
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#000000',
     marginBottom: 10,
   },
   subtitle: {
     fontSize: 13,
-    color: '#6B7280',
+    color: '#666666',
     marginBottom: 14,
     lineHeight: 18,
   },
@@ -1226,27 +1289,29 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: '#F0FDF4',
+    backgroundColor: '#F5F5F5',
     padding: 14,
-    borderRadius: 12,
     marginBottom: 10,
+    borderWidth: 1,
+    borderColor: '#E0E0E0',
   },
   expectedLabel: {
     fontSize: 14,
-    color: '#166534',
+    color: '#000000',
     fontWeight: '600',
   },
   expectedValue: {
-    fontSize: 22,
-    fontWeight: '800',
-    color: '#059669',
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#000000',
   },
   billsList: {
     marginTop: 8,
     paddingVertical: 10,
     paddingHorizontal: 12,
-    backgroundColor: '#F9FAFB',
-    borderRadius: 10,
+    backgroundColor: '#F5F5F5',
+    borderWidth: 1,
+    borderColor: '#E0E0E0',
   },
   billItem: {
     flexDirection: 'row',
@@ -1255,35 +1320,33 @@ const styles = StyleSheet.create({
   },
   billNumber: {
     fontSize: 13,
-    color: '#6B7280',
+    color: '#666666',
   },
   billAmount: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#374151',
+    color: '#000000',
   },
   addBtn: {
-    backgroundColor: '#FEE2E2',
+    backgroundColor: '#FFFFFF',
     padding: 14,
-    borderRadius: 12,
     alignItems: 'center',
     marginBottom: 14,
-    borderWidth: 1.5,
-    borderColor: '#FECACA',
+    borderWidth: 1,
+    borderColor: '#000000',
     borderStyle: 'dashed',
   },
   addBtnText: {
-    color: '#DC2626',
+    color: '#000000',
     fontWeight: '700',
     fontSize: 14,
   },
   cancelItemCard: {
-    backgroundColor: '#FEF2F2',
+    backgroundColor: '#F5F5F5',
     padding: 14,
-    borderRadius: 12,
     marginBottom: 10,
     borderWidth: 1,
-    borderColor: '#FECACA',
+    borderColor: '#000000',
   },
   itemHeader: {
     flexDirection: 'row',
@@ -1294,12 +1357,12 @@ const styles = StyleSheet.create({
   itemName: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#111827',
+    color: '#000000',
     flex: 1,
   },
   removeBtn: {
     fontSize: 20,
-    color: '#DC2626',
+    color: '#000000',
     fontWeight: 'bold',
     paddingHorizontal: 10,
   },
@@ -1312,7 +1375,7 @@ const styles = StyleSheet.create({
   },
   inputLabel: {
     fontSize: 11,
-    color: '#6B7280',
+    color: '#666666',
     marginBottom: 5,
     fontWeight: '600',
     textTransform: 'uppercase',
@@ -1320,26 +1383,26 @@ const styles = StyleSheet.create({
   smallInput: {
     backgroundColor: '#FFFFFF',
     padding: 10,
-    borderRadius: 10,
-    borderWidth: 1.5,
-    borderColor: '#E5E7EB',
+    borderWidth: 1,
+    borderColor: '#000000',
     fontSize: 15,
     fontWeight: '600',
     textAlign: 'center',
   },
   itemTotal: {
     fontSize: 17,
-    fontWeight: '800',
-    color: '#DC2626',
+    fontWeight: '700',
+    color: '#000000',
     paddingTop: 10,
   },
   denominationRow: {
     flexDirection: 'row',
     alignItems: 'center',
     marginBottom: 10,
-    backgroundColor: '#F9FAFB',
+    backgroundColor: '#F5F5F5',
     padding: 12,
-    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E0E0E0',
   },
   denominationLabel: {
     flex: 1,
@@ -1347,13 +1410,12 @@ const styles = StyleSheet.create({
   denominationText: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#111827',
+    color: '#000000',
   },
   denominationInput: {
     width: 72,
-    borderWidth: 1.5,
-    borderColor: '#E5E7EB',
-    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#000000',
     padding: 10,
     fontSize: 16,
     textAlign: 'center',
@@ -1364,27 +1426,27 @@ const styles = StyleSheet.create({
   denominationTotal: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#059669',
+    color: '#000000',
     minWidth: 75,
     textAlign: 'right',
   },
   coinsSection: {
     marginTop: 14,
     padding: 14,
-    backgroundColor: '#FEF9C3',
-    borderRadius: 12,
+    backgroundColor: '#F5F5F5',
+    borderWidth: 1,
+    borderColor: '#000000',
   },
   coinsLabel: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#854D0E',
+    color: '#000000',
     marginBottom: 10,
   },
   coinsInput: {
     backgroundColor: '#FFFFFF',
-    borderWidth: 1.5,
-    borderColor: '#E5E7EB',
-    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#000000',
     padding: 12,
     fontSize: 16,
     fontWeight: '600',
@@ -1396,22 +1458,21 @@ const styles = StyleSheet.create({
     marginTop: 14,
     paddingTop: 14,
     borderTopWidth: 2,
-    borderTopColor: '#E5E7EB',
+    borderTopColor: '#000000',
   },
   totalLabel: {
     fontSize: 16,
-    fontWeight: '800',
-    color: '#111827',
+    fontWeight: '700',
+    color: '#000000',
   },
   totalValue: {
     fontSize: 20,
-    fontWeight: '800',
-    color: '#059669',
+    fontWeight: '700',
+    color: '#000000',
   },
   input: {
-    borderWidth: 1.5,
-    borderColor: '#E5E7EB',
-    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#000000',
     padding: 14,
     fontSize: 16,
     backgroundColor: '#FFFFFF',
@@ -1426,31 +1487,32 @@ const styles = StyleSheet.create({
     paddingTop: 10,
     marginTop: 6,
     borderTopWidth: 1,
-    borderTopColor: '#E5E7EB',
+    borderTopColor: '#E0E0E0',
   },
   summaryLabel: {
     fontSize: 14,
-    color: '#6B7280',
+    color: '#666666',
   },
   summaryValue: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#111827',
+    color: '#000000',
   },
   varianceRow: {
-    backgroundColor: '#F0F9FF',
+    backgroundColor: '#F5F5F5',
     padding: 12,
-    borderRadius: 10,
     marginTop: 10,
+    borderWidth: 1,
+    borderColor: '#000000',
   },
   varianceLabel: {
     fontSize: 15,
-    fontWeight: '800',
-    color: '#111827',
+    fontWeight: '700',
+    color: '#000000',
   },
   varianceValue: {
     fontSize: 17,
-    fontWeight: '800',
+    fontWeight: '700',
   },
   commonFieldGroup: {
     marginBottom: 18,
@@ -1458,7 +1520,7 @@ const styles = StyleSheet.create({
   commonFieldLabel: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#854D0E',
+    color: '#000000',
     marginBottom: 10,
   },
   grandTotalRow: {
@@ -1476,25 +1538,19 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
   },
   submitButton: {
-    backgroundColor: '#111827',
+    backgroundColor: '#000000',
     marginHorizontal: 16,
     marginTop: 16,
     padding: 18,
-    borderRadius: 16,
     alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 8,
-    elevation: 4,
   },
   submitButtonDisabled: {
-    backgroundColor: '#9CA3AF',
+    backgroundColor: '#CCCCCC',
   },
   submitButtonText: {
     color: '#FFFFFF',
-    fontSize: 17,
-    fontWeight: '800',
+    fontSize: 16,
+    fontWeight: '700',
   },
   // Modal styles
   modalOverlay: {
@@ -1504,10 +1560,10 @@ const styles = StyleSheet.create({
   },
   modalContent: {
     backgroundColor: '#FFFFFF',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
     padding: 20,
     maxHeight: '80%',
+    borderTopWidth: 2,
+    borderTopColor: '#000000',
   },
   modalHeader: {
     flexDirection: 'row',
@@ -1516,23 +1572,22 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   modalTitle: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: '#111827',
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#000000',
   },
   modalClose: {
     fontSize: 28,
-    color: '#6B7280',
+    color: '#666666',
     padding: 4,
   },
   searchInput: {
-    borderWidth: 1.5,
-    borderColor: '#E5E7EB',
-    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#000000',
     padding: 14,
     fontSize: 16,
     marginBottom: 14,
-    backgroundColor: '#F9FAFB',
+    backgroundColor: '#FFFFFF',
   },
   productList: {
     maxHeight: 400,
@@ -1540,21 +1595,21 @@ const styles = StyleSheet.create({
   productItem: {
     padding: 16,
     borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
+    borderBottomColor: '#E0E0E0',
   },
   productName: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#111827',
+    color: '#000000',
   },
   productCode: {
     fontSize: 12,
-    color: '#6B7280',
+    color: '#666666',
     marginTop: 3,
   },
   productPrice: {
     fontSize: 14,
-    color: '#059669',
+    color: '#000000',
     fontWeight: '700',
     marginTop: 3,
   },
@@ -1565,21 +1620,20 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   breakdownChip: {
-    backgroundColor: '#F0F9FF',
-    borderRadius: 10,
+    backgroundColor: '#FFFFFF',
     paddingHorizontal: 14,
     paddingVertical: 10,
-    borderWidth: 1.5,
-    borderColor: '#BAE6FD',
+    borderWidth: 1,
+    borderColor: '#000000',
   },
   breakdownChipText: {
     fontSize: 14,
-    fontWeight: '800',
-    color: '#0369A1',
+    fontWeight: '700',
+    color: '#000000',
   },
   breakdownChipAmount: {
     fontSize: 12,
-    color: '#0EA5E9',
+    color: '#666666',
     marginTop: 3,
     fontWeight: '600',
   },

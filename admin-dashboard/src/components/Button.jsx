@@ -1,6 +1,6 @@
 /**
  * Button Component
- * Reusable button with consistent theme styling
+ * Clean black & white button styling
  */
 
 import React from 'react';
@@ -16,22 +16,22 @@ const Button = ({
   className = '',
   icon: Icon,
 }) => {
-  const baseClasses = 'font-bold disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-1 border border-black uppercase';
+  const baseClasses = 'font-semibold disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-1.5 border transition-colors duration-100';
   
   const sizeClasses = {
-    sm: 'px-2 py-1 text-[10px]',
-    md: 'px-3 py-1.5 text-[11px]',
-    lg: 'px-4 py-2 text-xs',
+    sm: 'px-2 py-1 text-xs',
+    md: 'px-3 py-1.5 text-sm',
+    lg: 'px-4 py-2 text-sm',
   };
   
   const variantClasses = {
     primary: 'bg-black text-white hover:bg-gray-800 border-black',
     secondary: 'bg-white text-black hover:bg-gray-100 border-black',
     success: 'bg-black text-white hover:bg-gray-800 border-black',
-    danger: 'bg-rose-600 text-white hover:bg-rose-700 border-rose-700',
-    warning: 'bg-gray-200 text-black hover:bg-gray-300 border-black',
-    outline: 'border border-black bg-white text-black hover:bg-gray-100',
-    ghost: 'text-black bg-gray-100 hover:bg-gray-200 border-gray-400',
+    danger: 'bg-black text-white hover:bg-gray-800 border-black',
+    warning: 'bg-gray-100 text-black hover:bg-gray-200 border-black',
+    outline: 'bg-white text-black hover:bg-gray-50 border-black',
+    ghost: 'bg-transparent text-black hover:bg-gray-100 border-transparent',
   };
 
   return (

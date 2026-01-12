@@ -60,7 +60,25 @@ export default function CounterSales() {
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [showDetailsModal, setShowDetailsModal] = useState(false);
   const [approveData, setApproveData] = useState({ items: [], notes: '' });
-  const [paymentData, setPaymentData] = useState({ paymentType: 'Cash', amount: 0, chequeNumber: '', bankName: '' });
+  const [paymentData, setPaymentData] = useState({ 
+    paymentType: 'Cash', 
+    amount: 0, 
+    chequeNumber: '', 
+    bankName: '',
+    denominations: {
+      note2000: 0,
+      note500: 0,
+      note200: 0,
+      note100: 0,
+      note50: 0,
+      note20: 0,
+      note10: 0,
+      coin10: 0,
+      coin5: 0,
+      coin2: 0,
+      coin1: 0
+    }
+  });
 
   const [formData, setFormData] = useState({
     customerType: 'Walk-in',
@@ -361,7 +379,20 @@ export default function CounterSales() {
       amount: pendingAmount > 0 ? pendingAmount : 0,
       chequeNumber: '',
       bankName: '',
-      chequeDate: ''
+      chequeDate: '',
+      denominations: {
+        note2000: 0,
+        note500: 0,
+        note200: 0,
+        note100: 0,
+        note50: 0,
+        note20: 0,
+        note10: 0,
+        coin10: 0,
+        coin5: 0,
+        coin2: 0,
+        coin1: 0
+      }
     });
     setShowPaymentModal(true);
   };
@@ -376,6 +407,28 @@ export default function CounterSales() {
     const total = order?.totalAmount || 0;
     const paid = calculatePaidAmount(order);
     return total - paid;
+  };
+
+  // Helper function to calculate denomination total for payment
+  const calculatePaymentDenominationTotal = (denominations) => {
+    if (!denominations) return 0;
+    return DENOMINATION_FIELDS.reduce((sum, field) => {
+      return sum + ((denominations[field.key] || 0) * field.value);
+    }, 0);
+  };
+
+  // Helper function to handle payment denomination change
+  const handlePaymentDenominationChange = (key, count) => {
+    const newDenominations = {
+      ...paymentData.denominations,
+      [key]: parseInt(count) || 0
+    };
+    const denominationTotal = calculatePaymentDenominationTotal(newDenominations);
+    setPaymentData({
+      ...paymentData,
+      denominations: newDenominations,
+      amount: denominationTotal // Auto-update amount based on denomination total
+    });
   };
 
   const handleMarkPaid = async () => {
@@ -400,14 +453,14 @@ export default function CounterSales() {
     const colors = {
       Pending: 'bg-gray-200 text-gray-800 border border-black',
       Approved: 'bg-white text-black border border-black',
-      Cancelled: 'bg-rose-100 text-rose-700 border border-rose-700'
+      Cancelled: 'bg-gray-100 text-gray-700 border border-gray-700'
     };
     return colors[status] || 'bg-gray-100 text-gray-700 border border-gray-400';
   };
 
   const getPaymentBadge = (status) => {
     const colors = {
-      Credited: 'bg-rose-100 text-rose-700 border border-rose-700',
+      Credited: 'bg-gray-100 text-gray-700 border border-gray-700',
       Partial: 'bg-gray-200 text-gray-800 border border-black',
       Paid: 'bg-white text-black border border-black'
     };
@@ -457,7 +510,7 @@ export default function CounterSales() {
         </div>
         <button 
           onClick={() => setShowModal(true)}
-          className="px-3 py-1 bg-rose-600 border border-black text-[11px] font-bold text-white hover:bg-rose-700 transition-colors"
+          className="px-3 py-1 bg-black border border-black text-[11px] font-bold text-white hover:bg-gray-800 transition-colors"
         >
           New Sale
         </button>
@@ -476,12 +529,12 @@ export default function CounterSales() {
           <FaClipboardList size={12} />
           Counter Sale Orders
           {orders.filter(o => o.status === 'Pending').length > 0 && (
-            <span className="bg-rose-600 text-white text-[10px] px-1 py-0.5">
+            <span className="bg-black text-white text-[10px] px-1 py-0.5">
               {orders.filter(o => o.status === 'Pending').length}
             </span>
           )}
         </button>
-        <button
+        {/* <button
           onClick={() => setActiveTab('sales')}
           className={`flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold border-l border-black transition-colors ${
             activeTab === 'sales'
@@ -491,7 +544,7 @@ export default function CounterSales() {
         >
           <FaShoppingCart size={12} />
           Direct Sales
-        </button>
+        </button> */}
       </div>
 
       {/* Counter Sale Orders Tab */}
@@ -504,7 +557,7 @@ export default function CounterSales() {
               <select
                 value={orderFilter.status}
                 onChange={(e) => setOrderFilter({ ...orderFilter, status: e.target.value })}
-                className="w-full px-1.5 py-1 text-[11px] border border-black focus:ring-1 focus:ring-rose-400 bg-white"
+                className="w-full px-1.5 py-1 text-[11px] border border-black focus:ring-1 focus:ring-gray-400 bg-white"
               >
                 <option value="">All Status</option>
                 <option value="Pending">Pending</option>
@@ -517,7 +570,7 @@ export default function CounterSales() {
               <select
                 value={orderFilter.paymentStatus}
                 onChange={(e) => setOrderFilter({ ...orderFilter, paymentStatus: e.target.value })}
-                className="w-full px-1.5 py-1 text-[11px] border border-black focus:ring-1 focus:ring-rose-400 bg-white"
+                className="w-full px-1.5 py-1 text-[11px] border border-black focus:ring-1 focus:ring-gray-400 bg-white"
               >
                 <option value="">All Payments</option>
                 <option value="Credited">Unpaid</option>
@@ -560,7 +613,7 @@ export default function CounterSales() {
                     </tr>
                   ) : (
                     orders.map((order, index) => (
-                      <tr key={order._id} className={`border-b border-gray-300 ${index % 2 === 0 ? 'bg-white' : 'bg-gray-50'} hover:bg-rose-50`}>
+                      <tr key={order._id} className={`border-b border-gray-300 ${index % 2 === 0 ? 'bg-white' : 'bg-gray-50'} hover:bg-gray-100`}>
                         <td className="px-2 py-1 whitespace-nowrap text-[11px] font-bold text-black">
                           {order.orderNumber}
                         </td>
@@ -605,14 +658,14 @@ export default function CounterSales() {
                               <>
                                 <button
                                   onClick={() => handleDownloadBill(order._id)}
-                                  className="p-1.5 text-xs font-medium text-green-600 hover:text-green-800 hover:bg-green-50 rounded-lg transition-colors"
+                                  className="p-1.5 text-xs font-medium text-gray-700 hover:text-gray-900 hover:bg-gray-100 rounded-lg transition-colors"
                                   title="Download Bill PDF"
                                 >
                                   <FaFilePdf size={14} />
                                 </button>
                                 <button
                                   onClick={() => handleRegenerateBill(order._id)}
-                                  className="p-1.5 text-xs font-medium text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded-lg transition-colors"
+                                  className="p-1.5 text-xs font-medium text-gray-600 hover:text-gray-800 hover:bg-gray-50 rounded-lg transition-colors"
                                   title="Regenerate Bill"
                                 >
                                   <FaSync size={12} />
@@ -669,7 +722,7 @@ export default function CounterSales() {
                 type="date"
                 value={selectedDate}
                 onChange={(e) => setSelectedDate(e.target.value)}
-                className="w-full px-1.5 py-1 text-[11px] border border-black focus:ring-1 focus:ring-rose-400"
+                className="w-full px-1.5 py-1 text-[11px] border border-black focus:ring-1 focus:ring-gray-400"
               />
             </div>
           </div>
@@ -698,7 +751,7 @@ export default function CounterSales() {
                     </tr>
                   ) : (
                     sales.map((sale, index) => (
-                      <tr key={sale._id} className={`border-b border-gray-300 ${index % 2 === 0 ? 'bg-white' : 'bg-gray-50'} hover:bg-rose-50`}>
+                      <tr key={sale._id} className={`border-b border-gray-300 ${index % 2 === 0 ? 'bg-white' : 'bg-gray-50'} hover:bg-gray-100`}>
                         <td className="px-2 py-1 whitespace-nowrap text-[11px] font-bold text-black">
                           {sale.saleNumber}
                         </td>
@@ -723,7 +776,7 @@ export default function CounterSales() {
                         <td className="px-2 py-1 whitespace-nowrap">
                           <button
                             onClick={() => handleDelete(sale._id)}
-                            className="px-1.5 py-0.5 text-[10px] font-bold text-rose-600 border border-rose-600 hover:bg-rose-50"
+                            className="px-1.5 py-0.5 text-[10px] font-bold text-gray-700 border border-gray-700 hover:bg-gray-100"
                           >
                             Delete
                           </button>
@@ -749,8 +802,8 @@ export default function CounterSales() {
       >
         <form onSubmit={handleSubmit} className="space-y-4 max-h-[70vh] overflow-y-auto">
           {/* Customer Details */}
-          <div className="border-b border-slate-200 pb-4">
-            <h3 className="font-semibold text-slate-800 mb-3">Customer Details</h3>
+          <div className="border-b border-gray-200 pb-4">
+            <h3 className="font-semibold text-gray-800 mb-3">Customer Details</h3>
             <div className="grid grid-cols-2 gap-4">
               <Select
                 label="Customer Type"
@@ -802,13 +855,13 @@ export default function CounterSales() {
           </div>
 
           {/* Items */}
-          <div className="border-b border-slate-200 pb-4">
+          <div className="border-b border-gray-200 pb-4">
             <div className="flex justify-between items-center mb-3">
-              <h3 className="font-semibold text-slate-800">Items</h3>
+              <h3 className="font-semibold text-gray-800">Items</h3>
               <button
                 type="button"
                 onClick={handleAddItem}
-                className="text-slate-700 text-sm hover:text-slate-900 font-medium"
+                className="text-gray-700 text-sm hover:text-gray-900 font-medium"
               >
                 + Add Item
               </button>
@@ -852,7 +905,7 @@ export default function CounterSales() {
                     <button
                       type="button"
                       onClick={() => handleRemoveItem(index)}
-                      className="px-3 py-2 text-rose-600 hover:bg-rose-50 rounded-xl"
+                      className="px-3 py-2 text-gray-600 hover:bg-gray-100 rounded-xl"
                     >
                       ×
                     </button>
@@ -861,9 +914,9 @@ export default function CounterSales() {
               </div>
             ))}
 
-            <div className="flex justify-between items-center mt-3 pt-3 border-t border-slate-200">
-              <span className="font-medium text-slate-700">Subtotal:</span>
-              <span className="text-lg font-bold text-slate-800">₹{calculateItemsTotal().toFixed(2)}</span>
+            <div className="flex justify-between items-center mt-3 pt-3 border-t border-gray-200">
+              <span className="font-medium text-gray-700">Subtotal:</span>
+              <span className="text-lg font-bold text-gray-800">₹{calculateItemsTotal().toFixed(2)}</span>
             </div>
 
             <Input
@@ -874,7 +927,7 @@ export default function CounterSales() {
               onChange={(e) => setFormData({ ...formData, discount: parseFloat(e.target.value) || 0 })}
             />
 
-            <div className="flex justify-between items-center text-lg font-bold text-slate-800">
+            <div className="flex justify-between items-center text-lg font-bold text-gray-800">
               <span>Final Amount:</span>
               <span>₹{calculateFinalAmount().toFixed(2)}</span>
             </div>
@@ -882,7 +935,7 @@ export default function CounterSales() {
 
           {/* Payment */}
           <div>
-            <h3 className="font-semibold text-slate-800 mb-3">Payment Details</h3>
+            <h3 className="font-semibold text-gray-800 mb-3">Payment Details</h3>
             <Select
               label="Payment Mode"
               required
@@ -893,22 +946,22 @@ export default function CounterSales() {
 
             {(formData.paymentMode === 'Cash' || formData.paymentMode === 'Mixed') && (
               <div className="mt-4">
-                <h4 className="font-medium text-slate-700 mb-2">Cash Received</h4>
+                <h4 className="font-medium text-gray-700 mb-2">Cash Received</h4>
                 <div className="grid grid-cols-3 gap-2">
                   {DENOMINATION_FIELDS.map((field) => (
                     <div key={field.key}>
-                      <label className="text-xs text-slate-600">{field.label}</label>
+                      <label className="text-xs text-gray-600">{field.label}</label>
                       <input
                         type="number"
                         min="0"
                         value={formData.cashReceived[field.key]}
                         onChange={(e) => handleDenominationChange(field.key, e.target.value)}
-                        className="w-full px-2 py-1 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-slate-500"
+                        className="w-full px-2 py-1 text-sm border border-gray-300 rounded-xl focus:ring-2 focus:ring-gray-500"
                       />
                     </div>
                   ))}
                 </div>
-                <div className="mt-2 text-right font-semibold text-slate-800">
+                <div className="mt-2 text-right font-semibold text-gray-800">
                   Cash Total: ₹{calculateCashTotal()}
                 </div>
               </div>
@@ -954,10 +1007,10 @@ export default function CounterSales() {
             )}
 
             {(formData.paymentMode === 'Cash' || formData.paymentMode === 'Mixed') && (
-              <div className="mt-4 p-4 bg-emerald-50 rounded-xl">
+              <div className="mt-4 p-4 bg-gray-100 border-2 border-black">
                 <div className="flex justify-between items-center">
-                  <span className="font-semibold text-slate-700">Change to Return:</span>
-                  <span className="text-xl font-bold text-emerald-600">
+                  <span className="font-bold text-black">Change to Return:</span>
+                  <span className="text-xl font-bold text-black">
                     ₹{calculateChange().toFixed(2)}
                   </span>
                 </div>
@@ -995,20 +1048,20 @@ export default function CounterSales() {
         {selectedOrder && (
           <div className="space-y-4 max-h-[70vh] overflow-y-auto">
             {/* Customer Info */}
-            <div className="bg-slate-50 p-3 rounded-lg">
-              <div className="text-sm font-medium text-slate-800">{selectedOrder.customerName}</div>
-              <div className="text-xs text-slate-500">{selectedOrder.customerPhone} • {selectedOrder.customerType}</div>
+            <div className="bg-gray-50 p-3 rounded-lg">
+              <div className="text-sm font-medium text-gray-800">{selectedOrder.customerName}</div>
+              <div className="text-xs text-gray-500">{selectedOrder.customerPhone} • {selectedOrder.customerType}</div>
             </div>
 
             {/* Items with Price Setting */}
             <div>
-              <h3 className="text-sm font-semibold text-slate-700 mb-2">Set Prices for Items</h3>
+              <h3 className="text-sm font-semibold text-gray-700 mb-2">Set Prices for Items</h3>
               <div className="space-y-2">
                 {approveData.items.map((item, idx) => (
-                  <div key={idx} className="flex items-center gap-3 p-2 bg-slate-50 rounded-lg">
+                  <div key={idx} className="flex items-center gap-3 p-2 bg-gray-50 rounded-lg">
                     <div className="flex-1">
-                      <div className="text-sm font-medium text-slate-800">{item.productName}</div>
-                      <div className="text-xs text-slate-500">{item.productCode}</div>
+                      <div className="text-sm font-medium text-gray-800">{item.productName}</div>
+                      <div className="text-xs text-gray-500">{item.productCode}</div>
                     </div>
                     <div className="w-20">
                       <input
@@ -1020,7 +1073,7 @@ export default function CounterSales() {
                           newItems[idx].quantity = parseInt(e.target.value) || 0;
                           setApproveData({ ...approveData, items: newItems });
                         }}
-                        className="w-full px-2 py-1 text-sm border border-slate-300 rounded-lg text-center"
+                        className="w-full px-2 py-1 text-sm border border-gray-300 rounded-lg text-center"
                       />
                     </div>
                     <div className="w-24">
@@ -1034,10 +1087,10 @@ export default function CounterSales() {
                           newItems[idx].pricePerUnit = parseFloat(e.target.value) || 0;
                           setApproveData({ ...approveData, items: newItems });
                         }}
-                        className="w-full px-2 py-1 text-sm border border-slate-300 rounded-lg text-right"
+                        className="w-full px-2 py-1 text-sm border border-gray-300 rounded-lg text-right"
                       />
                     </div>
-                    <div className="w-24 text-right text-sm font-medium text-slate-800">
+                    <div className="w-24 text-right text-sm font-medium text-gray-800">
                       ₹{(item.quantity * item.pricePerUnit).toFixed(2)}
                     </div>
                   </div>
@@ -1046,20 +1099,20 @@ export default function CounterSales() {
             </div>
 
             {/* Total */}
-            <div className="flex justify-between items-center p-3 bg-emerald-50 rounded-lg">
-              <span className="font-semibold text-slate-700">Total Amount:</span>
-              <span className="text-xl font-bold text-emerald-600">
+            <div className="flex justify-between items-center p-3 bg-gray-100 border-2 border-black">
+              <span className="font-bold text-black">Total Amount:</span>
+              <span className="text-xl font-bold text-black">
                 ₹{approveData.items.reduce((sum, item) => sum + (item.quantity * item.pricePerUnit), 0).toFixed(2)}
               </span>
             </div>
 
             {/* Notes */}
             <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Notes (Optional)</label>
+              <label className="block text-xs font-medium text-gray-600 mb-1">Notes (Optional)</label>
               <textarea
                 value={approveData.notes}
                 onChange={(e) => setApproveData({ ...approveData, notes: e.target.value })}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg"
                 rows={2}
               />
             </div>
@@ -1088,11 +1141,11 @@ export default function CounterSales() {
         {selectedOrder && (
           <div className="space-y-4 max-h-[70vh] overflow-y-auto">
             {/* Order Summary */}
-            <div className="bg-slate-50 p-4 rounded-lg">
+            <div className="bg-gray-50 p-4 rounded-lg">
               <div className="flex justify-between items-start mb-3">
                 <div>
-                  <div className="text-sm font-medium text-slate-800">{selectedOrder.orderNumber}</div>
-                  <div className="text-xs text-slate-500">{selectedOrder.customerName} • {selectedOrder.customerPhone}</div>
+                  <div className="text-sm font-medium text-gray-800">{selectedOrder.orderNumber}</div>
+                  <div className="text-xs text-gray-500">{selectedOrder.customerName} • {selectedOrder.customerPhone}</div>
                 </div>
                 <span className={`px-2 py-1 rounded-full text-xs font-medium ${getPaymentBadge(selectedOrder.paymentStatus)}`}>
                   {selectedOrder.paymentStatus}
@@ -1100,18 +1153,18 @@ export default function CounterSales() {
               </div>
               
               {/* Payment Summary */}
-              <div className="grid grid-cols-3 gap-3 pt-3 border-t border-slate-200">
+              <div className="grid grid-cols-3 gap-3 pt-3 border-t border-gray-200">
                 <div className="text-center">
-                  <div className="text-lg font-bold text-slate-800">₹{(selectedOrder.totalAmount || 0).toFixed(2)}</div>
-                  <div className="text-xs text-slate-500">Total</div>
+                  <div className="text-lg font-bold text-gray-800">₹{(selectedOrder.totalAmount || 0).toFixed(2)}</div>
+                  <div className="text-xs text-gray-500">Total</div>
                 </div>
                 <div className="text-center">
-                  <div className="text-lg font-bold text-emerald-600">₹{calculatePaidAmount(selectedOrder).toFixed(2)}</div>
-                  <div className="text-xs text-slate-500">Paid</div>
+                  <div className="text-lg font-bold text-black">₹{calculatePaidAmount(selectedOrder).toFixed(2)}</div>
+                  <div className="text-xs text-gray-600">Paid</div>
                 </div>
                 <div className="text-center">
-                  <div className="text-lg font-bold text-rose-600">₹{calculatePendingAmount(selectedOrder).toFixed(2)}</div>
-                  <div className="text-xs text-slate-500">Pending</div>
+                  <div className="text-lg font-bold text-black">₹{calculatePendingAmount(selectedOrder).toFixed(2)}</div>
+                  <div className="text-xs text-gray-600">Pending</div>
                 </div>
               </div>
             </div>
@@ -1119,36 +1172,36 @@ export default function CounterSales() {
             {/* Payment History */}
             {selectedOrder.paymentDetails && selectedOrder.paymentDetails.length > 0 && (
               <div>
-                <h3 className="text-sm font-semibold text-slate-700 mb-2">Payment History</h3>
-                <div className="border border-slate-200 rounded-lg overflow-hidden">
-                  <table className="min-w-full divide-y divide-slate-200">
-                    <thead className="bg-slate-50">
+                <h3 className="text-sm font-semibold text-gray-700 mb-2">Payment History</h3>
+                <div className="border border-gray-200 rounded-lg overflow-hidden">
+                  <table className="min-w-full divide-y divide-gray-200">
+                    <thead className="bg-gray-50">
                       <tr>
-                        <th className="px-3 py-2 text-left text-xs font-medium text-slate-500">Date</th>
-                        <th className="px-3 py-2 text-left text-xs font-medium text-slate-500">Mode</th>
-                        <th className="px-3 py-2 text-right text-xs font-medium text-slate-500">Amount</th>
-                        <th className="px-3 py-2 text-left text-xs font-medium text-slate-500">Details</th>
+                        <th className="px-3 py-2 text-left text-xs font-medium text-gray-500">Date</th>
+                        <th className="px-3 py-2 text-left text-xs font-medium text-gray-500">Mode</th>
+                        <th className="px-3 py-2 text-right text-xs font-medium text-gray-500">Amount</th>
+                        <th className="px-3 py-2 text-left text-xs font-medium text-gray-500">Details</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-200 bg-white">
+                    <tbody className="divide-y divide-gray-200 bg-white">
                       {selectedOrder.paymentDetails.map((payment, idx) => (
                         <tr key={idx}>
-                          <td className="px-3 py-2 text-xs text-slate-600">
+                          <td className="px-3 py-2 text-xs text-gray-600">
                             {payment.paidAt ? new Date(payment.paidAt).toLocaleDateString() : '-'}
                           </td>
                           <td className="px-3 py-2">
-                            <span className={`px-2 py-0.5 rounded text-xs font-medium ${
-                              payment.paymentType === 'Cash' ? 'bg-emerald-100 text-emerald-700' :
-                              payment.paymentType === 'Cheque' ? 'bg-blue-100 text-blue-700' :
-                              'bg-amber-100 text-amber-700'
+                            <span className={`px-2 py-0.5 text-xs font-bold ${
+                              payment.paymentType === 'Cash' ? 'bg-black text-white' :
+                              payment.paymentType === 'Cheque' ? 'bg-gray-100 text-black border border-black' :
+                              'bg-white text-black border border-black'
                             }`}>
                               {payment.paymentType}
                             </span>
                           </td>
-                          <td className="px-3 py-2 text-right text-sm font-medium text-slate-800">
+                          <td className="px-3 py-2 text-right text-sm font-medium text-gray-800">
                             ₹{(payment.amount || 0).toFixed(2)}
                           </td>
-                          <td className="px-3 py-2 text-xs text-slate-500">
+                          <td className="px-3 py-2 text-xs text-gray-500">
                             {payment.paymentType === 'Cheque' && (
                               <span>#{payment.chequeNumber} • {payment.bankName}</span>
                             )}
@@ -1163,76 +1216,119 @@ export default function CounterSales() {
 
             {/* New Payment Form - Only show if there's pending amount */}
             {calculatePendingAmount(selectedOrder) > 0 ? (
-              <div className="border-t border-slate-200 pt-4">
-                <h3 className="text-sm font-semibold text-slate-700 mb-3">Add New Payment</h3>
+              <div className="border-t border-gray-200 pt-4">
+                <h3 className="text-sm font-semibold text-gray-700 mb-3">Add New Payment</h3>
                 
                 {/* Payment Type */}
                 <div className="mb-3">
-                  <label className="block text-xs font-medium text-slate-600 mb-1">Payment Type</label>
+                  <label className="block text-xs font-medium text-gray-600 mb-1">Payment Type</label>
                   <select
                     value={paymentData.paymentType}
                     onChange={(e) => setPaymentData({ ...paymentData, paymentType: e.target.value })}
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                    className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg bg-white"
                   >
                     <option value="Cash">Cash</option>
                     <option value="Cheque">Cheque</option>
                   </select>
                 </div>
 
-                {/* Amount */}
+                {/* Cash Denomination Section */}
+                {paymentData.paymentType === 'Cash' && (
+                  <div className="mb-4 p-3 bg-green-50 border border-green-200 rounded-lg">
+                    <h4 className="text-xs font-semibold text-green-800 mb-2">💵 Cash Denomination</h4>
+                    <div className="grid grid-cols-3 gap-2">
+                      {DENOMINATION_FIELDS.map((field) => (
+                        <div key={field.key} className="flex items-center gap-1">
+                          <label className="text-[10px] font-medium text-gray-600 w-12">{field.label}</label>
+                          <input
+                            type="number"
+                            min="0"
+                            value={paymentData.denominations?.[field.key] || 0}
+                            onChange={(e) => handlePaymentDenominationChange(field.key, e.target.value)}
+                            className="w-14 px-1 py-1 text-xs border border-gray-300 rounded text-center"
+                          />
+                          <span className="text-[9px] text-gray-500">
+                            ₹{((paymentData.denominations?.[field.key] || 0) * field.value).toLocaleString()}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="mt-2 pt-2 border-t border-green-300 flex justify-between items-center">
+                      <span className="text-xs font-medium text-green-800">Total from Denominations:</span>
+                      <span className="text-sm font-bold text-green-700">
+                        ₹{calculatePaymentDenominationTotal(paymentData.denominations).toLocaleString()}
+                      </span>
+                    </div>
+                    {calculatePaymentDenominationTotal(paymentData.denominations) > 0 && 
+                     calculatePaymentDenominationTotal(paymentData.denominations) !== paymentData.amount && (
+                      <div className="text-[10px] text-orange-600 mt-1">
+                        ⚠️ Amount will be updated to match denomination total
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Amount - Read-only when Cash with denominations */}
                 <div className="mb-3">
-                  <label className="block text-xs font-medium text-slate-600 mb-1">Amount</label>
+                  <label className="block text-xs font-medium text-gray-600 mb-1">
+                    Amount {paymentData.paymentType === 'Cash' && '(calculated from denominations)'}
+                  </label>
                   <div className="relative">
-                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500">₹</span>
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500">₹</span>
                     <input
                       type="number"
                       step="0.01"
                       value={paymentData.amount}
                       onChange={(e) => setPaymentData({ ...paymentData, amount: parseFloat(e.target.value) || 0 })}
-                      className="w-full pl-7 pr-3 py-2 text-sm border border-slate-300 rounded-lg"
+                      className={`w-full pl-7 pr-3 py-2 text-sm border border-gray-300 rounded-lg ${
+                        paymentData.paymentType === 'Cash' ? 'bg-gray-100' : ''
+                      }`}
+                      readOnly={paymentData.paymentType === 'Cash'}
                     />
                   </div>
-                  <div className="flex justify-between mt-1">
-                    <button
-                      type="button"
-                      onClick={() => setPaymentData({ ...paymentData, amount: calculatePendingAmount(selectedOrder) })}
-                      className="text-xs text-slate-500 hover:text-slate-700"
-                    >
-                      Pay full pending: ₹{calculatePendingAmount(selectedOrder).toFixed(2)}
-                    </button>
-                  </div>
+                  {paymentData.paymentType === 'Cheque' && (
+                    <div className="flex justify-between mt-1">
+                      <button
+                        type="button"
+                        onClick={() => setPaymentData({ ...paymentData, amount: calculatePendingAmount(selectedOrder) })}
+                        className="text-xs text-gray-500 hover:text-gray-700"
+                      >
+                        Pay full pending: ₹{calculatePendingAmount(selectedOrder).toFixed(2)}
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 {/* Cheque Details */}
                 {paymentData.paymentType === 'Cheque' && (
                   <div className="grid grid-cols-2 gap-3 mb-3">
                     <div>
-                      <label className="block text-xs font-medium text-slate-600 mb-1">Cheque Number</label>
+                      <label className="block text-xs font-medium text-gray-600 mb-1">Cheque Number</label>
                       <input
                         type="text"
                         value={paymentData.chequeNumber}
                         onChange={(e) => setPaymentData({ ...paymentData, chequeNumber: e.target.value })}
-                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                        className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg"
                         placeholder="Enter cheque number"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-medium text-slate-600 mb-1">Bank Name</label>
+                      <label className="block text-xs font-medium text-gray-600 mb-1">Bank Name</label>
                       <input
                         type="text"
                         value={paymentData.bankName}
                         onChange={(e) => setPaymentData({ ...paymentData, bankName: e.target.value })}
-                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                        className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg"
                         placeholder="Enter bank name"
                       />
                     </div>
                     <div className="col-span-2">
-                      <label className="block text-xs font-medium text-slate-600 mb-1">Cheque Date</label>
+                      <label className="block text-xs font-medium text-gray-600 mb-1">Cheque Date</label>
                       <input
                         type="date"
                         value={paymentData.chequeDate}
                         onChange={(e) => setPaymentData({ ...paymentData, chequeDate: e.target.value })}
-                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                        className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg"
                       />
                     </div>
                   </div>
@@ -1248,9 +1344,9 @@ export default function CounterSales() {
                 </div>
               </div>
             ) : (
-              <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-4 text-center">
-                <div className="text-emerald-600 font-semibold">✓ Fully Paid</div>
-                <div className="text-xs text-emerald-500 mt-1">All payments have been recorded</div>
+              <div className="bg-gray-100 border-2 border-black p-4 text-center">
+                <div className="text-black font-bold">✓ Fully Paid</div>
+                <div className="text-[10px] text-gray-600 mt-1">All payments have been recorded</div>
                 <Button variant="secondary" onClick={() => setShowPaymentModal(false)} className="mt-3">
                   Close
                 </Button>
@@ -1272,11 +1368,11 @@ export default function CounterSales() {
         {selectedOrder && (
           <div className="space-y-4 max-h-[70vh] overflow-y-auto">
             {/* Order Header */}
-            <div className="bg-slate-50 p-4 rounded-lg">
+            <div className="bg-gray-50 p-4 rounded-lg">
               <div className="flex justify-between items-start">
                 <div>
-                  <div className="text-lg font-bold text-slate-800">{selectedOrder.orderNumber}</div>
-                  <div className="text-xs text-slate-500 mt-1">
+                  <div className="text-lg font-bold text-gray-800">{selectedOrder.orderNumber}</div>
+                  <div className="text-xs text-gray-500 mt-1">
                     Created: {new Date(selectedOrder.createdAt).toLocaleString()}
                   </div>
                 </div>
@@ -1293,20 +1389,20 @@ export default function CounterSales() {
 
             {/* Customer Info */}
             <div>
-              <h3 className="text-sm font-semibold text-slate-700 mb-2">Customer Information</h3>
-              <div className="bg-white border border-slate-200 rounded-lg p-3">
+              <h3 className="text-sm font-semibold text-gray-700 mb-2">Customer Information</h3>
+              <div className="bg-white border border-gray-200 rounded-lg p-3">
                 <div className="grid grid-cols-2 gap-3 text-sm">
                   <div>
-                    <span className="text-slate-500">Name:</span>
-                    <span className="ml-2 font-medium text-slate-800">{selectedOrder.customerName}</span>
+                    <span className="text-gray-500">Name:</span>
+                    <span className="ml-2 font-medium text-gray-800">{selectedOrder.customerName}</span>
                   </div>
                   <div>
-                    <span className="text-slate-500">Phone:</span>
-                    <span className="ml-2 font-medium text-slate-800">{selectedOrder.customerPhone}</span>
+                    <span className="text-gray-500">Phone:</span>
+                    <span className="ml-2 font-medium text-gray-800">{selectedOrder.customerPhone}</span>
                   </div>
                   <div>
-                    <span className="text-slate-500">Type:</span>
-                    <span className="ml-2 font-medium text-slate-800">{selectedOrder.customerType}</span>
+                    <span className="text-gray-500">Type:</span>
+                    <span className="ml-2 font-medium text-gray-800">{selectedOrder.customerType}</span>
                   </div>
                 </div>
               </div>
@@ -1314,42 +1410,42 @@ export default function CounterSales() {
 
             {/* Order Items */}
             <div>
-              <h3 className="text-sm font-semibold text-slate-700 mb-2">Ordered Products</h3>
-              <div className="border border-slate-200 rounded-lg overflow-hidden">
-                <table className="min-w-full divide-y divide-slate-200">
-                  <thead className="bg-slate-50">
+              <h3 className="text-sm font-semibold text-gray-700 mb-2">Ordered Products</h3>
+              <div className="border border-gray-200 rounded-lg overflow-hidden">
+                <table className="min-w-full divide-y divide-gray-200">
+                  <thead className="bg-gray-50">
                     <tr>
-                      <th className="px-3 py-2 text-left text-xs font-medium text-slate-500">Product</th>
-                      <th className="px-3 py-2 text-center text-xs font-medium text-slate-500">Qty</th>
-                      <th className="px-3 py-2 text-right text-xs font-medium text-slate-500">Price</th>
-                      <th className="px-3 py-2 text-right text-xs font-medium text-slate-500">Total</th>
+                      <th className="px-3 py-2 text-left text-xs font-medium text-gray-500">Product</th>
+                      <th className="px-3 py-2 text-center text-xs font-medium text-gray-500">Qty</th>
+                      <th className="px-3 py-2 text-right text-xs font-medium text-gray-500">Price</th>
+                      <th className="px-3 py-2 text-right text-xs font-medium text-gray-500">Total</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-200">
+                  <tbody className="divide-y divide-gray-200">
                     {selectedOrder.items?.map((item, idx) => (
                       <tr key={idx} className="bg-white">
                         <td className="px-3 py-2">
-                          <div className="text-sm font-medium text-slate-800">
+                          <div className="text-sm font-medium text-gray-800">
                             {item.productName || 'Unknown Product'}
                           </div>
-                          <div className="text-xs text-slate-400">Code: {item.productCode || 'N/A'}</div>
+                          <div className="text-xs text-gray-400">Code: {item.productCode || 'N/A'}</div>
                         </td>
-                        <td className="px-3 py-2 text-center text-sm text-slate-600">{item.quantity}</td>
-                        <td className="px-3 py-2 text-right text-sm text-slate-600">
+                        <td className="px-3 py-2 text-center text-sm text-gray-600">{item.quantity}</td>
+                        <td className="px-3 py-2 text-right text-sm text-gray-600">
                           ₹{(item.pricePerUnit || 0).toFixed(2)}
                         </td>
-                        <td className="px-3 py-2 text-right text-sm font-medium text-slate-800">
+                        <td className="px-3 py-2 text-right text-sm font-medium text-gray-800">
                           ₹{((item.quantity || 0) * (item.pricePerUnit || 0)).toFixed(2)}
                         </td>
                       </tr>
                     ))}
                   </tbody>
-                  <tfoot className="bg-slate-50">
+                  <tfoot className="bg-gray-100">
                     <tr>
-                      <td colSpan="3" className="px-3 py-2 text-right text-sm font-semibold text-slate-700">
+                      <td colSpan="3" className="px-3 py-2 text-right text-sm font-bold text-black">
                         Total Amount:
                       </td>
-                      <td className="px-3 py-2 text-right text-sm font-bold text-emerald-600">
+                      <td className="px-3 py-2 text-right text-sm font-bold text-black">
                         ₹{(selectedOrder.totalAmount || 0).toFixed(2)}
                       </td>
                     </tr>
@@ -1360,29 +1456,29 @@ export default function CounterSales() {
 
             {/* Order Timeline */}
             <div>
-              <h3 className="text-sm font-semibold text-slate-700 mb-2">Order Timeline</h3>
-              <div className="bg-white border border-slate-200 rounded-lg p-3 space-y-2">
+              <h3 className="text-sm font-semibold text-gray-700 mb-2">Order Timeline</h3>
+              <div className="bg-white border border-gray-200 rounded-lg p-3 space-y-2">
                 <div className="flex items-center gap-3 text-sm">
-                  <div className="w-2 h-2 bg-slate-400 rounded-full"></div>
-                  <span className="text-slate-500">Created:</span>
-                  <span className="font-medium text-slate-800">
+                  <div className="w-2 h-2 bg-black"></div>
+                  <span className="text-gray-600">Created:</span>
+                  <span className="font-bold text-black">
                     {new Date(selectedOrder.createdAt).toLocaleString()}
                   </span>
                 </div>
                 {selectedOrder.approvedAt && (
                   <div className="flex items-center gap-3 text-sm">
-                    <div className="w-2 h-2 bg-emerald-500 rounded-full"></div>
-                    <span className="text-slate-500">Approved:</span>
-                    <span className="font-medium text-slate-800">
+                    <div className="w-2 h-2 bg-gray-400"></div>
+                    <span className="text-gray-600">Approved:</span>
+                    <span className="font-bold text-black">
                       {new Date(selectedOrder.approvedAt).toLocaleString()}
                     </span>
                   </div>
                 )}
                 {selectedOrder.paymentDetails?.length > 0 && selectedOrder.paymentDetails[0]?.paidAt && (
                   <div className="flex items-center gap-3 text-sm">
-                    <div className="w-2 h-2 bg-purple-500 rounded-full"></div>
-                    <span className="text-slate-500">Payment:</span>
-                    <span className="font-medium text-slate-800">
+                    <div className="w-2 h-2 bg-gray-600"></div>
+                    <span className="text-gray-600">Payment:</span>
+                    <span className="font-bold text-black">
                       {new Date(selectedOrder.paymentDetails[0].paidAt).toLocaleString()}
                       {' - '}
                       {selectedOrder.paymentDetails[0].paymentType}
@@ -1395,15 +1491,15 @@ export default function CounterSales() {
             {/* Notes */}
             {selectedOrder.notes && (
               <div>
-                <h3 className="text-sm font-semibold text-slate-700 mb-2">Notes</h3>
-                <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-sm text-amber-800">
+                <h3 className="text-sm font-bold text-black mb-2">Notes</h3>
+                <div className="bg-gray-100 border-2 border-black p-3 text-sm text-black">
                   {selectedOrder.notes}
                 </div>
               </div>
             )}
 
             {/* Action Buttons */}
-            <div className="flex flex-wrap gap-3 pt-2 border-t border-slate-200">
+            <div className="flex flex-wrap gap-3 pt-2 border-t border-gray-200">
               {selectedOrder.status === 'Pending' && (
                 <Button 
                   onClick={() => {

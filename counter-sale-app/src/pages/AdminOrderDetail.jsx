@@ -2,6 +2,20 @@ import { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import axios from 'axios';
 
+const DENOMINATION_FIELDS = [
+  { key: 'note2000', label: '₹2000', value: 2000 },
+  { key: 'note500', label: '₹500', value: 500 },
+  { key: 'note200', label: '₹200', value: 200 },
+  { key: 'note100', label: '₹100', value: 100 },
+  { key: 'note50', label: '₹50', value: 50 },
+  { key: 'note20', label: '₹20', value: 20 },
+  { key: 'note10', label: '₹10', value: 10 },
+  { key: 'coin10', label: '₹10 coin', value: 10 },
+  { key: 'coin5', label: '₹5', value: 5 },
+  { key: 'coin2', label: '₹2', value: 2 },
+  { key: 'coin1', label: '₹1', value: 1 }
+];
+
 const AdminOrderDetail = ({ admin }) => {
   const navigate = useNavigate();
   const { orderId } = useParams();
@@ -20,7 +34,15 @@ const AdminOrderDetail = ({ admin }) => {
 
   // Payment states
   const [showPaymentModal, setShowPaymentModal] = useState(false);
-  const [cashPayment, setCashPayment] = useState({ amount: 0, notes: '', selected: true });
+  const [cashPayment, setCashPayment] = useState({ 
+    amount: 0, 
+    notes: '', 
+    selected: true,
+    denominations: {
+      note2000: 0, note500: 0, note200: 0, note100: 0, note50: 0,
+      note20: 0, note10: 0, coin10: 0, coin5: 0, coin2: 0, coin1: 0
+    }
+  });
   const [chequePayment, setChequePayment] = useState({ 
     amount: 0, 
     chequeNumber: '', 
@@ -92,6 +114,28 @@ const AdminOrderDetail = ({ admin }) => {
     }, 0);
   };
 
+  // Calculate denomination total
+  const calculateDenominationTotal = (denominations) => {
+    if (!denominations) return 0;
+    return DENOMINATION_FIELDS.reduce((sum, field) => {
+      return sum + ((denominations[field.key] || 0) * field.value);
+    }, 0);
+  };
+
+  // Handle denomination change
+  const handleDenominationChange = (key, count) => {
+    const newDenominations = {
+      ...cashPayment.denominations,
+      [key]: parseInt(count) || 0
+    };
+    const denominationTotal = calculateDenominationTotal(newDenominations);
+    setCashPayment({
+      ...cashPayment,
+      denominations: newDenominations,
+      amount: denominationTotal
+    });
+  };
+
   const handleApproveOrder = async () => {
     if (!confirm('Are you sure you want to approve this order? Prices cannot be changed after approval.')) {
       return;
@@ -161,7 +205,12 @@ const AdminOrderDetail = ({ admin }) => {
 
     try {
       const paymentData = paymentType === 'Cash' 
-        ? { paymentType: 'Cash', amount: cashPayment.amount, notes: cashPayment.notes }
+        ? { 
+            paymentType: 'Cash', 
+            amount: cashPayment.amount, 
+            notes: cashPayment.notes,
+            denominations: cashPayment.denominations 
+          }
         : { 
             paymentType: 'Cheque', 
             amount: chequePayment.amount, 
@@ -182,7 +231,15 @@ const AdminOrderDetail = ({ admin }) => {
         setSuccess(`${paymentType} payment recorded! Remaining: ₹${remaining.toFixed(2)}`);
         
         // Reset both payment forms
-        setCashPayment({ amount: 0, notes: '', selected: true });
+        setCashPayment({ 
+          amount: 0, 
+          notes: '', 
+          selected: true,
+          denominations: {
+            note2000: 0, note500: 0, note200: 0, note100: 0, note50: 0,
+            note20: 0, note10: 0, coin10: 0, coin5: 0, coin2: 0, coin1: 0
+          }
+        });
         setChequePayment({ amount: 0, chequeNumber: '', chequeDate: '', bankName: '', notes: '', selected: false });
         
         setShowPaymentModal(false);
@@ -259,21 +316,24 @@ const AdminOrderDetail = ({ admin }) => {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
-        <div className="loading-spinner h-12 w-12"></div>
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+        <div className="w-8 h-8 border-2 border-gray-200 border-t-gray-900 rounded-full animate-spin"></div>
       </div>
     );
   }
 
   if (!order) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
-        <div className="text-center">
-          <p className="text-slate-500">Order not found</p>
-          <button onClick={() => navigate('/admin/dashboard')} className="mt-4 text-slate-600 hover:underline">
-            Back to Dashboard
-          </button>
+      <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center p-4">
+        <div className="w-14 h-14 bg-gray-100 rounded-2xl flex items-center justify-center mb-3">
+          <svg className="w-7 h-7 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+          </svg>
         </div>
+        <p className="text-gray-500 text-sm mb-3">Order not found</p>
+        <button onClick={() => navigate('/admin/dashboard')} className="text-sm text-gray-900 font-medium">
+          ← Back to Dashboard
+        </button>
       </div>
     );
   }
@@ -281,435 +341,364 @@ const AdminOrderDetail = ({ admin }) => {
   const totalAmount = calculateTotal();
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      {/* Header */}
-      <div className="bg-slate-800 shadow-lg">
-        <div className="max-w-7xl mx-auto px-4 py-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between items-center">
-            <div>
-              <h1 className="text-2xl font-bold text-white">Order #{order.orderNumber}</h1>
-              <p className="text-sm text-slate-300">Order Management</p>
-            </div>
+    <div className="min-h-screen bg-gray-50 pb-24">
+      {/* Minimal Header */}
+      <header className="bg-white border-b border-gray-200 sticky top-0 z-50 safe-area-top">
+        <div className="px-4 py-3">
+          <div className="flex items-center gap-3">
             <button
               onClick={() => navigate('/admin/dashboard')}
-              className="btn-ghost text-slate-300 hover:text-white hover:bg-slate-700"
+              className="p-1.5 -ml-1.5 text-gray-500 hover:text-gray-900 hover:bg-gray-100 rounded-lg transition-colors"
             >
-              ← Back to Dashboard
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+              </svg>
             </button>
+            <div className="flex-1">
+              <h1 className="text-base font-semibold text-gray-900">Order #{order.orderNumber}</h1>
+              <div className="flex items-center gap-2 mt-0.5">
+                <span className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${
+                  order.status === 'Pending' ? 'bg-amber-100 text-amber-700' : 'bg-gray-100 text-gray-700'
+                }`}>
+                  {order.status}
+                </span>
+                <span className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${
+                  order.paymentStatus === 'Paid' ? 'bg-emerald-100 text-emerald-700' :
+                  order.paymentStatus === 'Partial' ? 'bg-amber-100 text-amber-700' :
+                  'bg-red-100 text-red-700'
+                }`}>
+                  {order.paymentStatus === 'Credited' ? 'Unpaid' : order.paymentStatus}
+                </span>
+              </div>
+            </div>
           </div>
         </div>
-      </div>
+      </header>
 
-      <div className="max-w-7xl mx-auto px-4 py-6 sm:px-6 lg:px-8">
-        {/* Messages */}
-        {error && (
-          <div className="bg-rose-50 border border-rose-200 text-rose-700 px-4 py-3 rounded-xl mb-6 text-sm">
-            {error}
+      <main className="px-4 py-4 max-w-2xl mx-auto">
+        {/* Toast Messages */}
+        {(error || success) && (
+          <div className="mb-4">
+            {error && (
+              <div className="flex items-center gap-2 px-3 py-2.5 bg-red-50 border border-red-100 text-red-700 rounded-lg text-sm">
+                <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                <span>{error}</span>
+              </div>
+            )}
+            {success && (
+              <div className="flex items-center gap-2 px-3 py-2.5 bg-emerald-50 border border-emerald-100 text-emerald-700 rounded-lg text-sm">
+                <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                </svg>
+                <span>{success}</span>
+              </div>
+            )}
           </div>
         )}
-        {success && (
-          <div className="bg-emerald-50 border border-emerald-200 text-emerald-700 px-4 py-3 rounded-xl mb-6 text-sm">
-            {success}
-          </div>
-        )}
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Main Content */}
-          <div className="lg:col-span-2 space-y-6">
-            {/* Customer Info */}
-            <div className="card p-6">
-              <h2 className="text-lg font-bold text-slate-800 mb-4">Customer Information</h2>
-              <div className="grid grid-cols-2 gap-4 text-sm">
-                <div>
-                  <span className="text-slate-500">Name:</span>
-                  <p className="font-medium text-slate-800">{order.customerName}</p>
-                </div>
-                <div>
-                  <span className="text-slate-500">Phone:</span>
-                  <p className="font-medium text-slate-800">{order.customerPhone}</p>
-                </div>
-                <div>
-                  <span className="text-slate-500">Type:</span>
-                  <p className="font-medium text-slate-800">{order.customerType}</p>
-                </div>
-                <div>
-                  <span className="text-slate-500">Order Date:</span>
-                  <p className="font-medium text-slate-800">{new Date(order.createdAt).toLocaleString('en-IN')}</p>
-                </div>
+        <div className="space-y-4">
+          {/* Customer Card */}
+          <div className="bg-white rounded-xl border border-gray-100 p-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 bg-gray-100 rounded-full flex items-center justify-center flex-shrink-0">
+                <svg className="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                </svg>
               </div>
-            </div>
-
-            {/* Order Items */}
-            <div className="card p-6">
-              <div className="flex justify-between items-center mb-4">
-                <h2 className="text-lg font-bold text-slate-800">Order Items</h2>
-                {order.status === 'Pending' && (
-                  <span className="text-sm text-amber-600">Prices not set</span>
-                )}
-              </div>
-
-              <div className="space-y-3">
-                {order.items.map((item, idx) => (
-                  <div key={idx} className="border border-slate-200 rounded-xl p-4 bg-slate-50">
-                    <div className="flex justify-between items-start">
-                      <div className="flex-1">
-                        <div className="font-medium text-slate-800">{item.productName}</div>
-                        <div className="text-sm text-slate-500">Code: {item.productCode}</div>
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-3 gap-4 mt-4">
-                      {/* Quantity */}
-                      <div>
-                        <label className="text-xs text-slate-600 block mb-1">Quantity</label>
-                        {editMode ? (
-                          <input
-                            type="number"
-                            value={quantities[item.productId]}
-                            onChange={(e) => handleQuantityChange(item.productId, e.target.value)}
-                            min="1"
-                            className="w-full px-3 py-2 border border-slate-300 rounded-xl"
-                          />
-                        ) : (
-                          <div className="font-medium">{item.quantity}</div>
-                        )}
-                      </div>
-
-                      {/* Price Per Unit */}
-                      <div>
-                        <label className="text-xs text-slate-600 block mb-1">Price/Unit (₹)</label>
-                        {editMode ? (
-                          <input
-                            type="number"
-                            value={prices[item.productId]}
-                            onChange={(e) => handlePriceChange(item.productId, e.target.value)}
-                            min="0"
-                            step="0.01"
-                            className="w-full px-3 py-2 border border-slate-300 rounded-xl"
-                          />
-                        ) : (
-                          <div className="font-medium">₹{item.pricePerUnit.toFixed(2)}</div>
-                        )}
-                      </div>
-
-                      {/* Total */}
-                      <div>
-                        <label className="text-xs text-slate-600 block mb-1">Total</label>
-                        <div className="font-bold text-slate-800">
-                          ₹{((prices[item.productId] || 0) * (quantities[item.productId] || 0)).toFixed(2)}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                ))}
+              <div className="flex-1 min-w-0">
+                <h3 className="font-medium text-gray-900 text-sm">{order.customerName}</h3>
+                <p className="text-xs text-gray-500">{order.customerPhone}</p>
+                <div className="flex items-center gap-2 mt-1">
+                  <span className="text-[10px] px-1.5 py-0.5 bg-gray-100 text-gray-600 rounded">{order.customerType}</span>
+                  <span className="text-[10px] text-gray-400">{new Date(order.createdAt).toLocaleDateString('en-IN')}</span>
+                </div>
               </div>
             </div>
           </div>
 
-          {/* Sidebar */}
-          <div className="lg:col-span-1 space-y-6">
-            {/* Status Card */}
-            <div className="bg-white rounded-xl shadow p-6">
-              <h2 className="text-lg font-bold mb-4">Order Status</h2>
-              <div className="space-y-3">
-                <div>
-                  <span className="text-sm text-slate-600">Order Status:</span>
-                  <div className="mt-1">
-                    {order.status === 'Pending' && (
-                      <span className="px-3 py-1 bg-amber-100 text-amber-800 rounded-full text-sm font-medium">
-                        Pending Approval
-                      </span>
-                    )}
-                    {order.status === 'Approved' && (
-                      <span className="px-3 py-1 bg-slate-100 text-slate-800 rounded-full text-sm font-medium">
-                        Approved
-                      </span>
-                    )}
-                  </div>
-                </div>
-                <div>
-                  <span className="text-sm text-slate-600">Payment Status:</span>
-                  <div className="mt-1">
-                    {order.paymentStatus === 'Paid' && (
-                      <span className="px-3 py-1 bg-emerald-100 text-emerald-800 rounded-full text-sm font-medium">
-                        Paid
-                      </span>
-                    )}
-                    {order.paymentStatus === 'Partial' && (
-                      <span className="px-3 py-1 bg-amber-100 text-amber-800 rounded-full text-sm font-medium">
-                        Partial
-                      </span>
-                    )}
-                    {order.paymentStatus === 'Credited' && (
-                      <span className="px-3 py-1 bg-rose-100 text-rose-800 rounded-full text-sm font-medium">
-                        Unpaid
-                      </span>
-                    )}
-                  </div>
-                </div>
-                
-                {/* Credit Info */}
-                {creditInfo && (
-                  <div className="pt-3 border-t border-slate-200">
-                    <span className="text-sm text-slate-600">Credit Status:</span>
-                    <div className="mt-1">
-                      {creditInfo.creditStatus === 'Cleared' && (
-                        <span className="px-3 py-1 bg-emerald-100 text-emerald-800 rounded-full text-sm font-medium">
-                          Cleared
-                        </span>
-                      )}
-                      {creditInfo.creditStatus === 'Active' && (
-                        <span className="px-3 py-1 bg-slate-100 text-slate-800 rounded-full text-sm font-medium">
-                          Active
-                        </span>
-                      )}
-                      {creditInfo.creditStatus === 'Overdue' && (
-                        <span className="px-3 py-1 bg-rose-100 text-rose-800 rounded-full text-sm font-medium">
-                          Overdue
-                        </span>
-                      )}
-                      {creditInfo.creditStatus === 'Blocked' && (
-                        <span className="px-3 py-1 bg-slate-100 text-slate-800 rounded-full text-sm font-medium">
-                          Blocked
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Total Card */}
-            <div className="bg-gradient-to-br from-slate-700 to-slate-800 rounded-xl shadow-lg p-6 text-white">
-              <div className="text-sm opacity-90 mb-2">Total Amount</div>
-              <div className="text-4xl font-bold">₹{totalAmount.toFixed(2)}</div>
-              
-              {/* Credit Remaining */}
-              {creditInfo && (
-                <div className="mt-4 pt-4 border-t border-white border-opacity-30">
-                  <div className="text-sm opacity-90 mb-1">Outstanding Balance</div>
-                  <div className="text-2xl font-bold text-amber-300">
-                    ₹{creditInfo.outstandingBalance.toFixed(2)}
-                  </div>
-                  {creditInfo.totalPaymentReceived > 0 && (
-                    <div className="text-xs mt-2 opacity-75">
-                      Total Paid: ₹{creditInfo.totalPaymentReceived.toFixed(2)}<br />
-                      Total Credit: ₹{creditInfo.totalCreditGiven.toFixed(2)}
-                    </div>
-                  )}
-                </div>
-              )}
-              
-              {order.paymentDetails && order.paymentDetails.length > 0 && (
-                <div className="mt-4 pt-4 border-t border-slate-600">
-                  <div className="text-sm">
-                    {/* Show last payment summary */}
-                    {(() => {
-                      const lastPayment = order.paymentDetails[order.paymentDetails.length - 1];
-                      return (
-                        <>
-                          <div className="text-slate-300">Last Payment: {lastPayment.paymentType}</div>
-                          <div className="text-slate-300">Amount: ₹{lastPayment.amount.toFixed(2)}</div>
-                          {lastPayment.paymentType === 'Cheque' && (
-                            <>
-                              <div className="text-slate-400">Cheque #: {lastPayment.chequeNumber}</div>
-                              <div className="text-slate-400">Bank: {lastPayment.bankName}</div>
-                            </>
-                          )}
-                        </>
-                      );
-                    })()}
-                  </div>
-                </div>
+          {/* Order Items Card */}
+          <div className="bg-white rounded-xl border border-gray-100 overflow-hidden">
+            <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-gray-900">Items</h2>
+              {order.status === 'Pending' && (
+                <span className="text-[10px] text-amber-600 font-medium">Set prices to approve</span>
               )}
             </div>
 
-            {/* Actions */}
-            <div className="card p-6">
-              <h2 className="text-lg font-bold text-slate-800 mb-4">Actions</h2>
-              <div className="space-y-3">
-                {order.status === 'Pending' && (
-                  <button
-                    onClick={handleApproveOrder}
-                    disabled={saving || totalAmount === 0}
-                    className="btn-success w-full py-3"
-                  >
-                    {saving ? 'Approving...' : 'Approve Order'}
-                  </button>
-                )}
+            <div className="divide-y divide-gray-100">
+              {order.items.map((item, idx) => (
+                <div key={idx} className="p-4">
+                  <div className="flex items-start justify-between gap-2 mb-2">
+                    <div className="flex-1 min-w-0">
+                      <h4 className="font-medium text-gray-900 text-sm truncate">{item.productName}</h4>
+                      <p className="text-[10px] text-gray-400 font-mono">{item.productCode}</p>
+                    </div>
+                    <div className="text-right">
+                      <div className="font-bold text-gray-900 text-sm">
+                        ₹{((prices[item.productId] || 0) * (quantities[item.productId] || 0)).toFixed(0)}
+                      </div>
+                    </div>
+                  </div>
 
-                {/* Bill Download/Regenerate - Available for all approved orders */}
-                {order.status === 'Approved' && (
-                  <>
-                    <button
-                      onClick={handleDownloadBill}
-                      disabled={downloadingBill}
-                      className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-medium rounded-xl flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
-                    >
-                      {downloadingBill ? (
-                        <>
-                          <svg className="animate-spin h-5 w-5" viewBox="0 0 24 24">
-                            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none"/>
-                            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"/>
-                          </svg>
-                          Downloading...
-                        </>
+                  <div className="flex items-center gap-3">
+                    <div className="flex-1">
+                      <label className="block text-[10px] text-gray-500 mb-0.5">Qty</label>
+                      {editMode ? (
+                        <input
+                          type="number"
+                          value={quantities[item.productId]}
+                          onChange={(e) => handleQuantityChange(item.productId, e.target.value)}
+                          min="1"
+                          className="w-full px-2 py-1.5 text-center bg-gray-100 border-0 rounded text-sm font-medium focus:outline-none focus:ring-1 focus:ring-gray-900/20"
+                        />
                       ) : (
-                        <>
-                          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                          </svg>
-                          Download Bill PDF
-                        </>
+                        <div className="px-2 py-1.5 text-center text-sm font-medium text-gray-900">{item.quantity}</div>
                       )}
-                    </button>
-                    <button
-                      onClick={handleRegenerateBill}
-                      disabled={downloadingBill}
-                      className="w-full py-3 bg-sky-600 hover:bg-sky-700 text-white font-medium rounded-xl flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
-                    >
-                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                      </svg>
-                      Regenerate Bill
-                    </button>
-                  </>
-                )}
+                    </div>
+                    <div className="flex-1">
+                      <label className="block text-[10px] text-gray-500 mb-0.5">Price ₹</label>
+                      {editMode ? (
+                        <input
+                          type="number"
+                          value={prices[item.productId]}
+                          onChange={(e) => handlePriceChange(item.productId, e.target.value)}
+                          min="0"
+                          step="0.01"
+                          className="w-full px-2 py-1.5 text-center bg-gray-100 border-0 rounded text-sm font-medium focus:outline-none focus:ring-1 focus:ring-gray-900/20"
+                          placeholder="0"
+                        />
+                      ) : (
+                        <div className="px-2 py-1.5 text-center text-sm font-medium text-gray-900">₹{item.pricePerUnit?.toFixed(0) || 0}</div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
 
-                {order.status === 'Approved' && (order.paymentStatus === 'Credited' || order.paymentStatus === 'Partial') && (
-                  <button
-                    onClick={() => {
-                      // Reset both payment forms
-                      setCashPayment({ amount: 0, notes: '' });
-                      setChequePayment({ amount: 0, chequeNumber: '', chequeDate: '', bankName: '', notes: '' });
-                      setShowPaymentModal(true);
-                    }}
-                    className="btn-primary w-full py-3"
-                  >
-                    Record Payment
-                  </button>
-                )}
-
-                {order.paymentStatus === 'Paid' && (
-                  <div className="text-center py-3 text-emerald-600 font-medium">
-                    ✓ Payment Completed
+          {/* Total & Credit Card */}
+          <div className="bg-gray-900 rounded-xl p-4 text-white">
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-gray-400 text-sm">Total Amount</span>
+              <span className="font-bold text-xl">₹{totalAmount.toFixed(0)}</span>
+            </div>
+            
+            {creditInfo && (
+              <div className="pt-3 border-t border-gray-700 space-y-1">
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-gray-400">Outstanding</span>
+                  <span className="text-amber-400 font-semibold">₹{creditInfo.outstandingBalance?.toFixed(0) || 0}</span>
+                </div>
+                {creditInfo.totalPaymentReceived > 0 && (
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-gray-500">Paid</span>
+                    <span className="text-emerald-400">₹{creditInfo.totalPaymentReceived?.toFixed(0) || 0}</span>
                   </div>
                 )}
               </div>
-            </div>
+            )}
+
+            {order.paymentDetails && order.paymentDetails.length > 0 && (
+              <div className="pt-3 mt-3 border-t border-gray-700 text-xs text-gray-400">
+                Last: {order.paymentDetails[order.paymentDetails.length - 1].paymentType} • ₹{order.paymentDetails[order.paymentDetails.length - 1].amount?.toFixed(0)}
+              </div>
+            )}
           </div>
+
+          {/* Credit Status */}
+          {creditInfo && (
+            <div className="flex items-center gap-2 p-3 bg-white rounded-xl border border-gray-100">
+              <span className="text-xs text-gray-500">Credit Status:</span>
+              <span className={`text-xs px-2 py-0.5 rounded font-medium ${
+                creditInfo.creditStatus === 'Cleared' ? 'bg-emerald-100 text-emerald-700' :
+                creditInfo.creditStatus === 'Overdue' ? 'bg-red-100 text-red-700' :
+                'bg-gray-100 text-gray-700'
+              }`}>
+                {creditInfo.creditStatus}
+              </span>
+            </div>
+          )}
+        </div>
+      </main>
+
+      {/* Fixed Bottom Actions */}
+      <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 safe-area-bottom z-40">
+        <div className="px-4 py-3 max-w-2xl mx-auto space-y-2">
+          {order.status === 'Pending' && (
+            <button
+              onClick={handleApproveOrder}
+              disabled={saving || totalAmount === 0}
+              className="w-full py-3 bg-emerald-600 text-white rounded-xl font-medium text-sm active:scale-[0.98] transition-transform disabled:opacity-50"
+            >
+              {saving ? 'Approving...' : `Approve Order • ₹${totalAmount.toFixed(0)}`}
+            </button>
+          )}
+
+          {order.status === 'Approved' && (
+            <div className="flex gap-2">
+              <button
+                onClick={handleDownloadBill}
+                disabled={downloadingBill}
+                className="flex-1 py-2.5 bg-gray-100 text-gray-700 rounded-xl font-medium text-sm flex items-center justify-center gap-1.5 active:scale-[0.98] transition-transform disabled:opacity-50"
+              >
+                {downloadingBill ? (
+                  <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24">
+                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none"/>
+                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"/>
+                  </svg>
+                ) : (
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                  </svg>
+                )}
+                Bill
+              </button>
+              <button
+                onClick={handleRegenerateBill}
+                disabled={downloadingBill}
+                className="py-2.5 px-4 bg-gray-100 text-gray-700 rounded-xl font-medium text-sm flex items-center justify-center gap-1.5 active:scale-[0.98] transition-transform disabled:opacity-50"
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                </svg>
+              </button>
+              {(order.paymentStatus === 'Credited' || order.paymentStatus === 'Partial') && (
+                <button
+                  onClick={() => {
+                    setCashPayment({ 
+                      amount: 0, 
+                      notes: '', 
+                      selected: true,
+                      denominations: {
+                        note2000: 0, note500: 0, note200: 0, note100: 0, note50: 0,
+                        note20: 0, note10: 0, coin10: 0, coin5: 0, coin2: 0, coin1: 0
+                      }
+                    });
+                    setChequePayment({ amount: 0, chequeNumber: '', chequeDate: '', bankName: '', notes: '', selected: false });
+                    setShowPaymentModal(true);
+                  }}
+                  className="flex-1 py-2.5 bg-gray-900 text-white rounded-xl font-medium text-sm active:scale-[0.98] transition-transform"
+                >
+                  Record Payment
+                </button>
+              )}
+            </div>
+          )}
+
+          {order.paymentStatus === 'Paid' && (
+            <div className="text-center py-2 text-emerald-600 font-medium text-sm flex items-center justify-center gap-1">
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+              </svg>
+              Payment Complete
+            </div>
+          )}
         </div>
       </div>
 
       {/* Payment Modal */}
       {showPaymentModal && (
-        <div className="modal-overlay flex items-center justify-center p-4">
-          <div className="modal max-w-md w-full p-6">
-            <h2 className="text-xl font-bold text-slate-800 mb-4">Record Payment</h2>
-
-            {/* Outstanding Balance Info */}
-            <div className="mb-4 p-3 bg-sky-50 border border-sky-200 rounded-xl">
-              <div className="text-sm text-sky-800">
-                <strong>Order Total:</strong> ₹{order.totalAmount.toFixed(2)}
-              </div>
-              {(() => {
-                const cashPaid = (order.paymentDetails || [])
-                  .filter(p => p.paymentType === 'Cash')
-                  .reduce((sum, p) => sum + p.amount, 0);
-                const chequePending = (order.paymentDetails || [])
-                  .filter(p => p.paymentType === 'Cheque' && p.chequeStatus !== 'Cleared')
-                  .reduce((sum, p) => sum + p.amount, 0);
-                const chequeCleared = (order.paymentDetails || [])
-                  .filter(p => p.paymentType === 'Cheque' && p.chequeStatus === 'Cleared')
-                  .reduce((sum, p) => sum + p.amount, 0);
-                const effectivePaid = cashPaid + chequeCleared;
-                const remaining = Math.max(0, order.totalAmount - effectivePaid);
-                
-                return (
-                  <>
-                    {cashPaid > 0 && (
-                      <div className="text-xs text-emerald-700 mt-1">Cash Paid: ₹{cashPaid.toFixed(2)}</div>
-                    )}
-                    {chequeCleared > 0 && (
-                      <div className="text-xs text-emerald-700 mt-1">Cheque Cleared: ₹{chequeCleared.toFixed(2)}</div>
-                    )}
-                    {chequePending > 0 && (
-                      <div className="text-xs text-amber-700 mt-1">Cheque Pending: ₹{chequePending.toFixed(2)}</div>
-                    )}
-                    <div className="text-sm font-bold text-rose-700 mt-2">
-                      Remaining to Pay: ₹{remaining.toFixed(2)}
-                    </div>
-                  </>
-                );
-              })()}
+        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center">
+          <div 
+            className="bg-white w-full sm:max-w-md sm:rounded-2xl rounded-t-2xl max-h-[90vh] overflow-hidden animate-slide-up"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex justify-center pt-2 pb-1 sm:hidden">
+              <div className="w-8 h-1 bg-gray-300 rounded-full"></div>
+            </div>
+            
+            <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between">
+              <h2 className="font-semibold text-gray-900">Record Payment</h2>
+              <button
+                onClick={() => setShowPaymentModal(false)}
+                className="p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
+              >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
             </div>
 
-            <div className="space-y-4">
-              {/* Payment History (read-only) */}
+            <div className="p-4 overflow-y-auto max-h-[70vh]">
+              {/* Outstanding Info */}
+              <div className="mb-4 p-3 bg-gray-50 rounded-xl">
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-gray-500">Order Total</span>
+                  <span className="font-medium text-gray-900">₹{order.totalAmount?.toFixed(0)}</span>
+                </div>
+                {(() => {
+                  const cashPaid = (order.paymentDetails || [])
+                    .filter(p => p.paymentType === 'Cash')
+                    .reduce((sum, p) => sum + p.amount, 0);
+                  const chequeCleared = (order.paymentDetails || [])
+                    .filter(p => p.paymentType === 'Cheque' && p.chequeStatus === 'Cleared')
+                    .reduce((sum, p) => sum + p.amount, 0);
+                  const effectivePaid = cashPaid + chequeCleared;
+                  const remaining = Math.max(0, order.totalAmount - effectivePaid);
+                  
+                  return (
+                    <div className="flex items-center justify-between text-sm mt-1">
+                      <span className="text-gray-500">Remaining</span>
+                      <span className="font-bold text-red-600">₹{remaining.toFixed(0)}</span>
+                    </div>
+                  );
+                })()}
+              </div>
+
+              {/* Payment History */}
               {order.paymentDetails && order.paymentDetails.length > 0 && (
                 <div className="mb-4">
-                  <h3 className="text-sm font-semibold text-slate-700 mb-2">Payment History</h3>
-                  <div className="space-y-2 max-h-32 overflow-auto">
+                  <h3 className="text-xs font-medium text-gray-500 mb-2">Payment History</h3>
+                  <div className="space-y-1.5 max-h-24 overflow-auto">
                     {order.paymentDetails.slice().reverse().map((p, idx) => (
-                      <div key={idx} className={`p-2 border rounded-md text-sm ${
+                      <div key={idx} className={`p-2 rounded-lg text-xs flex items-center justify-between ${
                         p.paymentType === 'Cheque' && p.chequeStatus !== 'Cleared' 
-                          ? 'border-amber-200 bg-amber-50' 
-                          : 'border-emerald-200 bg-emerald-50'
+                          ? 'bg-amber-50' : 'bg-emerald-50'
                       }`}>
-                        <div className="flex justify-between">
-                          <div className="font-medium text-slate-700">
-                            {p.paymentType === 'Cash' ? '' : ''} {p.paymentType}
-                            {p.paymentType === 'Cheque' && (
-                              <span className={`ml-2 text-xs px-2 py-0.5 rounded ${
-                                p.chequeStatus === 'Cleared' ? 'bg-emerald-200 text-emerald-800' :
-                                p.chequeStatus === 'Bounced' ? 'bg-rose-200 text-rose-800' :
-                                'bg-amber-200 text-amber-800'
-                              }`}>
-                                {p.chequeStatus || 'Pending'}
-                              </span>
-                            )}
-                          </div>
-                          <div className="font-bold text-slate-800">₹{p.amount.toFixed(2)}</div>
+                        <div>
+                          <span className="font-medium text-gray-700">{p.paymentType}</span>
+                          {p.paymentType === 'Cheque' && (
+                            <span className={`ml-1.5 text-[10px] px-1.5 py-0.5 rounded ${
+                              p.chequeStatus === 'Cleared' ? 'bg-emerald-200 text-emerald-800' :
+                              p.chequeStatus === 'Bounced' ? 'bg-red-200 text-red-800' :
+                              'bg-amber-200 text-amber-800'
+                            }`}>
+                              {p.chequeStatus || 'Pending'}
+                            </span>
+                          )}
                         </div>
-                        <div className="text-xs text-slate-500">{new Date(p.paidAt).toLocaleString('en-IN')}</div>
-                        {p.paymentType === 'Cheque' && (
-                          <div className="text-xs mt-1 text-slate-600">
-                            Cheque #: {p.chequeNumber} • {p.bankName}
-                          </div>
-                        )}
-                        {p.paymentType === 'Cheque' && p.chequeStatus !== 'Cleared' && (
-                          <div className="text-xs mt-1 text-amber-700 italic">
-                            Credit will update when cheque clears
-                          </div>
-                        )}
+                        <span className="font-semibold text-gray-900">₹{p.amount?.toFixed(0)}</span>
                       </div>
                     ))}
                   </div>
                 </div>
               )}
 
-              {/* PAYMENT TYPE SELECTION */}
+              {/* Payment Type Selection */}
               <div className="mb-4">
-                <label className="label">Payment Type</label>
-                <div className="grid grid-cols-2 gap-3">
+                <label className="text-xs font-medium text-gray-500 mb-2 block">Type</label>
+                <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
-                    onClick={() => setCashPayment({ ...cashPayment, selected: true }) || setChequePayment({ ...chequePayment, selected: false })}
-                    className={`py-3 px-4 rounded-xl font-medium transition-all ${
-                      cashPayment.selected !== false && !chequePayment.selected
-                        ? 'bg-emerald-600 text-white ring-2 ring-emerald-600 ring-offset-2'
-                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                    onClick={() => { setCashPayment({ ...cashPayment, selected: true }); setChequePayment({ ...chequePayment, selected: false }); }}
+                    className={`py-2.5 px-4 rounded-lg font-medium text-sm transition-all ${
+                      !chequePayment.selected
+                        ? 'bg-gray-900 text-white'
+                        : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
                     }`}
                   >
                     Cash
                   </button>
                   <button
                     type="button"
-                    onClick={() => setChequePayment({ ...chequePayment, selected: true }) || setCashPayment({ ...cashPayment, selected: false })}
-                    className={`py-3 px-4 rounded-xl font-medium transition-all ${
+                    onClick={() => { setChequePayment({ ...chequePayment, selected: true }); setCashPayment({ ...cashPayment, selected: false }); }}
+                    className={`py-2.5 px-4 rounded-lg font-medium text-sm transition-all ${
                       chequePayment.selected
-                        ? 'bg-sky-600 text-white ring-2 ring-sky-600 ring-offset-2'
-                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                        ? 'bg-gray-900 text-white'
+                        : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
                     }`}
                   >
                     Cheque
@@ -717,73 +706,87 @@ const AdminOrderDetail = ({ admin }) => {
                 </div>
               </div>
 
-              {/* AMOUNT INPUT - Always visible */}
-              <div className="mb-4">
-                <label className="label">Amount (₹) *</label>
-                <input
-                  type="number"
-                  value={chequePayment.selected ? chequePayment.amount || '' : cashPayment.amount || ''}
-                  onChange={(e) => {
-                    const raw = parseFloat(e.target.value) || 0;
-                    const alreadyPaid = (order.paymentDetails || []).reduce((s, p) => s + (p.amount || 0), 0);
-                    const max = Math.max(0, order.totalAmount - alreadyPaid);
-                    const value = raw < 0 ? 0 : raw;
-                    if (chequePayment.selected) {
-                      setChequePayment({ ...chequePayment, amount: value });
-                    } else {
-                      setCashPayment({ ...cashPayment, amount: value });
-                    }
-                  }}
-                  placeholder="Enter payment amount"
-                  min="0"
-                  step="0.01"
-                  className="input py-3 text-lg font-medium"
-                />
-                <p className="help-text">
-                  Remaining: ₹{Math.max(0, order.totalAmount - (order.paymentDetails || []).reduce((s, p) => s + (p.amount || 0), 0)).toFixed(2)}
-                </p>
-              </div>
+              {/* Cash Denomination */}
+              {!chequePayment.selected && (
+                <div className="mb-4 p-3 bg-emerald-50 rounded-xl">
+                  <h4 className="text-xs font-medium text-emerald-800 mb-2">Denomination</h4>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {DENOMINATION_FIELDS.map((field) => (
+                      <div key={field.key} className="flex items-center gap-1.5 bg-white p-1.5 rounded-lg">
+                        <label className="text-[10px] font-medium text-gray-500 w-12">{field.label}</label>
+                        <input
+                          type="number"
+                          min="0"
+                          value={cashPayment.denominations?.[field.key] || 0}
+                          onChange={(e) => handleDenominationChange(field.key, e.target.value)}
+                          className="w-12 px-1.5 py-1 text-xs border border-gray-200 rounded text-center focus:outline-none focus:ring-1 focus:ring-gray-900/20"
+                        />
+                        <span className="text-[9px] text-gray-400 flex-1 text-right">
+                          ₹{((cashPayment.denominations?.[field.key] || 0) * field.value).toLocaleString()}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="mt-2 pt-2 border-t border-emerald-200 flex justify-between items-center">
+                    <span className="text-xs font-medium text-emerald-700">Total</span>
+                    <span className="font-bold text-emerald-800">
+                      ₹{calculateDenominationTotal(cashPayment.denominations).toLocaleString()}
+                    </span>
+                  </div>
+                </div>
+              )}
 
-              {/* CHEQUE DETAILS - Only visible when Cheque selected */}
+              {/* Cheque Details */}
               {chequePayment.selected && (
-                <div className="border border-sky-200 rounded-xl p-4 bg-sky-50 mb-4 space-y-3">
-                  <div className="grid grid-cols-2 gap-3">
+                <div className="mb-4 space-y-3">
+                  <div>
+                    <label className="text-xs font-medium text-gray-500 mb-1 block">Amount ₹ *</label>
+                    <input
+                      type="number"
+                      value={chequePayment.amount || ''}
+                      onChange={(e) => setChequePayment({ ...chequePayment, amount: parseFloat(e.target.value) || 0 })}
+                      placeholder="0"
+                      min="0"
+                      className="w-full px-3 py-2 bg-gray-100 border-0 rounded-lg text-sm font-medium focus:outline-none focus:ring-2 focus:ring-gray-900/10"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <label className="text-xs font-medium text-slate-700 block mb-1">Cheque Number *</label>
+                      <label className="text-xs font-medium text-gray-500 mb-1 block">Cheque # *</label>
                       <input
                         type="text"
                         value={chequePayment.chequeNumber}
                         onChange={(e) => setChequePayment({ ...chequePayment, chequeNumber: e.target.value })}
-                        placeholder="Cheque #"
-                        className="input py-2 text-sm"
+                        placeholder="Number"
+                        className="w-full px-3 py-2 bg-gray-100 border-0 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-gray-900/10"
                       />
                     </div>
                     <div>
-                      <label className="text-xs font-medium text-slate-700 block mb-1">Cheque Date</label>
+                      <label className="text-xs font-medium text-gray-500 mb-1 block">Date</label>
                       <input
                         type="date"
                         value={chequePayment.chequeDate}
                         onChange={(e) => setChequePayment({ ...chequePayment, chequeDate: e.target.value })}
-                        className="input py-2 text-sm"
+                        className="w-full px-3 py-2 bg-gray-100 border-0 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-gray-900/10"
                       />
                     </div>
                   </div>
                   <div>
-                    <label className="text-xs font-medium text-slate-700 block mb-1">Bank Name *</label>
+                    <label className="text-xs font-medium text-gray-500 mb-1 block">Bank *</label>
                     <input
                       type="text"
                       value={chequePayment.bankName}
                       onChange={(e) => setChequePayment({ ...chequePayment, bankName: e.target.value })}
                       placeholder="Bank name"
-                      className="input py-2 text-sm"
+                      className="w-full px-3 py-2 bg-gray-100 border-0 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-gray-900/10"
                     />
                   </div>
                 </div>
               )}
 
-              {/* NOTES - Always visible */}
+              {/* Notes */}
               <div className="mb-4">
-                <label className="text-xs font-medium text-slate-700 block mb-1">Notes (Optional)</label>
+                <label className="text-xs font-medium text-gray-500 mb-1 block">Notes</label>
                 <input
                   type="text"
                   value={chequePayment.selected ? chequePayment.notes : cashPayment.notes}
@@ -794,14 +797,14 @@ const AdminOrderDetail = ({ admin }) => {
                       setCashPayment({ ...cashPayment, notes: e.target.value });
                     }
                   }}
-                  placeholder="Payment notes"
-                  className="input py-2 text-sm"
+                  placeholder="Optional notes"
+                  className="w-full px-3 py-2 bg-gray-100 border-0 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-gray-900/10"
                 />
               </div>
             </div>
 
-            {/* SINGLE SUBMIT BUTTON */}
-            <div className="mt-4 space-y-2">
+            {/* Submit Button */}
+            <div className="px-4 py-3 border-t border-gray-100 bg-gray-50 safe-area-bottom">
               <button
                 onClick={() => handlePaymentSubmit(chequePayment.selected ? 'Cheque' : 'Cash')}
                 disabled={
@@ -809,25 +812,19 @@ const AdminOrderDetail = ({ admin }) => {
                   (chequePayment.selected ? chequePayment.amount <= 0 : cashPayment.amount <= 0) ||
                   (chequePayment.selected && (!chequePayment.chequeNumber || !chequePayment.bankName))
                 }
-                className="btn-primary w-full py-3 text-lg"
+                className="w-full py-3 bg-gray-900 text-white rounded-xl font-medium text-sm active:scale-[0.98] transition-transform disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {saving ? (
-                  <span className="flex items-center justify-center">
-                    <svg className="animate-spin -ml-1 mr-3 h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                  <span className="flex items-center justify-center gap-2">
+                    <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24">
+                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none"></circle>
                       <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                     </svg>
                     Processing...
                   </span>
                 ) : (
-                  `Submit ₹${(chequePayment.selected ? chequePayment.amount : cashPayment.amount || 0).toFixed(2)} ${chequePayment.selected ? 'Cheque' : 'Cash'} Payment`
+                  `Submit ₹${(chequePayment.selected ? chequePayment.amount : cashPayment.amount || 0).toFixed(0)} ${chequePayment.selected ? 'Cheque' : 'Cash'}`
                 )}
-              </button>
-              <button
-                onClick={() => setShowPaymentModal(false)}
-                className="btn-secondary w-full"
-              >
-                Cancel
               </button>
             </div>
           </div>

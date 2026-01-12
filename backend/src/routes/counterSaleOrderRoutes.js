@@ -15,7 +15,9 @@ import {
   adminLogin,
   getOrderById,
   downloadBillPdf,
-  regenerateBillPdf
+  regenerateBillPdf,
+  adminCreateOrder,
+  getAllCustomers
 } from '../controllers/counterSaleOrderController.js';
 import { authenticate, authorize } from '../middlewares/auth.js';
 
@@ -35,11 +37,13 @@ router.delete('/orders/:id', cancelOrder);
 router.post('/admin/login', adminLogin);
 router.get('/admin/orders', authenticate, authorize('Admin', 'Supervisor'), getAllOrders);
 router.get('/admin/orders/:id', authenticate, authorize('Admin', 'Supervisor'), getOrderById);
+router.post('/admin/orders/create', authenticate, authorize('Admin', 'Supervisor'), adminCreateOrder);
 router.post('/admin/orders/:id/approve', authenticate, authorize('Admin', 'Supervisor'), approveOrder);
 router.post('/admin/orders/:id/payment', authenticate, authorize('Admin', 'Supervisor', 'Cashier'), markOrderPaid);
 // Credit payment uses the same markOrderPaid function - it handles both initial payments and credit recovery
 router.post('/admin/orders/:id/credit-payment', authenticate, authorize('Admin', 'Supervisor', 'Cashier'), markOrderPaid);
 router.get('/admin/stats', authenticate, authorize('Admin', 'Supervisor'), getCounterSaleStats);
+router.get('/admin/customers', authenticate, authorize('Admin', 'Supervisor'), getAllCustomers);
 
 // Bill PDF routes
 router.get('/admin/orders/:id/bill', authenticate, authorize('Admin', 'Supervisor'), downloadBillPdf);

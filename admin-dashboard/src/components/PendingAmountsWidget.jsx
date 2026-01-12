@@ -27,36 +27,36 @@ const PendingAmountsWidget = ({ pendingAmounts }) => {
       label: 'Pending Cash',
       amount: pendingCash,
       icon: DollarSign,
-      color: pendingCash > 0 ? 'text-yellow-600' : 'text-green-600',
-      bgColor: pendingCash > 0 ? 'bg-yellow-50' : 'bg-green-50'
+      color: pendingCash > 0 ? 'text-black' : 'text-gray-500',
+      bgColor: pendingCash > 0 ? 'bg-gray-100' : 'bg-gray-50'
     },
     {
       label: 'Pending Cheques',
       amount: pendingCheques,
       icon: CreditCard,
-      color: pendingCheques > 0 ? 'text-blue-600' : 'text-green-600',
-      bgColor: pendingCheques > 0 ? 'bg-blue-50' : 'bg-green-50'
+      color: pendingCheques > 0 ? 'text-black' : 'text-gray-500',
+      bgColor: pendingCheques > 0 ? 'bg-gray-100' : 'bg-gray-50'
     },
     {
       label: 'Pending Credits',
       amount: pendingCredits,
       icon: Clock,
-      color: pendingCredits > 0 ? 'text-orange-600' : 'text-green-600',
-      bgColor: pendingCredits > 0 ? 'bg-orange-50' : 'bg-green-50'
+      color: pendingCredits > 0 ? 'text-black' : 'text-gray-500',
+      bgColor: pendingCredits > 0 ? 'bg-gray-100' : 'bg-gray-50'
     },
     {
       label: 'Pending Bounces',
       amount: pendingBounces,
       icon: AlertCircle,
-      color: pendingBounces > 0 ? 'text-red-600' : 'text-green-600',
-      bgColor: pendingBounces > 0 ? 'bg-red-50' : 'bg-green-50'
+      color: pendingBounces > 0 ? 'text-black' : 'text-gray-500',
+      bgColor: pendingBounces > 0 ? 'bg-gray-100' : 'bg-gray-50'
     },
     {
       label: 'Pending RGB',
       amount: pendingRGB,
       icon: Package,
-      color: pendingRGB > 0 ? 'text-purple-600' : 'text-green-600',
-      bgColor: pendingRGB > 0 ? 'bg-purple-50' : 'bg-green-50'
+      color: pendingRGB > 0 ? 'text-black' : 'text-gray-500',
+      bgColor: pendingRGB > 0 ? 'bg-gray-100' : 'bg-gray-50'
     }
   ];
 
@@ -65,20 +65,20 @@ const PendingAmountsWidget = ({ pendingAmounts }) => {
       <div className="flex items-center justify-between mb-4">
         <h2 className="text-lg font-bold text-gray-800 uppercase tracking-tight">Pending Amounts Summary</h2>
         {hasPendingAmounts && (
-          <span className="px-2 py-0.5 bg-red-50 text-red-700 border border-red-200 rounded-sm text-xs font-bold uppercase tracking-wider">
+          <span className="px-2 py-0.5 bg-gray-100 text-black border border-black rounded-sm text-xs font-bold uppercase tracking-wider">
             Action Required
           </span>
         )}
       </div>
 
       {/* Overall Pending */}
-      <div className={`mb-4 p-3 rounded-sm border ${hasPendingAmounts ? 'bg-red-50 border-red-200' : 'bg-green-50 border-green-200'}`}>
+      <div className={`mb-4 p-3 rounded-sm border ${hasPendingAmounts ? 'bg-gray-100 border-black' : 'bg-gray-50 border-gray-200'}`}>
         <div className="flex items-center justify-between">
           <div className="flex items-center space-x-2">
-            <AlertCircle className={hasPendingAmounts ? 'text-red-600' : 'text-green-600'} size={20} />
+            <AlertCircle className={hasPendingAmounts ? 'text-black' : 'text-gray-500'} size={20} />
             <span className="text-base font-bold text-gray-700 uppercase">Overall Pending</span>
           </div>
-          <span className={`text-xl font-bold ${hasPendingAmounts ? 'text-red-600' : 'text-green-600'}`}>
+          <span className={`text-xl font-bold ${hasPendingAmounts ? 'text-black' : 'text-gray-500'}`}>
             ₹{overallPending.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
           </span>
         </div>
@@ -110,12 +110,12 @@ const PendingAmountsWidget = ({ pendingAmounts }) => {
         <p className="text-xs text-gray-600">
           {hasPendingAmounts ? (
             <>
-              <span className="font-bold text-red-600 uppercase">⚠️ Attention:</span> There are pending amounts that require reconciliation.
+              <span className="font-bold text-black uppercase">⚠️ Attention:</span> There are pending amounts that require reconciliation.
               Please review and resolve these items.
             </>
           ) : (
             <>
-              <span className="font-bold text-green-600 uppercase">✓ All Clear:</span> No pending amounts. All collections are fully reconciled.
+              <span className="font-bold text-gray-700 uppercase">✓ All Clear:</span> No pending amounts. All collections are fully reconciled.
             </>
           )}
         </p>

@@ -1,6 +1,6 @@
 /**
  * FilterDropdown Component
- * Modern dropdown for filtering with icon
+ * Clean black & white filter dropdown
  */
 
 import React from 'react';
@@ -17,15 +17,15 @@ const FilterDropdown = ({
   return (
     <div className={`relative inline-block ${className}`}>
       <button
-        className="inline-flex items-center gap-2 px-3 py-2 bg-white border border-gray-300 rounded-sm text-sm font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500 transition-colors duration-200"
+        className="inline-flex items-center gap-2 px-3 py-2 bg-white border border-black text-sm font-medium text-black hover:bg-gray-50 focus:outline-none focus:ring-1 focus:ring-black transition-colors duration-100"
         onClick={(e) => {
           const select = e.currentTarget.nextElementSibling;
           if (select) select.click();
         }}
       >
-        {Icon && <Icon className="w-4 h-4 text-gray-500" />}
+        {Icon && <Icon className="w-4 h-4 text-gray-600" />}
         <span>{value || label}</span>
-        <ChevronDown className="w-4 h-4 text-gray-500" />
+        <ChevronDown className="w-4 h-4 text-gray-600" />
       </button>
       <select
         value={value}

@@ -5,6 +5,7 @@
 
 import Expense from '../models/Expense.js';
 import CashManagement from '../models/CashManagement.js';
+import CashCollection from '../models/CashCollection.js';
 import { successResponse, errorResponse } from '../utils/response.js';
 
 /**
@@ -316,6 +317,192 @@ export const rejectExpense = async (req, res) => {
   }
 };
 
+/**
+ * Get available denominations for expense
+ * GET /api/expenses/available-denominations
+ * Calculates: Total collected denominations (ALL TIME) - Already used in expenses (ALL TIME)
+ * Shows what's actually available in cash drawer
+ */
+export const getAvailableDenominations = async (req, res) => {
+  try {
+    // Initialize denomination structure
+    const collected = {
+      note2000: 0, note500: 0, note200: 0, note100: 0,
+      note50: 0, note20: 0, note10: 0
+    };
+    let totalCoinsCollected = 0;
+    
+    const used = {
+      note2000: 0, note500: 0, note200: 0, note100: 0,
+      note50: 0, note20: 0, note10: 0,
+      coin10: 0, coin5: 0, coin2: 0, coin1: 0
+    };
+    
+    // Get ALL cash collections
+    const collections = await CashCollection.find({}).lean();
+    
+    console.log(`📊 Found ${collections.length} total collections for denomination calculation`);
+    
+    // Map noteValue to denomination key
+    const noteValueToKey = {
+      2000: 'note2000',
+      500: 'note500',
+      200: 'note200',
+      100: 'note100',
+      50: 'note50',
+      20: 'note20',
+      10: 'note10'
+    };
+    
+    // Helper to process denominations array
+    const processDenominations = (denominations, coins) => {
+      if (denominations && denominations.length > 0) {
+        for (const d of denominations) {
+          const key = noteValueToKey[d.noteValue];
+          if (key && d.noteCount > 0) {
+            collected[key] += d.noteCount;
+          }
+        }
+      }
+      if (coins && coins > 0) {
+        totalCoinsCollected += coins;
+      }
+    };
+    
+    // Aggregate denominations from all collections (same logic as getCashAllocations)
+    for (const collection of collections) {
+      // Get root-level denominations as fallback
+      const rootDenoms = collection.denominations || [];
+      const rootCoins = collection.coins || 0;
+      
+      // ===== SOURCE 1: PICKLIST CASH =====
+      const picklistDenoms = (collection.picklistCollection?.cashCollection?.denominations?.length > 0 
+                            ? collection.picklistCollection.cashCollection.denominations 
+                            : rootDenoms) || [];
+      const picklistCoins = (collection.picklistCollection?.cashCollection?.coins !== undefined 
+                            ? collection.picklistCollection.cashCollection.coins 
+                            : rootCoins) || 0;
+      const picklistCash = collection.picklistCollection?.cashCollection?.totalCash || 
+                           collection.grandTotals?.totalCashCollected || 
+                           collection.totalCashCollected || 0;
+      
+      if (picklistCash > 0) {
+        processDenominations(picklistDenoms, picklistCoins);
+      }
+      
+      // ===== SOURCE 2: MANUAL PRODUCTS CASH =====
+      const manualCash = collection.manualProductsCollection?.cashCollection?.totalCash || 0;
+      const manualDenoms = collection.manualProductsCollection?.cashCollection?.denominations || [];
+      const manualCoins = collection.manualProductsCollection?.cashCollection?.coins || 0;
+      
+      if (manualCash > 0) {
+        processDenominations(manualDenoms, manualCoins);
+      }
+      
+      // ===== SOURCE 3: COUNTER SALE ORDERS CASH =====
+      if (collection.counterSalesCollection?.orders && collection.counterSalesCollection.orders.length > 0) {
+        for (const order of collection.counterSalesCollection.orders) {
+          const orderCash = order.cashCollection?.totalCash || order.totalCollected || 0;
+          if (orderCash > 0) {
+            processDenominations(order.cashCollection?.denominations, order.cashCollection?.coins);
+          }
+        }
+      }
+      
+      // ===== SOURCE 4: CREDIT PAYMENTS (from credit ledger) =====
+      if (collection.creditPayments && collection.creditPayments.length > 0) {
+        for (const payment of collection.creditPayments) {
+          if (payment.denominations) {
+            collected.note500 += payment.denominations.note500 || 0;
+            collected.note200 += payment.denominations.note200 || 0;
+            collected.note100 += payment.denominations.note100 || 0;
+            collected.note50 += payment.denominations.note50 || 0;
+            collected.note20 += payment.denominations.note20 || 0;
+            collected.note10 += payment.denominations.note10 || 0;
+          }
+          if (payment.coins && payment.coins > 0) {
+            totalCoinsCollected += payment.coins;
+          }
+        }
+      }
+    }
+    
+    // Get ALL cash expenses (all time)
+    const cashExpenses = await Expense.find({
+      paymentMode: 'Cash'
+    }).select('denominations amount').lean();
+    
+    console.log(`💸 Found ${cashExpenses.length} total cash expenses`);
+    
+    // Aggregate denominations used in expenses
+    let totalCoinsUsed = 0;
+    for (const expense of cashExpenses) {
+      if (expense.denominations) {
+        for (const key of Object.keys(used)) {
+          used[key] += expense.denominations[key] || 0;
+        }
+        // Calculate total coins used
+        totalCoinsUsed += (expense.denominations.coin10 || 0) * 10;
+        totalCoinsUsed += (expense.denominations.coin5 || 0) * 5;
+        totalCoinsUsed += (expense.denominations.coin2 || 0) * 2;
+        totalCoinsUsed += (expense.denominations.coin1 || 0) * 1;
+      }
+    }
+    
+    // Calculate available denominations (notes only, coins handled separately)
+    const available = {};
+    for (const key of Object.keys(collected)) {
+      const usedCount = used[key] || 0;
+      available[key] = Math.max(0, collected[key] - usedCount);
+    }
+    
+    // Calculate coins available (as total amount, not individual counts)
+    const totalCoinsAvailable = Math.max(0, totalCoinsCollected - totalCoinsUsed);
+    
+    // Calculate totals
+    const denominationValues = {
+      note2000: 2000, note500: 500, note200: 200, note100: 100,
+      note50: 50, note20: 20, note10: 10
+    };
+    
+    let totalCollectedAmount = 0;
+    let totalUsedAmount = 0;
+    let totalAvailableAmount = 0;
+    
+    for (const key of Object.keys(denominationValues)) {
+      totalCollectedAmount += collected[key] * denominationValues[key];
+      totalUsedAmount += (used[key] || 0) * denominationValues[key];
+      totalAvailableAmount += available[key] * denominationValues[key];
+    }
+    
+    // Add coins to totals
+    totalCollectedAmount += totalCoinsCollected;
+    totalUsedAmount += totalCoinsUsed;
+    totalAvailableAmount += totalCoinsAvailable;
+    
+    console.log(`📊 Total Denominations Summary:`);
+    console.log(`   Collected (All Time): ₹${totalCollectedAmount}`);
+    console.log(`   Used (All Time): ₹${totalUsedAmount}`);
+    console.log(`   Available Now: ₹${totalAvailableAmount}`);
+    console.log(`   Notes: ${JSON.stringify(available)}`);
+    console.log(`   Coins: Collected=${totalCoinsCollected}, Used=${totalCoinsUsed}, Available=${totalCoinsAvailable}`);
+    
+    return successResponse(res, 200, 'Available denominations retrieved successfully', {
+      collected: { ...collected, coins: totalCoinsCollected },
+      used: { ...used, coinsTotal: totalCoinsUsed },
+      available: { ...available, coins: totalCoinsAvailable },
+      totals: {
+        totalCollected: totalCollectedAmount,
+        totalUsed: totalUsedAmount,
+        totalAvailable: totalAvailableAmount
+      }
+    });
+  } catch (error) {
+    console.error('Error fetching available denominations:', error);
+    return errorResponse(res, 500, error.message);
+  }
+};
+
 export default {
   createExpense,
   getAllExpenses,
@@ -325,5 +512,6 @@ export default {
   getDailySummary,
   getMonthlySummary,
   approveExpense,
-  rejectExpense
+  rejectExpense,
+  getAvailableDenominations
 };

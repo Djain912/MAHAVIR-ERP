@@ -14,6 +14,7 @@ import Wholesaler from '../models/Wholesaler.js';
 import Driver from '../models/Driver.js';
 import * as creditService from '../services/creditManagementService.js';
 import { createLedgerEntry } from '../services/creditLedgerService.js';
+import { recordCounterSaleCashPayment } from '../services/cashCollectionService.js';
 import jwt from 'jsonwebtoken';
 import PDFDocument from 'pdfkit';
 import fs from 'fs';
@@ -973,7 +974,7 @@ export const approveOrder = async (req, res) => {
 export const markOrderPaid = async (req, res) => {
   try {
     const { id } = req.params;
-    const { paymentType, amount, chequeNumber, chequeDate, bankName, notes } = req.body;
+    const { paymentType, amount, chequeNumber, chequeDate, bankName, notes, denominations } = req.body;
 
     const order = await CounterSaleOrder.findById(id).populate('customerId');
     if (!order) {
@@ -1101,6 +1102,34 @@ export const markOrderPaid = async (req, res) => {
         });
       }
 
+      // ✅ RECORD TO CASH COLLECTION with denominations
+      // Always record cash payment to CashCollection, even without denominations
+      const hasDenominations = denominations && Object.keys(denominations).some(key => denominations[key] > 0);
+      console.log('🔍 CASH COLLECTION DEBUG:', { 
+        hasDenominations, 
+        denominations, 
+        amount: paymentAmount,
+        orderId: order._id,
+        orderNumber: order.orderNumber 
+      });
+      try {
+        const cashResult = await recordCounterSaleCashPayment({
+          orderId: order._id,
+          orderNumber: order.orderNumber,
+          customerName: customer.name,
+          customerPhone: customer.phone,
+          customerType: partyType,
+          amount: paymentAmount,
+          denominations: hasDenominations ? denominations : null,
+          notes: notes || `Counter Sale Cash Payment - ${order.orderNumber}`
+        }, req.user._id);
+        console.log(`✅ Cash ${hasDenominations ? 'denomination' : 'payment'} recorded in CashCollection - Order ${order.orderNumber}`, cashResult);
+      } catch (cashCollectionError) {
+        console.error('❌ CRITICAL: Failed to record cash to CashCollection:', cashCollectionError.message);
+        console.error('Stack:', cashCollectionError.stack);
+        // Still continue - payment is recorded in other systems
+      }
+
     } else if (paymentType === 'Cheque') {
       if (!chequeNumber || !chequeDate || !bankName) {
         return res.status(400).json({
@@ -1109,32 +1138,76 @@ export const markOrderPaid = async (req, res) => {
         });
       }
 
-      // Save cheque to ChequeManagement
-      // Status is 'Pending' - credit will be updated ONLY when cheque is 'Cleared'
+      // Save cheque to ChequeManagement with status 'Cleared'
+      // This ensures ledger and credit management are updated immediately
       const cheque = await ChequeManagement.create({
         chequeNumber,
         amount: paymentAmount,
         depositDate: new Date(chequeDate),
         bankName,
-        status: 'Pending', // Will deduct from credit only when Cleared
+        status: 'Cleared', // Set as Cleared to update ledger immediately
         source: 'Direct Collection',
         retailerId: partyType === 'Retailer' ? partyId : undefined,
         wholesalerId: partyType === 'Wholesaler' ? partyId : undefined,
         retailerName: customer.name,
         shopType: partyType,
         createdFrom: 'Counter Sale',
-        // Store order reference for linking when cleared
         counterSaleOrderId: order._id,
         creditManagementId: order.creditManagementId,
-        creditUpdated: false // Will be set to true when cheque clears
+        creditUpdated: true // Mark as credit updated since we're updating now
       });
       chequeId = cheque._id;
 
-      // For CHEQUE: DO NOT add to credit management yet
-      // The payment will be recorded in credit management only when cheque is marked as 'Cleared'
-      console.log(`📝 Cheque ${chequeNumber} recorded (Pending). Credit will update when cleared.`);
-      
-      // We don't set creditTransactionAdded = true because cheque hasn't cleared yet
+      // Since cheque is Cleared, update credit management immediately
+      const updatedCreditRecord = await creditService.addCreditTransaction(
+        partyType,
+        partyId,
+        {
+          transactionType: 'Payment Received',
+          amount: paymentAmount,
+          paymentMethod: 'Cheque',
+          chequeId: cheque._id,
+          remarks: notes || `Cheque ${chequeNumber} - Counter Sale Payment - ${order.orderNumber}`,
+          orderReference: order._id
+        },
+        req.user._id
+      );
+      creditTransactionAdded = true;
+
+      // Link credit management to order if not already linked
+      if (!order.creditManagementId && updatedCreditRecord) {
+        order.creditManagementId = updatedCreditRecord._id;
+      }
+
+      console.log(`✅ Cheque ${chequeNumber} recorded as Cleared. Credit updated for ${customer.name}`);
+
+      // ✅ CREATE CREDIT LEDGER ENTRY for cheque payment
+      try {
+        await createLedgerEntry({
+          customerId: partyId,
+          customerName: customer.name,
+          customerType: partyType,
+          transactionType: 'CREDIT_RECEIVED',
+          amount: -paymentAmount, // Negative = credit received
+          invoiceNumber: order.orderNumber,
+          invoiceDate: new Date(),
+          paymentMode: 'CHEQUE',
+          chequeNumber: chequeNumber,
+          bankName: bankName,
+          source: 'COUNTER_SALE',
+          description: `Cheque ${chequeNumber} - Counter Sale Payment for Order ${order.orderNumber}`,
+          createdBy: req.user._id
+        });
+        console.log(`✅ Credit ledger entry created for cheque payment - Order ${order.orderNumber}`);
+      } catch (ledgerError) {
+        console.error('❌ CRITICAL: Failed to create credit ledger entry for cheque payment:', ledgerError);
+        // Return error to user instead of silent failure
+        return res.status(500).json({
+          success: false,
+          message: `Payment recorded but ledger entry failed: ${ledgerError.message}`,
+          error: ledgerError.message
+        });
+      }
     } else {
       return res.status(400).json({
         success: false,
@@ -1147,6 +1220,9 @@ export const markOrderPaid = async (req, res) => {
       order.paymentDetails = [];
     }
 
+    // Store denominations if provided (for cash payments)
+    const hasDenominations = denominations && Object.keys(denominations).some(key => denominations[key] > 0);
+
     order.paymentDetails.push({
       paymentType,
       amount: paymentAmount,
@@ -1154,14 +1230,15 @@ export const markOrderPaid = async (req, res) => {
       chequeDate,
       bankName,
       chequeId,
-      chequeStatus: paymentType === 'Cheque' ? 'Pending' : undefined,
+      chequeStatus: paymentType === 'Cheque' ? 'Cleared' : undefined, // Cheques are now saved as Cleared
       creditUpdated: creditTransactionAdded, // Track if this payment updated credit
+      denominations: hasDenominations ? denominations : undefined, // Store cash denominations
       paidAt: new Date(),
       paidBy: req.user._id
     });
 
     // Calculate totals for order status
-    // For payment status: Count Cash immediately, Cheque only when cleared
+    // For payment status: Count Cash immediately, Cheque (now all are Cleared)
     const cashPaid = order.paymentDetails
       .filter(p => p.paymentType === 'Cash')
       .reduce((sum, p) => sum + p.amount, 0);
@@ -1519,6 +1596,336 @@ export const regenerateBillPdf = async (req, res) => {
     res.status(500).json({
       success: false,
       message: error.message || 'Failed to regenerate bill PDF'
+    });
+  }
+};
+
+/**
+ * ADMIN: Create Order Directly (with prices, auto-approved)
+ * POST /api/counter-sale/admin/orders/create
+ * 
+ * This allows admin to create an order on behalf of a customer:
+ * - Select existing customer or create new one
+ * - Add products with prices (set by admin)
+ * - Auto-approve the order
+ * - Optionally record payment (Cash/Cheque) or keep as Credit
+ */
+export const adminCreateOrder = async (req, res) => {
+  try {
+    const { customer, items, totalAmount, paymentMode, payment } = req.body;
+
+    // Validate input
+    if (!customer || !items || items.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Customer and items are required'
+      });
+    }
+
+    // Validate all items have prices
+    for (const item of items) {
+      if (!item.pricePerUnit || item.pricePerUnit <= 0) {
+        return res.status(400).json({
+          success: false,
+          message: `Price is required for ${item.productName || item.productCode}`
+        });
+      }
+      if (!item.quantity || item.quantity <= 0) {
+        return res.status(400).json({
+          success: false,
+          message: `Invalid quantity for ${item.productName || item.productCode}`
+        });
+      }
+    }
+
+    // Handle customer - existing or new
+    let customerRecord;
+    
+    if (customer.isNew) {
+      // Create new counter sale customer
+      const existingCustomer = await CounterSaleCustomer.findOne({ phone: customer.phone });
+      if (existingCustomer) {
+        return res.status(400).json({
+          success: false,
+          message: 'A customer with this phone number already exists'
+        });
+      }
+
+      customerRecord = await CounterSaleCustomer.create({
+        name: customer.name,
+        phone: customer.phone,
+        customerType: customer.customerType || 'Retailer',
+        isActive: true
+      });
+      console.log(`✅ New customer created: ${customerRecord.name} (${customerRecord.phone})`);
+    } else {
+      // Use existing customer
+      customerRecord = await CounterSaleCustomer.findById(customer.customerId);
+      if (!customerRecord) {
+        return res.status(404).json({
+          success: false,
+          message: 'Customer not found'
+        });
+      }
+    }
+
+    // Validate stock availability
+    for (const item of items) {
+      const product = await Product.findById(item.productId);
+      if (!product) {
+        return res.status(404).json({
+          success: false,
+          message: `Product not found: ${item.productName || item.productCode}`
+        });
+      }
+      
+      const available = product.quantity || 0;
+      if (available < item.quantity) {
+        return res.status(400).json({
+          success: false,
+          message: `Insufficient stock for ${product.brandFullName || product.name}. Available: ${available}, Requested: ${item.quantity}`
+        });
+      }
+    }
+
+    // Calculate total amount from items
+    const calculatedTotal = items.reduce((sum, item) => sum + (item.quantity * item.pricePerUnit), 0);
+
+    // Create order with pre-approved status
+    const order = await CounterSaleOrder.create({
+      customerId: customerRecord._id,
+      customerName: customerRecord.name,
+      customerPhone: customerRecord.phone,
+      customerType: customerRecord.customerType,
+      items: items.map(item => ({
+        productId: item.productId,
+        productCode: item.productCode,
+        productName: item.productName,
+        quantity: item.quantity,
+        pricePerUnit: item.pricePerUnit
+      })),
+      totalAmount: calculatedTotal,
+      status: 'Approved', // Auto-approved since admin is creating
+      paymentStatus: paymentMode === 'Credit' ? 'Credited' : 'Pending',
+      approvedBy: req.user._id,
+      approvedAt: new Date(),
+      notes: `Order created by admin${customer.isNew ? ' (New Customer)' : ''}`
+    });
+
+    console.log(`✅ Admin created order: ${order.orderNumber}`);
+
+    // Add credit transaction using the service
+    const partyId = customerRecord.originalCustomerId || customerRecord._id;
+    const partyType = customerRecord.customerType;
+
+    const creditTransaction = await creditService.addCreditTransaction(
+      partyType,
+      partyId,
+      {
+        transactionType: 'Credit Given',
+        amount: calculatedTotal,
+        remarks: `Counter Sale Order ${order.orderNumber} - Admin Created`,
+        orderReference: order._id
+      },
+      req.user._id
+    );
+
+    if (creditTransaction) {
+      order.creditManagementId = creditTransaction._id;
+      await order.save();
+    }
+
+    // Create credit ledger entry
+    try {
+      await createLedgerEntry({
+        customerId: partyId,
+        customerName: customerRecord.name,
+        customerType: partyType,
+        transactionType: 'CREDIT_GIVEN',
+        amount: calculatedTotal,
+        invoiceNumber: order.orderNumber,
+        invoiceDate: order.approvedAt,
+        paymentMode: null,
+        source: 'COUNTER_SALE',
+        description: `Counter Sale Order ${order.orderNumber} - Admin Created - ${customerRecord.name}`,
+        createdBy: req.user._id
+      });
+      console.log(`✅ Credit ledger entry created for order ${order.orderNumber}`);
+    } catch (ledgerError) {
+      console.error('❌ Failed to create credit ledger entry:', ledgerError);
+    }
+
+    // Generate PDF Bill
+    let billPdf = null;
+    try {
+      billPdf = await generateCounterSaleBillPDF(order, customerRecord);
+      order.billPdfPath = billPdf.relativePath;
+      order.billPdfFileName = billPdf.fileName;
+      await order.save();
+      console.log(`✅ PDF Bill generated: ${billPdf.fileName}`);
+    } catch (pdfError) {
+      console.error('PDF generation error (non-critical):', pdfError);
+    }
+
+    // Handle payment if not Credit mode
+    let paymentRecord = null;
+    
+    if (paymentMode === 'Cash' && payment) {
+      // Record cash payment
+      const cashAmount = payment.amount || calculatedTotal;
+      
+      // Save to CashManagement
+      const cashEntry = await CashManagement.create({
+        amount: cashAmount,
+        collectionDate: new Date(),
+        source: 'Counter Sale - Admin',
+        reconciliationStatus: 'Pending',
+        retailerId: partyType === 'Retailer' ? partyId : undefined,
+        remarks: `Counter Sale Payment - ${order.orderNumber} (Admin Created)`,
+        createdBy: req.user._id,
+        orderReference: {
+          type: 'CounterSaleOrder',
+          id: order._id,
+          orderNumber: order.orderNumber
+        }
+      });
+
+      // Deduct from credit
+      await creditService.addCreditTransaction(
+        partyType,
+        partyId,
+        {
+          transactionType: 'Credit Received',
+          amount: cashAmount,
+          remarks: `Cash Payment - ${order.orderNumber}`,
+          paymentType: 'Cash',
+          orderReference: order._id
+        },
+        req.user._id
+      );
+
+      // Create ledger entry for payment
+      try {
+        await createLedgerEntry({
+          customerId: partyId,
+          customerName: customerRecord.name,
+          customerType: partyType,
+          transactionType: 'CREDIT_RECEIVED',
+          amount: cashAmount,
+          invoiceNumber: order.orderNumber,
+          invoiceDate: new Date(),
+          paymentMode: 'CASH',
+          source: 'COUNTER_SALE',
+          description: `Cash Payment for ${order.orderNumber} - Admin Created`,
+          createdBy: req.user._id
+        });
+      } catch (ledgerError) {
+        console.error('Ledger entry error:', ledgerError);
+      }
+
+      order.paymentStatus = cashAmount >= calculatedTotal ? 'Paid' : 'Partial';
+      order.paymentDetails = order.paymentDetails || [];
+      order.paymentDetails.push({
+        paymentType: 'Cash',
+        amount: cashAmount,
+        date: new Date(),
+        recordedBy: req.user._id
+      });
+      await order.save();
+
+      paymentRecord = { type: 'Cash', amount: cashAmount };
+      console.log(`✅ Cash payment recorded: ₹${cashAmount}`);
+
+    } else if (paymentMode === 'Cheque' && payment) {
+      // Record cheque payment
+      const chequeAmount = calculatedTotal;
+      
+      // Save to ChequeManagement
+      const chequeEntry = await ChequeManagement.create({
+        amount: chequeAmount,
+        chequeNumber: payment.chequeNumber,
+        chequeDate: payment.chequeDate,
+        bankName: payment.bankName,
+        chequeStatus: 'Pending',
+        customerName: customerRecord.name,
+        customerPhone: customerRecord.phone,
+        remarks: `Counter Sale - ${order.orderNumber} (Admin Created)`,
+        createdBy: req.user._id,
+        orderReference: {
+          type: 'CounterSaleOrder',
+          id: order._id,
+          orderNumber: order.orderNumber
+        }
+      });
+
+      // Note: Credit is NOT deducted for cheque until it clears
+      order.paymentStatus = 'Cheque Pending';
+      order.paymentDetails = order.paymentDetails || [];
+      order.paymentDetails.push({
+        paymentType: 'Cheque',
+        amount: chequeAmount,
+        chequeNumber: payment.chequeNumber,
+        chequeDate: payment.chequeDate,
+        bankName: payment.bankName,
+        date: new Date(),
+        recordedBy: req.user._id,
+        chequeManagementId: chequeEntry._id
+      });
+      await order.save();
+
+      paymentRecord = { 
+        type: 'Cheque', 
+        amount: chequeAmount, 
+        chequeNumber: payment.chequeNumber 
+      };
+      console.log(`✅ Cheque recorded: ${payment.chequeNumber} for ₹${chequeAmount}`);
+    }
+
+    res.json({
+      success: true,
+      order: {
+        _id: order._id,
+        orderNumber: order.orderNumber,
+        customerName: order.customerName,
+        totalAmount: order.totalAmount,
+        status: order.status,
+        paymentStatus: order.paymentStatus
+      },
+      creditRecord: creditTransaction,
+      payment: paymentRecord,
+      billPdf: billPdf ? billPdf.relativePath : null,
+      message: `Order ${order.orderNumber} created successfully.${paymentRecord ? ` Payment (${paymentRecord.type}) recorded.` : ' Credit entry created.'}`
+    });
+
+  } catch (error) {
+    console.error('Admin create order error:', error);
+    res.status(500).json({
+      success: false,
+      message: error.message || 'Failed to create order'
+    });
+  }
+};
+
+/**
+ * ADMIN: Get all customers for admin dropdown
+ * GET /api/counter-sale/admin/customers
+ */
+export const getAllCustomers = async (req, res) => {
+  try {
+    const customers = await CounterSaleCustomer.find({ isActive: { $ne: false } })
+      .sort({ name: 1 })
+      .select('name phone customerType originalCustomerId')
+      .lean();
+
+    res.json({
+      success: true,
+      customers
+    });
+  } catch (error) {
+    console.error('Get all customers error:', error);
+    res.status(500).json({
+      success: false,
+      message: error.message
     });
   }
 };

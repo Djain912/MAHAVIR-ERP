@@ -620,45 +620,48 @@ export default function CreditReportScreen({ navigation }) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#FFFFFF',
   },
   loadingContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#FFFFFF',
   },
   loadingText: {
     marginTop: 12,
     fontSize: 14,
-    color: '#64748B',
+    color: '#666666',
   },
   summarySection: {
     padding: 16,
   },
   sectionTitle: {
-    fontSize: 16,
+    fontSize: 14,
     fontWeight: '700',
-    color: '#1E293B',
+    color: '#000000',
     marginBottom: 12,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
   },
   sectionSubtitle: {
     fontSize: 13,
-    color: '#64748B',
+    color: '#666666',
     marginBottom: 12,
     marginTop: -8,
   },
   todayCard: {
-    backgroundColor: '#1E293B',
-    borderRadius: 12,
+    backgroundColor: '#000000',
     padding: 16,
     marginBottom: 12,
   },
   todayTitle: {
-    fontSize: 14,
+    fontSize: 12,
     fontWeight: '600',
-    color: '#94A3B8',
+    color: '#999999',
     marginBottom: 12,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
   },
   todayRow: {
     flexDirection: 'row',
@@ -673,9 +676,11 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
   },
   todayLabel: {
-    fontSize: 11,
-    color: '#94A3B8',
+    fontSize: 10,
+    color: '#999999',
     marginTop: 4,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
   },
   statsGrid: {
     flexDirection: 'row',
@@ -685,28 +690,30 @@ const styles = StyleSheet.create({
   statCard: {
     flex: 1,
     backgroundColor: '#FFFFFF',
-    borderRadius: 12,
     padding: 16,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: '#E0E0E0',
   },
   alertStat: {
-    borderColor: '#FECACA',
-    backgroundColor: '#FEF2F2',
+    borderColor: '#000000',
+    borderWidth: 2,
+    backgroundColor: '#FFFFFF',
   },
   statValue: {
-    fontSize: 20,
+    fontSize: 18,
     fontWeight: '700',
-    color: '#1E293B',
+    color: '#000000',
   },
   statLabel: {
-    fontSize: 12,
-    color: '#64748B',
+    fontSize: 11,
+    color: '#666666',
     marginTop: 4,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
   },
   statNote: {
     fontSize: 10,
-    color: '#94A3B8',
+    color: '#999999',
     marginTop: 4,
   },
   statsRow: {
@@ -716,27 +723,28 @@ const styles = StyleSheet.create({
   miniStat: {
     flex: 1,
     backgroundColor: '#FFFFFF',
-    borderRadius: 8,
     padding: 12,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: '#E0E0E0',
   },
   miniValue: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#1E293B',
+    color: '#000000',
   },
   miniLabel: {
     fontSize: 10,
-    color: '#64748B',
+    color: '#666666',
     marginTop: 2,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
   },
   positive: {
-    color: '#16A34A',
+    color: '#000000',
   },
   negative: {
-    color: '#DC2626',
+    color: '#000000',
   },
   bold: {
     fontWeight: '700',
@@ -744,29 +752,29 @@ const styles = StyleSheet.create({
   tabContainer: {
     flexDirection: 'row',
     paddingHorizontal: 16,
-    backgroundColor: '#E2E8F0',
-    borderRadius: 8,
+    backgroundColor: '#F5F5F5',
     padding: 4,
     marginHorizontal: 16,
     gap: 4,
+    borderWidth: 1,
+    borderColor: '#E0E0E0',
   },
   tab: {
     paddingVertical: 10,
     paddingHorizontal: 12,
     alignItems: 'center',
-    borderRadius: 6,
     minWidth: 80,
   },
   activeTab: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#000000',
   },
   tabText: {
     fontSize: 12,
     fontWeight: '500',
-    color: '#64748B',
+    color: '#666666',
   },
   activeTabText: {
-    color: '#1E293B',
+    color: '#FFFFFF',
     fontWeight: '600',
   },
   section: {
@@ -774,30 +782,28 @@ const styles = StyleSheet.create({
   },
   emptyCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 12,
     padding: 24,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: '#E0E0E0',
   },
   emptyText: {
     fontSize: 14,
-    color: '#64748B',
+    color: '#666666',
     fontWeight: '500',
   },
   emptySubtext: {
     fontSize: 12,
-    color: '#94A3B8',
+    color: '#999999',
     marginTop: 4,
   },
   // Credit Item Card
   creditCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 12,
     padding: 16,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: '#E0E0E0',
   },
   creditHeader: {
     flexDirection: 'row',
@@ -807,9 +813,9 @@ const styles = StyleSheet.create({
   sourceBadge: {
     width: 36,
     height: 36,
-    borderRadius: 8,
     justifyContent: 'center',
     alignItems: 'center',
+    backgroundColor: '#000000',
   },
   sourceBadgeText: {
     color: '#FFFFFF',
@@ -823,11 +829,11 @@ const styles = StyleSheet.create({
   sourceType: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#1E293B',
+    color: '#000000',
   },
   creditDate: {
     fontSize: 12,
-    color: '#64748B',
+    color: '#666666',
     marginTop: 2,
   },
   creditAmount: {
@@ -836,59 +842,60 @@ const styles = StyleSheet.create({
   creditAmountValue: {
     fontSize: 18,
     fontWeight: '700',
-    color: '#DC2626',
+    color: '#000000',
   },
   creditStatus: {
     fontSize: 11,
-    color: '#F59E0B',
+    color: '#000000',
     fontWeight: '500',
     marginTop: 2,
   },
   settledStatus: {
-    color: '#16A34A',
+    color: '#000000',
   },
   customerSection: {
-    backgroundColor: '#F0FDF4',
-    borderRadius: 8,
+    backgroundColor: '#F5F5F5',
     padding: 12,
     marginBottom: 12,
     borderLeftWidth: 3,
-    borderLeftColor: '#16A34A',
+    borderLeftColor: '#000000',
   },
   customerLabel: {
-    fontSize: 11,
-    color: '#16A34A',
+    fontSize: 10,
+    color: '#000000',
     fontWeight: '600',
     marginBottom: 4,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
   },
   customerName: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '700',
-    color: '#1E293B',
+    color: '#000000',
   },
   customerPhone: {
     fontSize: 14,
-    color: '#16A34A',
+    color: '#000000',
     marginTop: 4,
     fontWeight: '500',
   },
   customerType: {
     fontSize: 11,
-    color: '#64748B',
+    color: '#666666',
     marginTop: 2,
   },
   pendingSection: {
-    backgroundColor: '#FEF3C7',
-    borderLeftColor: '#F59E0B',
+    backgroundColor: '#F5F5F5',
+    borderLeftColor: '#000000',
   },
   pendingLabel: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#92400E',
+    color: '#000000',
   },
   pendingText: {
     fontSize: 12,
-    color: '#A16207',
+    color: '#666666',
     marginTop: 4,
   },
   billSection: {
@@ -901,16 +908,16 @@ const styles = StyleSheet.create({
   },
   billLabel: {
     fontSize: 13,
-    color: '#64748B',
+    color: '#666666',
   },
   billValue: {
     fontSize: 13,
     fontWeight: '500',
-    color: '#1E293B',
+    color: '#000000',
   },
   amountSection: {
     borderTopWidth: 1,
-    borderTopColor: '#E2E8F0',
+    borderTopColor: '#E0E0E0',
     paddingTop: 12,
   },
   amountRow: {
@@ -920,24 +927,23 @@ const styles = StyleSheet.create({
   },
   amountLabel: {
     fontSize: 13,
-    color: '#64748B',
+    color: '#666666',
   },
   amountValue: {
     fontSize: 13,
     fontWeight: '500',
-    color: '#1E293B',
+    color: '#000000',
   },
   creditRow: {
-    backgroundColor: '#FEF2F2',
+    backgroundColor: '#F5F5F5',
     marginHorizontal: -12,
     paddingHorizontal: 12,
     paddingVertical: 8,
     marginTop: 8,
-    borderRadius: 6,
   },
   remarks: {
     fontSize: 12,
-    color: '#64748B',
+    color: '#666666',
     fontStyle: 'italic',
     marginTop: 8,
   },
@@ -947,21 +953,19 @@ const styles = StyleSheet.create({
   },
   searchInput: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 14,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
-    color: '#1E293B',
+    borderColor: '#000000',
+    color: '#000000',
   },
   // Party Card Styles
   partyCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 12,
     marginBottom: 10,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: '#E0E0E0',
     overflow: 'hidden',
   },
   partyHeader: {
@@ -969,7 +973,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     padding: 14,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#F5F5F5',
   },
   partyInfo: {
     flex: 1,
@@ -977,11 +981,11 @@ const styles = StyleSheet.create({
   partyName: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#1E293B',
+    color: '#000000',
   },
   partyMeta: {
     fontSize: 12,
-    color: '#64748B',
+    color: '#666666',
     marginTop: 2,
   },
   partyAmounts: {
@@ -992,20 +996,22 @@ const styles = StyleSheet.create({
   partyPending: {
     fontSize: 16,
     fontWeight: '700',
+    color: '#000000',
   },
   expandIcon: {
     fontSize: 12,
-    color: '#64748B',
+    color: '#666666',
   },
   invoicesContainer: {
     padding: 12,
     backgroundColor: '#FFFFFF',
   },
   partySummary: {
-    backgroundColor: '#F1F5F9',
-    borderRadius: 8,
+    backgroundColor: '#F5F5F5',
     padding: 12,
     marginBottom: 12,
+    borderWidth: 1,
+    borderColor: '#E0E0E0',
   },
   partySummaryRow: {
     flexDirection: 'row',
@@ -1014,20 +1020,19 @@ const styles = StyleSheet.create({
   },
   partySummaryLabel: {
     fontSize: 13,
-    color: '#64748B',
+    color: '#666666',
   },
   partySummaryValue: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#1E293B',
+    color: '#000000',
   },
   invoiceItem: {
-    backgroundColor: '#FAFAFA',
-    borderRadius: 8,
+    backgroundColor: '#FFFFFF',
     padding: 12,
     marginBottom: 8,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: '#E0E0E0',
   },
   invoiceHeader: {
     flexDirection: 'row',
@@ -1039,7 +1044,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#000000',
     paddingHorizontal: 8,
     paddingVertical: 3,
-    borderRadius: 4,
   },
   invoiceBadgeText: {
     color: '#FFFFFF',
@@ -1048,7 +1052,7 @@ const styles = StyleSheet.create({
   },
   invoiceDate: {
     fontSize: 12,
-    color: '#64748B',
+    color: '#666666',
   },
   invoiceDetails: {
     flexDirection: 'row',
@@ -1057,16 +1061,17 @@ const styles = StyleSheet.create({
   },
   invoiceLabel: {
     fontSize: 12,
-    color: '#64748B',
+    color: '#666666',
   },
   invoiceValue: {
-    color: '#1E293B',
+    color: '#000000',
     fontWeight: '500',
   },
   invoiceAmounts: {
-    backgroundColor: '#F1F5F9',
-    borderRadius: 6,
+    backgroundColor: '#F5F5F5',
     padding: 8,
+    borderWidth: 1,
+    borderColor: '#E0E0E0',
   },
   invoiceAmountRow: {
     flexDirection: 'row',
@@ -1075,27 +1080,26 @@ const styles = StyleSheet.create({
   },
   invoiceAmountLabel: {
     fontSize: 12,
-    color: '#64748B',
+    color: '#666666',
   },
   invoiceAmountValue: {
     fontSize: 12,
     fontWeight: '500',
-    color: '#1E293B',
+    color: '#000000',
   },
   invoiceRemarks: {
     fontSize: 11,
-    color: '#64748B',
+    color: '#666666',
     fontStyle: 'italic',
     marginTop: 6,
   },
   // Day Card
   dayCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 12,
     padding: 16,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: '#E0E0E0',
   },
   dayHeader: {
     flexDirection: 'row',
@@ -1106,11 +1110,11 @@ const styles = StyleSheet.create({
   dayDate: {
     fontSize: 15,
     fontWeight: '600',
-    color: '#1E293B',
+    color: '#000000',
   },
   dayItemCount: {
     fontSize: 12,
-    color: '#64748B',
+    color: '#666666',
     marginTop: 2,
   },
   dayStats: {
@@ -1119,10 +1123,13 @@ const styles = StyleSheet.create({
   dayPending: {
     fontSize: 18,
     fontWeight: '700',
+    color: '#000000',
   },
   dayPendingLabel: {
-    fontSize: 11,
-    color: '#64748B',
+    fontSize: 10,
+    color: '#666666',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
   },
   sourceBreakdown: {
     flexDirection: 'row',
@@ -1133,21 +1140,23 @@ const styles = StyleSheet.create({
   sourceTag: {
     paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#000000',
   },
   sourceTagText: {
     fontSize: 11,
     fontWeight: '600',
+    color: '#000000',
   },
   expandedContent: {
     marginTop: 12,
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: '#E2E8F0',
+    borderTopColor: '#E0E0E0',
   },
   tapHint: {
     fontSize: 11,
-    color: '#94A3B8',
+    color: '#999999',
     textAlign: 'center',
     marginTop: 8,
   },
@@ -1158,8 +1167,7 @@ const styles = StyleSheet.create({
   },
   // Invoice Summary Header
   invoiceSummaryHeader: {
-    backgroundColor: '#1E293B',
-    borderRadius: 12,
+    backgroundColor: '#000000',
     padding: 16,
     marginBottom: 16,
   },
@@ -1177,24 +1185,25 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
   },
   invoiceSummaryLabel: {
-    fontSize: 11,
-    color: '#94A3B8',
+    fontSize: 10,
+    color: '#999999',
     marginTop: 2,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
   },
   // Invoice Card
   invoiceCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 12,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: '#E0E0E0',
     overflow: 'hidden',
   },
   invoiceCardHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     padding: 14,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#F5F5F5',
   },
   invoiceCardInfo: {
     flex: 1,
@@ -1202,18 +1211,18 @@ const styles = StyleSheet.create({
   invoiceCardNumber: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#3B82F6',
+    color: '#000000',
     marginBottom: 4,
   },
   invoiceCardOutlet: {
     fontSize: 15,
     fontWeight: '600',
-    color: '#1E293B',
+    color: '#000000',
     marginBottom: 2,
   },
   invoiceCardDate: {
     fontSize: 12,
-    color: '#64748B',
+    color: '#666666',
   },
   invoiceCardAmounts: {
     alignItems: 'flex-end',
@@ -1222,20 +1231,23 @@ const styles = StyleSheet.create({
   invoiceCardBalance: {
     fontSize: 16,
     fontWeight: '700',
+    color: '#000000',
   },
   invoiceCardBalanceLabel: {
     fontSize: 10,
-    color: '#64748B',
+    color: '#666666',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
   },
   expandIcon: {
     fontSize: 12,
-    color: '#94A3B8',
+    color: '#999999',
     marginTop: 4,
   },
   invoiceCardDetails: {
     padding: 14,
     borderTopWidth: 1,
-    borderTopColor: '#E2E8F0',
+    borderTopColor: '#E0E0E0',
   },
   invoiceAmountGrid: {
     flexDirection: 'row',
@@ -1246,36 +1258,40 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     padding: 8,
-    backgroundColor: '#F8FAFC',
-    borderRadius: 8,
+    backgroundColor: '#F5F5F5',
     marginHorizontal: 4,
+    borderWidth: 1,
+    borderColor: '#E0E0E0',
   },
   invoiceAmountCellLabel: {
     fontSize: 10,
-    color: '#64748B',
+    color: '#666666',
     marginBottom: 2,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
   },
   invoiceAmountCellValue: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#1E293B',
+    color: '#000000',
   },
   invoiceLastPayment: {
     flexDirection: 'row',
     alignItems: 'center',
     marginBottom: 8,
     padding: 8,
-    backgroundColor: '#ECFDF5',
-    borderRadius: 6,
+    backgroundColor: '#F5F5F5',
+    borderWidth: 1,
+    borderColor: '#E0E0E0',
   },
   invoiceLastPaymentLabel: {
     fontSize: 12,
-    color: '#059669',
+    color: '#000000',
     fontWeight: '500',
   },
   invoiceLastPaymentValue: {
     fontSize: 12,
-    color: '#059669',
+    color: '#000000',
     fontWeight: '600',
     marginLeft: 4,
   },
@@ -1285,34 +1301,37 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 8,
     padding: 8,
-    backgroundColor: '#F1F5F9',
-    borderRadius: 6,
+    backgroundColor: '#F5F5F5',
+    borderWidth: 1,
+    borderColor: '#E0E0E0',
   },
   invoiceContactLabel: {
     fontSize: 12,
-    color: '#475569',
+    color: '#000000',
   },
   invoiceContactType: {
     fontSize: 11,
-    color: '#64748B',
-    backgroundColor: '#E2E8F0',
+    color: '#666666',
+    backgroundColor: '#FFFFFF',
     paddingHorizontal: 8,
     paddingVertical: 2,
-    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: '#E0E0E0',
   },
   paymentHistory: {
     marginTop: 8,
     padding: 10,
-    backgroundColor: '#FEFCE8',
-    borderRadius: 8,
+    backgroundColor: '#F5F5F5',
     borderWidth: 1,
-    borderColor: '#FEF08A',
+    borderColor: '#000000',
   },
   paymentHistoryTitle: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '600',
-    color: '#854D0E',
+    color: '#000000',
     marginBottom: 8,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
   },
   paymentHistoryItem: {
     flexDirection: 'row',
@@ -1320,28 +1339,29 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 6,
     borderBottomWidth: 1,
-    borderBottomColor: '#FEF08A',
+    borderBottomColor: '#E0E0E0',
   },
   paymentHistoryLeft: {
     flex: 1,
   },
   paymentHistoryDate: {
     fontSize: 11,
-    color: '#713F12',
+    color: '#000000',
     fontWeight: '500',
   },
   paymentHistoryType: {
     fontSize: 10,
-    color: '#A16207',
+    color: '#666666',
   },
   paymentHistoryAmount: {
     fontSize: 13,
     fontWeight: '600',
+    color: '#000000',
   },
   invoiceRemarks: {
     marginTop: 8,
     fontSize: 12,
-    color: '#64748B',
+    color: '#666666',
     fontStyle: 'italic',
   },
 });

@@ -12,7 +12,6 @@ import Loading from '../components/Loading';
 import * as chequeService from '../services/chequeService';
 import * as driverService from '../services/driverService';
 import * as retailerService from '../services/retailerService';
-import { handleChequeBounce } from '../services/creditLedgerService';
 
 const ChequeManagement = () => {
   // State
@@ -35,6 +34,8 @@ const ChequeManagement = () => {
     retailerId: '',
     driverId: '',
     chequeNumber: '',
+    amountMin: '',
+    amountMax: '',
     page: 1,
     limit: 50
   });
@@ -262,7 +263,7 @@ const ChequeManagement = () => {
   const handleBounceCheque = async () => {
     if (!selectedChequeForBounce) return;
     
-    if (!window.confirm(`Mark cheque ${selectedChequeForBounce.chequeNumber} as bounced? This will add the amount back to customer's credit.`)) {
+    if (!window.confirm(`Mark cheque ${selectedChequeForBounce.chequeNumber} as bounced?`)) {
       return;
     }
 
@@ -270,13 +271,17 @@ const ChequeManagement = () => {
       setLoading(true);
       console.log('[Bounce] Processing bounce for cheque:', selectedChequeForBounce._id);
       
-      // Call the credit ledger service to handle bounce with reversal
-      const result = await handleChequeBounce(selectedChequeForBounce._id, bounceData);
+      // Just update cheque status to Bounced - NO credit management effects
+      const result = await chequeService.updateChequeStatus(
+        selectedChequeForBounce._id, 
+        'Bounced', 
+        bounceData.bounceReason || 'Cheque bounced'
+      );
       
       console.log('[Bounce] Result:', result);
       
       if (result.success) {
-        alert(`Cheque bounced successfully! ${result.data.reversalEntries?.length || 0} reversal entries created.`);
+        alert('Cheque marked as bounced successfully!');
         setShowBounceModal(false);
         setSelectedChequeForBounce(null);
         loadCheques();
@@ -293,9 +298,17 @@ const ChequeManagement = () => {
   };
 
   const handleDownloadPDF = async () => {
+    // Only download selected cheques
+    if (selectedCheques.size === 0) {
+      alert('Please select at least one cheque to download PDF');
+      return;
+    }
+    
     try {
       setLoading(true);
-      await chequeService.downloadChequePDF(filters);
+      // Pass selected cheque IDs to the service
+      const selectedIds = Array.from(selectedCheques);
+      await chequeService.downloadChequePDF({ ...filters, chequeIds: selectedIds });
       alert('PDF downloaded successfully');
     } catch (error) {
       console.error('Error downloading PDF:', error);
@@ -470,13 +483,13 @@ const ChequeManagement = () => {
 
   const getStatusColor = (status) => {
     const colors = {
-      'Pending': 'bg-amber-100 text-amber-800 border-amber-300',
-      'Deposited': 'bg-gray-100 text-gray-800 border-gray-300',
-      'Cleared': 'bg-emerald-100 text-emerald-800 border-emerald-300',
-      'Bounced': 'bg-rose-100 text-rose-800 border-rose-300',
-      'Cancelled': 'bg-gray-100 text-gray-800 border-gray-300'
+      'Pending': 'bg-gray-200 text-black border border-black',
+      'Deposited': 'bg-gray-100 text-black border border-black',
+      'Cleared': 'bg-black text-white',
+      'Bounced': 'bg-white text-black border-2 border-black',
+      'Cancelled': 'bg-gray-100 text-gray-600 border border-gray-400'
     };
-    return colors[status] || 'bg-gray-100 text-gray-800 border-gray-300';
+    return colors[status] || 'bg-gray-100 text-black border border-black';
   };
 
   if (loading && cheques.length === 0) {
@@ -492,7 +505,7 @@ const ChequeManagement = () => {
           <button onClick={handleImportFromSales} className="px-2 py-1 bg-white border border-black text-[11px] font-bold text-black hover:bg-gray-100">
             Import from Sales
           </button>
-          <button onClick={handleDownloadPDF} className="px-2 py-1 bg-rose-600 border border-black text-[11px] font-bold text-white hover:bg-rose-700">
+          <button onClick={handleDownloadPDF} className="px-2 py-1 bg-black border border-black text-sm font-medium text-white hover:bg-gray-800">
             Download PDF
           </button>
         </div>
@@ -539,12 +552,12 @@ const ChequeManagement = () => {
             </div>
           </div>
           
-          <div className="bg-rose-50 border-2 border-rose-600 p-2">
-            <div className="text-[10px] text-rose-700 font-bold mb-0.5">Bounced</div>
-            <div className="text-lg font-bold text-rose-700">
+          <div className="bg-white border-2 border-black p-2">
+            <div className="text-[10px] text-black font-bold mb-0.5">Bounced</div>
+            <div className="text-lg font-bold text-black">
               {summary.bounced.count}
             </div>
-            <div className="text-[10px] text-rose-600">
+            <div className="text-[10px] text-gray-600">
               ₹{(summary.bounced.amount || 0).toLocaleString('en-IN')}
             </div>
           </div>
@@ -552,7 +565,7 @@ const ChequeManagement = () => {
       )}
 
       {/* View Mode Toggle */}
-      <div className="flex gap-1 mb-2">
+      {/* <div className="flex gap-1 mb-2">
         <button
           onClick={() => setViewMode('list')}
           className={`px-2 py-1 text-[11px] font-bold flex items-center gap-1 transition-colors border ${
@@ -573,7 +586,7 @@ const ChequeManagement = () => {
         >
           DAY-WISE
         </button>
-      </div>
+      </div> */}
 
       {/* Filters */}
       <div className="bg-white border-2 border-black p-2 mb-2">
@@ -621,7 +634,7 @@ const ChequeManagement = () => {
               placeholder="Search by bank..."
               value={filters.bankName}
               onChange={(e) => handleFilterChange('bankName', e.target.value)}
-              className="w-full px-1.5 py-1 border border-black text-[11px] focus:ring-1 focus:ring-rose-400"
+              className="w-full px-1.5 py-1 border border-black text-sm focus:ring-1 focus:ring-black"
             />
           </div>
           
@@ -660,12 +673,12 @@ const ChequeManagement = () => {
               placeholder="Search by number..."
               value={filters.chequeNumber}
               onChange={(e) => handleFilterChange('chequeNumber', e.target.value)}
-              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500"
+              className="w-full px-3 py-2 border border-black text-sm focus:ring-1 focus:ring-black"
             />
           </div>
           
           <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1 invisible">Action</label>
+            <label className="block text-xs font-medium text-gray-600 mb-1 invisible">Action</label>
             <button
               onClick={() => setFilters({
                 startDate: '',
@@ -675,10 +688,12 @@ const ChequeManagement = () => {
                 retailerId: '',
                 driverId: '',
                 chequeNumber: '',
+                amountMin: '',
+                amountMax: '',
                 page: 1,
                 limit: 50
               })}
-              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm text-slate-600 hover:bg-slate-50 bg-white"
+              className="w-full px-3 py-2 border border-black text-sm text-black hover:bg-gray-50 bg-white"
             >
               Clear Filters
             </button>
@@ -686,12 +701,12 @@ const ChequeManagement = () => {
         </div>
       </div>
 
-      {/* Bulk Actions */}
+      Bulk Actions
       {selectedCheques.size > 0 && (
-        <Card className="p-4 rounded-xl bg-slate-100">
+        <Card className="p-4 bg-gray-100">
           <div className="flex justify-between items-center">
-            <div className="text-slate-700">
-              <span className="font-semibold text-slate-800">{selectedCheques.size}</span> cheques selected
+            <div className="text-black">
+              <span className="font-semibold text-black">{selectedCheques.size}</span> cheques selected
             </div>
             <div className="flex gap-2">
               <Button
@@ -729,13 +744,13 @@ const ChequeManagement = () => {
                   />
                 </th>
                 <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">
-                  Collection Date
+                  Date
                 </th>
                 <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">
                   Cheque Date
                 </th>
                 <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">
-                  Cheque #
+                  Cheque Number
                 </th>
                 <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">
                   Retailer
@@ -997,17 +1012,17 @@ const ChequeManagement = () => {
                   </div>
                   <div className="flex gap-3">
                     {dayGroup.statusCounts.Pending > 0 && (
-                      <span className="bg-amber-100 text-amber-800 px-2 py-0.5 rounded">
+                      <span className="bg-gray-200 text-black px-2 py-0.5 border border-black">
                         Pending: {dayGroup.statusCounts.Pending}
                       </span>
                     )}
                     {dayGroup.statusCounts.Cleared > 0 && (
-                      <span className="bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded">
+                      <span className="bg-black text-white px-2 py-0.5">
                         Cleared: {dayGroup.statusCounts.Cleared}
                       </span>
                     )}
                     {dayGroup.statusCounts.Bounced > 0 && (
-                      <span className="bg-rose-100 text-rose-800 px-2 py-0.5 rounded">
+                      <span className="bg-white text-black px-2 py-0.5 border-2 border-black">
                         Bounced: {dayGroup.statusCounts.Bounced}
                       </span>
                     )}
@@ -1050,7 +1065,7 @@ const ChequeManagement = () => {
                               {cheque.status}
                             </span>
                             {cheque.billReference && (
-                              <span className="ml-2 text-xs bg-blue-100 text-blue-800 px-2 py-0.5 rounded">
+                              <span className="ml-2 text-xs bg-gray-100 text-black px-2 py-0.5 border border-black">
                                 {cheque.billReference.type}: {cheque.billReference.billNumber}
                               </span>
                             )}
@@ -1093,7 +1108,7 @@ const ChequeManagement = () => {
                           {cheque.status === 'Bounced' && outstandingAmount > 0 && (
                             <button
                               onClick={() => handleRecordRecovery(cheque)}
-                              className="mt-2 px-3 py-1 text-xs bg-emerald-600 text-white rounded-lg hover:bg-emerald-700"
+                              className="mt-2 px-3 py-1 text-xs bg-black text-white hover:bg-gray-800"
                             >
                               Record Recovery
                             </button>
@@ -1103,22 +1118,22 @@ const ChequeManagement = () => {
                       
                       {/* Recovery Cheques */}
                       {isExpanded && hasRecoveries && (
-                        <div className="ml-12 mt-3 space-y-2 border-l-2 border-emerald-200 pl-4">
+                        <div className="ml-12 mt-3 space-y-2 border-l-2 border-black pl-4">
                           {recoveryCheques.map((recovery) => {
                             const recoveryOutstanding = recovery.amount - (recovery.totalRecovered || 0);
                             return (
-                              <div key={recovery._id} className={`p-3 rounded-lg ${recovery.status === 'Bounced' ? 'bg-rose-50' : 'bg-emerald-50'}`}>
+                              <div key={recovery._id} className={`p-3 ${recovery.status === 'Bounced' ? 'bg-gray-100 border-2 border-black' : 'bg-gray-50 border border-black'}`}>
                                 <div className="flex justify-between items-start">
                                   <div className="flex-1">
                                     <div className="flex items-center gap-2 mb-1">
-                                      <span className={`${recovery.status === 'Bounced' ? 'text-rose-600' : 'text-emerald-600'} text-sm`}>
+                                      <span className={`text-black text-sm font-bold`}>
                                         └─ Recovery {recovery.bounceRecoveryMethod}
                                       </span>
-                                      <span className={`px-2 py-0.5 text-xs font-semibold rounded-full ${getStatusColor(recovery.status)}`}>
+                                      <span className={`px-2 py-0.5 text-xs font-bold ${getStatusColor(recovery.status)}`}>
                                         {recovery.status}
                                       </span>
                                     </div>
-                                    <div className="text-xs text-slate-600">
+                                    <div className="text-xs text-gray-600">
                                       {recovery.bounceRecoveryMethod === 'Cheque' && (
                                         <>
                                           Cheque: {recovery.chequeNumber} | Bank: {recovery.bankName}
@@ -1128,11 +1143,11 @@ const ChequeManagement = () => {
                                     </div>
                                   </div>
                                   <div className="text-right">
-                                    <div className="text-sm font-bold text-emerald-900">{formatCurrency(recovery.amount)}</div>
+                                    <div className="text-sm font-bold text-black">{formatCurrency(recovery.amount)}</div>
                                     {recovery.bounceRecoveryMethod === 'Cheque' && recovery.status === 'Bounced' && recoveryOutstanding > 0 && (
                                       <button
                                         onClick={() => handleRecordRecovery(recovery)}
-                                        className="mt-1 px-2 py-0.5 text-xs bg-emerald-600 text-white rounded hover:bg-emerald-700"
+                                        className="mt-1 px-2 py-0.5 text-xs bg-black text-white hover:bg-gray-800"
                                       >
                                         Recover
                                       </button>
@@ -1216,30 +1231,30 @@ const ChequeManagement = () => {
             </h3>
             
             {/* Original Cheque Info */}
-            <div className="bg-rose-50 p-4 rounded-xl mb-4">
-              <h4 className="font-semibold text-rose-800 mb-2">Bounced Cheque Details</h4>
+            <div className="bg-gray-100 border-2 border-black p-4 mb-4">
+              <h4 className="font-bold text-black mb-2">Bounced Cheque Details</h4>
               <div className="grid grid-cols-2 gap-2 text-sm">
                 <div>
-                  <span className="text-slate-600">Cheque #:</span>
-                  <span className="ml-2 font-medium text-slate-800">{selectedChequeForRecovery.chequeNumber}</span>
+                  <span className="text-gray-600">Cheque #:</span>
+                  <span className="ml-2 font-bold text-black">{selectedChequeForRecovery.chequeNumber}</span>
                 </div>
                 <div>
-                  <span className="text-slate-600">Bank:</span>
-                  <span className="ml-2 font-medium text-slate-800">{selectedChequeForRecovery.bankName}</span>
+                  <span className="text-gray-600">Bank:</span>
+                  <span className="ml-2 font-bold text-black">{selectedChequeForRecovery.bankName}</span>
                 </div>
                 <div>
-                  <span className="text-slate-600">Original Amount:</span>
-                  <span className="ml-2 font-medium text-slate-800">₹{selectedChequeForRecovery.amount.toLocaleString()}</span>
+                  <span className="text-gray-600">Original Amount:</span>
+                  <span className="ml-2 font-bold text-black">₹{selectedChequeForRecovery.amount.toLocaleString()}</span>
                 </div>
                 <div>
-                  <span className="text-slate-600">Total Recovered:</span>
-                  <span className="ml-2 font-medium text-emerald-600">
+                  <span className="text-gray-600">Total Recovered:</span>
+                  <span className="ml-2 font-bold text-black">
                     ₹{(selectedChequeForRecovery.totalRecovered || 0).toLocaleString()}
                   </span>
                 </div>
                 <div className="col-span-2">
-                  <span className="text-slate-600">Outstanding Amount:</span>
-                  <span className="ml-2 font-bold text-rose-600">
+                  <span className="text-gray-600">Outstanding Amount:</span>
+                  <span className="ml-2 font-bold text-black">
                     ₹{(selectedChequeForRecovery.amount - (selectedChequeForRecovery.totalRecovered || 0)).toLocaleString()}
                   </span>
                 </div>
@@ -1325,22 +1340,22 @@ const ChequeManagement = () => {
               
               {/* Recovery Summary */}
               {recoveryData.recoveryAmount && (
-                <div className="bg-emerald-50 p-4 rounded-xl">
-                  <h4 className="font-semibold text-emerald-800 mb-2">Recovery Summary</h4>
+                <div className="bg-gray-50 border-2 border-black p-4">
+                  <h4 className="font-bold text-black mb-2">Recovery Summary</h4>
                   <div className="space-y-1 text-sm">
                     <div className="flex justify-between">
-                      <span className="text-slate-600">Recovery Amount:</span>
-                      <span className="font-medium text-slate-800">₹{parseFloat(recoveryData.recoveryAmount).toLocaleString()}</span>
+                      <span className="text-gray-600">Recovery Amount:</span>
+                      <span className="font-bold text-black">₹{parseFloat(recoveryData.recoveryAmount).toLocaleString()}</span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-slate-600">New Total Recovered:</span>
-                      <span className="font-medium text-emerald-600">
+                      <span className="text-gray-600">New Total Recovered:</span>
+                      <span className="font-bold text-black">
                         ₹{((selectedChequeForRecovery.totalRecovered || 0) + parseFloat(recoveryData.recoveryAmount)).toLocaleString()}
                       </span>
                     </div>
-                    <div className="flex justify-between border-t border-slate-200 pt-1">
-                      <span className="text-slate-600">Remaining Outstanding:</span>
-                      <span className="font-bold text-rose-600">
+                    <div className="flex justify-between border-t border-black pt-1">
+                      <span className="text-gray-600">Remaining Outstanding:</span>
+                      <span className="font-bold text-black">
                         ₹{(selectedChequeForRecovery.amount - (selectedChequeForRecovery.totalRecovered || 0) - parseFloat(recoveryData.recoveryAmount)).toLocaleString()}
                       </span>
                     </div>
@@ -1351,7 +1366,7 @@ const ChequeManagement = () => {
               <div className="flex gap-2 pt-4">
                 <Button
                   onClick={handleSaveRecovery}
-                  className="flex-1 bg-emerald-600 hover:bg-emerald-700"
+                  className="flex-1 bg-black hover:bg-gray-800"
                 >
                   Save Recovery
                 </Button>
@@ -1391,24 +1406,24 @@ const ChequeManagement = () => {
             </div>
 
             {/* Cheque Details */}
-            <div className="bg-red-50 border border-red-200 rounded-xl p-4 mb-6">
-              <h3 className="font-semibold text-red-800 mb-3">Cheque Details</h3>
+            <div className="bg-gray-100 border-2 border-black p-4 mb-6">
+              <h3 className="font-bold text-black mb-3">Cheque Details</h3>
               <div className="grid grid-cols-2 gap-3 text-sm">
                 <div>
-                  <span className="text-slate-600">Cheque Number:</span>
-                  <span className="ml-2 font-medium">{selectedChequeForBounce.chequeNumber}</span>
+                  <span className="text-gray-600">Cheque Number:</span>
+                  <span className="ml-2 font-bold">{selectedChequeForBounce.chequeNumber}</span>
                 </div>
                 <div>
-                  <span className="text-slate-600">Amount:</span>
-                  <span className="ml-2 font-medium">₹{selectedChequeForBounce.amount?.toLocaleString()}</span>
+                  <span className="text-gray-600">Amount:</span>
+                  <span className="ml-2 font-bold">₹{selectedChequeForBounce.amount?.toLocaleString()}</span>
                 </div>
                 <div>
-                  <span className="text-slate-600">Customer:</span>
-                  <span className="ml-2 font-medium">{selectedChequeForBounce.retailerName}</span>
+                  <span className="text-gray-600">Customer:</span>
+                  <span className="ml-2 font-bold">{selectedChequeForBounce.retailerName}</span>
                 </div>
                 <div>
-                  <span className="text-slate-600">Bank:</span>
-                  <span className="ml-2 font-medium">{selectedChequeForBounce.bankName}</span>
+                  <span className="text-gray-600">Bank:</span>
+                  <span className="ml-2 font-bold">{selectedChequeForBounce.bankName}</span>
                 </div>
               </div>
             </div>
@@ -1446,27 +1461,24 @@ const ChequeManagement = () => {
               </div>
 
               {/* Impact Warning */}
-              <div className="bg-yellow-50 border border-yellow-200 rounded-xl p-4">
-                <h4 className="font-semibold text-yellow-800 mb-2 flex items-center">
+              <div className="bg-gray-50 border-2 border-black p-4">
+                <h4 className="font-bold text-black mb-2 flex items-center">
                   <svg className="w-5 h-5 mr-2" fill="currentColor" viewBox="0 0 20 20">
                     <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
                   </svg>
                   This action will:
                 </h4>
-                <ul className="text-sm text-yellow-800 space-y-1 ml-7">
+                <ul className="text-sm text-black space-y-1 ml-7">
                   <li>✓ Mark cheque status as "Bounced"</li>
-                  <li>✓ Add ₹{selectedChequeForBounce.amount?.toLocaleString()} back to customer's credit balance</li>
-                  <li>✓ Create reversal entry in credit ledger</li>
-                  {selectedChequeForBounce.allocations && selectedChequeForBounce.allocations.length > 0 && (
-                    <li>✓ Reverse {selectedChequeForBounce.allocations.length} invoice allocation(s)</li>
-                  )}
+                  <li className="text-gray-500">• No credit balance changes</li>
+                  <li className="text-gray-500">• No ledger entries created</li>
                 </ul>
               </div>
 
               <div className="flex gap-2 pt-4">
                 <Button
                   onClick={handleBounceCheque}
-                  className="flex-1 bg-red-600 hover:bg-red-700"
+                  className="flex-1 bg-black hover:bg-gray-800"
                 >
                   Confirm Bounce
                 </Button>

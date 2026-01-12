@@ -6,6 +6,7 @@ import MyOrders from './pages/MyOrders';
 import AdminLogin from './pages/AdminLogin';
 import AdminDashboard from './pages/AdminDashboard';
 import AdminOrderDetail from './pages/AdminOrderDetail';
+import AdminCreateOrder from './pages/AdminCreateOrder';
 
 function App() {
   const [user, setUser] = useState(null);
@@ -77,6 +78,12 @@ function App() {
           path="/admin/dashboard" 
           element={
             admin ? <AdminDashboard admin={admin} onLogout={handleAdminLogout} /> : <Navigate to="/admin/login" />
+          } 
+        />
+        <Route 
+          path="/admin/create-order" 
+          element={
+            admin ? <AdminCreateOrder admin={admin} /> : <Navigate to="/admin/login" />
           } 
         />
         <Route 

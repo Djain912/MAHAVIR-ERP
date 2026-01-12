@@ -20,6 +20,8 @@ export const getAllCheques = async (req, res) => {
       retailerId: req.query.retailerId,
       driverId: req.query.driverId,
       chequeNumber: req.query.chequeNumber,
+      amountMin: req.query.amountMin,
+      amountMax: req.query.amountMax,
       page: parseInt(req.query.page) || 1,
       limit: parseInt(req.query.limit) || 50,
       sortBy: req.query.sortBy || 'depositDate',
@@ -226,20 +228,53 @@ export const generateChequePDF = async (req, res) => {
       status: req.query.status,
       bankName: req.query.bankName,
       retailerId: req.query.retailerId,
-      driverId: req.query.driverId
+      driverId: req.query.driverId,
+      amountMin: req.query.amountMin,
+      amountMax: req.query.amountMax
     };
 
-    // Get all cheques matching filters (no pagination)
-    const { cheques } = await chequeService.getAllCheques({
-      ...filters,
-      limit: 10000 // Get all
-    });
+    // Check if specific cheque IDs are provided (for selected cheques only)
+    const chequeIds = req.query.chequeIds ? req.query.chequeIds.split(',') : null;
+    
+    let cheques;
+    
+    if (chequeIds && chequeIds.length > 0) {
+      // Get only selected cheques by IDs
+      const ChequeManagement = (await import('../models/ChequeManagement.js')).default;
+      cheques = await ChequeManagement.find({ _id: { $in: chequeIds } })
+        .populate('retailerId', 'name')
+        .populate('driverId', 'name')
+        .sort({ depositDate: -1 });
+    } else {
+      // Get all cheques matching filters (no pagination)
+      const result = await chequeService.getAllCheques({
+        ...filters,
+        limit: 10000 // Get all
+      });
+      cheques = result.cheques;
+    }
 
-    // Get summary
-    const summary = await chequeService.getChequeSummary(
-      filters.startDate,
-      filters.endDate
-    );
+    // Calculate summary for selected cheques
+    const summary = {
+      totalCheques: cheques.length,
+      totalAmount: cheques.reduce((sum, c) => sum + (c.amount || 0), 0),
+      pending: {
+        count: cheques.filter(c => c.status === 'Pending').length,
+        amount: cheques.filter(c => c.status === 'Pending').reduce((sum, c) => sum + (c.amount || 0), 0)
+      },
+      deposited: {
+        count: cheques.filter(c => c.status === 'Deposited').length,
+        amount: cheques.filter(c => c.status === 'Deposited').reduce((sum, c) => sum + (c.amount || 0), 0)
+      },
+      cleared: {
+        count: cheques.filter(c => c.status === 'Cleared').length,
+        amount: cheques.filter(c => c.status === 'Cleared').reduce((sum, c) => sum + (c.amount || 0), 0)
+      },
+      bounced: {
+        count: cheques.filter(c => c.status === 'Bounced').length,
+        amount: cheques.filter(c => c.status === 'Bounced').reduce((sum, c) => sum + (c.amount || 0), 0)
+      }
+    };
 
     // Create PDF
     const doc = new PDFDocument({ margin: 50, size: 'A4' });
@@ -392,6 +427,78 @@ export const generateChequePDF = async (req, res) => {
     doc.end();
   } catch (error) {
     console.error('Error generating PDF:', error);
+    res.status(500).json({ error: error.message });
+  }
+};
+
+/**
+ * Search bounced cheques for recovery
+ * GET /api/cheques/bounced-search
+ */
+export const searchBouncedCheques = async (req, res) => {
+  try {
+    const { search, limit = 50 } = req.query;
+    
+    const result = await chequeService.searchBouncedCheques(search, parseInt(limit));
+    res.json(result);
+  } catch (error) {
+    console.error('Error searching bounced cheques:', error);
+    res.status(500).json({ error: error.message });
+  }
+};
+
+/**
+ * Record bounce recovery for a cheque
+ * POST /api/cheques/:id/recovery
+ */
+export const recordBounceRecovery = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const recoveryData = req.body;
+    const userId = req.user?._id;
+    
+    const result = await chequeService.recordBounceRecovery(id, recoveryData, userId);
+    res.json(result);
+  } catch (error) {
+    console.error('Error recording bounce recovery:', error);
+    res.status(400).json({ error: error.message });
+  }
+};
+
+/**
+ * Debug endpoint to check bounced cheques in database
+ * GET /api/cheques/debug-bounced
+ */
+export const debugBouncedCheques = async (req, res) => {
+  try {
+    const ChequeManagement = (await import('../models/ChequeManagement.js')).default;
+    
+    // Get all cheques grouped by status
+    const statusCounts = await ChequeManagement.aggregate([
+      { $group: { _id: '$status', count: { $sum: 1 } } }
+    ]);
+    
+    // Get sample bounced cheques
+    const bouncedCheques = await ChequeManagement.find({ status: 'Bounced' })
+      .limit(10)
+      .lean();
+    
+    res.json({
+      statusCounts,
+      bouncedCount: bouncedCheques.length,
+      sampleBounced: bouncedCheques.map(c => ({
+        _id: c._id,
+        chequeNumber: c.chequeNumber,
+        amount: c.amount,
+        status: c.status,
+        retailerName: c.retailerName,
+        bankName: c.bankName,
+        outstandingAmount: c.outstandingAmount,
+        totalRecovered: c.totalRecovered
+      }))
+    });
+  } catch (error) {
+    console.error('Debug bounced error:', error);
     res.status(500).json({ error: error.message });
   }
 };

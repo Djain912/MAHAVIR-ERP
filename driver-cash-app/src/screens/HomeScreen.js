@@ -10,6 +10,8 @@ import {
   ActivityIndicator,
   Animated,
   Dimensions,
+  StatusBar,
+  Platform,
 } from 'react-native';
 import { getStoredUser, logout } from '../services/authService';
 import { getActiveDispatch } from '../services/dispatchService';
@@ -216,18 +218,19 @@ export default function HomeScreen({ navigation }) {
   if (loading) {
     return (
       <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#111827" />
+        <ActivityIndicator size="large" color="#000000" />
         <Text style={styles.loadingText}>Loading your dashboard...</Text>
       </View>
     );
   }
 
   return (
+    <View style={styles.mainContainer}>
     <ScrollView
       style={styles.container}
       contentContainerStyle={styles.scrollContent}
       refreshControl={
-        <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#111827']} tintColor="#111827" />
+        <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#000000']} tintColor="#000000" />
       }
       showsVerticalScrollIndicator={false}
     >
@@ -409,8 +412,8 @@ export default function HomeScreen({ navigation }) {
         </Animated.View>
       )}
 
-      {/* Action Buttons */}
-      <Animated.View style={[styles.actionsSection, { opacity: fadeAnim }]}>
+      {/* Submit Cash Button (above bottom nav) */}
+      <Animated.View style={[styles.submitSection, { opacity: fadeAnim }]}>
         <TouchableOpacity
           style={[styles.primaryButton, (!driverLoad && !activeDispatch) && styles.buttonDisabled]}
           onPress={handleSubmitCash}
@@ -420,91 +423,102 @@ export default function HomeScreen({ navigation }) {
           <Text style={styles.primaryButtonIcon}>💵</Text>
           <Text style={styles.primaryButtonText}>Submit Cash Collection</Text>
         </TouchableOpacity>
-
-        <View style={styles.secondaryButtonsRow}>
-          <TouchableOpacity
-            style={styles.secondaryButton}
-            onPress={() => navigation.navigate('CollectionHistory')}
-            activeOpacity={0.8}
-          >
-            <Text style={styles.secondaryButtonIcon}>📋</Text>
-            <Text style={styles.secondaryButtonText}>History</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.secondaryButton}
-            onPress={() => navigation.navigate('CreditReport', { driverId: user?._id })}
-            activeOpacity={0.8}
-          >
-            <Text style={styles.secondaryButtonIcon}>📊</Text>
-            <Text style={styles.secondaryButtonText}>Credit Report</Text>
-          </TouchableOpacity>
-        </View>
       </Animated.View>
 
       <View style={styles.bottomPadding} />
     </ScrollView>
+
+    {/* Fixed Bottom Navigation */}
+    <View style={styles.bottomNav}>
+      <TouchableOpacity
+        style={[styles.bottomNavItem, styles.bottomNavItemActive]}
+        activeOpacity={0.8}
+      >
+        <Text style={styles.bottomNavIcon}>🏠</Text>
+        <Text style={[styles.bottomNavText, styles.bottomNavTextActive]}>Home</Text>
+      </TouchableOpacity>
+
+      <TouchableOpacity
+        style={styles.bottomNavItem}
+        onPress={() => navigation.navigate('CollectionHistory')}
+        activeOpacity={0.8}
+      >
+        <Text style={styles.bottomNavIcon}>📋</Text>
+        <Text style={styles.bottomNavText}>History</Text>
+      </TouchableOpacity>
+
+      <TouchableOpacity
+        style={styles.bottomNavItem}
+        onPress={() => navigation.navigate('CreditReport', { driverId: user?._id })}
+        activeOpacity={0.8}
+      >
+        <Text style={styles.bottomNavIcon}>📊</Text>
+        <Text style={styles.bottomNavText}>Credit</Text>
+      </TouchableOpacity>
+    </View>
+  </View>
   );
 }
 
 const styles = StyleSheet.create({
+  mainContainer: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+  },
   container: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#FFFFFF',
   },
   scrollContent: {
-    paddingBottom: 20,
+    paddingBottom: 80,
   },
   loadingContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#FFFFFF',
   },
   loadingText: {
     marginTop: 12,
     fontSize: 14,
-    color: '#6B7280',
+    color: '#666666',
   },
   header: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#000000',
     paddingHorizontal: 20,
-    paddingTop: 16,
+    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight + 10 : 50,
     paddingBottom: 20,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
-    borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
   },
   headerLeft: {},
   greeting: {
-    color: '#9CA3AF',
-    fontSize: 14,
+    color: '#999999',
+    fontSize: 13,
     fontWeight: '500',
   },
   userName: {
-    color: '#111827',
-    fontSize: 24,
-    fontWeight: '800',
+    color: '#FFFFFF',
+    fontSize: 22,
+    fontWeight: '700',
     marginTop: 2,
   },
   dateText: {
-    color: '#6B7280',
-    fontSize: 13,
+    color: '#CCCCCC',
+    fontSize: 12,
     marginTop: 4,
   },
   logoutButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: '#FEE2E2',
+    width: 40,
+    height: 40,
+    backgroundColor: '#333333',
     justifyContent: 'center',
     alignItems: 'center',
   },
   logoutIcon: {
-    fontSize: 18,
-    color: '#DC2626',
+    fontSize: 16,
+    color: '#FFFFFF',
   },
   loadCardWrapper: {
     paddingHorizontal: 16,
@@ -514,19 +528,17 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   multiLoadTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#374151',
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#000000',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
   },
   loadCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    padding: 20,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 12,
-    elevation: 4,
+    borderWidth: 1,
+    borderColor: '#000000',
+    padding: 16,
   },
   loadCardWithMargin: {
     marginBottom: 12,
@@ -536,6 +548,9 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 16,
+    paddingBottom: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#E0E0E0',
   },
   loadTitleRow: {
     flexDirection: 'row',
@@ -543,57 +558,59 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   loadIcon: {
-    fontSize: 20,
+    fontSize: 18,
   },
   loadTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#111827',
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#000000',
   },
   statusBadge: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 20,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderWidth: 1,
+    borderColor: '#000000',
   },
   statusActive: {
-    backgroundColor: '#DCFCE7',
+    backgroundColor: '#FFFFFF',
   },
   statusInProgress: {
-    backgroundColor: '#FEF3C7',
+    backgroundColor: '#F5F5F5',
   },
   statusCompleted: {
-    backgroundColor: '#E0E7FF',
+    backgroundColor: '#000000',
   },
   statusText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#059669',
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#000000',
+    textTransform: 'uppercase',
   },
   statusTextInProgress: {
-    color: '#D97706',
+    color: '#000000',
   },
   loadDetails: {
-    gap: 10,
+    gap: 8,
   },
   loadDetailRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
   },
   loadLabel: {
-    fontSize: 14,
-    color: '#6B7280',
+    fontSize: 13,
+    color: '#666666',
   },
   loadValue: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '600',
-    color: '#111827',
+    color: '#000000',
   },
   loadSummary: {
     flexDirection: 'row',
-    marginTop: 20,
+    marginTop: 16,
     paddingTop: 16,
     borderTopWidth: 1,
-    borderTopColor: '#F1F5F9',
+    borderTopColor: '#E0E0E0',
   },
   summaryItem: {
     flex: 1,
@@ -601,56 +618,53 @@ const styles = StyleSheet.create({
   },
   summaryDivider: {
     width: 1,
-    backgroundColor: '#E5E7EB',
+    backgroundColor: '#E0E0E0',
   },
   summaryNumber: {
-    fontSize: 22,
-    fontWeight: '800',
-    color: '#111827',
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#000000',
   },
   summaryLabel: {
-    fontSize: 11,
-    color: '#6B7280',
+    fontSize: 10,
+    color: '#666666',
     marginTop: 2,
     textTransform: 'uppercase',
     fontWeight: '600',
+    letterSpacing: 0.5,
   },
   totalAmount: {
-    color: '#059669',
+    color: '#000000',
   },
   tapHint: {
     marginTop: 16,
     alignItems: 'center',
   },
   tapHintText: {
-    fontSize: 13,
-    color: '#9CA3AF',
+    fontSize: 12,
+    color: '#999999',
     fontWeight: '500',
   },
   emptyCard: {
     margin: 16,
     backgroundColor: '#FFFFFF',
-    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#000000',
     padding: 32,
     alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    elevation: 2,
   },
   emptyIcon: {
-    fontSize: 48,
+    fontSize: 40,
     marginBottom: 12,
   },
   emptyTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#374151',
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#000000',
   },
   emptySubtitle: {
-    fontSize: 14,
-    color: '#9CA3AF',
+    fontSize: 13,
+    color: '#666666',
     marginTop: 4,
     textAlign: 'center',
   },
@@ -659,11 +673,13 @@ const styles = StyleSheet.create({
     paddingTop: 20,
   },
   sectionTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#374151',
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#000000',
     marginBottom: 12,
     paddingLeft: 4,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
   },
   statsGrid: {
     flexDirection: 'row',
@@ -673,33 +689,31 @@ const styles = StyleSheet.create({
   statCard: {
     width: (width - 42) / 2,
     backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 16,
+    borderWidth: 1,
+    borderColor: '#E0E0E0',
+    padding: 14,
     alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 6,
-    elevation: 2,
   },
   statCardDanger: {
-    backgroundColor: '#FEF2F2',
+    borderColor: '#000000',
+    borderWidth: 2,
   },
   statIcon: {
-    fontSize: 24,
-    marginBottom: 8,
+    fontSize: 20,
+    marginBottom: 6,
   },
   statValue: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: '#111827',
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#000000',
   },
   statLabel: {
-    fontSize: 11,
-    color: '#6B7280',
+    fontSize: 10,
+    color: '#666666',
     marginTop: 4,
     textTransform: 'uppercase',
     fontWeight: '600',
+    letterSpacing: 0.5,
   },
   rgbSection: {
     paddingHorizontal: 16,
@@ -708,85 +722,84 @@ const styles = StyleSheet.create({
   rgbGrid: {
     flexDirection: 'row',
     backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 6,
-    elevation: 2,
+    borderWidth: 1,
+    borderColor: '#E0E0E0',
+    padding: 14,
   },
   rgbItem: {
     flex: 1,
     alignItems: 'center',
   },
   rgbValue: {
-    fontSize: 22,
-    fontWeight: '800',
-    color: '#111827',
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#000000',
   },
   rgbLabel: {
-    fontSize: 11,
-    color: '#6B7280',
+    fontSize: 10,
+    color: '#666666',
     marginTop: 4,
     textTransform: 'uppercase',
     fontWeight: '600',
+    letterSpacing: 0.5,
   },
-  actionsSection: {
+  submitSection: {
     paddingHorizontal: 16,
-    paddingTop: 24,
-    gap: 12,
+    paddingTop: 20,
+    paddingBottom: 10,
   },
   primaryButton: {
-    backgroundColor: '#111827',
-    borderRadius: 16,
-    paddingVertical: 18,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 10,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 8,
-    elevation: 4,
-  },
-  buttonDisabled: {
-    backgroundColor: '#D1D5DB',
-  },
-  primaryButtonIcon: {
-    fontSize: 22,
-  },
-  primaryButtonText: {
-    color: '#FFFFFF',
-    fontSize: 17,
-    fontWeight: '700',
-  },
-  secondaryButtonsRow: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  secondaryButton: {
-    flex: 1,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 14,
+    backgroundColor: '#000000',
     paddingVertical: 16,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
-    borderWidth: 1.5,
-    borderColor: '#E5E7EB',
+    gap: 10,
   },
-  secondaryButtonIcon: {
-    fontSize: 18,
+  buttonDisabled: {
+    backgroundColor: '#CCCCCC',
   },
-  secondaryButtonText: {
-    color: '#374151',
+  primaryButtonIcon: {
+    fontSize: 20,
+  },
+  primaryButtonText: {
+    color: '#FFFFFF',
     fontSize: 15,
     fontWeight: '600',
   },
   bottomPadding: {
     height: 20,
+  },
+  // Bottom Navigation
+  bottomNav: {
+    flexDirection: 'row',
+    backgroundColor: '#FFFFFF',
+    borderTopWidth: 2,
+    borderTopColor: '#000000',
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+  },
+  bottomNavItem: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 8,
+  },
+  bottomNavItemActive: {
+    borderBottomWidth: 2,
+    borderBottomColor: '#000000',
+  },
+  bottomNavIcon: {
+    fontSize: 20,
+    marginBottom: 4,
+  },
+  bottomNavText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#666666',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  bottomNavTextActive: {
+    color: '#000000',
   },
 });

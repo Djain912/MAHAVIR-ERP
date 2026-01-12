@@ -314,13 +314,13 @@ export default function PickListExtraction() {
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-800">Pick List Extraction</h1>
-          <p className="text-slate-500 text-sm">Upload PDFs, review details, and approve for stock deduction</p>
+          <h1 className="text-2xl font-bold text-slate-800">Pick List</h1>
+          {/* <p className="text-slate-500 text-sm">Upload PDFs, review details, and approve for stock deduction</p> */}
         </div>
       </div>
 
       {/* Upload Section */}
-      <Card className="bg-gradient-to-r from-blue-50 to-indigo-50 border-blue-200">
+      {/* <Card className="bg-gradient-to-r from-blue-50 to-indigo-50 border-blue-200">
         <div className="flex flex-col md:flex-row items-center gap-4">
           <div className="flex-1 w-full">
             <label className="block text-sm font-medium text-slate-700 mb-2">
@@ -355,7 +355,7 @@ export default function PickListExtraction() {
             )}
           </div>
         </div>
-      </Card>
+      </Card> */}
 
       {/* Stats Cards */}
       {stats && (
@@ -391,7 +391,7 @@ export default function PickListExtraction() {
       <Card>
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-4">
           {/* Tabs */}
-          <div className="flex gap-1 bg-slate-100 p-1 rounded-lg overflow-x-auto">
+          {/* <div className="flex gap-1 bg-slate-100 p-1 rounded-lg overflow-x-auto">
             {['all', 'pending', 'approved', 'rejected'].map(tab => (
               <button
                 key={tab}
@@ -411,7 +411,7 @@ export default function PickListExtraction() {
                 {tab === 'rejected' && '❌ Rejected'}
               </button>
             ))}
-          </div>
+          </div> */}
 
           {/* Search */}
           <div className="w-full md:w-64">
@@ -485,14 +485,14 @@ export default function PickListExtraction() {
                         >
                           👁️
                         </button>
-                        <button
+                        {/* <button
                           onClick={() => handleReExtract(pickList)}
                           className="p-1.5 text-purple-600 hover:bg-purple-50 rounded-lg transition-colors"
                           title="Re-extract from PDF (update Expected/Collected)"
                           disabled={processingAction === pickList._id}
                         >
                           🔄
-                        </button>
+                        </button> */}
                         {pickList.approvalStatus === 'pending' && (
                           <>
                             <button
