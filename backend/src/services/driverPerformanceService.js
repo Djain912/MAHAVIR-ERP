@@ -70,22 +70,22 @@ export const getDriverPerformanceReport = async (filters = {}) => {
     let totalSaleValue = 0;
     
     for (const pickList of pickLists) {
-      // Calculate load quantity from items (totalLoQty or sum of items)
-      const loadQty = pickList.totalLoQty || pickList.items?.reduce((sum, item) => sum + (item.loQty || item.totLoadInQty || 0), 0) || 0;
+      // USE DATABASE TOTALS - Already calculated and stored correctly
+      const loadQty = parseFloat(pickList.totalLoQty) || 0;
+      const sellQty = parseFloat(pickList.totalSellQty) || 0;
       
-      // Calculate sell quantity
-      const sellQty = pickList.totalSellQty || pickList.items?.reduce((sum, item) => sum + (item.sellQty || 0), 0) || 0;
+      // Calculate sale value from totalCollected or calculate from items
+      let saleValue = parseFloat(pickList.totalCollected) || 0;
+      
+      // If totalCollected is 0, calculate from items
+      if (saleValue === 0 && pickList.items && pickList.items.length > 0) {
+        saleValue = pickList.items.reduce((sum, item) => {
+          return sum + ((parseFloat(item.sellQty) || 0) * (parseFloat(item.mrp) || 0));
+        }, 0);
+      }
       
       // Calculate check-in (return = load - sell)
       const checkIn = loadQty - sellQty;
-      
-      // Calculate sale value from items (sellQty * MRP)
-      let saleValue = 0;
-      if (pickList.items) {
-        saleValue = pickList.items.reduce((sum, item) => {
-          return sum + ((item.sellQty || 0) * (item.mrp || 0));
-        }, 0);
-      }
       
       // Calculate fill rate
       const fillRate = loadQty > 0 ? ((sellQty / loadQty) * 100).toFixed(0) : 0;
@@ -220,11 +220,16 @@ export const getPicklistDetails = async (picklistId) => {
     
     // Group items by category
     const categoryGroups = {};
-    let totalLoadQty = 0;
-    let totalSellQty = 0;
-    let totalReturnQty = 0;
-    let totalValue = 0;
     
+    // USE DATABASE TOTALS for summary (already correct)
+    const totalLoadQty = parseFloat(pickList.totalLoQty) || 0;
+    const totalSellQty = parseFloat(pickList.totalSellQty) || 0;
+    const totalReturnQty = totalLoadQty - totalSellQty;
+    
+    // Calculate total value from totalCollected or items
+    let totalValue = parseFloat(pickList.totalCollected) || 0;
+    
+    // Build category breakdown from items
     for (const item of pickList.items || []) {
       const category = item.category1 || item.category2 || 'Other';
       
@@ -239,10 +244,11 @@ export const getPicklistDetails = async (picklistId) => {
         };
       }
       
-      const loadQty = item.loQty || item.totLoadInQty || 0;
-      const sellQty = item.sellQty || 0;
+      // Use database values directly
+      const loadQty = parseFloat(item.loQty) || 0;
+      const sellQty = parseFloat(item.sellQty) || 0;
       const returnQty = loadQty - sellQty;
-      const itemValue = sellQty * (item.mrp || 0);
+      const itemValue = sellQty * (parseFloat(item.mrp) || 0);
       
       categoryGroups[category].items.push({
         itemCode: item.itemCode,
@@ -258,11 +264,11 @@ export const getPicklistDetails = async (picklistId) => {
       categoryGroups[category].totalSell += sellQty;
       categoryGroups[category].totalReturn += returnQty > 0 ? returnQty : 0;
       categoryGroups[category].totalValue += itemValue;
-      
-      totalLoadQty += loadQty;
-      totalSellQty += sellQty;
-      totalReturnQty += returnQty > 0 ? returnQty : 0;
-      totalValue += itemValue;
+    }
+    
+    // If totalValue wasn't in database, calculate it from items
+    if (totalValue === 0) {
+      totalValue = Object.values(categoryGroups).reduce((sum, cat) => sum + cat.totalValue, 0);
     }
     
     // Convert to array and sort by category

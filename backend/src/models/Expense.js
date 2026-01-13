@@ -61,6 +61,9 @@ const expenseSchema = new mongoose.Schema({
     note50: { type: Number, default: 0 },
     note20: { type: Number, default: 0 },
     note10: { type: Number, default: 0 },
+    // Single coins field (total amount, not counts) - replaces coin10/coin5/coin2/coin1
+    coins: { type: Number, default: 0 },
+    // Legacy fields for backward compatibility
     coin10: { type: Number, default: 0 },
     coin5: { type: Number, default: 0 },
     coin2: { type: Number, default: 0 },
@@ -152,12 +155,11 @@ expenseSchema.statics.getDailySummary = async function(date) {
   const endOfDay = new Date(date);
   endOfDay.setHours(23, 59, 59, 999);
   
-  // Get category-wise summary
-  const summary = await this.aggregate([
+  // Get category-wise summary (all statuses)
+  const categoryAgg = await this.aggregate([
     {
       $match: {
-        date: { $gte: startOfDay, $lte: endOfDay },
-        status: 'Approved'
+        date: { $gte: startOfDay, $lte: endOfDay }
       }
     },
     {
@@ -172,7 +174,40 @@ expenseSchema.statics.getDailySummary = async function(date) {
     }
   ]);
   
-  const total = summary.reduce((sum, item) => sum + item.totalAmount, 0);
+  // Get status-wise summary
+  const statusAgg = await this.aggregate([
+    {
+      $match: {
+        date: { $gte: startOfDay, $lte: endOfDay }
+      }
+    },
+    {
+      $group: {
+        _id: '$status',
+        count: { $sum: 1 },
+        totalAmount: { $sum: '$amount' }
+      }
+    }
+  ]);
+  
+  // Build byStatus object
+  const byStatus = {};
+  statusAgg.forEach(item => {
+    byStatus[item._id] = item.count;
+  });
+  
+  // Build byCategory object
+  const byCategory = {};
+  categoryAgg.forEach(item => {
+    byCategory[item._id] = {
+      amount: item.totalAmount,
+      count: item.count
+    };
+  });
+  
+  // Calculate totals
+  const totalExpenses = categoryAgg.reduce((sum, item) => sum + item.count, 0);
+  const totalAmount = categoryAgg.reduce((sum, item) => sum + item.totalAmount, 0);
   
   // Get all cash expenses for denomination tracking
   const cashExpenses = await this.find({
@@ -180,24 +215,40 @@ expenseSchema.statics.getDailySummary = async function(date) {
     paymentMode: 'Cash'
   }).select('denominations amount').lean();
   
-  // Aggregate denominations used
+  // Aggregate denominations used (notes only - coins handled separately)
   const denominationTotals = {
     note2000: 0, note500: 0, note200: 0, note100: 0,
     note50: 0, note20: 0, note10: 0,
-    coin10: 0, coin5: 0, coin2: 0, coin1: 0
+    coins: 0  // Single coins total
   };
   
   for (const expense of cashExpenses) {
     if (expense.denominations) {
-      for (const key of Object.keys(denominationTotals)) {
+      // Sum up note counts
+      for (const key of ['note2000', 'note500', 'note200', 'note100', 'note50', 'note20', 'note10']) {
         denominationTotals[key] += expense.denominations[key] || 0;
+      }
+      // Sum up coins - support both new and old format
+      if (expense.denominations.coins !== undefined && expense.denominations.coins > 0) {
+        denominationTotals.coins += parseFloat(expense.denominations.coins) || 0;
+      } else {
+        // Old format fallback
+        denominationTotals.coins += (expense.denominations.coin10 || 0) * 10;
+        denominationTotals.coins += (expense.denominations.coin5 || 0) * 5;
+        denominationTotals.coins += (expense.denominations.coin2 || 0) * 2;
+        denominationTotals.coins += (expense.denominations.coin1 || 0) * 1;
       }
     }
   }
   
   return { 
-    summary, 
-    total,
+    summary: {
+      totalExpenses,
+      totalAmount,
+      byStatus,
+      byCategory
+    },
+    total: totalAmount,
     cashExpenseCount: cashExpenses.length,
     denominationsUsed: denominationTotals
   };

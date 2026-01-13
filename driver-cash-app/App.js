@@ -6,6 +6,7 @@ import { StatusBar } from 'expo-status-bar';
 // Screens
 import LoginScreen from './src/screens/LoginScreen';
 import HomeScreen from './src/screens/HomeScreen';
+import StatsScreen from './src/screens/StatsScreen';
 import CashCollectionScreen from './src/screens/CashCollectionScreenV2'; // Updated to V2 with dispatch-type tabs
 import CollectionHistoryScreen from './src/screens/CollectionHistoryScreen';
 import CollectionDetailsScreen from './src/screens/CollectionDetailsScreen';
@@ -45,6 +46,13 @@ export default function App() {
         <Stack.Screen 
           name="Home" 
           component={HomeScreen}
+          options={{ 
+            headerShown: false,
+          }}
+        />
+        <Stack.Screen 
+          name="Stats" 
+          component={StatsScreen}
           options={{ 
             headerShown: false,
           }}

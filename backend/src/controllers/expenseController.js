@@ -48,13 +48,20 @@ export const createExpense = async (req, res) => {
           }
         }
         
-        // Calculate coins total
+        // Calculate coins total - support both new coins field and old individual fields
         let coinsTotal = 0;
         if (expense.denominations) {
-          const coinMap = { coin10: 10, coin5: 5, coin2: 2, coin1: 1 };
-          for (const [key, count] of Object.entries(expense.denominations.toObject ? expense.denominations.toObject() : expense.denominations)) {
-            if (count > 0 && coinMap[key]) {
-              coinsTotal += coinMap[key] * count;
+          const denomObj = expense.denominations.toObject ? expense.denominations.toObject() : expense.denominations;
+          if (denomObj.coins !== undefined && denomObj.coins > 0) {
+            // New format: coins is already the total amount
+            coinsTotal = parseFloat(denomObj.coins) || 0;
+          } else {
+            // Old format fallback: calculate from individual coin fields
+            const coinMap = { coin10: 10, coin5: 5, coin2: 2, coin1: 1 };
+            for (const [key, count] of Object.entries(denomObj)) {
+              if (count > 0 && coinMap[key]) {
+                coinsTotal += coinMap[key] * count;
+              }
             }
           }
         }
@@ -441,11 +448,17 @@ export const getAvailableDenominations = async (req, res) => {
         for (const key of Object.keys(used)) {
           used[key] += expense.denominations[key] || 0;
         }
-        // Calculate total coins used
-        totalCoinsUsed += (expense.denominations.coin10 || 0) * 10;
-        totalCoinsUsed += (expense.denominations.coin5 || 0) * 5;
-        totalCoinsUsed += (expense.denominations.coin2 || 0) * 2;
-        totalCoinsUsed += (expense.denominations.coin1 || 0) * 1;
+        // Calculate total coins used - support both new and old format
+        if (expense.denominations.coins !== undefined && expense.denominations.coins > 0) {
+          // New format: coins is already the total amount
+          totalCoinsUsed += parseFloat(expense.denominations.coins) || 0;
+        } else {
+          // Old format fallback: calculate from individual coin fields
+          totalCoinsUsed += (expense.denominations.coin10 || 0) * 10;
+          totalCoinsUsed += (expense.denominations.coin5 || 0) * 5;
+          totalCoinsUsed += (expense.denominations.coin2 || 0) * 2;
+          totalCoinsUsed += (expense.denominations.coin1 || 0) * 1;
+        }
       }
     }
     

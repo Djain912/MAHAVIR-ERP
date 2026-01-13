@@ -9,7 +9,10 @@ import {
   ActivityIndicator,
   Animated,
   Dimensions,
+  StatusBar,
+  Platform,
 } from 'react-native';
+import { Clock, CheckCircle, AlertCircle, ChevronRight, Package, Banknote, TrendingUp, TrendingDown } from '../components/Icons';
 import { getStoredUser } from '../services/authService';
 import { getDriverCollections } from '../services/cashCollectionService';
 
@@ -59,9 +62,9 @@ export default function CollectionHistoryScreen({ navigation }) {
 
   const getStatusConfig = (status) => {
     const configs = {
-      Submitted: { bg: '#FEF3C7', color: '#92400E', icon: '⏳', gradient: ['#FEF3C7', '#FDE68A'] },
-      Verified: { bg: '#DBEAFE', color: '#1E40AF', icon: '✓', gradient: ['#DBEAFE', '#93C5FD'] },
-      Reconciled: { bg: '#DCFCE7', color: '#166534', icon: '✓✓', gradient: ['#DCFCE7', '#86EFAC'] },
+      Submitted: { bg: '#FEF3C7', color: '#92400E', Icon: Clock },
+      Verified: { bg: '#DBEAFE', color: '#1E40AF', Icon: CheckCircle },
+      Reconciled: { bg: '#D1FAE5', color: '#166534', Icon: CheckCircle },
     };
     return configs[status] || configs.Submitted;
   };
@@ -74,7 +77,7 @@ export default function CollectionHistoryScreen({ navigation }) {
 
   const renderItem = ({ item, index }) => {
     const statusConfig = getStatusConfig(item.status);
-    const animDelay = index * 50;
+    const StatusIcon = statusConfig.Icon;
     
     return (
       <Animated.View 
@@ -112,7 +115,7 @@ export default function CollectionHistoryScreen({ navigation }) {
               </View>
             </View>
             <View style={[styles.statusBadge, { backgroundColor: statusConfig.bg }]}>
-              <Text style={[styles.statusIcon]}>{statusConfig.icon}</Text>
+              <StatusIcon size={14} color={statusConfig.color} strokeWidth={1.5} />
               <Text style={[styles.statusText, { color: statusConfig.color }]}>{item.status}</Text>
             </View>
           </View>
@@ -135,9 +138,16 @@ export default function CollectionHistoryScreen({ navigation }) {
           <View style={styles.varianceSection}>
             <View style={styles.varianceItem}>
               <Text style={styles.varianceLabel}>Day Variance</Text>
-              <Text style={[styles.varianceValue, { color: getVarianceColor(item.variance || 0) }]}>
-                {(item.variance || 0) >= 0 ? '+' : ''}₹{(item.variance || 0).toLocaleString()}
-              </Text>
+              <View style={styles.varianceValueRow}>
+                {(item.variance || 0) >= 0 ? (
+                  <TrendingUp size={14} color={getVarianceColor(item.variance || 0)} strokeWidth={1.5} />
+                ) : (
+                  <TrendingDown size={14} color={getVarianceColor(item.variance || 0)} strokeWidth={1.5} />
+                )}
+                <Text style={[styles.varianceValue, { color: getVarianceColor(item.variance || 0) }]}>
+                  {(item.variance || 0) >= 0 ? '+' : ''}₹{(item.variance || 0).toLocaleString()}
+                </Text>
+              </View>
             </View>
             <View style={styles.varianceDivider} />
             <View style={styles.varianceItem}>
@@ -151,15 +161,17 @@ export default function CollectionHistoryScreen({ navigation }) {
           {/* Verified Badge */}
           {item.verifiedBy && (
             <View style={styles.verifiedBadge}>
+              <CheckCircle size={12} color="#059669" strokeWidth={1.5} />
               <Text style={styles.verifiedText}>
-                ✓ Verified on {new Date(item.verifiedAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}
+                Verified on {new Date(item.verifiedAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}
               </Text>
             </View>
           )}
           
           {/* Tap Hint */}
           <View style={styles.tapHint}>
-            <Text style={styles.tapHintText}>👆 Tap for details</Text>
+            <Text style={styles.tapHintText}>Tap for details</Text>
+            <ChevronRight size={14} color="#9CA3AF" strokeWidth={1.5} />
           </View>
         </TouchableOpacity>
       </Animated.View>
@@ -222,13 +234,13 @@ export default function CollectionHistoryScreen({ navigation }) {
           <RefreshControl 
             refreshing={refreshing} 
             onRefresh={onRefresh} 
-            colors={['#e94560']}
-            tintColor="#e94560"
+            colors={['#000000']}
+            tintColor="#000000"
           />
         }
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
-            <Text style={styles.emptyIcon}>📭</Text>
+            <Package size={48} color="#D1D5DB" strokeWidth={1} />
             <Text style={styles.emptyTitle}>No Collections Yet</Text>
             <Text style={styles.emptySubtitle}>Your submitted cash collections will appear here</Text>
           </View>
@@ -247,20 +259,24 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
+    backgroundColor: '#FFFFFF',
   },
   loadingText: {
     marginTop: 16,
-    color: '#666666',
+    color: '#6B7280',
     fontSize: 14,
+    fontWeight: '500',
   },
   // Summary Header
   summaryHeader: {
-    marginBottom: 8,
+    marginBottom: 12,
   },
   summaryGradient: {
-    paddingVertical: 16,
+    paddingVertical: 20,
     paddingHorizontal: 20,
     backgroundColor: '#000000',
+    borderBottomLeftRadius: 20,
+    borderBottomRightRadius: 20,
   },
   summaryRow: {
     flexDirection: 'row',
@@ -272,25 +288,27 @@ const styles = StyleSheet.create({
   },
   summaryValue: {
     color: '#FFFFFF',
-    fontSize: 18,
+    fontSize: 20,
     fontWeight: '700',
   },
   summaryLabel: {
-    color: 'rgba(255, 255, 255, 0.7)',
+    color: 'rgba(255, 255, 255, 0.6)',
     fontSize: 10,
-    marginTop: 2,
+    marginTop: 4,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
+    fontWeight: '600',
   },
   summaryDivider: {
     width: 1,
-    height: 30,
-    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    height: 32,
+    backgroundColor: 'rgba(255, 255, 255, 0.15)',
   },
   // List
   listContent: {
     paddingHorizontal: 16,
-    paddingBottom: 20,
+    paddingBottom: 24,
+    paddingTop: 4,
   },
   // Card
   cardWrapper: {
@@ -298,87 +316,94 @@ const styles = StyleSheet.create({
   },
   collectionCard: {
     backgroundColor: '#FFFFFF',
-    padding: 16,
+    padding: 18,
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#E0E0E0',
+    borderColor: '#E5E7EB',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    elevation: 2,
   },
   cardHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 16,
-    paddingBottom: 12,
+    paddingBottom: 14,
     borderBottomWidth: 1,
-    borderBottomColor: '#E0E0E0',
+    borderBottomColor: '#F3F4F6',
   },
   dateContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 10,
   },
   dateDay: {
-    fontSize: 26,
+    fontSize: 28,
     fontWeight: '700',
     color: '#000000',
   },
   dateMonth: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#666666',
+    color: '#374151',
   },
   dateYear: {
     fontSize: 11,
-    color: '#999999',
+    color: '#9CA3AF',
+    fontWeight: '500',
   },
   statusBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderWidth: 1,
-    borderColor: '#000000',
-    gap: 4,
-  },
-  statusIcon: {
-    fontSize: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+    gap: 6,
   },
   statusText: {
     fontSize: 11,
     fontWeight: '600',
-    color: '#000000',
+    textTransform: 'uppercase',
+    letterSpacing: 0.3,
   },
   // Amount Grid
   amountGrid: {
     flexDirection: 'row',
-    gap: 12,
+    gap: 10,
     marginBottom: 12,
   },
   amountItem: {
     flex: 1,
-    backgroundColor: '#F5F5F5',
-    padding: 12,
+    backgroundColor: '#F9FAFB',
+    padding: 14,
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#E0E0E0',
+    borderColor: '#E5E7EB',
   },
   amountLabel: {
     fontSize: 10,
-    color: '#666666',
-    marginBottom: 4,
+    color: '#6B7280',
+    marginBottom: 6,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
+    fontWeight: '600',
   },
   amountValue: {
-    fontSize: 16,
+    fontSize: 17,
     fontWeight: '700',
     color: '#000000',
   },
   // Variance Section
   varianceSection: {
     flexDirection: 'row',
-    backgroundColor: '#F5F5F5',
-    padding: 12,
+    backgroundColor: '#F9FAFB',
+    padding: 14,
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#E0E0E0',
+    borderColor: '#E5E7EB',
   },
   varianceItem: {
     flex: 1,
@@ -386,47 +411,58 @@ const styles = StyleSheet.create({
   },
   varianceDivider: {
     width: 1,
-    backgroundColor: '#E0E0E0',
+    backgroundColor: '#E5E7EB',
     marginHorizontal: 8,
   },
   varianceLabel: {
     fontSize: 10,
-    color: '#666666',
-    marginBottom: 4,
+    color: '#6B7280',
+    marginBottom: 6,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
+    fontWeight: '600',
+  },
+  varianceValueRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
   },
   varianceValue: {
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: '700',
-    color: '#000000',
   },
   runningTotal: {
-    fontSize: 16,
+    fontSize: 17,
     fontWeight: '700',
-    color: '#000000',
   },
   // Verified Badge
   verifiedBadge: {
-    marginTop: 12,
-    paddingTop: 10,
+    marginTop: 14,
+    paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: '#E0E0E0',
+    borderTopColor: '#F3F4F6',
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
   },
   verifiedText: {
     fontSize: 12,
-    color: '#000000',
+    color: '#059669',
     fontWeight: '500',
   },
   // Tap Hint
   tapHint: {
-    marginTop: 12,
+    marginTop: 14,
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
   },
   tapHintText: {
-    fontSize: 11,
-    color: '#999999',
+    fontSize: 12,
+    color: '#9CA3AF',
+    fontWeight: '500',
   },
   // Empty State
   emptyContainer: {
@@ -434,20 +470,18 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     paddingTop: 80,
-  },
-  emptyIcon: {
-    fontSize: 48,
-    marginBottom: 16,
+    paddingHorizontal: 24,
   },
   emptyTitle: {
     fontSize: 18,
-    fontWeight: '700',
-    color: '#000000',
+    fontWeight: '600',
+    color: '#374151',
+    marginTop: 16,
     marginBottom: 8,
   },
   emptySubtitle: {
     fontSize: 14,
-    color: '#666666',
+    color: '#6B7280',
     textAlign: 'center',
   },
 });

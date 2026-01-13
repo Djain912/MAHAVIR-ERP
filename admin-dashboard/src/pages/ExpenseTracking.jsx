@@ -214,17 +214,14 @@ export default function ExpenseTracking() {
     
     try {
       setLoading(true);
-      // Convert totalCoins to coin denominations for storage (best effort)
+      // Send coins as total amount directly (new format)
       const coinsAmount = parseFloat(formData.totalCoins) || 0;
       const expenseData = {
         ...formData,
         denominations: {
           ...formData.denominations,
-          // Store coins as coin10 count for simplicity (amount / 10, remainder in coin1)
-          coin10: Math.floor(coinsAmount / 10),
-          coin5: 0,
-          coin2: 0,
-          coin1: coinsAmount % 10
+          // Store coins as total amount (not individual counts)
+          coins: coinsAmount
         }
       };
       await createExpense(expenseData);

@@ -21,7 +21,7 @@ const CashCollections = () => {
   const navigate = useNavigate();
   
   const [loading, setLoading] = useState(true);
-  const [activeView, setActiveView] = useState('daywise'); // daywise, overall
+  const [activeView, setActiveView] = useState('overall'); // daywise, overall - default to overall view
   const [cashData, setCashData] = useState([]);
   const [filteredData, setFilteredData] = useState([]);
   const [summary, setSummary] = useState({
@@ -111,20 +111,39 @@ const CashCollections = () => {
     }
   };
 
-  // Fetch expense deductions to show net denominations
+  // Fetch expense deductions to show net denominations (ALL TIME, not just daily)
   const fetchExpenseDeductions = async () => {
     try {
-      const today = new Date().toISOString().split('T')[0];
-      const startDate = filters.startDate || today;
-      const endDate = filters.endDate || today;
-      
-      const response = await api.get(`/expenses/summary/daily?date=${startDate}`);
+      // Use available-denominations API which calculates ALL TIME expense deductions
+      const response = await api.get('/expenses/available-denominations');
       
       if (response.data.success && response.data.data) {
+        const data = response.data.data;
+        // Convert 'used' counts to amounts for notes, and get coins total
+        const denominationValues = {
+          note2000: 2000, note500: 500, note200: 200, note100: 100,
+          note50: 50, note20: 20, note10: 10
+        };
+        
+        let totalExpenseAmount = 0;
+        for (const key of Object.keys(denominationValues)) {
+          totalExpenseAmount += (data.used[key] || 0) * denominationValues[key];
+        }
+        // Add coins used (already in amount form from coinsTotal)
+        totalExpenseAmount += data.used.coinsTotal || 0;
+        
+        // Get cash expense count from a separate call
+        const today = new Date().toISOString().split('T')[0];
+        const dailyResponse = await api.get(`/expenses/summary/daily?date=${today}`);
+        const cashExpenseCount = dailyResponse.data?.data?.cashExpenseCount || 0;
+        
         setExpenseDeductions({
-          totalAmount: response.data.data.total || 0,
-          cashExpenseCount: response.data.data.cashExpenseCount || 0,
-          denominationsUsed: response.data.data.denominationsUsed || {}
+          totalAmount: data.totals.totalUsed || totalExpenseAmount,
+          cashExpenseCount: cashExpenseCount,
+          denominationsUsed: {
+            ...data.used,
+            coins: data.used.coinsTotal || 0  // Map coinsTotal to coins for display
+          }
         });
       }
     } catch (error) {
@@ -395,7 +414,7 @@ const CashCollections = () => {
               <FaMoneyBillWave className="text-gray-700" />
               DENOMINATION BREAKDOWN
               {expenseDeductions && expenseDeductions.totalAmount > 0 && (
-                <span className="ml-2 text-gray-600">(After {expenseDeductions.cashExpenseCount} expense deductions: -₹{expenseDeductions.totalAmount.toLocaleString('en-IN')})</span>
+                <span className="ml-2 text-gray-600">(After expense deductions: -₹{expenseDeductions.totalAmount.toLocaleString('en-IN')})</span>
               )}
             </div>
             <div className="text-xs text-black">
@@ -430,12 +449,26 @@ const CashCollections = () => {
                 </div>
               );
             })}
-            {summary.totalCoins > 0 && (
-              <div className="bg-gray-200 border border-black px-3 py-1.5 text-center">
-                <div className="text-[10px] text-gray-700">Coins</div>
-                <div className="text-sm font-bold text-black">{formatCurrency(summary.totalCoins)}</div>
-              </div>
-            )}
+            {summary.totalCoins > 0 && (() => {
+              // Calculate coins expense deduction - denominationsUsed.coins is total amount used
+              const coinsExpenseUsed = expenseDeductions?.denominationsUsed?.coins || 0;
+              const netCoins = Math.max(0, summary.totalCoins - coinsExpenseUsed);
+              
+              return (
+                <div className="bg-gray-200 border border-black px-3 py-1.5 text-center min-w-[70px]">
+                  <div className="text-[10px] text-gray-700">Coins</div>
+                  {coinsExpenseUsed > 0 ? (
+                    <>
+                      <div className="text-[9px] text-gray-400 line-through">{formatCurrency(summary.totalCoins)}</div>
+                      <div className="text-sm font-bold text-black">{formatCurrency(netCoins)}</div>
+                      <div className="text-[9px] text-gray-500">-{formatCurrency(coinsExpenseUsed)}</div>
+                    </>
+                  ) : (
+                    <div className="text-sm font-bold text-black">{formatCurrency(summary.totalCoins)}</div>
+                  )}
+                </div>
+              );
+            })()}
           </div>
         </div>
       )}

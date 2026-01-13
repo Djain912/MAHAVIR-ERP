@@ -580,7 +580,7 @@ router.get('/invoice-report', async (req, res) => {
 
 /**
  * @route   GET /api/credit-ledger/all-entries-pdf
- * @desc    Generate PDF report for all ledger entries with filters
+ * @desc    Generate well-structured PDF report for all ledger entries with filters
  * @access  Private
  */
 router.get('/all-entries-pdf', async (req, res) => {
@@ -646,8 +646,8 @@ router.get('/all-entries-pdf', async (req, res) => {
 
     // Get all matching entries (no pagination for PDF)
     const entries = await CreditLedger.find(query)
-      .sort({ createdAt: -1 })
-      .limit(5000) // Limit to prevent too large PDFs
+      .sort({ customerName: 1, createdAt: 1 })
+      .limit(5000)
       .lean();
 
     // Calculate summary
@@ -662,126 +662,261 @@ router.get('/all-entries-pdf', async (req, res) => {
         other: entries.filter(e => !['CREDIT_GIVEN', 'CREDIT_RECEIVED', 'CHEQUE_BOUNCE'].includes(e.transactionType)).length
       },
       byMode: {
-        cash: entries.filter(e => e.paymentMode === 'CASH').length,
-        cheque: entries.filter(e => e.paymentMode === 'CHEQUE').length,
-        icici: entries.filter(e => e.paymentMode === 'ICICI').length,
-        union: entries.filter(e => e.paymentMode === 'UNION').length
+        cash: entries.filter(e => e.paymentMode === 'CASH').reduce((sum, e) => sum + Math.abs(e.amount), 0),
+        cheque: entries.filter(e => e.paymentMode === 'CHEQUE').reduce((sum, e) => sum + Math.abs(e.amount), 0),
+        icici: entries.filter(e => e.paymentMode === 'ICICI').reduce((sum, e) => sum + Math.abs(e.amount), 0),
+        union: entries.filter(e => e.paymentMode === 'UNION').reduce((sum, e) => sum + Math.abs(e.amount), 0)
       }
     };
 
-    // Create PDF
-    const doc = new PDFDocument({ margin: 40, size: 'A4', layout: 'landscape' });
+    // Group entries by customer for party-wise ledger
+    const partyWiseLedger = {};
+    entries.forEach(entry => {
+      const partyKey = entry.customerId?.toString() || entry.customerName || 'Unknown';
+      if (!partyWiseLedger[partyKey]) {
+        partyWiseLedger[partyKey] = {
+          customerName: entry.customerName || 'Unknown',
+          customerType: entry.customerType || 'N/A',
+          entries: [],
+          totalDebit: 0,
+          totalCredit: 0
+        };
+      }
+      partyWiseLedger[partyKey].entries.push(entry);
+      if (entry.amount > 0) {
+        partyWiseLedger[partyKey].totalDebit += entry.amount;
+      } else {
+        partyWiseLedger[partyKey].totalCredit += Math.abs(entry.amount);
+      }
+    });
+
+    // Create PDF - Professional A4 Portrait format
+    const doc = new PDFDocument({ 
+      margin: 40, 
+      size: 'A4',
+      bufferPages: true,
+      info: {
+        Title: 'All Parties Ledger Report',
+        Author: 'Mahavir Enterprise',
+        Subject: 'Credit Ledger Report',
+        CreationDate: new Date()
+      }
+    });
     
     // Set response headers
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader(
       'Content-Disposition',
-      `attachment; filename=all-parties-ledger-${Date.now()}.pdf`
+      `attachment; filename=all-parties-ledger-${new Date().toISOString().split('T')[0]}.pdf`
     );
 
     // Pipe PDF to response
     doc.pipe(res);
 
-    // Header
-    doc.fontSize(18).font('Helvetica-Bold').text('ALL PARTIES LEDGER REPORT', { align: 'center' });
-    doc.moveDown(0.3);
-    doc.fontSize(10).font('Helvetica').text(`Generated on: ${new Date().toLocaleString('en-IN')}`, { align: 'center' });
-    doc.moveDown();
-
-    // Filters applied
-    doc.fontSize(11).font('Helvetica-Bold').text('Filters Applied:', { underline: true });
-    doc.fontSize(9).font('Helvetica');
-    let filterText = [];
-    if (startDate) filterText.push(`Entry From: ${new Date(startDate).toLocaleDateString('en-IN')}`);
-    if (endDate) filterText.push(`Entry To: ${new Date(endDate).toLocaleDateString('en-IN')}`);
-    if (bankPaymentStartDate) filterText.push(`Bank Date From: ${new Date(bankPaymentStartDate).toLocaleDateString('en-IN')}`);
-    if (bankPaymentEndDate) filterText.push(`Bank Date To: ${new Date(bankPaymentEndDate).toLocaleDateString('en-IN')}`);
-    if (transactionType) filterText.push(`Type: ${transactionType}`);
-    if (paymentMode) filterText.push(`Mode: ${paymentMode}`);
-    if (customerType) filterText.push(`Customer: ${customerType}`);
-    if (search) filterText.push(`Search: ${search}`);
-    doc.text(filterText.length > 0 ? filterText.join(' | ') : 'None');
-    doc.moveDown();
-
-    // Summary section
-    doc.fontSize(11).font('Helvetica-Bold').text('Summary', { underline: true });
-    doc.fontSize(9).font('Helvetica');
-    doc.text(`Total Entries: ${summary.totalEntries} | Total Debit: ₹${summary.totalDebit.toLocaleString('en-IN')} | Total Credit: ₹${summary.totalCredit.toLocaleString('en-IN')}`);
-    doc.text(`By Type: Given(${summary.byType.creditGiven}) | Received(${summary.byType.creditReceived}) | Bounce(${summary.byType.chequeBounce}) | Other(${summary.byType.other})`);
-    doc.text(`By Mode: Cash(${summary.byMode.cash}) | Cheque(${summary.byMode.cheque}) | ICICI(${summary.byMode.icici}) | Union(${summary.byMode.union})`);
-    doc.moveDown();
-
-    // Table headers
-    const tableTop = doc.y;
-    const colWidths = { date: 65, bankDate: 65, customer: 130, type: 70, invoice: 80, debit: 65, credit: 65, mode: 55, desc: 150 };
+    // ============ HEADER SECTION ============
+    // Company Logo/Name with border
+    doc.rect(40, 40, 515, 70).stroke('#000');
+    doc.fontSize(22).font('Helvetica-Bold').fillColor('#1a1a1a').text('MAHAVIR ENTERPRISE', 50, 52, { align: 'center', width: 495 });
+    doc.fontSize(11).font('Helvetica').fillColor('#333').text('Coca-Cola Authorized Distributor', 50, 78, { align: 'center', width: 495 });
+    doc.fontSize(9).text('Contact: 0504233283 | GST: XXXXXXXXXXXX', 50, 93, { align: 'center', width: 495 });
     
-    doc.fontSize(8).font('Helvetica-Bold').fillColor('#000');
-    let x = 40;
-    doc.text('Entry Date', x, tableTop); x += colWidths.date;
-    doc.text('Bank Date', x, tableTop); x += colWidths.bankDate;
-    doc.text('Customer', x, tableTop); x += colWidths.customer;
-    doc.text('Type', x, tableTop); x += colWidths.type;
-    doc.text('Invoice', x, tableTop); x += colWidths.invoice;
-    doc.text('Debit', x, tableTop); x += colWidths.debit;
-    doc.text('Credit', x, tableTop); x += colWidths.credit;
-    doc.text('Mode', x, tableTop); x += colWidths.mode;
-    doc.text('Description', x, tableTop);
+    doc.moveDown(1.5);
 
-    // Draw header line
-    doc.moveTo(40, tableTop + 12).lineTo(800, tableTop + 12).stroke();
+    // Report Title with styling
+    const reportTitleY = 125;
+    doc.rect(40, reportTitleY, 515, 30).fill('#1e293b');
+    doc.fontSize(14).font('Helvetica-Bold').fillColor('#fff').text('ALL PARTIES LEDGER REPORT', 50, reportTitleY + 8, { align: 'center', width: 495 });
+    
+    doc.moveDown(1.5);
 
-    // Table rows
-    let y = tableTop + 18;
-    doc.font('Helvetica').fontSize(7);
+    // Report Info Box
+    const infoBoxY = 165;
+    doc.rect(40, infoBoxY, 515, 50).fill('#f8fafc').stroke('#e2e8f0');
+    doc.fontSize(9).font('Helvetica-Bold').fillColor('#1a1a1a');
+    doc.text('Report Generated:', 50, infoBoxY + 10);
+    doc.text('Report Period:', 280, infoBoxY + 10);
+    doc.font('Helvetica').fillColor('#374151');
+    doc.text(new Date().toLocaleString('en-IN'), 50, infoBoxY + 25);
+    const periodText = startDate && endDate 
+      ? `${new Date(startDate).toLocaleDateString('en-IN')} to ${new Date(endDate).toLocaleDateString('en-IN')}`
+      : 'All Time';
+    doc.text(periodText, 280, infoBoxY + 25);
+    doc.font('Helvetica-Bold').fillColor('#1a1a1a').text('Total Entries:', 450, infoBoxY + 10);
+    doc.font('Helvetica').fillColor('#374151').text(summary.totalEntries.toString(), 450, infoBoxY + 25);
+    
+    doc.moveDown(2);
 
-    for (const entry of entries) {
-      // Check for page break
-      if (y > 520) {
-        doc.addPage();
-        y = 50;
-        // Re-draw headers on new page
-        doc.fontSize(8).font('Helvetica-Bold');
-        x = 40;
-        doc.text('Entry Date', x, y); x += colWidths.date;
-        doc.text('Bank Date', x, y); x += colWidths.bankDate;
-        doc.text('Customer', x, y); x += colWidths.customer;
-        doc.text('Type', x, y); x += colWidths.type;
-        doc.text('Invoice', x, y); x += colWidths.invoice;
-        doc.text('Debit', x, y); x += colWidths.debit;
-        doc.text('Credit', x, y); x += colWidths.credit;
-        doc.text('Mode', x, y); x += colWidths.mode;
-        doc.text('Description', x, y);
-        doc.moveTo(40, y + 12).lineTo(800, y + 12).stroke();
-        y += 18;
-        doc.font('Helvetica').fontSize(7);
+    // Filters Applied
+    if (transactionType || paymentMode || customerType || search || bankPaymentStartDate) {
+      doc.fontSize(9).font('Helvetica-Bold').fillColor('#1a1a1a').text('Filters Applied:', 50, 225);
+      doc.font('Helvetica').fillColor('#6b7280');
+      let filterTexts = [];
+      if (transactionType) filterTexts.push(`Type: ${transactionType}`);
+      if (paymentMode) filterTexts.push(`Mode: ${paymentMode}`);
+      if (customerType) filterTexts.push(`Customer Type: ${customerType}`);
+      if (search) filterTexts.push(`Search: "${search}"`);
+      if (bankPaymentStartDate) filterTexts.push(`Bank Date: ${new Date(bankPaymentStartDate).toLocaleDateString('en-IN')} - ${new Date(bankPaymentEndDate || bankPaymentStartDate).toLocaleDateString('en-IN')}`);
+      doc.text(filterTexts.join(' | '), 115, 225);
+    }
+
+    // ============ SUMMARY SECTION ============
+    const summaryY = 250;
+    doc.rect(40, summaryY, 515, 80).stroke('#e2e8f0');
+    doc.fontSize(11).font('Helvetica-Bold').fillColor('#1e293b').text('SUMMARY', 50, summaryY + 10);
+    
+    // Summary Grid
+    const sumCol1 = 50, sumCol2 = 180, sumCol3 = 310, sumCol4 = 440;
+    const sumRow1 = summaryY + 30, sumRow2 = summaryY + 50;
+    
+    doc.fontSize(9).font('Helvetica-Bold').fillColor('#059669');
+    doc.text('Total Credit Given:', sumCol1, sumRow1);
+    doc.text(`₹${summary.totalDebit.toLocaleString('en-IN')}`, sumCol1, sumRow1 + 12);
+    
+    doc.fillColor('#dc2626');
+    doc.text('Total Credit Received:', sumCol2, sumRow1);
+    doc.text(`₹${summary.totalCredit.toLocaleString('en-IN')}`, sumCol2, sumRow1 + 12);
+    
+    doc.fillColor('#1e293b');
+    doc.text('Net Outstanding:', sumCol3, sumRow1);
+    const netOutstanding = summary.totalDebit - summary.totalCredit;
+    doc.fillColor(netOutstanding >= 0 ? '#059669' : '#dc2626');
+    doc.text(`₹${netOutstanding.toLocaleString('en-IN')}`, sumCol3, sumRow1 + 12);
+    
+    doc.fillColor('#6b7280');
+    doc.text('Total Parties:', sumCol4, sumRow1);
+    doc.text(Object.keys(partyWiseLedger).length.toString(), sumCol4, sumRow1 + 12);
+    
+    // Payment Mode Summary
+    doc.fontSize(8).fillColor('#374151').font('Helvetica');
+    doc.text(`Cash: ₹${summary.byMode.cash.toLocaleString('en-IN')} | Cheque: ₹${summary.byMode.cheque.toLocaleString('en-IN')} | ICICI: ₹${summary.byMode.icici.toLocaleString('en-IN')} | Union: ₹${summary.byMode.union.toLocaleString('en-IN')}`, sumCol1, sumRow2 + 15);
+    
+    doc.moveDown(4);
+
+    // ============ LEDGER ENTRIES TABLE ============
+    let y = 345;
+    
+    // Table Header
+    const drawTableHeader = (yPos) => {
+      doc.rect(40, yPos, 515, 22).fill('#1e293b');
+      doc.fontSize(8).font('Helvetica-Bold').fillColor('#fff');
+      doc.text('Date', 45, yPos + 7);
+      doc.text('Bank Date', 95, yPos + 7);
+      doc.text('Description/Invoice', 155, yPos + 7);
+      doc.text('Type', 305, yPos + 7);
+      doc.text('Debit (₹)', 365, yPos + 7);
+      doc.text('Credit (₹)', 425, yPos + 7);
+      doc.text('Mode', 490, yPos + 7);
+      return yPos + 22;
+    };
+
+    // Draw row
+    const drawRow = (entry, yPos, isEven) => {
+      // Alternate row background
+      if (isEven) {
+        doc.rect(40, yPos, 515, 16).fill('#f8fafc');
       }
-
-      x = 40;
+      
       const entryDate = new Date(entry.createdAt).toLocaleDateString('en-IN');
       const bankDate = entry.transactionDate ? new Date(entry.transactionDate).toLocaleDateString('en-IN') : '-';
       const isDebit = entry.amount > 0;
-      const typeShort = entry.transactionType === 'CREDIT_GIVEN' ? 'GIVEN' : 
-                        entry.transactionType === 'CREDIT_RECEIVED' ? 'RECEIVED' : 
-                        entry.transactionType === 'CHEQUE_BOUNCE' ? 'BOUNCE' : 
-                        (entry.transactionType || '-').substring(0, 10);
+      const typeLabel = entry.transactionType === 'CREDIT_GIVEN' ? 'Given' : 
+                        entry.transactionType === 'CREDIT_RECEIVED' ? 'Received' : 
+                        entry.transactionType === 'CHEQUE_BOUNCE' ? 'Bounce' : 
+                        (entry.transactionType || '-').substring(0, 8);
+      const desc = entry.invoiceNumber 
+        ? `Inv: ${entry.invoiceNumber}` 
+        : (entry.description || '-').substring(0, 30);
 
-      doc.text(entryDate, x, y, { width: colWidths.date - 5 }); x += colWidths.date;
-      doc.text(bankDate, x, y, { width: colWidths.bankDate - 5 }); x += colWidths.bankDate;
-      doc.text((entry.customerName || '-').substring(0, 25), x, y, { width: colWidths.customer - 5 }); x += colWidths.customer;
-      doc.text(typeShort, x, y, { width: colWidths.type - 5 }); x += colWidths.type;
-      doc.text((entry.invoiceNumber || '-').substring(0, 15), x, y, { width: colWidths.invoice - 5 }); x += colWidths.invoice;
-      doc.text(isDebit ? `₹${Math.abs(entry.amount).toLocaleString('en-IN')}` : '', x, y, { width: colWidths.debit - 5 }); x += colWidths.debit;
-      doc.text(!isDebit ? `₹${Math.abs(entry.amount).toLocaleString('en-IN')}` : '', x, y, { width: colWidths.credit - 5 }); x += colWidths.credit;
-      doc.text(entry.paymentMode || '-', x, y, { width: colWidths.mode - 5 }); x += colWidths.mode;
-      doc.text((entry.description || '-').substring(0, 35), x, y, { width: colWidths.desc - 5 });
+      doc.fontSize(7).font('Helvetica').fillColor('#374151');
+      doc.text(entryDate, 45, yPos + 4);
+      doc.text(bankDate, 95, yPos + 4);
+      doc.text(desc, 155, yPos + 4, { width: 145 });
+      doc.text(typeLabel, 305, yPos + 4);
+      
+      // Debit in green, Credit in red
+      if (isDebit) {
+        doc.fillColor('#059669').text(Math.abs(entry.amount).toLocaleString('en-IN'), 365, yPos + 4);
+      } else {
+        doc.fillColor('#374151').text('-', 365, yPos + 4);
+      }
+      
+      if (!isDebit) {
+        doc.fillColor('#dc2626').text(Math.abs(entry.amount).toLocaleString('en-IN'), 425, yPos + 4);
+      } else {
+        doc.fillColor('#374151').text('-', 425, yPos + 4);
+      }
+      
+      doc.fillColor('#374151').text(entry.paymentMode || '-', 490, yPos + 4);
+      
+      return yPos + 16;
+    };
 
-      y += 14;
+    // Draw party header
+    const drawPartyHeader = (partyData, yPos) => {
+      doc.rect(40, yPos, 515, 20).fill('#e2e8f0');
+      doc.fontSize(9).font('Helvetica-Bold').fillColor('#1e293b');
+      doc.text(`${partyData.customerName} (${partyData.customerType})`, 50, yPos + 5);
+      doc.fontSize(8).font('Helvetica').fillColor('#059669');
+      doc.text(`Dr: ₹${partyData.totalDebit.toLocaleString('en-IN')}`, 350, yPos + 5);
+      doc.fillColor('#dc2626');
+      doc.text(`Cr: ₹${partyData.totalCredit.toLocaleString('en-IN')}`, 430, yPos + 5);
+      const balance = partyData.totalDebit - partyData.totalCredit;
+      doc.fillColor(balance >= 0 ? '#059669' : '#dc2626');
+      doc.text(`Bal: ₹${balance.toLocaleString('en-IN')}`, 500, yPos + 5);
+      return yPos + 20;
+    };
+
+    // Process each party
+    let rowIndex = 0;
+    const parties = Object.values(partyWiseLedger).sort((a, b) => a.customerName.localeCompare(b.customerName));
+    
+    for (const party of parties) {
+      // Check for page break before party header
+      if (y > 750) {
+        doc.addPage();
+        y = 50;
+      }
+      
+      // Party Header
+      y = drawPartyHeader(party, y);
+      
+      // Table Header
+      y = drawTableHeader(y);
+      
+      // Party entries
+      for (const entry of party.entries) {
+        // Check for page break
+        if (y > 780) {
+          doc.addPage();
+          y = 50;
+          y = drawTableHeader(y);
+        }
+        
+        y = drawRow(entry, y, rowIndex % 2 === 0);
+        rowIndex++;
+      }
+      
+      // Party total line
+      doc.moveTo(40, y).lineTo(555, y).stroke('#e2e8f0');
+      y += 15;
     }
 
-    // Footer
-    doc.moveDown(2);
-    doc.fontSize(8).font('Helvetica').fillColor('#666');
-    doc.text(`--- End of Report (${entries.length} entries) ---`, { align: 'center' });
+    // ============ FOOTER ON LAST PAGE ============
+    doc.fontSize(8).font('Helvetica').fillColor('#6b7280');
+    doc.text('─'.repeat(80), 40, y + 10, { align: 'center', width: 515 });
+    doc.text(`End of Report | Total ${summary.totalEntries} entries across ${Object.keys(partyWiseLedger).length} parties`, 40, y + 25, { align: 'center', width: 515 });
+    doc.text('Generated by Mahavir ERP System', 40, y + 40, { align: 'center', width: 515 });
+
+    // Add page numbers
+    const range = doc.bufferedPageRange();
+    for (let i = range.start; i < range.start + range.count; i++) {
+      doc.switchToPage(i);
+      doc.fontSize(8).fillColor('#6b7280').text(
+        `Page ${i + 1} of ${range.count}`,
+        40, 800,
+        { align: 'center', width: 515 }
+      );
+    }
 
     // Finalize PDF
     doc.end();

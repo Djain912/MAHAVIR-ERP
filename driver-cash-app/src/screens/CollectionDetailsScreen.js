@@ -6,7 +6,10 @@ import {
   ScrollView,
   ActivityIndicator,
   Animated,
+  StatusBar,
+  Platform,
 } from 'react-native';
+import { Wine, CheckCircle, FileText, User, Clock } from 'lucide-react-native';
 import { getCollectionById } from '../services/cashCollectionService';
 
 export default function CollectionDetailsScreen({ route }) {
@@ -224,7 +227,10 @@ export default function CollectionDetailsScreen({ route }) {
       {/* RGB Calculation - Show after admin settles */}
       {collection.rgbCalculation && collection.segregationStatus !== 'Pending' && (
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>🍾 RGB Bottle Calculation</Text>
+          <View style={styles.cardTitleRow}>
+            <Wine size={18} color="#374151" strokeWidth={1.75} />
+            <Text style={styles.cardTitle}>RGB Bottle Calculation</Text>
+          </View>
           
           {/* Main Metrics */}
           <View style={styles.rgbGrid}>
@@ -295,7 +301,10 @@ export default function CollectionDetailsScreen({ route }) {
       {/* Verification Info */}
       {collection.verifiedBy && (
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>✓ Verification Details</Text>
+          <View style={styles.cardTitleRow}>
+            <CheckCircle size={18} color="#059669" strokeWidth={1.75} />
+            <Text style={styles.cardTitle}>Verification Details</Text>
+          </View>
           <View style={styles.infoRow}>
             <Text style={styles.infoLabel}>Verified By:</Text>
             <Text style={styles.infoValue}>{collection.verifiedBy.name}</Text>
@@ -342,15 +351,22 @@ const styles = StyleSheet.create({
   card: {
     backgroundColor: '#FFFFFF',
     marginHorizontal: 16,
-    marginTop: 12,
+    marginTop: 14,
     padding: 18,
     borderWidth: 1,
-    borderColor: '#E0E0E0',
+    borderColor: '#E5E7EB',
+    borderRadius: 16,
+  },
+  cardTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 14,
   },
   cardTitle: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#000000',
+    color: '#374151',
     marginBottom: 14,
   },
   headerRow: {
@@ -359,29 +375,32 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
   },
   dateText: {
-    fontSize: 17,
+    fontSize: 18,
     fontWeight: '700',
     color: '#000000',
   },
   timeText: {
     fontSize: 13,
-    color: '#666666',
+    color: '#6B7280',
     marginTop: 4,
+    fontWeight: '500',
   },
   summaryBox: {
-    backgroundColor: '#F5F5F5',
-    padding: 16,
+    backgroundColor: '#F9FAFB',
+    padding: 18,
     borderWidth: 1,
-    borderColor: '#E0E0E0',
+    borderColor: '#E5E7EB',
+    borderRadius: 12,
   },
   summaryRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginBottom: 10,
+    marginBottom: 12,
   },
   summaryLabel: {
     fontSize: 13,
-    color: '#666666',
+    color: '#6B7280',
+    fontWeight: '500',
   },
   summaryValue: {
     fontSize: 15,

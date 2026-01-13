@@ -4526,7 +4526,67 @@ const CollectionDetails = () => {
         {activeTab === 'expense' && (
           <div className="p-3">
             <div className="text-sm font-bold text-gray-900 mb-2">Daily Expense</div>
-            {expenseCreated && expenseData ? (
+            
+            {/* Driver Submitted Expenses - New Multiple Expense Format */}
+            {collection?.commonCollection?.expenses && collection.commonCollection.expenses.length > 0 ? (
+              <div className="space-y-3">
+                {/* Total Summary Card */}
+                <div className="bg-pink-50 border border-pink-200 rounded p-3">
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center gap-2">
+                      <FaMoneyBill className="text-pink-600" />
+                      <span className="text-xs font-bold text-pink-800">Driver Expenses</span>
+                    </div>
+                    <div className="text-lg font-bold text-pink-700">
+                      {formatCurrency(collection.commonCollection.totalExpenseAmount || 
+                        collection.commonCollection.expenses.reduce((sum, exp) => sum + (exp.amount || 0), 0))}
+                    </div>
+                  </div>
+                  <div className="text-xs text-pink-600">
+                    {collection.commonCollection.expenses.length} expense{collection.commonCollection.expenses.length !== 1 ? 's' : ''} submitted by driver
+                  </div>
+                </div>
+
+                {/* Individual Expense Items */}
+                <div className="space-y-2">
+                  {collection.commonCollection.expenses.map((expense, index) => (
+                    <div key={index} className="bg-white border border-gray-200 rounded p-2 flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <div className={`w-2 h-2 rounded-full ${
+                          expense.category === 'COIN' ? 'bg-yellow-500' :
+                          expense.category === 'TEA' ? 'bg-amber-600' :
+                          expense.category === 'Loder Lunch' ? 'bg-orange-500' :
+                          expense.category === 'Extra Loder' ? 'bg-red-500' :
+                          expense.category === '10 LODER' ? 'bg-purple-500' :
+                          expense.category === 'Office Supplies' ? 'bg-blue-500' :
+                          expense.category === 'Transport' ? 'bg-green-500' :
+                          expense.category === 'Maintenance' ? 'bg-gray-500' :
+                          expense.category === 'Utilities' ? 'bg-cyan-500' :
+                          expense.category === 'Salary Advance' ? 'bg-pink-500' :
+                          expense.category === 'Petty Cash' ? 'bg-indigo-500' :
+                          'bg-gray-400'
+                        }`}></div>
+                        <div>
+                          <div className="text-xs font-medium text-gray-800">{expense.category}</div>
+                          {expense.description && (
+                            <div className="text-xs text-gray-500">{expense.description}</div>
+                          )}
+                        </div>
+                      </div>
+                      <div className="text-sm font-bold text-gray-700">{formatCurrency(expense.amount)}</div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Expense Created Status */}
+                {expenseCreated && expenseData && (
+                  <div className="bg-green-50 border border-green-200 rounded p-2 flex items-center gap-2">
+                    <FaCheckCircle className="text-green-600" />
+                    <span className="text-xs text-green-700">Expense record created in system</span>
+                  </div>
+                )}
+              </div>
+            ) : expenseCreated && expenseData ? (
               <div className="bg-gray-100 border border-gray-300 rounded p-3">
                 <div className="flex items-center gap-2 mb-2">
                   <FaCheckCircle className="text-gray-600" />
@@ -4543,15 +4603,25 @@ const CollectionDetails = () => {
                   </div>
                 </div>
               </div>
-            ) : (
+            ) : (collection?.commonCollection?.dailyExpenseAmount || 0) > 0 ? (
               <div className="bg-gray-100 border border-gray-300 rounded p-3">
                 <div className="flex items-center gap-2 mb-2">
                   <FaMoneyBill className="text-gray-600" />
-                  <span className="text-xs font-bold text-gray-800">Pending Expense</span>
+                  <span className="text-xs font-bold text-gray-800">Pending Expense (Legacy)</span>
                 </div>
                 <div className="text-xs">
                   <div className="font-bold text-gray-900 mb-1">{formatCurrency(collection?.commonCollection?.dailyExpenseAmount || 0)}</div>
                   <div className="text-gray-600">Will be created when saving bifurcation</div>
+                </div>
+              </div>
+            ) : (
+              <div className="bg-gray-50 border border-gray-200 rounded p-3">
+                <div className="flex items-center gap-2 mb-2">
+                  <FaMoneyBill className="text-gray-400" />
+                  <span className="text-xs font-bold text-gray-500">No Expenses</span>
+                </div>
+                <div className="text-xs text-gray-500">
+                  No expenses submitted by driver for this collection
                 </div>
               </div>
             )}

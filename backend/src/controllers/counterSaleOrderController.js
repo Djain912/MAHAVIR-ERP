@@ -27,7 +27,9 @@ if (!fs.existsSync(billsDir)) {
 }
 
 /**
- * Generate PDF Bill for Counter Sale Order
+ * Generate Compact PDF Bill for Counter Sale Order
+ * Bill fits within ~50% of A4 page for small orders (< 8 items)
+ * Expands for larger orders automatically
  */
 const generateCounterSaleBillPDF = async (order, customer) => {
   return new Promise((resolve, reject) => {
@@ -46,88 +48,108 @@ const generateCounterSaleBillPDF = async (order, customer) => {
         return reject(new Error('Customer data is required'));
       }
 
-      const doc = new PDFDocument({ margin: 50, size: 'A4' });
+      const itemCount = order.items.length;
+      const isCompact = itemCount <= 8; // Compact mode for 8 or fewer items
+      
+      // Calculate page height based on items (compact for small bills)
+      // Minimum ~420pt (about 50% of A4 841pt), max full A4
+      const baseHeight = 280; // Header + footer space
+      const itemHeight = 16; // Height per item row
+      const calculatedHeight = baseHeight + (itemCount * itemHeight) + 80; // +80 for summary
+      const pageHeight = isCompact ? Math.min(Math.max(calculatedHeight, 420), 600) : 841;
+      
+      const doc = new PDFDocument({ 
+        margin: 30, 
+        size: [595, pageHeight], // A4 width, dynamic height
+        info: {
+          Title: `Counter Sale Bill - ${order.orderNumber}`,
+          Author: 'Mahavir Enterprise',
+          Subject: 'Counter Sale Invoice'
+        }
+      });
+      
       const fileName = `CSO-BILL-${order.orderNumber}-${Date.now()}.pdf`;
       const filePath = path.join(billsDir, fileName);
       const writeStream = fs.createWriteStream(filePath);
 
       doc.pipe(writeStream);
 
-      // Header - Company Name
-      doc.fontSize(24).font('Helvetica-Bold').text('MAHAVIR ENTERPRISE', { align: 'center' });
-      doc.fontSize(11).font('Helvetica').text('Coca-Cola Distributor', { align: 'center' });
-      doc.fontSize(10).text('Contact: 0504233283', { align: 'center' });
-      doc.moveDown(0.5);
-      
-      // Horizontal Line
-      doc.moveTo(50, doc.y).lineTo(545, doc.y).stroke();
-      doc.moveDown(0.5);
+      let y = 25;
+      const leftMargin = 30;
+      const rightEdge = 565;
+      const contentWidth = rightEdge - leftMargin;
 
-      // Invoice Title
-      doc.fontSize(16).font('Helvetica-Bold').text('COUNTER SALE INVOICE', { align: 'center' });
-      doc.moveDown(0.5);
+      // ============ HEADER SECTION ============
+      // Company Name Box
+      doc.rect(leftMargin, y, contentWidth, 45).stroke('#000');
+      doc.fontSize(16).font('Helvetica-Bold').fillColor('#000').text('MAHAVIR ENTERPRISE', leftMargin, y + 8, { align: 'center', width: contentWidth });
+      doc.fontSize(9).font('Helvetica').text('Coca-Cola Authorized Distributor | Contact: 0504233283', leftMargin, y + 28, { align: 'center', width: contentWidth });
+      y += 50;
 
-      // Invoice Details Box
-      const invoiceY = doc.y;
-      doc.fontSize(10).font('Helvetica');
+      // Invoice Title Bar
+      doc.rect(leftMargin, y, contentWidth, 20).fill('#1e293b');
+      doc.fontSize(11).font('Helvetica-Bold').fillColor('#fff').text('COUNTER SALE INVOICE', leftMargin, y + 5, { align: 'center', width: contentWidth });
+      y += 25;
+
+      // Invoice Details Row
+      doc.fontSize(8).font('Helvetica-Bold').fillColor('#000');
+      const col1 = leftMargin, col2 = leftMargin + 130, col3 = leftMargin + 280, col4 = leftMargin + 400;
       
-      // Left side - Invoice Info
-      doc.text(`Invoice No: ${order.orderNumber}`, 50, invoiceY);
-      doc.text(`Date: ${new Date(order.approvedAt || order.createdAt).toLocaleDateString('en-IN')}`, 50, invoiceY + 15);
-      doc.text(`Time: ${new Date(order.approvedAt || order.createdAt).toLocaleTimeString('en-IN')}`, 50, invoiceY + 30);
+      doc.text('Invoice No:', col1, y);
+      doc.text('Date:', col2, y);
+      doc.text('Time:', col3, y);
+      doc.text('Status:', col4, y);
       
-      // Right side - Status
-      doc.text(`Status: ${order.status}`, 400, invoiceY, { align: 'right' });
-      doc.text(`Payment: ${order.paymentStatus || 'Unpaid'}`, 400, invoiceY + 15, { align: 'right' });
+      doc.font('Helvetica').fontSize(8);
+      doc.text(order.orderNumber, col1, y + 10);
+      doc.text(new Date(order.approvedAt || order.createdAt).toLocaleDateString('en-IN'), col2, y + 10);
+      doc.text(new Date(order.approvedAt || order.createdAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }), col3, y + 10);
       
-      doc.moveDown(3);
+      // Status badge
+      const status = order.paymentStatus || 'Unpaid';
+      const statusColor = status === 'Paid' ? '#059669' : status === 'Partial' ? '#d97706' : '#dc2626';
+      doc.fontSize(8).font('Helvetica-Bold').fillColor(statusColor).text(status.toUpperCase(), col4, y + 10);
+      
+      y += 25;
 
       // Customer Details Box
-      doc.fontSize(12).font('Helvetica-Bold').text('BILL TO:', 50);
-      doc.fontSize(10).font('Helvetica');
-      doc.text(`Name: ${customer.name || order.customerName || 'Walk-in Customer'}`, 50);
-      doc.text(`Phone: ${customer.phone || order.customerPhone}`, 50);
-      doc.text(`Type: ${customer.customerType || order.customerType || 'Customer'}`, 50);
+      doc.rect(leftMargin, y, contentWidth, 35).fill('#f8fafc').stroke('#e2e8f0');
+      doc.fontSize(8).font('Helvetica-Bold').fillColor('#1e293b').text('BILL TO:', leftMargin + 5, y + 5);
+      doc.font('Helvetica').fontSize(8).fillColor('#374151');
+      doc.text(`${customer.name || order.customerName || 'Walk-in Customer'}`, leftMargin + 50, y + 5);
+      doc.text(`Phone: ${customer.phone || order.customerPhone || 'N/A'}`, leftMargin + 5, y + 18);
+      doc.text(`Type: ${customer.customerType || order.customerType || 'Customer'}`, leftMargin + 150, y + 18);
       if (customer.address) {
-        doc.text(`Address: ${customer.address}`, 50);
+        doc.text(`Address: ${customer.address.substring(0, 50)}`, leftMargin + 280, y + 18);
       }
-      doc.moveDown();
+      y += 40;
 
-      // Items Table Header
-      const tableTop = doc.y + 10;
-      const col1 = 50;   // S.No
-      const col2 = 80;   // Product Code
-      const col3 = 160;  // Product Name
-      const col4 = 320;  // Qty
-      const col5 = 380;  // Price
-      const col6 = 450;  // Amount
+      // ============ ITEMS TABLE ============
+      // Table Header
+      const tableCol = {
+        sno: leftMargin,
+        code: leftMargin + 25,
+        name: leftMargin + 85,
+        qty: leftMargin + 280,
+        price: leftMargin + 330,
+        amount: leftMargin + 410
+      };
 
-      // Table Header Background
-      doc.rect(col1 - 5, tableTop - 5, 505, 20).fill('#f0f0f0');
-      
-      doc.fontSize(10).font('Helvetica-Bold').fillColor('#000');
-      doc.text('S.No', col1, tableTop);
-      doc.text('Code', col2, tableTop);
-      doc.text('Product Name', col3, tableTop);
-      doc.text('Qty', col4, tableTop);
-      doc.text('Price', col5, tableTop);
-      doc.text('Amount', col6, tableTop);
-
-      // Table Header Line
-      doc.moveTo(col1 - 5, tableTop + 15).lineTo(550, tableTop + 15).stroke();
+      doc.rect(leftMargin, y, contentWidth, 16).fill('#1e293b');
+      doc.fontSize(7).font('Helvetica-Bold').fillColor('#fff');
+      doc.text('#', tableCol.sno + 3, y + 4);
+      doc.text('Code', tableCol.code, y + 4);
+      doc.text('Product Name', tableCol.name, y + 4);
+      doc.text('Qty', tableCol.qty, y + 4);
+      doc.text('Price', tableCol.price, y + 4);
+      doc.text('Amount', tableCol.amount, y + 4);
+      y += 16;
 
       // Table Rows
-      let y = tableTop + 25;
       let totalQty = 0;
-      
-      doc.font('Helvetica').fontSize(9);
+      doc.font('Helvetica').fontSize(7).fillColor('#374151');
       
       order.items.forEach((item, index) => {
-        if (y > 700) {
-          doc.addPage();
-          y = 50;
-        }
-
         const qty = item.quantity || 0;
         const price = item.pricePerUnit || 0;
         const amount = qty * price;
@@ -135,61 +157,62 @@ const generateCounterSaleBillPDF = async (order, customer) => {
 
         // Alternate row background
         if (index % 2 === 0) {
-          doc.rect(col1 - 5, y - 3, 505, 18).fill('#fafafa');
+          doc.rect(leftMargin, y, contentWidth, 14).fill('#f9fafb');
         }
 
-        doc.fillColor('#000');
-        doc.text((index + 1).toString(), col1, y);
-        doc.text(item.productCode || '-', col2, y, { width: 75 });
-        doc.text(item.productName || '-', col3, y, { width: 155 });
-        doc.text(qty.toString(), col4, y);
-        doc.text(`₹${price.toFixed(2)}`, col5, y);
-        doc.text(`₹${amount.toFixed(2)}`, col6, y);
+        doc.fillColor('#374151');
+        doc.text((index + 1).toString(), tableCol.sno + 3, y + 3);
+        doc.text((item.productCode || '-').substring(0, 12), tableCol.code, y + 3);
+        doc.text((item.productName || '-').substring(0, 35), tableCol.name, y + 3);
+        doc.text(qty.toString(), tableCol.qty, y + 3);
+        doc.text(`₹${price.toFixed(0)}`, tableCol.price, y + 3);
+        doc.font('Helvetica-Bold').text(`₹${amount.toFixed(0)}`, tableCol.amount, y + 3);
+        doc.font('Helvetica');
 
-        y += 18;
+        y += 14;
       });
 
-      // Table Bottom Line
-      doc.moveTo(col1 - 5, y).lineTo(550, y).stroke();
-      y += 10;
+      // Table bottom border
+      doc.moveTo(leftMargin, y).lineTo(rightEdge, y).stroke('#e2e8f0');
+      y += 5;
 
-      // Summary Section
-      doc.fontSize(10).font('Helvetica-Bold');
-      
-      // Total Quantity
-      doc.text(`Total Items: ${order.items.length}`, col1, y);
-      doc.text(`Total Quantity: ${totalQty}`, col3, y);
-      
-      y += 25;
-      
+      // ============ SUMMARY SECTION ============
+      // Items & Quantity Summary
+      doc.fontSize(8).font('Helvetica').fillColor('#6b7280');
+      doc.text(`Total Items: ${order.items.length}`, leftMargin, y);
+      doc.text(`Total Qty: ${totalQty}`, leftMargin + 100, y);
+      y += 15;
+
       // Grand Total Box
-      doc.rect(350, y - 5, 200, 30).fill('#e0e0e0');
-      doc.fillColor('#000');
-      doc.fontSize(14).text(`GRAND TOTAL: ₹${(order.totalAmount || 0).toFixed(2)}`, 360, y + 3);
-      
-      y += 45;
+      doc.rect(leftMargin + 300, y, 235, 28).fill('#1e293b');
+      doc.fontSize(12).font('Helvetica-Bold').fillColor('#fff');
+      doc.text('GRAND TOTAL:', leftMargin + 310, y + 8);
+      doc.fontSize(14).text(`₹${(order.totalAmount || 0).toLocaleString('en-IN')}`, leftMargin + 430, y + 7);
+      y += 35;
 
-      // Payment Status
+      // Payment Status Section
       if (order.paymentStatus === 'Paid') {
-        doc.fontSize(12).fillColor('green').text('✓ PAID', 50, y);
+        doc.rect(leftMargin, y, 100, 18).fill('#dcfce7').stroke('#22c55e');
+        doc.fontSize(9).font('Helvetica-Bold').fillColor('#166534').text('✓ PAID', leftMargin + 30, y + 4);
       } else if (order.paymentStatus === 'Partial') {
         const paidAmount = (order.paymentDetails || []).reduce((sum, p) => sum + (p.amount || 0), 0);
-        doc.fontSize(10).fillColor('orange').text(`Partial Payment: ₹${paidAmount.toFixed(2)}`, 50, y);
-        doc.text(`Balance Due: ₹${(order.totalAmount - paidAmount).toFixed(2)}`, 50, y + 15);
+        const balance = order.totalAmount - paidAmount;
+        doc.fontSize(8).font('Helvetica').fillColor('#d97706');
+        doc.text(`Paid: ₹${paidAmount.toLocaleString('en-IN')} | Balance Due: ₹${balance.toLocaleString('en-IN')}`, leftMargin, y + 2);
       } else {
-        doc.fontSize(12).fillColor('red').text('UNPAID - CREDIT', 50, y);
+        doc.rect(leftMargin, y, 120, 18).fill('#fef2f2').stroke('#ef4444');
+        doc.fontSize(9).font('Helvetica-Bold').fillColor('#dc2626').text('CREDIT - UNPAID', leftMargin + 15, y + 4);
       }
+      y += 25;
 
-      doc.fillColor('#000');
-      y += 40;
-
-      // Footer
-      doc.fontSize(8).font('Helvetica');
-      doc.text('-------------------------------------------', { align: 'center' });
-      doc.text('Thank you for your business!', { align: 'center' });
-      doc.text('MAHAVIR ENTERPRISE - Your Trusted Coca-Cola Distributor', { align: 'center' });
-      doc.moveDown(0.5);
-      doc.fontSize(7).text(`Generated on: ${new Date().toLocaleString('en-IN')}`, { align: 'center' });
+      // ============ FOOTER SECTION ============
+      doc.moveTo(leftMargin, y).lineTo(rightEdge, y).stroke('#e2e8f0');
+      y += 8;
+      
+      doc.fontSize(7).font('Helvetica').fillColor('#6b7280');
+      doc.text('Thank you for your business!', leftMargin, y, { align: 'center', width: contentWidth });
+      doc.text('MAHAVIR ENTERPRISE - Your Trusted Coca-Cola Distributor', leftMargin, y + 10, { align: 'center', width: contentWidth });
+      doc.fontSize(6).text(`Generated: ${new Date().toLocaleString('en-IN')}`, leftMargin, y + 22, { align: 'center', width: contentWidth });
 
       doc.end();
 

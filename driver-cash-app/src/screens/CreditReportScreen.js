@@ -9,7 +9,24 @@ import {
   ActivityIndicator,
   Animated,
   TextInput,
+  StatusBar,
+  Platform,
 } from 'react-native';
+import { 
+  FileText, 
+  Users, 
+  Clock, 
+  CheckCircle, 
+  XCircle, 
+  Phone, 
+  MessageSquare, 
+  ChevronDown, 
+  ChevronUp,
+  Search,
+  Banknote,
+  CreditCard,
+  AlertCircle
+} from 'lucide-react-native';
 import { getStoredUser } from '../services/authService';
 import api from '../services/api';
 
@@ -260,9 +277,12 @@ export default function CreditReportScreen({ navigation }) {
           style={[styles.tab, activeTab === 'invoices' && styles.activeTab]}
           onPress={() => setActiveTab('invoices')}
         >
-          <Text style={[styles.tabText, activeTab === 'invoices' && styles.activeTabText]}>
-            📋 Invoices ({invoiceReport?.count || 0})
-          </Text>
+          <View style={styles.tabContent}>
+            <FileText size={14} color={activeTab === 'invoices' ? '#FFFFFF' : '#6B7280'} strokeWidth={1.75} />
+            <Text style={[styles.tabText, activeTab === 'invoices' && styles.activeTabText]}>
+              Invoices ({invoiceReport?.count || 0})
+            </Text>
+          </View>
         </TouchableOpacity>
         <TouchableOpacity
           style={[styles.tab, activeTab === 'parties' && styles.activeTab]}
@@ -403,7 +423,10 @@ export default function CreditReportScreen({ navigation }) {
                       {/* Customer Contact */}
                       {invoice.outletPhone ? (
                         <View style={styles.invoiceContact}>
-                          <Text style={styles.invoiceContactLabel}>📞 {invoice.outletPhone}</Text>
+                          <View style={styles.invoiceContactRow}>
+                            <Phone size={12} color="#6B7280" strokeWidth={1.75} />
+                            <Text style={styles.invoiceContactLabel}>{invoice.outletPhone}</Text>
+                          </View>
                           <Text style={styles.invoiceContactType}>{invoice.outletType}</Text>
                         </View>
                       ) : null}
@@ -416,10 +439,17 @@ export default function CreditReportScreen({ navigation }) {
                             <View key={pIndex} style={styles.paymentHistoryItem}>
                               <View style={styles.paymentHistoryLeft}>
                                 <Text style={styles.paymentHistoryDate}>{payment.date}</Text>
-                                <Text style={styles.paymentHistoryType}>
-                                  {payment.type === 'CREDIT_RECEIVED' ? '✅ Received' : 
-                                   payment.type === 'CHEQUE_BOUNCE' ? '❌ Bounce' : payment.type}
-                                </Text>
+                                <View style={styles.paymentTypeRow}>
+                                  {payment.type === 'CREDIT_RECEIVED' ? (
+                                    <CheckCircle size={12} color="#059669" strokeWidth={1.75} />
+                                  ) : (
+                                    <XCircle size={12} color="#DC2626" strokeWidth={1.75} />
+                                  )}
+                                  <Text style={styles.paymentHistoryType}>
+                                    {payment.type === 'CREDIT_RECEIVED' ? 'Received' : 
+                                     payment.type === 'CHEQUE_BOUNCE' ? 'Bounce' : payment.type}
+                                  </Text>
+                                </View>
                               </View>
                               <Text style={[
                                 styles.paymentHistoryAmount,
@@ -434,7 +464,10 @@ export default function CreditReportScreen({ navigation }) {
 
                       {/* Remarks */}
                       {invoice.remarks ? (
-                        <Text style={styles.invoiceRemarks}>📝 {invoice.remarks}</Text>
+                        <View style={styles.invoiceRemarksRow}>
+                          <MessageSquare size={12} color="#6B7280" strokeWidth={1.75} />
+                          <Text style={styles.invoiceRemarks}>{invoice.remarks}</Text>
+                        </View>
                       ) : null}
                     </View>
                   )}
@@ -755,23 +788,32 @@ const styles = StyleSheet.create({
     backgroundColor: '#F5F5F5',
     padding: 4,
     marginHorizontal: 16,
-    gap: 4,
+    gap: 6,
     borderWidth: 1,
-    borderColor: '#E0E0E0',
+    borderColor: '#E5E7EB',
+    borderRadius: 12,
+    backgroundColor: '#FFFFFF',
+    padding: 4,
   },
   tab: {
     paddingVertical: 10,
-    paddingHorizontal: 12,
+    paddingHorizontal: 14,
     alignItems: 'center',
     minWidth: 80,
+    borderRadius: 8,
   },
   activeTab: {
     backgroundColor: '#000000',
   },
+  tabContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
   tabText: {
     fontSize: 12,
     fontWeight: '500',
-    color: '#666666',
+    color: '#6B7280',
   },
   activeTabText: {
     color: '#FFFFFF',
@@ -782,28 +824,30 @@ const styles = StyleSheet.create({
   },
   emptyCard: {
     backgroundColor: '#FFFFFF',
-    padding: 24,
+    padding: 28,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#E0E0E0',
+    borderColor: '#E5E7EB',
+    borderRadius: 16,
   },
   emptyText: {
     fontSize: 14,
-    color: '#666666',
+    color: '#6B7280',
     fontWeight: '500',
   },
   emptySubtext: {
     fontSize: 12,
-    color: '#999999',
-    marginTop: 4,
+    color: '#9CA3AF',
+    marginTop: 6,
   },
   // Credit Item Card
   creditCard: {
     backgroundColor: '#FFFFFF',
-    padding: 16,
+    padding: 18,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: '#E0E0E0',
+    borderColor: '#E5E7EB',
+    borderRadius: 16,
   },
   creditHeader: {
     flexDirection: 'row',
@@ -811,8 +855,9 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   sourceBadge: {
-    width: 36,
-    height: 36,
+    width: 40,
+    height: 40,
+    borderRadius: 10,
     justifyContent: 'center',
     alignItems: 'center',
     backgroundColor: '#000000',
@@ -1299,37 +1344,47 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 8,
-    padding: 8,
-    backgroundColor: '#F5F5F5',
+    marginBottom: 10,
+    padding: 10,
+    backgroundColor: '#F9FAFB',
     borderWidth: 1,
-    borderColor: '#E0E0E0',
+    borderColor: '#E5E7EB',
+    borderRadius: 8,
+  },
+  invoiceContactRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   invoiceContactLabel: {
     fontSize: 12,
-    color: '#000000',
+    color: '#374151',
+    fontWeight: '500',
   },
   invoiceContactType: {
     fontSize: 11,
-    color: '#666666',
+    color: '#6B7280',
     backgroundColor: '#FFFFFF',
-    paddingHorizontal: 8,
-    paddingVertical: 2,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
     borderWidth: 1,
-    borderColor: '#E0E0E0',
+    borderColor: '#E5E7EB',
+    borderRadius: 6,
+    fontWeight: '500',
   },
   paymentHistory: {
-    marginTop: 8,
-    padding: 10,
-    backgroundColor: '#F5F5F5',
+    marginTop: 10,
+    padding: 12,
+    backgroundColor: '#F9FAFB',
     borderWidth: 1,
-    borderColor: '#000000',
+    borderColor: '#E5E7EB',
+    borderRadius: 10,
   },
   paymentHistoryTitle: {
     fontSize: 11,
     fontWeight: '600',
-    color: '#000000',
-    marginBottom: 8,
+    color: '#374151',
+    marginBottom: 10,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
@@ -1337,31 +1392,47 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: 6,
+    paddingVertical: 8,
     borderBottomWidth: 1,
-    borderBottomColor: '#E0E0E0',
+    borderBottomColor: '#E5E7EB',
   },
   paymentHistoryLeft: {
     flex: 1,
   },
   paymentHistoryDate: {
     fontSize: 11,
-    color: '#000000',
+    color: '#374151',
     fontWeight: '500',
+  },
+  paymentTypeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: 2,
   },
   paymentHistoryType: {
     fontSize: 10,
-    color: '#666666',
+    color: '#6B7280',
+    fontWeight: '500',
   },
   paymentHistoryAmount: {
     fontSize: 13,
     fontWeight: '600',
     color: '#000000',
   },
+  invoiceRemarksRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 10,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: '#F3F4F6',
+  },
   invoiceRemarks: {
-    marginTop: 8,
     fontSize: 12,
-    color: '#666666',
+    color: '#6B7280',
     fontStyle: 'italic',
+    flex: 1,
   },
 });

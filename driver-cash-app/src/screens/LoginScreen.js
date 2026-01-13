@@ -11,7 +11,9 @@ import {
   ActivityIndicator,
   Animated,
   Dimensions,
+  StatusBar,
 } from 'react-native';
+import { Truck, Phone, Lock, Eye, EyeOff } from '../components/Icons';
 import { login, isAuthenticated } from '../services/authService';
 
 const { width, height } = Dimensions.get('window');
@@ -22,11 +24,12 @@ export default function LoginScreen({ navigation }) {
   const [loading, setLoading] = useState(false);
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [focused, setFocused] = useState(null);
+  const [showPassword, setShowPassword] = useState(false);
 
   // Animations
   const fadeAnim = useRef(new Animated.Value(0)).current;
-  const slideAnim = useRef(new Animated.Value(50)).current;
-  const logoScale = useRef(new Animated.Value(0.8)).current;
+  const slideAnim = useRef(new Animated.Value(40)).current;
+  const logoScale = useRef(new Animated.Value(0.9)).current;
 
   useEffect(() => {
     checkAuth();
@@ -37,19 +40,19 @@ export default function LoginScreen({ navigation }) {
     Animated.parallel([
       Animated.spring(logoScale, {
         toValue: 1,
-        tension: 50,
-        friction: 7,
+        tension: 60,
+        friction: 8,
         useNativeDriver: true,
       }),
       Animated.timing(fadeAnim, {
         toValue: 1,
-        duration: 600,
+        duration: 500,
         useNativeDriver: true,
       }),
       Animated.spring(slideAnim, {
         toValue: 0,
-        tension: 50,
-        friction: 8,
+        tension: 60,
+        friction: 9,
         useNativeDriver: true,
       }),
     ]).start();
@@ -115,7 +118,8 @@ export default function LoginScreen({ navigation }) {
   if (checkingAuth) {
     return (
       <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#111827" />
+        <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
+        <ActivityIndicator size="large" color="#000000" />
         <Text style={styles.loadingText}>Checking session...</Text>
       </View>
     );
@@ -126,10 +130,7 @@ export default function LoginScreen({ navigation }) {
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       style={styles.container}
     >
-      <View style={styles.backgroundPattern}>
-        <View style={styles.circle1} />
-        <View style={styles.circle2} />
-      </View>
+      <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
       
       <View style={styles.content}>
         {/* Logo Section */}
@@ -143,7 +144,7 @@ export default function LoginScreen({ navigation }) {
           ]}
         >
           <View style={styles.logoWrapper}>
-            <Text style={styles.logoIcon}>🚚</Text>
+            <Truck size={32} color="#FFFFFF" strokeWidth={1.5} />
           </View>
           <Text style={styles.title}>Mahavir ERP</Text>
           <Text style={styles.subtitle}>Driver Portal</Text>
@@ -165,6 +166,7 @@ export default function LoginScreen({ navigation }) {
               styles.inputContainer,
               focused === 'phone' && styles.inputFocused
             ]}>
+              <Phone size={18} color="#666666" strokeWidth={1.5} />
               <Text style={styles.inputPrefix}>+91</Text>
               <TextInput
                 style={styles.input}
@@ -187,18 +189,28 @@ export default function LoginScreen({ navigation }) {
               styles.inputContainer,
               focused === 'password' && styles.inputFocused
             ]}>
-              <Text style={styles.inputPrefix}>🔒</Text>
+              <Lock size={18} color="#666666" strokeWidth={1.5} />
               <TextInput
                 style={styles.input}
                 placeholder="Enter your password"
                 placeholderTextColor="#9CA3AF"
                 value={password}
                 onChangeText={setPassword}
-                secureTextEntry
+                secureTextEntry={!showPassword}
                 autoCapitalize="none"
                 onFocus={() => setFocused('password')}
                 onBlur={() => setFocused(null)}
               />
+              <TouchableOpacity 
+                onPress={() => setShowPassword(!showPassword)}
+                style={styles.eyeButton}
+              >
+                {showPassword ? (
+                  <EyeOff size={18} color="#666666" strokeWidth={1.5} />
+                ) : (
+                  <Eye size={18} color="#666666" strokeWidth={1.5} />
+                )}
+              </TouchableOpacity>
             </View>
           </View>
 
@@ -219,7 +231,7 @@ export default function LoginScreen({ navigation }) {
         {/* Footer */}
         <Animated.View style={[styles.footer, { opacity: fadeAnim }]}>
           <Text style={styles.footerText}>Driver Cash Collection App</Text>
-          <Text style={styles.versionText}>v2.0.0</Text>
+          <Text style={styles.versionText}>v2.1.0</Text>
         </Animated.View>
       </View>
     </KeyboardAvoidingView>
@@ -238,35 +250,10 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
   },
   loadingText: {
-    marginTop: 12,
+    marginTop: 16,
     fontSize: 14,
     color: '#666666',
-  },
-  backgroundPattern: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    overflow: 'hidden',
-  },
-  circle1: {
-    position: 'absolute',
-    top: -100,
-    right: -100,
-    width: 300,
-    height: 300,
-    borderRadius: 150,
-    backgroundColor: '#F5F5F5',
-  },
-  circle2: {
-    position: 'absolute',
-    bottom: -150,
-    left: -100,
-    width: 350,
-    height: 350,
-    borderRadius: 175,
-    backgroundColor: '#FAFAFA',
+    fontWeight: '500',
   },
   content: {
     flex: 1,
@@ -278,99 +265,117 @@ const styles = StyleSheet.create({
     marginBottom: 48,
   },
   logoWrapper: {
-    width: 80,
-    height: 80,
+    width: 72,
+    height: 72,
     backgroundColor: '#000000',
+    borderRadius: 16,
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 20,
-  },
-  logoIcon: {
-    fontSize: 36,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 12,
+    elevation: 8,
   },
   title: {
-    fontSize: 24,
+    fontSize: 26,
     fontWeight: '700',
     color: '#000000',
     letterSpacing: -0.5,
   },
   subtitle: {
-    fontSize: 14,
+    fontSize: 15,
     color: '#666666',
     marginTop: 4,
     fontWeight: '500',
   },
   formContainer: {
     backgroundColor: '#FFFFFF',
-    padding: 24,
+    paddingHorizontal: 20,
+    paddingVertical: 24,
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#000000',
+    borderColor: '#E5E7EB',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    elevation: 2,
   },
   inputWrapper: {
     marginBottom: 20,
   },
   inputLabel: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '600',
-    color: '#000000',
+    color: '#374151',
     marginBottom: 8,
-    marginLeft: 0,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
+    marginLeft: 4,
   },
   inputContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#F9FAFB',
     borderWidth: 1,
-    borderColor: '#E0E0E0',
-    paddingHorizontal: 16,
+    borderColor: '#E5E7EB',
+    borderRadius: 12,
+    paddingHorizontal: 14,
     height: 52,
+    gap: 10,
   },
   inputFocused: {
     borderColor: '#000000',
-    borderWidth: 2,
+    backgroundColor: '#FFFFFF',
   },
   inputPrefix: {
-    fontSize: 14,
-    color: '#666666',
-    marginRight: 10,
+    fontSize: 15,
+    color: '#374151',
     fontWeight: '600',
   },
   input: {
     flex: 1,
-    fontSize: 16,
+    fontSize: 15,
     color: '#000000',
     fontWeight: '500',
+  },
+  eyeButton: {
+    padding: 4,
   },
   loginButton: {
     backgroundColor: '#000000',
     height: 52,
+    borderRadius: 12,
     justifyContent: 'center',
     alignItems: 'center',
     marginTop: 8,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    elevation: 4,
   },
   loginButtonDisabled: {
-    backgroundColor: '#CCCCCC',
+    backgroundColor: '#9CA3AF',
   },
   loginButtonText: {
     color: '#FFFFFF',
     fontSize: 16,
     fontWeight: '600',
-    letterSpacing: 0.5,
+    letterSpacing: 0.3,
   },
   footer: {
     alignItems: 'center',
     marginTop: 48,
   },
   footerText: {
-    fontSize: 12,
-    color: '#999999',
+    fontSize: 13,
+    color: '#9CA3AF',
     fontWeight: '500',
   },
   versionText: {
-    fontSize: 11,
-    color: '#CCCCCC',
+    fontSize: 12,
+    color: '#D1D5DB',
     marginTop: 4,
   },
 });

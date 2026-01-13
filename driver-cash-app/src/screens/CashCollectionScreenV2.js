@@ -12,12 +12,35 @@ import {
   Animated,
   PanResponder,
   Dimensions,
+  StatusBar,
+  Platform,
 } from 'react-native';
+import { 
+  Banknote, 
+  Coins, 
+  CreditCard, 
+  FileText, 
+  Check, 
+  X, 
+  Plus, 
+  Minus, 
+  Send, 
+  ClipboardList,
+  ChevronLeft,
+  ChevronRight,
+  Search,
+  Trash2,
+  CheckCircle,
+  AlertTriangle
+} from 'lucide-react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getStoredUser } from '../services/authService';
 import { submitCashCollection } from '../services/cashCollectionService';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
+
+// ✅ Storage key for auto-save form data
+const FORM_DRAFT_KEY = 'CASH_COLLECTION_FORM_DRAFT';
 
 const DENOMINATIONS = [
   { value: 2000, label: '₹2000' },
@@ -33,6 +56,22 @@ const DISPATCH_TABS = [
   { key: 'Picklist', label: 'Picklist', color: '#000000' },
   { key: 'CounterSales', label: 'Counter', color: '#000000' },
   { key: 'Common', label: 'Common', color: '#000000' },
+];
+
+// Expense Categories (same as admin dashboard)
+const EXPENSE_CATEGORIES = [
+  'COIN',
+  'TEA',
+  'Loder Lunch',
+  'Extra Loder',
+  '10 LODER',
+  'Office Supplies',
+  'Transport',
+  'Maintenance',
+  'Utilities',
+  'Salary Advance',
+  'Petty Cash',
+  'Other'
 ];
 
 // Default collection section state - SIMPLIFIED (only amounts for cheque/credit)
@@ -82,6 +121,14 @@ export default function CashCollectionScreenV2({ route, navigation }) {
   const [commonCollection, setCommonCollection] = useState(getDefaultSection());
 
   // ========== COMMON FIELDS (shared across all dispatch types) ==========
+  // Multiple expenses with categories (NEW)
+  const [expenses, setExpenses] = useState([]);
+  const [showAddExpenseModal, setShowAddExpenseModal] = useState(false);
+  const [newExpenseCategory, setNewExpenseCategory] = useState('COIN');
+  const [newExpenseAmount, setNewExpenseAmount] = useState('');
+  const [newExpenseDescription, setNewExpenseDescription] = useState('');
+  
+  // Legacy single expense (kept for backward compatibility)
   const [dailyExpenseAmount, setDailyExpenseAmount] = useState('');
   const [expenseNotes, setExpenseNotes] = useState('');
   const [emptyBottlesReceived, setEmptyBottlesReceived] = useState('');
@@ -92,7 +139,116 @@ export default function CashCollectionScreenV2({ route, navigation }) {
   const [bounceReceivedCash, setBounceReceivedCash] = useState('');
   const [bounceReceivedCheque, setBounceReceivedCheque] = useState('');
   const [notes, setNotes] = useState('');
-
+  
+  // Track if form has been restored from storage
+  const [formRestored, setFormRestored] = useState(false);
+  
+  // ========== AUTO-SAVE FUNCTIONS ==========
+  // Save form data to AsyncStorage
+  const saveFormDraft = async () => {
+    try {
+      const draftData = {
+        driverLoadId: driverLoad?._id || null,
+        savedAt: new Date().toISOString(),
+        picklistCollection,
+        counterSalesCollection,
+        commonCollection,
+        expenses,
+        dailyExpenseAmount,
+        expenseNotes,
+        emptyBottlesReceived,
+        creditReceivedCash,
+        creditReceivedCheque,
+        bounceReceivedCash,
+        bounceReceivedCheque,
+        notes,
+        activeTab,
+      };
+      await AsyncStorage.setItem(FORM_DRAFT_KEY, JSON.stringify(draftData));
+      console.log('[AutoSave] Form draft saved');
+    } catch (error) {
+      console.error('[AutoSave] Error saving draft:', error);
+    }
+  };
+  
+  // Restore form data from AsyncStorage
+  const restoreFormDraft = async () => {
+    try {
+      const savedDraft = await AsyncStorage.getItem(FORM_DRAFT_KEY);
+      if (!savedDraft) {
+        console.log('[AutoSave] No saved draft found');
+        return false;
+      }
+      
+      const draftData = JSON.parse(savedDraft);
+      
+      // Only restore if draft is for the same driver load
+      if (draftData.driverLoadId !== driverLoad?._id) {
+        console.log('[AutoSave] Draft is for different driver load, skipping restore');
+        await clearFormDraft();
+        return false;
+      }
+      
+      // Check if draft is older than 24 hours
+      const savedAt = new Date(draftData.savedAt);
+      const now = new Date();
+      const hoursDiff = (now - savedAt) / (1000 * 60 * 60);
+      if (hoursDiff > 24) {
+        console.log('[AutoSave] Draft is older than 24 hours, clearing');
+        await clearFormDraft();
+        return false;
+      }
+      
+      console.log('[AutoSave] Restoring draft saved at:', draftData.savedAt);
+      
+      // Restore all form states
+      if (draftData.picklistCollection) {
+        setPicklistCollection(prev => ({
+          ...prev,
+          ...draftData.picklistCollection,
+        }));
+      }
+      if (draftData.counterSalesCollection) {
+        setCounterSalesCollection(prev => ({
+          ...prev,
+          ...draftData.counterSalesCollection,
+        }));
+      }
+      if (draftData.commonCollection) {
+        setCommonCollection(draftData.commonCollection);
+      }
+      if (draftData.expenses) setExpenses(draftData.expenses);
+      if (draftData.dailyExpenseAmount) setDailyExpenseAmount(draftData.dailyExpenseAmount);
+      if (draftData.expenseNotes) setExpenseNotes(draftData.expenseNotes);
+      if (draftData.emptyBottlesReceived) setEmptyBottlesReceived(draftData.emptyBottlesReceived);
+      if (draftData.creditReceivedCash) setCreditReceivedCash(draftData.creditReceivedCash);
+      if (draftData.creditReceivedCheque) setCreditReceivedCheque(draftData.creditReceivedCheque);
+      if (draftData.bounceReceivedCash) setBounceReceivedCash(draftData.bounceReceivedCash);
+      if (draftData.bounceReceivedCheque) setBounceReceivedCheque(draftData.bounceReceivedCheque);
+      if (draftData.notes) setNotes(draftData.notes);
+      if (draftData.activeTab) setActiveTab(draftData.activeTab);
+      
+      return true;
+    } catch (error) {
+      console.error('[AutoSave] Error restoring draft:', error);
+      return false;
+    }
+  };
+  
+  // Clear saved form draft
+  const clearFormDraft = async () => {
+    try {
+      await AsyncStorage.removeItem(FORM_DRAFT_KEY);
+      console.log('[AutoSave] Form draft cleared');
+    } catch (error) {
+      console.error('[AutoSave] Error clearing draft:', error);
+    }
+  };
+  
+  // Calculate total from multiple expenses
+  const getTotalExpenseAmount = () => {
+    return expenses.reduce((sum, exp) => sum + (parseFloat(exp.amount) || 0), 0);
+  };
   // Swipe handler for tab navigation
   const switchToTab = (direction) => {
     const currentIndex = DISPATCH_TABS.findIndex(t => t.key === activeTab);
@@ -158,10 +314,73 @@ export default function CashCollectionScreenV2({ route, navigation }) {
     console.log('[State Update] Empty Bottles Received:', value);
     setEmptyBottlesReceived(value);
   };
+  
+  // ========== EXPENSE MANAGEMENT FUNCTIONS ==========
+  const handleAddExpense = () => {
+    const amount = parseFloat(newExpenseAmount) || 0;
+    if (amount <= 0) {
+      Alert.alert('Error', 'Please enter a valid expense amount');
+      return;
+    }
+    
+    const newExpense = {
+      id: Date.now().toString(),
+      category: newExpenseCategory,
+      amount: amount,
+      description: newExpenseDescription.trim(),
+      addedAt: new Date().toISOString()
+    };
+    
+    setExpenses([...expenses, newExpense]);
+    setNewExpenseCategory('COIN');
+    setNewExpenseAmount('');
+    setNewExpenseDescription('');
+    setShowAddExpenseModal(false);
+    
+    // Also update legacy field for backward compatibility
+    const newTotal = getTotalExpenseAmount() + amount;
+    setDailyExpenseAmount(newTotal.toString());
+  };
+  
+  const handleRemoveExpense = (expenseId) => {
+    Alert.alert(
+      'Remove Expense',
+      'Are you sure you want to remove this expense?',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Remove',
+          style: 'destructive',
+          onPress: () => {
+            const updatedExpenses = expenses.filter(exp => exp.id !== expenseId);
+            setExpenses(updatedExpenses);
+            // Update legacy field
+            const newTotal = updatedExpenses.reduce((sum, exp) => sum + (parseFloat(exp.amount) || 0), 0);
+            setDailyExpenseAmount(newTotal.toString());
+          }
+        }
+      ]
+    );
+  };
 
   useEffect(() => {
-    loadUser();
-    initializeFromDriverLoad();
+    const initializeForm = async () => {
+      await loadUser();
+      initializeFromDriverLoad();
+      
+      // Try to restore saved draft
+      const restored = await restoreFormDraft();
+      if (restored) {
+        Alert.alert(
+          'Draft Restored',
+          'Your previous unsaved form data has been restored. Continue where you left off.',
+          [{ text: 'OK' }]
+        );
+      }
+      setFormRestored(true);
+    };
+    
+    initializeForm();
     
     // Start animations
     Animated.parallel([
@@ -177,6 +396,34 @@ export default function CashCollectionScreenV2({ route, navigation }) {
       }),
     ]).start();
   }, []);
+  
+  // ✅ Auto-save form data when any field changes
+  useEffect(() => {
+    // Don't save until form has been restored/initialized
+    if (!formRestored) return;
+    
+    // Debounce auto-save to avoid too many writes
+    const saveTimeout = setTimeout(() => {
+      saveFormDraft();
+    }, 1000); // Save after 1 second of inactivity
+    
+    return () => clearTimeout(saveTimeout);
+  }, [
+    picklistCollection, 
+    counterSalesCollection, 
+    commonCollection, 
+    expenses, 
+    dailyExpenseAmount, 
+    expenseNotes, 
+    emptyBottlesReceived,
+    creditReceivedCash,
+    creditReceivedCheque,
+    bounceReceivedCash,
+    bounceReceivedCheque,
+    notes,
+    activeTab,
+    formRestored
+  ]);
 
   const loadUser = async () => {
     const userData = await getStoredUser();
@@ -570,8 +817,19 @@ export default function CashCollectionScreenV2({ route, navigation }) {
         
         // ========== COMMON COLLECTION (aggregated from common fields) ==========
         commonCollection: {
-          dailyExpenseAmount: parseFloat(dailyExpenseAmount) || 0,
-          expenseNotes: expenseNotes.trim(),
+          // Multiple expenses with categories (NEW)
+          expenses: expenses.map(exp => ({
+            category: exp.category,
+            amount: parseFloat(exp.amount) || 0,
+            description: exp.description || '',
+            addedAt: exp.addedAt || new Date().toISOString()
+          })),
+          totalExpenseAmount: getTotalExpenseAmount(),
+          
+          // Legacy single expense (for backward compatibility)
+          dailyExpenseAmount: getTotalExpenseAmount() || parseFloat(dailyExpenseAmount) || 0,
+          expenseNotes: expenses.map(exp => `${exp.category}: ₹${exp.amount}${exp.description ? ` (${exp.description})` : ''}`).join('; ') || expenseNotes.trim(),
+          
           emptyBottlesReceived: parseInt(emptyBottlesReceived) || 0,
           fullCratesReturned: 0,
           emptyCratesReturned: 0,
@@ -638,8 +896,8 @@ export default function CashCollectionScreenV2({ route, navigation }) {
           total: (parseFloat(item.quantity) || 0) * (parseFloat(item.price) || 0),
         })),
         totalBillCancelAmount: grandTotals.totalCancelled,
-        dailyExpenseAmount: parseFloat(dailyExpenseAmount) || 0,
-        expenseNotes: expenseNotes.trim(),
+        dailyExpenseAmount: getTotalExpenseAmount() || parseFloat(dailyExpenseAmount) || 0,
+        expenseNotes: expenses.map(exp => `${exp.category}: ₹${exp.amount}${exp.description ? ` (${exp.description})` : ''}`).join('; ') || expenseNotes.trim(),
         emptyBottlesReceived: parseInt(emptyBottlesReceived) || 0,
         expectedCash: grandTotals.totalExpected,
         notes: notes.trim(),
@@ -658,6 +916,10 @@ export default function CashCollectionScreenV2({ route, navigation }) {
       console.log('[Submit] Common Collection Object:', JSON.stringify(collectionData.commonCollection, null, 2));
 
       await submitCashCollection(collectionData);
+      
+      // ✅ Clear saved draft on successful submission
+      await clearFormDraft();
+      console.log('[Submit] Draft cleared after successful submission');
 
       Alert.alert(
         'Success',
@@ -754,8 +1016,11 @@ export default function CashCollectionScreenV2({ route, navigation }) {
 
         {/* Cash Breakdown Display */}
         {sectionTotals.cashTotal > 0 && (
-          <View style={[styles.card, { backgroundColor: '#F5F5F5', borderColor: '#000000', borderWidth: 1 }]}>
-            <Text style={styles.cardTitle}>💰 Cash Breakdown</Text>
+          <View style={[styles.card, { backgroundColor: '#F9FAFB', borderColor: '#E5E7EB', borderWidth: 1 }]}>
+            <View style={styles.cardTitleRow}>
+              <Banknote size={18} color="#374151" strokeWidth={1.75} />
+              <Text style={styles.cardTitle}>Cash Breakdown</Text>
+            </View>
             <View style={styles.breakdownChipsContainer}>
               {section.denominations.map((denom, index) => {
                 if (denom.count > 0) {
@@ -1065,22 +1330,65 @@ export default function CashCollectionScreenV2({ route, navigation }) {
             </Text>
           </View>
 
-          {/* Daily Expense */}
+          {/* Daily Expenses - Multiple with Categories */}
           <View style={styles.commonFieldGroup}>
-            <Text style={styles.commonFieldLabel}>Daily Expense</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="₹0"
-              keyboardType="numeric"
-              value={dailyExpenseAmount}
-              onChangeText={handleSetDailyExpenseAmount}
-            />
-            <TextInput
-              style={[styles.input, { marginTop: 8 }]}
-              placeholder="Expense notes (optional)"
-              value={expenseNotes}
-              onChangeText={setExpenseNotes}
-            />
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+              <Text style={styles.commonFieldLabel}>Daily Expenses</Text>
+              <TouchableOpacity 
+                onPress={() => setShowAddExpenseModal(true)}
+                style={{ backgroundColor: '#000', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 4 }}
+              >
+                <Text style={{ color: '#fff', fontSize: 12, fontWeight: '600' }}>+ Add Expense</Text>
+              </TouchableOpacity>
+            </View>
+            
+            {/* Expense List */}
+            {expenses.length > 0 ? (
+              <View style={{ marginBottom: 8 }}>
+                {expenses.map((expense, index) => (
+                  <View 
+                    key={expense.id} 
+                    style={{ 
+                      flexDirection: 'row', 
+                      justifyContent: 'space-between', 
+                      alignItems: 'center',
+                      backgroundColor: '#F3F4F6',
+                      padding: 10,
+                      marginBottom: 6,
+                      borderRadius: 6,
+                      borderLeftWidth: 3,
+                      borderLeftColor: '#DC2626'
+                    }}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontSize: 13, fontWeight: '600', color: '#000' }}>{expense.category}</Text>
+                      {expense.description ? (
+                        <Text style={{ fontSize: 11, color: '#666', marginTop: 2 }}>{expense.description}</Text>
+                      ) : null}
+                    </View>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                      <Text style={{ fontSize: 14, fontWeight: '700', color: '#DC2626' }}>₹{formatCurrency(expense.amount)}</Text>
+                      <TouchableOpacity 
+                        onPress={() => handleRemoveExpense(expense.id)}
+                        style={{ padding: 4 }}
+                      >
+                        <Text style={{ color: '#EF4444', fontSize: 16, fontWeight: '700' }}>✕</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                ))}
+                <View style={{ flexDirection: 'row', justifyContent: 'flex-end', paddingTop: 8, borderTopWidth: 1, borderTopColor: '#E5E7EB' }}>
+                  <Text style={{ fontSize: 14, fontWeight: '700', color: '#000' }}>
+                    Total: ₹{formatCurrency(getTotalExpenseAmount())}
+                  </Text>
+                </View>
+              </View>
+            ) : (
+              <View style={{ backgroundColor: '#F9FAFB', padding: 16, borderRadius: 8, alignItems: 'center' }}>
+                <Text style={{ color: '#9CA3AF', fontSize: 13 }}>No expenses added yet</Text>
+                <Text style={{ color: '#9CA3AF', fontSize: 11, marginTop: 4 }}>Tap "+ Add Expense" to add</Text>
+              </View>
+            )}
           </View>
 
           {/* Empty Bottles */}
@@ -1145,7 +1453,8 @@ export default function CashCollectionScreenV2({ route, navigation }) {
           </View>
         </View>
 
-        {/* Notes */}
+        {/* Notes - Only on Common Tab */}
+        {activeTab === 'Common' && (
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Additional Notes</Text>
           <TextInput
@@ -1156,8 +1465,10 @@ export default function CashCollectionScreenV2({ route, navigation }) {
             onChangeText={setNotes}
           />
         </View>
+        )}
 
-        {/* Submit Button */}
+        {/* Submit Button - Only on Common Tab */}
+        {activeTab === 'Common' && (
         <TouchableOpacity
           style={[styles.submitButton, loading && styles.submitButtonDisabled]}
           onPress={handleSubmit}
@@ -1166,9 +1477,31 @@ export default function CashCollectionScreenV2({ route, navigation }) {
           {loading ? (
             <ActivityIndicator color="#fff" />
           ) : (
-            <Text style={styles.submitButtonText}>Submit Cash Collection</Text>
+            <>
+              <Send size={20} color="#FFFFFF" strokeWidth={2} style={{ marginRight: 8 }} />
+              <Text style={styles.submitButtonText}>Submit Collection</Text>
+            </>
           )}
         </TouchableOpacity>
+        )}
+
+        {/* Next Button - Only on Picklist and CounterSales tabs */}
+        {activeTab !== 'Common' && (
+        <TouchableOpacity
+          style={styles.nextButton}
+          onPress={() => {
+            const currentIndex = DISPATCH_TABS.findIndex(t => t.key === activeTab);
+            if (currentIndex < DISPATCH_TABS.length - 1) {
+              setActiveTab(DISPATCH_TABS[currentIndex + 1].key);
+            }
+          }}
+        >
+          <Text style={styles.nextButtonText}>
+            Next: {activeTab === 'Picklist' ? 'Counter Sales' : 'Common'}
+          </Text>
+          <ChevronRight size={20} color="#FFFFFF" strokeWidth={2} />
+        </TouchableOpacity>
+        )}
 
         <View style={{ height: 100 }} />
       </ScrollView>
@@ -1207,6 +1540,88 @@ export default function CashCollectionScreenV2({ route, navigation }) {
                 </TouchableOpacity>
               ))}
             </ScrollView>
+          </View>
+        </View>
+      </Modal>
+      
+      {/* Add Expense Modal */}
+      <Modal visible={showAddExpenseModal} animationType="slide" transparent>
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalContent, { maxHeight: '80%' }]}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Add Expense</Text>
+              <TouchableOpacity onPress={() => {
+                setShowAddExpenseModal(false);
+                setNewExpenseCategory('COIN');
+                setNewExpenseAmount('');
+                setNewExpenseDescription('');
+              }}>
+                <Text style={styles.modalClose}>✕</Text>
+              </TouchableOpacity>
+            </View>
+            
+            {/* Category Selection */}
+            <Text style={{ fontSize: 13, fontWeight: '600', color: '#000', marginBottom: 8 }}>Category</Text>
+            <ScrollView 
+              horizontal 
+              showsHorizontalScrollIndicator={false} 
+              style={{ marginBottom: 16, maxHeight: 45 }}
+              contentContainerStyle={{ gap: 8 }}
+            >
+              {EXPENSE_CATEGORIES.map((cat) => (
+                <TouchableOpacity
+                  key={cat}
+                  onPress={() => setNewExpenseCategory(cat)}
+                  style={{
+                    paddingHorizontal: 12,
+                    paddingVertical: 8,
+                    backgroundColor: newExpenseCategory === cat ? '#000' : '#F3F4F6',
+                    borderRadius: 6,
+                    borderWidth: 1,
+                    borderColor: newExpenseCategory === cat ? '#000' : '#E5E7EB'
+                  }}
+                >
+                  <Text style={{ 
+                    fontSize: 12, 
+                    fontWeight: '600',
+                    color: newExpenseCategory === cat ? '#fff' : '#374151'
+                  }}>{cat}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+            
+            {/* Amount Input */}
+            <Text style={{ fontSize: 13, fontWeight: '600', color: '#000', marginBottom: 8 }}>Amount (₹)</Text>
+            <TextInput
+              style={[styles.input, { marginBottom: 16 }]}
+              placeholder="Enter amount"
+              keyboardType="numeric"
+              value={newExpenseAmount}
+              onChangeText={setNewExpenseAmount}
+              autoFocus
+            />
+            
+            {/* Description Input */}
+            <Text style={{ fontSize: 13, fontWeight: '600', color: '#000', marginBottom: 8 }}>Description (Optional)</Text>
+            <TextInput
+              style={[styles.input, { marginBottom: 20 }]}
+              placeholder="e.g., Fuel for delivery"
+              value={newExpenseDescription}
+              onChangeText={setNewExpenseDescription}
+            />
+            
+            {/* Add Button */}
+            <TouchableOpacity
+              onPress={handleAddExpense}
+              style={{
+                backgroundColor: '#000',
+                paddingVertical: 14,
+                borderRadius: 8,
+                alignItems: 'center'
+              }}
+            >
+              <Text style={{ color: '#fff', fontSize: 15, fontWeight: '700' }}>Add Expense</Text>
+            </TouchableOpacity>
           </View>
         </View>
       </Modal>
@@ -1269,30 +1684,39 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     marginHorizontal: 16,
     marginTop: 12,
-    padding: 16,
+    padding: 18,
     borderWidth: 1,
-    borderColor: '#E0E0E0',
+    borderColor: '#E5E7EB',
+    borderRadius: 16,
+  },
+  cardTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 12,
   },
   cardTitle: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#000000',
+    color: '#374151',
     marginBottom: 10,
   },
   subtitle: {
     fontSize: 13,
-    color: '#666666',
+    color: '#6B7280',
     marginBottom: 14,
-    lineHeight: 18,
+    lineHeight: 20,
+    fontWeight: '500',
   },
   expectedRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: '#F5F5F5',
-    padding: 14,
-    marginBottom: 10,
+    backgroundColor: '#F9FAFB',
+    padding: 16,
+    marginBottom: 12,
     borderWidth: 1,
+    borderRadius: 12,
     borderColor: '#E0E0E0',
   },
   expectedLabel: {
@@ -1542,7 +1966,10 @@ const styles = StyleSheet.create({
     marginHorizontal: 16,
     marginTop: 16,
     padding: 18,
+    borderRadius: 12,
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
   },
   submitButtonDisabled: {
     backgroundColor: '#CCCCCC',
@@ -1551,6 +1978,22 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 16,
     fontWeight: '700',
+  },
+  nextButton: {
+    backgroundColor: '#374151',
+    marginHorizontal: 16,
+    marginTop: 16,
+    padding: 18,
+    borderRadius: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  nextButtonText: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '600',
+    marginRight: 4,
   },
   // Modal styles
   modalOverlay: {

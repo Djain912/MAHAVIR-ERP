@@ -306,14 +306,24 @@ chequeManagementSchema.pre('save', function(next) {
 
 // Static method to get summary by date range
 chequeManagementSchema.statics.getSummary = async function(startDate, endDate) {
+  // Build match query - only filter by date if provided
+  const matchQuery = {};
+  
+  if (startDate && endDate) {
+    matchQuery.depositDate = {
+      $gte: new Date(startDate),
+      $lte: new Date(endDate)
+    };
+  } else if (startDate) {
+    matchQuery.depositDate = { $gte: new Date(startDate) };
+  } else if (endDate) {
+    matchQuery.depositDate = { $lte: new Date(endDate) };
+  }
+  // If no dates provided, get ALL cheques
+  
   return await this.aggregate([
     {
-      $match: {
-        depositDate: {
-          $gte: new Date(startDate),
-          $lte: new Date(endDate)
-        }
-      }
+      $match: matchQuery
     },
     {
       $group: {
@@ -327,14 +337,23 @@ chequeManagementSchema.statics.getSummary = async function(startDate, endDate) {
 
 // Static method to get bank-wise summary
 chequeManagementSchema.statics.getBankWiseSummary = async function(startDate, endDate) {
+  // Build match query - only filter by date if provided
+  const matchQuery = {};
+  
+  if (startDate && endDate) {
+    matchQuery.depositDate = {
+      $gte: new Date(startDate),
+      $lte: new Date(endDate)
+    };
+  } else if (startDate) {
+    matchQuery.depositDate = { $gte: new Date(startDate) };
+  } else if (endDate) {
+    matchQuery.depositDate = { $lte: new Date(endDate) };
+  }
+  
   return await this.aggregate([
     {
-      $match: {
-        depositDate: {
-          $gte: new Date(startDate),
-          $lte: new Date(endDate)
-        }
-      }
+      $match: matchQuery
     },
     {
       $group: {

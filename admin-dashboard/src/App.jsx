@@ -40,7 +40,8 @@ import CounterSales from './pages/CounterSales';
 import DriverCollectionsManagement from './pages/DriverCollectionsManagement';
 import CollectionDetails from './pages/CollectionDetails';
 import DriverPerformanceReport from './pages/DriverPerformanceReport';
-import BusinessAnalytics from './pages/BusinessAnalytics';
+import BusinessAnalytics from './pages/BusinessAnalyticsNew';
+import BusinessAnalyticsOld from './pages/BusinessAnalytics';
 
 // Layout
 import Layout from './components/Layout';
@@ -95,6 +96,7 @@ function App() {
           <Route path="driver-performance" element={<DriverPerformanceReport />} />
           <Route path="reports" element={<Reports />} />
           <Route path="analytics" element={<BusinessAnalytics />} />
+          <Route path="analytics-old" element={<BusinessAnalyticsOld />} />
           <Route path="collections/:collectionId" element={<CollectionDetails />} />
         
         </Route>

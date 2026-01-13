@@ -1112,6 +1112,23 @@ export const getDriverCashStats = async (driverId, startDate, endDate) => {
     submitted: 0,
     verified: 0,
     reconciled: 0,
+    // Variance Breakdown by Dispatch Type
+    varianceBreakdown: {
+      picklist: {
+        expected: 0,
+        collected: 0,
+        variance: 0,
+        creditGiven: 0,
+        billCancelled: 0
+      },
+      counterSales: {
+        expected: 0,
+        collected: 0,
+        variance: 0,
+        creditGiven: 0,
+        billCancelled: 0
+      }
+    },
     // RGB Stats
     rgbStats: {
       totalLoaded: 0,
@@ -1125,6 +1142,35 @@ export const getDriverCashStats = async (driverId, startDate, endDate) => {
   // Get the latest cumulative variance and RGB stats (from most recent collection)
   if (collections.length > 0) {
     stats.cumulativeVariance = collections[0].cumulativeVariance || 0;
+    
+    // Get Variance Breakdown from latest collection
+    const latestCollection = collections[0];
+    
+    // Picklist Variance Breakdown
+    if (latestCollection.picklistCollection) {
+      const pc = latestCollection.picklistCollection;
+      stats.varianceBreakdown.picklist = {
+        expected: pc.expectedAmount || 0,
+        collected: pc.totalCollected || 0,
+        variance: pc.variance || 0,
+        creditGiven: pc.creditAmount || 0,
+        billCancelled: pc.totalBillCancelAmount || 0
+      };
+    }
+    
+    // Counter Sales Variance Breakdown
+    if (latestCollection.counterSalesCollection) {
+      const csc = latestCollection.counterSalesCollection;
+      stats.varianceBreakdown.counterSales = {
+        expected: csc.totalExpected || 0,
+        collected: csc.totalCollected || 0,
+        variance: csc.totalVariance || 0,
+        creditGiven: csc.totalCreditGiven || 0,
+        billCancelled: csc.totalBillCancelAmount || 0
+      };
+    }
+    
+    console.log(`📊 Variance Breakdown:`, stats.varianceBreakdown);
     
     // Get latest RGB calculation
     if (collections[0].rgbCalculation) {
@@ -2243,30 +2289,91 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
   }
 
   // ============================
-  // AUTO-CREATE DAILY EXPENSE RECORD
+  // AUTO-CREATE DAILY EXPENSE RECORDS
   // ============================
   try {
-    const dailyExpenseAmount = updatedCollection.commonCollection?.dailyExpenseAmount || 0;
+    // DEBUG: Log the full commonCollection to see what's available
+    console.log('🔍 [EXPENSE DEBUG] commonCollection:', JSON.stringify(updatedCollection.commonCollection, null, 2));
     
-    if (dailyExpenseAmount > 0) {
-      console.log(`💵 Creating daily expense record: ₹${dailyExpenseAmount}`);
+    // NEW: Check for multiple expenses array (from driver app V2)
+    const driverExpenses = updatedCollection.commonCollection?.expenses || [];
+    const legacyExpenseAmount = updatedCollection.commonCollection?.dailyExpenseAmount || 0;
+    
+    console.log('🔍 [EXPENSE DEBUG] Driver expenses array length:', driverExpenses.length);
+    console.log('🔍 [EXPENSE DEBUG] Legacy expense amount:', legacyExpenseAmount);
+    
+    if (driverExpenses.length > 0) {
+      // NEW FORMAT: Create expense for each item in expenses array
+      console.log(`💵 Creating ${driverExpenses.length} expense records from driver expenses...`);
+      console.log('🔍 [EXPENSE DEBUG] Expenses to create:', JSON.stringify(driverExpenses, null, 2));
       
-      await Expense.create({
-        category: 'Petty Cash',
-        description: `Daily expense from driver collection - ${updatedCollection.driverId?.name || 'Unknown Driver'}`,
-        amount: parseFloat(dailyExpenseAmount),
-        date: updatedCollection.collectionDate || new Date(),
-        paymentMode: 'Cash',
-        paidTo: updatedCollection.driverId?.name || 'Driver',
-        status: 'Pending',
-        remarks: `Auto-created from cash collection bifurcation. Collection ID: ${updatedCollection._id}`,
-        createdBy: updatedBy
+      let totalCreated = 0;
+      for (const expense of driverExpenses) {
+        console.log(`🔍 [EXPENSE DEBUG] Processing expense:`, { category: expense.category, amount: expense.amount, description: expense.description });
+        
+        // Check if expense already exists to avoid duplicates
+        const existingExpense = await Expense.findOne({
+          amount: expense.amount,
+          category: expense.category,
+          date: updatedCollection.collectionDate,
+          'remarks': { $regex: updatedCollection._id.toString() }
+        });
+        
+        if (existingExpense) {
+          console.log(`⚠️ [EXPENSE DEBUG] Expense already exists, skipping:`, expense.category, expense.amount);
+        } else {
+          console.log(`✅ [EXPENSE DEBUG] Creating expense:`, expense.category, expense.amount);
+          const createdExpense = await Expense.create({
+            category: expense.category,
+            description: expense.description || `${expense.category} expense from driver collection`,
+            amount: parseFloat(expense.amount),
+            date: updatedCollection.collectionDate || new Date(),
+            paymentMode: 'Cash',
+            paidTo: updatedCollection.driverId?.name || 'Driver',
+            status: 'Pending',
+            remarks: `Auto-created from cash collection bifurcation. Collection ID: ${updatedCollection._id}`,
+            createdBy: updatedBy
+          });
+          console.log(`✅ [EXPENSE DEBUG] Expense created with ID:`, createdExpense._id);
+          totalCreated++;
+        }
+      }
+      
+      console.log(`✅ ${totalCreated} expense records created successfully from driver expenses`);
+    } else if (legacyExpenseAmount > 0) {
+      // LEGACY FORMAT: Single dailyExpenseAmount field
+      console.log(`💵 Creating single expense record (legacy format): ₹${legacyExpenseAmount}`);
+      
+      // Check if expense already exists to avoid duplicates
+      const existingExpense = await Expense.findOne({
+        amount: legacyExpenseAmount,
+        date: updatedCollection.collectionDate,
+        'remarks': { $regex: updatedCollection._id.toString() }
       });
       
-      console.log(`✅ Daily expense record created successfully`);
+      if (!existingExpense) {
+        const createdExpense = await Expense.create({
+          category: 'Petty Cash',
+          description: `Daily expense from driver collection - ${updatedCollection.driverId?.name || 'Unknown Driver'}`,
+          amount: parseFloat(legacyExpenseAmount),
+          date: updatedCollection.collectionDate || new Date(),
+          paymentMode: 'Cash',
+          paidTo: updatedCollection.driverId?.name || 'Driver',
+          status: 'Pending',
+          remarks: `Auto-created from cash collection bifurcation. Collection ID: ${updatedCollection._id}`,
+          createdBy: updatedBy
+        });
+        
+        console.log(`✅ Daily expense record created successfully (legacy format) with ID:`, createdExpense._id);
+      } else {
+        console.log(`ℹ️ Expense already exists, skipping creation (legacy format)`);
+      }
+    } else {
+      console.log(`ℹ️ No expenses to create - expenses array empty and dailyExpenseAmount is 0`);
     }
   } catch (error) {
     console.error('❌ Error auto-creating daily expense:', error.message);
+    console.error('❌ Error stack:', error.stack);
   }
 
   return updatedCollection;

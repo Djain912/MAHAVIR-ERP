@@ -8,7 +8,42 @@
 
 import mongoose from 'mongoose';
 
+// ========== EXPENSE CATEGORIES ==========
+const EXPENSE_CATEGORIES = [
+  'COIN',
+  'TEA',
+  'Loder Lunch',
+  'Extra Loder',
+  '10 LODER',
+  'Office Supplies',
+  'Transport',
+  'Maintenance',
+  'Utilities',
+  'Salary Advance',
+  'Petty Cash',
+  'Other'
+];
+
 // ========== SUB-SCHEMAS ==========
+
+// Driver Expense Item schema (for multiple expenses with categories)
+const driverExpenseItemSchema = new mongoose.Schema({
+  category: {
+    type: String,
+    required: true,
+    enum: EXPENSE_CATEGORIES
+  },
+  amount: {
+    type: Number,
+    required: true,
+    min: [0, 'Amount cannot be negative']
+  },
+  description: String,
+  addedAt: {
+    type: Date,
+    default: Date.now
+  }
+}, { _id: true, timestamps: true });
 
 // Denomination schema for cash breakdown
 const denominationSchema = new mongoose.Schema({
@@ -409,7 +444,11 @@ const cashCollectionSchema = new mongoose.Schema({
   
   // ========== COMMON COLLECTION (Shared Fields Across All Dispatch Types) ==========
   commonCollection: {
-    // Daily Expense
+    // Multiple Expenses with Categories (NEW)
+    expenses: [driverExpenseItemSchema],
+    totalExpenseAmount: { type: Number, default: 0, min: 0 },
+    
+    // Legacy Daily Expense (for backward compatibility)
     dailyExpenseAmount: { type: Number, default: 0, min: 0 },
     expenseNotes: String,
     

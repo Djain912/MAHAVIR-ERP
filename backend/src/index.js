@@ -40,6 +40,8 @@ import counterSaleOrderRoutes from './routes/counterSaleOrderRoutes.js';
 import driverLoadRoutes from './routes/driverLoadRoutes.js';
 import creditLedgerRoutes from './routes/creditLedger.js';
 import driverPerformanceRoutes from './routes/driverPerformance.js';
+import analyticsRoutes from './routes/analyticsRoutes.js';
+import businessAnalyticsRoutes from './routes/businessAnalyticsRoutes.js';
 
 // Load environment variables
 dotenv.config();
@@ -100,6 +102,8 @@ app.use('/api/counter-sale', counterSaleOrderRoutes);
 app.use('/api/driver-loads', driverLoadRoutes);
 app.use('/api/credit-ledger', creditLedgerRoutes);
 app.use('/api/driver-performance', driverPerformanceRoutes);
+app.use('/api/analytics', analyticsRoutes);
+app.use('/api/business-analytics', businessAnalyticsRoutes);
 
 // Root route
 app.get('/', (req, res) => {

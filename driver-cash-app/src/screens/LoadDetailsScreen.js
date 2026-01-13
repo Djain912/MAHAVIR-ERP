@@ -8,7 +8,23 @@ import {
   RefreshControl,
   ActivityIndicator,
   Animated,
+  StatusBar,
+  Platform,
 } from 'react-native';
+import { 
+  Package, 
+  ChevronUp, 
+  ChevronDown, 
+  User, 
+  Users, 
+  Truck, 
+  Play, 
+  ArrowLeft,
+  MapPin,
+  FileText,
+  ShoppingCart,
+  Clipboard
+} from 'lucide-react-native';
 import { getDriverCurrentLoad, startDriverLoad } from '../services/driverLoadService';
 import { getStoredUser } from '../services/authService';
 
@@ -106,10 +122,17 @@ export default function LoadDetailsScreen({ navigation, route }) {
           onPress={() => setIsExpanded(!isExpanded)}
         >
           <View style={styles.dropdownHeaderLeft}>
-            <Text style={styles.sectionTitle}>📦 Picklist Items ({items.length})</Text>
+            <View style={styles.dropdownTitleRow}>
+              <Package size={16} color="#374151" strokeWidth={1.75} />
+              <Text style={styles.sectionTitle}>Picklist Items ({items.length})</Text>
+            </View>
             <Text style={styles.dropdownSubtitle}>Total: {formatCurrency(totalValue)}</Text>
           </View>
-          <Text style={styles.dropdownArrow}>{isExpanded ? '▲' : '▼'}</Text>
+          {isExpanded ? (
+            <ChevronUp size={18} color="#6B7280" strokeWidth={1.75} />
+          ) : (
+            <ChevronDown size={18} color="#6B7280" strokeWidth={1.75} />
+          )}
         </TouchableOpacity>
         
         {isExpanded && (
@@ -139,9 +162,12 @@ export default function LoadDetailsScreen({ navigation, route }) {
   if (!load) {
     return (
       <View style={styles.emptyContainer}>
-        <Text style={styles.emptyIcon}></Text>
+        <View style={styles.emptyIconWrapper}>
+          <Package size={48} color="#9CA3AF" strokeWidth={1.5} />
+        </View>
         <Text style={styles.emptyText}>No active load found</Text>
         <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()}>
+          <ArrowLeft size={18} color="#FFFFFF" strokeWidth={1.75} style={{ marginRight: 8 }} />
           <Text style={styles.backButtonText}>Go Back</Text>
         </TouchableOpacity>
       </View>
@@ -397,7 +423,7 @@ export default function LoadDetailsScreen({ navigation, route }) {
                   </Text>
                 </View>
                 <View style={styles.counterSaleCustomer}>
-                  <Text style={styles.customerIcon}></Text>
+                  <User size={14} color="#6B7280" strokeWidth={1.75} style={{ marginRight: 6 }} />
                   <Text style={styles.customerName}>
                     {orderData.customerName || order.customerName || 'Walk-in Customer'}
                   </Text>
@@ -435,7 +461,10 @@ export default function LoadDetailsScreen({ navigation, route }) {
       {/* Assigned Parties */}
       {(load.assignedParties || []).length > 0 && (
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>👥 Assigned Parties ({load.assignedParties.length})</Text>
+          <View style={styles.sectionTitleRow}>
+            <Users size={16} color="#374151" strokeWidth={1.75} />
+            <Text style={styles.sectionTitle}>Assigned Parties ({load.assignedParties.length})</Text>
+          </View>
           <View style={styles.partiesGrid}>
             {load.assignedParties.map((party, idx) => (
               <View key={idx} style={styles.partyChip}>
@@ -466,34 +495,45 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
   },
   loadingText: {
-    marginTop: 12,
-    color: '#666666',
+    marginTop: 16,
+    color: '#6B7280',
     fontSize: 14,
+    fontWeight: '500',
   },
   emptyContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
     backgroundColor: '#FFFFFF',
-    padding: 20,
+    padding: 24,
   },
-  emptyIcon: {
-    fontSize: 48,
-    marginBottom: 16,
+  emptyIconWrapper: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: '#F3F4F6',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 20,
   },
   emptyText: {
     fontSize: 16,
-    color: '#666666',
-    marginBottom: 20,
+    color: '#6B7280',
+    marginBottom: 24,
+    fontWeight: '500',
   },
   backButton: {
     backgroundColor: '#000000',
-    paddingHorizontal: 24,
-    paddingVertical: 12,
+    paddingHorizontal: 28,
+    paddingVertical: 14,
+    borderRadius: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
   },
   backButtonText: {
     color: '#FFFFFF',
     fontWeight: '600',
+    fontSize: 15,
   },
 
   // Header Card
@@ -501,76 +541,84 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     margin: 16,
     padding: 20,
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#000000',
+    borderColor: '#E5E7EB',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    elevation: 2,
   },
   headerTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
-    marginBottom: 16,
+    marginBottom: 18,
   },
   loadNumber: {
-    fontSize: 18,
+    fontSize: 20,
     fontWeight: '700',
     color: '#000000',
   },
   loadDate: {
     fontSize: 13,
-    color: '#666666',
+    color: '#6B7280',
     marginTop: 4,
+    fontWeight: '500',
   },
   statusBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderWidth: 1,
-    borderColor: '#000000',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
   },
   statusAssigned: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#F3F4F6',
   },
   statusInProgress: {
-    backgroundColor: '#F5F5F5',
+    backgroundColor: '#000000',
   },
   statusText: {
     fontSize: 11,
     fontWeight: '600',
-    color: '#000000',
+    textTransform: 'uppercase',
+    letterSpacing: 0.3,
   },
   statusTextAssigned: {
-    color: '#000000',
+    color: '#374151',
   },
   statusTextInProgress: {
-    color: '#000000',
+    color: '#FFFFFF',
   },
   totalSection: {
-    backgroundColor: '#F5F5F5',
-    padding: 16,
+    backgroundColor: '#000000',
+    padding: 18,
     alignItems: 'center',
     marginBottom: 16,
-    borderWidth: 1,
-    borderColor: '#E0E0E0',
+    borderRadius: 12,
   },
   totalLabel: {
-    fontSize: 12,
-    color: '#666666',
-    marginBottom: 4,
+    fontSize: 11,
+    color: 'rgba(255, 255, 255, 0.6)',
+    marginBottom: 6,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
+    fontWeight: '600',
   },
   totalValue: {
-    fontSize: 26,
+    fontSize: 28,
     fontWeight: '700',
-    color: '#000000',
+    color: '#FFFFFF',
   },
   
   // Collection Breakdown
   collectionBreakdown: {
-    backgroundColor: '#F5F5F5',
-    padding: 12,
+    backgroundColor: '#F9FAFB',
+    padding: 14,
     marginBottom: 16,
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#E0E0E0',
+    borderColor: '#E5E7EB',
   },
   breakdownRow: {
     flexDirection: 'row',
@@ -582,21 +630,23 @@ const styles = StyleSheet.create({
   },
   breakdownLabel: {
     fontSize: 10,
-    color: '#666666',
-    marginBottom: 4,
+    color: '#6B7280',
+    marginBottom: 6,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
+    fontWeight: '600',
   },
   breakdownValue: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: '700',
     color: '#000000',
   },
   
   startButton: {
     backgroundColor: '#000000',
-    paddingVertical: 14,
+    paddingVertical: 16,
     alignItems: 'center',
+    borderRadius: 12,
   },
   startButtonText: {
     color: '#FFFFFF',
@@ -607,13 +657,18 @@ const styles = StyleSheet.create({
   // Section
   section: {
     marginHorizontal: 16,
-    marginBottom: 16,
+    marginBottom: 18,
+  },
+  sectionTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 12,
   },
   sectionTitle: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#000000',
-    marginBottom: 12,
+    color: '#374151',
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
@@ -622,19 +677,21 @@ const styles = StyleSheet.create({
   infoCard: {
     backgroundColor: '#FFFFFF',
     padding: 16,
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#E0E0E0',
+    borderColor: '#E5E7EB',
   },
   infoRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    paddingVertical: 8,
+    paddingVertical: 10,
     borderBottomWidth: 1,
-    borderBottomColor: '#E0E0E0',
+    borderBottomColor: '#F3F4F6',
   },
   infoLabel: {
     fontSize: 13,
-    color: '#666666',
+    color: '#6B7280',
+    fontWeight: '500',
   },
   infoValue: {
     fontSize: 13,
@@ -642,17 +699,17 @@ const styles = StyleSheet.create({
     color: '#000000',
   },
   highlightRow: {
-    backgroundColor: '#F5F5F5',
+    backgroundColor: '#F9FAFB',
     marginHorizontal: -16,
     paddingHorizontal: 16,
-    borderBottomColor: '#E0E0E0',
+    borderBottomColor: '#E5E7EB',
   },
   moneyValue: {
     color: '#000000',
     fontWeight: '700',
   },
   moneyGreen: {
-    color: '#000000',
+    color: '#059669',
     fontWeight: '700',
   },
 
@@ -660,66 +717,71 @@ const styles = StyleSheet.create({
   statsRow: {
     flexDirection: 'row',
     marginHorizontal: 16,
-    marginBottom: 16,
-    gap: 8,
+    marginBottom: 18,
+    gap: 10,
   },
   statCard: {
     flex: 1,
     backgroundColor: '#FFFFFF',
-    padding: 14,
+    padding: 16,
     alignItems: 'center',
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#E0E0E0',
+    borderColor: '#E5E7EB',
   },
   statPicklist: {
-    borderColor: '#E0E0E0',
+    borderColor: '#E5E7EB',
     backgroundColor: '#FFFFFF',
   },
   statManual: {
     borderColor: '#000000',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#000000',
   },
   statCounter: {
-    borderColor: '#E0E0E0',
+    borderColor: '#E5E7EB',
     backgroundColor: '#FFFFFF',
   },
   statValue: {
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: '700',
     color: '#000000',
   },
   statLabel: {
     fontSize: 10,
-    color: '#666666',
-    marginTop: 4,
+    color: '#6B7280',
+    marginTop: 6,
     textAlign: 'center',
     textTransform: 'uppercase',
     letterSpacing: 0.5,
+    fontWeight: '600',
   },
   statSubLabel: {
-    fontSize: 9,
-    color: '#999999',
-    marginTop: 2,
+    fontSize: 10,
+    color: '#9CA3AF',
+    marginTop: 3,
+    fontWeight: '500',
   },
 
   // Items Card
   itemsCard: {
     backgroundColor: '#FFFFFF',
     overflow: 'hidden',
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#E0E0E0',
+    borderColor: '#E5E7EB',
   },
   itemRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: 12,
+    padding: 14,
     borderBottomWidth: 1,
-    borderBottomColor: '#E0E0E0',
+    borderBottomColor: '#F3F4F6',
   },
   itemIndex: {
-    width: 28,
-    height: 28,
-    backgroundColor: '#F5F5F5',
+    width: 30,
+    height: 30,
+    backgroundColor: '#F3F4F6',
+    borderRadius: 8,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 12,
@@ -727,7 +789,7 @@ const styles = StyleSheet.create({
   itemIndexText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#666666',
+    color: '#6B7280',
   },
   itemDetails: {
     flex: 1,
@@ -736,18 +798,19 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
     color: '#000000',
-    marginBottom: 2,
+    marginBottom: 3,
   },
   itemMeta: {
     fontSize: 12,
-    color: '#666666',
+    color: '#6B7280',
+    fontWeight: '500',
   },
   itemQty: {
     fontWeight: '700',
     color: '#000000',
   },
   itemTotal: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: '700',
     color: '#000000',
   },
@@ -757,55 +820,56 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     marginBottom: 12,
     overflow: 'hidden',
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#E0E0E0',
+    borderColor: '#E5E7EB',
   },
   partyHeader: {
-    backgroundColor: '#F5F5F5',
-    padding: 12,
+    backgroundColor: '#F9FAFB',
+    padding: 14,
     borderBottomWidth: 1,
-    borderBottomColor: '#E0E0E0',
+    borderBottomColor: '#E5E7EB',
   },
   partyTypeBadge: {
     alignSelf: 'flex-start',
     paddingHorizontal: 10,
-    paddingVertical: 4,
-    marginBottom: 6,
-    borderWidth: 1,
-    borderColor: '#000000',
+    paddingVertical: 5,
+    marginBottom: 8,
+    borderRadius: 6,
   },
   wholesalerBadge: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#000000',
   },
   retailerBadge: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#F3F4F6',
   },
   partyTypeText: {
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '600',
-    color: '#000000',
+    textTransform: 'uppercase',
+    letterSpacing: 0.3,
   },
   wholesalerText: {
-    color: '#000000',
+    color: '#FFFFFF',
   },
   retailerText: {
-    color: '#000000',
+    color: '#374151',
   },
   partyName: {
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: '700',
     color: '#000000',
   },
   partyProducts: {
-    padding: 12,
+    padding: 14,
   },
   productRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: 8,
+    paddingVertical: 10,
     borderBottomWidth: 1,
-    borderBottomColor: '#E0E0E0',
+    borderBottomColor: '#F3F4F6',
   },
   productInfo: {
     flex: 1,
@@ -817,7 +881,9 @@ const styles = StyleSheet.create({
   },
   productCode: {
     fontSize: 11,
-    color: '#999999',
+    color: '#9CA3AF',
+    fontWeight: '500',
+    marginTop: 2,
   },
   productQtyPrice: {
     flexDirection: 'row',
@@ -828,9 +894,10 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '700',
     color: '#000000',
-    backgroundColor: '#F5F5F5',
-    paddingHorizontal: 8,
-    paddingVertical: 2,
+    backgroundColor: '#F3F4F6',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 6,
   },
   productPrice: {
     fontSize: 14,
@@ -843,94 +910,92 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: '#F5F5F5',
-    padding: 12,
-    borderTopWidth: 1,
-    borderTopColor: '#E0E0E0',
+    backgroundColor: '#000000',
+    padding: 14,
   },
   partyTotalLabel: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#000000',
+    color: '#FFFFFF',
   },
   partyTotalValue: {
-    fontSize: 16,
+    fontSize: 17,
     fontWeight: '700',
-    color: '#000000',
+    color: '#FFFFFF',
   },
 
   // Counter Sale Card
   counterSaleCard: {
     backgroundColor: '#FFFFFF',
     marginBottom: 12,
-    padding: 14,
+    padding: 16,
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#E0E0E0',
+    borderColor: '#E5E7EB',
   },
   counterSaleHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 10,
+    marginBottom: 12,
   },
   counterSaleNumber: {
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: '700',
     color: '#000000',
   },
   counterSaleAmount: {
-    fontSize: 16,
+    fontSize: 17,
     fontWeight: '700',
     color: '#000000',
   },
   counterSaleCustomer: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 4,
-  },
-  customerIcon: {
-    fontSize: 14,
-    marginRight: 6,
+    marginBottom: 6,
   },
   customerName: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#000000',
+    color: '#374151',
   },
   customerPhone: {
     fontSize: 13,
-    color: '#666666',
-    marginLeft: 22,
-    marginBottom: 2,
+    color: '#6B7280',
+    marginLeft: 20,
+    marginBottom: 3,
+    fontWeight: '500',
   },
   customerAddress: {
     fontSize: 13,
-    color: '#666666',
-    marginLeft: 22,
+    color: '#6B7280',
+    marginLeft: 20,
+    fontWeight: '500',
   },
   orderItems: {
-    marginTop: 10,
-    paddingTop: 10,
+    marginTop: 12,
+    paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: '#E0E0E0',
+    borderTopColor: '#F3F4F6',
   },
   orderItemsTitle: {
     fontSize: 11,
     fontWeight: '600',
-    color: '#666666',
-    marginBottom: 6,
+    color: '#6B7280',
+    marginBottom: 8,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
   orderItemRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 4,
+    paddingVertical: 6,
   },
   orderItemName: {
     flex: 1,
     fontSize: 13,
     color: '#000000',
+    fontWeight: '500',
   },
   orderItemQty: {
     fontSize: 13,
@@ -950,23 +1015,23 @@ const styles = StyleSheet.create({
   partiesGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 8,
+    gap: 10,
     backgroundColor: '#FFFFFF',
-    padding: 12,
+    padding: 14,
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#E0E0E0',
+    borderColor: '#E5E7EB',
   },
   partyChip: {
-    backgroundColor: '#F5F5F5',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderWidth: 1,
-    borderColor: '#E0E0E0',
+    backgroundColor: '#F3F4F6',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 8,
   },
   partyChipText: {
     fontSize: 13,
     fontWeight: '500',
-    color: '#000000',
+    color: '#374151',
   },
   
   // Dropdown styles
@@ -974,23 +1039,25 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: '#F5F5F5',
-    padding: 12,
+    backgroundColor: '#F9FAFB',
+    padding: 14,
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#E0E0E0',
-    marginBottom: 8,
+    borderColor: '#E5E7EB',
+    marginBottom: 10,
   },
   dropdownHeaderLeft: {
     flex: 1,
   },
+  dropdownTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
   dropdownSubtitle: {
     fontSize: 12,
-    color: '#64748B',
-    marginTop: 2,
-  },
-  dropdownArrow: {
-    fontSize: 14,
-    color: '#64748B',
-    marginLeft: 8,
+    color: '#6B7280',
+    marginTop: 4,
+    fontWeight: '500',
   },
 });
