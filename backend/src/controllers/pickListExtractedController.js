@@ -13,7 +13,7 @@ import PickList from '../models/PickList.js';
 import Product from '../models/Product.js';
 import Driver from '../models/Driver.js';
 import { successResponse, errorResponse } from '../utils/response.js';
-import { reduceStockForPickList, reverseStockReduction, reduceStockBySellQty } from '../services/stockService.js';
+import { reduceStockForPickList, reverseStockReduction, validateStockForPickList as validateStockService } from '../services/stockService.js';
 import { initializeRgbTracking } from '../services/bottleTrackingService.js';
 import { processRGBReturns, getRGBTrackingRecords, getRGBTrackingById, verifyRGBReturns, settleRGBReturns, getRGBStatistics } from '../services/rgbTrackingService.js';
 import { reconcilePickList, getReconciliationReports, getReconciliationStatistics, getVarianceBreakdown } from '../services/reconciliationService.js';
@@ -253,7 +253,7 @@ export const validateStockForPickList = async (req, res, next) => {
  * POST /api/picklists-extracted/:id/approve
  * 
  * IMPORTANT: Will NOT approve if ANY item has insufficient stock
- * Uses two-phase validation to prevent partial stock reduction
+ * NOTE: Stock is NOT deducted here - it is deducted ONLY when driver load is FINALIZED
  */
 export const approvePickList = async (req, res, next) => {
   try {
@@ -271,11 +271,11 @@ export const approvePickList = async (req, res, next) => {
       return errorResponse(res, 400, 'Pick list is already approved');
     }
 
-    // First, validate and reduce stock
-    // This uses TWO-PHASE approach: validate ALL items first, then reduce
-    const stockResult = await reduceStockBySellQty(pickList._id);
+    // VALIDATE stock availability ONLY - NO DEDUCTION
+    // Stock will be deducted when the driver load is FINALIZED
+    const stockResult = await validateStockService(pickList._id);
     
-    // If stock validation/reduction failed, DO NOT approve
+    // If stock validation failed, DO NOT approve
     if (!stockResult.success) {
       console.log('[BLOCKED] Pick list approval blocked due to insufficient stock:', pickList.pickListNumber);
       
@@ -287,18 +287,19 @@ export const approvePickList = async (req, res, next) => {
       });
     }
     
-    // Stock reduction successful - NOW approve the picklist
+    // Stock validation passed - NOW approve the picklist
+    // NOTE: stockReduced = false because we only VALIDATE at approval, DEDUCT at finalize
     pickList.approvalStatus = 'approved';
     pickList.approvedAt = new Date();
     pickList.approvedBy = userId;
     pickList.approvalNotes = notes || '';
-    pickList.stockReduced = true;
-    pickList.stockReducedAt = new Date();
+    pickList.stockReduced = false;  // NOT reduced yet - will be done on load finalize
+    pickList.stockValidatedAt = new Date();  // Track when validation was done
     pickList.stockReductionError = null;
 
     await pickList.save();
 
-    console.log('[OK] Pick list approved and stock reduced:', pickList.pickListNumber);
+    console.log('[OK] Pick list approved (stock validated, NOT deducted yet):', pickList.pickListNumber);
 
     // Initialize RGB bottle tracking
     let rgbTrackingResult = null;
@@ -319,9 +320,9 @@ export const approvePickList = async (req, res, next) => {
       // Don't fail the approval if RGB tracking initialization fails
     }
 
-    return successResponse(res, 200, 'Pick list approved and stock reduced successfully', {
+    return successResponse(res, 200, 'Pick list approved (stock will be deducted when load is finalized)', {
       pickList,
-      stockReduction: stockResult,
+      stockValidation: stockResult,
       rgbTracking: rgbTrackingResult?.rgbBottleTracking
     });
   } catch (error) {

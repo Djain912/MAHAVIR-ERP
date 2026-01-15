@@ -36,7 +36,7 @@ GET_IP.bat
 ipconfig
 
 # Look for "IPv4 Address" under your active network adapter
-# Example: 192.168.0.155
+# Example: 172.16.248.235
 ```
 
 ### Step 2: Update Driver App Configuration
@@ -48,7 +48,7 @@ ipconfig
    ```
    Example:
    ```
-   EXPO_PUBLIC_API_URL=http://192.168.0.155:5000/api
+   EXPO_PUBLIC_API_URL=http://172.16.248.235:5000/api
    ```
 
 ### Step 3: Restart Everything

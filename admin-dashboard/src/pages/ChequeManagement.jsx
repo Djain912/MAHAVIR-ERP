@@ -416,8 +416,36 @@ const ChequeManagement = () => {
 
         // Create the recovery cheque
         await chequeService.createCheque(recoveryChequeData);
+      } else {
+        // For Cash/Online/Credit Adjustment, also create a recovery record to show in tree
+        const recoveryRecordData = {
+          parentChequeId: selectedChequeForRecovery._id,
+          isRecoveryCheque: true,
+          bounceRecoveryMethod: recoveryData.recoveryMethod,
+          recoveryAmount: amount,
+          recoveryDate: recoveryData.recoveryDate,
+          recoveryCollectionId: selectedChequeForRecovery.collectionId,
+          
+          // No cheque number for cash/online recovery
+          chequeNumber: `CASH-${Date.now().toString().slice(-6)}`, // Generate unique identifier
+          depositDate: recoveryData.recoveryDate,
+          bankName: recoveryData.recoveryMethod === 'Cash' ? 'CASH' : (recoveryData.recoveryMethod === 'Online' ? 'ONLINE' : 'CREDIT ADJ'),
+          status: 'Cleared', // Cash/Online is immediately cleared
+          
+          // Copy parent cheque details
+          retailerId: selectedChequeForRecovery.retailerId?._id || selectedChequeForRecovery.retailerId,
+          retailerName: selectedChequeForRecovery.retailerName,
+          shopType: selectedChequeForRecovery.shopType,
+          driverId: selectedChequeForRecovery.driverId?._id || selectedChequeForRecovery.driverId,
+          collectionId: selectedChequeForRecovery.collectionId,
+          source: 'Bounce Recovery',
+          amount: amount,
+          remarks: recoveryData.remarks || `${recoveryData.recoveryMethod} recovery for bounced cheque ${selectedChequeForRecovery.chequeNumber}`
+        };
+
+        // Create the cash/online recovery record
+        await chequeService.createCheque(recoveryRecordData);
       }
-      // For Cash/Online/Credit Adjustment, we just update the parent (already done above)
       
       alert(`Recovery recorded successfully! ${newOutstanding > 0 ? `Remaining outstanding: ₹${newOutstanding.toLocaleString()}` : 'Cheque fully recovered!'}`);
       setShowRecoveryModal(false);
@@ -897,8 +925,12 @@ const ChequeManagement = () => {
                                   Recovery #{idx + 1}
                                 </div>
                                 <div className={`text-xs ${recovery.status === 'Bounced' ? 'text-rose-600' : 'text-emerald-600'}`}>
+                                  {recovery.bounceRecoveryMethod === 'Cash' && '💵 '}
+                                  {recovery.bounceRecoveryMethod === 'Online' && '📱 '}
+                                  {recovery.bounceRecoveryMethod === 'Cheque' && '📝 '}
+                                  {recovery.bounceRecoveryMethod === 'Credit Adjustment' && '📋 '}
                                   {recovery.bounceRecoveryMethod}
-                                  {recovery.chequeNumber && ` - ${recovery.chequeNumber}`}
+                                  {recovery.bounceRecoveryMethod === 'Cheque' && recovery.chequeNumber && ` - ${recovery.chequeNumber}`}
                                 </div>
                               </div>
                             </div>
@@ -1127,16 +1159,25 @@ const ChequeManagement = () => {
                                   <div className="flex-1">
                                     <div className="flex items-center gap-2 mb-1">
                                       <span className={`text-black text-sm font-bold`}>
-                                        └─ Recovery {recovery.bounceRecoveryMethod}
+                                        └─ {recovery.bounceRecoveryMethod === 'Cash' && '💵 '}
+                                        {recovery.bounceRecoveryMethod === 'Online' && '📱 '}
+                                        {recovery.bounceRecoveryMethod === 'Cheque' && '📝 '}
+                                        {recovery.bounceRecoveryMethod === 'Credit Adjustment' && '📋 '}
+                                        Recovery {recovery.bounceRecoveryMethod}
                                       </span>
                                       <span className={`px-2 py-0.5 text-xs font-bold ${getStatusColor(recovery.status)}`}>
-                                        {recovery.status}
+                                        {recovery.bounceRecoveryMethod !== 'Cheque' ? 'Received' : recovery.status}
                                       </span>
                                     </div>
                                     <div className="text-xs text-gray-600">
                                       {recovery.bounceRecoveryMethod === 'Cheque' && (
                                         <>
                                           Cheque: {recovery.chequeNumber} | Bank: {recovery.bankName}
+                                        </>
+                                      )}
+                                      {recovery.bounceRecoveryMethod !== 'Cheque' && recovery.recoveryDate && (
+                                        <>
+                                          Date: {new Date(recovery.recoveryDate).toLocaleDateString()}
                                         </>
                                       )}
                                       {recovery.remarks && ` | ${recovery.remarks}`}

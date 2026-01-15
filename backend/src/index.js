@@ -42,6 +42,7 @@ import creditLedgerRoutes from './routes/creditLedger.js';
 import driverPerformanceRoutes from './routes/driverPerformance.js';
 import analyticsRoutes from './routes/analyticsRoutes.js';
 import businessAnalyticsRoutes from './routes/businessAnalyticsRoutes.js';
+import purchaseBillRoutes from './routes/purchaseBillRoutes.js';
 
 // Load environment variables
 dotenv.config();
@@ -104,6 +105,7 @@ app.use('/api/credit-ledger', creditLedgerRoutes);
 app.use('/api/driver-performance', driverPerformanceRoutes);
 app.use('/api/analytics', analyticsRoutes);
 app.use('/api/business-analytics', businessAnalyticsRoutes);
+app.use('/api/purchase-bills', purchaseBillRoutes);
 
 // Root route
 app.get('/', (req, res) => {

@@ -12,6 +12,20 @@ import Modal from '../components/Modal';
 import { FaPlus, FaEdit, FaTrash, FaBoxes, FaRupeeSign, FaCheckCircle, FaTimesCircle } from 'react-icons/fa';
 import * as productService from '../services/productService';
 
+// Helper function to format quantity in boxes.pieces format
+// The database already stores values in boxes.pieces format (e.g., 994.18 = 994 boxes + 18 pieces)
+// So we just need to format it properly for display
+const formatQuantityBoxesPieces = (quantity, packSizeStr) => {
+  if (!quantity || quantity === 0) return '0.00';
+  
+  // The quantity is already in boxes.pieces format (e.g., 994.18 = 994 boxes + 18 pieces)
+  // Just format it to ensure 2 decimal places
+  const boxes = Math.floor(quantity);
+  const pieces = Math.round((quantity - boxes) * 100); // Get the pieces part (e.g., 0.18 * 100 = 18)
+  
+  return `${boxes}.${pieces.toString().padStart(2, '0')}`;
+};
+
 const ProductManagement = () => {
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -464,7 +478,8 @@ const ProductManagement = () => {
                         product.availableQuantity < 100 ? 'text-amber-600' : 
                         'text-emerald-600'
                       }`}>
-                        {product.availableQuantity || 0}
+                        {formatQuantityBoxesPieces(product.availableQuantity, product.packSize)}
+                        <span className="text-[10px] font-normal text-gray-500 ml-1">(boxes.pcs)</span>
                       </div>
                     </td>
                     <td className="px-3 py-2 whitespace-nowrap text-xs">

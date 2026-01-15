@@ -15,6 +15,7 @@ import Driver from '../models/Driver.js';
 import * as creditService from '../services/creditManagementService.js';
 import { createLedgerEntry } from '../services/creditLedgerService.js';
 import { recordCounterSaleCashPayment } from '../services/cashCollectionService.js';
+import { convertBoxesPiecesToDecimal, extractPackSize } from '../services/stockService.js';
 import jwt from 'jsonwebtoken';
 import PDFDocument from 'pdfkit';
 import fs from 'fs';
@@ -1286,34 +1287,39 @@ export const markOrderPaid = async (req, res) => {
       order.paymentStatus = 'Partial';
     }
 
-    // ======== STOCK DEDUCTION ON PAYMENT ========
+    // ======== STOCK DEDUCTION ON PAYMENT (BOXES.PIECES FORMAT) ========
     // Deduct stock when payment is made (Partial or Paid) if not already deducted
-    // This ensures stock is deducted at payment time, not just at load finalization
+    // IMPORTANT: Counter sale quantity is in boxes.pieces format (e.g., 11.06 = 11 boxes + 6 pieces)
+    // Must convert to decimal boxes using product's packSize before deducting
     if (!order.stockDeducted && (order.paymentStatus === 'Partial' || order.paymentStatus === 'Paid')) {
       try {
-        console.log(`📦 Deducting stock for counter sale order ${order.orderNumber}`);
+        console.log(`📦 Deducting stock for counter sale order ${order.orderNumber} (boxes.pieces format)`);
         
         for (const item of order.items) {
           if (!item.productId || !item.quantity) continue;
           
           const product = await Product.findById(item.productId);
           if (product) {
+            // Get packSize and convert boxes.pieces to decimal boxes
+            const packSize = extractPackSize(product.packSize);
+            const decimalQtyToDeduct = convertBoxesPiecesToDecimal(item.quantity, packSize);
+            
             const previousQty = product.quantity || 0;
-            const newQty = Math.max(0, previousQty - item.quantity);
+            const newQty = Math.max(0, Math.round((previousQty - decimalQtyToDeduct) * 10000) / 10000);
             
             await Product.findByIdAndUpdate(item.productId, {
               quantity: newQty,
               $push: {
                 quantityHistory: {
                   date: new Date(),
-                  quantity: -item.quantity,
-                  reason: `Counter Sale Order ${order.orderNumber} - Payment (${order.paymentStatus})`,
+                  quantity: -decimalQtyToDeduct,
+                  reason: `Counter Sale Order ${order.orderNumber} - Payment (${order.paymentStatus}) [${item.quantity} boxes.pieces = ${decimalQtyToDeduct} decimal]`,
                   balanceAfter: newQty
                 }
               }
             });
             
-            console.log(`  - ${item.productName}: ${previousQty} → ${newQty} (deducted ${item.quantity})`);
+            console.log(`  - ${item.productName}: ${previousQty} → ${newQty} (${item.quantity} boxes.pieces = ${decimalQtyToDeduct} decimal, packSize: ${packSize})`);
           }
         }
         
@@ -1322,7 +1328,7 @@ export const markOrderPaid = async (req, res) => {
         order.stockDeductedAt = new Date();
         order.stockDeductedBy = req.user._id;
         
-        console.log(`✅ Stock deducted for order ${order.orderNumber} on payment`);
+        console.log(`✅ Stock deducted for order ${order.orderNumber} on payment (boxes.pieces converted)`);
       } catch (stockError) {
         console.error(`❌ Error deducting stock for order ${order.orderNumber}:`, stockError);
         // Don't fail the payment if stock deduction fails

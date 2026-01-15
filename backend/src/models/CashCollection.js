@@ -129,8 +129,8 @@ const creditSchema = new mongoose.Schema({
 const billCancelItemSchema = new mongoose.Schema({
   productId: {
     type: mongoose.Schema.Types.ObjectId,
-    ref: 'Product',
-    required: true
+    ref: 'Product'
+    // Not required - allow adding by name/code only
   },
   productCode: String,
   productName: {
@@ -144,12 +144,12 @@ const billCancelItemSchema = new mongoose.Schema({
   },
   price: {
     type: Number,
-    required: true,
+    default: 0,
     min: [0, 'Price cannot be negative']
   },
   total: {
     type: Number,
-    required: true,
+    default: 0,
     min: [0, 'Total cannot be negative']
   },
   reason: String,
@@ -438,6 +438,9 @@ const cashCollectionSchema = new mongoose.Schema({
     totalCollected: { type: Number, default: 0 },
     totalVariance: { type: Number, default: 0 },
     
+    // Bill Cancel Items at counter level (for admin edits)
+    billCancelItems: [billCancelItemSchema],
+    
     notes: String,
     submittedAt: { type: Date, default: Date.now }
   },
@@ -462,12 +465,18 @@ const cashCollectionSchema = new mongoose.Schema({
     creditReceivedCash: { type: Number, default: 0, min: 0 },
     creditReceivedCheque: { type: Number, default: 0, min: 0 },
     totalCreditReceived: { type: Number, default: 0, min: 0 },
+    // Credit Received Cash Denominations
+    creditReceivedCashDenominations: [denominationSchema],
+    creditReceivedCashCoins: { type: Number, default: 0, min: 0 },
     creditReceivedAt: { type: Date, default: Date.now },
     
     // Bounce Amount Received (bounced cheque recovery)
     bounceReceivedCash: { type: Number, default: 0, min: 0 },
     bounceReceivedCheque: { type: Number, default: 0, min: 0 },
     totalBounceReceived: { type: Number, default: 0, min: 0 },
+    // Bounce Received Cash Denominations
+    bounceReceivedCashDenominations: [denominationSchema],
+    bounceReceivedCashCoins: { type: Number, default: 0, min: 0 },
     bounceReceivedAt: { type: Date, default: Date.now },
     
     // Daily Expense timestamp
@@ -785,6 +794,14 @@ const cashCollectionSchema = new mongoose.Schema({
     index: true
   },
   
+  // Bill Cancel Stock Processing Flag
+  // When true, bill cancel items have been added back to inventory
+  // Prevents double-processing on multiple saves
+  billCancelStockProcessed: {
+    type: Boolean,
+    default: false
+  },
+  
   // Segregation tracking
   segregationStatus: {
     type: String,
@@ -974,7 +991,8 @@ cashCollectionSchema.pre('save', async function(next) {
   }
   
   // Calculate counter sales collection totals
-  if (this.counterSalesCollection && this.counterSalesCollection.orders) {
+  // SKIP aggregation if adminEditedCounterSales flag is set - admin has directly edited the totals
+  if (this.counterSalesCollection && this.counterSalesCollection.orders && !this.skipCounterSalesRecalculation) {
     const csc = this.counterSalesCollection;
     
     // Calculate each order's totals

@@ -1,10 +1,10 @@
 # 🔴 NETWORK CONNECTION TIMEOUT FIX
 
-## Error: `ERR_CONNECTION_TIMED_OUT` on `192.168.0.155:5000`
+## Error: `ERR_CONNECTION_TIMED_OUT` on `172.16.248.235:5000`
 
 ### ✅ Root Cause
 Your browser/app is trying to connect to **OLD IP** `192.168.0.155`
-Your **CURRENT IP** is `192.168.0.155` ✓
+Your **CURRENT IP** is `172.16.248.235` ✓
 
 ---
 
@@ -42,7 +42,7 @@ Get-Content admin-dashboard\.env | Select-String "VITE_API_URL"
 Get-Content driver-cash-app\.env | Select-String "EXPO_PUBLIC_API_URL"
 ```
 
-**All should show:** `192.168.0.155`
+**All should show:** `172.16.248.235`
 
 ---
 
@@ -71,7 +71,7 @@ npm start
 
 ```powershell
 # Test if port 5000 is accessible
-Test-NetConnection -ComputerName 192.168.0.155 -Port 5000
+Test-NetConnection -ComputerName 172.16.248.235 -Port 5000
 ```
 
 Should show: `TcpTestSucceeded : True`
@@ -96,13 +96,13 @@ Should show: `TcpTestSucceeded : True`
 If accessing from phone/tablet:
 
 1. Make sure device is on **same WiFi**
-2. Use computer's IP: `http://192.168.0.155:3000` (admin)
+2. Use computer's IP: `http://172.16.248.235:3000` (admin)
 3. Make sure Windows Firewall allows port 5000
 
 ---
 
 ## ⚡ Quick Test
 
-Open this in browser: `http://192.168.0.155:5000/health`
+Open this in browser: `http://172.16.248.235:5000/health`
 
 Should see: `{ status: "OK", message: "Server is running" }`

@@ -844,8 +844,35 @@ export const recordBounceRecovery = async (parentChequeId, recoveryData, userId)
       recoveryCheque = recoveryCheque[0];
       console.log(`✅ Recovery cheque created: ${chequeNumber} for ₹${recoveryAmount}`);
     } else {
-      // Cash recovery - no new cheque, just update parent
-      console.log(`✅ Cash recovery recorded: ₹${recoveryAmount} for cheque ${parentCheque.chequeNumber}`);
+      // Cash/Online recovery - ALSO create a recovery record to show in tree view
+      // This is needed for visibility in Cheque Management tree
+      recoveryCheque = await ChequeManagement.create([{
+        chequeNumber: `CASH-${Date.now().toString().slice(-6)}`, // Unique identifier for cash recovery
+        amount: recoveryAmount,
+        depositDate: new Date(),
+        bankName: recoveryMethod === 'Cash' ? 'CASH RECOVERY' : (recoveryMethod === 'Online' ? 'ONLINE RECOVERY' : 'CREDIT ADJUSTMENT'),
+        status: 'Cleared', // Cash is immediately cleared
+        retailerId: parentCheque.retailerId,
+        wholesalerId: parentCheque.wholesalerId,
+        retailerName: parentCheque.retailerName,
+        retailerPhone: parentCheque.retailerPhone,
+        shopType: parentCheque.shopType,
+        // Link to parent cheque
+        parentChequeId: parentCheque._id,
+        isRecoveryCheque: true,
+        bounceRecoveryMethod: recoveryMethod, // 'Cash', 'Online', 'Credit Adjustment'
+        recoveryAmount: recoveryAmount,
+        recoveryDate: new Date(),
+        recoveryCollectionId: collectionId,
+        source: 'Bounce Recovery',
+        remarks: remarks || `${recoveryMethod} recovery for bounced cheque ${parentCheque.chequeNumber}`,
+        clearedAt: new Date(), // Cash is immediately cleared
+        clearedBy: userId,
+        createdBy: userId
+      }], { session });
+
+      recoveryCheque = recoveryCheque[0];
+      console.log(`✅ ${recoveryMethod} recovery record created: ₹${recoveryAmount} for cheque ${parentCheque.chequeNumber}`);
     }
 
     // Update parent cheque's recovery tracking

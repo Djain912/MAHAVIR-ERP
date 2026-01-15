@@ -25,6 +25,23 @@ import { getAllWholesalers, createWholesaler } from '../services/wholesalerServi
 import { createCheque, searchBouncedCheques, recordBounceRecovery } from '../services/chequeService';
 import { createExpense } from '../services/expenseService';
 import { createLedgerEntry, searchInvoices } from '../services/creditLedgerService';
+import { getAllProducts } from '../services/productService';
+
+// Expense Categories - must match backend CashCollection model
+const EXPENSE_CATEGORIES = [
+  'COIN',
+  'TEA',
+  'Loder Lunch',
+  'Extra Loder',
+  '10 LODER',
+  'Office Supplies',
+  'Transport',
+  'Maintenance',
+  'Utilities',
+  'Salary Advance',
+  'Petty Cash',
+  'Other'
+];
 
 const CollectionDetails = () => {
   const { collectionId } = useParams();
@@ -43,6 +60,12 @@ const CollectionDetails = () => {
   const firstInputRef = useRef(null);
   const tableContainerRef = useRef(null);
   const shopInputRefs = useRef({});
+  
+  // Products for bill cancel item search
+  const [allProducts, setAllProducts] = useState([]);
+  const [productSearchTerm, setProductSearchTerm] = useState('');
+  const [showProductDropdown, setShowProductDropdown] = useState(null); // 'picklist' or 'counter'
+  const [filteredProducts, setFilteredProducts] = useState([]);
   
   // Shop search
   const [shops, setShops] = useState([]);
@@ -133,10 +156,7 @@ const CollectionDetails = () => {
     driverName: '',
     mgr: '',
     invoiceNumber: '',
-    creditDate: '',
-    // Denomination breakdown for cash
-    denominations: { 2000: 0, 500: 0, 200: 0, 100: 0, 50: 0, 20: 0, 10: 0 },
-    coins: 0
+    creditDate: ''
   });
 
   // Bounce Received allocations
@@ -155,10 +175,7 @@ const CollectionDetails = () => {
     chequeNumber: '',
     chequeDate: '',
     recoveryBankName: '',
-    remarks: '',
-    // Denomination breakdown for cash
-    denominations: { 2000: 0, 500: 0, 200: 0, 100: 0, 50: 0, 20: 0, 10: 0 },
-    coins: 0
+    remarks: ''
   });
   // Bounced cheque search state
   const [bouncedChequeSearch, setBouncedChequeSearch] = useState('');
@@ -236,7 +253,31 @@ const CollectionDetails = () => {
   useEffect(() => {
     fetchCollectionDetails();
     fetchShops();
+    fetchProducts();
   }, [collectionId]);
+  
+  // Fetch all products for bill cancel item search
+  const fetchProducts = async () => {
+    try {
+      const products = await getAllProducts(true);
+      setAllProducts(Array.isArray(products) ? products : []);
+    } catch (error) {
+      console.error('Failed to fetch products:', error);
+    }
+  };
+  
+  // Filter products based on search term
+  useEffect(() => {
+    if (productSearchTerm.length >= 2) {
+      const filtered = allProducts.filter(p => 
+        (p.name || '').toLowerCase().includes(productSearchTerm.toLowerCase()) ||
+        (p.code || '').toLowerCase().includes(productSearchTerm.toLowerCase())
+      ).slice(0, 10);
+      setFilteredProducts(filtered);
+    } else {
+      setFilteredProducts([]);
+    }
+  }, [productSearchTerm, allProducts]);
 
   useEffect(() => {
     // Close dropdown when clicking outside
@@ -430,9 +471,7 @@ const CollectionDetails = () => {
         shopId: '', shopName: '',
         cashAmount: '', chequeAmount: '', chequeNumber: '',
         chequeDate: '', bankName: '', remarks: '',
-        driverName: '', mgr: '', invoiceNumber: '', creditDate: '',
-        denominations: { 2000: 0, 500: 0, 200: 0, 100: 0, 50: 0, 20: 0, 10: 0 },
-        coins: 0
+        driverName: '', mgr: '', invoiceNumber: '', creditDate: ''
       });
     } else if (activeTab === 'bounceReceived') {
       setBounceReceivedForm({
@@ -448,9 +487,7 @@ const CollectionDetails = () => {
         chequeNumber: '',
         chequeDate: '',
         recoveryBankName: '',
-        remarks: '',
-        denominations: { 2000: 0, 500: 0, 200: 0, 100: 0, 50: 0, 20: 0, 10: 0 },
-        coins: 0
+        remarks: ''
       });
       setBouncedChequeSearch('');
       setBouncedChequeResults([]);
@@ -995,6 +1032,26 @@ const CollectionDetails = () => {
       });
     }
     
+    // ========== ADD CREDIT RECEIVED CASH DENOMINATIONS ==========
+    if (collection?.commonCollection?.creditReceivedCashDenominations) {
+      collection.commonCollection.creditReceivedCashDenominations.forEach(d => {
+        if (driverDenoms.hasOwnProperty(d.noteValue)) {
+          driverDenoms[d.noteValue] += d.noteCount || 0;
+        }
+      });
+      driverDenoms.coins += collection.commonCollection.creditReceivedCashCoins || 0;
+    }
+    
+    // ========== ADD BOUNCE RECEIVED CASH DENOMINATIONS ==========
+    if (collection?.commonCollection?.bounceReceivedCashDenominations) {
+      collection.commonCollection.bounceReceivedCashDenominations.forEach(d => {
+        if (driverDenoms.hasOwnProperty(d.noteValue)) {
+          driverDenoms[d.noteValue] += d.noteCount || 0;
+        }
+      });
+      driverDenoms.coins += collection.commonCollection.bounceReceivedCashCoins || 0;
+    }
+    
     // Fallback to legacy denominations if V2 collections not available
     if (!collection?.picklistCollection && !collection?.manualProductsCollection && !collection?.counterSalesCollection) {
       if (collection?.denominations) {
@@ -1064,14 +1121,11 @@ const CollectionDetails = () => {
     return remaining;
   };
 
-  // Check if denomination entry exceeds available
+  // Check if denomination entry exceeds available (only for cash tab, not credit/bounce received)
   const isDenominationExceeded = (noteValue, count, formType = 'cash') => {
+    if (formType !== 'cash') return false; // No denomination tracking for credit/bounce received
     const remaining = getRemainingDenominations();
-    const currentFormCount = formType === 'cash' 
-      ? (cashForm.denominations[noteValue] || 0)
-      : formType === 'creditReceived'
-        ? (creditReceivedForm.denominations[noteValue] || 0)
-        : (bounceReceivedForm.denominations[noteValue] || 0);
+    const currentFormCount = cashForm.denominations[noteValue] || 0;
     
     // Available = remaining + what's currently in this form (since it's not saved yet)
     const available = (remaining[noteValue] || 0) + currentFormCount;
@@ -1086,20 +1140,14 @@ const CollectionDetails = () => {
     return denomTotal + (parseFloat(cashForm.coins) || 0);
   };
 
-  // Calculate denomination total from creditReceivedForm
+  // Calculate denomination total from creditReceivedForm (just returns cash amount since no denominations)
   const getCreditReceivedDenominationTotal = () => {
-    const denomTotal = Object.entries(creditReceivedForm.denominations).reduce((sum, [noteValue, count]) => {
-      return sum + (parseInt(noteValue) * (parseInt(count) || 0));
-    }, 0);
-    return denomTotal + (parseFloat(creditReceivedForm.coins) || 0);
+    return parseFloat(creditReceivedForm.cashAmount) || 0;
   };
 
-  // Calculate denomination total from bounceReceivedForm
+  // Calculate denomination total from bounceReceivedForm (just returns cash amount since no denominations)
   const getBounceReceivedDenominationTotal = () => {
-    const denomTotal = Object.entries(bounceReceivedForm.denominations).reduce((sum, [noteValue, count]) => {
-      return sum + (parseInt(noteValue) * (parseInt(count) || 0));
-    }, 0);
-    return denomTotal + (parseFloat(bounceReceivedForm.coins) || 0);
+    return parseFloat(bounceReceivedForm.cashAmount) || 0;
   };
 
   // Check if any denomination in cashForm exceeds available
@@ -1116,32 +1164,14 @@ const CollectionDetails = () => {
     return false;
   };
 
-  // Check if any denomination in creditReceivedForm exceeds available  
+  // Check if any denomination in creditReceivedForm exceeds available (no longer using denominations)
   const hasCreditReceivedDenominationExceeded = () => {
-    const remaining = getRemainingDenominations();
-    for (const [noteValue, count] of Object.entries(creditReceivedForm.denominations)) {
-      if ((count || 0) > (remaining[noteValue] || 0)) {
-        return true;
-      }
-    }
-    if ((creditReceivedForm.coins || 0) > (remaining.coins || 0)) {
-      return true;
-    }
-    return false;
+    return false; // No denomination tracking for credit received
   };
 
-  // Check if any denomination in bounceReceivedForm exceeds available
+  // Check if any denomination in bounceReceivedForm exceeds available (no longer using denominations)
   const hasBounceReceivedDenominationExceeded = () => {
-    const remaining = getRemainingDenominations();
-    for (const [noteValue, count] of Object.entries(bounceReceivedForm.denominations)) {
-      if ((count || 0) > (remaining[noteValue] || 0)) {
-        return true;
-      }
-    }
-    if ((bounceReceivedForm.coins || 0) > (remaining.coins || 0)) {
-      return true;
-    }
-    return false;
+    return false; // No denomination tracking for bounce received
   };
 
   // Cash handlers
@@ -1504,17 +1534,27 @@ const CollectionDetails = () => {
     try {
       // Search from collection's counter sales orders
       const orders = collection?.counterSalesCollection?.orders || [];
+      console.log('[BillCancel Debug] Searching from orders:', orders);
+      
       const filtered = orders.filter(order => 
         (order.orderNumber && order.orderNumber.toLowerCase().includes(searchTerm.toLowerCase())) ||
         (order.customerName && order.customerName.toLowerCase().includes(searchTerm.toLowerCase()))
-      ).map(order => ({
-        _id: order.counterSaleOrderId || order._id,
-        orderNumber: order.orderNumber,
-        customerName: order.customerName,
-        customerPhone: order.customerPhone,
-        totalAmount: order.expectedAmount || 0,
-        billCancelAmount: order.totalBillCancelAmount || 0
-      }));
+      ).map(order => {
+        console.log('[BillCancel Debug] Mapping order:', {
+          subdocId: order._id,
+          counterSaleOrderId: order.counterSaleOrderId,
+          orderNumber: order.orderNumber
+        });
+        return {
+          _id: order.counterSaleOrderId || order._id,
+          counterSaleOrderId: order.counterSaleOrderId, // Explicitly store this
+          orderNumber: order.orderNumber,
+          customerName: order.customerName,
+          customerPhone: order.customerPhone,
+          totalAmount: order.expectedAmount || 0,
+          billCancelAmount: order.totalBillCancelAmount || 0
+        };
+      });
 
       setCounterSaleBills(filtered);
       setShowCounterSaleBillDropdown(true);
@@ -1525,14 +1565,20 @@ const CollectionDetails = () => {
 
   // Handle selecting a counter sale bill
   const handleSelectCounterSaleBill = (bill, formType) => {
+    console.log('[BillCancel Debug] Selected bill:', bill, 'formType:', formType);
+    
     setSelectedCounterSaleBill(bill);
     setCounterSaleBillSearch(bill.orderNumber);
     setShowCounterSaleBillDropdown(false);
 
+    // Use counterSaleOrderId if available, otherwise fall back to _id
+    const orderId = bill.counterSaleOrderId || bill._id;
+    console.log('[BillCancel Debug] Using orderId:', orderId);
+
     if (formType === 'billCancelled') {
       setBillCancelledForm({
         ...billCancelledForm,
-        counterSaleOrderId: bill._id,
+        counterSaleOrderId: orderId,
         orderNumber: bill.orderNumber,
         customerName: bill.customerName,
         customerPhone: bill.customerPhone,
@@ -1635,6 +1681,10 @@ const CollectionDetails = () => {
 
   // Bill Cancelled handlers
   const handleAddBillCancelled = () => {
+    console.log('[BillCancel Debug] handleAddBillCancelled called');
+    console.log('[BillCancel Debug] selectedCounterSaleBill:', selectedCounterSaleBill);
+    console.log('[BillCancel Debug] billCancelledForm:', billCancelledForm);
+    
     if (!selectedCounterSaleBill) {
       toast.error('Please select a Counter Sales bill');
       return;
@@ -1665,6 +1715,7 @@ const CollectionDetails = () => {
       createdAt: new Date().toISOString()
     };
 
+    console.log('[BillCancel Debug] Creating allocation:', newAllocation);
     setBillCancelledAllocations(prev => [...prev, newAllocation]);
     toast.success(`Bill cancellation of ₹${cancelledAmount.toLocaleString()} allocated to ${billCancelledForm.orderNumber}`);
 
@@ -1760,15 +1811,6 @@ const CollectionDetails = () => {
       return;
     }
 
-    // Build denominations array for the allocation
-    const denominationsArray = Object.entries(creditReceivedForm.denominations)
-      .filter(([_, count]) => parseInt(count) > 0)
-      .map(([noteValue, noteCount]) => ({
-        noteValue: parseInt(noteValue),
-        noteCount: parseInt(noteCount),
-        totalValue: parseInt(noteValue) * parseInt(noteCount)
-      }));
-
     // Auto-detect bill reference with collectionId for credit recovery tracking
     const billReference = detectBillReference(creditReceivedForm.shopId, creditReceivedForm.shopName);
     if (billReference) {
@@ -1782,8 +1824,6 @@ const CollectionDetails = () => {
       chequeAmount,
       totalAmount,
       status: 'Pending',
-      denominations: denominationsArray,
-      coins: parseFloat(creditReceivedForm.coins) || 0,
       billReference: billReference,
       id: Date.now() 
     };
@@ -1807,9 +1847,7 @@ const CollectionDetails = () => {
       driverName: '',
       mgr: '',
       invoiceNumber: '',
-      creditDate: '',
-      denominations: { 2000: 0, 500: 0, 200: 0, 100: 0, 50: 0, 20: 0, 10: 0 },
-      coins: 0
+      creditDate: ''
     });
     
     // Reset search states
@@ -1903,17 +1941,6 @@ const CollectionDetails = () => {
       return;
     }
 
-    // Build denominations array for cash recovery
-    const denominationsArray = recoveryMethod === 'Cash' 
-      ? Object.entries(bounceReceivedForm.denominations)
-          .filter(([_, count]) => parseInt(count) > 0)
-          .map(([noteValue, noteCount]) => ({
-            noteValue: parseInt(noteValue),
-            noteCount: parseInt(noteCount),
-            totalValue: parseInt(noteValue) * parseInt(noteCount)
-          }))
-      : [];
-
     // Store locally - API will be called when collection is saved
     const newAllocation = {
       id: Date.now(),
@@ -1932,8 +1959,6 @@ const CollectionDetails = () => {
       chequeDate: recoveryMethod === 'Cheque' ? bounceReceivedForm.chequeDate : null,
       recoveryBankName: recoveryMethod === 'Cheque' ? bounceReceivedForm.recoveryBankName : null,
       remarks: bounceReceivedForm.remarks,
-      denominations: denominationsArray,
-      coins: recoveryMethod === 'Cash' ? (parseFloat(bounceReceivedForm.coins) || 0) : 0,
       status: 'Pending', // Will be updated when saved
       // Store recovery data for API call when saving
       recoveryData: {
@@ -1944,9 +1969,7 @@ const CollectionDetails = () => {
         chequeNumber: recoveryMethod === 'Cheque' ? bounceReceivedForm.chequeNumber : null,
         chequeDate: recoveryMethod === 'Cheque' ? bounceReceivedForm.chequeDate : null,
         bankName: recoveryMethod === 'Cheque' ? bounceReceivedForm.recoveryBankName : null,
-        remarks: bounceReceivedForm.remarks || '',
-        denominations: denominationsArray,
-        coins: recoveryMethod === 'Cash' ? (parseFloat(bounceReceivedForm.coins) || 0) : 0
+        remarks: bounceReceivedForm.remarks || ''
       }
     };
 
@@ -1969,9 +1992,7 @@ const CollectionDetails = () => {
       chequeNumber: '',
       chequeDate: '',
       recoveryBankName: '',
-      remarks: '',
-      denominations: { 2000: 0, 500: 0, 200: 0, 100: 0, 50: 0, 20: 0, 10: 0 },
-      coins: 0
+      remarks: ''
     });
     setBouncedChequeSearch('');
     setBouncedChequeResults([]);
@@ -2063,18 +2084,27 @@ const CollectionDetails = () => {
       creditReceivedCheque: collection?.commonCollection?.creditReceivedCheque || collection?.creditReceivedCheque || 0,
       bounceReceivedCash: collection?.commonCollection?.bounceReceivedCash || collection?.bounceReceivedCash || 0,
       bounceReceivedCheque: collection?.commonCollection?.bounceReceivedCheque || collection?.bounceReceivedCheque || 0,
-      dailyExpenseAmount: collection?.commonCollection?.dailyExpenseAmount || collection?.dailyExpenseAmount || 0,
+      // Multiple expenses array (NEW structure)
+      expenses: collection?.commonCollection?.expenses || [],
+      // Legacy single expense (for backward compatibility)
+      dailyExpenseAmount: collection?.commonCollection?.totalExpenseAmount || collection?.commonCollection?.dailyExpenseAmount || collection?.dailyExpenseAmount || 0,
       emptyBottlesReceived: collection?.commonCollection?.emptyBottlesReceived || collection?.emptyBottlesReceived || 0,
-      // Picklist fields - Cash, Cheque, Credit
-      picklistCash: collection?.picklistCollection?.cashCollection?.totalCash || collection?.totalCashCollected || 0,
-      picklistCheque: collection?.picklistCollection?.chequeCollection?.totalChequeReceived || collection?.picklistCollection?.chequeAmount || collection?.totalChequeReceived || 0,
-      picklistCredit: collection?.picklistCollection?.creditCollection?.totalCreditGiven || collection?.picklistCollection?.creditAmount || collection?.totalCreditGiven || 0,
-      picklistBillCancel: collection?.picklistCollection?.billCancelAmount || collection?.totalBillCancelAmount || 0,
-      // Counter Sales fields - Cash, Cheque, Credit
-      counterSalesCash: collection?.counterSalesCollection?.totalCashCollected || 0,
-      counterSalesCheque: collection?.counterSalesCollection?.totalChequeCollected || 0,
-      counterSalesCredit: collection?.counterSalesCollection?.totalCreditGiven || 0,
-      counterSalesBillCancel: collection?.counterSalesCollection?.totalBillCancelAmount || 0
+      // Picklist fields - Expected, Cash, Cheque, Credit, Bill Cancel
+      picklistExpected: collection?.picklistCollection?.expectedAmount || 0,
+      picklistCash: collection?.picklistCollection?.cashCollection?.totalCash || collection?.picklistCollection?.totalCashCollected || 0,
+      picklistCheque: collection?.picklistCollection?.chequeAmount || collection?.picklistCollection?.chequeCollection?.totalChequeReceived || 0,
+      picklistCredit: collection?.picklistCollection?.creditAmount || collection?.picklistCollection?.creditCollection?.totalCreditGiven || 0,
+      picklistBillCancel: collection?.picklistCollection?.totalBillCancelAmount || collection?.picklistCollection?.billCancelAmount || 0,
+      // Picklist Bill Cancel Items array
+      picklistBillCancelItems: collection?.picklistCollection?.billCancelItems || [],
+      // Counter Sales fields - Expected, Cash, Cheque, Credit, Bill Cancel
+      counterSalesExpected: collection?.counterSalesCollection?.expectedAmount || collection?.counterSalesCollection?.totalExpected || 0,
+      counterSalesCash: collection?.counterSalesCollection?.cashCollection?.totalCash || collection?.counterSalesCollection?.totalCashCollected || 0,
+      counterSalesCheque: collection?.counterSalesCollection?.chequeAmount || collection?.counterSalesCollection?.totalChequeCollected || 0,
+      counterSalesCredit: collection?.counterSalesCollection?.creditAmount || collection?.counterSalesCollection?.totalCreditGiven || 0,
+      counterSalesBillCancel: collection?.counterSalesCollection?.totalBillCancelAmount || 0,
+      // Counter Sales Bill Cancel Items array
+      counterBillCancelItems: collection?.counterSalesCollection?.billCancelItems || []
     });
     setIsEditingSourceData(true);
   };
@@ -2085,10 +2115,12 @@ const CollectionDetails = () => {
       setLoading(true);
       
       // Parse all values
+      const picklistExpected = parseFloat(editSourceForm.picklistExpected) || 0;
       const picklistCash = parseFloat(editSourceForm.picklistCash) || 0;
       const picklistCheque = parseFloat(editSourceForm.picklistCheque) || 0;
       const picklistCredit = parseFloat(editSourceForm.picklistCredit) || 0;
       const picklistBillCancel = parseFloat(editSourceForm.picklistBillCancel) || 0;
+      const counterSalesExpected = parseFloat(editSourceForm.counterSalesExpected) || 0;
       const counterSalesCash = parseFloat(editSourceForm.counterSalesCash) || 0;
       const counterSalesCheque = parseFloat(editSourceForm.counterSalesCheque) || 0;
       const counterSalesCredit = parseFloat(editSourceForm.counterSalesCredit) || 0;
@@ -2111,55 +2143,108 @@ const CollectionDetails = () => {
       // Calculate total collected (for variance)
       const totalCollected = totalCashCollected + totalChequeCollected + totalCreditReceived + totalBounceReceived;
       
-      // Get expected amount from driverLoad or existing
-      const expectedCollection = collection?.expectedCollection || collection?.driverLoadId?.totalExpectedCollection || 0;
-      
+      // Calculate expected collection (sum of both sections)
+      const expectedCollection = picklistExpected + counterSalesExpected;
       // VARIANCE = Expected - (Cash + Cheque + Credit + BillCancel + DailyExpense)
       // What driver accounts for: money collected + credit given + bill cancel + daily expense
       const totalAccountedFor = totalCashCollected + totalChequeCollected + totalCreditGiven + totalBillCancelAmount + dailyExpenseAmount;
       const diffAmount = expectedCollection - totalAccountedFor;
       
+      // Calculate section variances
+      const picklistVariance = picklistExpected - (picklistBillCancel + picklistCash + picklistCheque + picklistCredit + dailyExpenseAmount);
+      const counterVariance = counterSalesExpected - (counterSalesBillCancel + counterSalesCash + counterSalesCheque + counterSalesCredit);
+      
       // Build update payload with all editable source data
       const updateData = {
-        // Update commonCollection
+        // Update expectedCollection
+        expectedCollection,
+        // Update commonCollection - Preserve existing denominations and other fields
         commonCollection: {
-          ...collection.commonCollection,
+          ...(collection.commonCollection || {}),
           creditReceivedCash,
           creditReceivedCheque,
           bounceReceivedCash,
           bounceReceivedCheque,
           dailyExpenseAmount,
+          totalExpenseAmount: dailyExpenseAmount, // Keep in sync
           emptyBottlesReceived,
           totalCreditReceived,
-          totalBounceReceived
+          totalBounceReceived,
+          // Use edited expenses array from form (or preserve original if not edited)
+          expenses: editSourceForm.expenses && editSourceForm.expenses.length > 0 
+            ? editSourceForm.expenses.filter(exp => exp.category || exp.amount > 0)
+            : (collection?.commonCollection?.expenses || [])
         },
         // Update picklistCollection with all fields
         picklistCollection: {
-          ...collection.picklistCollection,
+          ...(collection.picklistCollection || {}),
+          expectedAmount: picklistExpected,
           cashCollection: {
-            ...collection.picklistCollection?.cashCollection,
+            ...(collection.picklistCollection?.cashCollection || {}),
             totalCash: picklistCash,
             totalCashCollected: picklistCash
           },
           chequeCollection: {
-            ...collection.picklistCollection?.chequeCollection,
+            ...(collection.picklistCollection?.chequeCollection || {}),
             totalChequeReceived: picklistCheque
           },
           creditCollection: {
-            ...collection.picklistCollection?.creditCollection,
+            ...(collection.picklistCollection?.creditCollection || {}),
             totalCreditGiven: picklistCredit
           },
           chequeAmount: picklistCheque,
           creditAmount: picklistCredit,
-          billCancelAmount: picklistBillCancel
+          billCancelAmount: picklistBillCancel,
+          totalBillCancelAmount: picklistBillCancel,
+          // Bill Cancel Items array (edited) - format properly
+          billCancelItems: (editSourceForm.picklistBillCancelItems || collection?.picklistCollection?.billCancelItems || [])
+            .filter(item => item.productName && item.quantity > 0)
+            .map(item => ({
+              productId: item.productId || undefined,
+              productCode: item.productCode || '',
+              productName: item.productName,
+              quantity: parseFloat(item.quantity) || 0,
+              price: parseFloat(item.price) || 0,
+              total: (parseFloat(item.quantity) || 0) * (parseFloat(item.price) || 0)
+            })),
+          // Recalculate picklist variance: Expected - (BillCancel + Cash + Cheque + Credit + DailyExpense)
+          variance: picklistVariance
         },
-        // Update counterSalesCollection with all fields
+        // Update counterSalesCollection with correct structure matching driver app
         counterSalesCollection: {
-          ...collection.counterSalesCollection,
+          ...(collection.counterSalesCollection || {}),
+          // Use same field names as driver app formatSection
+          expectedAmount: counterSalesExpected,
+          totalExpected: counterSalesExpected, // Keep for backward compat
+          // Cash in nested cashCollection structure
+          cashCollection: {
+            ...(collection.counterSalesCollection?.cashCollection || {}),
+            totalCash: counterSalesCash
+          },
+          // Cheque and Credit at root level (simplified)
+          chequeAmount: counterSalesCheque,
+          creditAmount: counterSalesCredit,
+          // Bill Cancel
+          totalBillCancelAmount: counterSalesBillCancel,
+          billCancelAmount: counterSalesBillCancel,
+          // Bill Cancel Items array (edited) - format properly
+          billCancelItems: (editSourceForm.counterBillCancelItems || collection?.counterSalesCollection?.billCancelItems || [])
+            .filter(item => item.productName && item.quantity > 0)
+            .map(item => ({
+              productId: item.productId || undefined,
+              productCode: item.productCode || '',
+              productName: item.productName,
+              quantity: parseFloat(item.quantity) || 0,
+              price: parseFloat(item.price) || 0,
+              total: (parseFloat(item.quantity) || 0) * (parseFloat(item.price) || 0)
+            })),
+          // Legacy fields for backward compat
           totalCashCollected: counterSalesCash,
           totalChequeCollected: counterSalesCheque,
           totalCreditGiven: counterSalesCredit,
-          totalBillCancelAmount: counterSalesBillCancel
+          // Recalculate counter variance: Expected - (BillCancel + Cash + Cheque + Credit) - NO expenses
+          variance: counterVariance,
+          totalVariance: counterVariance
         },
         // Flag to recalculate grand totals on backend
         recalculateGrandTotals: true
@@ -2174,6 +2259,8 @@ const CollectionDetails = () => {
         commonCollection: updateData.commonCollection,
         picklistCollection: updateData.picklistCollection,
         counterSalesCollection: updateData.counterSalesCollection,
+        // Update expected collection
+        expectedCollection,
         // Also update flat fields for backward compatibility
         totalCashCollected,
         totalChequeReceived: totalChequeCollected,
@@ -2190,6 +2277,7 @@ const CollectionDetails = () => {
         // Update grandTotals for UI consistency
         grandTotals: {
           ...prev.grandTotals,
+          totalExpected: expectedCollection,
           totalCashCollected,
           totalChequeCollected,
           totalCreditGiven,
@@ -2357,6 +2445,8 @@ const CollectionDetails = () => {
       console.log('[Save] Credit Received Count:', creditReceivedAllocations.length);
       console.log('[Save] Bounce Received Count:', bounceReceivedAllocations.length);
       console.log('[Save] Main Cheque Allocations Count:', chequeAllocations.length);
+      console.log('[Save] Bill Cancelled Count:', billCancelledAllocations.length);
+      console.log('[Save] Bill Cancelled Data:', JSON.stringify(data.billCancelledAllocations, null, 2));
       console.log('[Save] Credit Received Data:', JSON.stringify(creditReceivedAllocations, null, 2));
       console.log('[Save] Bounce Received Data:', JSON.stringify(bounceReceivedAllocations, null, 2));
       console.log('[Save] Main Cheque Allocations Data:', JSON.stringify(chequeAllocations, null, 2));
@@ -2821,63 +2911,16 @@ const CollectionDetails = () => {
           </div>
         </div>
       </div>
-
-      {/* Collection Breakdown - Compact View */}
-      <div className="mb-3 bg-white border border-gray-300 rounded overflow-hidden">
-        <div className="bg-gray-800 text-white px-3 py-1.5 text-xs font-bold flex justify-between items-center">
-          <span>COLLECTION BREAKDOWN</span>
-          <button
-            onClick={initializeEditSourceForm}
-            className="flex items-center gap-1 px-2 py-0.5 bg-white text-black text-xs rounded hover:bg-gray-200"
-            title="Edit source amounts"
-          >
-            <FaEdit className="text-xs" /> Edit Source
-          </button>
-        </div>
-        <div className="p-2">
-          {/* Picklist Collection */}
-          {collection.picklistCollection && (
-            <div className="mb-2 pb-2 border-b border-gray-200">
-              <div className="flex justify-between items-center mb-1">
-                <span className="text-xs font-bold text-gray-700">PICKLIST</span>
-                <span className="text-xs text-gray-600">Expected: {formatCurrency(collection.picklistCollection.expectedAmount || 0)}</span>
-              </div>
-              <div className="grid grid-cols-4 gap-1 text-xs">
-                <div className="text-gray-700">Cash: <span className="font-bold text-gray-700">{formatCurrency(collection.picklistCollection.cashCollection?.totalCash || 0)}</span></div>
-                <div className="text-gray-700">Cheque: <span className="font-bold text-gray-700">{formatCurrency(collection.picklistCollection.chequeAmount || 0)}</span></div>
-                <div className="text-gray-700">Credit: <span className="font-bold text-gray-700">{formatCurrency(collection.picklistCollection.creditAmount || 0)}</span></div>
-                <div className={`text-xs font-bold ${collection.picklistCollection.variance >= 0 ? 'text-gray-700' : 'text-gray-700'}`}>
-                  Variance: {collection.picklistCollection.variance >= 0 ? '+' : ''}{formatCurrency(collection.picklistCollection.variance || 0)}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Counter Sales Collection */}
-          {collection.counterSalesCollection && (
-            <div className="mb-2">
-              <div className="flex justify-between items-center mb-1">
-                <span className="text-xs font-bold text-gray-700">COUNTER SALES</span>
-                <span className="text-xs text-gray-600">Expected: {formatCurrency(collection.counterSalesCollection.totalExpected || 0)}</span>
-              </div>
-              <div className="grid grid-cols-4 gap-1 text-xs">
-                <div className="text-gray-700">Cash: <span className="font-bold text-gray-700">{formatCurrency(collection.counterSalesCollection.totalCashCollected || 0)}</span></div>
-                <div className="text-gray-700">Cheque: <span className="font-bold text-gray-700">{formatCurrency(collection.counterSalesCollection.totalChequeCollected || 0)}</span></div>
-                <div className="text-gray-700">Credit: <span className="font-bold text-gray-700">{formatCurrency(collection.counterSalesCollection.totalCreditGiven || 0)}</span></div>
-                <div className={`text-xs font-bold ${collection.counterSalesCollection.totalVariance >= 0 ? 'text-gray-700' : 'text-gray-700'}`}>
-                  Variance: {collection.counterSalesCollection.totalVariance >= 0 ? '+' : ''}{formatCurrency(collection.counterSalesCollection.totalVariance || 0)}
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Denomination Summary with Edit Option */}
-      {collection.denominations && collection.denominations.length > 0 && (
+       {/* Denomination Summary with Edit Option */}
+      {(() => {
+        // Check if ANY denominations exist (from main collection OR credit/bounce received)
+        const allDenoms = getDriverDenominations();
+        const hasDenominations = [2000, 500, 200, 100, 50, 20, 10].some(note => (allDenoms[note] || 0) > 0) || (allDenoms.coins || 0) > 0;
+        return hasDenominations;
+      })() && (
         <div className="mb-3 bg-gray-50 border border-gray-300 rounded p-2">
           <div className="flex justify-between items-center mb-1">
-            <div className="text-xs font-bold text-gray-700">CASH DENOMINATIONS</div>
+            <div className="text-xs font-bold text-gray-700">TOTAL CASH DENOMINATIONS</div>
             {!isAlreadySegregated && (
               <button
                 onClick={() => {
@@ -2886,13 +2929,9 @@ const CollectionDetails = () => {
                     toast.error('Invalid password');
                     return;
                   }
-                  // Initialize edit form with current values
-                  const denoms = { 2000: 0, 500: 0, 200: 0, 100: 0, 50: 0, 20: 0, 10: 0, coins: collection.coins || 0 };
-                  collection.denominations.forEach(d => {
-                    if (denoms.hasOwnProperty(d.noteValue)) {
-                      denoms[d.noteValue] = d.noteCount || 0;
-                    }
-                  });
+                  // Initialize edit form with current values (from all sources)
+                  const allDenoms = getDriverDenominations();
+                  const denoms = { 2000: allDenoms[2000] || 0, 500: allDenoms[500] || 0, 200: allDenoms[200] || 0, 100: allDenoms[100] || 0, 50: allDenoms[50] || 0, 20: allDenoms[20] || 0, 10: allDenoms[10] || 0, coins: allDenoms.coins || 0 };
                   setEditDenominations(denoms);
                   setShowEditDenominationModal(true);
                 }}
@@ -2904,9 +2943,9 @@ const CollectionDetails = () => {
           </div>
           <div className="flex flex-wrap gap-1.5">
             {[2000, 500, 200, 100, 50, 20, 10].map(noteValue => {
-              const totalCount = collection.denominations
-                .filter(d => d.noteValue === noteValue)
-                .reduce((sum, d) => sum + (d.noteCount || 0), 0);
+              // Show denominations from ALL sources (using getDriverDenominations which includes credit/bounce received)
+              const allDenoms = getDriverDenominations();
+              const totalCount = allDenoms[noteValue] || 0;
               if (totalCount === 0) return null;
               return (
                 <span key={noteValue} className="text-xs bg-white border border-gray-300 px-2 py-0.5 rounded">
@@ -2915,133 +2954,380 @@ const CollectionDetails = () => {
                 </span>
               );
             })}
-            {(collection.coins || 0) > 0 && (
-              <span className="text-xs bg-white border border-gray-300 px-2 py-0.5 rounded">
-                <span className="font-bold text-gray-700">Coins</span>
-                <span className="text-gray-600 ml-1">₹{collection.coins}</span>
-              </span>
-            )}
+            {(() => {
+              // Show coins from ALL sources
+              const allDenoms = getDriverDenominations();
+              const totalCoins = allDenoms.coins || 0;
+              if (totalCoins <= 0) return null;
+              return (
+                <span className="text-xs bg-white border border-gray-300 px-2 py-0.5 rounded">
+                  <span className="font-bold text-gray-700">Coins</span>
+                  <span className="text-gray-600 ml-1">₹{totalCoins}</span>
+                </span>
+              );
+            })()}
           </div>
           {/* Show calculated total */}
           <div className="mt-1 text-xs text-gray-600">
-            Total: ₹{(collection.denominations.reduce((sum, d) => sum + (d.noteValue * d.noteCount), 0) + (collection.coins || 0)).toLocaleString()}
+            Total: ₹{(() => {
+              const allDenoms = getDriverDenominations();
+              const grandTotal = [2000, 500, 200, 100, 50, 20, 10].reduce((sum, note) => sum + (note * (allDenoms[note] || 0)), 0) + (allDenoms.coins || 0);
+              return grandTotal.toLocaleString();
+            })()}
+          </div>
+          
+          {/* Section-wise Denomination Breakdown */}
+          <div className="mt-3 pt-2 border-t border-gray-300">
+            <div className="text-xs font-bold text-gray-600 mb-2">SECTION-WISE BREAKDOWN</div>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-2">
+              {/* Picklist Section */}
+              {collection?.picklistCollection?.cashCollection?.denominations?.length > 0 && (
+                <div className="bg-blue-50 border border-blue-200 rounded p-2">
+                  <div className="text-xs font-bold text-blue-800 mb-1">📦 PICKLIST</div>
+                  <div className="flex flex-wrap gap-1">
+                    {[2000, 500, 200, 100, 50, 20, 10].map(noteValue => {
+                      const count = collection.picklistCollection.cashCollection.denominations
+                        .filter(d => d.noteValue === noteValue)
+                        .reduce((sum, d) => sum + (d.noteCount || 0), 0);
+                      if (count === 0) return null;
+                      return (
+                        <span key={noteValue} className="text-[10px] bg-white border border-blue-300 px-1 py-0.5 rounded">
+                          ₹{noteValue}×{count}
+                        </span>
+                      );
+                    })}
+                    {(collection.picklistCollection.cashCollection.coins || 0) > 0 && (
+                      <span className="text-[10px] bg-white border border-blue-300 px-1 py-0.5 rounded">
+                        Coins ₹{collection.picklistCollection.cashCollection.coins}
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-[10px] text-blue-700 font-bold mt-1">
+                    Total: ₹{(collection.picklistCollection.cashCollection.denominations.reduce((sum, d) => sum + ((d.noteValue || 0) * (d.noteCount || 0)), 0) + (collection.picklistCollection.cashCollection.coins || 0)).toLocaleString()}
+                  </div>
+                </div>
+              )}
+
+              {/* Counter Sales Section */}
+              {(() => {
+                // Calculate counter sales denominations from orders
+                const counterDenoms = { 2000: 0, 500: 0, 200: 0, 100: 0, 50: 0, 20: 0, 10: 0 };
+                let counterCoins = 0;
+                if (collection?.counterSalesCollection?.orders) {
+                  collection.counterSalesCollection.orders.forEach(order => {
+                    if (order.cashCollection?.denominations) {
+                      order.cashCollection.denominations.forEach(d => {
+                        if (counterDenoms.hasOwnProperty(d.noteValue)) {
+                          counterDenoms[d.noteValue] += d.noteCount || 0;
+                        }
+                      });
+                      counterCoins += order.cashCollection.coins || 0;
+                    }
+                  });
+                }
+                const hasCounterDenoms = Object.values(counterDenoms).some(v => v > 0) || counterCoins > 0;
+                if (!hasCounterDenoms) return null;
+                
+                return (
+                  <div className="bg-green-50 border border-green-200 rounded p-2">
+                    <div className="text-xs font-bold text-green-800 mb-1">🛒 COUNTER SALES</div>
+                    <div className="flex flex-wrap gap-1">
+                      {[2000, 500, 200, 100, 50, 20, 10].map(noteValue => {
+                        if (counterDenoms[noteValue] === 0) return null;
+                        return (
+                          <span key={noteValue} className="text-[10px] bg-white border border-green-300 px-1 py-0.5 rounded">
+                            ₹{noteValue}×{counterDenoms[noteValue]}
+                          </span>
+                        );
+                      })}
+                      {counterCoins > 0 && (
+                        <span className="text-[10px] bg-white border border-green-300 px-1 py-0.5 rounded">
+                          Coins ₹{counterCoins}
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[10px] text-green-700 font-bold mt-1">
+                      Total: ₹{(Object.entries(counterDenoms).reduce((sum, [note, count]) => sum + (parseInt(note) * count), 0) + counterCoins).toLocaleString()}
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* Credit Received Cash Section */}
+              {collection?.commonCollection?.creditReceivedCashDenominations?.length > 0 && (
+                <div className="bg-purple-50 border border-purple-200 rounded p-2">
+                  <div className="text-xs font-bold text-purple-800 mb-1">💰 CREDIT RECEIVED</div>
+                  <div className="flex flex-wrap gap-1">
+                    {[2000, 500, 200, 100, 50, 20, 10].map(noteValue => {
+                      const count = collection.commonCollection.creditReceivedCashDenominations
+                        .filter(d => d.noteValue === noteValue)
+                        .reduce((sum, d) => sum + (d.noteCount || 0), 0);
+                      if (count === 0) return null;
+                      return (
+                        <span key={noteValue} className="text-[10px] bg-white border border-purple-300 px-1 py-0.5 rounded">
+                          ₹{noteValue}×{count}
+                        </span>
+                      );
+                    })}
+                    {(collection.commonCollection.creditReceivedCashCoins || 0) > 0 && (
+                      <span className="text-[10px] bg-white border border-purple-300 px-1 py-0.5 rounded">
+                        Coins ₹{collection.commonCollection.creditReceivedCashCoins}
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-[10px] text-purple-700 font-bold mt-1">
+                    Total: ₹{(collection.commonCollection.creditReceivedCashDenominations.reduce((sum, d) => sum + ((d.noteValue || 0) * (d.noteCount || 0)), 0) + (collection.commonCollection.creditReceivedCashCoins || 0)).toLocaleString()}
+                  </div>
+                </div>
+              )}
+
+              {/* Bounce Received Cash Section */}
+              {collection?.commonCollection?.bounceReceivedCashDenominations?.length > 0 && (
+                <div className="bg-red-50 border border-red-200 rounded p-2">
+                  <div className="text-xs font-bold text-red-800 mb-1">🔄 BOUNCE RECEIVED</div>
+                  <div className="flex flex-wrap gap-1">
+                    {[2000, 500, 200, 100, 50, 20, 10].map(noteValue => {
+                      const count = collection.commonCollection.bounceReceivedCashDenominations
+                        .filter(d => d.noteValue === noteValue)
+                        .reduce((sum, d) => sum + (d.noteCount || 0), 0);
+                      if (count === 0) return null;
+                      return (
+                        <span key={noteValue} className="text-[10px] bg-white border border-red-300 px-1 py-0.5 rounded">
+                          ₹{noteValue}×{count}
+                        </span>
+                      );
+                    })}
+                    {(collection.commonCollection.bounceReceivedCashCoins || 0) > 0 && (
+                      <span className="text-[10px] bg-white border border-red-300 px-1 py-0.5 rounded">
+                        Coins ₹{collection.commonCollection.bounceReceivedCashCoins}
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-[10px] text-red-700 font-bold mt-1">
+                    Total: ₹{(collection.commonCollection.bounceReceivedCashDenominations.reduce((sum, d) => sum + ((d.noteValue || 0) * (d.noteCount || 0)), 0) + (collection.commonCollection.bounceReceivedCashCoins || 0)).toLocaleString()}
+                  </div>
+                </div>
+              )}
+
+            </div>
           </div>
         </div>
       )}
 
-      {/* Bifurcation Status Panel - Shows what's allocated and remaining */}
-      <div className="mb-3 bg-white border border-gray-300 rounded overflow-hidden">
-        <div className="bg-gray-700 text-white px-3 py-1.5 text-xs font-bold">
-          BIFURCATION STATUS - Remaining to Allocate
+      {/* Bill Cancelled Products */}
+      {collection?.billCancelItems && collection.billCancelItems.length > 0 && (
+        <div className="mb-3 bg-white border border-gray-300 rounded overflow-hidden">
+          <div className="bg-orange-600 text-white px-3 py-1.5 text-xs font-bold flex justify-between items-center">
+            <span>🚫 BILL CANCELLED PRODUCTS</span>
+            <span className="bg-white text-orange-600 px-2 py-0.5 rounded text-xs font-bold">
+              Total: {formatCurrency(collection?.totalBillCancelAmount || collection.billCancelItems.reduce((sum, item) => sum + ((item.quantity || 0) * (item.price || 0)), 0))}
+            </span>
+          </div>
+          <div className="p-2">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="bg-gray-100">
+                  <th className="text-left p-1.5 font-bold text-gray-700">#</th>
+                  <th className="text-left p-1.5 font-bold text-gray-700">Product</th>
+                  <th className="text-right p-1.5 font-bold text-gray-700">Qty</th>
+                  <th className="text-right p-1.5 font-bold text-gray-700">Price</th>
+                  <th className="text-right p-1.5 font-bold text-gray-700">Total</th>
+                </tr>
+              </thead>
+              <tbody>
+                {collection.billCancelItems.map((item, index) => (
+                  <tr key={index} className="border-b border-gray-100 hover:bg-gray-50">
+                    <td className="p-1.5 text-gray-600">{index + 1}</td>
+                    <td className="p-1.5 font-medium text-gray-800">{item.productName || 'Unknown Product'}</td>
+                    <td className="p-1.5 text-right text-gray-700">{item.quantity || 0}</td>
+                    <td className="p-1.5 text-right text-gray-700">{formatCurrency(item.price || 0)}</td>
+                    <td className="p-1.5 text-right font-bold text-orange-700">{formatCurrency((item.quantity || 0) * (item.price || 0))}</td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr className="bg-orange-50 font-bold">
+                  <td colSpan="4" className="p-1.5 text-right text-gray-700">Grand Total:</td>
+                  <td className="p-1.5 text-right text-orange-700">
+                    {formatCurrency(collection?.totalBillCancelAmount || collection.billCancelItems.reduce((sum, item) => sum + ((item.quantity || 0) * (item.price || 0)), 0))}
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
         </div>
-        <div className="p-3">
+      )}
+
+      {/* Collection Breakdown & Bifurcation Status - MERGED VIEW */}
+      <div className="mb-3 bg-white border border-gray-300 rounded overflow-hidden">
+        <div className="bg-gray-800 text-white px-3 py-1.5 text-xs font-bold flex justify-between items-center">
+          <span>COLLECTION BREAKDOWN & BIFURCATION STATUS</span>
+          <button
+            onClick={initializeEditSourceForm}
+            className="flex items-center gap-1 px-2 py-0.5 bg-white text-black text-xs rounded hover:bg-gray-200"
+            title="Edit source amounts"
+          >
+            <FaEdit className="text-xs" /> Edit Source
+          </button>
+        </div>
+        <div className="p-2">
           {/* Picklist Section */}
-          {(getSectionTotals.picklist?.expectedCheque > 0 || getSectionTotals.picklist?.expectedCredit > 0) && (
+          {collection.picklistCollection && (
             <div className="mb-3 pb-3 border-b border-gray-200">
-              <div className="flex items-center gap-2 mb-2">
-                <span className="text-xs font-bold text-gray-800 bg-gray-100 px-2 py-0.5 rounded">PICKLIST</span>
-                <span className="text-xs text-gray-600">Total Expected: {formatCurrency((getSectionTotals.picklist?.expectedCheque || 0) + (getSectionTotals.picklist?.expectedCredit || 0))}</span>
+              <div className="flex justify-between items-center mb-2">
+                <span className="text-xs font-bold text-blue-800 bg-blue-100 px-2 py-0.5 rounded">📦 PICKLIST</span>
+                <span className="text-xs text-gray-600 font-bold">Expected: {formatCurrency(collection.picklistCollection.expectedAmount || 0)}</span>
               </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div className="bg-gray-50 border border-gray-200 rounded p-2">
-                  <div className="flex justify-between items-center">
-                    <span className="text-xs text-gray-600">Cheque:</span>
-                    <span className={`text-xs font-bold ${getSectionRemaining.picklist?.cheque === 0 ? 'text-green-600' : 'text-orange-600'}`}>
-                      {getSectionRemaining.picklist?.cheque === 0 ? '✓ Done' : `₹${(getSectionRemaining.picklist?.cheque || 0).toLocaleString()} left`}
-                    </span>
-                  </div>
-                  <div className="text-xs text-gray-500 mt-1">
-                    Allocated: {formatCurrency(getSectionAllocations.picklist?.cheque || 0)} / {formatCurrency(getSectionTotals.picklist?.expectedCheque || 0)}
+              <div className="grid grid-cols-5 gap-2 text-xs mb-2">
+                <div className="bg-gray-50 rounded p-1.5 text-center">
+                  <div className="text-gray-500 text-[10px]">Cash</div>
+                  <div className="font-bold text-gray-800">{formatCurrency(collection.picklistCollection.cashCollection?.totalCash || 0)}</div>
+                </div>
+                <div className="bg-gray-50 rounded p-1.5 text-center">
+                  <div className="text-gray-500 text-[10px]">Cheque</div>
+                  <div className="font-bold text-gray-800">{formatCurrency(collection.picklistCollection.chequeAmount || 0)}</div>
+                  <div className={`text-[10px] ${getSectionRemaining.picklist?.cheque === 0 ? 'text-green-600' : 'text-orange-600'}`}>
+                    {getSectionRemaining.picklist?.cheque === 0 ? '✓' : `${formatCurrency(getSectionRemaining.picklist?.cheque || 0)} left`}
                   </div>
                 </div>
-                <div className="bg-gray-50 border border-gray-200 rounded p-2">
-                  <div className="flex justify-between items-center">
-                    <span className="text-xs text-gray-600">Credit:</span>
-                    <span className={`text-xs font-bold ${getSectionRemaining.picklist?.credit === 0 ? 'text-green-600' : 'text-orange-600'}`}>
-                      {getSectionRemaining.picklist?.credit === 0 ? '✓ Done' : `₹${(getSectionRemaining.picklist?.credit || 0).toLocaleString()} left`}
-                    </span>
-                  </div>
-                  <div className="text-xs text-gray-500 mt-1">
-                    Allocated: {formatCurrency(getSectionAllocations.picklist?.credit || 0)} / {formatCurrency(getSectionTotals.picklist?.expectedCredit || 0)}
+                <div className="bg-gray-50 rounded p-1.5 text-center">
+                  <div className="text-gray-500 text-[10px]">Credit</div>
+                  <div className="font-bold text-gray-800">{formatCurrency(collection.picklistCollection.creditAmount || 0)}</div>
+                  <div className={`text-[10px] ${getSectionRemaining.picklist?.credit === 0 ? 'text-green-600' : 'text-orange-600'}`}>
+                    {getSectionRemaining.picklist?.credit === 0 ? '✓' : `${formatCurrency(getSectionRemaining.picklist?.credit || 0)} left`}
                   </div>
                 </div>
+                <div className="bg-gray-50 rounded p-1.5 text-center">
+                  <div className="text-gray-500 text-[10px]">Bill Cancel</div>
+                  <div className="font-bold text-gray-800">{formatCurrency(collection.picklistCollection.totalBillCancelAmount || collection.picklistCollection.billCancelAmount || 0)}</div>
+                </div>
+                {/* Picklist Variance = Expected - (BillCancel + Cash + Cheque + Credit + Daily Expenses) */}
+                {(() => {
+                  const expected = collection.picklistCollection.expectedAmount || 0;
+                  const cash = collection.picklistCollection.cashCollection?.totalCash || 0;
+                  const cheque = collection.picklistCollection.chequeAmount || 0;
+                  const credit = collection.picklistCollection.creditAmount || 0;
+                  const billCancel = collection.picklistCollection.totalBillCancelAmount || collection.picklistCollection.billCancelAmount || 0;
+                  const dailyExpense = collection.commonCollection?.dailyExpenseAmount || collection.dailyExpenseAmount || 0;
+                  const calculatedVariance = expected - (billCancel + cash + cheque + credit + dailyExpense);
+                  return (
+                    <div className={`rounded p-1.5 text-center ${calculatedVariance >= 0 ? 'bg-green-50' : 'bg-red-50'}`}>
+                      <div className="text-gray-500 text-[10px]">Variance</div>
+                      <div className={`font-bold ${calculatedVariance >= 0 ? 'text-green-700' : 'text-red-700'}`}>
+                        {calculatedVariance >= 0 ? '+' : ''}{formatCurrency(calculatedVariance)}
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
             </div>
           )}
 
           {/* Counter Sales Section */}
-          {(getSectionTotals.counterSales?.expectedCheque > 0 || getSectionTotals.counterSales?.expectedCredit > 0) && (
+          {collection.counterSalesCollection && (
             <div className="mb-3 pb-3 border-b border-gray-200">
-              <div className="flex items-center gap-2 mb-2">
-                <span className="text-xs font-bold text-gray-800 bg-gray-100 px-2 py-0.5 rounded">COUNTER SALES</span>
-                <span className="text-xs text-gray-600">Total Expected: {formatCurrency((getSectionTotals.counterSales?.expectedCheque || 0) + (getSectionTotals.counterSales?.expectedCredit || 0))}</span>
+              <div className="flex justify-between items-center mb-2">
+                <span className="text-xs font-bold text-green-800 bg-green-100 px-2 py-0.5 rounded">🛒 COUNTER SALES</span>
+                <span className="text-xs text-gray-600 font-bold">Expected: {formatCurrency(collection.counterSalesCollection.expectedAmount || collection.counterSalesCollection.totalExpected || 0)}</span>
               </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div className="bg-gray-50 border border-gray-200 rounded p-2">
-                  <div className="flex justify-between items-center">
-                    <span className="text-xs text-gray-600">Cheque:</span>
-                    <span className={`text-xs font-bold ${getSectionRemaining.counterSales?.cheque === 0 ? 'text-green-600' : 'text-orange-600'}`}>
-                      {getSectionRemaining.counterSales?.cheque === 0 ? '✓ Done' : `₹${(getSectionRemaining.counterSales?.cheque || 0).toLocaleString()} left`}
-                    </span>
-                  </div>
-                  <div className="text-xs text-gray-500 mt-1">
-                    Allocated: {formatCurrency(getSectionAllocations.counterSales?.cheque || 0)} / {formatCurrency(getSectionTotals.counterSales?.expectedCheque || 0)}
+              <div className="grid grid-cols-5 gap-2 text-xs mb-2">
+                <div className="bg-gray-50 rounded p-1.5 text-center">
+                  <div className="text-gray-500 text-[10px]">Cash</div>
+                  <div className="font-bold text-gray-800">{formatCurrency(collection.counterSalesCollection.cashCollection?.totalCash || collection.counterSalesCollection.totalCashCollected || 0)}</div>
+                </div>
+                <div className="bg-gray-50 rounded p-1.5 text-center">
+                  <div className="text-gray-500 text-[10px]">Cheque</div>
+                  <div className="font-bold text-gray-800">{formatCurrency(collection.counterSalesCollection.chequeAmount || collection.counterSalesCollection.totalChequeCollected || 0)}</div>
+                  <div className={`text-[10px] ${getSectionRemaining.counterSales?.cheque === 0 ? 'text-green-600' : 'text-orange-600'}`}>
+                    {getSectionRemaining.counterSales?.cheque === 0 ? '✓' : `${formatCurrency(getSectionRemaining.counterSales?.cheque || 0)} left`}
                   </div>
                 </div>
-                <div className="bg-gray-50 border border-gray-200 rounded p-2">
-                  <div className="flex justify-between items-center">
-                    <span className="text-xs text-gray-600">Credit:</span>
-                    <span className={`text-xs font-bold ${getSectionRemaining.counterSales?.credit === 0 ? 'text-green-600' : 'text-orange-600'}`}>
-                      {getSectionRemaining.counterSales?.credit === 0 ? '✓ Done' : `₹${(getSectionRemaining.counterSales?.credit || 0).toLocaleString()} left`}
-                    </span>
-                  </div>
-                  <div className="text-xs text-gray-500 mt-1">
-                    Allocated: {formatCurrency(getSectionAllocations.counterSales?.credit || 0)} / {formatCurrency(getSectionTotals.counterSales?.expectedCredit || 0)}
+                <div className="bg-gray-50 rounded p-1.5 text-center">
+                  <div className="text-gray-500 text-[10px]">Credit</div>
+                  <div className="font-bold text-gray-800">{formatCurrency(collection.counterSalesCollection.creditAmount || collection.counterSalesCollection.totalCreditGiven || 0)}</div>
+                  <div className={`text-[10px] ${getSectionRemaining.counterSales?.credit === 0 ? 'text-green-600' : 'text-orange-600'}`}>
+                    {getSectionRemaining.counterSales?.credit === 0 ? '✓' : `${formatCurrency(getSectionRemaining.counterSales?.credit || 0)} left`}
                   </div>
                 </div>
+                <div className="bg-gray-50 rounded p-1.5 text-center">
+                  <div className="text-gray-500 text-[10px]">Bill Cancel</div>
+                  <div className="font-bold text-gray-800">{formatCurrency(collection.counterSalesCollection.totalBillCancelAmount || 0)}</div>
+                </div>
+                {/* Counter Variance = Expected - (BillCancel + Cash + Cheque + Credit) - NO expenses */}
+                {(() => {
+                  const expected = collection.counterSalesCollection.expectedAmount || collection.counterSalesCollection.totalExpected || 0;
+                  const cash = collection.counterSalesCollection.cashCollection?.totalCash || collection.counterSalesCollection.totalCashCollected || 0;
+                  const cheque = collection.counterSalesCollection.chequeAmount || collection.counterSalesCollection.totalChequeCollected || 0;
+                  const credit = collection.counterSalesCollection.creditAmount || collection.counterSalesCollection.totalCreditGiven || 0;
+                  const billCancel = collection.counterSalesCollection.totalBillCancelAmount || 0;
+                  const calculatedVariance = expected - (billCancel + cash + cheque + credit);
+                  return (
+                    <div className={`rounded p-1.5 text-center ${calculatedVariance >= 0 ? 'bg-green-50' : 'bg-red-50'}`}>
+                      <div className="text-gray-500 text-[10px]">Variance</div>
+                      <div className={`font-bold ${calculatedVariance >= 0 ? 'text-green-700' : 'text-red-700'}`}>
+                        {calculatedVariance >= 0 ? '+' : ''}{formatCurrency(calculatedVariance)}
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
             </div>
           )}
 
-          {/* Credit Received & Bounce Received */}
+          {/* Common Section - Credit Received & Bounce Received */}
           {((collection?.creditReceivedCash || 0) + (collection?.creditReceivedCheque || 0) > 0 || 
             (collection?.bounceReceivedCash || 0) + (collection?.bounceReceivedCheque || 0) > 0) && (
-            <div className="grid grid-cols-2 gap-4">
-              {/* Credit Received */}
-              {(collection?.creditReceivedCash || 0) + (collection?.creditReceivedCheque || 0) > 0 && (
-                <div className="bg-blue-50 border border-blue-200 rounded p-2">
-                  <div className="text-xs font-bold text-blue-800 mb-1">CREDIT RECEIVED</div>
-                  <div className="flex justify-between items-center">
-                    <span className="text-xs text-blue-600">Total: {formatCurrency((collection?.creditReceivedCash || 0) + (collection?.creditReceivedCheque || 0))}</span>
-                    <span className={`text-xs font-bold ${getRemainingCreditReceived() === 0 ? 'text-green-600' : 'text-orange-600'}`}>
-                      {getRemainingCreditReceived() === 0 ? '✓ Done' : `₹${getRemainingCreditReceived().toLocaleString()} left`}
-                    </span>
+            <div className="mb-3 pb-3 border-b border-gray-200">
+              <div className="flex items-center gap-2 mb-2">
+                <span className="text-xs font-bold text-purple-800 bg-purple-100 px-2 py-0.5 rounded">📋 COMMON</span>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                {/* Credit Received */}
+                {(collection?.creditReceivedCash || 0) + (collection?.creditReceivedCheque || 0) > 0 && (
+                  <div className="bg-blue-50 border border-blue-200 rounded p-2">
+                    <div className="text-xs font-bold text-blue-800 mb-1">💳 CREDIT RECEIVED</div>
+                    <div className="grid grid-cols-2 gap-2 text-xs">
+                      <div>Cash: <span className="font-bold">{formatCurrency(collection?.creditReceivedCash || 0)}</span></div>
+                      <div>Cheque: <span className="font-bold">{formatCurrency(collection?.creditReceivedCheque || 0)}</span></div>
+                    </div>
+                    <div className="flex justify-between items-center mt-1 pt-1 border-t border-blue-200">
+                      <span className="text-xs font-bold">Total: {formatCurrency((collection?.creditReceivedCash || 0) + (collection?.creditReceivedCheque || 0))}</span>
+                      <span className={`text-xs font-bold ${getRemainingCreditReceived() === 0 ? 'text-green-600' : 'text-orange-600'}`}>
+                        {getRemainingCreditReceived() === 0 ? '✓ Done' : `${formatCurrency(getRemainingCreditReceived())} left`}
+                      </span>
+                    </div>
                   </div>
-                </div>
-              )}
-              {/* Bounce Received */}
-              {(collection?.bounceReceivedCash || 0) + (collection?.bounceReceivedCheque || 0) > 0 && (
-                <div className="bg-red-50 border border-red-200 rounded p-2">
-                  <div className="text-xs font-bold text-red-800 mb-1">BOUNCE RECEIVED</div>
-                  <div className="flex justify-between items-center">
-                    <span className="text-xs text-red-600">Total: {formatCurrency((collection?.bounceReceivedCash || 0) + (collection?.bounceReceivedCheque || 0))}</span>
-                    <span className={`text-xs font-bold ${getRemainingBounceReceived() === 0 ? 'text-green-600' : 'text-orange-600'}`}>
-                      {getRemainingBounceReceived() === 0 ? '✓ Done' : `₹${getRemainingBounceReceived().toLocaleString()} left`}
-                    </span>
+                )}
+                {/* Bounce Received */}
+                {(collection?.bounceReceivedCash || 0) + (collection?.bounceReceivedCheque || 0) > 0 && (
+                  <div className="bg-red-50 border border-red-200 rounded p-2">
+                    <div className="text-xs font-bold text-red-800 mb-1">🔄 BOUNCE RECEIVED</div>
+                    <div className="grid grid-cols-2 gap-2 text-xs">
+                      <div>Cash: <span className="font-bold">{formatCurrency(collection?.bounceReceivedCash || 0)}</span></div>
+                      <div>Cheque: <span className="font-bold">{formatCurrency(collection?.bounceReceivedCheque || 0)}</span></div>
+                    </div>
+                    <div className="flex justify-between items-center mt-1 pt-1 border-t border-red-200">
+                      <span className="text-xs font-bold">Total: {formatCurrency((collection?.bounceReceivedCash || 0) + (collection?.bounceReceivedCheque || 0))}</span>
+                      <span className={`text-xs font-bold ${getRemainingBounceReceived() === 0 ? 'text-green-600' : 'text-orange-600'}`}>
+                        {getRemainingBounceReceived() === 0 ? '✓ Done' : `${formatCurrency(getRemainingBounceReceived())} left`}
+                      </span>
+                    </div>
                   </div>
-                </div>
-              )}
+                )}
+              </div>
             </div>
           )}
 
-          {/* Overall Status */}
-          <div className="mt-3 pt-3 border-t border-gray-200">
-            <div className={`text-center text-sm font-bold ${isFullyBifurcated() ? 'text-green-600' : 'text-orange-600'}`}>
-              {isFullyBifurcated() ? '✓ All amounts bifurcated - Ready to Submit' : '⚠ Pending bifurcation - Complete all sections above'}
-            </div>
+          {/* Overall Bifurcation Status */}
+          <div className={`text-center py-2 rounded ${isFullyBifurcated() ? 'bg-green-100' : 'bg-orange-100'}`}>
+            <span className={`text-xs font-bold ${isFullyBifurcated() ? 'text-green-700' : 'text-orange-700'}`}>
+              {isFullyBifurcated() ? '✓ All amounts bifurcated - Ready to Submit' : '⚠ Pending bifurcation - Complete all sections'}
+            </span>
           </div>
         </div>
       </div>
+
+      
 
       {/* Tab Navigation with Keyboard Shortcuts */}
       <div className="flex overflow-x-auto border-b border-gray-300 mb-3">
@@ -3679,68 +3965,23 @@ const CollectionDetails = () => {
                       <FaMoneyBillWave className="text-gray-600" /> Cash Details
                     </h4>
                     
-                    {/* Cash Denominations */}
+                    {/* Cash Amount Input */}
                     <div className="mb-3">
-                      <label className="block text-xs font-bold text-gray-600 mb-2">Denominations</label>
-                      <div className="grid grid-cols-4 gap-2">
-                        {[2000, 500, 200, 100].map((denom) => (
-                          <div key={denom} className="text-center">
-                            <label className="block text-xs text-gray-500 mb-1">₹{denom}</label>
-                            <input
-                              type="number"
-                              min="0"
-                              value={creditReceivedForm.denominations[denom] || ''}
-                              onChange={(e) => {
-                                const newDenoms = { ...creditReceivedForm.denominations, [denom]: parseInt(e.target.value) || 0 };
-                                const cashTotal = Object.entries(newDenoms).reduce((sum, [d, count]) => sum + (parseInt(d) * count), 0) + (creditReceivedForm.coins || 0);
-                                setCreditReceivedForm({ ...creditReceivedForm, denominations: newDenoms, cashAmount: cashTotal });
-                              }}
-                              className="w-full border border-gray-300 rounded px-2 py-1.5 text-xs text-center focus:ring-2 focus:ring-gray-500"
-                              placeholder="0"
-                            />
-                          </div>
-                        ))}
-                      </div>
-                      <div className="grid grid-cols-4 gap-2 mt-2">
-                        {[50, 20, 10].map((denom) => (
-                          <div key={denom} className="text-center">
-                            <label className="block text-xs text-gray-500 mb-1">₹{denom}</label>
-                            <input
-                              type="number"
-                              min="0"
-                              value={creditReceivedForm.denominations[denom] || ''}
-                              onChange={(e) => {
-                                const newDenoms = { ...creditReceivedForm.denominations, [denom]: parseInt(e.target.value) || 0 };
-                                const cashTotal = Object.entries(newDenoms).reduce((sum, [d, count]) => sum + (parseInt(d) * count), 0) + (creditReceivedForm.coins || 0);
-                                setCreditReceivedForm({ ...creditReceivedForm, denominations: newDenoms, cashAmount: cashTotal });
-                              }}
-                              className="w-full border border-gray-300 rounded px-2 py-1.5 text-xs text-center focus:ring-2 focus:ring-gray-500"
-                              placeholder="0"
-                            />
-                          </div>
-                        ))}
-                        <div className="text-center">
-                          <label className="block text-xs text-gray-500 mb-1">Coins</label>
-                          <input
-                            type="number"
-                            min="0"
-                            value={creditReceivedForm.coins || ''}
-                            onChange={(e) => {
-                              const coins = parseInt(e.target.value) || 0;
-                              const cashTotal = Object.entries(creditReceivedForm.denominations).reduce((sum, [d, count]) => sum + (parseInt(d) * count), 0) + coins;
-                              setCreditReceivedForm({ ...creditReceivedForm, coins, cashAmount: cashTotal });
-                            }}
-                            className="w-full border border-gray-300 rounded px-2 py-1.5 text-xs text-center focus:ring-2 focus:ring-gray-500"
-                            placeholder="0"
-                          />
-                        </div>
-                      </div>
+                      <label className="block text-xs font-bold text-gray-600 mb-2">Cash Amount</label>
+                      <input
+                        type="number"
+                        min="0"
+                        value={creditReceivedForm.cashAmount || ''}
+                        onChange={(e) => setCreditReceivedForm({ ...creditReceivedForm, cashAmount: parseFloat(e.target.value) || 0 })}
+                        className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-gray-500"
+                        placeholder="Enter cash amount"
+                      />
                     </div>
 
                     {/* Cash Total */}
-                    <div className="bg-gray-100 rounded p-2 flex justify-between items-center">
+                    <div className="bg-gray-200 rounded p-2 flex justify-between items-center">
                       <span className="text-xs font-bold text-gray-800">Cash Total:</span>
-                      <span className="text-lg font-bold text-gray-700">₹{creditReceivedForm.cashAmount || 0}</span>
+                      <span className="text-lg font-bold text-gray-700">₹{(creditReceivedForm.cashAmount || 0).toLocaleString()}</span>
                     </div>
                   </div>
 
@@ -4093,9 +4334,7 @@ const CollectionDetails = () => {
                             onChange={() => setBounceReceivedForm(prev => ({ 
                               ...prev, 
                               recoveryMethod: 'Cheque',
-                              cashAmount: '',
-                              denominations: { 2000: 0, 500: 0, 200: 0, 100: 0, 50: 0, 20: 0, 10: 0 },
-                              coins: 0
+                              cashAmount: ''
                             }))}
                             className="text-gray-600"
                           />
@@ -4111,68 +4350,24 @@ const CollectionDetails = () => {
                           <FaMoneyBillWave className="text-gray-600" /> Cash Recovery Details
                         </h4>
                         
-                        {/* Cash Denominations */}
+                        {/* Cash Amount Input */}
                         <div className="mb-3">
-                          <label className="block text-xs font-bold text-gray-600 mb-2">Denominations</label>
-                          <div className="grid grid-cols-4 gap-2">
-                            {[2000, 500, 200, 100].map((denom) => (
-                              <div key={denom} className="text-center">
-                                <label className="block text-xs text-gray-500 mb-1">₹{denom}</label>
-                                <input
-                                  type="number"
-                                  min="0"
-                                  value={bounceReceivedForm.denominations[denom] || ''}
-                                  onChange={(e) => {
-                                    const newDenoms = { ...bounceReceivedForm.denominations, [denom]: parseInt(e.target.value) || 0 };
-                                    const cashTotal = Object.entries(newDenoms).reduce((sum, [d, count]) => sum + (parseInt(d) * count), 0) + (bounceReceivedForm.coins || 0);
-                                    setBounceReceivedForm({ ...bounceReceivedForm, denominations: newDenoms, cashAmount: cashTotal });
-                                  }}
-                                  className="w-full border border-gray-300 rounded px-2 py-1.5 text-xs text-center focus:ring-2 focus:ring-gray-500"
-                                  placeholder="0"
-                                />
-                              </div>
-                            ))}
-                          </div>
-                          <div className="grid grid-cols-4 gap-2 mt-2">
-                            {[50, 20, 10].map((denom) => (
-                              <div key={denom} className="text-center">
-                                <label className="block text-xs text-gray-500 mb-1">₹{denom}</label>
-                                <input
-                                  type="number"
-                                  min="0"
-                                  value={bounceReceivedForm.denominations[denom] || ''}
-                                  onChange={(e) => {
-                                    const newDenoms = { ...bounceReceivedForm.denominations, [denom]: parseInt(e.target.value) || 0 };
-                                    const cashTotal = Object.entries(newDenoms).reduce((sum, [d, count]) => sum + (parseInt(d) * count), 0) + (bounceReceivedForm.coins || 0);
-                                    setBounceReceivedForm({ ...bounceReceivedForm, denominations: newDenoms, cashAmount: cashTotal });
-                                  }}
-                                  className="w-full border border-gray-300 rounded px-2 py-1.5 text-xs text-center focus:ring-2 focus:ring-gray-500"
-                                  placeholder="0"
-                                />
-                              </div>
-                            ))}
-                            <div className="text-center">
-                              <label className="block text-xs text-gray-500 mb-1">Coins</label>
-                              <input
-                                type="number"
-                                min="0"
-                                value={bounceReceivedForm.coins || ''}
-                                onChange={(e) => {
-                                  const coins = parseInt(e.target.value) || 0;
-                                  const cashTotal = Object.entries(bounceReceivedForm.denominations).reduce((sum, [d, count]) => sum + (parseInt(d) * count), 0) + coins;
-                                  setBounceReceivedForm({ ...bounceReceivedForm, coins, cashAmount: cashTotal });
-                                }}
-                                className="w-full border border-gray-300 rounded px-2 py-1.5 text-xs text-center focus:ring-2 focus:ring-gray-500"
-                                placeholder="0"
-                              />
-                            </div>
-                          </div>
+                          <label className="block text-xs font-bold text-gray-600 mb-2">Cash Amount</label>
+                          <input
+                            type="number"
+                            min="0"
+                            value={bounceReceivedForm.cashAmount || ''}
+                            onChange={(e) => setBounceReceivedForm({ ...bounceReceivedForm, cashAmount: parseFloat(e.target.value) || 0 })}
+                            className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-gray-500"
+                            placeholder="Enter cash amount"
+                            max={selectedBouncedCheque?.outstandingAmount || selectedBouncedCheque?.amount || 999999999}
+                          />
                         </div>
 
                         {/* Cash Total */}
-                        <div className="bg-gray-100 rounded p-2 flex justify-between items-center">
+                        <div className="bg-gray-200 rounded p-2 flex justify-between items-center">
                           <span className="text-xs font-bold text-gray-800">Cash Recovery Amount:</span>
-                          <span className="text-lg font-bold text-gray-700">₹{bounceReceivedForm.cashAmount || 0}</span>
+                          <span className="text-lg font-bold text-gray-700">₹{(bounceReceivedForm.cashAmount || 0).toLocaleString()}</span>
                         </div>
                       </div>
                     )}
@@ -5189,40 +5384,6 @@ const CollectionDetails = () => {
                 </div>
               )}
 
-              {/* Cash Denomination (if cash amount > 0) */}
-              {parseFloat(creditReceivedForm.cashAmount) > 0 && (
-                <div className="border border-gray-200 rounded p-2 bg-gray-100/50">
-                  <h4 className="text-xs font-bold text-gray-800 mb-2">Cash Denomination</h4>
-                  <div className="grid grid-cols-4 gap-2">
-                    {[2000, 500, 200, 100, 50, 20, 10].map(noteValue => (
-                      <div key={noteValue} className="flex items-center gap-1">
-                        <span className="text-xs font-medium text-gray-700">₹{noteValue}</span>
-                        <input
-                          type="number"
-                          min="0"
-                          value={creditReceivedForm.denominations[noteValue] || 0}
-                          onChange={(e) => setCreditReceivedForm({
-                            ...creditReceivedForm,
-                            denominations: { ...creditReceivedForm.denominations, [noteValue]: parseInt(e.target.value) || 0 }
-                          })}
-                          className="w-12 border border-gray-300 rounded px-1 py-0.5 text-xs text-center"
-                        />
-                      </div>
-                    ))}
-                    <div className="flex items-center gap-1">
-                      <span className="text-xs font-medium text-gray-700">Coins</span>
-                      <input
-                        type="number"
-                        min="0"
-                        value={creditReceivedForm.coins || 0}
-                        onChange={(e) => setCreditReceivedForm({ ...creditReceivedForm, coins: parseInt(e.target.value) || 0 })}
-                        className="w-12 border border-gray-300 rounded px-1 py-0.5 text-xs text-center"
-                      />
-                    </div>
-                  </div>
-                </div>
-              )}
-
               {/* Date and Invoice Number */}
               <div className="grid grid-cols-2 gap-2">
                 <div>
@@ -5413,40 +5574,6 @@ const CollectionDetails = () => {
                 </div>
               )}
 
-              {/* Cash Denomination (if cash amount > 0) */}
-              {parseFloat(bounceReceivedForm.cashAmount) > 0 && (
-                <div className="border border-gray-200 rounded p-2 bg-gray-100/50">
-                  <h4 className="text-xs font-bold text-gray-800 mb-2">Cash Denomination</h4>
-                  <div className="grid grid-cols-4 gap-2">
-                    {[2000, 500, 200, 100, 50, 20, 10].map(noteValue => (
-                      <div key={noteValue} className="flex items-center gap-1">
-                        <span className="text-xs font-medium text-gray-700">₹{noteValue}</span>
-                        <input
-                          type="number"
-                          min="0"
-                          value={bounceReceivedForm.denominations[noteValue] || 0}
-                          onChange={(e) => setBounceReceivedForm({
-                            ...bounceReceivedForm,
-                            denominations: { ...bounceReceivedForm.denominations, [noteValue]: parseInt(e.target.value) || 0 }
-                          })}
-                          className="w-12 border border-gray-300 rounded px-1 py-0.5 text-xs text-center"
-                        />
-                      </div>
-                    ))}
-                    <div className="flex items-center gap-1">
-                      <span className="text-xs font-medium text-gray-700">Coins</span>
-                      <input
-                        type="number"
-                        min="0"
-                        value={bounceReceivedForm.coins || 0}
-                        onChange={(e) => setBounceReceivedForm({ ...bounceReceivedForm, coins: parseInt(e.target.value) || 0 })}
-                        className="w-12 border border-gray-300 rounded px-1 py-0.5 text-xs text-center"
-                      />
-                    </div>
-                  </div>
-                </div>
-              )}
-
               {/* Remarks */}
               <div>
                 <label className="block text-xs font-bold text-gray-700 mb-1">Remarks</label>
@@ -5599,7 +5726,20 @@ const CollectionDetails = () => {
                 <h4 className="text-xs font-bold text-blue-800 mb-2 flex items-center gap-2">
                   <FaFileInvoiceDollar className="text-blue-600" /> PICKLIST COLLECTION
                 </h4>
-                <div className="grid grid-cols-4 gap-3">
+                <div className="grid grid-cols-5 gap-3">
+                  <div>
+                    <label className="block text-xs text-gray-600 mb-1">Expected</label>
+                    <input
+                      type="number"
+                      value={editSourceForm.picklistExpected}
+                      onChange={(e) => setEditSourceForm({
+                        ...editSourceForm,
+                        picklistExpected: e.target.value
+                      })}
+                      className="w-full border border-blue-500 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 bg-blue-100 font-bold"
+                      min="0"
+                    />
+                  </div>
                   <div>
                     <label className="block text-xs text-gray-600 mb-1">Cash</label>
                     <input
@@ -5653,8 +5793,149 @@ const CollectionDetails = () => {
                     />
                   </div>
                 </div>
-                <div className="mt-2 text-xs text-blue-700">
-                  Picklist Total: <span className="font-bold">₹{((parseFloat(editSourceForm.picklistCash) || 0) + (parseFloat(editSourceForm.picklistCheque) || 0) + (parseFloat(editSourceForm.picklistCredit) || 0)).toLocaleString()}</span>
+                <div className="mt-2 text-xs text-blue-700 flex justify-between">
+                  <span>Accounted: <span className="font-bold">₹{((parseFloat(editSourceForm.picklistCash) || 0) + (parseFloat(editSourceForm.picklistCheque) || 0) + (parseFloat(editSourceForm.picklistCredit) || 0) + (parseFloat(editSourceForm.picklistBillCancel) || 0) + (parseFloat(editSourceForm.dailyExpenseAmount) || 0)).toLocaleString()}</span></span>
+                  {(() => {
+                    const variance = (parseFloat(editSourceForm.picklistExpected) || 0) - 
+                      ((parseFloat(editSourceForm.picklistCash) || 0) + (parseFloat(editSourceForm.picklistCheque) || 0) + 
+                       (parseFloat(editSourceForm.picklistCredit) || 0) + (parseFloat(editSourceForm.picklistBillCancel) || 0) + 
+                       (parseFloat(editSourceForm.dailyExpenseAmount) || 0));
+                    return (
+                      <span className={`font-bold ${variance >= 0 ? 'text-red-600' : 'text-green-600'}`}>
+                        Variance: ₹{variance.toLocaleString()}
+                      </span>
+                    );
+                  })()}
+                </div>
+
+                {/* Picklist Bill Cancel Items Editor */}
+                <div className="mt-3 border-t border-blue-200 pt-2">
+                  <div className="flex justify-between items-center mb-1">
+                    <div className="text-xs text-blue-800 font-medium">📦 Picklist Bill Cancel Items</div>
+                  </div>
+                  
+                  {/* Add New Product Search */}
+                  <div className="mb-2 relative">
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={showProductDropdown === 'picklist' ? productSearchTerm : ''}
+                        onChange={(e) => {
+                          setProductSearchTerm(e.target.value);
+                          setShowProductDropdown('picklist');
+                        }}
+                        onFocus={() => setShowProductDropdown('picklist')}
+                        placeholder="🔍 Search product to add..."
+                        className="flex-1 border border-blue-400 rounded px-2 py-1 text-xs focus:ring-2 focus:ring-blue-500"
+                      />
+                    </div>
+                    {showProductDropdown === 'picklist' && filteredProducts.length > 0 && (
+                      <div className="absolute z-10 w-full bg-white border border-gray-300 rounded shadow-lg max-h-40 overflow-y-auto mt-1">
+                        {filteredProducts.map((product) => (
+                          <div
+                            key={product._id}
+                            onClick={() => {
+                              const newItem = {
+                                productId: product._id,
+                                productCode: product.code,
+                                productName: product.name,
+                                quantity: 1,
+                                price: product.price || 0,
+                                total: product.price || 0
+                              };
+                              const newItems = [...(editSourceForm.picklistBillCancelItems || []), newItem];
+                              const total = newItems.reduce((sum, i) => sum + ((i.quantity || 0) * (i.price || 0)), 0);
+                              setEditSourceForm({ ...editSourceForm, picklistBillCancelItems: newItems, picklistBillCancel: total });
+                              setProductSearchTerm('');
+                              setShowProductDropdown(null);
+                            }}
+                            className="px-3 py-2 hover:bg-blue-100 cursor-pointer text-xs border-b border-gray-200"
+                          >
+                            <span className="font-bold">{product.code}</span> - {product.name}
+                            <span className="text-gray-500 ml-2">₹{product.price}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  
+                  {editSourceForm.picklistBillCancelItems && editSourceForm.picklistBillCancelItems.length > 0 && (
+                    <table className="w-full text-xs border border-gray-300">
+                      <thead className="bg-blue-100">
+                        <tr>
+                          <th className="border border-gray-300 px-2 py-1 text-left">Product</th>
+                          <th className="border border-gray-300 px-2 py-1 text-right w-20">Qty</th>
+                          <th className="border border-gray-300 px-2 py-1 text-right w-24">Price</th>
+                          <th className="border border-gray-300 px-2 py-1 text-right w-24">Total</th>
+                          <th className="border border-gray-300 px-2 py-1 w-12">×</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {editSourceForm.picklistBillCancelItems.map((item, idx) => (
+                          <tr key={idx}>
+                            <td className="border border-gray-300 px-2 py-1">{item.productName || item.productCode || 'Unknown'}</td>
+                            <td className="border border-gray-300 px-1 py-1">
+                              <input
+                                type="number"
+                                value={item.quantity}
+                                onChange={(e) => {
+                                  const newItems = [...editSourceForm.picklistBillCancelItems];
+                                  const qty = parseFloat(e.target.value) || 0;
+                                  newItems[idx] = { ...newItems[idx], quantity: qty, total: qty * (item.price || 0) };
+                                  const total = newItems.reduce((sum, i) => sum + (i.total || 0), 0);
+                                  setEditSourceForm({ ...editSourceForm, picklistBillCancelItems: newItems, picklistBillCancel: total });
+                                }}
+                                className="w-full border-0 bg-transparent text-xs text-right"
+                                min="0"
+                              />
+                            </td>
+                            <td className="border border-gray-300 px-1 py-1">
+                              <input
+                                type="number"
+                                value={item.price}
+                                onChange={(e) => {
+                                  const newItems = [...editSourceForm.picklistBillCancelItems];
+                                  const price = parseFloat(e.target.value) || 0;
+                                  newItems[idx] = { ...newItems[idx], price, total: (item.quantity || 0) * price };
+                                  const total = newItems.reduce((sum, i) => sum + (i.total || 0), 0);
+                                  setEditSourceForm({ ...editSourceForm, picklistBillCancelItems: newItems, picklistBillCancel: total });
+                                }}
+                                className="w-full border-0 bg-transparent text-xs text-right"
+                                min="0"
+                              />
+                            </td>
+                            <td className="border border-gray-300 px-2 py-1 text-right font-bold">
+                              ₹{((item.quantity || 0) * (item.price || 0)).toLocaleString()}
+                            </td>
+                            <td className="border border-gray-300 px-1 py-1 text-center">
+                              <button
+                                onClick={() => {
+                                  const newItems = editSourceForm.picklistBillCancelItems.filter((_, i) => i !== idx);
+                                  const total = newItems.reduce((sum, i) => sum + ((i.quantity || 0) * (i.price || 0)), 0);
+                                  setEditSourceForm({ ...editSourceForm, picklistBillCancelItems: newItems, picklistBillCancel: total });
+                                }}
+                                className="text-red-600 hover:text-red-800"
+                              >
+                                <FaTimes />
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                      <tfoot className="bg-blue-100">
+                        <tr>
+                          <td colSpan="3" className="border border-gray-300 px-2 py-1 font-bold text-right">Total:</td>
+                          <td className="border border-gray-300 px-2 py-1 text-right font-bold">
+                            ₹{editSourceForm.picklistBillCancelItems.reduce((sum, i) => sum + ((i.quantity || 0) * (i.price || 0)), 0).toLocaleString()}
+                          </td>
+                          <td className="border border-gray-300"></td>
+                        </tr>
+                      </tfoot>
+                    </table>
+                  )}
+                  {(!editSourceForm.picklistBillCancelItems || editSourceForm.picklistBillCancelItems.length === 0) && (
+                    <div className="text-xs text-gray-500 italic">No bill cancel items. Use search above to add products.</div>
+                  )}
                 </div>
               </div>
 
@@ -5663,7 +5944,20 @@ const CollectionDetails = () => {
                 <h4 className="text-xs font-bold text-orange-800 mb-2 flex items-center gap-2">
                   <FaStore className="text-orange-600" /> COUNTER SALES COLLECTION
                 </h4>
-                <div className="grid grid-cols-4 gap-3">
+                <div className="grid grid-cols-5 gap-3">
+                  <div>
+                    <label className="block text-xs text-gray-600 mb-1">Expected</label>
+                    <input
+                      type="number"
+                      value={editSourceForm.counterSalesExpected}
+                      onChange={(e) => setEditSourceForm({
+                        ...editSourceForm,
+                        counterSalesExpected: e.target.value
+                      })}
+                      className="w-full border border-orange-500 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-orange-500 bg-orange-100 font-bold"
+                      min="0"
+                    />
+                  </div>
                   <div>
                     <label className="block text-xs text-gray-600 mb-1">Cash</label>
                     <input
@@ -5717,8 +6011,148 @@ const CollectionDetails = () => {
                     />
                   </div>
                 </div>
-                <div className="mt-2 text-xs text-orange-700">
-                  Counter Total: <span className="font-bold">₹{((parseFloat(editSourceForm.counterSalesCash) || 0) + (parseFloat(editSourceForm.counterSalesCheque) || 0) + (parseFloat(editSourceForm.counterSalesCredit) || 0)).toLocaleString()}</span>
+                <div className="mt-2 text-xs text-orange-700 flex justify-between">
+                  <span>Accounted: <span className="font-bold">₹{((parseFloat(editSourceForm.counterSalesCash) || 0) + (parseFloat(editSourceForm.counterSalesCheque) || 0) + (parseFloat(editSourceForm.counterSalesCredit) || 0) + (parseFloat(editSourceForm.counterSalesBillCancel) || 0)).toLocaleString()}</span></span>
+                  {(() => {
+                    const variance = (parseFloat(editSourceForm.counterSalesExpected) || 0) - 
+                      ((parseFloat(editSourceForm.counterSalesCash) || 0) + (parseFloat(editSourceForm.counterSalesCheque) || 0) + 
+                       (parseFloat(editSourceForm.counterSalesCredit) || 0) + (parseFloat(editSourceForm.counterSalesBillCancel) || 0));
+                    return (
+                      <span className={`font-bold ${variance >= 0 ? 'text-red-600' : 'text-green-600'}`}>
+                        Variance: ₹{variance.toLocaleString()}
+                      </span>
+                    );
+                  })()}
+                </div>
+
+                {/* Counter Bill Cancel Items Editor */}
+                <div className="mt-3 border-t border-orange-200 pt-2">
+                  <div className="flex justify-between items-center mb-1">
+                    <div className="text-xs text-orange-800 font-medium">🛒 Counter Bill Cancel Items</div>
+                  </div>
+                  
+                  {/* Add New Product Search */}
+                  <div className="mb-2 relative">
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={showProductDropdown === 'counter' ? productSearchTerm : ''}
+                        onChange={(e) => {
+                          setProductSearchTerm(e.target.value);
+                          setShowProductDropdown('counter');
+                        }}
+                        onFocus={() => setShowProductDropdown('counter')}
+                        placeholder="🔍 Search product to add..."
+                        className="flex-1 border border-orange-400 rounded px-2 py-1 text-xs focus:ring-2 focus:ring-orange-500"
+                      />
+                    </div>
+                    {showProductDropdown === 'counter' && filteredProducts.length > 0 && (
+                      <div className="absolute z-10 w-full bg-white border border-gray-300 rounded shadow-lg max-h-40 overflow-y-auto mt-1">
+                        {filteredProducts.map((product) => (
+                          <div
+                            key={product._id}
+                            onClick={() => {
+                              const newItem = {
+                                productId: product._id,
+                                productCode: product.code,
+                                productName: product.name,
+                                quantity: 1,
+                                price: product.price || 0,
+                                total: product.price || 0
+                              };
+                              const newItems = [...(editSourceForm.counterBillCancelItems || []), newItem];
+                              const total = newItems.reduce((sum, i) => sum + ((i.quantity || 0) * (i.price || 0)), 0);
+                              setEditSourceForm({ ...editSourceForm, counterBillCancelItems: newItems, counterSalesBillCancel: total });
+                              setProductSearchTerm('');
+                              setShowProductDropdown(null);
+                            }}
+                            className="px-3 py-2 hover:bg-orange-100 cursor-pointer text-xs border-b border-gray-200"
+                          >
+                            <span className="font-bold">{product.code}</span> - {product.name}
+                            <span className="text-gray-500 ml-2">₹{product.price}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  
+                  {editSourceForm.counterBillCancelItems && editSourceForm.counterBillCancelItems.length > 0 && (
+                    <table className="w-full text-xs border border-gray-300">
+                      <thead className="bg-orange-100">
+                        <tr>
+                          <th className="border border-gray-300 px-2 py-1 text-left">Product</th>
+                          <th className="border border-gray-300 px-2 py-1 text-right w-20">Qty</th>
+                          <th className="border border-gray-300 px-2 py-1 text-right w-24">Price</th>
+                          <th className="border border-gray-300 px-2 py-1 text-right w-24">Total</th>
+                          <th className="border border-gray-300 px-2 py-1 w-12">×</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {editSourceForm.counterBillCancelItems.map((item, idx) => (
+                          <tr key={idx}>
+                            <td className="border border-gray-300 px-2 py-1">{item.productName || item.productCode || 'Unknown'}</td>
+                            <td className="border border-gray-300 px-1 py-1">
+                              <input
+                                type="number"
+                                value={item.quantity}
+                                onChange={(e) => {
+                                  const newItems = [...editSourceForm.counterBillCancelItems];
+                                  const qty = parseFloat(e.target.value) || 0;
+                                  newItems[idx] = { ...newItems[idx], quantity: qty, total: qty * (item.price || 0) };
+                                  const total = newItems.reduce((sum, i) => sum + (i.total || 0), 0);
+                                  setEditSourceForm({ ...editSourceForm, counterBillCancelItems: newItems, counterSalesBillCancel: total });
+                                }}
+                                className="w-full border-0 bg-transparent text-xs text-right"
+                                min="0"
+                              />
+                            </td>
+                            <td className="border border-gray-300 px-1 py-1">
+                              <input
+                                type="number"
+                                value={item.price}
+                                onChange={(e) => {
+                                  const newItems = [...editSourceForm.counterBillCancelItems];
+                                  const price = parseFloat(e.target.value) || 0;
+                                  newItems[idx] = { ...newItems[idx], price, total: (item.quantity || 0) * price };
+                                  const total = newItems.reduce((sum, i) => sum + (i.total || 0), 0);
+                                  setEditSourceForm({ ...editSourceForm, counterBillCancelItems: newItems, counterSalesBillCancel: total });
+                                }}
+                                className="w-full border-0 bg-transparent text-xs text-right"
+                                min="0"
+                              />
+                            </td>
+                            <td className="border border-gray-300 px-2 py-1 text-right font-bold">
+                              ₹{((item.quantity || 0) * (item.price || 0)).toLocaleString()}
+                            </td>
+                            <td className="border border-gray-300 px-1 py-1 text-center">
+                              <button
+                                onClick={() => {
+                                  const newItems = editSourceForm.counterBillCancelItems.filter((_, i) => i !== idx);
+                                  const total = newItems.reduce((sum, i) => sum + ((i.quantity || 0) * (i.price || 0)), 0);
+                                  setEditSourceForm({ ...editSourceForm, counterBillCancelItems: newItems, counterSalesBillCancel: total });
+                                }}
+                                className="text-red-600 hover:text-red-800"
+                              >
+                                <FaTimes />
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                      <tfoot className="bg-orange-100">
+                        <tr>
+                          <td colSpan="3" className="border border-gray-300 px-2 py-1 font-bold text-right">Total:</td>
+                          <td className="border border-gray-300 px-2 py-1 text-right font-bold">
+                            ₹{editSourceForm.counterBillCancelItems.reduce((sum, i) => sum + ((i.quantity || 0) * (i.price || 0)), 0).toLocaleString()}
+                          </td>
+                          <td className="border border-gray-300"></td>
+                        </tr>
+                      </tfoot>
+                    </table>
+                  )}
+                  {(!editSourceForm.counterBillCancelItems || editSourceForm.counterBillCancelItems.length === 0) && (
+                    <div className="text-xs text-gray-500 italic">No bill cancel items. Use search above to add products.</div>
+                  )}
                 </div>
               </div>
 
@@ -5801,35 +6235,152 @@ const CollectionDetails = () => {
               {/* Daily Expense & Empty Bottles Section */}
               <div className="border border-pink-300 rounded p-3 bg-pink-50">
                 <h4 className="text-xs font-bold text-pink-800 mb-2 flex items-center gap-2">
-                  <FaMoneyBill className="text-pink-600" /> EXPENSE & BOTTLES
+                  <FaMoneyBill className="text-pink-600" /> EXPENSES & BOTTLES
                 </h4>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs text-gray-600 mb-1">Daily Expense Amount</label>
-                    <input
-                      type="number"
-                      value={editSourceForm.dailyExpenseAmount}
-                      onChange={(e) => setEditSourceForm({
-                        ...editSourceForm,
-                        dailyExpenseAmount: e.target.value
-                      })}
-                      className="w-full border border-gray-400 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-pink-500"
-                      min="0"
-                    />
+                
+                {/* Multiple Expenses Editor */}
+                {editSourceForm.expenses && editSourceForm.expenses.length > 0 ? (
+                  <div className="mb-3">
+                    <div className="text-xs text-gray-600 mb-1 font-medium">Expenses (Multiple)</div>
+                    <table className="w-full text-xs border border-gray-300">
+                      <thead className="bg-gray-100">
+                        <tr>
+                          <th className="border border-gray-300 px-2 py-1 text-left">Category</th>
+                          <th className="border border-gray-300 px-2 py-1 text-right">Amount</th>
+                          <th className="border border-gray-300 px-2 py-1 text-left">Description</th>
+                          <th className="border border-gray-300 px-2 py-1 w-16">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {editSourceForm.expenses.map((expense, idx) => (
+                          <tr key={idx}>
+                            <td className="border border-gray-300 px-1 py-1">
+                              <select
+                                value={expense.category}
+                                onChange={(e) => {
+                                  const newExpenses = [...editSourceForm.expenses];
+                                  newExpenses[idx] = { ...newExpenses[idx], category: e.target.value };
+                                  setEditSourceForm({ ...editSourceForm, expenses: newExpenses });
+                                }}
+                                className="w-full border-0 bg-transparent text-xs px-1"
+                              >
+                                <option value="">Select Category</option>
+                                {EXPENSE_CATEGORIES.map(cat => (
+                                  <option key={cat} value={cat}>{cat}</option>
+                                ))}
+                              </select>
+                            </td>
+                            <td className="border border-gray-300 px-1 py-1">
+                              <input
+                                type="number"
+                                value={expense.amount}
+                                onChange={(e) => {
+                                  const newExpenses = [...editSourceForm.expenses];
+                                  newExpenses[idx] = { ...newExpenses[idx], amount: parseFloat(e.target.value) || 0 };
+                                  // Recalculate total expense
+                                  const totalExp = newExpenses.reduce((sum, exp) => sum + (parseFloat(exp.amount) || 0), 0);
+                                  setEditSourceForm({ ...editSourceForm, expenses: newExpenses, dailyExpenseAmount: totalExp });
+                                }}
+                                className="w-full border-0 bg-transparent text-xs px-1 text-right"
+                                min="0"
+                              />
+                            </td>
+                            <td className="border border-gray-300 px-1 py-1">
+                              <input
+                                type="text"
+                                value={expense.description || ''}
+                                onChange={(e) => {
+                                  const newExpenses = [...editSourceForm.expenses];
+                                  newExpenses[idx] = { ...newExpenses[idx], description: e.target.value };
+                                  setEditSourceForm({ ...editSourceForm, expenses: newExpenses });
+                                }}
+                                className="w-full border-0 bg-transparent text-xs px-1"
+                                placeholder="Description"
+                              />
+                            </td>
+                            <td className="border border-gray-300 px-1 py-1 text-center">
+                              <button
+                                onClick={() => {
+                                  const newExpenses = editSourceForm.expenses.filter((_, i) => i !== idx);
+                                  const totalExp = newExpenses.reduce((sum, exp) => sum + (parseFloat(exp.amount) || 0), 0);
+                                  setEditSourceForm({ ...editSourceForm, expenses: newExpenses, dailyExpenseAmount: totalExp });
+                                }}
+                                className="text-red-600 hover:text-red-800"
+                                title="Remove expense"
+                              >
+                                <FaTimes />
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                      <tfoot className="bg-gray-100">
+                        <tr>
+                          <td className="border border-gray-300 px-2 py-1 font-bold">Total</td>
+                          <td className="border border-gray-300 px-2 py-1 text-right font-bold">
+                            ₹{editSourceForm.expenses.reduce((sum, exp) => sum + (parseFloat(exp.amount) || 0), 0).toLocaleString()}
+                          </td>
+                          <td className="border border-gray-300 px-2 py-1" colSpan="2">
+                            <button
+                              onClick={() => {
+                                const newExpenses = [...editSourceForm.expenses, { category: '', amount: 0, description: '', addedAt: new Date().toISOString() }];
+                                setEditSourceForm({ ...editSourceForm, expenses: newExpenses });
+                              }}
+                              className="text-xs text-blue-600 hover:text-blue-800 flex items-center gap-1"
+                            >
+                              <FaPlus className="text-[10px]" /> Add Expense
+                            </button>
+                          </td>
+                        </tr>
+                      </tfoot>
+                    </table>
                   </div>
-                  <div>
-                    <label className="block text-xs text-gray-600 mb-1">Empty Bottles Received</label>
-                    <input
-                      type="number"
-                      value={editSourceForm.emptyBottlesReceived}
-                      onChange={(e) => setEditSourceForm({
-                        ...editSourceForm,
-                        emptyBottlesReceived: e.target.value
-                      })}
-                      className="w-full border border-gray-400 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-pink-500"
-                      min="0"
-                    />
+                ) : (
+                  <div className="mb-3">
+                    <div className="flex items-center gap-2 mb-2">
+                      <div className="flex-1">
+                        <label className="block text-xs text-gray-600 mb-1">Daily Expense Amount (Legacy)</label>
+                        <input
+                          type="number"
+                          value={editSourceForm.dailyExpenseAmount}
+                          onChange={(e) => setEditSourceForm({
+                            ...editSourceForm,
+                            dailyExpenseAmount: e.target.value
+                          })}
+                          className="w-full border border-gray-400 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-pink-500"
+                          min="0"
+                        />
+                      </div>
+                      <button
+                        onClick={() => {
+                          // Convert legacy single expense to array format
+                          const amount = parseFloat(editSourceForm.dailyExpenseAmount) || 0;
+                          const newExpenses = amount > 0 
+                            ? [{ category: 'Daily Expense', amount, description: '', addedAt: new Date().toISOString() }]
+                            : [{ category: '', amount: 0, description: '', addedAt: new Date().toISOString() }];
+                          setEditSourceForm({ ...editSourceForm, expenses: newExpenses });
+                        }}
+                        className="mt-5 text-xs text-blue-600 hover:text-blue-800 flex items-center gap-1"
+                      >
+                        <FaPlus className="text-[10px]" /> Add Multiple
+                      </button>
+                    </div>
                   </div>
+                )}
+                
+                {/* Empty Bottles */}
+                <div>
+                  <label className="block text-xs text-gray-600 mb-1">Empty Bottles Received</label>
+                  <input
+                    type="number"
+                    value={editSourceForm.emptyBottlesReceived}
+                    onChange={(e) => setEditSourceForm({
+                      ...editSourceForm,
+                      emptyBottlesReceived: e.target.value
+                    })}
+                    className="w-full border border-gray-400 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-pink-500"
+                    min="0"
+                  />
                 </div>
               </div>
 
@@ -5863,26 +6414,49 @@ const CollectionDetails = () => {
                   </div>
                 </div>
                 <div className="mt-2 pt-2 border-t border-gray-300">
-                  <div className="flex justify-between text-sm">
-                    <span className="font-bold">Expected: ₹{(collection?.expectedCollection || collection?.driverLoadId?.totalExpectedCollection || 0).toLocaleString()}</span>
-                    <span className={`font-bold ${
-                      ((collection?.expectedCollection || 0) - 
-                       ((parseFloat(editSourceForm.picklistCash) || 0) + (parseFloat(editSourceForm.counterSalesCash) || 0) +
+                  {(() => {
+                    const expectedTotal = (parseFloat(editSourceForm.picklistExpected) || 0) + (parseFloat(editSourceForm.counterSalesExpected) || 0);
+                    const accountedFor = (parseFloat(editSourceForm.picklistCash) || 0) + (parseFloat(editSourceForm.counterSalesCash) || 0) +
                         (parseFloat(editSourceForm.picklistCheque) || 0) + (parseFloat(editSourceForm.counterSalesCheque) || 0) +
                         (parseFloat(editSourceForm.picklistCredit) || 0) + (parseFloat(editSourceForm.counterSalesCredit) || 0) +
                         (parseFloat(editSourceForm.picklistBillCancel) || 0) + (parseFloat(editSourceForm.counterSalesBillCancel) || 0) +
-                        (parseFloat(editSourceForm.dailyExpenseAmount) || 0))) >= 0 ? 'text-red-600' : 'text-green-600'
-                    }`}>
-                      Variance: ₹{(
-                        (collection?.expectedCollection || 0) - 
-                        ((parseFloat(editSourceForm.picklistCash) || 0) + (parseFloat(editSourceForm.counterSalesCash) || 0) +
-                         (parseFloat(editSourceForm.picklistCheque) || 0) + (parseFloat(editSourceForm.counterSalesCheque) || 0) +
-                         (parseFloat(editSourceForm.picklistCredit) || 0) + (parseFloat(editSourceForm.counterSalesCredit) || 0) +
-                         (parseFloat(editSourceForm.picklistBillCancel) || 0) + (parseFloat(editSourceForm.counterSalesBillCancel) || 0) +
-                         (parseFloat(editSourceForm.dailyExpenseAmount) || 0))
-                      ).toLocaleString()}
-                    </span>
-                  </div>
+                        (parseFloat(editSourceForm.dailyExpenseAmount) || 0);
+                    const variance = expectedTotal - accountedFor;
+                    return (
+                      <div className="flex justify-between text-sm">
+                        <span className="font-bold">Expected: ₹{expectedTotal.toLocaleString()}</span>
+                        <span className={`font-bold ${variance >= 0 ? 'text-red-600' : 'text-green-600'}`}>
+                          Variance: ₹{variance.toLocaleString()}
+                        </span>
+                      </div>
+                    );
+                  })()}
+                </div>
+                {/* Section-wise Variance Preview */}
+                <div className="mt-2 grid grid-cols-2 gap-2 text-xs">
+                  {(() => {
+                    const picklistVar = (parseFloat(editSourceForm.picklistExpected) || 0) - 
+                      ((parseFloat(editSourceForm.picklistBillCancel) || 0) + (parseFloat(editSourceForm.picklistCash) || 0) + 
+                       (parseFloat(editSourceForm.picklistCheque) || 0) + (parseFloat(editSourceForm.picklistCredit) || 0) + 
+                       (parseFloat(editSourceForm.dailyExpenseAmount) || 0));
+                    return (
+                      <div className={`p-2 rounded border ${picklistVar >= 0 ? 'bg-red-50 border-red-300' : 'bg-green-50 border-green-300'}`}>
+                        <span className="text-gray-600">Picklist Variance:</span>
+                        <span className={`font-bold ml-1 ${picklistVar >= 0 ? 'text-red-600' : 'text-green-600'}`}>₹{picklistVar.toLocaleString()}</span>
+                      </div>
+                    );
+                  })()}
+                  {(() => {
+                    const counterVar = (parseFloat(editSourceForm.counterSalesExpected) || 0) - 
+                      ((parseFloat(editSourceForm.counterSalesBillCancel) || 0) + (parseFloat(editSourceForm.counterSalesCash) || 0) + 
+                       (parseFloat(editSourceForm.counterSalesCheque) || 0) + (parseFloat(editSourceForm.counterSalesCredit) || 0));
+                    return (
+                      <div className={`p-2 rounded border ${counterVar >= 0 ? 'bg-red-50 border-red-300' : 'bg-green-50 border-green-300'}`}>
+                        <span className="text-gray-600">Counter Variance:</span>
+                        <span className={`font-bold ml-1 ${counterVar >= 0 ? 'text-red-600' : 'text-green-600'}`}>₹{counterVar.toLocaleString()}</span>
+                      </div>
+                    );
+                  })()}
                 </div>
               </div>
 

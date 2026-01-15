@@ -56,3 +56,73 @@ export const getDamagedStock = async () => {
   const response = await api.get('/stock/returns/list');
   return response.data.data || response.data;
 };
+
+// ============================================
+// PURCHASE BILL API CALLS (Bill-wise stock management)
+// ============================================
+
+/**
+ * Create a new purchase bill with multiple products
+ * @param {Object} billData - { invoiceNumber, lrNumber, vehicleNumber, billDate, items: [{productId, quantityBoxes, purchaseRate}] }
+ */
+export const createPurchaseBill = async (billData) => {
+  const response = await api.post('/purchase-bills', billData);
+  return response.data;
+};
+
+/**
+ * Get all purchase bills with filters
+ * @param {Object} filters - { invoiceNumber, status, startDate, endDate, page, limit }
+ */
+export const getAllPurchaseBills = async (filters = {}) => {
+  const params = new URLSearchParams(filters).toString();
+  const response = await api.get(`/purchase-bills?${params}`);
+  return response.data;
+};
+
+/**
+ * Get a single purchase bill by ID
+ */
+export const getPurchaseBillById = async (billId) => {
+  const response = await api.get(`/purchase-bills/${billId}`);
+  return response.data;
+};
+
+/**
+ * Return pieces from a specific item in a bill
+ * @param {String} billId - Bill ID
+ * @param {Number} itemIndex - Index of the item in the bill
+ * @param {Object} returnData - { pieces, reason }
+ */
+export const returnPiecesFromBill = async (billId, itemIndex, returnData) => {
+  const response = await api.post(`/purchase-bills/${billId}/return/${itemIndex}`, returnData);
+  return response.data;
+};
+
+/**
+ * Get purchase summary grouped by product
+ */
+export const getPurchaseSummaryByProduct = async () => {
+  const response = await api.get('/purchase-bills/summary/by-product');
+  return response.data;
+};
+
+/**
+ * Get bill statistics
+ */
+export const getBillStats = async (startDate, endDate) => {
+  const params = new URLSearchParams();
+  if (startDate) params.append('startDate', startDate);
+  if (endDate) params.append('endDate', endDate);
+  const response = await api.get(`/purchase-bills/stats?${params.toString()}`);
+  return response.data;
+};
+
+/**
+ * Delete a purchase bill (only if no returns made)
+ */
+export const deletePurchaseBill = async (billId) => {
+  const response = await api.delete(`/purchase-bills/${billId}`);
+  return response.data;
+};
+

@@ -47,7 +47,7 @@ You should see:
 
 ```powershell
 # In PowerShell, run:
-curl http://192.168.0.155:5000/health
+curl http://172.16.248.235:5000/health
 ```
 
 Should return:
@@ -60,12 +60,12 @@ Should return:
 ## 🎯 What Changed?
 
 1. **api.js improved:**
-   - Fixed hardcoded IP fallback (was 192.168.29.143, now 192.168.0.155)
+   - Fixed hardcoded IP fallback (was 192.168.29.143, now 172.16.248.235)
    - Added detailed error logs to help diagnose connection issues
    - Shows full URL, error code, and troubleshooting steps
 
 2. **.env file:**
-   - Already correct: `EXPO_PUBLIC_API_URL=http://192.168.0.155:5000/api`
+   - Already correct: `EXPO_PUBLIC_API_URL=http://172.16.248.235:5000/api`
    - This is the ONLY file you need to update if IP changes
 
 3. **Diagnostics guide created:**
@@ -78,7 +78,7 @@ Should return:
 
 - [ ] Backend running: `npm start` (in backend folder)
 - [ ] Driver app cleaned: `npm start` (with -c flag in driver-cash-app)
-- [ ] .env has correct IP: `192.168.0.155`
+- [ ] .env has correct IP: `172.16.248.235`
 - [ ] Both on same WiFi network
 - [ ] Port 5000 not blocked by firewall
 
@@ -90,7 +90,7 @@ Should return:
 2. Look in console for:
    ```
    🌐 API Configuration:
-      Final API_URL: http://192.168.0.155:5000/api
+      Final API_URL: http://172.16.248.235:5000/api
    ```
 3. Login as driver
 4. You should see loads appear (no more Network Error)
@@ -146,7 +146,7 @@ ERROR [ERR] No response received: Network Error
 
 3. Test backend directly:
    ```powershell
-   curl http://192.168.0.155:5000/health
+   curl http://172.16.248.235:5000/health
    ```
 
 4. Check console logs for full error details

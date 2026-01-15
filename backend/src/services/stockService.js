@@ -2,11 +2,94 @@
  * Stock Service - Simplified
  * Business logic for stock management
  * Uses Product.quantity as SINGLE SOURCE OF TRUTH
+ * 
+ * IMPORTANT: Stock is stored in boxes.pieces format (e.g., 994.18 = 994 boxes + 18 pieces)
+ * Must convert to total pieces, do arithmetic, then convert back to boxes.pieces
  */
 
 import Product from '../models/Product.js';
 import PickListExtracted from '../models/PickListExtracted.js';
 import mongoose from 'mongoose';
+
+/**
+ * Convert boxes.pieces format to TOTAL PIECES
+ * Example: 5.06 with packSize 24 = 5 boxes + 6 pieces = (5 × 24) + 6 = 126 pieces
+ */
+export const boxesPiecesToTotalPieces = (boxesPiecesValue, packSize) => {
+  if (!boxesPiecesValue || boxesPiecesValue < 0) return 0;
+  if (!packSize || packSize <= 0) packSize = 1;
+  
+  const boxes = Math.floor(boxesPiecesValue);
+  const pieces = Math.round((boxesPiecesValue - boxes) * 100); // .06 → 6, .18 → 18
+  
+  return (boxes * packSize) + pieces;
+};
+
+/**
+ * Convert TOTAL PIECES back to boxes.pieces format
+ * Example: 23874 pieces with packSize 24 = 994 boxes + 18 pieces = 994.18
+ */
+export const totalPiecesToBoxesPieces = (totalPieces, packSize) => {
+  if (!totalPieces || totalPieces < 0) return 0;
+  if (!packSize || packSize <= 0) packSize = 1;
+  
+  const boxes = Math.floor(totalPieces / packSize);
+  const pieces = totalPieces % packSize;
+  
+  // Format as boxes.pieces (e.g., 994 boxes + 18 pieces = 994.18)
+  return boxes + (pieces / 100);
+};
+
+/**
+ * Subtract sellQty from stock using proper boxes.pieces arithmetic
+ * @param {number} stockBoxesPieces - Current stock in boxes.pieces format
+ * @param {number} deductBoxesPieces - Amount to deduct in boxes.pieces format
+ * @param {number} packSize - Pack size (pieces per box)
+ * @returns {number} New stock in boxes.pieces format
+ */
+export const subtractBoxesPieces = (stockBoxesPieces, deductBoxesPieces, packSize) => {
+  const stockPieces = boxesPiecesToTotalPieces(stockBoxesPieces, packSize);
+  const deductPieces = boxesPiecesToTotalPieces(deductBoxesPieces, packSize);
+  const resultPieces = stockPieces - deductPieces;
+  
+  console.log(`📦 Stock: ${stockBoxesPieces} (${stockPieces} pcs) - Deduct: ${deductBoxesPieces} (${deductPieces} pcs) = ${resultPieces} pcs = ${totalPiecesToBoxesPieces(resultPieces, packSize)} boxes.pcs`);
+  
+  return totalPiecesToBoxesPieces(Math.max(0, resultPieces), packSize);
+};
+
+/**
+ * Add quantity to stock using proper boxes.pieces arithmetic
+ * @param {number} stockBoxesPieces - Current stock in boxes.pieces format
+ * @param {number} addBoxesPieces - Amount to add in boxes.pieces format
+ * @param {number} packSize - Pack size (pieces per box)
+ * @returns {number} New stock in boxes.pieces format
+ */
+export const addBoxesPieces = (stockBoxesPieces, addBoxesPiecesVal, packSize) => {
+  const stockPieces = boxesPiecesToTotalPieces(stockBoxesPieces, packSize);
+  const addPieces = boxesPiecesToTotalPieces(addBoxesPiecesVal, packSize);
+  const resultPieces = stockPieces + addPieces;
+  
+  console.log(`📦 Stock: ${stockBoxesPieces} (${stockPieces} pcs) + Add: ${addBoxesPiecesVal} (${addPieces} pcs) = ${resultPieces} pcs = ${totalPiecesToBoxesPieces(resultPieces, packSize)} boxes.pcs`);
+  
+  return totalPiecesToBoxesPieces(resultPieces, packSize);
+};
+
+/**
+ * Extract numeric packSize from string (e.g., "24" or "Pack of 24" → 24)
+ */
+export const extractPackSize = (packSizeStr) => {
+  if (!packSizeStr) return 1;
+  if (typeof packSizeStr === 'number') return packSizeStr;
+  const match = String(packSizeStr).match(/\d+/);
+  return match ? parseInt(match[0]) : 1;
+};
+
+/**
+ * @deprecated Use subtractBoxesPieces instead
+ */
+export const convertBoxesPiecesToDecimal = (boxesPiecesValue, packSize = 1) => {
+  return boxesPiecesValue || 0;
+};
 
 /**
  * Add stock to product (Purchase/Stock In)
@@ -412,7 +495,128 @@ export const reduceStockForPickList = async (pickListId) => {
 };
 
 /**
- * Reduce stock by sell quantities (for approval)
+ * VALIDATE stock availability for picklist (NO DEDUCTION)
+ * Used during approval to ensure stock is available
+ * Actual deduction happens on driver load finalization
+ * IMPORTANT: sellQty is in boxes.pieces format - must convert using packSize
+ */
+export const validateStockForPickList = async (pickListId) => {
+  try {
+    const pickList = await PickListExtracted.findById(pickListId);
+    
+    if (!pickList) {
+      throw new Error('Pick list not found');
+    }
+    
+    console.log(`\n📋 [VALIDATION ONLY] Checking stock for picklist: ${pickList.pickListNumber} (boxes.pieces format)`);
+    
+    const validationResults = [];
+    const insufficientStockItems = [];
+    
+    for (const item of pickList.items) {
+      // Skip items with no sellQty
+      if (!item.sellQty || item.sellQty <= 0) {
+        validationResults.push({
+          itemCode: item.itemCode,
+          itemName: item.itemName,
+          required: 0,
+          available: 0,
+          status: 'skipped',
+          reason: 'No sales quantity'
+        });
+        continue;
+      }
+      
+      // Extract actual product code
+      const actualCode = item.itemName || item.itemCode.split('.').pop();
+      
+      // Find product by item code
+      const product = await Product.findOne({ 
+        $or: [
+          { code: actualCode },
+          { code: { $regex: `^${actualCode}/`, $options: 'i' } },
+          { code: { $regex: `/${actualCode}$`, $options: 'i' } }
+        ]
+      });
+      
+      if (!product) {
+        insufficientStockItems.push({
+          itemCode: item.itemCode,
+          itemName: item.itemName,
+          required: item.sellQty,
+          available: 0,
+          shortage: item.sellQty,
+          reason: 'Product not found in database'
+        });
+        continue;
+      }
+      
+      // Get packSize and convert boxes.pieces to decimal boxes
+      const packSize = extractPackSize(product.packSize);
+      const decimalQtyRequired = convertBoxesPiecesToDecimal(item.sellQty, packSize);
+      
+      // Check Product.quantity (stored as decimal boxes)
+      const availableStock = product.quantity || 0;
+      
+      if (availableStock < decimalQtyRequired) {
+        insufficientStockItems.push({
+          itemCode: item.itemCode,
+          itemName: item.itemName,
+          requiredBoxesPieces: item.sellQty,
+          requiredDecimal: decimalQtyRequired,
+          available: availableStock,
+          shortage: Math.round((decimalQtyRequired - availableStock) * 10000) / 10000,
+          packSize,
+          reason: 'Insufficient stock'
+        });
+      } else {
+        validationResults.push({
+          itemCode: item.itemCode,
+          itemName: item.itemName,
+          productId: product._id,
+          packSize,
+          requiredBoxesPieces: item.sellQty,
+          requiredDecimal: decimalQtyRequired,
+          available: availableStock,
+          status: 'valid'
+        });
+      }
+    }
+    
+    // Return validation results WITHOUT deducting stock
+    if (insufficientStockItems.length > 0) {
+      console.log(`\n❌ [VALIDATION FAILED] ${insufficientStockItems.length} item(s) have insufficient stock`);
+      
+      return {
+        success: false,
+        message: `Cannot approve: ${insufficientStockItems.length} item(s) have insufficient stock`,
+        pickListNumber: pickList.pickListNumber,
+        itemsValidated: validationResults.length,
+        itemsFailed: insufficientStockItems.length,
+        insufficientStockItems,
+        suggestion: 'Please add stock for the following items before approving this picklist'
+      };
+    }
+    
+    console.log(`\n✅ [VALIDATION PASSED] All ${validationResults.length} items have sufficient stock`);
+    
+    return {
+      success: true,
+      message: 'Stock validation passed - sufficient stock available',
+      pickListNumber: pickList.pickListNumber,
+      itemsValidated: validationResults.length,
+      validationResults
+    };
+    
+  } catch (error) {
+    console.error('❌ Stock validation failed:', error);
+    throw error;
+  }
+};
+
+/**
+ * Reduce stock by sell quantities (for driver load finalization)
+ * IMPORTANT: Only call this when load is being FINALIZED
  */
 export const reduceStockBySellQty = async (pickListId) => {
   try {
@@ -476,20 +680,24 @@ export const reduceStockBySellQty = async (pickListId) => {
         continue;
       }
       
-      console.log(`✅ Product found: ${product.code}, quantity: ${product.quantity}`);
+      console.log(`✅ Product found: ${product.code}, quantity: ${product.quantity}, packSize: ${product.packSize}`);
       
-      // Check Product.quantity directly
+      // Get packSize and convert boxes.pieces to decimal boxes
+      const packSize = extractPackSize(product.packSize);
+      const decimalQtyRequired = convertBoxesPiecesToDecimal(item.sellQty, packSize);
+      
+      // Check Product.quantity (stored as decimal boxes)
       const availableStock = product.quantity || 0;
-      const roundedAvailable = Math.round(availableStock * 100) / 100;
-      const roundedRequired = Math.round(item.sellQty * 100) / 100;
       
-      if (roundedAvailable < roundedRequired) {
+      if (availableStock < decimalQtyRequired) {
         insufficientStockItems.push({
           itemCode: item.itemCode,
           itemName: item.itemName,
-          required: roundedRequired,
-          available: roundedAvailable,
-          shortage: Math.round((roundedRequired - roundedAvailable) * 100) / 100,
+          requiredBoxesPieces: item.sellQty,
+          requiredDecimal: decimalQtyRequired,
+          available: availableStock,
+          shortage: Math.round((decimalQtyRequired - availableStock) * 10000) / 10000,
+          packSize,
           reason: 'Insufficient stock'
         });
       } else {
@@ -497,8 +705,10 @@ export const reduceStockBySellQty = async (pickListId) => {
           itemCode: item.itemCode,
           itemName: item.itemName,
           productId: product._id,
-          required: roundedRequired,
-          available: roundedAvailable,
+          packSize,
+          requiredBoxesPieces: item.sellQty,
+          requiredDecimal: decimalQtyRequired,
+          available: availableStock,
           status: 'valid'
         });
       }
@@ -527,50 +737,35 @@ export const reduceStockBySellQty = async (pickListId) => {
     
     const reductionLog = [];
     
-    for (const item of pickList.items) {
-      // Skip items with no sellQty
-      if (!item.sellQty || item.sellQty <= 0) {
-        reductionLog.push({
-          itemCode: item.itemCode,
-          itemName: item.itemName,
-          qtyDeducted: 0,
-          reason: 'No sales quantity',
-          success: true
-        });
-        continue;
-      }
+    // Phase 2: Use validated items with converted decimal values
+    for (const validItem of validationResults) {
+      if (validItem.status !== 'valid') continue;
       
-      const actualCode = item.itemName || item.itemCode.split('.').pop();
-      
-      const product = await Product.findOne({ 
-        $or: [
-          { code: actualCode },
-          { code: { $regex: `^${actualCode}/`, $options: 'i' } },
-          { code: { $regex: `/${actualCode}$`, $options: 'i' } }
-        ]
-      });
+      const product = await Product.findById(validItem.productId);
       
       if (!product) {
         continue; // Should not happen due to Phase 1 validation
       }
 
-      // Reduce Product.quantity directly
+      // Reduce Product.quantity using the CONVERTED decimal value
       const previousQty = product.quantity || 0;
-      const qtyToDeduct = Math.round(item.sellQty * 100) / 100;
-      product.quantity = Math.round((previousQty - qtyToDeduct) * 100) / 100;
+      const qtyToDeduct = validItem.requiredDecimal; // Already converted from boxes.pieces
+      product.quantity = Math.round((previousQty - qtyToDeduct) * 10000) / 10000;
       product.updatedAt = new Date();
       await product.save();
       
       reductionLog.push({
-        itemCode: item.itemCode,
-        itemName: item.itemName,
-        qtyDeducted: qtyToDeduct,
+        itemCode: validItem.itemCode,
+        itemName: validItem.itemName,
+        packSize: validItem.packSize,
+        boxesPiecesFormat: validItem.requiredBoxesPieces,
+        decimalDeducted: qtyToDeduct,
         previousQty,
         newQty: product.quantity,
         success: true
       });
       
-      console.log(`✅ Stock reduced for ${item.itemName}: ${qtyToDeduct} units. New quantity: ${product.quantity}`);
+      console.log(`✅ Stock reduced for ${validItem.itemName}: ${validItem.requiredBoxesPieces} (boxes.pieces) = ${qtyToDeduct} (decimal). Previous: ${previousQty}, New: ${product.quantity}`);
     }
     
     // Mark picklist as stock reduced
@@ -583,7 +778,7 @@ export const reduceStockBySellQty = async (pickListId) => {
     
     return {
       success: true,
-      message: 'Stock reduced successfully based on sell quantities',
+      message: 'Stock reduced successfully based on sell quantities (boxes.pieces converted)',
       pickListNumber: pickList.pickListNumber,
       itemsProcessed: reductionLog.length,
       reductionLog
@@ -596,9 +791,13 @@ export const reduceStockBySellQty = async (pickListId) => {
 };
 
 /**
- * Reduce stock for an array of items directly (for counter sales, manual products, etc.)
+ * Reduce stock for an array of items directly (for picklist, counter sales, manual products, etc.)
+ * IMPORTANT: sellQty is in boxes.pieces format (e.g., 11.06 = 11 boxes + 6 pieces)
+ * Must convert to decimal boxes using product's packSize before deducting
+ * @param {Array} items - Items to reduce stock for
+ * @param {Object} session - Optional MongoDB session for transaction support
  */
-export const reduceStockForItems = async (items) => {
+export const reduceStockForItems = async (items, session = null) => {
   try {
     if (!items || items.length === 0) {
       return {
@@ -608,12 +807,12 @@ export const reduceStockForItems = async (items) => {
       };
     }
 
-    console.log(`\n📋 [Phase 1] Pre-validating stock for ${items.length} items...`);
+    console.log(`\n📋 [Phase 1] Pre-validating stock for ${items.length} items (boxes.pieces format)...`);
 
     const validationResults = [];
     const insufficientStockItems = [];
 
-    // Phase 1: Validate ALL items
+    // Phase 1: Validate ALL items (convert boxes.pieces to decimal first)
     for (const item of items) {
       if (!item.sellQty || item.sellQty <= 0) {
         continue;
@@ -621,13 +820,14 @@ export const reduceStockForItems = async (items) => {
 
       const actualCode = item.itemCode || item.itemName;
 
-      const product = await Product.findOne({
+      const findQuery = Product.findOne({
         $or: [
           { code: actualCode },
           { code: { $regex: `^${actualCode}/`, $options: 'i' } },
           { code: { $regex: `/${actualCode}$`, $options: 'i' } }
         ]
       });
+      const product = session ? await findQuery.session(session) : await findQuery;
 
       if (!product) {
         insufficientStockItems.push({
@@ -641,25 +841,37 @@ export const reduceStockForItems = async (items) => {
         continue;
       }
 
-      // Check Product.quantity directly
+      // Get packSize for proper boxes.pieces arithmetic
+      const packSize = extractPackSize(product.packSize);
+      
+      // Convert both to total pieces for comparison
       const availableQty = product.quantity || 0;
+      const availablePieces = boxesPiecesToTotalPieces(availableQty, packSize);
+      const requiredPieces = boxesPiecesToTotalPieces(item.sellQty, packSize);
 
-      if (availableQty < item.sellQty) {
+      if (availablePieces < requiredPieces) {
         insufficientStockItems.push({
           itemCode: actualCode,
           itemName: item.itemName,
-          required: item.sellQty,
-          available: availableQty,
-          shortage: item.sellQty - availableQty
+          requiredBoxesPieces: item.sellQty,
+          requiredPieces: requiredPieces,
+          availableBoxesPieces: availableQty,
+          availablePieces: availablePieces,
+          shortagePieces: requiredPieces - availablePieces,
+          packSize
         });
       }
 
       validationResults.push({
         itemCode: actualCode,
         itemName: item.itemName,
-        required: item.sellQty,
-        available: availableQty,
-        status: availableQty >= item.sellQty ? 'sufficient' : 'insufficient'
+        productId: product._id,
+        packSize,
+        requiredBoxesPieces: item.sellQty,
+        requiredPieces,
+        availableBoxesPieces: availableQty,
+        availablePieces,
+        status: availablePieces >= requiredPieces ? 'sufficient' : 'insufficient'
       });
     }
 
@@ -674,42 +886,47 @@ export const reduceStockForItems = async (items) => {
 
     console.log(`✅ [Phase 1 PASSED] All items have sufficient stock`);
 
-    // Phase 2: Actual stock reduction
-    console.log(`\n📦 [Phase 2] Reducing stock for validated items...`);
+    // Phase 2: Actual stock reduction using proper boxes.pieces arithmetic
+    console.log(`\n📦 [Phase 2] Reducing stock for validated items (using boxes.pieces arithmetic)...`);
 
     const reductionLog = [];
 
-    for (const item of items) {
-      if (!item.sellQty || item.sellQty <= 0) {
-        continue;
-      }
-
-      const actualCode = item.itemCode || item.itemName;
-
-      const product = await Product.findOne({
-        $or: [
-          { code: actualCode },
-          { code: { $regex: `^${actualCode}/`, $options: 'i' } },
-          { code: { $regex: `/${actualCode}$`, $options: 'i' } }
-        ]
-      });
+    for (const validItem of validationResults) {
+      if (validItem.status !== 'sufficient') continue;
+      
+      // Use session if provided for transaction support
+      const findByIdQuery = Product.findById(validItem.productId);
+      const product = session ? await findByIdQuery.session(session) : await findByIdQuery;
 
       if (!product) {
         continue; // Should not happen due to Phase 1 validation
       }
 
-      // Reduce Product.quantity directly
+      // PROPER boxes.pieces ARITHMETIC!
+      // Convert to pieces, subtract, convert back to boxes.pieces
+      // Example: 1000.00 - 5.06 with packSize 24 = 994.18
       const previousQty = product.quantity || 0;
-      product.quantity = previousQty - item.sellQty;
+      const qtyToDeduct = validItem.requiredBoxesPieces;
+      const packSize = validItem.packSize;
+      
+      // Use proper boxes.pieces subtraction
+      product.quantity = subtractBoxesPieces(previousQty, qtyToDeduct, packSize);
       product.updatedAt = new Date();
-      await product.save();
+      
+      // Save with session if provided for transaction support
+      if (session) {
+        await product.save({ session });
+      } else {
+        await product.save();
+      }
 
-      console.log(`✅ Stock reduced for ${actualCode}: ${item.sellQty} units. New quantity: ${product.quantity}`);
+      console.log(`✅ Stock reduced for ${validItem.itemCode}: ${qtyToDeduct} (boxes.pieces) with packSize ${packSize}. Previous: ${previousQty}, New: ${product.quantity}`);
 
       reductionLog.push({
-        itemCode: actualCode,
-        itemName: item.itemName,
-        qtyDeducted: item.sellQty,
+        itemCode: validItem.itemCode,
+        itemName: validItem.itemName,
+        qtyDeducted: qtyToDeduct,
+        packSize,
         previousQty,
         newQty: product.quantity,
         success: true
@@ -767,9 +984,10 @@ export const addBackReturnedStock = async (pickListId, returnedFullCrates) => {
         
         if (itemReturnedQty <= 0) continue;
         
-        // Add back to Product.quantity (SINGLE SOURCE OF TRUTH)
+        // Add back to Product.quantity using boxes.pieces arithmetic (SINGLE SOURCE OF TRUTH)
         const previousQty = product.quantity || 0;
-        product.quantity = previousQty + itemReturnedQty;
+        const packSize = extractPackSize(product.packSize);
+        product.quantity = addBoxesPieces(previousQty, itemReturnedQty, packSize);
         product.updatedAt = new Date();
         await product.save();
         
@@ -784,7 +1002,7 @@ export const addBackReturnedStock = async (pickListId, returnedFullCrates) => {
           newQty: product.quantity
         });
         
-        console.log(`✅ Added back ${itemReturnedQty} units of ${item.itemName}. New quantity: ${product.quantity}`);
+        console.log(`✅ Added back ${itemReturnedQty} units of ${item.itemName} (Pack: ${packSize}). New quantity: ${product.quantity}`);
         
       } catch (itemError) {
         console.error(`❌ Error adding back item ${item.itemCode}:`, itemError.message);

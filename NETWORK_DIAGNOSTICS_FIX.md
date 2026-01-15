@@ -2,17 +2,15 @@
 
 ## Current Status
 
-✅ **Backend Server:** Running on 192.168.0.155:5000  
+✅ **Backend Server:** Running on 172.16.248.235:5000  
 ✅ **Health Check:** Responding to requests  
 ✅ **API Endpoint:** `/api/driver-loads/driver/:driverId/current` is accessible  
 
----
 
 ## Error: "Network Error - No response received"
 
 This error means the **driver app cannot reach the backend server**.
 
----
 
 ## Quick Fix Checklist
 
@@ -24,12 +22,11 @@ ipconfig
 
 **Look for:**
 ```
-IPv4 Address. . . . . . . . . . . : 192.168.X.X
+IPv4 Address. . . . . . . . . . . : 172.16.X.X
 ```
 
-Your IP is currently: **192.168.0.155** ✅
+Your IP is currently: **172.16.248.235** ✅
 
----
 
 ### 2. Update Driver App .env File
 
@@ -37,12 +34,11 @@ Your IP is currently: **192.168.0.155** ✅
 
 Make sure it has:
 ```
-EXPO_PUBLIC_API_URL=http://192.168.0.155:5000/api
+EXPO_PUBLIC_API_URL=http://172.16.248.235:5000/api
 ```
 
 ✅ Your .env is already correct!
 
----
 
 ### 3. Restart Driver App
 
@@ -53,7 +49,6 @@ The environment variables are only loaded when the app starts.
 2. Clear Expo cache: `npx expo start -c`
 3. Rebuild: `npm start`
 
----
 
 ### 4. Verify Backend is Running
 
@@ -62,7 +57,7 @@ The backend must be running on port 5000.
 **Test:**
 ```powershell
 # Windows
-curl http://192.168.0.155:5000/health
+curl http://172.16.248.235:5000/health
 
 # Should return:
 # {"success":true,"message":"Server is running",...}
@@ -74,7 +69,6 @@ cd backend
 npm start
 ```
 
----
 
 ### 5. Check Network Connectivity
 
@@ -82,9 +76,8 @@ Ensure your phone/emulator and computer are on the **same WiFi network**.
 
 **Test from phone:**
 1. Open terminal/console in React Native app
-2. Should see: `🌐 API Configuration: Final API_URL: http://192.168.0.155:5000/api`
+2. Should see: `🌐 API Configuration: Final API_URL: http://172.16.248.235:5000/api`
 
----
 
 ## Common Issues & Solutions
 
@@ -111,19 +104,18 @@ Ensure your phone/emulator and computer are on the **same WiFi network**.
 2. Update .env if changed
 3. Restart app
 
----
 
 ## Detailed Troubleshooting
 
 ### Step 1: Backend Health Check
 ```powershell
-curl -v http://192.168.0.155:5000/health
+curl -v http://172.16.248.235:5000/health
 ```
 ✅ Expected: 200 OK response
 
 ### Step 2: Check API Endpoint Authentication
 ```powershell
-curl -v http://192.168.0.155:5000/api/driver-loads/driver/test/current
+curl -v http://172.16.248.235:5000/api/driver-loads/driver/test/current
 ```
 ✅ Expected: 401 Unauthorized (requires auth token, but proves endpoint exists)
 
@@ -131,13 +123,12 @@ curl -v http://192.168.0.155:5000/api/driver-loads/driver/test/current
 In driver app console log, look for:
 ```
 🌐 API Configuration:
-   Env API_URL: http://192.168.0.155:5000/api
-   Final API_URL: http://192.168.0.155:5000/api
+   Env API_URL: http://172.16.248.235:5000/api
+   Final API_URL: http://172.16.248.235:5000/api
 ```
 
 If "Env API_URL" is `undefined`, the .env file wasn't loaded.
 
----
 
 ## Reset Everything
 
@@ -152,7 +143,6 @@ npx expo start -c
 npm start
 ```
 
----
 
 ## Monitor Requests
 
@@ -164,22 +154,20 @@ Once app is running, look in console for:
 
 ✅ If you see these, connection is working!
 
----
 
 ## Key Points
 
-1. **IP must be correct** in .env (currently 192.168.0.155)
+1. **IP must be correct** in .env (currently 172.16.248.235)
 2. **Backend must be running** (`npm start` in backend folder)
 3. **App must be restarted** after .env changes (not just refresh)
 4. **Same WiFi network** required for phone/device
 5. **No firewall blocks** on port 5000
 
----
 
 ## Contact Info & Logs
 
 When reporting issues, include:
 1. Your current IP: `ipconfig | Select-String "IPv4"`
 2. Console logs from driver app (look for 🌐, 📤, [ERR])
-3. Backend status: `curl http://192.168.0.155:5000/health`
+3. Backend status: `curl http://172.16.248.235:5000/health`
 

@@ -23,7 +23,7 @@ The driver app has a fallback IP hardcoded to `192.168.29.143` when the environm
 
 ## What Was Fixed
 
-1. ✅ Updated fallback IP to correct address: `192.168.0.155`
+1. ✅ Updated fallback IP to correct address: `172.16.248.235`
 2. ✅ Added detailed error logging for network issues
 3. ✅ Shows troubleshooting steps automatically in console
 
@@ -34,9 +34,9 @@ The driver app has a fallback IP hardcoded to `192.168.29.143` when the environm
 ### Driver App (good state):
 ```
 🌐 API Configuration:
-   Env API_URL: http://192.168.0.155:5000/api
-   Final API_URL: http://192.168.0.155:5000/api
-   Backend health: http://192.168.0.155:5000/health
+   Env API_URL: http://172.16.248.235:5000/api
+   Final API_URL: http://172.16.248.235:5000/api
+   Backend health: http://172.16.248.235:5000/health
 
 📤 GET /driver-loads/driver/... [Token: eyJhbGc...]
 [OK] GET /driver-loads/driver/... - 200
@@ -52,7 +52,7 @@ The driver app has a fallback IP hardcoded to `192.168.29.143` when the environm
 ```
 [ERR] No response received: Network Error
 [ERR] Request URL: /driver-loads/driver/...
-[ERR] Full URL: http://192.168.0.155:5000/api/driver-loads/driver/...
+[ERR] Full URL: http://172.16.248.235:5000/api/driver-loads/driver/...
 [FIX] Troubleshooting steps...
 ```
 
@@ -79,7 +79,7 @@ Nothing to rollback - changes are safe and improve error messaging.
 ```
 [ ] Backend running on port 5000
 [ ] Driver app started with npm start
-[ ] Console shows correct API URL: 192.168.0.155:5000
+[ ] Console shows correct API URL: 172.16.248.235:5000
 [ ] Driver can login successfully
 [ ] Loads appear on home screen
 [ ] No "Network Error" messages

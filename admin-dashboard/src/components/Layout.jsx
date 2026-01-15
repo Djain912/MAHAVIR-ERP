@@ -29,12 +29,30 @@ const Layout = () => {
   }, [isUserManagementActive]);
 
   const menuItems = [
-    { path: '/', label: 'Dashboard', icon: FaHome, shortcut: '1' },
-    { path: '/stock-intake', label: 'Purchase', icon: FaBox, shortcut: '2' },
-    { path: '/driver-performance', label: 'Driver Performance', icon: FaChartBar, shortcut: 'D' },
+    { path: '/', label: 'Dashboard', icon: FaHome, shortcut: '' },
+    { path: '/stock-intake', label: 'Purchase', icon: FaBox, shortcut: '' },
+    { path: '/products', label: 'Floor Stock', icon: FaCubes, shortcut: '8' },
     // { path: '/driver-loads', label: 'Driver Loads', icon: FaShippingFast, shortcut: '3' },
-    { path: '/driver-load-builder', label: 'Create Driver Load', icon: FaShippingFast, shortcut: '4' },
-    // User Management Group
+    { path: '/driver-load-builder', label: 'Upload Check-In +', icon: FaShippingFast, shortcut: '1' },
+    { path: '/driver-collections', label: 'Driver Settlement', icon: FaClipboardList, shortcut: '2' },
+    { path: '/credit-management', label: 'Credit Management', icon: FaCreditCard, shortcut: '3' },
+    { path: '/cheques', label: 'Cheque Management', icon: FaMoneyCheck, shortcut: 'Q' },
+    { path: '/cash-collections', label: 'Cash Collections', icon: FaMoneyBillWave, shortcut: 'W' },
+    { path: '/counter-sales', label: 'Counter Sales', icon: FaCashRegister, shortcut: 'E' },
+    { path: '/expenses', label: 'Expense Tracking', icon: FaReceipt, shortcut: 'A' },
+    { path: '/rgb-reconciliation', label: 'Driver Short/More', icon: FaRecycle, shortcut: '-' },
+
+
+   
+    // { path: '/cash-reconciliation', label: 'Cash Reconciliation', icon: FaMoneyBillWave, shortcut: '9' },
+ 
+    { path: '/attendance', label: 'Attendance', icon: FaCalendarCheck, shortcut: '' },
+    { path: '/salary-new', label: 'Salary Management', icon: FaFileInvoiceDollar, shortcut: '' },
+    { path: '/picklist-extraction', label: 'PickList Extraction', icon: FaFilePdf },
+    { path: '/driver-performance', label: 'Driver Performance', icon: FaChartBar, shortcut: '' },
+    // { path: '/reports', label: 'Reports', icon: FaChartBar, shortcut: 'P' },
+    { path: '/analytics', label: 'Business Analytics', icon: FaChartBar, shortcut: 'B' },
+     // User Management Group
     { 
       type: 'group', 
       label: 'User Management', 
@@ -46,20 +64,6 @@ const Layout = () => {
         { path: '/users', label: 'User Management', icon: FaUsers, shortcut: '5' },
       ]
     },
-    { path: '/products', label: 'Products', icon: FaCubes, shortcut: '8' },
-    // { path: '/cash-reconciliation', label: 'Cash Reconciliation', icon: FaMoneyBillWave, shortcut: '9' },
-    { path: '/driver-collections', label: 'Driver Collections', icon: FaClipboardList, shortcut: '0' },
-    { path: '/cheques', label: 'Cheque Management', icon: FaMoneyCheck, shortcut: 'Q' },
-    { path: '/credit-management', label: 'Credit Management', icon: FaCreditCard, shortcut: 'W' },
-    { path: '/cash-collections', label: 'Cash Collections', icon: FaMoneyBillWave, shortcut: 'E' },
-    { path: '/attendance', label: 'Attendance', icon: FaCalendarCheck, shortcut: 'A' },
-    { path: '/salary-new', label: 'Salary Management', icon: FaFileInvoiceDollar, shortcut: 'D' },
-    { path: '/expenses', label: 'Expense Tracking', icon: FaReceipt, shortcut: 'X' },
-    { path: '/counter-sales', label: 'Counter Sales', icon: FaCashRegister, shortcut: 'C' },
-      { path: '/picklist-extraction', label: 'PickList Extraction', icon: FaFilePdf },
-    { path: '/rgb-reconciliation', label: 'RGB Reconciliation', icon: FaRecycle, shortcut: 'R' },
-    { path: '/reports', label: 'Reports', icon: FaChartBar, shortcut: 'P' },
-    { path: '/analytics', label: 'Business Analytics', icon: FaChartBar, shortcut: 'B' },
   ];
 
   // Flatten menu items for keyboard shortcuts

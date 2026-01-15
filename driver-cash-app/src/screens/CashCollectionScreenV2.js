@@ -135,9 +135,19 @@ export default function CashCollectionScreenV2({ route, navigation }) {
   // Credit Received - Cash and Cheque separately
   const [creditReceivedCash, setCreditReceivedCash] = useState('');
   const [creditReceivedCheque, setCreditReceivedCheque] = useState('');
+  // Cash denominations for Credit Received
+  const [creditReceivedCashDenominations, setCreditReceivedCashDenominations] = useState(
+    DENOMINATIONS.map(d => ({ denomination: d.value, count: 0, total: 0 }))
+  );
+  const [creditReceivedCashCoins, setCreditReceivedCashCoins] = useState(0);
   // Bounce Received - Cash and Cheque separately
   const [bounceReceivedCash, setBounceReceivedCash] = useState('');
   const [bounceReceivedCheque, setBounceReceivedCheque] = useState('');
+  // Cash denominations for Bounce Received
+  const [bounceReceivedCashDenominations, setBounceReceivedCashDenominations] = useState(
+    DENOMINATIONS.map(d => ({ denomination: d.value, count: 0, total: 0 }))
+  );
+  const [bounceReceivedCashCoins, setBounceReceivedCashCoins] = useState(0);
   const [notes, setNotes] = useState('');
   
   // Track if form has been restored from storage
@@ -159,8 +169,12 @@ export default function CashCollectionScreenV2({ route, navigation }) {
         emptyBottlesReceived,
         creditReceivedCash,
         creditReceivedCheque,
+        creditReceivedCashDenominations,
+        creditReceivedCashCoins,
         bounceReceivedCash,
         bounceReceivedCheque,
+        bounceReceivedCashDenominations,
+        bounceReceivedCashCoins,
         notes,
         activeTab,
       };
@@ -223,8 +237,12 @@ export default function CashCollectionScreenV2({ route, navigation }) {
       if (draftData.emptyBottlesReceived) setEmptyBottlesReceived(draftData.emptyBottlesReceived);
       if (draftData.creditReceivedCash) setCreditReceivedCash(draftData.creditReceivedCash);
       if (draftData.creditReceivedCheque) setCreditReceivedCheque(draftData.creditReceivedCheque);
+      if (draftData.creditReceivedCashDenominations) setCreditReceivedCashDenominations(draftData.creditReceivedCashDenominations);
+      if (draftData.creditReceivedCashCoins !== undefined) setCreditReceivedCashCoins(draftData.creditReceivedCashCoins);
       if (draftData.bounceReceivedCash) setBounceReceivedCash(draftData.bounceReceivedCash);
       if (draftData.bounceReceivedCheque) setBounceReceivedCheque(draftData.bounceReceivedCheque);
+      if (draftData.bounceReceivedCashDenominations) setBounceReceivedCashDenominations(draftData.bounceReceivedCashDenominations);
+      if (draftData.bounceReceivedCashCoins !== undefined) setBounceReceivedCashCoins(draftData.bounceReceivedCashCoins);
       if (draftData.notes) setNotes(draftData.notes);
       if (draftData.activeTab) setActiveTab(draftData.activeTab);
       
@@ -313,6 +331,61 @@ export default function CashCollectionScreenV2({ route, navigation }) {
   const handleSetEmptyBottlesReceived = (value) => {
     console.log('[State Update] Empty Bottles Received:', value);
     setEmptyBottlesReceived(value);
+  };
+
+  // ========== CREDIT/BOUNCE RECEIVED CASH DENOMINATION FUNCTIONS ==========
+  // Calculate total from denominations
+  const calculateDenominationTotal = (denominations, coins) => {
+    const denomTotal = denominations.reduce((sum, d) => sum + d.total, 0);
+    return denomTotal + (parseFloat(coins) || 0);
+  };
+
+  // Update Credit Received Cash denomination
+  const updateCreditReceivedCashDenomination = (index, count) => {
+    const newDenominations = [...creditReceivedCashDenominations];
+    const countValue = parseInt(count) || 0;
+    newDenominations[index] = {
+      ...newDenominations[index],
+      count: countValue,
+      total: parseFloat(newDenominations[index].denomination) * parseFloat(countValue),
+    };
+    setCreditReceivedCashDenominations(newDenominations);
+    // Auto-update the total creditReceivedCash
+    const newTotal = calculateDenominationTotal(newDenominations, creditReceivedCashCoins);
+    setCreditReceivedCash(newTotal.toString());
+  };
+
+  // Update Credit Received Cash coins
+  const updateCreditReceivedCashCoins = (value) => {
+    const coinsValue = parseFloat(value) || 0;
+    setCreditReceivedCashCoins(coinsValue);
+    // Auto-update the total creditReceivedCash
+    const newTotal = calculateDenominationTotal(creditReceivedCashDenominations, coinsValue);
+    setCreditReceivedCash(newTotal.toString());
+  };
+
+  // Update Bounce Received Cash denomination
+  const updateBounceReceivedCashDenomination = (index, count) => {
+    const newDenominations = [...bounceReceivedCashDenominations];
+    const countValue = parseInt(count) || 0;
+    newDenominations[index] = {
+      ...newDenominations[index],
+      count: countValue,
+      total: parseFloat(newDenominations[index].denomination) * parseFloat(countValue),
+    };
+    setBounceReceivedCashDenominations(newDenominations);
+    // Auto-update the total bounceReceivedCash
+    const newTotal = calculateDenominationTotal(newDenominations, bounceReceivedCashCoins);
+    setBounceReceivedCash(newTotal.toString());
+  };
+
+  // Update Bounce Received Cash coins
+  const updateBounceReceivedCashCoins = (value) => {
+    const coinsValue = parseFloat(value) || 0;
+    setBounceReceivedCashCoins(coinsValue);
+    // Auto-update the total bounceReceivedCash
+    const newTotal = calculateDenominationTotal(bounceReceivedCashDenominations, coinsValue);
+    setBounceReceivedCash(newTotal.toString());
   };
   
   // ========== EXPENSE MANAGEMENT FUNCTIONS ==========
@@ -418,8 +491,12 @@ export default function CashCollectionScreenV2({ route, navigation }) {
     emptyBottlesReceived,
     creditReceivedCash,
     creditReceivedCheque,
+    creditReceivedCashDenominations,
+    creditReceivedCashCoins,
     bounceReceivedCash,
     bounceReceivedCheque,
+    bounceReceivedCashDenominations,
+    bounceReceivedCashCoins,
     notes,
     activeTab,
     formRestored
@@ -723,6 +800,16 @@ export default function CashCollectionScreenV2({ route, navigation }) {
           
           // Credit Amount (simplified)
           creditAmount: parseFloat(section.creditAmount) || 0,
+          
+          // Variance calculation: Expected - (Cash + Cheque + Credit + BillCancel + Expense for picklist)
+          // For picklist, include daily expense in variance calculation
+          variance: section.expectedAmount - (
+            sectionTotals.cashTotal + 
+            sectionTotals.chequeTotal + 
+            sectionTotals.creditTotal + 
+            sectionTotals.cancelTotal +
+            (section === picklistCollection ? (getTotalExpenseAmount() || parseFloat(dailyExpenseAmount) || 0) : 0)
+          ),
         };
         
         // Include orders array for counter sales (with customer details)
@@ -833,13 +920,27 @@ export default function CashCollectionScreenV2({ route, navigation }) {
           emptyBottlesReceived: parseInt(emptyBottlesReceived) || 0,
           fullCratesReturned: 0,
           emptyCratesReturned: 0,
-          // Credit/Bounce Received - Now with Cash and Cheque breakdown
+          // Credit/Bounce Received - Now with Cash and Cheque breakdown AND Denominations
           creditReceivedCash: parseFloat(creditReceivedCash) || 0,
           creditReceivedCheque: parseFloat(creditReceivedCheque) || 0,
           totalCreditReceived: (parseFloat(creditReceivedCash) || 0) + (parseFloat(creditReceivedCheque) || 0),
+          // Credit Received Cash Denominations
+          creditReceivedCashDenominations: creditReceivedCashDenominations.filter(d => d.count > 0).map(d => ({
+            noteValue: d.denomination,
+            noteCount: parseInt(d.count) || 0,
+            totalValue: d.total || (d.denomination * (parseInt(d.count) || 0)),
+          })),
+          creditReceivedCashCoins: parseFloat(creditReceivedCashCoins) || 0,
           bounceReceivedCash: parseFloat(bounceReceivedCash) || 0,
           bounceReceivedCheque: parseFloat(bounceReceivedCheque) || 0,
           totalBounceReceived: (parseFloat(bounceReceivedCash) || 0) + (parseFloat(bounceReceivedCheque) || 0),
+          // Bounce Received Cash Denominations
+          bounceReceivedCashDenominations: bounceReceivedCashDenominations.filter(d => d.count > 0).map(d => ({
+            noteValue: d.denomination,
+            noteCount: parseInt(d.count) || 0,
+            totalValue: d.total || (d.denomination * (parseInt(d.count) || 0)),
+          })),
+          bounceReceivedCashCoins: parseFloat(bounceReceivedCashCoins) || 0,
           creditReceivedAt: new Date().toISOString(),
           bounceReceivedAt: new Date().toISOString(),
           expenseAddedAt: new Date().toISOString(),
@@ -1273,61 +1374,119 @@ export default function CashCollectionScreenV2({ route, navigation }) {
           {/* Credit Received */}
           <View style={styles.commonFieldGroup}>
             <Text style={styles.commonFieldLabel}>Credit Received (Previous Credit Collection)</Text>
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              <View style={{ flex: 1 }}>
-                <Text style={{ fontSize: 12, color: '#16A34A', marginBottom: 4, fontWeight: '600' }}>Cash</Text>
-                <TextInput
-                  style={styles.input}
-                  placeholder="₹0"
-                  keyboardType="numeric"
-                  value={creditReceivedCash}
-                  onChangeText={handleSetCreditReceivedCash}
-                />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={{ fontSize: 12, color: '#3B82F6', marginBottom: 4, fontWeight: '600' }}>Cheque</Text>
-                <TextInput
-                  style={styles.input}
-                  placeholder="₹0"
-                  keyboardType="numeric"
-                  value={creditReceivedCheque}
-                  onChangeText={handleSetCreditReceivedCheque}
-                />
+            
+            {/* Cash with Denominations */}
+            <View style={{ marginBottom: 12 }}>
+              <Text style={{ fontSize: 13, color: '#16A34A', marginBottom: 8, fontWeight: '700' }}>💵 Cash (Enter Denominations)</Text>
+              <View style={{ backgroundColor: '#F0FDF4', borderRadius: 8, padding: 10 }}>
+                {creditReceivedCashDenominations.map((denom, index) => (
+                  <View key={denom.denomination} style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
+                    <Text style={{ width: 60, fontSize: 12, fontWeight: '600', color: '#16A34A' }}>₹{denom.denomination}</Text>
+                    <Text style={{ width: 20, color: '#666' }}>×</Text>
+                    <TextInput
+                      style={[styles.input, { flex: 1, marginRight: 8, marginBottom: 0, height: 36, fontSize: 14 }]}
+                      placeholder="0"
+                      keyboardType="numeric"
+                      value={denom.count > 0 ? denom.count.toString() : ''}
+                      onChangeText={(val) => updateCreditReceivedCashDenomination(index, val)}
+                    />
+                    <Text style={{ width: 80, textAlign: 'right', fontWeight: '600', color: '#16A34A' }}>= ₹{formatCurrency(denom.total)}</Text>
+                  </View>
+                ))}
+                {/* Coins */}
+                <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 4, paddingTop: 6, borderTopWidth: 1, borderTopColor: '#BBF7D0' }}>
+                  <Text style={{ width: 60, fontSize: 12, fontWeight: '600', color: '#16A34A' }}>Coins</Text>
+                  <Text style={{ width: 20, color: '#666' }}>=</Text>
+                  <TextInput
+                    style={[styles.input, { flex: 1, marginRight: 8, marginBottom: 0, height: 36, fontSize: 14 }]}
+                    placeholder="₹0"
+                    keyboardType="numeric"
+                    value={creditReceivedCashCoins > 0 ? creditReceivedCashCoins.toString() : ''}
+                    onChangeText={updateCreditReceivedCashCoins}
+                  />
+                  <Text style={{ width: 80, textAlign: 'right', fontWeight: '700', color: '#16A34A' }}>
+                    Total: ₹{formatCurrency(parseFloat(creditReceivedCash) || 0)}
+                  </Text>
+                </View>
               </View>
             </View>
-            <Text style={{ fontSize: 12, color: '#666', marginTop: 4 }}>
-              Total: ₹{formatCurrency((parseFloat(creditReceivedCash) || 0) + (parseFloat(creditReceivedCheque) || 0))}
-            </Text>
+            
+            {/* Cheque */}
+            <View>
+              <Text style={{ fontSize: 13, color: '#3B82F6', marginBottom: 4, fontWeight: '700' }}>📄 Cheque Amount</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="₹0"
+                keyboardType="numeric"
+                value={creditReceivedCheque}
+                onChangeText={handleSetCreditReceivedCheque}
+              />
+            </View>
+            
+            <View style={{ backgroundColor: '#16A34A', padding: 10, borderRadius: 6, marginTop: 8 }}>
+              <Text style={{ color: '#fff', fontSize: 14, fontWeight: '700', textAlign: 'center' }}>
+                Total Credit Received: ₹{formatCurrency((parseFloat(creditReceivedCash) || 0) + (parseFloat(creditReceivedCheque) || 0))}
+              </Text>
+            </View>
           </View>
 
           {/* Bounce Received */}
           <View style={styles.commonFieldGroup}>
             <Text style={styles.commonFieldLabel}>Bounce Received (Bounced Cheque Recovery)</Text>
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              <View style={{ flex: 1 }}>
-                <Text style={{ fontSize: 12, color: '#16A34A', marginBottom: 4, fontWeight: '600' }}>Cash</Text>
-                <TextInput
-                  style={styles.input}
-                  placeholder="₹0"
-                  keyboardType="numeric"
-                  value={bounceReceivedCash}
-                  onChangeText={handleSetBounceReceivedCash}
-                />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={{ fontSize: 12, color: '#3B82F6', marginBottom: 4, fontWeight: '600' }}>Cheque</Text>
-                <TextInput
-                  style={styles.input}
-                  placeholder="₹0"
-                  keyboardType="numeric"
-                  value={bounceReceivedCheque}
-                  onChangeText={handleSetBounceReceivedCheque}
-                />
+            
+            {/* Cash with Denominations */}
+            <View style={{ marginBottom: 12 }}>
+              <Text style={{ fontSize: 13, color: '#DC2626', marginBottom: 8, fontWeight: '700' }}>💵 Cash (Enter Denominations)</Text>
+              <View style={{ backgroundColor: '#FEF2F2', borderRadius: 8, padding: 10 }}>
+                {bounceReceivedCashDenominations.map((denom, index) => (
+                  <View key={denom.denomination} style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
+                    <Text style={{ width: 60, fontSize: 12, fontWeight: '600', color: '#DC2626' }}>₹{denom.denomination}</Text>
+                    <Text style={{ width: 20, color: '#666' }}>×</Text>
+                    <TextInput
+                      style={[styles.input, { flex: 1, marginRight: 8, marginBottom: 0, height: 36, fontSize: 14 }]}
+                      placeholder="0"
+                      keyboardType="numeric"
+                      value={denom.count > 0 ? denom.count.toString() : ''}
+                      onChangeText={(val) => updateBounceReceivedCashDenomination(index, val)}
+                    />
+                    <Text style={{ width: 80, textAlign: 'right', fontWeight: '600', color: '#DC2626' }}>= ₹{formatCurrency(denom.total)}</Text>
+                  </View>
+                ))}
+                {/* Coins */}
+                <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 4, paddingTop: 6, borderTopWidth: 1, borderTopColor: '#FECACA' }}>
+                  <Text style={{ width: 60, fontSize: 12, fontWeight: '600', color: '#DC2626' }}>Coins</Text>
+                  <Text style={{ width: 20, color: '#666' }}>=</Text>
+                  <TextInput
+                    style={[styles.input, { flex: 1, marginRight: 8, marginBottom: 0, height: 36, fontSize: 14 }]}
+                    placeholder="₹0"
+                    keyboardType="numeric"
+                    value={bounceReceivedCashCoins > 0 ? bounceReceivedCashCoins.toString() : ''}
+                    onChangeText={updateBounceReceivedCashCoins}
+                  />
+                  <Text style={{ width: 80, textAlign: 'right', fontWeight: '700', color: '#DC2626' }}>
+                    Total: ₹{formatCurrency(parseFloat(bounceReceivedCash) || 0)}
+                  </Text>
+                </View>
               </View>
             </View>
-            <Text style={{ fontSize: 12, color: '#666', marginTop: 4 }}>
-              Total: ₹{formatCurrency((parseFloat(bounceReceivedCash) || 0) + (parseFloat(bounceReceivedCheque) || 0))}
-            </Text>
+            
+            {/* Cheque */}
+            <View>
+              <Text style={{ fontSize: 13, color: '#3B82F6', marginBottom: 4, fontWeight: '700' }}>📄 Cheque Amount</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="₹0"
+                keyboardType="numeric"
+                value={bounceReceivedCheque}
+                onChangeText={handleSetBounceReceivedCheque}
+              />
+            </View>
+            
+            <View style={{ backgroundColor: '#DC2626', padding: 10, borderRadius: 6, marginTop: 8 }}>
+              <Text style={{ color: '#fff', fontSize: 14, fontWeight: '700', textAlign: 'center' }}>
+                Total Bounce Received: ₹{formatCurrency((parseFloat(bounceReceivedCash) || 0) + (parseFloat(bounceReceivedCheque) || 0))}
+              </Text>
+            </View>
           </View>
 
           {/* Daily Expenses - Multiple with Categories */}

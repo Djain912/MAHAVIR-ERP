@@ -79,7 +79,7 @@ const creditManagementSchema = new mongoose.Schema({
   transactions: [{
     transactionType: {
       type: String,
-      enum: ['Credit Given', 'Payment Received', 'Credit Adjustment', 'Discount Given']
+      enum: ['Credit Given', 'Payment Received', 'Credit Adjustment', 'Discount Given', 'bill_cancelled', 'Bill Cancelled']
     },
     amount: {
       type: Number,
@@ -95,7 +95,7 @@ const creditManagementSchema = new mongoose.Schema({
     },
     paymentMethod: {
       type: String,
-      enum: ['Cash', 'Cheque', 'Online', 'Credit Adjustment']
+      enum: ['Cash', 'Cheque', 'Online', 'Credit Adjustment', 'Adjustment']
     },
     chequeId: {
       type: mongoose.Schema.Types.ObjectId,

@@ -873,7 +873,7 @@ export const finalizeDriverLoad = async (req, res) => {
         });
       }
 
-      // Step 1: ALWAYS deduct stock on finalize (NEW LOGIC - deduct sellQty for picklist items)
+      // Step 1: Deduct stock for picklist items (only if not already deducted)
       if (driverLoad.pickListId && driverLoad.pickListItems.length > 0) {
         // Check if picklist is already assigned (REJECT if already assigned)
       const existingPicklist = await PickListExtracted.findById(driverLoad.pickListId).session(session);
@@ -888,28 +888,45 @@ export const finalizeDriverLoad = async (req, res) => {
         });
       }
       
-      console.log(`Finalizing load: Deducting stock for picklist ${driverLoad.pickListNumber}`);
-      
-      // Convert picklist items to stock deduction format (use sellQty, NOT loQty)
-      const picklistItemsForStock = driverLoad.pickListItems.map(item => ({
-        itemCode: item.itemCode || item.productCode,
-        itemName: item.itemName || item.productName,
-        sellQty: item.sellQty,  // ← IMPORTANT: Use sellQty (what was sold)
-        mrp: item.mrp || 0
-      }));
-      
-      const stockResult = await stockService.reduceStockForItems(picklistItemsForStock);
-      
-      if (!stockResult.success) {
-        await session.abortTransaction();
-        return res.status(400).json({
-          success: false,
-          message: 'Picklist stock deduction failed: ' + stockResult.message,
-          insufficientItems: stockResult.insufficientItems
-        });
+      // ======== SMART STOCK DEDUCTION FOR PICKLIST ========
+      // Only deduct if NOT already deducted (prevent double deduction)
+      if (existingPicklist && existingPicklist.stockReduced) {
+        console.log(`  ⏭️ Skipping stock deduction for picklist ${driverLoad.pickListNumber} (already deducted at ${existingPicklist.stockReducedAt})`);
+      } else {
+        console.log(`Finalizing load: Deducting stock for picklist ${driverLoad.pickListNumber}`);
+        
+        // Convert picklist items to stock deduction format (use sellQty, NOT loQty)
+        const picklistItemsForStock = driverLoad.pickListItems.map(item => ({
+          itemCode: item.itemCode || item.productCode,
+          itemName: item.itemName || item.productName,
+          sellQty: item.sellQty,  // ← IMPORTANT: Use sellQty (what was sold)
+          mrp: item.mrp || 0
+        }));
+        
+        // Pass session for transaction support - prevents double deduction on retry
+        const stockResult = await stockService.reduceStockForItems(picklistItemsForStock, session);
+        
+        if (!stockResult.success) {
+          await session.abortTransaction();
+          return res.status(400).json({
+            success: false,
+            message: 'Picklist stock deduction failed: ' + stockResult.message,
+            insufficientItems: stockResult.insufficientItems
+          });
+        }
+        
+        // Mark picklist as stock reduced to prevent future double deduction
+        await PickListExtracted.findByIdAndUpdate(
+          driverLoad.pickListId,
+          {
+            stockReduced: true,
+            stockReducedAt: new Date()
+          },
+          { session }
+        );
+        
+        console.log(`  ✅ Deducted stock for ${driverLoad.pickListItems.length} picklist items (sellQty based)`);
       }
-      
-      console.log(`  ✅ Deducted stock for ${driverLoad.pickListItems.length} picklist items (sellQty based)`);
 
       // Step 2: Update picklist with driver assignment
       await PickListExtracted.findByIdAndUpdate(
@@ -986,7 +1003,8 @@ export const finalizeDriverLoad = async (req, res) => {
         
         if (allCounterSaleItems.length > 0) {
           console.log(`  📦 Deducting stock for ${allCounterSaleItems.length} items from ${ordersNeedingStockDeduction.length} orders`);
-          const counterSaleStockResult = await stockService.reduceStockForItems(allCounterSaleItems);
+          // Pass session for transaction support - prevents double deduction on retry
+          const counterSaleStockResult = await stockService.reduceStockForItems(allCounterSaleItems, session);
           
           if (!counterSaleStockResult.success) {
             await session.abortTransaction();
@@ -1040,7 +1058,8 @@ export const finalizeDriverLoad = async (req, res) => {
         mrp: mp.mrp || 0
       }));
       
-      const manualStockResult = await stockService.reduceStockForItems(manualProductsForStock);
+      // Pass session for transaction support - prevents double deduction on retry
+      const manualStockResult = await stockService.reduceStockForItems(manualProductsForStock, session);
       
       if (!manualStockResult.success) {
         await session.abortTransaction();

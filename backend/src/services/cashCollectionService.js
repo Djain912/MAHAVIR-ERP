@@ -91,6 +91,12 @@ export const submitCashCollection = async (collectionData) => {
 
   // DEBUG: Log the full commonCollection object received from driver app
   console.log('🔍 [DEBUG] Full commonCollection received:', JSON.stringify(commonCollection, null, 2));
+  
+  // DEBUG: Specifically log Credit/Bounce Received Denominations
+  console.log('💰 [DENOM DEBUG] Credit Received Cash Denominations:', JSON.stringify(commonCollection?.creditReceivedCashDenominations, null, 2));
+  console.log('💰 [DENOM DEBUG] Credit Received Cash Coins:', commonCollection?.creditReceivedCashCoins);
+  console.log('💰 [DENOM DEBUG] Bounce Received Cash Denominations:', JSON.stringify(commonCollection?.bounceReceivedCashDenominations, null, 2));
+  console.log('💰 [DENOM DEBUG] Bounce Received Cash Coins:', commonCollection?.bounceReceivedCashCoins);
 
   if (!driverId) {
     throw new Error('Driver ID is required');
@@ -486,26 +492,13 @@ export const submitCashCollection = async (collectionData) => {
     });
   }
   
-  // ========== NEW: ADD BACK BILL CANCEL ITEMS TO INVENTORY ==========
+  // ========== BILL CANCEL STOCK ADD-BACK MOVED TO updateCashCollection ==========
+  // Stock is NOT added back immediately on driver submission.
+  // Instead, it's added back when admin saves collection details (after potential editing).
+  // This allows admin to edit bill cancel items before stock is adjusted.
+  // See updateCashCollection() for the stock add-back logic.
   if (billCancelItems && billCancelItems.length > 0) {
-    const Product = (await import('../models/Product.js')).default;
-    
-    console.log(`📦 Adding back ${billCancelItems.length} canceled items to inventory...`);
-    
-    for (const item of billCancelItems) {
-      if (item.productId && item.quantity > 0) {
-        const product = await Product.findById(item.productId);
-        if (product) {
-          const previousQty = product.quantity;
-          product.quantity += item.quantity;
-          await product.save();
-          
-          console.log(`  ✅ ${item.productName}: Added ${item.quantity} back (${previousQty} → ${product.quantity})`);
-        }
-      }
-    }
-    
-    console.log(`✅ Bill cancel items restored to inventory`);
+    console.log(`📦 Bill cancel items recorded (${billCancelItems.length} items). Stock will be added back when collection is saved by admin.`);
   }
 
   console.log('💾 Saving cash collection with all calculations:', {
@@ -514,8 +507,25 @@ export const submitCashCollection = async (collectionData) => {
     diffAmount,
     rgbShort: cashCollection.rgbCalculation?.dayWiseShort || 0
   });
+  
+  // DEBUG: Log the commonCollection before saving
+  console.log('💰 [SAVE DEBUG] commonCollection being saved:', JSON.stringify({
+    creditReceivedCash: cashCollection.commonCollection?.creditReceivedCash,
+    creditReceivedCashDenominations: cashCollection.commonCollection?.creditReceivedCashDenominations,
+    bounceReceivedCash: cashCollection.commonCollection?.bounceReceivedCash,
+    bounceReceivedCashDenominations: cashCollection.commonCollection?.bounceReceivedCashDenominations
+  }, null, 2));
 
   await cashCollection.save();
+  
+  // DEBUG: Verify saved data
+  const savedCollection = await CashCollection.findById(cashCollection._id);
+  console.log('💰 [VERIFY SAVED] commonCollection after save:', JSON.stringify({
+    creditReceivedCash: savedCollection.commonCollection?.creditReceivedCash,
+    creditReceivedCashDenominations: savedCollection.commonCollection?.creditReceivedCashDenominations,
+    bounceReceivedCash: savedCollection.commonCollection?.bounceReceivedCash,
+    bounceReceivedCashDenominations: savedCollection.commonCollection?.bounceReceivedCashDenominations
+  }, null, 2));
 
   return await CashCollection.findById(cashCollection._id)
     .populate('driverId', 'name phone')
@@ -728,6 +738,15 @@ export const getCashCollectionById = async (collectionId) => {
   if (!collection) {
     throw new Error('Cash collection not found');
   }
+  
+  // DEBUG: Log the commonCollection denominations when fetching
+  console.log('📥 [FETCH DEBUG] Collection ID:', collectionId);
+  console.log('📥 [FETCH DEBUG] commonCollection:', JSON.stringify({
+    creditReceivedCash: collection.commonCollection?.creditReceivedCash,
+    creditReceivedCashDenominations: collection.commonCollection?.creditReceivedCashDenominations,
+    bounceReceivedCash: collection.commonCollection?.bounceReceivedCash,
+    bounceReceivedCashDenominations: collection.commonCollection?.bounceReceivedCashDenominations
+  }, null, 2));
 
   return collection;
 };
@@ -796,6 +815,14 @@ export const reconcileCashCollection = async (collectionId, reconciledBy, notes)
  * Update cash collection (only if not verified yet)
  */
 export const updateCashCollection = async (collectionId, updateData) => {
+  console.log('🔵 updateCashCollection called with:', {
+    collectionId,
+    hasCounterSalesCollection: !!updateData.counterSalesCollection,
+    hasPicklistCollection: !!updateData.picklistCollection,
+    hasCommonCollection: !!updateData.commonCollection,
+    updateDataKeys: Object.keys(updateData)
+  });
+  
   const collection = await CashCollection.findById(collectionId);
 
   if (!collection) {
@@ -807,7 +834,22 @@ export const updateCashCollection = async (collectionId, updateData) => {
     throw new Error('Verified collections cannot be updated');
   }
 
-  const { denominations, expectedCash, notes, coins, totalCash, commonCollection, picklistCollection, counterSalesCollection, recalculateGrandTotals } = updateData;
+  const { denominations, expectedCash, notes, coins, totalCash, commonCollection, picklistCollection, counterSalesCollection, recalculateGrandTotals, expectedCollection } = updateData;
+
+  console.log('🔵 Destructured values:', {
+    hasCounterSalesCollection: !!counterSalesCollection,
+    counterSalesCollectionKeys: counterSalesCollection ? Object.keys(counterSalesCollection) : [],
+    expectedAmountFromCounter: counterSalesCollection?.expectedAmount,
+    totalExpectedFromCounter: counterSalesCollection?.totalExpected,
+    totalCashCollectedFromCounter: counterSalesCollection?.totalCashCollected,
+    cashCollectionTotalCash: counterSalesCollection?.cashCollection?.totalCash
+  });
+
+  // ✅ UPDATE expectedCollection if provided
+  if (expectedCollection !== undefined) {
+    console.log('📝 Updating expectedCollection:', expectedCollection);
+    collection.expectedCollection = expectedCollection;
+  }
 
   // ✅ UPDATE commonCollection (Credit Received, Bounce Received, Daily Expense)
   if (commonCollection) {
@@ -848,21 +890,109 @@ export const updateCashCollection = async (collectionId, updateData) => {
   
   // ✅ UPDATE picklistCollection (Cash, Cheque, Credit from Picklist)
   if (picklistCollection) {
-    console.log('📝 Updating picklistCollection:', picklistCollection);
+    console.log('📝 Updating picklistCollection:', JSON.stringify(picklistCollection, null, 2));
+    console.log('📝 Picklist billCancelItems received:', picklistCollection.billCancelItems?.length || 0, 'items');
+    
+    // Convert Mongoose subdocument to plain object first
+    const existingPicklist = collection.picklistCollection?.toObject ? 
+      collection.picklistCollection.toObject() : 
+      (collection.picklistCollection || {});
+    
     collection.picklistCollection = {
-      ...collection.picklistCollection,
+      ...existingPicklist,
       ...picklistCollection
     };
+    
+    // Explicitly set billCancelItems if provided
+    if (picklistCollection.billCancelItems !== undefined) {
+      collection.picklistCollection.billCancelItems = picklistCollection.billCancelItems;
+      console.log('📝 Set picklistCollection.billCancelItems:', collection.picklistCollection.billCancelItems?.length || 0, 'items');
+    }
+    
     collection.markModified('picklistCollection');
+    collection.markModified('picklistCollection.billCancelItems');
   }
   
   // ✅ UPDATE counterSalesCollection (Cash, Cheque, Credit from Counter Sales)
   if (counterSalesCollection) {
-    console.log('📝 Updating counterSalesCollection:', counterSalesCollection);
-    collection.counterSalesCollection = {
-      ...collection.counterSalesCollection,
-      ...counterSalesCollection
-    };
+    console.log('📝 Updating counterSalesCollection - RECEIVED:', JSON.stringify(counterSalesCollection, null, 2));
+    
+    // CRITICAL: Set flag to skip pre-save middleware recalculation
+    // When admin edits source details, we don't want the pre-save hook to overwrite with aggregated order values
+    collection.skipCounterSalesRecalculation = true;
+    
+    // CRITICAL: Initialize counterSalesCollection if it doesn't exist
+    if (!collection.counterSalesCollection) {
+      console.log('📝 counterSalesCollection was undefined - INITIALIZING');
+      collection.counterSalesCollection = {};
+    }
+    
+    // Convert Mongoose subdocument to plain object first
+    const existingCounter = collection.counterSalesCollection?.toObject ? 
+      collection.counterSalesCollection.toObject() : 
+      (collection.counterSalesCollection || {});
+    
+    console.log('📝 Existing counterSalesCollection:', {
+      totalExpected: existingCounter.totalExpected,
+      totalCashCollected: existingCounter.totalCashCollected,
+      totalChequeCollected: existingCounter.totalChequeCollected,
+      totalCreditGiven: existingCounter.totalCreditGiven,
+      totalBillCancelAmount: existingCounter.totalBillCancelAmount,
+      totalVariance: existingCounter.totalVariance
+    });
+    
+    // Map frontend field names to schema field names - EXPLICITLY set each field
+    // The schema only has: totalExpected, totalBillCancelAmount, totalProductsAddedAmount, 
+    // totalCashCollected, totalChequeCollected, totalCreditGiven, totalOnlineCollected, 
+    // totalCollected, totalVariance, notes, submittedAt, orders[]
+    
+    // Determine values - check both frontend naming and schema naming
+    const newTotalExpected = counterSalesCollection.expectedAmount ?? counterSalesCollection.totalExpected;
+    const newTotalCashCollected = counterSalesCollection.cashCollection?.totalCash ?? counterSalesCollection.totalCashCollected;
+    const newTotalChequeCollected = counterSalesCollection.chequeAmount ?? counterSalesCollection.totalChequeCollected;
+    const newTotalCreditGiven = counterSalesCollection.creditAmount ?? counterSalesCollection.totalCreditGiven;
+    const newTotalBillCancelAmount = counterSalesCollection.billCancelAmount ?? counterSalesCollection.totalBillCancelAmount;
+    const newTotalVariance = counterSalesCollection.variance ?? counterSalesCollection.totalVariance;
+    
+    console.log('📝 New values to set:', {
+      newTotalExpected,
+      newTotalCashCollected,
+      newTotalChequeCollected,
+      newTotalCreditGiven,
+      newTotalBillCancelAmount,
+      newTotalVariance
+    });
+    
+    // Use Mongoose set() method to ensure change detection works properly
+    collection.set('counterSalesCollection.totalExpected', newTotalExpected ?? existingCounter.totalExpected ?? 0);
+    collection.set('counterSalesCollection.totalCashCollected', newTotalCashCollected ?? existingCounter.totalCashCollected ?? 0);
+    collection.set('counterSalesCollection.totalChequeCollected', newTotalChequeCollected ?? existingCounter.totalChequeCollected ?? 0);
+    collection.set('counterSalesCollection.totalCreditGiven', newTotalCreditGiven ?? existingCounter.totalCreditGiven ?? 0);
+    collection.set('counterSalesCollection.totalBillCancelAmount', newTotalBillCancelAmount ?? existingCounter.totalBillCancelAmount ?? 0);
+    collection.set('counterSalesCollection.totalVariance', newTotalVariance ?? existingCounter.totalVariance ?? 0);
+    
+    // Handle billCancelItems if provided
+    if (counterSalesCollection.billCancelItems !== undefined) {
+      collection.set('counterSalesCollection.billCancelItems', counterSalesCollection.billCancelItems);
+      console.log('📝 Set counterSalesCollection.billCancelItems:', counterSalesCollection.billCancelItems?.length || 0, 'items');
+    }
+    
+    // Recalculate totalCollected
+    const totalCollected = (collection.counterSalesCollection.totalCashCollected || 0) + 
+      (collection.counterSalesCollection.totalChequeCollected || 0);
+    collection.set('counterSalesCollection.totalCollected', totalCollected);
+    
+    console.log('📝 After update counterSalesCollection:', {
+      totalExpected: collection.counterSalesCollection.totalExpected,
+      totalCashCollected: collection.counterSalesCollection.totalCashCollected,
+      totalChequeCollected: collection.counterSalesCollection.totalChequeCollected,
+      totalCreditGiven: collection.counterSalesCollection.totalCreditGiven,
+      totalBillCancelAmount: collection.counterSalesCollection.totalBillCancelAmount,
+      totalVariance: collection.counterSalesCollection.totalVariance,
+      totalCollected: collection.counterSalesCollection.totalCollected,
+      billCancelItemsCount: collection.counterSalesCollection.billCancelItems?.length || 0
+    });
+    
     collection.markModified('counterSalesCollection');
   }
 
@@ -972,7 +1102,7 @@ export const updateCashCollection = async (collectionId, updateData) => {
     const picklistCash = collection.picklistCollection?.cashCollection?.totalCash || 0;
     const picklistCheque = collection.picklistCollection?.chequeCollection?.totalChequeReceived || collection.picklistCollection?.chequeAmount || 0;
     const picklistCredit = collection.picklistCollection?.creditCollection?.totalCreditGiven || collection.picklistCollection?.creditAmount || 0;
-    const picklistBillCancel = collection.picklistCollection?.billCancelAmount || 0;
+    const picklistBillCancel = collection.picklistCollection?.totalBillCancelAmount || collection.picklistCollection?.billCancelAmount || 0;
     
     const counterCash = collection.counterSalesCollection?.totalCashCollected || 0;
     const counterCheque = collection.counterSalesCollection?.totalChequeCollected || 0;
@@ -1040,7 +1170,75 @@ export const updateCashCollection = async (collectionId, updateData) => {
     collection.markModified('grandTotals');
   }
 
+  // ========== ADD BACK BILL CANCEL ITEMS TO INVENTORY ==========
+  // Stock is added back when admin saves collection details (after potential editing)
+  // Uses boxes.pieces arithmetic for proper stock calculation
+  // Check if this collection has bill cancel items that haven't been processed yet
+  const allBillCancelItems = [
+    ...(collection.picklistCollection?.billCancelItems || []),
+    ...(collection.counterSalesCollection?.billCancelItems || [])
+  ];
+  
+  // Only process if there are bill cancel items AND stock hasn't been added back yet
+  if (allBillCancelItems.length > 0 && !collection.billCancelStockProcessed) {
+    const Product = (await import('../models/Product.js')).default;
+    const { addBoxesPieces, extractPackSize } = await import('./stockService.js');
+    
+    console.log(`📦 Adding back ${allBillCancelItems.length} bill cancel items to inventory (boxes.pieces format)...`);
+    
+    for (const item of allBillCancelItems) {
+      if (item.productId && item.quantity > 0) {
+        const product = await Product.findById(item.productId);
+        if (product) {
+          const previousQty = product.quantity || 0;
+          const packSize = extractPackSize(product.packSize);
+          
+          // Use boxes.pieces arithmetic for adding stock back
+          const newQty = addBoxesPieces(previousQty, item.quantity, packSize);
+          product.quantity = newQty;
+          await product.save();
+          
+          console.log(`  ✅ ${item.productName || item.productCode}: Added ${item.quantity} back (Pack: ${packSize}) → ${previousQty} → ${newQty}`);
+        }
+      }
+    }
+    
+    // Mark as processed so stock isn't added again on future updates
+    collection.billCancelStockProcessed = true;
+    console.log(`✅ Bill cancel items restored to inventory (boxes.pieces format). Marked as processed.`);
+  }
+
+  // 🔍 DEBUG: Log billCancelItems before save
+  console.log('🔍 Before save - picklistCollection.billCancelItems:', JSON.stringify(collection.picklistCollection?.billCancelItems || [], null, 2));
+  console.log('🔍 Before save - counterSalesCollection.billCancelItems:', JSON.stringify(collection.counterSalesCollection?.billCancelItems || [], null, 2));
+
+  // 🔍 DEBUG: Log counterSalesCollection values before save
+  console.log('🟢 FINAL counterSalesCollection before save:', {
+    totalExpected: collection.counterSalesCollection?.totalExpected,
+    totalCashCollected: collection.counterSalesCollection?.totalCashCollected,
+    totalChequeCollected: collection.counterSalesCollection?.totalChequeCollected,
+    totalCreditGiven: collection.counterSalesCollection?.totalCreditGiven,
+    totalBillCancelAmount: collection.counterSalesCollection?.totalBillCancelAmount,
+    totalVariance: collection.counterSalesCollection?.totalVariance
+  });
+
   await collection.save();
+  console.log('✅ Collection saved successfully');
+
+  // 🔍 DEBUG: Verify after save by re-fetching
+  const savedCollection = await CashCollection.findById(collectionId);
+  console.log('🔍 After save - picklistCollection.billCancelItems:', JSON.stringify(savedCollection.picklistCollection?.billCancelItems || [], null, 2));
+  console.log('🔍 After save - counterSalesCollection.billCancelItems:', JSON.stringify(savedCollection.counterSalesCollection?.billCancelItems || [], null, 2));
+  
+  // 🔍 DEBUG: Verify counterSalesCollection values after save
+  console.log('🟢 VERIFIED counterSalesCollection after save:', {
+    totalExpected: savedCollection.counterSalesCollection?.totalExpected,
+    totalCashCollected: savedCollection.counterSalesCollection?.totalCashCollected,
+    totalChequeCollected: savedCollection.counterSalesCollection?.totalChequeCollected,
+    totalCreditGiven: savedCollection.counterSalesCollection?.totalCreditGiven,
+    totalBillCancelAmount: savedCollection.counterSalesCollection?.totalBillCancelAmount,
+    totalVariance: savedCollection.counterSalesCollection?.totalVariance
+  });
 
   // ✅ SYNC TO CASH MANAGEMENT: Update denominations in all linked CashManagement records
   if (denominations || totalCash !== undefined || coins !== undefined) {
@@ -1242,6 +1440,15 @@ export const getDriverCashStats = async (driverId, startDate, endDate) => {
  * Update collection details (cheque, credit, bounce)
  */
 export const updateCollectionDetails = async (collectionId, details, updatedBy) => {
+  console.log('🔵 [updateCollectionDetails] CALLED with:', {
+    collectionId,
+    updatedBy,
+    detailsKeys: Object.keys(details),
+    hasBillCancelledAllocations: !!details.billCancelledAllocations,
+    billCancelledCount: details.billCancelledAllocations?.length || 0,
+    billCancelledData: details.billCancelledAllocations
+  });
+  
   const collection = await CashCollection.findById(collectionId);
 
   if (!collection) {
@@ -2154,20 +2361,48 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
   // ============================
   // AUTO-PROCESS BILL CANCELLED ALLOCATIONS (Counter Sales)
   // ============================
+  console.log('🚫🚫🚫 ENTERING BILL CANCEL SECTION 🚫🚫🚫');
+  console.log('🚫 details.billCancelledAllocations:', details.billCancelledAllocations);
+  
   try {
     const billCancelledAllocations = details.billCancelledAllocations || [];
+    console.log(`🚫 [BILLCANCEL DEBUG] Incoming billCancelledAllocations:`, JSON.stringify(billCancelledAllocations, null, 2));
+    
     if (billCancelledAllocations.length > 0) {
       console.log(`🚫 Processing ${billCancelledAllocations.length} bill cancelled allocations...`);
       let totalBillCancelProcessed = 0;
       
       for (const allocation of billCancelledAllocations) {
         try {
+          console.log(`🚫 [BILLCANCEL DEBUG] Processing allocation:`, JSON.stringify(allocation, null, 2));
+          
           const cancelledAmount = parseFloat(allocation.cancelledAmount || 0);
-          if (cancelledAmount <= 0) continue;
+          if (cancelledAmount <= 0) {
+            console.log(`🚫 [BILLCANCEL DEBUG] Skipping - cancelledAmount is ${cancelledAmount}`);
+            continue;
+          }
 
           // Find the Counter Sale Order
           const counterSaleOrderId = allocation.counterSaleOrderId;
-          const counterOrder = await CounterSaleOrder.findById(counterSaleOrderId).populate('customerId');
+          console.log(`🚫 [BILLCANCEL DEBUG] Looking for counterSaleOrderId: ${counterSaleOrderId}`);
+          
+          if (!counterSaleOrderId) {
+            console.warn(`⚠️ [BILLCANCEL DEBUG] No counterSaleOrderId provided for ${allocation.orderNumber}`);
+            continue;
+          }
+          
+          // Handle string-to-ObjectId conversion if needed
+          let orderId = counterSaleOrderId;
+          if (typeof counterSaleOrderId === 'string' && counterSaleOrderId.length === 24) {
+            try {
+              orderId = new mongoose.Types.ObjectId(counterSaleOrderId);
+              console.log(`🚫 [BILLCANCEL DEBUG] Converted string to ObjectId: ${orderId}`);
+            } catch (e) {
+              console.warn(`⚠️ [BILLCANCEL DEBUG] Failed to convert to ObjectId: ${counterSaleOrderId}`, e.message);
+            }
+          }
+          
+          const counterOrder = await CounterSaleOrder.findById(orderId).populate('customerId');
           
           if (!counterOrder) {
             console.warn(`⚠️ Counter Sale Order not found: ${counterSaleOrderId || allocation.orderNumber}`);
@@ -3181,6 +3416,72 @@ export const getCashAllocations = async (filters = {}) => {
           segregatedCount++;
         }
       }
+    }
+    
+    // ===== SOURCE 4: CREDIT RECEIVED CASH =====
+    const creditReceivedCash = collection.commonCollection?.creditReceivedCash || collection.creditReceivedCash || 0;
+    const creditReceivedDenoms = collection.commonCollection?.creditReceivedCashDenominations || [];
+    const creditReceivedCoins = collection.commonCollection?.creditReceivedCashCoins || 0;
+    
+    if (creditReceivedCash > 0) {
+      console.log(`   [Credit Received] Collection ${collectionId}: ₹${creditReceivedCash}, denoms=${JSON.stringify(creditReceivedDenoms)}`);
+      allCashItems.push({
+        id: `credit-received-${collectionId}`,
+        collectionId,
+        driverId,
+        driverName,
+        date: collectionDate,
+        collectionDate,
+        customerName: 'Credit Received (Old Dues)',
+        customerPhone: '',
+        customerType: 'Credit Received',
+        amount: creditReceivedCash,
+        denominations: normalizeDenominations(creditReceivedDenoms),
+        coins: creditReceivedCoins,
+        billNumber: 'CR-' + collectionId?.substring(0, 8),
+        pickListNumber: 'N/A',
+        loadNumber: collection.driverLoadId?.loadNumber || 'N/A',
+        remarks: 'Credit Received - Previous Dues Collection',
+        isSegregated: true,
+        status: 'Credit Received',
+        isCreditReceived: true,
+        source: 'CreditReceived'
+      });
+      totalCashAllocated += creditReceivedCash;
+      segregatedCount++;
+    }
+    
+    // ===== SOURCE 5: BOUNCE RECEIVED CASH =====
+    const bounceReceivedCash = collection.commonCollection?.bounceReceivedCash || collection.bounceReceivedCash || 0;
+    const bounceReceivedDenoms = collection.commonCollection?.bounceReceivedCashDenominations || [];
+    const bounceReceivedCoins = collection.commonCollection?.bounceReceivedCashCoins || 0;
+    
+    if (bounceReceivedCash > 0) {
+      console.log(`   [Bounce Received] Collection ${collectionId}: ₹${bounceReceivedCash}, denoms=${JSON.stringify(bounceReceivedDenoms)}`);
+      allCashItems.push({
+        id: `bounce-received-${collectionId}`,
+        collectionId,
+        driverId,
+        driverName,
+        date: collectionDate,
+        collectionDate,
+        customerName: 'Bounce Received (Cheque Recovery)',
+        customerPhone: '',
+        customerType: 'Bounce Received',
+        amount: bounceReceivedCash,
+        denominations: normalizeDenominations(bounceReceivedDenoms),
+        coins: bounceReceivedCoins,
+        billNumber: 'BR-' + collectionId?.substring(0, 8),
+        pickListNumber: 'N/A',
+        loadNumber: collection.driverLoadId?.loadNumber || 'N/A',
+        remarks: 'Bounce Received - Bounced Cheque Recovery',
+        isSegregated: true,
+        status: 'Bounce Received',
+        isBounceReceived: true,
+        source: 'BounceReceived'
+      });
+      totalCashAllocated += bounceReceivedCash;
+      segregatedCount++;
     }
   }
   
