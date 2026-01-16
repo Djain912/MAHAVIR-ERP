@@ -950,6 +950,140 @@ export const reduceStockForItems = async (items, session = null) => {
 };
 
 /**
+ * OPTIMIZED: Reduce stock for multiple items using bulkWrite (2-10x faster)
+ * Uses single DB roundtrip instead of N queries for N items
+ * @param {Array} items - Array of items with itemCode and sellQty
+ * @param {Object} session - Optional MongoDB session for transactions
+ */
+export const reduceStockForItemsBulk = async (items, session = null) => {
+  try {
+    if (!items || items.length === 0) {
+      return { success: true, message: 'No items to process', itemsProcessed: 0 };
+    }
+
+    const startTime = Date.now();
+    console.log(`\n⚡ [BULK] Processing ${items.length} items for stock reduction...`);
+
+    // Step 1: Get all unique item codes
+    const itemCodes = [...new Set(items.map(i => i.itemCode || i.itemName).filter(Boolean))];
+    
+    // Step 2: Fetch ALL products in ONE query using $in
+    const products = await Product.find({
+      $or: [
+        { code: { $in: itemCodes } },
+        { code: { $regex: `^(${itemCodes.join('|')})/`, $options: 'i' } },
+        { code: { $regex: `/(${itemCodes.join('|')})$`, $options: 'i' } }
+      ]
+    }).session(session || null).lean();
+
+    // Step 3: Create product lookup map for O(1) access
+    const productMap = new Map();
+    products.forEach(p => {
+      productMap.set(p.code, p);
+      // Also map by partial codes
+      const parts = p.code?.split('/') || [];
+      parts.forEach(part => {
+        if (!productMap.has(part)) productMap.set(part, p);
+      });
+    });
+
+    console.log(`  📦 Found ${products.length} products for ${itemCodes.length} codes`);
+
+    // Step 4: Validate all items and prepare bulk operations
+    const bulkOps = [];
+    const insufficientItems = [];
+    const reductionLog = [];
+
+    for (const item of items) {
+      if (!item.sellQty || item.sellQty <= 0) continue;
+
+      const code = item.itemCode || item.itemName;
+      const product = productMap.get(code);
+
+      if (!product) {
+        insufficientItems.push({
+          itemCode: code,
+          itemName: item.itemName,
+          required: item.sellQty,
+          available: 0,
+          reason: 'Product not found'
+        });
+        continue;
+      }
+
+      const packSize = extractPackSize(product.packSize);
+      const availablePieces = boxesPiecesToTotalPieces(product.quantity || 0, packSize);
+      const requiredPieces = boxesPiecesToTotalPieces(item.sellQty, packSize);
+
+      if (availablePieces < requiredPieces) {
+        insufficientItems.push({
+          itemCode: code,
+          itemName: item.itemName,
+          required: item.sellQty,
+          available: product.quantity,
+          shortage: totalPiecesToBoxesPieces(requiredPieces - availablePieces, packSize)
+        });
+        continue;
+      }
+
+      // Calculate new quantity using boxes.pieces arithmetic
+      const newQty = subtractBoxesPieces(product.quantity, item.sellQty, packSize);
+
+      // Add to bulk operations
+      bulkOps.push({
+        updateOne: {
+          filter: { _id: product._id },
+          update: { 
+            $set: { 
+              quantity: newQty,
+              updatedAt: new Date()
+            }
+          }
+        }
+      });
+
+      reductionLog.push({
+        itemCode: code,
+        previousQty: product.quantity,
+        deducted: item.sellQty,
+        newQty,
+        packSize
+      });
+    }
+
+    // Step 5: Check for insufficient stock
+    if (insufficientItems.length > 0) {
+      return {
+        success: false,
+        message: 'Insufficient stock for some items',
+        insufficientItems
+      };
+    }
+
+    // Step 6: Execute bulk update in SINGLE operation
+    if (bulkOps.length > 0) {
+      const bulkResult = session 
+        ? await Product.bulkWrite(bulkOps, { session })
+        : await Product.bulkWrite(bulkOps);
+      
+      console.log(`  ✅ Bulk updated ${bulkResult.modifiedCount} products in ${Date.now() - startTime}ms`);
+    }
+
+    return {
+      success: true,
+      message: `Stock reduced for ${reductionLog.length} items`,
+      itemsProcessed: reductionLog.length,
+      timeMs: Date.now() - startTime,
+      reductionLog
+    };
+
+  } catch (error) {
+    console.error('❌ Bulk stock reduction failed:', error);
+    throw error;
+  }
+};
+
+/**
  * Add back returned stock
  */
 export const addBackReturnedStock = async (pickListId, returnedFullCrates) => {

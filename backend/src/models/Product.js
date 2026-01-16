@@ -105,6 +105,7 @@ const productSchema = new mongoose.Schema({
 });
 
 // Indexes for performance optimization
+productSchema.index({ code: 1 }); // ⚡ CRITICAL: Fast lookup by product code during stock deduction
 productSchema.index({ brandFullName: 1 }, { unique: true }); // Use brandFullName as unique identifier
 productSchema.index({ active: 1 }); // Active products filtering
 productSchema.index({ name: 1 }); // Name-based search

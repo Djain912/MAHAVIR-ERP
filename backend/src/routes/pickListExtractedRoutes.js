@@ -132,6 +132,13 @@ router.get('/:id/validate-stock', pickListExtractedController.validateStockForPi
 router.post('/:id/approve', pickListExtractedController.approvePickList);
 
 /**
+ * @route   POST /api/picklists-extracted/:id/quick-assign
+ * @desc    FAST: Approve AND assign driver in ONE call (saves 1-2 seconds)
+ * @access  Private (Admin)
+ */
+router.post('/:id/quick-assign', pickListExtractedController.quickApproveAndAssign);
+
+/**
  * @route   POST /api/picklists-extracted/:id/reject
  * @desc    Reject pick list
  * @access  Private (Admin)

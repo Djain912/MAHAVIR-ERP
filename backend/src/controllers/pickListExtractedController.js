@@ -365,6 +365,132 @@ export const rejectPickList = async (req, res, next) => {
 };
 
 /**
+ * FAST: Approve pick list AND assign driver in ONE operation
+ * POST /api/picklists-extracted/:id/quick-assign
+ * 
+ * Combines approve + driver assignment in single API call
+ * Saves 1-2 seconds vs making 2 separate API calls
+ */
+export const quickApproveAndAssign = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const { driverId, notes } = req.body;
+    const userId = req.user?._id;
+
+    if (!driverId) {
+      return errorResponse(res, 400, 'Driver ID is required');
+    }
+
+    // Import models dynamically to avoid circular dependency
+    const Driver = (await import('../models/Driver.js')).default;
+    const DriverLoad = (await import('../models/DriverLoad.js')).default;
+
+    const pickList = await PickListExtracted.findById(id);
+    
+    if (!pickList) {
+      return errorResponse(res, 404, 'Pick list not found');
+    }
+
+    // Skip validation if already approved
+    if (pickList.approvalStatus !== 'approved') {
+      // Validate stock first
+      const stockResult = await validateStockService(id);
+      
+      if (!stockResult.success) {
+        return errorResponse(res, 400, stockResult.message, {
+          insufficientStockItems: stockResult.insufficientStockItems
+        });
+      }
+
+      // Approve the picklist
+      pickList.approvalStatus = 'approved';
+      pickList.approvedAt = new Date();
+      pickList.approvedBy = userId;
+      pickList.approvalNotes = notes || '';
+      pickList.stockReduced = false;
+      pickList.stockValidatedAt = new Date();
+      await pickList.save();
+      
+      console.log('[FAST] Pick list approved:', pickList.pickListNumber);
+    }
+
+    // Validate driver
+    const driver = await Driver.findById(driverId);
+    if (!driver) {
+      return errorResponse(res, 404, 'Driver not found');
+    }
+
+    // Check if already in a draft
+    const existingDraft = await DriverLoad.findOne({
+      pickListId: pickList._id,
+      status: 'Draft'
+    });
+
+    if (existingDraft) {
+      return errorResponse(res, 400, `Already in draft for ${existingDraft.driverName}`);
+    }
+
+    // Create driver load
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    const driverLoad = new DriverLoad({
+      driverId,
+      driverName: driver.name,
+      driverPhone: driver.phone,
+      loadDate: new Date(),
+      scheduledDate: today,
+      pickListId: pickList._id,
+      pickListNumber: pickList.pickListNumber,
+      vehicleNumber: pickList.vehicleNumber,
+      route: pickList.route,
+      status: 'Draft',
+      isDraft: true,
+      createdBy: userId
+    });
+
+    // Copy picklist items
+    driverLoad.pickListItems = pickList.items.map(item => ({
+      itemCode: item.itemCode,
+      itemName: item.itemName,
+      fullItemCode: item.fullItemCode,
+      category1: item.category1,
+      category2: item.category2,
+      mrp: item.mrp,
+      loQty: item.loQty,
+      sellQty: item.sellQty,
+      totalLoadInQty: item.totalLoadInQty,
+      isRgb: item.isRgb
+    }));
+
+    // Set totals from PDF
+    driverLoad.pickListTotals = {
+      totalItems: pickList.totalItems || pickList.items.length,
+      totalLoQty: pickList.totalLoQty || 0,
+      totalSellQty: pickList.totalSellQty || 0,
+      totalLoadInQty: pickList.totalLoadInQty || 0,
+      totalMrpValue: pickList.expectedCollection || 0,
+      totalCollected: pickList.totalCollected || 0,
+      rgbItems: pickList.items.filter(i => i.isRgb).length,
+      rgbTotalSellQty: pickList.rgbTotalSellQty || 0
+    };
+
+    await driverLoad.save();
+
+    console.log(`[FAST] Driver ${driver.name} assigned to ${pickList.pickListNumber} (DRAFT)`);
+
+    return successResponse(res, 200, `Approved & assigned to ${driver.name} (DRAFT)`, {
+      pickList,
+      driverLoad: await DriverLoad.findById(driverLoad._id)
+        .populate('driverId', 'name phone')
+    });
+
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
  * Re-extract data from PDF
  * POST /api/picklists-extracted/:id/re-extract
  * Updates expectedCollection, totalCollected and other fields from PDF

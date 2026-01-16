@@ -1,1 +1,3 @@
-pdfplumber==0.11.0
+pdfplumber
+pillow
+pdfminer.six

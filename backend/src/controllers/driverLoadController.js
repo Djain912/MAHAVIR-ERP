@@ -904,8 +904,8 @@ export const finalizeDriverLoad = async (req, res) => {
           mrp: item.mrp || 0
         }));
         
-        // Pass session for transaction support - prevents double deduction on retry
-        const stockResult = await stockService.reduceStockForItems(picklistItemsForStock, session);
+        // Use OPTIMIZED bulk stock reduction (2-10x faster than individual updates)
+        const stockResult = await stockService.reduceStockForItemsBulk(picklistItemsForStock, session);
         
         if (!stockResult.success) {
           await session.abortTransaction();
@@ -915,6 +915,8 @@ export const finalizeDriverLoad = async (req, res) => {
             insufficientItems: stockResult.insufficientItems
           });
         }
+        
+        console.log(`  ⚡ Stock deducted in ${stockResult.timeMs}ms (bulk operation)`);
         
         // Mark picklist as stock reduced to prevent future double deduction
         await PickListExtracted.findByIdAndUpdate(

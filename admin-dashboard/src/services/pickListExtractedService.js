@@ -78,6 +78,17 @@ export const rejectPickList = async (id, data = {}) => {
 };
 
 /**
+ * FAST: Approve AND assign driver in ONE call (saves 1-2 seconds)
+ * @param {string} id - Picklist ID
+ * @param {string} driverId - Driver ID to assign
+ * @param {string} notes - Optional approval notes
+ */
+export const quickApproveAndAssign = async (id, driverId, notes = '') => {
+  const response = await api.post(`/picklists-extracted/${id}/quick-assign`, { driverId, notes });
+  return response.data.data || response.data;
+};
+
+/**
  * Re-extract data from PDF (updates expectedCollection, totalCollected, etc.)
  */
 export const reExtractPickList = async (id) => {

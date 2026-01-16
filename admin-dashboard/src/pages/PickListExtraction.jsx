@@ -44,6 +44,7 @@ export default function PickListExtraction() {
   const [showDriverAssignModal, setShowDriverAssignModal] = useState(false);
   const [selectedDriverId, setSelectedDriverId] = useState('');
   const [assigningDriver, setAssigningDriver] = useState(false);
+  const [useQuickAssign, setUseQuickAssign] = useState(true); // Use fast combined API
 
   useEffect(() => {
     fetchPickLists();
@@ -178,6 +179,10 @@ export default function PickListExtraction() {
     setApprovalType(type);
     setApprovalNotes('');
     setShowApprovalModal(true);
+    // Pre-fetch drivers for quick approval flow
+    if (type === 'approve') {
+      fetchDrivers();
+    }
   };
 
   const handleApproval = async () => {
@@ -187,11 +192,21 @@ export default function PickListExtraction() {
       setProcessingAction(selectedPickList._id);
       
       if (approvalType === 'approve') {
-        await pickListService.approvePickList(selectedPickList._id, { notes: approvalNotes });
-        alert(`✅ Pick list approved!\nStock has been deducted based on Sell Qty.\n\n📋 Now assign a driver to this picklist.`);
-        // After approval, show driver assignment modal
-        setShowApprovalModal(false);
-        setShowDriverAssignModal(true);
+        // If quick assign is enabled and driver is selected, do it in one call
+        if (useQuickAssign && selectedDriverId) {
+          await pickListService.quickApproveAndAssign(selectedPickList._id, selectedDriverId, approvalNotes);
+          const driverName = drivers.find(d => d._id === selectedDriverId)?.name || 'Driver';
+          alert(`✅ Approved & assigned to ${driverName}!\n\nThe driver can now see this load in their app.`);
+          setShowApprovalModal(false);
+          setShowDetails(false);
+          setSelectedDriverId('');
+        } else {
+          // Standard flow: approve first, then show driver modal
+          await pickListService.approvePickList(selectedPickList._id, { notes: approvalNotes });
+          alert(`✅ Pick list approved!\nStock validated.\n\n📋 Now assign a driver to this picklist.`);
+          setShowApprovalModal(false);
+          setShowDriverAssignModal(true);
+        }
       } else {
         await pickListService.rejectPickList(selectedPickList._id, { reason: approvalNotes });
         alert('Pick list rejected.');
@@ -739,16 +754,41 @@ export default function PickListExtraction() {
       <Modal
         isOpen={showApprovalModal}
         onClose={() => setShowApprovalModal(false)}
-        title={approvalType === 'approve' ? '✅ Approve Pick List' : '❌ Reject Pick List'}
+        title={approvalType === 'approve' ? '⚡ Quick Approve & Assign' : '❌ Reject Pick List'}
         size="small"
       >
         <div className="space-y-4">
           {approvalType === 'approve' ? (
-            <div className="bg-green-50 border border-green-200 rounded-lg p-4">
-              <p className="text-sm text-green-800">
-                <strong>⚠️ Important:</strong> Approving this pick list will deduct stock based on <strong>Sell Qty</strong> for each item.
-              </p>
-            </div>
+            <>
+              <div className="bg-green-50 border border-green-200 rounded-lg p-4">
+                <p className="text-sm text-green-800">
+                  <strong>⚡ Quick Mode:</strong> Select a driver now to approve AND assign in one step!
+                </p>
+              </div>
+              
+              {/* Driver Selection in Approval Modal */}
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">
+                  Select Driver (for quick assign)
+                </label>
+                <select
+                  value={selectedDriverId}
+                  onChange={(e) => setSelectedDriverId(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                >
+                  <option value="">-- Select Driver (or skip to assign later) --</option>
+                  {drivers.map((driver) => (
+                    <option key={driver._id} value={driver._id}>
+                      {driver.name} {driver.vehicleNumber ? `(${driver.vehicleNumber})` : ''} 
+                      {driver.todayLoadsCount > 0 ? ` [${driver.todayLoadsCount} load(s) today]` : ''}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-xs text-slate-500 mt-1">
+                  {selectedDriverId ? '⚡ Will approve AND assign driver in one click!' : 'Skip driver to assign later'}
+                </p>
+              </div>
+            </>
           ) : (
             <div className="bg-red-50 border border-red-200 rounded-lg p-4">
               <p className="text-sm text-red-800">
@@ -765,7 +805,7 @@ export default function PickListExtraction() {
               value={approvalNotes}
               onChange={(e) => setApprovalNotes(e.target.value)}
               className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-              rows={3}
+              rows={2}
               placeholder={approvalType === 'approve' ? 'Add any notes...' : 'Enter rejection reason...'}
               required={approvalType === 'reject'}
             />
@@ -788,7 +828,8 @@ export default function PickListExtraction() {
                   : 'bg-red-600 hover:bg-red-700'
               } text-white`}
             >
-              {processingAction ? 'Processing...' : approvalType === 'approve' ? 'Approve' : 'Reject'}
+              {processingAction ? 'Processing...' : 
+               approvalType === 'approve' ? (selectedDriverId ? '⚡ Approve & Assign' : 'Approve Only') : 'Reject'}
             </Button>
           </div>
         </div>
