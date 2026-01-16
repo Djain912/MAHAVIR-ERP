@@ -147,7 +147,8 @@ export const getAllStockIn = async (filters = {}) => {
   
   const products = await Product.find(query)
     .select('name code brandFullName quantity purchaseRate mrp type updatedAt')
-    .sort({ updatedAt: -1 });
+    .sort({ updatedAt: -1 })
+    .lean();  // OPTIMIZATION: Use lean() for read-only queries
   
   return products.map(product => ({
     _id: product._id,

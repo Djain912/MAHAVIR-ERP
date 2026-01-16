@@ -219,7 +219,8 @@ export const getAllDispatches = async (filters = {}) => {
   
   const dispatches = await DriverDispatch.find(query)
     .populate('driverId', 'name phone role')
-    .sort({ date: -1 });
+    .sort({ date: -1 })
+    .lean();  // OPTIMIZATION: Use lean() for faster query
   
   // Populate items for each dispatch
   const dispatchesWithItems = await Promise.all(

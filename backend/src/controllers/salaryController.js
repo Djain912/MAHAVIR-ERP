@@ -121,7 +121,8 @@ export const getAllSalarySlips = async (req, res) => {
     const salarySlips = await SalarySlip.find(filter)
       .populate('employeeId', 'name phone role salary')
       .populate('generatedBy', 'name')
-      .sort({ year: -1, month: -1, createdAt: -1 });
+      .sort({ year: -1, month: -1, createdAt: -1 })
+      .lean();  // OPTIMIZATION: Use lean() for read-only queries
     
     res.status(200).json({
       success: true,

@@ -695,7 +695,8 @@ export const getAllCashCollections = async (filters = {}) => {
       .populate('billCancelItems.productId', 'name code')
       .sort({ collectionDate: -1 })
       .skip(skip)
-      .limit(limit),
+      .limit(limit)
+      .lean(),  // OPTIMIZATION: Use lean() for read-only queries (faster)
     CashCollection.countDocuments(query)
   ]);
   
@@ -1301,7 +1302,7 @@ export const getDriverCashStats = async (driverId, startDate, endDate) => {
     }
   }
 
-  const collections = await CashCollection.find(query).sort({ collectionDate: -1, createdAt: -1 });
+  const collections = await CashCollection.find(query).sort({ collectionDate: -1, createdAt: -1 }).lean();
 
   console.log(`📊 Getting stats for driver ${driverId}, found ${collections.length} collections`);
 
@@ -2714,7 +2715,8 @@ export const getCancelledBills = async (filters = {}) => {
       .populate('cancelledBy', 'name')
       .sort({ cancelledAt: -1 })
       .skip(skip)
-      .limit(limit),
+      .limit(limit)
+      .lean(),  // OPTIMIZATION: Use lean() for read-only queries
     CashCollection.countDocuments(query)
   ]);
 
@@ -2760,7 +2762,8 @@ export const getDriverCreditReport = async (driverId, filters = {}) => {
   const collections = await CashCollection.find(query)
     .populate('driverLoadId', 'loadNumber scheduledDate')
     .populate('pickListId', 'pickListNumber')
-    .sort({ collectionDate: -1 });
+    .sort({ collectionDate: -1 })
+    .lean();  // OPTIMIZATION: Use lean() for read-only queries
 
   // Build detailed credit items list - ONLY from admin bifurcated allocations
   const allCreditItems = [];
@@ -3101,7 +3104,8 @@ export const getCreditCollections = async (filters = {}) => {
     .populate('driverId', 'name phone')
     .populate('driverLoadId', 'loadNumber scheduledDate')
     .populate('pickListId', 'pickListNumber')
-    .sort({ collectionDate: -1 });
+    .sort({ collectionDate: -1 })
+    .lean();  // OPTIMIZATION: Use lean() for read-only queries
 
   const allCreditItems = [];
   let totalCreditsGiven = 0;
@@ -3274,7 +3278,8 @@ export const getCashAllocations = async (filters = {}) => {
   
   const collections = await CashCollection.find(query)
     .populate('driverId', 'name')
-    .sort({ collectionDate: -1 });
+    .sort({ collectionDate: -1 })
+    .lean();  // OPTIMIZATION: Use lean() for read-only queries
   
   console.log(`📊 getCashAllocations: Found ${collections.length} collections`);
   
@@ -3570,7 +3575,8 @@ export const getDriverWiseRGBStats = async (startDate, endDate) => {
   const collections = await CashCollection.find(query)
     .populate('driverId', 'name phone')
     .populate('driverLoadId', 'pickListTotals pickListItems counterSalesTotals')
-    .sort({ collectionDate: -1 });
+    .sort({ collectionDate: -1 })
+    .lean();  // OPTIMIZATION: Use lean() for read-only queries
   
   console.log(`[RGB Stats] Found ${collections.length} collections`);
   
@@ -3789,7 +3795,8 @@ export const getDriverInvoiceCreditReport = async (driverId, filters = {}) => {
   const collections = await CashCollection.find(query)
     .populate('driverLoadId', 'loadNumber scheduledDate')
     .populate('pickListId', 'pickListNumber')
-    .sort({ collectionDate: -1 });
+    .sort({ collectionDate: -1 })
+    .lean();  // OPTIMIZATION: Use lean() for read-only queries
 
   // Collect all invoices with credit
   const invoiceMap = new Map();

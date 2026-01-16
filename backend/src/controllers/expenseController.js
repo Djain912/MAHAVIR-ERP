@@ -124,7 +124,8 @@ export const getAllExpenses = async (req, res) => {
     const expenses = await Expense.find(filter)
       .populate('createdBy', 'name role')
       .populate('approvedBy', 'name role')
-      .sort({ date: -1, createdAt: -1 });
+      .sort({ date: -1, createdAt: -1 })
+      .lean();  // OPTIMIZATION: Use lean() for read-only queries
     
     // Calculate summary
     const summary = {

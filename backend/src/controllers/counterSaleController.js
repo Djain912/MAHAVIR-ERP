@@ -64,7 +64,8 @@ export const getAllCounterSales = async (req, res) => {
       .populate('wholesalerId', 'name phone')
       .populate('retailerId', 'name phone')
       .populate('recordedBy', 'name role')
-      .sort({ date: -1, createdAt: -1 });
+      .sort({ date: -1, createdAt: -1 })
+      .lean();  // OPTIMIZATION: Use lean() for read-only queries
     
     // Calculate summary
     const summary = {

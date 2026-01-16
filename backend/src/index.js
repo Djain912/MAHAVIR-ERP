@@ -12,6 +12,7 @@ import 'express-async-errors';
 // Import utilities
 import connectDB from './utils/database.js';
 import { errorHandler, notFoundHandler } from './middlewares/errorHandler.js';
+import { cacheMiddleware, getCacheStats, clearCache } from './middleware/cacheMiddleware.js';
 
 // Import models (to register schemas)
 import './models/User.js';
@@ -69,6 +70,21 @@ app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 if (process.env.NODE_ENV === 'development') {
   app.use(morgan('dev'));
 }
+
+// ========== PERFORMANCE: API Response Caching ==========
+// Caches frequently accessed static data (drivers, products, etc.)
+app.use(cacheMiddleware);
+
+// Cache stats endpoint (for monitoring)
+app.get('/api/cache/stats', (req, res) => {
+  res.json({ success: true, data: getCacheStats() });
+});
+
+// Clear cache endpoint (admin use)
+app.post('/api/cache/clear', (req, res) => {
+  clearCache(req.query.key || null);
+  res.json({ success: true, message: 'Cache cleared' });
+});
 
 // Health check route
 app.get('/health', (req, res) => {

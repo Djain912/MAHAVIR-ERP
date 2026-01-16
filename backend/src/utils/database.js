@@ -1,18 +1,34 @@
 /**
  * MongoDB Database Connection
- * Handles connection to MongoDB database
+ * Handles connection to MongoDB database with optimizations
  */
 
 import mongoose from 'mongoose';
 
 /**
- * Connect to MongoDB
+ * Connect to MongoDB with optimized settings for production
  */
 export const connectDB = async () => {
   try {
     const conn = await mongoose.connect(process.env.MONGODB_URI, {
-      // Modern Mongoose doesn't need these options anymore
-      // They're included by default in newer versions
+      // ========== CONNECTION POOL OPTIMIZATION ==========
+      maxPoolSize: 50,              // Max connections in pool (default: 100, reduced for free tier)
+      minPoolSize: 5,               // Min connections to maintain (keeps connections ready)
+      maxIdleTimeMS: 30000,         // Close idle connections after 30s (save resources)
+      
+      // ========== SOCKET TIMEOUT SETTINGS ==========
+      socketTimeoutMS: 45000,       // Socket timeout (45s for slow free tier)
+      connectTimeoutMS: 30000,      // Connection timeout (30s)
+      serverSelectionTimeoutMS: 30000, // Server selection timeout (30s)
+      
+      // ========== PERFORMANCE OPTIMIZATIONS ==========
+      compressors: ['zlib'],        // Enable compression (reduces data transfer)
+      retryWrites: true,            // Retry writes automatically
+      retryReads: true,             // Retry reads automatically
+      
+      // ========== WRITE CONCERN (for free tier) ==========
+      w: 'majority',                // Wait for majority acknowledgment
+      wtimeoutMS: 10000,            // Write timeout
     });
     
     console.log(`✅ MongoDB Connected: ${conn.connection.host}`);

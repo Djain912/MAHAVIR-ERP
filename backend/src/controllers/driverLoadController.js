@@ -527,7 +527,8 @@ export const getAllDriverLoads = async (req, res) => {
       .populate('driverId', 'name phone')
       .sort({ loadDate: -1, createdAt: -1 })
       .skip((page - 1) * limit)
-      .limit(parseInt(limit));
+      .limit(parseInt(limit))
+      .lean();  // OPTIMIZATION: Use lean() for read-only queries
 
     const total = await DriverLoad.countDocuments(filter);
 
