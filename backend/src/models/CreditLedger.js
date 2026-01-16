@@ -161,7 +161,7 @@ creditLedgerSchema.index({ driverId: 1, createdAt: -1 }); // Driver-wise credit 
 creditLedgerSchema.index({ chequeId: 1 }); // Cheque-related transactions
 creditLedgerSchema.index({ transactionType: 1, createdAt: -1 }); // Transaction type analysis
 creditLedgerSchema.index({ customerType: 1, customerId: 1 }); // Customer type segregation
-creditLedgerSchema.index({ invoiceNumber: 1 }); // Invoice lookup
+// Note: invoiceNumber already has index: true in schema, not duplicating
 creditLedgerSchema.index({ createdAt: -1 }); // Recent transactions
 
 // Virtual for transaction direction

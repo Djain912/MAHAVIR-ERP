@@ -222,7 +222,7 @@ const RGBReconciliation = () => {
   return (
     <div className="min-h-screen bg-slate-100 p-4">
       {/* Header */}
-      <div className="bg-white border border-slate-300 rounded px-4 py-3 mb-4">
+      {/* <div className="bg-white border border-slate-300 rounded px-4 py-3 mb-4">
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-lg font-bold text-slate-800 flex items-center gap-2">
@@ -241,7 +241,7 @@ const RGBReconciliation = () => {
             >
               <FaUser className="text-xs" /> Driver-wise
             </button>
-            {/* <button
+            <button
               onClick={() => setActiveView('picklists')}
               className={`px-3 py-1.5 rounded text-xs font-medium flex items-center gap-1.5 transition-colors ${
                 activeView === 'picklists' 
@@ -250,10 +250,10 @@ const RGBReconciliation = () => {
               }`}
             >
               <FaRecycle className="text-xs" /> Pick Lists
-            </button> */}
+            </button>
           </div>
         </div>
-      </div>
+      </div> */}
 
       {/* Filters Row */}
       <div className="bg-white border border-slate-300 rounded px-4 py-3 mb-4">

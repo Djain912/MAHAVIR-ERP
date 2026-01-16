@@ -790,8 +790,8 @@ const cashCollectionSchema = new mongoose.Schema({
   status: {
     type: String,
     enum: ['Draft', 'Submitted', 'Verified', 'Reconciled', 'Disputed'],
-    default: 'Submitted',
-    index: true
+    default: 'Submitted'
+    // Note: Using compound index with collectionDate instead of standalone index
   },
   
   // Bill Cancel Stock Processing Flag

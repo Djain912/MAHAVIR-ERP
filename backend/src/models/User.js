@@ -111,8 +111,8 @@ const userSchema = new mongoose.Schema({
 });
 
 // Index for performance
-userSchema.index({ username: 1 });
-userSchema.index({ email: 1 });
+// Note: username and email already have unique: true which creates indexes
+// Only adding non-duplicate indexes here
 userSchema.index({ isActive: 1 });
 userSchema.index({ role: 1 });
 

@@ -116,7 +116,7 @@ const wholesalerSchema = new mongoose.Schema({
 });
 
 // Indexes for performance
-wholesalerSchema.index({ phone: 1 });
+// Note: phone already has unique: true which creates an index
 wholesalerSchema.index({ name: 1 });
 wholesalerSchema.index({ active: 1 });
 wholesalerSchema.index({ city: 1, state: 1 });

@@ -3,16 +3,27 @@
  * Main application file for Coca-Cola Distributor ERP Backend
  */
 
+// IMPORTANT: Load environment variables FIRST before any other imports
+import 'dotenv/config';
+
 import express from 'express';
-import dotenv from 'dotenv';
 import cors from 'cors';
 import morgan from 'morgan';
+import compression from 'compression';
+import helmet from 'helmet';
 import 'express-async-errors';
 
 // Import utilities
 import connectDB from './utils/database.js';
 import { errorHandler, notFoundHandler } from './middlewares/errorHandler.js';
-import { cacheMiddleware, getCacheStats, clearCache } from './middleware/cacheMiddleware.js';
+
+// Import Redis-based caching and rate limiting
+import redisCacheMiddleware, { 
+  cacheStatsHandler, 
+  invalidateCacheHandler 
+} from './middleware/redisCacheMiddleware.js';
+import smartRateLimiter, { authRateLimiter } from './middleware/rateLimiter.js';
+import cacheService from './services/cacheService.js';
 
 // Import models (to register schemas)
 import './models/User.js';
@@ -45,14 +56,27 @@ import analyticsRoutes from './routes/analyticsRoutes.js';
 import businessAnalyticsRoutes from './routes/businessAnalyticsRoutes.js';
 import purchaseBillRoutes from './routes/purchaseBillRoutes.js';
 
-// Load environment variables
-dotenv.config();
-
 // Create Express app
 const app = express();
 
 // Connect to MongoDB
 connectDB();
+
+// ========== SECURITY: Helmet for HTTP headers ==========
+app.use(helmet({
+  crossOriginResourcePolicy: { policy: 'cross-origin' }
+}));
+
+// ========== PERFORMANCE: Response Compression ==========
+app.use(compression({
+  level: 6, // Compression level (1-9, 6 is default)
+  threshold: 1024, // Only compress responses > 1KB
+  filter: (req, res) => {
+    // Don't compress if client doesn't accept it
+    if (req.headers['x-no-compression']) return false;
+    return compression.filter(req, res);
+  }
+}));
 
 // Middleware
 // Allow all origins for easy development and mobile app access
@@ -71,27 +95,31 @@ if (process.env.NODE_ENV === 'development') {
   app.use(morgan('dev'));
 }
 
-// ========== PERFORMANCE: API Response Caching ==========
+// ========== PERFORMANCE: Rate Limiting ==========
+// Protects API from abuse and ensures fair usage
+app.use(smartRateLimiter);
+
+// ========== PERFORMANCE: Redis-based API Response Caching ==========
 // Caches frequently accessed static data (drivers, products, etc.)
-app.use(cacheMiddleware);
+// Falls back to in-memory cache if Redis unavailable
+app.use(redisCacheMiddleware);
 
-// Cache stats endpoint (for monitoring)
-app.get('/api/cache/stats', (req, res) => {
-  res.json({ success: true, data: getCacheStats() });
+// Cache management endpoints
+app.get('/api/cache/stats', cacheStatsHandler);
+app.post('/api/cache/invalidate', invalidateCacheHandler);
+app.post('/api/cache/clear', async (req, res) => {
+  await cacheService.flushAll();
+  res.json({ success: true, message: 'All cache cleared' });
 });
 
-// Clear cache endpoint (admin use)
-app.post('/api/cache/clear', (req, res) => {
-  clearCache(req.query.key || null);
-  res.json({ success: true, message: 'Cache cleared' });
-});
-
-// Health check route
-app.get('/health', (req, res) => {
+// Health check route with cache status
+app.get('/health', async (req, res) => {
+  const cacheHealth = await cacheService.healthCheck();
   res.status(200).json({
     success: true,
     message: 'Server is running',
-    timestamp: new Date().toISOString()
+    timestamp: new Date().toISOString(),
+    cache: cacheHealth.redis
   });
 });
 

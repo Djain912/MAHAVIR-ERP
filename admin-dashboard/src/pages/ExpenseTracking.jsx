@@ -13,6 +13,7 @@ import {
   deleteExpense,
   getAvailableDenominations
 } from '../services/expenseService';
+import { getAllDrivers } from '../services/driverService';
 import Card from '../components/Card';
 import Button from '../components/Button';
 import Input from '../components/Input';
@@ -65,6 +66,8 @@ export default function ExpenseTracking() {
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
   const [filterStatus, setFilterStatus] = useState('All');
   const [filterCategory, setFilterCategory] = useState('All');
+  const [filterDriver, setFilterDriver] = useState('All');
+  const [drivers, setDrivers] = useState([]);
   const [availableDenoms, setAvailableDenoms] = useState(null);
   const [loadingDenoms, setLoadingDenoms] = useState(false);
   
@@ -89,7 +92,20 @@ export default function ExpenseTracking() {
   useEffect(() => {
     fetchExpenses();
     fetchDailySummary();
-  }, [selectedDate, filterStatus, filterCategory]);
+  }, [selectedDate, filterStatus, filterCategory, filterDriver]);
+
+  // Fetch drivers list on mount
+  useEffect(() => {
+    const fetchDrivers = async () => {
+      try {
+        const data = await getAllDrivers();
+        setDrivers(data.drivers || data || []);
+      } catch (error) {
+        console.error('Error fetching drivers:', error);
+      }
+    };
+    fetchDrivers();
+  }, []);
 
   // Fetch available denominations when modal opens
   useEffect(() => {
@@ -121,6 +137,7 @@ export default function ExpenseTracking() {
       };
       if (filterStatus !== 'All') filters.status = filterStatus;
       if (filterCategory !== 'All') filters.category = filterCategory;
+      if (filterDriver !== 'All') filters.createdBy = filterDriver;
       
       const data = await getAllExpenses(filters);
       console.log('Expenses data:', data);
@@ -367,28 +384,28 @@ export default function ExpenseTracking() {
         </div>
       )}
 
-      {/* Cash Denominations Used */}
+      {/* Cash Denominations Used - Compact View */}
       {dailySummary?.denominationsUsed && dailySummary.cashExpenseCount > 0 && (
-        <div className="border-2 border-black bg-white p-3 mb-2">
-          <h3 className="text-sm font-bold uppercase text-black mb-3 pb-2 border-b border-black">
-            💸 Cash Denominations Used Today ({dailySummary.cashExpenseCount} cash expenses)
-          </h3>
-          <div className="grid grid-cols-4 md:grid-cols-7 gap-2">
-            {DENOMINATION_FIELDS.filter(d => d.key.startsWith('note')).map(field => (
-              <div key={field.key} className="bg-gray-50 border border-black p-2 text-center">
-                <div className="text-[10px] text-black font-bold">{field.label.replace(' Notes', '')}</div>
-                <div className="text-lg font-bold text-black">{dailySummary.denominationsUsed[field.key] || 0}</div>
-                <div className="text-[9px] text-gray-600">
-                  ₹{((dailySummary.denominationsUsed[field.key] || 0) * field.value).toLocaleString('en-IN')}
-                </div>
+        <div className="border border-black bg-white p-2 mb-2">
+          <div className="flex items-center justify-between mb-1">
+            <span className="text-[10px] font-bold text-black uppercase">💸 Cash Used ({dailySummary.cashExpenseCount})</span>
+            <span className="text-[10px] font-bold text-black">₹{Object.entries(dailySummary.denominationsUsed).reduce((sum, [key, count]) => {
+              const field = DENOMINATION_FIELDS.find(f => f.key === key);
+              return sum + (count * (field?.value || 0));
+            }, 0).toLocaleString('en-IN')}</span>
+          </div>
+          <div className="flex flex-wrap gap-1">
+            {DENOMINATION_FIELDS.filter(d => d.key.startsWith('note') && (dailySummary.denominationsUsed[d.key] || 0) > 0).map(field => (
+              <div key={field.key} className="bg-gray-100 border border-gray-400 px-2 py-0.5 text-center">
+                <span className="text-[9px] text-gray-700">{field.label.replace(' Notes', '')}</span>
+                <span className="text-[10px] font-bold text-black ml-1">×{dailySummary.denominationsUsed[field.key]}</span>
+                <span className="text-[9px] text-gray-500 ml-1">(₹{((dailySummary.denominationsUsed[field.key] || 0) * field.value).toLocaleString('en-IN')})</span>
               </div>
             ))}
-          </div>
-          <div className="grid grid-cols-4 gap-2 mt-2">
-            {DENOMINATION_FIELDS.filter(d => d.key.startsWith('coin')).map(field => (
-              <div key={field.key} className="bg-gray-50 border border-black p-2 text-center">
-                <div className="text-[10px] text-black font-bold">{field.label.replace(' Coins', '')}</div>
-                <div className="text-sm font-bold text-black">{dailySummary.denominationsUsed[field.key] || 0}</div>
+            {DENOMINATION_FIELDS.filter(d => d.key.startsWith('coin') && (dailySummary.denominationsUsed[d.key] || 0) > 0).map(field => (
+              <div key={field.key} className="bg-yellow-50 border border-yellow-400 px-2 py-0.5 text-center">
+                <span className="text-[9px] text-gray-700">{field.label.replace(' Coins', '¢')}</span>
+                <span className="text-[10px] font-bold text-black ml-1">×{dailySummary.denominationsUsed[field.key]}</span>
               </div>
             ))}
           </div>
@@ -425,7 +442,7 @@ export default function ExpenseTracking() {
 
       {/* Filters */}
       <div className="bg-white border-2 border-black p-2 mb-2">
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
           <div>
             <label className="block text-[10px] font-bold text-black mb-0.5">Date</label>
             <input
@@ -434,6 +451,19 @@ export default function ExpenseTracking() {
               onChange={(e) => setSelectedDate(e.target.value)}
               className="w-full border border-black px-2 py-1 text-[11px] focus:outline-none"
             />
+          </div>
+          <div>
+            <label className="block text-[10px] font-bold text-black mb-0.5">Driver</label>
+            <select
+              value={filterDriver}
+              onChange={(e) => setFilterDriver(e.target.value)}
+              className="w-full border border-black px-2 py-1 text-[11px] focus:outline-none bg-white"
+            >
+              <option value="All">All Drivers</option>
+              {drivers.map(driver => (
+                <option key={driver._id} value={driver._id}>{driver.name}</option>
+              ))}
+            </select>
           </div>
           <div>
             <label className="block text-[10px] font-bold text-black mb-0.5">Status</label>
@@ -471,6 +501,7 @@ export default function ExpenseTracking() {
             <thead className="bg-gray-200 border-b-2 border-black">
               <tr>
                 <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Date</th>
+                <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Driver</th>
                 <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Category</th>
                 <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Description</th>
                 <th className="px-2 py-1.5 text-right text-[10px] font-bold text-black uppercase">Amount</th>
@@ -482,8 +513,8 @@ export default function ExpenseTracking() {
             <tbody className="bg-white">
               {expenses.length === 0 ? (
                 <tr>
-                  <td colSpan="7" className="px-6 py-4 text-center text-slate-500">
-                    No expenses found for selected date
+                  <td colSpan="8" className="px-6 py-4 text-center text-slate-500">
+                    No expenses found for selected filters
                   </td>
                 </tr>
               ) : (
@@ -491,6 +522,9 @@ export default function ExpenseTracking() {
                   <tr key={expense._id} className={`border-b border-gray-300 ${index % 2 === 0 ? 'bg-white' : 'bg-gray-50'}`}>
                     <td className="px-2 py-1.5 whitespace-nowrap text-[11px] text-black">
                       {new Date(expense.date).toLocaleDateString()}
+                    </td>
+                    <td className="px-2 py-1.5 whitespace-nowrap text-[11px] text-black font-medium">
+                      {expense.createdBy?.name || expense.createdByName || 'Admin'}
                     </td>
                     <td className="px-2 py-1.5 whitespace-nowrap">
                       <span className="text-[11px] font-bold text-black">{expense.category}</span>

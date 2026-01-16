@@ -52,7 +52,7 @@ const driverDispatchSchema = new mongoose.Schema({
 
 // Indexes for performance optimization
 driverDispatchSchema.index({ driverId: 1, date: -1 }); // Driver dispatch history
-driverDispatchSchema.index({ pickListId: 1 }); // Pick list lookup
+// Note: pickListId already has index: true in schema, so not duplicating here
 driverDispatchSchema.index({ status: 1 }); // Status filtering
 driverDispatchSchema.index({ driverId: 1, status: 1, date: -1 }); // Active dispatches per driver
 driverDispatchSchema.index({ date: -1, status: 1 }); // Date-based status filtering
