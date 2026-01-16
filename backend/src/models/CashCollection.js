@@ -945,7 +945,8 @@ const cashCollectionSchema = new mongoose.Schema({
 // ========== PRE-SAVE MIDDLEWARE ==========
 cashCollectionSchema.pre('save', async function(next) {
   // Calculate picklist collection totals
-  if (this.picklistCollection) {
+  // SKIP recalculation if skipPicklistRecalculation flag is set - admin has directly edited the totals
+  if (this.picklistCollection && !this.skipPicklistRecalculation) {
     const pc = this.picklistCollection;
     pc.totalBillCancelAmount = (pc.billCancelItems || []).reduce((sum, item) => sum + (item.total || 0), 0);
     pc.totalProductsAddedAmount = (pc.productsAdded || []).reduce((sum, item) => sum + (item.total || 0), 0);

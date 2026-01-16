@@ -1,11 +1,18 @@
 /**
  * API Service Configuration
  * Centralized axios instance for API calls
+ * 
+ * Environment-based API URL:
+ * - Development: Uses .env (local network IP)
+ * - Production: Uses .env.production (deployed backend URL)
  */
 
 import axios from 'axios';
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://192.168.0.101:5000/api';
+// Auto-switches between local and production based on build mode
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+
+console.log('🌐 Admin Dashboard API URL:', API_URL);
 
 // Create axios instance
 const api = axios.create({

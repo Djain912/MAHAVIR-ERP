@@ -48,7 +48,7 @@ const Layout = () => {
  
     { path: '/attendance', label: 'Attendance', icon: FaCalendarCheck, shortcut: '' },
     { path: '/salary-new', label: 'Salary Management', icon: FaFileInvoiceDollar, shortcut: '' },
-    { path: '/picklist-extraction', label: 'PickList Extraction', icon: FaFilePdf },
+    // { path: '/picklist-extraction', label: 'PickList Extraction', icon: FaFilePdf },
     { path: '/driver-performance', label: 'Driver Performance', icon: FaChartBar, shortcut: '' },
     // { path: '/reports', label: 'Reports', icon: FaChartBar, shortcut: 'P' },
     { path: '/analytics', label: 'Business Analytics', icon: FaChartBar, shortcut: 'B' },

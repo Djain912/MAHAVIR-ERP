@@ -160,6 +160,12 @@ const chequeManagementSchema = new mongoose.Schema({
     default: 0,
     min: [0, 'Outstanding amount cannot be negative']
   },
+  // Bounce fine (₹590 added when cheque bounces)
+  bounceFine: {
+    type: Number,
+    default: 0,
+    min: [0, 'Bounce fine cannot be negative']
+  },
   
   // Notes and remarks
   remarks: {

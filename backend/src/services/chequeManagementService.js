@@ -558,11 +558,18 @@ export const updateChequeStatus = async (chequeId, status, userId, remarks = '')
   cheque.statusChangeRemarks = remarks;
   cheque.status = status;
   
+  // ========== BOUNCE FINE: ₹590 added when cheque is marked bounced ==========
+  const BOUNCE_FINE = 590;
+  
   if (status === 'Bounced') {
     cheque.bounceReason = remarks;
     // Initialize recovery tracking for bounced cheques
     if (!cheque.totalRecovered) cheque.totalRecovered = 0;
-    if (!cheque.outstandingAmount) cheque.outstandingAmount = cheque.amount;
+    // Add ₹590 bounce fine to the outstanding amount
+    // Outstanding = Original Amount + Bounce Fine
+    cheque.outstandingAmount = (cheque.amount || 0) + BOUNCE_FINE;
+    cheque.bounceFine = BOUNCE_FINE; // Store the fine for reference
+    console.log(`💰 [BOUNCE FINE] Cheque ${cheque.chequeNumber}: Original ₹${cheque.amount} + Fine ₹${BOUNCE_FINE} = Outstanding ₹${cheque.outstandingAmount}`);
   }
 
   await cheque.save();

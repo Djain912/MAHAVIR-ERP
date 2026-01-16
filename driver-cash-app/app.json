@@ -22,12 +22,14 @@
       },
       "package": "com.mahavir.drivercash",
       "permissions": [
-        "ACCESS_FINE_LOCATION",
-        "CAMERA"
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.CAMERA",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.RECORD_AUDIO"
       ]
     },
-    "web": {
-    },
+    "web": {},
     "plugins": [
       [
         "expo-location",
@@ -41,6 +43,11 @@
           "photosPermission": "Allow Mahavir ERP to access your photos for uploading cheque images."
         }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "d5809560-193a-4544-b61a-0cc04bdc11f0"
+      }
+    }
   }
 }

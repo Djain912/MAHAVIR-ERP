@@ -286,6 +286,14 @@ export const generateChequePDF = async (req, res) => {
       `attachment; filename=cheque-report-${Date.now()}.pdf`
     );
 
+    // Handle PDF errors to prevent crashes
+    doc.on('error', (err) => {
+      console.error('PDF generation error:', err);
+      if (!res.headersSent) {
+        res.status(500).json({ error: 'PDF generation failed' });
+      }
+    });
+
     // Pipe PDF to response
     doc.pipe(res);
 
@@ -353,11 +361,27 @@ export const generateChequePDF = async (req, res) => {
 
     // Table rows
     let y = tableTop + rowHeight;
+    let pageNumber = 1;
+    
+    // Function to add footer to current page
+    const addPageFooter = (currentPage, totalPages = '?') => {
+      doc.fontSize(8)
+         .fillColor('#666')
+         .text(
+           `Page ${currentPage} of ${totalPages}`,
+           50,
+           doc.page.height - 50,
+           { align: 'center', width: doc.page.width - 100 }
+         );
+      doc.fillColor('#000'); // Reset to black
+    };
     
     cheques.forEach((cheque, index) => {
       // Check if need new page
       if (y > 700) {
+        addPageFooter(pageNumber, cheques.length > 0 ? Math.ceil(cheques.length / 35) + 1 : 1);
         doc.addPage();
+        pageNumber++;
         y = 50;
       }
 
@@ -409,25 +433,18 @@ export const generateChequePDF = async (req, res) => {
       y += rowHeight;
     });
 
-    // Footer
-    const pageCount = doc.bufferedPageRange().count;
-    for (let i = 0; i < pageCount; i++) {
-      doc.switchToPage(i);
-      doc.fontSize(8)
-         .fillColor('#666')
-         .text(
-           `Page ${i + 1} of ${pageCount}`,
-           50,
-           doc.page.height - 50,
-           { align: 'center' }
-         );
-    }
+    // Add footer to the last page
+    addPageFooter(pageNumber, pageNumber);
 
     // Finalize PDF
     doc.end();
   } catch (error) {
     console.error('Error generating PDF:', error);
-    res.status(500).json({ error: error.message });
+    
+    // Only send error response if headers haven't been sent
+    if (!res.headersSent) {
+      res.status(500).json({ error: error.message });
+    }
   }
 };
 

@@ -361,7 +361,8 @@ const ChequeManagement = () => {
     }
 
     const amount = parseFloat(recoveryData.recoveryAmount);
-    const outstandingAmount = selectedChequeForRecovery.amount - (selectedChequeForRecovery.totalRecovered || 0);
+    // Use database outstandingAmount (includes bounce fine of ₹590)
+    const outstandingAmount = selectedChequeForRecovery.outstandingAmount || (selectedChequeForRecovery.amount - (selectedChequeForRecovery.totalRecovered || 0));
     
     if (amount > outstandingAmount) {
       alert(`Recovery amount cannot exceed outstanding amount of ₹${outstandingAmount.toLocaleString()}`);
@@ -378,7 +379,9 @@ const ChequeManagement = () => {
       
       // Update parent cheque with recovery tracking
       const newTotalRecovered = (selectedChequeForRecovery.totalRecovered || 0) + amount;
-      const newOutstanding = selectedChequeForRecovery.amount - newTotalRecovered;
+      // Calculate new outstanding from current outstandingAmount (which includes bounce fine)
+      const currentOutstanding = selectedChequeForRecovery.outstandingAmount || (selectedChequeForRecovery.amount - (selectedChequeForRecovery.totalRecovered || 0));
+      const newOutstanding = currentOutstanding - amount;
       
       await chequeService.updateCheque(selectedChequeForRecovery._id, {
         totalRecovered: newTotalRecovered,
@@ -805,7 +808,8 @@ const ChequeManagement = () => {
                 const recoveryCheques = getRecoveryCheques(cheque._id);
                 const hasRecoveries = recoveryCheques.length > 0;
                 const isExpanded = expandedRows.has(cheque._id);
-                const outstandingAmount = cheque.amount - (cheque.totalRecovered || 0);
+                // Use database outstandingAmount (includes bounce fine of ₹590 for bounced cheques)
+                const outstandingAmount = cheque.outstandingAmount || (cheque.amount - (cheque.totalRecovered || 0));
                 
                 return (
                   <React.Fragment key={cheque._id}>
@@ -852,13 +856,18 @@ const ChequeManagement = () => {
                       </td>
                       <td className="px-4 py-3 text-sm">
                         <div className="font-medium text-slate-800">₹{cheque.amount.toLocaleString()}</div>
+                        {cheque.status === 'Bounced' && cheque.bounceFine > 0 && (
+                          <div className="text-xs text-orange-600 mt-1">
+                            + Fine: ₹{cheque.bounceFine.toLocaleString()}
+                          </div>
+                        )}
                         {cheque.status === 'Bounced' && cheque.totalRecovered > 0 && (
                           <div className="text-xs text-emerald-600 mt-1">
                             Recovered: ₹{cheque.totalRecovered.toLocaleString()}
                           </div>
                         )}
                         {cheque.status === 'Bounced' && outstandingAmount > 0 && (
-                          <div className="text-xs text-rose-600 mt-1">
+                          <div className="text-xs text-rose-600 mt-1 font-bold">
                             Outstanding: ₹{outstandingAmount.toLocaleString()}
                           </div>
                         )}
@@ -1068,7 +1077,8 @@ const ChequeManagement = () => {
                   const recoveryCheques = getRecoveryCheques(cheque._id);
                   const hasRecoveries = recoveryCheques.length > 0;
                   const isExpanded = expandedRows.has(cheque._id);
-                  const outstandingAmount = cheque.amount - (cheque.totalRecovered || 0);
+                  // Use database outstandingAmount (includes bounce fine of ₹590 for bounced cheques)
+                  const outstandingAmount = cheque.outstandingAmount || (cheque.amount - (cheque.totalRecovered || 0));
                   
                   return (
                     <div key={cheque._id} className="px-6 py-4 hover:bg-slate-50">
@@ -1137,6 +1147,12 @@ const ChequeManagement = () => {
                         <div className="text-right ml-6">
                           <div className="text-[13px] text-slate-500 mb-1">Amount</div>
                           <div className="text-lg font-bold text-slate-900">{formatCurrency(cheque.amount)}</div>
+                          {cheque.status === 'Bounced' && cheque.bounceFine > 0 && (
+                            <div className="text-xs text-orange-600">+ Fine: ₹{cheque.bounceFine.toLocaleString()}</div>
+                          )}
+                          {cheque.status === 'Bounced' && outstandingAmount > 0 && (
+                            <div className="text-sm font-bold text-rose-600">Outstanding: ₹{outstandingAmount.toLocaleString()}</div>
+                          )}
                           {cheque.status === 'Bounced' && outstandingAmount > 0 && (
                             <button
                               onClick={() => handleRecordRecovery(cheque)}

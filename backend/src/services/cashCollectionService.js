@@ -893,6 +893,10 @@ export const updateCashCollection = async (collectionId, updateData) => {
     console.log('📝 Updating picklistCollection:', JSON.stringify(picklistCollection, null, 2));
     console.log('📝 Picklist billCancelItems received:', picklistCollection.billCancelItems?.length || 0, 'items');
     
+    // CRITICAL: Set flag to skip pre-save middleware recalculation
+    // When admin edits source details, we don't want the pre-save hook to overwrite with recalculated values
+    collection.skipPicklistRecalculation = true;
+    
     // Convert Mongoose subdocument to plain object first
     const existingPicklist = collection.picklistCollection?.toObject ? 
       collection.picklistCollection.toObject() : 
@@ -3534,6 +3538,7 @@ export const getCashAllocations = async (filters = {}) => {
 /**
  * Get driver-wise RGB statistics
  * Returns RGB stats grouped by driver for admin dashboard
+ * Enhanced with: Cash Short/More, Sale Details (Picklist, Counter Sales, Bill Cancel)
  */
 export const getDriverWiseRGBStats = async (startDate, endDate) => {
   const query = {};
@@ -3561,17 +3566,13 @@ export const getDriverWiseRGBStats = async (startDate, endDate) => {
   const collectionsWithRgb = await CashCollection.countDocuments({ 'rgbCalculation': { $exists: true } });
   console.log(`[RGB Stats] Total collections: ${totalCollections}, With rgbCalculation: ${collectionsWithRgb}`);
   
-  // Get all collections with RGB data grouped by driver
-  // Simplified query - just check if rgbCalculation exists
-  const collections = await CashCollection.find({
-    ...query,
-    'rgbCalculation': { $exists: true, $ne: null }
-  })
+  // Get ALL collections (not just RGB) for complete stats
+  const collections = await CashCollection.find(query)
     .populate('driverId', 'name phone')
-    .populate('driverLoadId', 'pickListTotals pickListItems')
+    .populate('driverLoadId', 'pickListTotals pickListItems counterSalesTotals')
     .sort({ collectionDate: -1 });
   
-  console.log(`[RGB Stats] Found ${collections.length} collections with RGB data`);
+  console.log(`[RGB Stats] Found ${collections.length} collections`);
   
   // Group by driver
   const driverStatsMap = new Map();
@@ -3580,59 +3581,139 @@ export const getDriverWiseRGBStats = async (startDate, endDate) => {
     const driverId = collection.driverId?._id?.toString();
     if (!driverId) continue;
     
+    // ========== RGB CALCULATION ==========
     const rgb = collection.rgbCalculation;
-    if (!rgb) continue;
+    let sellQty = 0;
+    let totalLoaded = 0;
+    let actualReturn = 0;
+    let dayWiseShort = 0;
     
-    // Get sellQty with fallback
-    let sellQty = rgb.sellQty || 0;
-    let totalLoaded = rgb.totalRGBLoaded || 0;
-    const actualReturn = rgb.actualReturn || 0;
-    
-    // FALLBACK: If sellQty is 0, calculate from driverLoad
-    if (sellQty === 0 && collection.driverLoadId) {
-      sellQty = collection.driverLoadId.pickListTotals?.rgbTotalSellQty || 0;
-      totalLoaded = collection.driverLoadId.pickListTotals?.rgbTotalLoQty || 0;
+    if (rgb) {
+      sellQty = rgb.sellQty || 0;
+      totalLoaded = rgb.totalRGBLoaded || 0;
+      actualReturn = rgb.actualReturn || 0;
       
-      // If still 0, calculate from pickListItems
-      if (sellQty === 0 && collection.driverLoadId.pickListItems?.length > 0) {
-        const rgbItems = collection.driverLoadId.pickListItems.filter(item => {
-          const cat1 = (item.category1 || '').toUpperCase();
-          const cat2 = (item.category2 || '').toUpperCase();
-          return cat1.includes('RGB') || cat2.includes('RGB');
-        });
-        sellQty = rgbItems.reduce((sum, item) => sum + (item.sellQty || 0), 0);
-        totalLoaded = rgbItems.reduce((sum, item) => sum + (item.loQty || 0), 0);
+      // FALLBACK: If sellQty is 0, calculate from driverLoad
+      if (sellQty === 0 && collection.driverLoadId) {
+        sellQty = collection.driverLoadId.pickListTotals?.rgbTotalSellQty || 0;
+        totalLoaded = collection.driverLoadId.pickListTotals?.rgbTotalLoQty || 0;
+        
+        // If still 0, calculate from pickListItems
+        if (sellQty === 0 && collection.driverLoadId.pickListItems?.length > 0) {
+          const rgbItems = collection.driverLoadId.pickListItems.filter(item => {
+            const cat1 = (item.category1 || '').toUpperCase();
+            const cat2 = (item.category2 || '').toUpperCase();
+            return cat1.includes('RGB') || cat2.includes('RGB');
+          });
+          sellQty = rgbItems.reduce((sum, item) => sum + (item.sellQty || 0), 0);
+          totalLoaded = rgbItems.reduce((sum, item) => sum + (item.loQty || 0), 0);
+        }
       }
+      
+      dayWiseShort = sellQty - actualReturn;
     }
     
-    // Recalculate short with correct values
-    const dayWiseShort = sellQty - actualReturn;
+    // ========== SALE DETAILS CALCULATION ==========
+    // Picklist Sale (from grandTotals or picklistCollection)
+    const picklistSale = collection.grandTotals?.totalExpected || 
+                         collection.picklistCollection?.expectedAmount ||
+                         collection.driverLoadId?.pickListTotals?.totalCollected || 0;
     
+    // Counter Sale (from counterSalesCollection or grandTotals)
+    const counterSale = collection.counterSalesCollection?.totalExpected ||
+                        collection.driverLoadId?.counterSalesTotals?.totalAmount || 0;
+    
+    // Bill Cancel Amount
+    const billCancelAmount = collection.totalBillCancelAmount || 
+                             collection.grandTotals?.totalBillCancelAmount || 0;
+    
+    // Net Sales (after bill cancel)
+    const netPicklistSale = picklistSale - billCancelAmount;
+    const netCounterSale = counterSale; // Bill cancel is usually from picklist
+    const totalSaleAmount = picklistSale + counterSale;
+    const netTotalSale = totalSaleAmount - billCancelAmount;
+    
+    // ========== CASH SHORT/MORE CALCULATION ==========
+    // Expected = Total Sale Amount
+    const expectedCash = totalSaleAmount;
+    
+    // Collected amounts
+    const cashCollected = collection.grandTotals?.totalCashCollected || 
+                          collection.totalCashCollected || 0;
+    const chequeCollected = collection.grandTotals?.totalChequeCollected || 
+                            collection.totalChequeReceived || 0;
+    const creditGiven = collection.grandTotals?.totalCreditGiven || 
+                        collection.totalCreditGiven || 0;
+    
+    // Cash Short/More = Expected - (Cash + Cheque + Credit + BillCancel)
+    const totalAccountedFor = cashCollected + chequeCollected + creditGiven + billCancelAmount;
+    const cashShortMore = expectedCash - totalAccountedFor;
+    
+    // Initialize driver stats if not exists
     if (!driverStatsMap.has(driverId)) {
       driverStatsMap.set(driverId, {
         driverId,
         driverName: collection.driverId?.name || 'Unknown',
         driverPhone: collection.driverId?.phone || '',
+        // RGB Stats
         totalLoaded: 0,
         totalSold: 0,
         totalReturned: 0,
         totalDayWiseShort: 0,
         latestCumulativeShort: 0,
+        // Cash Stats
+        totalExpectedCash: 0,
+        totalCashCollected: 0,
+        totalChequeCollected: 0,
+        totalCreditGiven: 0,
+        totalBillCancel: 0,
+        totalCashShortMore: 0,
+        cumulativeCashShortMore: 0,
+        // Sale Details
+        totalPicklistSale: 0,
+        totalCounterSale: 0,
+        netPicklistSale: 0,
+        netCounterSale: 0,
+        totalSaleAmount: 0,
+        netTotalSale: 0,
+        // Meta
         collectionsCount: 0,
         latestCollectionDate: null
       });
     }
     
     const stats = driverStatsMap.get(driverId);
-    stats.totalLoaded += totalLoaded;
-    stats.totalSold += sellQty;
-    stats.totalReturned += actualReturn;
-    stats.totalDayWiseShort += dayWiseShort;
+    
+    // RGB Stats
+    if (rgb) {
+      stats.totalLoaded += totalLoaded;
+      stats.totalSold += sellQty;
+      stats.totalReturned += actualReturn;
+      stats.totalDayWiseShort += dayWiseShort;
+    }
+    
+    // Cash Stats
+    stats.totalExpectedCash += expectedCash;
+    stats.totalCashCollected += cashCollected;
+    stats.totalChequeCollected += chequeCollected;
+    stats.totalCreditGiven += creditGiven;
+    stats.totalBillCancel += billCancelAmount;
+    stats.totalCashShortMore += cashShortMore;
+    
+    // Sale Details
+    stats.totalPicklistSale += picklistSale;
+    stats.totalCounterSale += counterSale;
+    stats.netPicklistSale += netPicklistSale;
+    stats.netCounterSale += netCounterSale;
+    stats.totalSaleAmount += totalSaleAmount;
+    stats.netTotalSale += netTotalSale;
+    
     stats.collectionsCount++;
     
-    // Keep the latest cumulative short from the most recent collection
+    // Keep the latest cumulative values from the most recent collection
     if (!stats.latestCollectionDate || new Date(collection.collectionDate) > new Date(stats.latestCollectionDate)) {
-      stats.latestCumulativeShort = rgb.cumulativeShort || dayWiseShort;
+      stats.latestCumulativeShort = rgb?.cumulativeShort || stats.totalDayWiseShort;
+      stats.cumulativeCashShortMore = stats.totalCashShortMore; // Cumulative cash short is sum of all
       stats.latestCollectionDate = collection.collectionDate;
     }
   }
@@ -3643,12 +3724,31 @@ export const getDriverWiseRGBStats = async (startDate, endDate) => {
   
   // Calculate totals
   const totals = driverStats.reduce((acc, driver) => ({
+    // RGB Totals
     totalLoaded: acc.totalLoaded + driver.totalLoaded,
     totalSold: acc.totalSold + driver.totalSold,
     totalReturned: acc.totalReturned + driver.totalReturned,
     totalDayWiseShort: acc.totalDayWiseShort + driver.totalDayWiseShort,
-    totalCumulativeShort: acc.totalCumulativeShort + driver.latestCumulativeShort
-  }), { totalLoaded: 0, totalSold: 0, totalReturned: 0, totalDayWiseShort: 0, totalCumulativeShort: 0 });
+    totalCumulativeShort: acc.totalCumulativeShort + driver.latestCumulativeShort,
+    // Cash Totals
+    totalExpectedCash: acc.totalExpectedCash + driver.totalExpectedCash,
+    totalCashCollected: acc.totalCashCollected + driver.totalCashCollected,
+    totalChequeCollected: acc.totalChequeCollected + driver.totalChequeCollected,
+    totalCreditGiven: acc.totalCreditGiven + driver.totalCreditGiven,
+    totalBillCancel: acc.totalBillCancel + driver.totalBillCancel,
+    totalCashShortMore: acc.totalCashShortMore + driver.totalCashShortMore,
+    // Sale Totals
+    totalPicklistSale: acc.totalPicklistSale + driver.totalPicklistSale,
+    totalCounterSale: acc.totalCounterSale + driver.totalCounterSale,
+    netPicklistSale: acc.netPicklistSale + driver.netPicklistSale,
+    netCounterSale: acc.netCounterSale + driver.netCounterSale,
+    totalSaleAmount: acc.totalSaleAmount + driver.totalSaleAmount,
+    netTotalSale: acc.netTotalSale + driver.netTotalSale
+  }), { 
+    totalLoaded: 0, totalSold: 0, totalReturned: 0, totalDayWiseShort: 0, totalCumulativeShort: 0,
+    totalExpectedCash: 0, totalCashCollected: 0, totalChequeCollected: 0, totalCreditGiven: 0, totalBillCancel: 0, totalCashShortMore: 0,
+    totalPicklistSale: 0, totalCounterSale: 0, netPicklistSale: 0, netCounterSale: 0, totalSaleAmount: 0, netTotalSale: 0
+  });
   
   return {
     drivers: driverStats,
