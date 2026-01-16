@@ -26,6 +26,12 @@ const CACHE_CONFIG = {
     key: 'drivers',
     invalidateOn: ['driver']
   },
+  '/api/drivers/stats': { 
+    ttl: DEFAULT_TTL.MEDIUM, 
+    prefix: CACHE_PREFIXES.STATS,
+    key: 'driver-stats',
+    invalidateOn: ['driver']
+  },
   '/api/products': { 
     ttl: DEFAULT_TTL.LONG, 
     prefix: CACHE_PREFIXES.LIST,
@@ -58,12 +64,24 @@ const CACHE_CONFIG = {
     key: 'stock',
     invalidateOn: ['stock', 'product']
   },
+  '/api/stock/stats': { 
+    ttl: DEFAULT_TTL.MEDIUM, 
+    prefix: CACHE_PREFIXES.STATS,
+    key: 'stock-stats',
+    invalidateOn: ['stock', 'product']
+  },
 
   // ===== SUMMARY/STATS DATA (Cache short) =====
   '/api/credit-management/summary': { 
     ttl: DEFAULT_TTL.SHORT, 
     prefix: CACHE_PREFIXES.SUMMARY,
     key: 'credit',
+    invalidateOn: ['credit', 'collection']
+  },
+  '/api/credit-ledger/summary': { 
+    ttl: DEFAULT_TTL.SHORT, 
+    prefix: CACHE_PREFIXES.SUMMARY,
+    key: 'credit-ledger',
     invalidateOn: ['credit', 'collection']
   },
   '/api/cheques/summary': { 
@@ -78,6 +96,24 @@ const CACHE_CONFIG = {
     key: 'expenses',
     invalidateOn: ['expense']
   },
+  '/api/dispatches/stats': { 
+    ttl: DEFAULT_TTL.SHORT, 
+    prefix: CACHE_PREFIXES.STATS,
+    key: 'dispatch-stats',
+    invalidateOn: ['dispatch']
+  },
+  '/api/sales/stats': { 
+    ttl: DEFAULT_TTL.SHORT, 
+    prefix: CACHE_PREFIXES.STATS,
+    key: 'sales-stats',
+    invalidateOn: ['sale']
+  },
+  '/api/attendance/daily': { 
+    ttl: DEFAULT_TTL.SHORT, 
+    prefix: CACHE_PREFIXES.LIST,
+    key: 'attendance',
+    invalidateOn: ['attendance']
+  },
 
   // ===== COUNTER SALE DATA =====
   '/api/counter-sale/products': { 
@@ -86,6 +122,18 @@ const CACHE_CONFIG = {
     key: 'counter-products',
     invalidateOn: ['product']
   },
+  '/api/counter-sales/products': { 
+    ttl: DEFAULT_TTL.MEDIUM, 
+    prefix: CACHE_PREFIXES.LIST,
+    key: 'counter-products-2',
+    invalidateOn: ['product']
+  },
+  '/api/counter-sales/summary': { 
+    ttl: DEFAULT_TTL.SHORT, 
+    prefix: CACHE_PREFIXES.SUMMARY,
+    key: 'counter-summary',
+    invalidateOn: ['counter-sale']
+  },
 
   // ===== DRIVER LOADS (Cache very short - frequently changing) =====
   '/api/driver-loads': { 
@@ -93,6 +141,28 @@ const CACHE_CONFIG = {
     prefix: CACHE_PREFIXES.LIST,
     key: 'driver-loads',
     invalidateOn: ['load']
+  },
+  
+  // ===== CASH COLLECTIONS =====
+  '/api/cash-collections/cash-allocations': { 
+    ttl: DEFAULT_TTL.SHORT, 
+    prefix: CACHE_PREFIXES.COLLECTION,
+    key: 'cash-allocations',
+    invalidateOn: ['collection']
+  },
+  '/api/cash-collections/rgb-stats': { 
+    ttl: DEFAULT_TTL.SHORT, 
+    prefix: CACHE_PREFIXES.STATS,
+    key: 'rgb-stats',
+    invalidateOn: ['collection']
+  },
+  
+  // ===== BUSINESS ANALYTICS =====
+  '/api/business-analytics': { 
+    ttl: DEFAULT_TTL.MEDIUM, 
+    prefix: CACHE_PREFIXES.STATS,
+    key: 'business-analytics',
+    invalidateOn: ['sale', 'collection', 'expense']
   }
 };
 
@@ -187,13 +257,15 @@ export const redisCacheMiddleware = async (req, res, next) => {
     const cachedData = await cacheService.get(cacheKey);
     
     if (cachedData) {
-      // Cache HIT
+      // Cache HIT - Log for debugging
+      console.log(`⚡ CACHE HIT: ${req.path} (${cacheKey})`);
       res.set('X-Cache', 'HIT');
       res.set('X-Cache-Key', cacheKey);
       return res.json(cachedData);
     }
 
     // Cache MISS - proceed with request and cache response
+    console.log(`💾 CACHE MISS: ${req.path} (${cacheKey})`);
     res.set('X-Cache', 'MISS');
     
     // Override res.json to cache the response

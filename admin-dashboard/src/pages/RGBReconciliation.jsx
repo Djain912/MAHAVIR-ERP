@@ -37,10 +37,13 @@ const RGBReconciliation = () => {
     try {
       const response = await api.get('/drivers');
       if (response.data.success) {
-        setDrivers(response.data.data || []);
+        const driverList = Array.isArray(response.data.data) ? response.data.data : 
+                          Array.isArray(response.data.drivers) ? response.data.drivers : [];
+        setDrivers(driverList);
       }
     } catch (error) {
       console.error('Error fetching drivers:', error);
+      setDrivers([]);
     }
   };
 
@@ -171,7 +174,7 @@ const RGBReconciliation = () => {
 
   // Filtered driver stats based on search
   const filteredDriverStats = useMemo(() => {
-    if (!driverRGBStats?.drivers) return [];
+    if (!driverRGBStats?.drivers || !Array.isArray(driverRGBStats.drivers)) return [];
     let filtered = [...driverRGBStats.drivers];
     
     if (filters.driverSearch) {
@@ -289,7 +292,7 @@ const RGBReconciliation = () => {
             className="px-2 py-1 border border-gray-300 rounded text-xs min-w-[140px]"
           >
             <option value="">All Drivers</option>
-            {drivers.map(d => (
+            {Array.isArray(drivers) && drivers.map(d => (
               <option key={d._id} value={d._id}>{d.name}</option>
             ))}
           </select>
@@ -491,7 +494,7 @@ const RGBReconciliation = () => {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200">
-                      {filteredDriverStats.map((driver) => (
+                      {Array.isArray(filteredDriverStats) && filteredDriverStats.map((driver) => (
                         <tr key={driver.driverId} className="hover:bg-purple-50">
                           {/* Driver Info */}
                           <td className="px-2 py-2 sticky left-0 bg-white">
@@ -666,7 +669,7 @@ const RGBReconciliation = () => {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200">
-                    {pickLists.length === 0 ? (
+                    {!Array.isArray(pickLists) || pickLists.length === 0 ? (
                       <tr>
                         <td colSpan="7" className="px-3 py-6 text-center">
                           <div className="text-slate-500">
@@ -849,7 +852,7 @@ const RGBReconciliation = () => {
                       </tr>
                     </thead>
                     <tbody className="bg-white divide-y divide-slate-200">
-                      {rgbItemsOnly.length === 0 ? (
+                      {!Array.isArray(rgbItemsOnly) || rgbItemsOnly.length === 0 ? (
                         <tr>
                           <td colSpan="7" className="px-4 py-8 text-center text-slate-500">
                             No RGB items in this pick list

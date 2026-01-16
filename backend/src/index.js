@@ -119,7 +119,12 @@ app.get('/health', async (req, res) => {
     success: true,
     message: 'Server is running',
     timestamp: new Date().toISOString(),
-    cache: cacheHealth.redis
+    environment: process.env.NODE_ENV || 'development',
+    redis: {
+      connected: cacheHealth.redis,
+      url: process.env.REDIS_URL ? '✓ Configured' : '✗ Not configured',
+      stats: cacheHealth.stats
+    }
   });
 });
 

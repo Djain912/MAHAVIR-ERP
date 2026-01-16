@@ -99,9 +99,14 @@ export default function ExpenseTracking() {
     const fetchDrivers = async () => {
       try {
         const data = await getAllDrivers();
-        setDrivers(data.drivers || data || []);
+        // Handle various API response structures
+        const driverList = Array.isArray(data) ? data : 
+                          Array.isArray(data?.drivers) ? data.drivers : 
+                          Array.isArray(data?.data) ? data.data : [];
+        setDrivers(driverList);
       } catch (error) {
         console.error('Error fetching drivers:', error);
+        setDrivers([]);
       }
     };
     fetchDrivers();
@@ -141,10 +146,14 @@ export default function ExpenseTracking() {
       
       const data = await getAllExpenses(filters);
       console.log('Expenses data:', data);
-      setExpenses(data.expenses || []);
+      // Handle various API response structures
+      const expenseList = Array.isArray(data) ? data :
+                         Array.isArray(data?.expenses) ? data.expenses :
+                         Array.isArray(data?.data) ? data.data : [];
+      setExpenses(expenseList);
     } catch (error) {
       console.error('Error fetching expenses:', error);
-      alert('Failed to fetch expenses');
+      setExpenses([]);
     } finally {
       setLoading(false);
     }
@@ -460,7 +469,7 @@ export default function ExpenseTracking() {
               className="w-full border border-black px-2 py-1 text-[11px] focus:outline-none bg-white"
             >
               <option value="All">All Drivers</option>
-              {drivers.map(driver => (
+              {Array.isArray(drivers) && drivers.map(driver => (
                 <option key={driver._id} value={driver._id}>{driver.name}</option>
               ))}
             </select>
@@ -511,7 +520,7 @@ export default function ExpenseTracking() {
               </tr>
             </thead>
             <tbody className="bg-white">
-              {expenses.length === 0 ? (
+              {!Array.isArray(expenses) || expenses.length === 0 ? (
                 <tr>
                   <td colSpan="8" className="px-6 py-4 text-center text-slate-500">
                     No expenses found for selected filters

@@ -79,10 +79,13 @@ const CashCollections = () => {
     try {
       const response = await api.get('/drivers');
       if (response.data.success) {
-        setDrivers(response.data.data || []);
+        const driverList = Array.isArray(response.data.data) ? response.data.data : 
+                          Array.isArray(response.data.drivers) ? response.data.drivers : [];
+        setDrivers(driverList);
       }
     } catch (error) {
       console.error('Error fetching drivers:', error);
+      setDrivers([]);
     }
   };
 
@@ -98,10 +101,12 @@ const CashCollections = () => {
       const response = await api.get(`/cash-collections/cash-allocations?${params}`);
       
       if (response.data.success) {
-        const data = response.data.data;
-        setCashData(data.items || []);
+        const data = response.data.data || {};
+        const items = Array.isArray(data.items) ? data.items : 
+                      Array.isArray(data) ? data : [];
+        setCashData(items);
         setSummary(data.summary || summary);
-        setFilteredData(data.items || []);
+        setFilteredData(items);
       }
     } catch (error) {
       console.error('Error fetching cash data:', error);
@@ -153,6 +158,10 @@ const CashCollections = () => {
   };
 
   const applyFilters = () => {
+    if (!Array.isArray(cashData)) {
+      setFilteredData([]);
+      return;
+    }
     let filtered = [...cashData];
     
     if (filters.customerSearch) {
@@ -175,6 +184,7 @@ const CashCollections = () => {
   };
 
   const groupByDate = (items) => {
+    if (!Array.isArray(items)) return [];
     const grouped = {};
     items.forEach(item => {
       const date = item.date || new Date(item.collectionDate).toISOString().split('T')[0];
@@ -407,7 +417,7 @@ const CashCollections = () => {
       </div>
 
       {/* Denomination Breakdown with Expense Deductions */}
-      {summary.denominationBreakdown && summary.denominationBreakdown.length > 0 && (
+      {summary.denominationBreakdown && Array.isArray(summary.denominationBreakdown) && summary.denominationBreakdown.length > 0 && (
         <div className="bg-gray-100 border-2 border-black p-3 mb-4">
           <div className="flex items-center justify-between mb-2">
             <div className="text-xs text-black font-bold flex items-center gap-1">
@@ -522,7 +532,7 @@ const CashCollections = () => {
               className="w-full border border-gray-400 px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-black"
             >
               <option value="">All Drivers</option>
-              {drivers.map(driver => (
+              {Array.isArray(drivers) && drivers.map(driver => (
                 <option key={driver._id} value={driver._id}>{driver.name}</option>
               ))}
             </select>
