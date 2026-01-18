@@ -9,7 +9,7 @@ import Card from '../components/Card';
 import Button from '../components/Button';
 import Input from '../components/Input';
 import Modal from '../components/Modal';
-import { FaPlus, FaEdit, FaTrash, FaBoxes, FaRupeeSign, FaCheckCircle, FaTimesCircle } from 'react-icons/fa';
+import { FaPlus, FaEdit, FaTrash, FaBoxes, FaRupeeSign, FaCheckCircle, FaTimesCircle, FaSync } from 'react-icons/fa';
 import * as productService from '../services/productService';
 
 // Helper function to format quantity in boxes.pieces format
@@ -29,6 +29,7 @@ const formatQuantityBoxesPieces = (quantity, packSizeStr) => {
 const ProductManagement = () => {
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [showModal, setShowModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [editingProduct, setEditingProduct] = useState(null);
@@ -78,6 +79,21 @@ const ProductManagement = () => {
       setProducts([]);
     } finally {
       setLoading(false);
+    }
+  };
+
+  // Handle refresh - clear cache and reload fresh data
+  const handleRefresh = async () => {
+    try {
+      setRefreshing(true);
+      await productService.refreshCache();
+      toast.success('Cache cleared! Loading fresh data...');
+      await loadProducts();
+    } catch (error) {
+      toast.error('Failed to refresh cache');
+      console.error('❌ Error refreshing cache:', error);
+    } finally {
+      setRefreshing(false);
     }
   };
 
@@ -292,15 +308,25 @@ const ProductManagement = () => {
           <span className="text-blue-600">📦</span>
           PRODUCT MANAGEMENT
         </h1>
-        <button
-          onClick={() => {
-            resetForm();
-            setShowModal(true);
-          }}
-          className="px-3 py-1.5 bg-blue-600 text-white text-xs font-bold rounded hover:bg-blue-700 transition-colors"
-        >
-          + Add New Product
-        </button>
+        <div className="flex gap-2">
+          <button
+            onClick={handleRefresh}
+            disabled={refreshing}
+            className={`px-3 py-1.5 bg-emerald-600 text-white text-xs font-bold rounded hover:bg-emerald-700 transition-colors flex items-center gap-1 ${refreshing ? 'opacity-50 cursor-not-allowed' : ''}`}
+          >
+            <FaSync className={refreshing ? 'animate-spin' : ''} />
+            {refreshing ? 'Refreshing...' : 'Refresh'}
+          </button>
+          <button
+            onClick={() => {
+              resetForm();
+              setShowModal(true);
+            }}
+            className="px-3 py-1.5 bg-blue-600 text-white text-xs font-bold rounded hover:bg-blue-700 transition-colors"
+          >
+            + Add New Product
+          </button>
+        </div>
       </div>
 
       {/* Statistics Cards */}

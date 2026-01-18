@@ -172,10 +172,28 @@ const RGBReconciliation = () => {
     return <span className="px-1.5 py-0.5 text-[10px] font-bold rounded bg-amber-100 text-amber-800">Pending</span>;
   };
 
-  // Filtered driver stats based on search
+  // Filtered driver stats based on search - exclude entries with no actual sales activity
   const filteredDriverStats = useMemo(() => {
     if (!driverRGBStats?.drivers || !Array.isArray(driverRGBStats.drivers)) return [];
-    let filtered = [...driverRGBStats.drivers];
+    
+    // Filter out drivers with no actual sales/load activity (all activity columns zero)
+    // Also exclude "Admin User" explicitly
+    let filtered = driverRGBStats.drivers.filter(d => {
+      // Exclude Admin User
+      if (d.driverName?.toLowerCase() === 'admin user') return false;
+      
+      // Check if there's any actual sales/load activity
+      const hasActivity = 
+        (d.totalLoaded || 0) !== 0 ||
+        (d.totalSold || 0) !== 0 ||
+        (d.totalReturned || 0) !== 0 ||
+        (d.totalPicklistQty || 0) !== 0 ||
+        (d.totalCounterQty || 0) !== 0 ||
+        (d.totalBillCancelQty || 0) !== 0 ||
+        (d.totalDayWiseShort || 0) !== 0 ||
+        (d.latestCumulativeShort || 0) !== 0;
+      return hasActivity;
+    });
     
     if (filters.driverSearch) {
       const search = filters.driverSearch.toLowerCase();
@@ -198,6 +216,24 @@ const RGBReconciliation = () => {
     
     return filtered;
   }, [driverRGBStats?.drivers, filters.driverSearch, sortConfig]);
+  
+  // Calculate totals only from filtered (non-zero) drivers
+  const calculatedTotals = useMemo(() => {
+    if (!filteredDriverStats || filteredDriverStats.length === 0) return null;
+    
+    return {
+      totalDayWiseShort: filteredDriverStats.reduce((sum, d) => sum + (d.totalDayWiseShort || 0), 0),
+      totalCumulativeShort: filteredDriverStats.reduce((sum, d) => sum + (d.latestCumulativeShort || 0), 0),
+      totalCashShortMore: filteredDriverStats.reduce((sum, d) => sum + (d.totalCashShortMore || 0), 0),
+      totalCounterSale: filteredDriverStats.reduce((sum, d) => sum + (d.totalCounterSale || 0), 0),
+      totalLoaded: filteredDriverStats.reduce((sum, d) => sum + (d.totalLoaded || 0), 0),
+      totalSold: filteredDriverStats.reduce((sum, d) => sum + (d.totalSold || 0), 0),
+      totalReturned: filteredDriverStats.reduce((sum, d) => sum + (d.totalReturned || 0), 0),
+      totalPicklistQty: filteredDriverStats.reduce((sum, d) => sum + (d.totalPicklistQty || d.totalLoaded || 0), 0),
+      totalCounterQty: filteredDriverStats.reduce((sum, d) => sum + (d.totalCounterQty || 0), 0),
+      totalBillCancelQty: filteredDriverStats.reduce((sum, d) => sum + (d.totalBillCancelQty || 0), 0),
+    };
+  }, [filteredDriverStats]);
 
   const handleSort = (key) => {
     setSortConfig(prev => ({
@@ -329,94 +365,66 @@ const RGBReconciliation = () => {
         {activeView === 'drivers' && (
           <>
             {/* Summary Cards - RGB Section */}
-            {driverRGBStats?.totals && (
+            {calculatedTotals && (
               <>
                 <div className="mb-2 text-xs font-bold text-gray-600 uppercase tracking-wide">🔮 RGB (Returnable Glass Bottles)</div>
-                <div className="grid grid-cols-5 gap-3 mb-4">
-                  <div className="bg-blue-50 border border-blue-300 rounded p-3">
-                    <div className="text-xs text-blue-700 font-bold mb-1">Total Loaded</div>
-                    <div className="text-xl font-bold text-blue-900">{driverRGBStats.totals.totalLoaded}</div>
-                  </div>
-                  <div className="bg-green-50 border border-green-300 rounded p-3">
-                    <div className="text-xs text-green-700 font-bold mb-1">Total Sold</div>
-                    <div className="text-xl font-bold text-green-900">{driverRGBStats.totals.totalSold}</div>
-                  </div>
-                  <div className="bg-purple-50 border border-purple-300 rounded p-3">
-                    <div className="text-xs text-purple-700 font-bold mb-1">Total Returned</div>
-                    <div className="text-xl font-bold text-purple-900">{driverRGBStats.totals.totalReturned}</div>
-                  </div>
-                  <div className={`rounded p-3 border ${driverRGBStats.totals.totalDayWiseShort > 0 ? 'bg-red-50 border-red-300' : 'bg-emerald-50 border-emerald-300'}`}>
-                    <div className={`text-xs font-bold mb-1 ${driverRGBStats.totals.totalDayWiseShort > 0 ? 'text-red-700' : 'text-emerald-700'}`}>Day-wise Short</div>
-                    <div className={`text-xl font-bold ${driverRGBStats.totals.totalDayWiseShort > 0 ? 'text-red-900' : 'text-emerald-900'}`}>
-                      {driverRGBStats.totals.totalDayWiseShort > 0 ? '+' : ''}{driverRGBStats.totals.totalDayWiseShort}
+                <div className="grid grid-cols-2 gap-3 mb-4">
+                  <div className={`rounded p-3 border ${calculatedTotals.totalDayWiseShort > 0 ? 'bg-red-50 border-red-300' : 'bg-emerald-50 border-emerald-300'}`}>
+                    <div className={`text-xs font-bold mb-1 ${calculatedTotals.totalDayWiseShort > 0 ? 'text-red-700' : 'text-emerald-700'}`}>Day-wise Short/More</div>
+                    <div className={`text-xl font-bold ${calculatedTotals.totalDayWiseShort > 0 ? 'text-red-900' : 'text-emerald-900'}`}>
+                      {calculatedTotals.totalDayWiseShort > 0 ? '+' : ''}{calculatedTotals.totalDayWiseShort}
                     </div>
                   </div>
-                  <div className={`rounded p-3 border ${driverRGBStats.totals.totalCumulativeShort > 0 ? 'bg-red-50 border-red-300' : 'bg-emerald-50 border-emerald-300'}`}>
-                    <div className={`text-xs font-bold mb-1 ${driverRGBStats.totals.totalCumulativeShort > 0 ? 'text-red-700' : 'text-emerald-700'}`}>Cumulative Short</div>
-                    <div className={`text-xl font-bold ${driverRGBStats.totals.totalCumulativeShort > 0 ? 'text-red-900' : 'text-emerald-900'}`}>
-                      {driverRGBStats.totals.totalCumulativeShort > 0 ? '+' : ''}{driverRGBStats.totals.totalCumulativeShort}
+                  <div className={`rounded p-3 border ${calculatedTotals.totalCumulativeShort > 0 ? 'bg-red-50 border-red-300' : 'bg-emerald-50 border-emerald-300'}`}>
+                    <div className={`text-xs font-bold mb-1 ${calculatedTotals.totalCumulativeShort > 0 ? 'text-red-700' : 'text-emerald-700'}`}>Cumulative Short/More</div>
+                    <div className={`text-xl font-bold ${calculatedTotals.totalCumulativeShort > 0 ? 'text-red-900' : 'text-emerald-900'}`}>
+                      {calculatedTotals.totalCumulativeShort > 0 ? '+' : ''}{calculatedTotals.totalCumulativeShort}
                     </div>
                   </div>
                 </div>
 
                 {/* Summary Cards - Cash Section */}
                 <div className="mb-2 text-xs font-bold text-gray-600 uppercase tracking-wide">💰 Cash Short/More</div>
-                <div className="grid grid-cols-6 gap-3 mb-4">
-                  <div className="bg-slate-50 border border-slate-300 rounded p-3">
-                    <div className="text-xs text-slate-700 font-bold mb-1">Expected</div>
-                    <div className="text-lg font-bold text-slate-900">₹{(driverRGBStats.totals.totalExpectedCash || 0).toLocaleString()}</div>
-                  </div>
-                  <div className="bg-green-50 border border-green-300 rounded p-3">
-                    <div className="text-xs text-green-700 font-bold mb-1">Cash Collected</div>
-                    <div className="text-lg font-bold text-green-900">₹{(driverRGBStats.totals.totalCashCollected || 0).toLocaleString()}</div>
-                  </div>
-                  <div className="bg-blue-50 border border-blue-300 rounded p-3">
-                    <div className="text-xs text-blue-700 font-bold mb-1">Cheque</div>
-                    <div className="text-lg font-bold text-blue-900">₹{(driverRGBStats.totals.totalChequeCollected || 0).toLocaleString()}</div>
-                  </div>
-                  <div className="bg-amber-50 border border-amber-300 rounded p-3">
-                    <div className="text-xs text-amber-700 font-bold mb-1">Credit Given</div>
-                    <div className="text-lg font-bold text-amber-900">₹{(driverRGBStats.totals.totalCreditGiven || 0).toLocaleString()}</div>
-                  </div>
-                  <div className="bg-orange-50 border border-orange-300 rounded p-3">
-                    <div className="text-xs text-orange-700 font-bold mb-1">Bill Cancel</div>
-                    <div className="text-lg font-bold text-orange-900">₹{(driverRGBStats.totals.totalBillCancel || 0).toLocaleString()}</div>
-                  </div>
-                  <div className={`rounded p-3 border ${(driverRGBStats.totals.totalCashShortMore || 0) > 0 ? 'bg-red-50 border-red-300' : (driverRGBStats.totals.totalCashShortMore || 0) < 0 ? 'bg-emerald-50 border-emerald-300' : 'bg-gray-50 border-gray-300'}`}>
-                    <div className={`text-xs font-bold mb-1 ${(driverRGBStats.totals.totalCashShortMore || 0) > 0 ? 'text-red-700' : (driverRGBStats.totals.totalCashShortMore || 0) < 0 ? 'text-emerald-700' : 'text-gray-700'}`}>Cash Short/More</div>
-                    <div className={`text-lg font-bold ${(driverRGBStats.totals.totalCashShortMore || 0) > 0 ? 'text-red-900' : (driverRGBStats.totals.totalCashShortMore || 0) < 0 ? 'text-emerald-900' : 'text-gray-900'}`}>
-                      ₹{Math.abs(driverRGBStats.totals.totalCashShortMore || 0).toLocaleString()}
-                      <span className="text-xs ml-1">{(driverRGBStats.totals.totalCashShortMore || 0) > 0 ? 'SHORT' : (driverRGBStats.totals.totalCashShortMore || 0) < 0 ? 'EXTRA' : 'OK'}</span>
+                <div className="grid grid-cols-2 gap-3 mb-4">
+                  <div className={`rounded p-3 border ${(calculatedTotals.totalCashShortMore || 0) > 0 ? 'bg-red-50 border-red-300' : (calculatedTotals.totalCashShortMore || 0) < 0 ? 'bg-emerald-50 border-emerald-300' : 'bg-gray-50 border-gray-300'}`}>
+                    <div className={`text-xs font-bold mb-1 ${(calculatedTotals.totalCashShortMore || 0) > 0 ? 'text-red-700' : (calculatedTotals.totalCashShortMore || 0) < 0 ? 'text-emerald-700' : 'text-gray-700'}`}>Cash Short/More</div>
+                    <div className={`text-xl font-bold ${(calculatedTotals.totalCashShortMore || 0) > 0 ? 'text-red-900' : (calculatedTotals.totalCashShortMore || 0) < 0 ? 'text-emerald-900' : 'text-gray-900'}`}>
+                      ₹{Math.abs(calculatedTotals.totalCashShortMore || 0).toLocaleString()}
+                      <span className="text-xs ml-1">{(calculatedTotals.totalCashShortMore || 0) > 0 ? 'SHORT' : (calculatedTotals.totalCashShortMore || 0) < 0 ? 'EXTRA' : 'OK'}</span>
                     </div>
-                  </div>
-                </div>
-
-                {/* Summary Cards - Sale Details Section */}
-                <div className="mb-2 text-xs font-bold text-gray-600 uppercase tracking-wide">📊 Sale Details</div>
-                <div className="grid grid-cols-6 gap-3 mb-4">
-                  <div className="bg-indigo-50 border border-indigo-300 rounded p-3">
-                    <div className="text-xs text-indigo-700 font-bold mb-1">Picklist Sale</div>
-                    <div className="text-lg font-bold text-indigo-900">₹{(driverRGBStats.totals.totalPicklistSale || 0).toLocaleString()}</div>
                   </div>
                   <div className="bg-teal-50 border border-teal-300 rounded p-3">
                     <div className="text-xs text-teal-700 font-bold mb-1">Counter Sale</div>
-                    <div className="text-lg font-bold text-teal-900">₹{(driverRGBStats.totals.totalCounterSale || 0).toLocaleString()}</div>
+                    <div className="text-xl font-bold text-teal-900">₹{(calculatedTotals.totalCounterSale || 0).toLocaleString()}</div>
+                  </div>
+                </div>
+
+                {/* Summary Cards - Sale Details Section (Quantity-wise) */}
+                <div className="mb-2 text-xs font-bold text-gray-600 uppercase tracking-wide">📊 Sale Details (Quantity)</div>
+                <div className="grid grid-cols-6 gap-3 mb-4">
+                  <div className="bg-blue-50 border border-blue-300 rounded p-3">
+                    <div className="text-xs text-blue-700 font-bold mb-1">Total Loaded</div>
+                    <div className="text-xl font-bold text-blue-900">{calculatedTotals.totalLoaded || 0}</div>
+                  </div>
+                  <div className="bg-green-50 border border-green-300 rounded p-3">
+                    <div className="text-xs text-green-700 font-bold mb-1">Total Sold</div>
+                    <div className="text-xl font-bold text-green-900">{calculatedTotals.totalSold || 0}</div>
+                  </div>
+                  <div className="bg-purple-50 border border-purple-300 rounded p-3">
+                    <div className="text-xs text-purple-700 font-bold mb-1">Total Returned</div>
+                    <div className="text-xl font-bold text-purple-900">{calculatedTotals.totalReturned || 0}</div>
+                  </div>
+                  <div className="bg-indigo-50 border border-indigo-300 rounded p-3">
+                    <div className="text-xs text-indigo-700 font-bold mb-1">Picklist Qty</div>
+                    <div className="text-xl font-bold text-indigo-900">{calculatedTotals.totalPicklistQty || calculatedTotals.totalLoaded || 0}</div>
+                  </div>
+                  <div className="bg-teal-50 border border-teal-300 rounded p-3">
+                    <div className="text-xs text-teal-700 font-bold mb-1">Counter Qty</div>
+                    <div className="text-xl font-bold text-teal-900">{calculatedTotals.totalCounterQty || 0}</div>
                   </div>
                   <div className="bg-orange-50 border border-orange-300 rounded p-3">
-                    <div className="text-xs text-orange-700 font-bold mb-1">Bill Cancel</div>
-                    <div className="text-lg font-bold text-orange-900">₹{(driverRGBStats.totals.totalBillCancel || 0).toLocaleString()}</div>
-                  </div>
-                  <div className="bg-indigo-100 border border-indigo-400 rounded p-3">
-                    <div className="text-xs text-indigo-800 font-bold mb-1">Net Picklist</div>
-                    <div className="text-lg font-bold text-indigo-900">₹{(driverRGBStats.totals.netPicklistSale || 0).toLocaleString()}</div>
-                  </div>
-                  <div className="bg-teal-100 border border-teal-400 rounded p-3">
-                    <div className="text-xs text-teal-800 font-bold mb-1">Net Counter</div>
-                    <div className="text-lg font-bold text-teal-900">₹{(driverRGBStats.totals.netCounterSale || 0).toLocaleString()}</div>
-                  </div>
-                  <div className="bg-slate-100 border border-slate-400 rounded p-3">
-                    <div className="text-xs text-slate-800 font-bold mb-1">Net Total Sale</div>
-                    <div className="text-lg font-bold text-slate-900">₹{(driverRGBStats.totals.netTotalSale || 0).toLocaleString()}</div>
+                    <div className="text-xs text-orange-700 font-bold mb-1">Bill Cancel Qty</div>
+                    <div className="text-xl font-bold text-orange-900">{calculatedTotals.totalBillCancelQty || 0}</div>
                   </div>
                 </div>
               </>
@@ -442,35 +450,26 @@ const RGBReconciliation = () => {
                           <div className="flex items-center gap-1">Driver {getSortIcon('driverName')}</div>
                         </th>
                         
-                        {/* RGB Section */}
-                        <th colSpan="5" className="px-2 py-1 text-center font-bold text-purple-700 bg-purple-50 border-x border-purple-200">
-                          🔮 RGB
+                        {/* RGB Section - Only Day & Cumulative */}
+                        <th colSpan="2" className="px-2 py-1 text-center font-bold text-purple-700 bg-purple-50 border-x border-purple-200">
+                          🔮 RGB Short/More
                         </th>
                         
-                        {/* Cash Section */}
-                        <th colSpan="6" className="px-2 py-1 text-center font-bold text-green-700 bg-green-50 border-x border-green-200">
+                        {/* Cash Section - Only Short/More & Counter */}
+                        <th colSpan="2" className="px-2 py-1 text-center font-bold text-green-700 bg-green-50 border-x border-green-200">
                           💰 Cash
                         </th>
                         
-                        {/* Sale Details Section */}
-                        <th colSpan="4" className="px-2 py-1 text-center font-bold text-indigo-700 bg-indigo-50 border-x border-indigo-200">
-                          📊 Sale Details
+                        {/* Sale Details Section - Quantity wise */}
+                        <th colSpan="6" className="px-2 py-1 text-center font-bold text-indigo-700 bg-indigo-50 border-x border-indigo-200">
+                          📊 Sale Details (Qty)
                         </th>
                       </tr>
                       <tr className="bg-slate-50">
                         {/* Driver */}
                         <th className="px-2 py-1 text-left font-bold text-slate-600 sticky left-0 bg-slate-50"></th>
                         
-                        {/* RGB Columns */}
-                        <th className="px-2 py-1 text-right font-bold text-purple-600 bg-purple-50/50 cursor-pointer hover:bg-purple-100" onClick={() => handleSort('totalLoaded')}>
-                          Loaded {getSortIcon('totalLoaded')}
-                        </th>
-                        <th className="px-2 py-1 text-right font-bold text-purple-600 bg-purple-50/50 cursor-pointer hover:bg-purple-100" onClick={() => handleSort('totalSold')}>
-                          Sold {getSortIcon('totalSold')}
-                        </th>
-                        <th className="px-2 py-1 text-right font-bold text-purple-600 bg-purple-50/50 cursor-pointer hover:bg-purple-100" onClick={() => handleSort('totalReturned')}>
-                          Ret {getSortIcon('totalReturned')}
-                        </th>
+                        {/* RGB Columns - Only Day & Cumulative */}
                         <th className="px-2 py-1 text-right font-bold text-purple-600 bg-purple-50/50 cursor-pointer hover:bg-purple-100" onClick={() => handleSort('totalDayWiseShort')}>
                           Day {getSortIcon('totalDayWiseShort')}
                         </th>
@@ -478,19 +477,17 @@ const RGBReconciliation = () => {
                           Cum {getSortIcon('latestCumulativeShort')}
                         </th>
                         
-                        {/* Cash Columns */}
-                        <th className="px-2 py-1 text-right font-bold text-green-600 bg-green-50/50">Expected</th>
-                        <th className="px-2 py-1 text-right font-bold text-green-600 bg-green-50/50">Cash</th>
-                        <th className="px-2 py-1 text-right font-bold text-green-600 bg-green-50/50">Cheque</th>
-                        <th className="px-2 py-1 text-right font-bold text-green-600 bg-green-50/50">Credit</th>
-                        <th className="px-2 py-1 text-right font-bold text-green-600 bg-green-50/50">Cancel</th>
+                        {/* Cash Columns - Only Short/More & Counter */}
                         <th className="px-2 py-1 text-right font-bold text-green-600 bg-green-50/50">Short/More</th>
+                        <th className="px-2 py-1 text-right font-bold text-green-600 bg-green-50/50">Counter</th>
                         
-                        {/* Sale Details Columns */}
+                        {/* Sale Details Columns - Quantity wise */}
+                        <th className="px-2 py-1 text-right font-bold text-indigo-600 bg-indigo-50/50">Loaded</th>
+                        <th className="px-2 py-1 text-right font-bold text-indigo-600 bg-indigo-50/50">Sold</th>
+                        <th className="px-2 py-1 text-right font-bold text-indigo-600 bg-indigo-50/50">Return</th>
                         <th className="px-2 py-1 text-right font-bold text-indigo-600 bg-indigo-50/50">Picklist</th>
                         <th className="px-2 py-1 text-right font-bold text-indigo-600 bg-indigo-50/50">Counter</th>
                         <th className="px-2 py-1 text-right font-bold text-indigo-600 bg-indigo-50/50">Cancel</th>
-                        <th className="px-2 py-1 text-right font-bold text-indigo-600 bg-indigo-50/50">Net Sale</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200">
@@ -502,10 +499,7 @@ const RGBReconciliation = () => {
                             <div className="text-[9px] text-slate-500">{driver.driverPhone}</div>
                           </td>
                           
-                          {/* RGB Data */}
-                          <td className="px-2 py-1 text-right font-medium text-blue-600">{driver.totalLoaded}</td>
-                          <td className="px-2 py-1 text-right font-medium text-green-600">{driver.totalSold}</td>
-                          <td className="px-2 py-1 text-right font-medium text-purple-600">{driver.totalReturned}</td>
+                          {/* RGB Data - Only Day & Cumulative */}
                           <td className="px-2 py-1 text-right">
                             <span className={`inline-block px-1 py-0.5 rounded text-[9px] font-bold ${
                               driver.totalDayWiseShort > 0 
@@ -529,12 +523,7 @@ const RGBReconciliation = () => {
                             </span>
                           </td>
                           
-                          {/* Cash Data */}
-                          <td className="px-2 py-1 text-right font-medium text-slate-700">₹{(driver.totalExpectedCash || 0).toLocaleString()}</td>
-                          <td className="px-2 py-1 text-right font-medium text-green-600">₹{(driver.totalCashCollected || 0).toLocaleString()}</td>
-                          <td className="px-2 py-1 text-right font-medium text-blue-600">₹{(driver.totalChequeCollected || 0).toLocaleString()}</td>
-                          <td className="px-2 py-1 text-right font-medium text-amber-600">₹{(driver.totalCreditGiven || 0).toLocaleString()}</td>
-                          <td className="px-2 py-1 text-right font-medium text-orange-600">₹{(driver.totalBillCancel || 0).toLocaleString()}</td>
+                          {/* Cash Data - Only Short/More & Counter */}
                           <td className="px-2 py-1 text-right">
                             <span className={`inline-block px-1.5 py-0.5 rounded text-[9px] font-bold ${
                               (driver.totalCashShortMore || 0) > 0 
@@ -547,16 +536,15 @@ const RGBReconciliation = () => {
                               <span className="ml-0.5">{(driver.totalCashShortMore || 0) > 0 ? 'S' : (driver.totalCashShortMore || 0) < 0 ? 'E' : ''}</span>
                             </span>
                           </td>
-                          
-                          {/* Sale Details Data */}
-                          <td className="px-2 py-1 text-right font-medium text-indigo-600">₹{(driver.totalPicklistSale || 0).toLocaleString()}</td>
                           <td className="px-2 py-1 text-right font-medium text-teal-600">₹{(driver.totalCounterSale || 0).toLocaleString()}</td>
-                          <td className="px-2 py-1 text-right font-medium text-orange-600">₹{(driver.totalBillCancel || 0).toLocaleString()}</td>
-                          <td className="px-2 py-1 text-right">
-                            <span className="inline-block px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-200 text-slate-800">
-                              ₹{(driver.netTotalSale || 0).toLocaleString()}
-                            </span>
-                          </td>
+                          
+                          {/* Sale Details Data - Quantity wise */}
+                          <td className="px-2 py-1 text-right font-medium text-blue-600">{driver.totalLoaded || 0}</td>
+                          <td className="px-2 py-1 text-right font-medium text-green-600">{driver.totalSold || 0}</td>
+                          <td className="px-2 py-1 text-right font-medium text-purple-600">{driver.totalReturned || 0}</td>
+                          <td className="px-2 py-1 text-right font-medium text-indigo-600">{driver.totalPicklistQty || driver.totalLoaded || 0}</td>
+                          <td className="px-2 py-1 text-right font-medium text-teal-600">{driver.totalCounterQty || 0}</td>
+                          <td className="px-2 py-1 text-right font-medium text-orange-600">{driver.totalBillCancelQty || 0}</td>
                         </tr>
                       ))}
                       
@@ -564,49 +552,40 @@ const RGBReconciliation = () => {
                       <tr className="bg-slate-100 font-bold border-t-2 border-slate-400">
                         <td className="px-2 py-2 sticky left-0 bg-slate-100 text-slate-800">TOTAL</td>
                         
-                        {/* RGB Totals */}
-                        <td className="px-2 py-2 text-right text-blue-700">{driverRGBStats?.totals?.totalLoaded || 0}</td>
-                        <td className="px-2 py-2 text-right text-green-700">{driverRGBStats?.totals?.totalSold || 0}</td>
-                        <td className="px-2 py-2 text-right text-purple-700">{driverRGBStats?.totals?.totalReturned || 0}</td>
+                        {/* RGB Totals - Only Day & Cumulative */}
                         <td className="px-2 py-2 text-right">
                           <span className={`inline-block px-1.5 py-0.5 rounded ${
-                            (driverRGBStats?.totals?.totalDayWiseShort || 0) > 0 ? 'bg-red-200 text-red-800' : 'bg-green-200 text-green-800'
+                            (calculatedTotals?.totalDayWiseShort || 0) > 0 ? 'bg-red-200 text-red-800' : 'bg-green-200 text-green-800'
                           }`}>
-                            {(driverRGBStats?.totals?.totalDayWiseShort || 0) > 0 ? '+' : ''}{driverRGBStats?.totals?.totalDayWiseShort || 0}
+                            {(calculatedTotals?.totalDayWiseShort || 0) > 0 ? '+' : ''}{calculatedTotals?.totalDayWiseShort || 0}
                           </span>
                         </td>
                         <td className="px-2 py-2 text-right">
                           <span className={`inline-block px-1.5 py-0.5 rounded ${
-                            (driverRGBStats?.totals?.totalCumulativeShort || 0) > 0 ? 'bg-red-200 text-red-800' : 'bg-green-200 text-green-800'
+                            (calculatedTotals?.totalCumulativeShort || 0) > 0 ? 'bg-red-200 text-red-800' : 'bg-green-200 text-green-800'
                           }`}>
-                            {(driverRGBStats?.totals?.totalCumulativeShort || 0) > 0 ? '+' : ''}{driverRGBStats?.totals?.totalCumulativeShort || 0}
+                            {(calculatedTotals?.totalCumulativeShort || 0) > 0 ? '+' : ''}{calculatedTotals?.totalCumulativeShort || 0}
                           </span>
                         </td>
                         
-                        {/* Cash Totals */}
-                        <td className="px-2 py-2 text-right text-slate-700">₹{(driverRGBStats?.totals?.totalExpectedCash || 0).toLocaleString()}</td>
-                        <td className="px-2 py-2 text-right text-green-700">₹{(driverRGBStats?.totals?.totalCashCollected || 0).toLocaleString()}</td>
-                        <td className="px-2 py-2 text-right text-blue-700">₹{(driverRGBStats?.totals?.totalChequeCollected || 0).toLocaleString()}</td>
-                        <td className="px-2 py-2 text-right text-amber-700">₹{(driverRGBStats?.totals?.totalCreditGiven || 0).toLocaleString()}</td>
-                        <td className="px-2 py-2 text-right text-orange-700">₹{(driverRGBStats?.totals?.totalBillCancel || 0).toLocaleString()}</td>
+                        {/* Cash Totals - Only Short/More & Counter */}
                         <td className="px-2 py-2 text-right">
                           <span className={`inline-block px-1.5 py-0.5 rounded ${
-                            (driverRGBStats?.totals?.totalCashShortMore || 0) > 0 ? 'bg-red-200 text-red-800' : (driverRGBStats?.totals?.totalCashShortMore || 0) < 0 ? 'bg-emerald-200 text-emerald-800' : 'bg-gray-200 text-gray-800'
+                            (calculatedTotals?.totalCashShortMore || 0) > 0 ? 'bg-red-200 text-red-800' : (calculatedTotals?.totalCashShortMore || 0) < 0 ? 'bg-emerald-200 text-emerald-800' : 'bg-gray-200 text-gray-800'
                           }`}>
-                            ₹{Math.abs(driverRGBStats?.totals?.totalCashShortMore || 0).toLocaleString()}
-                            <span className="ml-0.5">{(driverRGBStats?.totals?.totalCashShortMore || 0) > 0 ? 'S' : (driverRGBStats?.totals?.totalCashShortMore || 0) < 0 ? 'E' : ''}</span>
+                            ₹{Math.abs(calculatedTotals?.totalCashShortMore || 0).toLocaleString()}
+                            <span className="ml-0.5">{(calculatedTotals?.totalCashShortMore || 0) > 0 ? 'S' : (calculatedTotals?.totalCashShortMore || 0) < 0 ? 'E' : ''}</span>
                           </span>
                         </td>
+                        <td className="px-2 py-2 text-right text-teal-700">₹{(calculatedTotals?.totalCounterSale || 0).toLocaleString()}</td>
                         
-                        {/* Sale Details Totals */}
-                        <td className="px-2 py-2 text-right text-indigo-700">₹{(driverRGBStats?.totals?.totalPicklistSale || 0).toLocaleString()}</td>
-                        <td className="px-2 py-2 text-right text-teal-700">₹{(driverRGBStats?.totals?.totalCounterSale || 0).toLocaleString()}</td>
-                        <td className="px-2 py-2 text-right text-orange-700">₹{(driverRGBStats?.totals?.totalBillCancel || 0).toLocaleString()}</td>
-                        <td className="px-2 py-2 text-right">
-                          <span className="inline-block px-1.5 py-0.5 rounded bg-slate-300 text-slate-900">
-                            ₹{(driverRGBStats?.totals?.netTotalSale || 0).toLocaleString()}
-                          </span>
-                        </td>
+                        {/* Sale Details Totals - Quantity wise */}
+                        <td className="px-2 py-2 text-right text-blue-700">{calculatedTotals?.totalLoaded || 0}</td>
+                        <td className="px-2 py-2 text-right text-green-700">{calculatedTotals?.totalSold || 0}</td>
+                        <td className="px-2 py-2 text-right text-purple-700">{calculatedTotals?.totalReturned || 0}</td>
+                        <td className="px-2 py-2 text-right text-indigo-700">{calculatedTotals?.totalPicklistQty || calculatedTotals?.totalLoaded || 0}</td>
+                        <td className="px-2 py-2 text-right text-teal-700">{calculatedTotals?.totalCounterQty || 0}</td>
+                        <td className="px-2 py-2 text-right text-orange-700">{calculatedTotals?.totalBillCancelQty || 0}</td>
                       </tr>
                     </tbody>
                   </table>

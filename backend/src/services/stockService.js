@@ -16,11 +16,13 @@ import mongoose from 'mongoose';
  * Example: 5.06 with packSize 24 = 5 boxes + 6 pieces = (5 × 24) + 6 = 126 pieces
  */
 export const boxesPiecesToTotalPieces = (boxesPiecesValue, packSize) => {
-  if (!boxesPiecesValue || boxesPiecesValue < 0) return 0;
+  // CRITICAL: Ensure input is a number
+  const value = parseFloat(boxesPiecesValue) || 0;
+  if (value <= 0) return 0;
   if (!packSize || packSize <= 0) packSize = 1;
   
-  const boxes = Math.floor(boxesPiecesValue);
-  const pieces = Math.round((boxesPiecesValue - boxes) * 100); // .06 → 6, .18 → 18
+  const boxes = Math.floor(value);
+  const pieces = Math.round((value - boxes) * 100); // .06 → 6, .18 → 18
   
   return (boxes * packSize) + pieces;
 };
@@ -48,13 +50,18 @@ export const totalPiecesToBoxesPieces = (totalPieces, packSize) => {
  * @returns {number} New stock in boxes.pieces format
  */
 export const subtractBoxesPieces = (stockBoxesPieces, deductBoxesPieces, packSize) => {
-  const stockPieces = boxesPiecesToTotalPieces(stockBoxesPieces, packSize);
-  const deductPieces = boxesPiecesToTotalPieces(deductBoxesPieces, packSize);
+  // CRITICAL: Ensure inputs are numbers
+  const stock = parseFloat(stockBoxesPieces) || 0;
+  const deduct = parseFloat(deductBoxesPieces) || 0;
+  const pack = parseInt(packSize) || 1;
+  
+  const stockPieces = boxesPiecesToTotalPieces(stock, pack);
+  const deductPieces = boxesPiecesToTotalPieces(deduct, pack);
   const resultPieces = stockPieces - deductPieces;
   
-  console.log(`📦 Stock: ${stockBoxesPieces} (${stockPieces} pcs) - Deduct: ${deductBoxesPieces} (${deductPieces} pcs) = ${resultPieces} pcs = ${totalPiecesToBoxesPieces(resultPieces, packSize)} boxes.pcs`);
+  console.log(`📦 Stock: ${stock} (${stockPieces} pcs) - Deduct: ${deduct} (${deductPieces} pcs) = ${resultPieces} pcs = ${totalPiecesToBoxesPieces(Math.max(0, resultPieces), pack)} boxes.pcs`);
   
-  return totalPiecesToBoxesPieces(Math.max(0, resultPieces), packSize);
+  return totalPiecesToBoxesPieces(Math.max(0, resultPieces), pack);
 };
 
 /**

@@ -12,6 +12,37 @@ const DENOMINATION_FIELDS = [
   { key: 'note10', label: '₹10', value: 10 }
 ];
 
+// Helper: Check if input is valid partial decimal (allows "5.", "5.0", etc. while typing)
+const isValidDecimalInput = (value) => {
+  if (value === '' || value === '.') return true;
+  return /^\d*\.?\d*$/.test(value);
+};
+
+// Helper: Parse boxes.pieces format to ensure pieces don't exceed pack size
+const parseBoxesPieces = (value, packSize = 12) => {
+  const num = parseFloat(value);
+  if (isNaN(num)) return 0;
+  
+  const boxes = Math.floor(num);
+  const pieces = Math.round((num - boxes) * 100); // Get pieces from decimal
+  
+  // If pieces exceed pack size, convert to boxes
+  if (pieces >= packSize) {
+    const extraBoxes = Math.floor(pieces / packSize);
+    const remainingPieces = pieces % packSize;
+    return boxes + extraBoxes + (remainingPieces / 100);
+  }
+  
+  return num;
+};
+
+// Helper: Validate and auto-correct boxes.pieces on blur
+const validateBoxesPieces = (value, packSize = 12) => {
+  if (!value || value === '') return 0;
+  const corrected = parseBoxesPieces(parseFloat(value) || 0, packSize);
+  return corrected;
+};
+
 const AdminCreateOrder = ({ admin }) => {
   const navigate = useNavigate();
   const searchInputRef = useRef(null);
@@ -142,7 +173,8 @@ const AdminCreateOrder = ({ admin }) => {
           productName: product.brandFullName || product.name || product.code,
           quantity: 1,
           pricePerUnit: 0,
-          availableQuantity: product.quantity || 0
+          availableQuantity: product.quantity || 0,
+          packSize: product.packSize || 12
         }
       });
     }
@@ -150,12 +182,49 @@ const AdminCreateOrder = ({ admin }) => {
     setShowProductDropdown(false);
   };
 
-  const handleUpdateProduct = (productId, field, value) => {
+  const handleUpdateProduct = (productId, field, value, isTyping = false) => {
+    if (field === 'quantity') {
+      // Allow partial input while typing (e.g., "5." or "5.0")
+      if (isTyping) {
+        if (isValidDecimalInput(value)) {
+          setSelectedProducts({
+            ...selectedProducts,
+            [productId]: {
+              ...selectedProducts[productId],
+              [field]: value // Keep as string while typing
+            }
+          });
+        }
+        return;
+      }
+      // On blur or final input, parse to number
+      const numValue = parseFloat(value) || 0;
+      setSelectedProducts({
+        ...selectedProducts,
+        [productId]: {
+          ...selectedProducts[productId],
+          [field]: numValue
+        }
+      });
+    } else {
+      setSelectedProducts({
+        ...selectedProducts,
+        [productId]: {
+          ...selectedProducts[productId],
+          [field]: parseFloat(value) || 0
+        }
+      });
+    }
+  };
+  
+  const handleQuantityBlur = (productId, packSize = 12) => {
+    const currentQty = selectedProducts[productId]?.quantity;
+    const validated = validateBoxesPieces(currentQty, packSize);
     setSelectedProducts({
       ...selectedProducts,
       [productId]: {
         ...selectedProducts[productId],
-        [field]: field === 'quantity' ? parseInt(value) || 0 : parseFloat(value) || 0
+        quantity: validated
       }
     });
   };
@@ -168,7 +237,8 @@ const AdminCreateOrder = ({ admin }) => {
 
   const calculateTotal = () => {
     return Object.values(selectedProducts).reduce((sum, item) => {
-      return sum + (item.quantity * item.pricePerUnit);
+      const qty = parseFloat(item.quantity) || 0;
+      return sum + (qty * item.pricePerUnit);
     }, 0);
   };
 
@@ -587,14 +657,15 @@ const AdminCreateOrder = ({ admin }) => {
                       </div>
                       <div className="flex items-center gap-2">
                         <div className="flex-1">
-                          <label className="block text-[10px] text-gray-500 mb-0.5">Qty</label>
+                          <label className="block text-[10px] text-gray-500 mb-0.5">Qty (boxes.pcs)</label>
                           <input
-                            type="number"
-                            min="1"
-                            max={item.availableQuantity || 999}
+                            type="text"
+                            inputMode="decimal"
                             value={item.quantity}
-                            onChange={(e) => handleUpdateProduct(item.productId, 'quantity', e.target.value)}
+                            onChange={(e) => handleUpdateProduct(item.productId, 'quantity', e.target.value, true)}
+                            onBlur={() => handleQuantityBlur(item.productId, item.packSize || 12)}
                             className="w-full px-2 py-1.5 text-center bg-white border border-gray-200 rounded text-sm focus:outline-none focus:ring-1 focus:ring-gray-900/20"
+                            placeholder="0.00"
                           />
                         </div>
                         <div className="flex-1">
@@ -612,7 +683,7 @@ const AdminCreateOrder = ({ admin }) => {
                         <div className="flex-1 text-right">
                           <label className="block text-[10px] text-gray-500 mb-0.5">Amount</label>
                           <div className="py-1.5 font-medium text-gray-900 text-sm">
-                            ₹{(item.quantity * item.pricePerUnit).toFixed(0)}
+                            ₹{((parseFloat(item.quantity) || 0) * item.pricePerUnit).toFixed(0)}
                           </div>
                         </div>
                       </div>

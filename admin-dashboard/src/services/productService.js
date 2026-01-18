@@ -33,3 +33,8 @@ export const deleteProduct = async (id) => {
   const response = await api.delete(`/products/${id}`);
   return response.data.data || response.data;
 };
+
+export const refreshCache = async () => {
+  const response = await api.post('/products/refresh-cache');
+  return response.data;
+};

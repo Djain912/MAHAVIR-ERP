@@ -515,16 +515,16 @@ export default function CounterSales() {
           <h1 className="text-sm font-bold text-white uppercase tracking-wider">Counter Sales</h1>
           <p className="text-gray-400 text-[10px]">Manage counter sale orders and direct sales</p>
         </div>
-        <button 
+        {/* <button 
           onClick={() => setShowModal(true)}
           className="px-3 py-1 bg-black border border-black text-[11px] font-bold text-white hover:bg-gray-800 transition-colors"
         >
           New Sale
-        </button>
+        </button> */}
       </div>
 
       {/* Tabs */}
-      <div className="bg-white border-2 border-black flex">
+      {/* <div className="bg-white border-2 border-black flex">
         <button
           onClick={() => setActiveTab('orders')}
           className={`flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold transition-colors ${
@@ -541,7 +541,7 @@ export default function CounterSales() {
             </span>
           )}
         </button>
-        {/* <button
+        <button
           onClick={() => setActiveTab('sales')}
           className={`flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold border-l border-black transition-colors ${
             activeTab === 'sales'
@@ -551,8 +551,8 @@ export default function CounterSales() {
         >
           <FaShoppingCart size={12} />
           Direct Sales
-        </button> */}
-      </div>
+        </button>
+      </div> */}
 
       {/* Counter Sale Orders Tab */}
       {activeTab === 'orders' && (
@@ -892,12 +892,24 @@ export default function CounterSales() {
                   />
                 </div>
                 <Input
-                  type="number"
-                  label="Quantity"
+                  type="text"
+                  inputMode="decimal"
+                  label="Quantity (boxes.pieces)"
                   required
-                  min="1"
+                  placeholder="e.g., 5.06"
                   value={item.quantity}
-                  onChange={(e) => handleItemChange(index, 'quantity', parseInt(e.target.value) || 1)}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    // Allow empty, partial decimal like "5." while typing
+                    if (val === '' || /^\d*\.?\d{0,2}$/.test(val)) {
+                      handleItemChange(index, 'quantity', val);
+                    }
+                  }}
+                  onBlur={(e) => {
+                    // Parse to number on blur
+                    const parsed = parseFloat(e.target.value) || 0;
+                    handleItemChange(index, 'quantity', parsed);
+                  }}
                 />
                 <div className="flex items-end gap-2">
                   <Input
@@ -1072,12 +1084,22 @@ export default function CounterSales() {
                     </div>
                     <div className="w-20">
                       <input
-                        type="number"
+                        type="text"
+                        inputMode="decimal"
                         placeholder="Qty"
                         value={item.quantity}
                         onChange={(e) => {
+                          const val = e.target.value;
+                          // Allow partial decimal input while typing
+                          if (val === '' || /^\d*\.?\d{0,2}$/.test(val)) {
+                            const newItems = [...approveData.items];
+                            newItems[idx].quantity = val;
+                            setApproveData({ ...approveData, items: newItems });
+                          }
+                        }}
+                        onBlur={(e) => {
                           const newItems = [...approveData.items];
-                          newItems[idx].quantity = parseInt(e.target.value) || 0;
+                          newItems[idx].quantity = parseFloat(e.target.value) || 0;
                           setApproveData({ ...approveData, items: newItems });
                         }}
                         className="w-full px-2 py-1 text-sm border border-gray-300 rounded-lg text-center"

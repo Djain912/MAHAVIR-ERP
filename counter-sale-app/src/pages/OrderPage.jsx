@@ -98,8 +98,94 @@ const OrderPage = ({ user, onLogout }) => {
     }
   };
 
-  const updateQuantity = (productId, quantity) => {
-    const qty = parseInt(quantity) || 0;
+  // Parse boxes.pieces format - e.g., "5.06" means 5 boxes + 6 pieces
+  // Format: The whole number is boxes, decimal is pieces (max 2 digits)
+  const parseBoxesPieces = (value) => {
+    if (typeof value === 'number') return value;
+    const str = String(value).trim();
+    if (str === '' || str === '.') return 0;
+    
+    // Parse as float to preserve decimal (pieces) portion
+    const parsed = parseFloat(str);
+    if (isNaN(parsed) || parsed < 0) return 0;
+    
+    // Ensure pieces don't exceed 99 (2 decimal digits max)
+    const parts = str.split('.');
+    if (parts[1] && parts[1].length > 2) {
+      // Truncate to 2 decimal places
+      return parseFloat(parsed.toFixed(2));
+    }
+    
+    return parsed;
+  };
+
+  // Allow decimal input while typing (e.g., "5." or "5.0")
+  const isValidDecimalInput = (value) => {
+    if (value === '' || value === '.') return true;
+    return /^\d*\.?\d{0,2}$/.test(value);
+  };
+
+  // Validate that pieces don't exceed pack size (max 24 for most products)
+  const validateBoxesPieces = (value) => {
+    const num = parseFloat(value);
+    if (isNaN(num)) return { valid: true, value: 0 };
+    
+    const boxes = Math.floor(num);
+    const piecesDecimal = num - boxes;
+    const pieces = Math.round(piecesDecimal * 100);
+    
+    // Warning: pieces shouldn't exceed pack size (typically 24)
+    // Auto-correct if needed: convert excess pieces to boxes
+    if (pieces >= 24) {
+      const totalPieces = (boxes * 24) + pieces;
+      const correctedBoxes = Math.floor(totalPieces / 24);
+      const correctedPieces = totalPieces % 24;
+      const corrected = correctedBoxes + (correctedPieces / 100);
+      return { valid: false, value: corrected, message: `${value} auto-corrected to ${corrected.toFixed(2)} (pieces can't exceed 23)` };
+    }
+    
+    return { valid: true, value: num };
+  };
+
+  const updateQuantity = (productId, quantity, isTyping = false) => {
+    const product = products.find(p => p._id === productId);
+    const maxQty = parseBoxesPieces(product?.availableQuantity) || 0;
+    
+    // If typing, allow partial decimal input like "5." or empty
+    if (isTyping) {
+      const strValue = String(quantity);
+      if (!isValidDecimalInput(strValue)) return; // Block invalid input
+      
+      // Store raw string for display while typing
+      if (strValue === '' || strValue === '0') {
+        // Remove product if empty or zero
+        const newSelected = { ...selectedProducts };
+        delete newSelected[productId];
+        setSelectedProducts(newSelected);
+        return;
+      }
+      
+      setSelectedProducts({
+        ...selectedProducts,
+        [productId]: {
+          productId: product._id,
+          code: product.code,
+          name: product.brandFullName || product.name,
+          quantity: strValue, // Store raw string while typing
+          availableQuantity: maxQty
+        }
+      });
+      return;
+    }
+    
+    // Final parse for button clicks - validate boxes.pieces format
+    const validation = validateBoxesPieces(quantity);
+    if (!validation.valid) {
+      // Show warning and use corrected value
+      setError(validation.message);
+      setTimeout(() => setError(''), 3000);
+    }
+    const qty = validation.value;
     
     if (qty <= 0) {
       // Remove product
@@ -107,10 +193,6 @@ const OrderPage = ({ user, onLogout }) => {
       delete newSelected[productId];
       setSelectedProducts(newSelected);
     } else {
-      // Update or add product
-      const product = products.find(p => p._id === productId);
-      const maxQty = product?.availableQuantity || 0;
-      
       setSelectedProducts({
         ...selectedProducts,
         [productId]: {
@@ -179,7 +261,17 @@ const OrderPage = ({ user, onLogout }) => {
     }
   };
 
-  const totalItems = Object.values(selectedProducts).reduce((sum, p) => sum + p.quantity, 0);
+  // Format boxes.pieces for display (e.g., 5.06 shows as "5.06")
+  const formatBoxesPieces = (value) => {
+    if (!value || value === 0) return '0';
+    const num = parseFloat(value);
+    // Show up to 2 decimal places, but remove trailing zeros
+    return num.toFixed(2).replace(/\.?0+$/, '') || '0';
+  };
+
+  // Calculate total quantity in boxes.pieces format
+  const totalItems = Object.values(selectedProducts).reduce((sum, p) => sum + (parseFloat(p.quantity) || 0), 0);
+  const totalItemsDisplay = formatBoxesPieces(totalItems);
   const productCount = Object.keys(selectedProducts).length;
 
   return (
@@ -315,11 +407,11 @@ const OrderPage = ({ user, onLogout }) => {
                       </div>
                     </div>
 
-                    {/* Quantity Controls */}
+                    {/* Quantity Controls - supports boxes.pieces format (e.g., 5.06 = 5 boxes + 6 pieces) */}
                     {isSelected ? (
                       <div className="flex items-center bg-gray-100 rounded-lg">
                         <button
-                          onClick={() => updateQuantity(product._id, quantity - 1)}
+                          onClick={() => updateQuantity(product._id, Math.max(0, quantity - 1))}
                           className="w-8 h-8 flex items-center justify-center text-gray-600 hover:bg-gray-200 rounded-l-lg transition-colors"
                         >
                           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -327,15 +419,16 @@ const OrderPage = ({ user, onLogout }) => {
                           </svg>
                         </button>
                         <input
-                          type="number"
+                          type="text"
+                          inputMode="decimal"
                           value={quantity}
-                          onChange={(e) => updateQuantity(product._id, e.target.value)}
-                          className="w-10 h-8 text-center bg-transparent border-0 font-semibold text-gray-900 text-sm focus:outline-none"
-                          min="0"
-                          max={product.availableQuantity}
+                          onChange={(e) => updateQuantity(product._id, e.target.value, true)}
+                          onBlur={(e) => updateQuantity(product._id, e.target.value, false)}
+                          placeholder="0.00"
+                          className="w-14 h-8 text-center bg-transparent border-0 font-semibold text-gray-900 text-sm focus:outline-none"
                         />
                         <button
-                          onClick={() => updateQuantity(product._id, quantity + 1)}
+                          onClick={() => updateQuantity(product._id, Math.floor(quantity) + 1)}
                           disabled={quantity >= product.availableQuantity}
                           className="w-8 h-8 flex items-center justify-center text-gray-600 hover:bg-gray-200 rounded-r-lg transition-colors disabled:opacity-30"
                         >
@@ -403,7 +496,7 @@ const OrderPage = ({ user, onLogout }) => {
                         {item.code && <p className="text-[10px] text-gray-400 font-mono">{item.code}</p>}
                       </div>
                       <div className="flex items-center gap-3">
-                        <span className="text-sm font-semibold text-gray-700">×{item.quantity}</span>
+                        <span className="text-sm font-semibold text-gray-700">×{formatBoxesPieces(item.quantity)}</span>
                         <button
                           onClick={() => updateQuantity(item.productId, 0)}
                           className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg transition-colors"
@@ -422,8 +515,8 @@ const OrderPage = ({ user, onLogout }) => {
             {productCount > 0 && (
               <div className="px-4 py-3 border-t border-gray-100 bg-gray-50">
                 <div className="flex items-center justify-between mb-3">
-                  <span className="text-sm text-gray-600">Total</span>
-                  <span className="font-semibold text-gray-900">{totalItems} items ({productCount} products)</span>
+                  <span className="text-sm text-gray-600">Total Qty</span>
+                  <span className="font-semibold text-gray-900">{totalItemsDisplay} ({productCount} products)</span>
                 </div>
                 <button
                   onClick={() => { setShowCart(false); handleSubmitOrder(); }}
@@ -445,7 +538,7 @@ const OrderPage = ({ user, onLogout }) => {
             {productCount > 0 ? (
               <>
                 <p className="text-xs text-gray-500">{productCount} product{productCount !== 1 ? 's' : ''}</p>
-                <p className="font-bold text-gray-900">{totalItems} items</p>
+                <p className="font-bold text-gray-900">{totalItemsDisplay}</p>
               </>
             ) : (
               <p className="text-sm text-gray-500">No products selected</p>
