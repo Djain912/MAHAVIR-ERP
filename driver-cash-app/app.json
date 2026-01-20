@@ -1,26 +1,29 @@
 {
   "expo": {
-    "name": "Driver Cash Collection",
+    "name": "Driver Mahaveer",
     "slug": "driver-cash-app",
     "version": "1.0.0",
     "orientation": "portrait",
+    "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "splash": {
+      "image": "./assets/splash.png",
       "resizeMode": "contain",
-      "backgroundColor": "#FFFFFF"
+      "backgroundColor": "#dc2626"
     },
     "assetBundlePatterns": [
       "**/*"
     ],
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.mahavir.drivercash"
+      "bundleIdentifier": "com.mahavir.drivermahaveer"
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#FFFFFF"
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#dc2626"
       },
-      "package": "com.mahavir.drivercash",
+      "package": "com.mahavir.drivermahaveer",
       "permissions": [
         "android.permission.ACCESS_FINE_LOCATION",
         "android.permission.CAMERA",

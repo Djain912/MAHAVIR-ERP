@@ -1288,8 +1288,8 @@ export default function CashCollectionScreenV2({ route, navigation }) {
         </View>
         )}
 
-        {/* Credit Amount (SIMPLIFIED - only amount) */}
-        {!isCommonTab && (
+        {/* Credit Amount (SIMPLIFIED - only amount) - Only for Picklist tab */}
+        {activeTab === 'Picklist' && (
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Credit Given</Text>
           <Text style={styles.subtitle}>Enter total credit amount given</Text>
@@ -1376,46 +1376,47 @@ export default function CashCollectionScreenV2({ route, navigation }) {
             <Text style={styles.commonFieldLabel}>Credit Received (Previous Credit Collection)</Text>
             
             {/* Cash with Denominations */}
-            <View style={{ marginBottom: 12 }}>
-              <Text style={{ fontSize: 13, color: '#16A34A', marginBottom: 8, fontWeight: '700' }}>💵 Cash (Enter Denominations)</Text>
-              <View style={{ backgroundColor: '#F0FDF4', borderRadius: 8, padding: 10 }}>
-                {creditReceivedCashDenominations.map((denom, index) => (
-                  <View key={denom.denomination} style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
-                    <Text style={{ width: 60, fontSize: 12, fontWeight: '600', color: '#16A34A' }}>₹{denom.denomination}</Text>
-                    <Text style={{ width: 20, color: '#666' }}>×</Text>
-                    <TextInput
-                      style={[styles.input, { flex: 1, marginRight: 8, marginBottom: 0, height: 36, fontSize: 14 }]}
-                      placeholder="0"
-                      keyboardType="numeric"
-                      value={denom.count > 0 ? denom.count.toString() : ''}
-                      onChangeText={(val) => updateCreditReceivedCashDenomination(index, val)}
-                    />
-                    <Text style={{ width: 80, textAlign: 'right', fontWeight: '600', color: '#16A34A' }}>= ₹{formatCurrency(denom.total)}</Text>
+            <View style={{ marginBottom: 16 }}>
+              <Text style={[styles.cardTitle, { color: '#16A34A', marginBottom: 8 }]}>💵 Cash Denominations</Text>
+              {creditReceivedCashDenominations.map((denom, index) => (
+                <View key={denom.denomination} style={[styles.denominationRow, { borderLeftWidth: 3, borderLeftColor: '#16A34A' }]}>
+                  <View style={styles.denominationLabel}>
+                    <Text style={[styles.denominationText, { color: '#16A34A' }]}>₹{denom.denomination}</Text>
                   </View>
-                ))}
-                {/* Coins */}
-                <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 4, paddingTop: 6, borderTopWidth: 1, borderTopColor: '#BBF7D0' }}>
-                  <Text style={{ width: 60, fontSize: 12, fontWeight: '600', color: '#16A34A' }}>Coins</Text>
-                  <Text style={{ width: 20, color: '#666' }}>=</Text>
                   <TextInput
-                    style={[styles.input, { flex: 1, marginRight: 8, marginBottom: 0, height: 36, fontSize: 14 }]}
-                    placeholder="₹0"
-                    keyboardType="numeric"
-                    value={creditReceivedCashCoins > 0 ? creditReceivedCashCoins.toString() : ''}
-                    onChangeText={updateCreditReceivedCashCoins}
+                    style={styles.denominationInput}
+                    placeholder="0"
+                    keyboardType="number-pad"
+                    value={denom.count > 0 ? denom.count.toString() : ''}
+                    onChangeText={(val) => updateCreditReceivedCashDenomination(index, val)}
                   />
-                  <Text style={{ width: 80, textAlign: 'right', fontWeight: '700', color: '#16A34A' }}>
-                    Total: ₹{formatCurrency(parseFloat(creditReceivedCash) || 0)}
+                  <Text style={[styles.denominationTotal, { color: '#16A34A' }]}>
+                    ₹{formatCurrency(denom.total)}
                   </Text>
                 </View>
+              ))}
+              {/* Coins */}
+              <View style={[styles.coinsSection, { borderColor: '#16A34A' }]}>
+                <Text style={[styles.coinsLabel, { color: '#16A34A' }]}>Coins (₹1 + ₹2 + ₹5)</Text>
+                <TextInput
+                  style={styles.coinsInput}
+                  placeholder="Enter total coins amount"
+                  keyboardType="numeric"
+                  value={creditReceivedCashCoins > 0 ? creditReceivedCashCoins.toString() : ''}
+                  onChangeText={updateCreditReceivedCashCoins}
+                />
+              </View>
+              <View style={[styles.totalRow, { borderTopColor: '#16A34A' }]}>
+                <Text style={[styles.totalLabel, { color: '#16A34A' }]}>Total Cash:</Text>
+                <Text style={[styles.totalValue, { color: '#16A34A' }]}>₹{formatCurrency(parseFloat(creditReceivedCash) || 0)}</Text>
               </View>
             </View>
             
             {/* Cheque */}
-            <View>
-              <Text style={{ fontSize: 13, color: '#3B82F6', marginBottom: 4, fontWeight: '700' }}>📄 Cheque Amount</Text>
+            <View style={{ marginBottom: 12 }}>
+              <Text style={[styles.cardTitle, { color: '#3B82F6', marginBottom: 8 }]}>📄 Cheque Amount</Text>
               <TextInput
-                style={styles.input}
+                style={[styles.input, { borderColor: '#3B82F6' }]}
                 placeholder="₹0"
                 keyboardType="numeric"
                 value={creditReceivedCheque}
@@ -1423,10 +1424,9 @@ export default function CashCollectionScreenV2({ route, navigation }) {
               />
             </View>
             
-            <View style={{ backgroundColor: '#16A34A', padding: 10, borderRadius: 6, marginTop: 8 }}>
-              <Text style={{ color: '#fff', fontSize: 14, fontWeight: '700', textAlign: 'center' }}>
-                Total Credit Received: ₹{formatCurrency((parseFloat(creditReceivedCash) || 0) + (parseFloat(creditReceivedCheque) || 0))}
-              </Text>
+            <View style={[styles.totalRow, { backgroundColor: '#16A34A', padding: 14, borderRadius: 8, borderTopWidth: 0, marginTop: 4 }]}>
+              <Text style={[styles.totalLabel, { color: '#FFFFFF' }]}>Total Credit Received:</Text>
+              <Text style={[styles.totalValue, { color: '#FFFFFF' }]}>₹{formatCurrency((parseFloat(creditReceivedCash) || 0) + (parseFloat(creditReceivedCheque) || 0))}</Text>
             </View>
           </View>
 
@@ -1435,46 +1435,47 @@ export default function CashCollectionScreenV2({ route, navigation }) {
             <Text style={styles.commonFieldLabel}>Bounce Received (Bounced Cheque Recovery)</Text>
             
             {/* Cash with Denominations */}
-            <View style={{ marginBottom: 12 }}>
-              <Text style={{ fontSize: 13, color: '#DC2626', marginBottom: 8, fontWeight: '700' }}>💵 Cash (Enter Denominations)</Text>
-              <View style={{ backgroundColor: '#FEF2F2', borderRadius: 8, padding: 10 }}>
-                {bounceReceivedCashDenominations.map((denom, index) => (
-                  <View key={denom.denomination} style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
-                    <Text style={{ width: 60, fontSize: 12, fontWeight: '600', color: '#DC2626' }}>₹{denom.denomination}</Text>
-                    <Text style={{ width: 20, color: '#666' }}>×</Text>
-                    <TextInput
-                      style={[styles.input, { flex: 1, marginRight: 8, marginBottom: 0, height: 36, fontSize: 14 }]}
-                      placeholder="0"
-                      keyboardType="numeric"
-                      value={denom.count > 0 ? denom.count.toString() : ''}
-                      onChangeText={(val) => updateBounceReceivedCashDenomination(index, val)}
-                    />
-                    <Text style={{ width: 80, textAlign: 'right', fontWeight: '600', color: '#DC2626' }}>= ₹{formatCurrency(denom.total)}</Text>
+            <View style={{ marginBottom: 16 }}>
+              <Text style={[styles.cardTitle, { color: '#DC2626', marginBottom: 8 }]}>💵 Cash Denominations</Text>
+              {bounceReceivedCashDenominations.map((denom, index) => (
+                <View key={denom.denomination} style={[styles.denominationRow, { borderLeftWidth: 3, borderLeftColor: '#DC2626' }]}>
+                  <View style={styles.denominationLabel}>
+                    <Text style={[styles.denominationText, { color: '#DC2626' }]}>₹{denom.denomination}</Text>
                   </View>
-                ))}
-                {/* Coins */}
-                <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 4, paddingTop: 6, borderTopWidth: 1, borderTopColor: '#FECACA' }}>
-                  <Text style={{ width: 60, fontSize: 12, fontWeight: '600', color: '#DC2626' }}>Coins</Text>
-                  <Text style={{ width: 20, color: '#666' }}>=</Text>
                   <TextInput
-                    style={[styles.input, { flex: 1, marginRight: 8, marginBottom: 0, height: 36, fontSize: 14 }]}
-                    placeholder="₹0"
-                    keyboardType="numeric"
-                    value={bounceReceivedCashCoins > 0 ? bounceReceivedCashCoins.toString() : ''}
-                    onChangeText={updateBounceReceivedCashCoins}
+                    style={styles.denominationInput}
+                    placeholder="0"
+                    keyboardType="number-pad"
+                    value={denom.count > 0 ? denom.count.toString() : ''}
+                    onChangeText={(val) => updateBounceReceivedCashDenomination(index, val)}
                   />
-                  <Text style={{ width: 80, textAlign: 'right', fontWeight: '700', color: '#DC2626' }}>
-                    Total: ₹{formatCurrency(parseFloat(bounceReceivedCash) || 0)}
+                  <Text style={[styles.denominationTotal, { color: '#DC2626' }]}>
+                    ₹{formatCurrency(denom.total)}
                   </Text>
                 </View>
+              ))}
+              {/* Coins */}
+              <View style={[styles.coinsSection, { borderColor: '#DC2626' }]}>
+                <Text style={[styles.coinsLabel, { color: '#DC2626' }]}>Coins (₹1 + ₹2 + ₹5)</Text>
+                <TextInput
+                  style={styles.coinsInput}
+                  placeholder="Enter total coins amount"
+                  keyboardType="numeric"
+                  value={bounceReceivedCashCoins > 0 ? bounceReceivedCashCoins.toString() : ''}
+                  onChangeText={updateBounceReceivedCashCoins}
+                />
+              </View>
+              <View style={[styles.totalRow, { borderTopColor: '#DC2626' }]}>
+                <Text style={[styles.totalLabel, { color: '#DC2626' }]}>Total Cash:</Text>
+                <Text style={[styles.totalValue, { color: '#DC2626' }]}>₹{formatCurrency(parseFloat(bounceReceivedCash) || 0)}</Text>
               </View>
             </View>
             
             {/* Cheque */}
-            <View>
-              <Text style={{ fontSize: 13, color: '#3B82F6', marginBottom: 4, fontWeight: '700' }}>📄 Cheque Amount</Text>
+            <View style={{ marginBottom: 12 }}>
+              <Text style={[styles.cardTitle, { color: '#3B82F6', marginBottom: 8 }]}>📄 Cheque Amount</Text>
               <TextInput
-                style={styles.input}
+                style={[styles.input, { borderColor: '#3B82F6' }]}
                 placeholder="₹0"
                 keyboardType="numeric"
                 value={bounceReceivedCheque}
@@ -1482,10 +1483,9 @@ export default function CashCollectionScreenV2({ route, navigation }) {
               />
             </View>
             
-            <View style={{ backgroundColor: '#DC2626', padding: 10, borderRadius: 6, marginTop: 8 }}>
-              <Text style={{ color: '#fff', fontSize: 14, fontWeight: '700', textAlign: 'center' }}>
-                Total Bounce Received: ₹{formatCurrency((parseFloat(bounceReceivedCash) || 0) + (parseFloat(bounceReceivedCheque) || 0))}
-              </Text>
+            <View style={[styles.totalRow, { backgroundColor: '#DC2626', padding: 14, borderRadius: 8, borderTopWidth: 0, marginTop: 4 }]}>
+              <Text style={[styles.totalLabel, { color: '#FFFFFF' }]}>Total Bounce Received:</Text>
+              <Text style={[styles.totalValue, { color: '#FFFFFF' }]}>₹{formatCurrency((parseFloat(bounceReceivedCash) || 0) + (parseFloat(bounceReceivedCheque) || 0))}</Text>
             </View>
           </View>
 
