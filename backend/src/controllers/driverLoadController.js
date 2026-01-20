@@ -14,6 +14,78 @@ import mongoose from 'mongoose';
 import * as stockService from '../services/stockService.js';
 
 /**
+ * Get IST timezone dates for consistent date handling
+ * This function ensures dates are calculated in IST timezone regardless of server timezone.
+ * 
+ * For servers running in IST (like local development in India):
+ *   - new Date() already gives IST time
+ *   - setHours(0,0,0,0) gives IST midnight
+ *   - MongoDB stores as UTC automatically
+ * 
+ * For servers running in UTC (like Render, AWS, etc.):
+ *   - We need to manually calculate IST time
+ *   - IST = UTC + 5:30
+ */
+const getISTDates = () => {
+  const now = new Date();
+  const timezoneOffsetMinutes = now.getTimezoneOffset(); // negative for IST (-330), 0 for UTC
+  const IST_OFFSET_MINUTES = -330; // IST is UTC+5:30 = -330 minutes
+  
+  let todayMidnight, tomorrowMidnight;
+  
+  if (timezoneOffsetMinutes === IST_OFFSET_MINUTES) {
+    // Server is already in IST - simple calculation
+    todayMidnight = new Date();
+    todayMidnight.setHours(0, 0, 0, 0);
+    
+    tomorrowMidnight = new Date(todayMidnight);
+    tomorrowMidnight.setDate(tomorrowMidnight.getDate() + 1);
+  } else {
+    // Server is in different timezone (likely UTC on Render/AWS)
+    // IST is UTC + 5:30, so midnight IST = previous day 18:30 UTC
+    
+    // Get current time in UTC
+    const utcNow = new Date();
+    
+    // Calculate what time it is in IST
+    // IST = UTC + 5h 30m
+    const istHours = utcNow.getUTCHours() + 5;
+    const istMinutes = utcNow.getUTCMinutes() + 30;
+    
+    // Determine the IST date
+    let istDate = utcNow.getUTCDate();
+    let istMonth = utcNow.getUTCMonth();
+    let istYear = utcNow.getUTCFullYear();
+    
+    // Adjust for minute overflow
+    let adjustedHours = istHours + Math.floor(istMinutes / 60);
+    
+    // Adjust for hour overflow (past midnight)
+    if (adjustedHours >= 24) {
+      adjustedHours -= 24;
+      // Need to increment the date
+      const tempDate = new Date(Date.UTC(istYear, istMonth, istDate + 1));
+      istDate = tempDate.getUTCDate();
+      istMonth = tempDate.getUTCMonth();
+      istYear = tempDate.getUTCFullYear();
+    }
+    
+    // IST midnight in UTC = IST date at 00:00 - 5:30 = previous day 18:30 UTC
+    // Create midnight IST as UTC timestamp
+    todayMidnight = new Date(Date.UTC(istYear, istMonth, istDate - 1, 18, 30, 0, 0));
+    tomorrowMidnight = new Date(Date.UTC(istYear, istMonth, istDate, 18, 30, 0, 0));
+  }
+  
+  console.log(`📅 IST Dates: Server TZ offset=${timezoneOffsetMinutes}min, today=${todayMidnight.toISOString()}, tomorrow=${tomorrowMidnight.toISOString()}`);
+  
+  return {
+    today: todayMidnight,
+    tomorrow: tomorrowMidnight,
+    now: now
+  };
+};
+
+/**
  * Auto-Cleanup Abandoned Draft Loads
  * Removes draft loads older than 24 hours
  * Called periodically or on-demand
@@ -104,11 +176,8 @@ export const getDriversForAssignment = async (req, res) => {
         .sort({ name: 1 });
     }
     
-    // Check which drivers have loads today (now supports multiple loads)
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const tomorrow = new Date(today);
-    tomorrow.setDate(tomorrow.getDate() + 1);
+    // Check which drivers have loads today (now supports multiple loads) - using IST timezone
+    const { today, tomorrow } = getISTDates();
     
     const todayLoads = await DriverLoad.find({
       loadDate: { $gte: today, $lt: tomorrow },
@@ -191,11 +260,8 @@ export const assignDriverToPicklist = async (req, res) => {
       });
     }
 
-    // Check if driver already has an active load for today
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const tomorrow = new Date(today);
-    tomorrow.setDate(tomorrow.getDate() + 1);
+    // Check if driver already has an active load for today (using IST timezone)
+    const { today, tomorrow } = getISTDates();
 
     // Check if this picklist is already in a draft load
     const existingDraftLoad = await DriverLoad.findOne({
@@ -551,27 +617,38 @@ export const getAllDriverLoads = async (req, res) => {
 /**
  * Get driver's loads for TODAY (based on scheduledDate)
  * Driver app uses this to show today's loads
+ * Uses IST timezone for consistent date handling
  */
 export const getDriverTodayLoads = async (req, res) => {
   try {
     const { driverId } = req.params;
     const { date } = req.query; // Optional date param, defaults to today
 
-    // Parse date or use today
-    let targetDate;
-    if (date) {
-      targetDate = new Date(date);
-    } else {
-      targetDate = new Date();
-    }
+    // Use IST timezone for consistent date handling
+    let startOfDay, endOfDay;
     
-    // Start and end of target day
-    const startOfDay = new Date(targetDate);
-    startOfDay.setHours(0, 0, 0, 0);
-    const endOfDay = new Date(targetDate);
-    endOfDay.setHours(23, 59, 59, 999);
+    if (date) {
+      // If date is provided, parse it and calculate IST boundaries
+      const targetDate = new Date(date);
+      const istOffset = 5.5 * 60 * 60 * 1000; // 5 hours 30 minutes in ms
+      
+      // Start of day in IST then convert to UTC
+      const startIST = new Date(targetDate);
+      startIST.setHours(0, 0, 0, 0);
+      startOfDay = new Date(startIST.getTime() - istOffset);
+      
+      // End of day in IST then convert to UTC
+      const endIST = new Date(targetDate);
+      endIST.setHours(23, 59, 59, 999);
+      endOfDay = new Date(endIST.getTime() - istOffset);
+    } else {
+      // No date provided - use today in IST
+      const { today, tomorrow } = getISTDates();
+      startOfDay = today;
+      endOfDay = new Date(tomorrow.getTime() - 1); // 1ms before midnight tomorrow
+    }
 
-    console.log(`📅 Fetching loads for driver ${driverId} scheduled for ${startOfDay.toDateString()}`);
+    console.log(`📅 Fetching loads for driver ${driverId} scheduled between ${startOfDay.toISOString()} and ${endOfDay.toISOString()}`);
 
     // Only show FINALIZED loads to driver (Draft loads are not visible until finalized)
     // Draft = load being built, Assigned = finalized and ready for driver
@@ -608,10 +685,10 @@ export const getDriverCurrentLoad = async (req, res) => {
   try {
     const { driverId } = req.params;
 
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const tomorrow = new Date(today);
-    tomorrow.setDate(tomorrow.getDate() + 1);
+    // Use IST timezone for consistent date handling
+    const { today, tomorrow } = getISTDates();
+
+    console.log(`🔍 Searching for driver ${driverId} load between ${today.toISOString()} and ${tomorrow.toISOString()}`);
 
     // Use scheduledDate instead of loadDate
     const driverLoad = await DriverLoad.findOne({
@@ -625,6 +702,7 @@ export const getDriverCurrentLoad = async (req, res) => {
       .populate('counterSaleOrders.orderId');
 
     if (!driverLoad) {
+      console.log(`❌ No active load found for driver ${driverId} for today (IST)`);
       return res.json({
         success: true,
         driverLoad: null,
@@ -632,6 +710,7 @@ export const getDriverCurrentLoad = async (req, res) => {
       });
     }
 
+    console.log(`✅ Found load ${driverLoad.loadNumber} for driver ${driverId}`);
     res.json({
       success: true,
       driverLoad
@@ -768,6 +847,7 @@ export const getProductsForSelection = async (req, res) => {
 /**
  * Create empty driver load (without picklist)
  * Admin can schedule load for a future date using scheduledDate
+ * Uses IST timezone for consistent date handling
  */
 export const createDriverLoad = async (req, res) => {
   try {
@@ -778,17 +858,20 @@ export const createDriverLoad = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Driver not found' });
     }
 
-    // Parse scheduled date (defaults to today if not provided)
-    let schedDate;
+    // Parse scheduled date (defaults to today if not provided) - using IST timezone
+    let schedDateUTC;
     if (scheduledDate) {
-      schedDate = new Date(scheduledDate);
+      // If date provided, parse it and convert to IST midnight then to UTC
+      const inputDate = new Date(scheduledDate);
+      const istOffset = 5.5 * 60 * 60 * 1000;
+      const inputDateIST = new Date(inputDate);
+      inputDateIST.setHours(0, 0, 0, 0);
+      schedDateUTC = new Date(inputDateIST.getTime() - istOffset);
     } else {
-      schedDate = new Date();
+      // No date provided - use today in IST
+      const { today } = getISTDates();
+      schedDateUTC = today;
     }
-    schedDate.setHours(0, 0, 0, 0);
-    
-    const schedEndDate = new Date(schedDate);
-    schedEndDate.setHours(23, 59, 59, 999);
 
     // Multiple loads per day are now allowed for drivers
     // No longer checking for existing loads on the same day
@@ -797,7 +880,7 @@ export const createDriverLoad = async (req, res) => {
       driverId,
       driverName: driver.name,
       driverPhone: driver.phone,
-      scheduledDate: schedDate,
+      scheduledDate: schedDateUTC,
       loadDate: new Date(), // When the load was created
       vehicleNumber,
       route,
@@ -808,11 +891,11 @@ export const createDriverLoad = async (req, res) => {
 
     await driverLoad.save();
 
-    console.log(`✅ Created load ${driverLoad.loadNumber} for ${schedDate.toDateString()}`);
+    console.log(`✅ Created load ${driverLoad.loadNumber} scheduled for ${schedDateUTC.toISOString()}`);
 
     res.status(201).json({
       success: true,
-      message: `Driver load created for ${schedDate.toDateString()}`,
+      message: `Driver load created`,
       driverLoad
     });
   } catch (error) {
@@ -1567,6 +1650,198 @@ export const cancelDriverLoad = async (req, res) => {
 };
 
 /**
+ * DELETE Driver Load - Complete removal with stock restoration
+ * Works for BOTH Draft and Finalized loads
+ * - Restores stock (if deducted)
+ * - Resets counter sale orders to NotAssigned
+ * - Clears picklist assignment
+ * - Deletes the load record
+ * ACID-compliant: Uses transaction
+ */
+export const deleteDriverLoad = async (req, res) => {
+  const session = await mongoose.startSession();
+  
+  try {
+    const { loadId } = req.params;
+
+    await session.startTransaction();
+
+    const driverLoad = await DriverLoad.findById(loadId).session(session);
+    if (!driverLoad) {
+      await session.abortTransaction();
+      return res.status(404).json({ success: false, message: 'Driver load not found' });
+    }
+
+    console.log(`\n🗑️ DELETING Driver Load ${driverLoad.loadNumber} (Status: ${driverLoad.status}, isDraft: ${driverLoad.isDraft})...`);
+
+    const rollbackSummary = {
+      loadNumber: driverLoad.loadNumber,
+      wasFinalized: !driverLoad.isDraft,
+      picklistRestored: false,
+      picklistStockRestored: false,
+      counterSalesReleased: 0,
+      counterSalesStockRestored: 0,
+      manualProductsStockRestored: 0
+    };
+
+    // ========== STEP 1: RESTORE PICKLIST STOCK (if finalized) ==========
+    if (driverLoad.pickListId) {
+      const picklist = await PickListExtracted.findById(driverLoad.pickListId).session(session);
+      
+      if (picklist) {
+        // If stock was reduced (finalized load), restore it
+        if (picklist.stockReduced && driverLoad.pickListItems && driverLoad.pickListItems.length > 0) {
+          console.log(`  📦 Restoring stock for ${driverLoad.pickListItems.length} picklist items...`);
+          
+          const picklistItemsForStock = driverLoad.pickListItems.map(item => ({
+            itemCode: item.itemCode || item.productCode,
+            itemName: item.itemName || item.productName,
+            sellQty: item.sellQty,
+            mrp: item.mrp || 0
+          }));
+          
+          const restoreResult = await stockService.restoreStockForItemsBulk(picklistItemsForStock, session);
+          
+          if (restoreResult.success) {
+            rollbackSummary.picklistStockRestored = true;
+            rollbackSummary.picklistItemsRestored = restoreResult.itemsProcessed;
+            console.log(`  ✅ Picklist stock restored for ${restoreResult.itemsProcessed} items`);
+          } else {
+            console.log(`  ⚠️ Picklist stock restoration issue: ${restoreResult.message}`);
+          }
+        }
+        
+        // Reset picklist assignment status
+        await PickListExtracted.findByIdAndUpdate(
+          driverLoad.pickListId,
+          {
+            $unset: { 
+              assignedDriver: 1, 
+              assignedDriverName: 1, 
+              assignedAt: 1, 
+              assignedBy: 1,
+              driverLoadId: 1 
+            },
+            $set: { 
+              status: picklist.approvalStatus === 'approved' ? 'approved' : 'pending',
+              stockReduced: false,
+              stockReducedAt: null
+            }
+          },
+          { session }
+        );
+        rollbackSummary.picklistRestored = true;
+        console.log(`  ✅ Picklist ${picklist.pickListId || driverLoad.pickListNumber} reset to available`);
+      }
+    }
+
+    // ========== STEP 2: RESTORE COUNTER SALE STOCK & RELEASE ORDERS ==========
+    if (driverLoad.counterSaleOrders && driverLoad.counterSaleOrders.length > 0) {
+      const orderIds = driverLoad.counterSaleOrders.map(o => o.orderId);
+      
+      // Fetch full counter sale orders to check stock status
+      const counterSaleOrders = await CounterSaleOrder.find({ _id: { $in: orderIds } }).session(session);
+      
+      // Find orders that had stock deducted during finalization
+      const ordersWithStockDeducted = counterSaleOrders.filter(order => order.stockDeducted);
+      
+      if (ordersWithStockDeducted.length > 0) {
+        console.log(`  📦 Restoring stock for ${ordersWithStockDeducted.length} counter sale orders...`);
+        
+        const allCounterSaleItems = [];
+        ordersWithStockDeducted.forEach(order => {
+          if (order.items && order.items.length > 0) {
+            order.items.forEach(item => {
+              allCounterSaleItems.push({
+                itemCode: item.productCode || item.productName,
+                itemName: item.productName,
+                sellQty: item.quantity,
+                mrp: item.mrp || 0
+              });
+            });
+          }
+        });
+        
+        if (allCounterSaleItems.length > 0) {
+          const restoreResult = await stockService.restoreStockForItems(allCounterSaleItems, session);
+          
+          if (restoreResult.success) {
+            rollbackSummary.counterSalesStockRestored = restoreResult.itemsProcessed;
+            console.log(`  ✅ Counter sale stock restored for ${restoreResult.itemsProcessed} items`);
+          }
+        }
+      }
+      
+      // Reset ALL counter sale orders to NotAssigned
+      await CounterSaleOrder.updateMany(
+        { _id: { $in: orderIds } },
+        {
+          $unset: { 
+            assignedDriver: 1, 
+            assignedDriverName: 1, 
+            assignedAt: 1, 
+            driverLoadId: 1 
+          },
+          $set: { 
+            deliveryStatus: 'NotAssigned',
+            stockDeducted: false,
+            stockDeductedAt: null,
+            stockDeductedBy: null
+          }
+        },
+        { session }
+      );
+      rollbackSummary.counterSalesReleased = counterSaleOrders.length;
+      console.log(`  ✅ ${counterSaleOrders.length} counter sale orders released`);
+    }
+
+    // ========== STEP 3: RESTORE MANUAL PRODUCTS STOCK (if finalized) ==========
+    if (!driverLoad.isDraft && driverLoad.manualProducts && driverLoad.manualProducts.length > 0) {
+      console.log(`  📦 Restoring stock for ${driverLoad.manualProducts.length} manual products...`);
+      
+      const manualProductsForStock = driverLoad.manualProducts.map(mp => ({
+        itemCode: mp.productCode || mp.productName,
+        itemName: mp.productName,
+        sellQty: mp.quantity,
+        mrp: mp.mrp || 0
+      }));
+      
+      const restoreResult = await stockService.restoreStockForItems(manualProductsForStock, session);
+      
+      if (restoreResult.success) {
+        rollbackSummary.manualProductsStockRestored = restoreResult.itemsProcessed;
+        console.log(`  ✅ Manual products stock restored for ${restoreResult.itemsProcessed} items`);
+      }
+    }
+
+    // ========== STEP 4: DELETE THE LOAD ==========
+    await DriverLoad.findByIdAndDelete(loadId, { session });
+    console.log(`  ✅ Driver load document deleted`);
+
+    // Commit transaction
+    await session.commitTransaction();
+    
+    console.log(`\n✅ Driver Load ${driverLoad.loadNumber} DELETED successfully with full rollback`);
+
+    res.json({
+      success: true,
+      message: `Driver load ${driverLoad.loadNumber} deleted successfully. All associated data has been restored.`,
+      rollbackSummary
+    });
+
+  } catch (error) {
+    await session.abortTransaction();
+    console.error('Delete driver load error:', error);
+    res.status(500).json({ 
+      success: false, 
+      message: 'Failed to delete driver load: ' + error.message 
+    });
+  } finally {
+    session.endSession();
+  }
+};
+
+/**
  * Create Driver Load with Counter Sales Only
  * Allows assigning counter sales independently (like picklist assignment)
  */
@@ -1594,17 +1869,27 @@ export const createLoadWithCounterSales = async (req, res) => {
       });
     }
 
-    // Set scheduled date
-    const schedDate = scheduledDate ? new Date(scheduledDate) : new Date();
-    schedDate.setHours(0, 0, 0, 0);
+    // Set scheduled date using IST timezone
+    let schedDateUTC;
+    if (scheduledDate) {
+      const inputDate = new Date(scheduledDate);
+      const istOffset = 5.5 * 60 * 60 * 1000;
+      const inputDateIST = new Date(inputDate);
+      inputDateIST.setHours(0, 0, 0, 0);
+      schedDateUTC = new Date(inputDateIST.getTime() - istOffset);
+    } else {
+      const { today } = getISTDates();
+      schedDateUTC = today;
+    }
 
     // Check if driver already has a draft load for this date
-    const tomorrow = new Date(schedDate);
-    tomorrow.setDate(tomorrow.getDate() + 1);
+    const { tomorrow } = getISTDates();
+    const tomorrowFromSched = scheduledDate ? 
+      new Date(schedDateUTC.getTime() + 24 * 60 * 60 * 1000) : tomorrow;
     
     let driverLoad = await DriverLoad.findOne({
       driverId,
-      scheduledDate: { $gte: schedDate, $lt: tomorrow },
+      scheduledDate: { $gte: schedDateUTC, $lt: tomorrowFromSched },
       status: 'Draft'
     });
 
@@ -1635,7 +1920,7 @@ export const createLoadWithCounterSales = async (req, res) => {
         driverName: driver.name,
         driverPhone: driver.phone,
         loadDate: new Date(),
-        scheduledDate: schedDate,
+        scheduledDate: schedDateUTC,
         status: 'Draft',
         isDraft: true,
         notes: 'Counter Sales Only',
@@ -1696,17 +1981,25 @@ export const createLoadWithManualProducts = async (req, res) => {
       });
     }
 
-    // Set scheduled date
-    const schedDate = scheduledDate ? new Date(scheduledDate) : new Date();
-    schedDate.setHours(0, 0, 0, 0);
+    // Set scheduled date using IST timezone
+    let schedDateUTC;
+    if (scheduledDate) {
+      const inputDate = new Date(scheduledDate);
+      const istOffset = 5.5 * 60 * 60 * 1000;
+      const inputDateIST = new Date(inputDate);
+      inputDateIST.setHours(0, 0, 0, 0);
+      schedDateUTC = new Date(inputDateIST.getTime() - istOffset);
+    } else {
+      const { today } = getISTDates();
+      schedDateUTC = today;
+    }
 
     // Check if driver already has a draft load for this date
-    const tomorrow = new Date(schedDate);
-    tomorrow.setDate(tomorrow.getDate() + 1);
+    const tomorrowFromSched = new Date(schedDateUTC.getTime() + 24 * 60 * 60 * 1000);
     
     let driverLoad = await DriverLoad.findOne({
       driverId,
-      scheduledDate: { $gte: schedDate, $lt: tomorrow },
+      scheduledDate: { $gte: schedDateUTC, $lt: tomorrowFromSched },
       status: 'Draft'
     });
 
@@ -1737,7 +2030,7 @@ export const createLoadWithManualProducts = async (req, res) => {
         driverName: driver.name,
         driverPhone: driver.phone,
         loadDate: new Date(),
-        scheduledDate: schedDate,
+        scheduledDate: schedDateUTC,
         status: 'Draft',
         isDraft: true,
         notes: 'Manual Products Only',

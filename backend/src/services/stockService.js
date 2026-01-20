@@ -969,6 +969,7 @@ export const reduceStockForItemsBulk = async (items, session = null) => {
     }
 
     const startTime = Date.now();
+    const insufficientItems = []; // Track items with insufficient stock
     console.log(`\n⚡ [BULK] Processing ${items.length} items for stock reduction...`);
 
     // Step 1: Get all unique item codes
@@ -996,17 +997,50 @@ export const reduceStockForItemsBulk = async (items, session = null) => {
 
     console.log(`  📦 Found ${products.length} products for ${itemCodes.length} codes`);
 
-    // Step 4: Validate all items and prepare bulk operations
-    const bulkOps = [];
-    const insufficientItems = [];
-    const reductionLog = [];
-
+    // Step 4: AGGREGATE sellQty for duplicate items (same product appearing multiple times)
+    // This is critical - if same product appears twice, we need to add up all sellQty
+    const aggregatedItems = new Map(); // productId -> { product, totalSellQty, items }
+    
     for (const item of items) {
       if (!item.sellQty || item.sellQty <= 0) continue;
 
       const code = item.itemCode || item.itemName;
       const product = productMap.get(code);
 
+      if (!product) {
+        // Will handle missing products in the next step
+        continue;
+      }
+
+      const productId = product._id.toString();
+      const packSize = extractPackSize(product.packSize);
+      
+      if (aggregatedItems.has(productId)) {
+        // Same product already seen - add sellQty using boxes.pieces arithmetic
+        const existing = aggregatedItems.get(productId);
+        const existingPieces = boxesPiecesToTotalPieces(existing.totalSellQty, packSize);
+        const additionalPieces = boxesPiecesToTotalPieces(item.sellQty, packSize);
+        existing.totalSellQty = totalPiecesToBoxesPieces(existingPieces + additionalPieces, packSize);
+        existing.items.push(item);
+        console.log(`  🔄 Aggregating ${code}: existing ${existing.totalSellQty - item.sellQty} + new ${item.sellQty} = ${existing.totalSellQty}`);
+      } else {
+        aggregatedItems.set(productId, {
+          product,
+          code,
+          totalSellQty: item.sellQty,
+          packSize,
+          items: [item]
+        });
+      }
+    }
+
+    console.log(`  📊 Aggregated to ${aggregatedItems.size} unique products from ${items.length} items`);
+
+    // Step 5: Check for missing products
+    for (const item of items) {
+      if (!item.sellQty || item.sellQty <= 0) continue;
+      const code = item.itemCode || item.itemName;
+      const product = productMap.get(code);
       if (!product) {
         insufficientItems.push({
           itemCode: code,
@@ -1015,26 +1049,32 @@ export const reduceStockForItemsBulk = async (items, session = null) => {
           available: 0,
           reason: 'Product not found'
         });
-        continue;
       }
+    }
 
-      const packSize = extractPackSize(product.packSize);
+    // Step 6: Validate all aggregated items and prepare bulk operations
+    const bulkOps = [];
+    const reductionLog = [];
+
+    for (const [productId, aggData] of aggregatedItems) {
+      const { product, code, totalSellQty, packSize } = aggData;
+
       const availablePieces = boxesPiecesToTotalPieces(product.quantity || 0, packSize);
-      const requiredPieces = boxesPiecesToTotalPieces(item.sellQty, packSize);
+      const requiredPieces = boxesPiecesToTotalPieces(totalSellQty, packSize);
 
       if (availablePieces < requiredPieces) {
         insufficientItems.push({
           itemCode: code,
-          itemName: item.itemName,
-          required: item.sellQty,
+          itemName: code,
+          required: totalSellQty,
           available: product.quantity,
           shortage: totalPiecesToBoxesPieces(requiredPieces - availablePieces, packSize)
         });
         continue;
       }
 
-      // Calculate new quantity using boxes.pieces arithmetic
-      const newQty = subtractBoxesPieces(product.quantity, item.sellQty, packSize);
+      // Calculate new quantity using boxes.pieces arithmetic with AGGREGATED sellQty
+      const newQty = subtractBoxesPieces(product.quantity, totalSellQty, packSize);
 
       // Add to bulk operations
       bulkOps.push({
@@ -1052,13 +1092,14 @@ export const reduceStockForItemsBulk = async (items, session = null) => {
       reductionLog.push({
         itemCode: code,
         previousQty: product.quantity,
-        deducted: item.sellQty,
+        deducted: totalSellQty,
         newQty,
-        packSize
+        packSize,
+        aggregatedFrom: aggData.items.length // How many items were aggregated
       });
     }
 
-    // Step 5: Check for insufficient stock
+    // Step 7: Check for insufficient stock
     if (insufficientItems.length > 0) {
       return {
         success: false,
@@ -1067,7 +1108,7 @@ export const reduceStockForItemsBulk = async (items, session = null) => {
       };
     }
 
-    // Step 6: Execute bulk update in SINGLE operation
+    // Step 8: Execute bulk update in SINGLE operation
     if (bulkOps.length > 0) {
       const bulkResult = session 
         ? await Product.bulkWrite(bulkOps, { session })
@@ -1078,7 +1119,7 @@ export const reduceStockForItemsBulk = async (items, session = null) => {
 
     return {
       success: true,
-      message: `Stock reduced for ${reductionLog.length} items`,
+      message: `Stock reduced for ${reductionLog.length} unique products (from ${items.length} items)`,
       itemsProcessed: reductionLog.length,
       timeMs: Date.now() - startTime,
       reductionLog
@@ -1207,3 +1248,217 @@ export const reverseStockReduction = async (pickListId) => {
     throw error;
   }
 };
+
+/**
+ * RESTORE Stock for multiple items (Add stock back to inventory)
+ * Used when cancelling/deleting a finalized driver load
+ * Uses proper boxes.pieces arithmetic
+ * @param {Array} items - Array of items with itemCode, itemName, sellQty (qty to add back)
+ * @param {Object} session - Optional MongoDB session for transactions
+ */
+export const restoreStockForItems = async (items, session = null) => {
+  try {
+    if (!items || items.length === 0) {
+      return {
+        success: true,
+        message: 'No items to restore',
+        itemsProcessed: 0
+      };
+    }
+
+    console.log(`\n📦 [RESTORE] Adding back stock for ${items.length} items (boxes.pieces format)...`);
+
+    const restorationLog = [];
+    const errors = [];
+
+    for (const item of items) {
+      if (!item.sellQty || item.sellQty <= 0) {
+        continue;
+      }
+
+      const actualCode = item.itemCode || item.itemName;
+
+      try {
+        const findQuery = Product.findOne({
+          $or: [
+            { code: actualCode },
+            { code: { $regex: `^${actualCode}/`, $options: 'i' } },
+            { code: { $regex: `/${actualCode}$`, $options: 'i' } }
+          ]
+        });
+        const product = session ? await findQuery.session(session) : await findQuery;
+
+        if (!product) {
+          errors.push({
+            itemCode: actualCode,
+            itemName: item.itemName,
+            qty: item.sellQty,
+            reason: 'Product not found - cannot restore'
+          });
+          continue;
+        }
+
+        // Get packSize for proper boxes.pieces arithmetic
+        const packSize = extractPackSize(product.packSize);
+        
+        // PROPER boxes.pieces ARITHMETIC - ADD stock back
+        const previousQty = product.quantity || 0;
+        const qtyToRestore = item.sellQty;
+        
+        // Use proper boxes.pieces addition
+        product.quantity = addBoxesPieces(previousQty, qtyToRestore, packSize);
+        product.updatedAt = new Date();
+        
+        // Save with session if provided for transaction support
+        if (session) {
+          await product.save({ session });
+        } else {
+          await product.save();
+        }
+
+        console.log(`✅ Stock RESTORED for ${actualCode}: +${qtyToRestore} (boxes.pieces) with packSize ${packSize}. Previous: ${previousQty}, New: ${product.quantity}`);
+
+        restorationLog.push({
+          itemCode: actualCode,
+          itemName: item.itemName,
+          qtyRestored: qtyToRestore,
+          packSize,
+          previousQty,
+          newQty: product.quantity,
+          success: true
+        });
+      } catch (itemError) {
+        errors.push({
+          itemCode: actualCode,
+          itemName: item.itemName,
+          qty: item.sellQty,
+          reason: itemError.message
+        });
+      }
+    }
+
+    console.log(`\n✅ [RESTORE COMPLETE] Stock restored for ${restorationLog.length} items`);
+    if (errors.length > 0) {
+      console.log(`⚠️ ${errors.length} items could not be restored`);
+    }
+
+    return {
+      success: true,
+      message: `Stock restored for ${restorationLog.length} items`,
+      itemsProcessed: restorationLog.length,
+      restorationLog,
+      errors: errors.length > 0 ? errors : undefined
+    };
+
+  } catch (error) {
+    console.error('❌ Stock restoration for items failed:', error);
+    throw error;
+  }
+};
+
+/**
+ * RESTORE Stock using bulkWrite (optimized for many items)
+ * @param {Array} items - Array of items with itemCode, itemName, sellQty
+ * @param {Object} session - Optional MongoDB session for transactions
+ */
+export const restoreStockForItemsBulk = async (items, session = null) => {
+  try {
+    if (!items || items.length === 0) {
+      return { success: true, message: 'No items to restore', itemsProcessed: 0 };
+    }
+
+    const startTime = Date.now();
+    console.log(`\n⚡ [BULK RESTORE] Starting stock restoration for ${items.length} items...`);
+
+    // Step 1: Get all unique item codes
+    const itemCodes = [...new Set(items.map(item => item.itemCode || item.itemName))];
+    
+    // Step 2: Fetch all products in ONE query
+    const products = await Product.find({
+      $or: itemCodes.flatMap(code => [
+        { code: code },
+        { code: { $regex: `^${code}/`, $options: 'i' } },
+        { code: { $regex: `/${code}$`, $options: 'i' } }
+      ])
+    }).session(session);
+
+    // Create lookup map
+    const productMap = new Map();
+    products.forEach(p => {
+      productMap.set(p.code, p);
+      // Also map by prefix/suffix matches
+      itemCodes.forEach(code => {
+        if (p.code.startsWith(code + '/') || p.code.endsWith('/' + code) || p.code === code) {
+          productMap.set(code, p);
+        }
+      });
+    });
+
+    // Step 3: Build bulk operations
+    const bulkOps = [];
+    const restorationLog = [];
+    const errors = [];
+
+    for (const item of items) {
+      if (!item.sellQty || item.sellQty <= 0) continue;
+      
+      const actualCode = item.itemCode || item.itemName;
+      const product = productMap.get(actualCode);
+      
+      if (!product) {
+        errors.push({ itemCode: actualCode, reason: 'Product not found' });
+        continue;
+      }
+
+      const packSize = extractPackSize(product.packSize);
+      const previousQty = product.quantity || 0;
+      const newQty = addBoxesPieces(previousQty, item.sellQty, packSize);
+      
+      bulkOps.push({
+        updateOne: {
+          filter: { _id: product._id },
+          update: { 
+            $set: { 
+              quantity: newQty,
+              updatedAt: new Date()
+            }
+          }
+        }
+      });
+      
+      restorationLog.push({
+        itemCode: actualCode,
+        qtyRestored: item.sellQty,
+        previousQty,
+        newQty,
+        packSize
+      });
+    }
+
+    // Step 4: Execute bulk operation
+    if (bulkOps.length > 0) {
+      const bulkResult = session 
+        ? await Product.bulkWrite(bulkOps, { session })
+        : await Product.bulkWrite(bulkOps);
+      
+      console.log(`⚡ Bulk restore completed: ${bulkResult.modifiedCount} products updated`);
+    }
+
+    const timeMs = Date.now() - startTime;
+    console.log(`✅ [BULK RESTORE COMPLETE] ${restorationLog.length} items in ${timeMs}ms`);
+
+    return {
+      success: true,
+      message: `Stock restored for ${restorationLog.length} items`,
+      itemsProcessed: restorationLog.length,
+      timeMs,
+      restorationLog,
+      errors: errors.length > 0 ? errors : undefined
+    };
+
+  } catch (error) {
+    console.error('❌ Bulk stock restoration failed:', error);
+    throw error;
+  }
+};
+

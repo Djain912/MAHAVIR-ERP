@@ -135,13 +135,8 @@ const CACHE_CONFIG = {
     invalidateOn: ['counter-sale']
   },
 
-  // ===== DRIVER LOADS (Cache very short - frequently changing) =====
-  '/api/driver-loads': { 
-    ttl: DEFAULT_TTL.SHORT, 
-    prefix: CACHE_PREFIXES.LIST,
-    key: 'driver-loads',
-    invalidateOn: ['load']
-  },
+  // NOTE: /api/driver-loads removed from caching - needs real-time data
+  // Driver load builder requires fresh data for proper workflow
   
   // ===== CASH COLLECTIONS =====
   '/api/cash-collections/cash-allocations': { 
@@ -164,6 +159,42 @@ const CACHE_CONFIG = {
     key: 'business-analytics',
     invalidateOn: ['sale', 'collection', 'expense']
   }
+};
+
+// ========== NO CACHE LIST ==========
+// These endpoints should NEVER be cached - they need real-time data
+// Used for dynamic workflows where stale data causes confusion
+const NO_CACHE_ROUTES = [
+  // Driver Load Builder - all these need real-time data
+  '/api/driver-loads/drivers',          // Drivers for assignment dropdown
+  '/api/driver-loads/parties',          // Parties for manual products
+  '/api/driver-loads/products',         // Products for manual assignment
+  '/api/driver-loads/available-counter-sales', // Counter sales available for assignment
+  '/api/driver-loads/unassigned-counter-sales',
+  '/api/driver-loads/stats',
+  
+  // Picklist endpoints - need current status
+  '/api/picklists-extracted',           // Picklist list and status
+  
+  // Counter sale orders - status changes frequently
+  '/api/counter-sale-orders',
+  
+  // Individual driver load details
+  '/api/driver-loads/',                 // Matches /api/driver-loads/:id
+  
+  // Any finalize/assign operations
+  '/api/driver-loads/assign',
+  '/api/driver-loads/finalize',
+];
+
+/**
+ * Check if a route should skip caching entirely
+ */
+const shouldSkipCache = (path) => {
+  return NO_CACHE_ROUTES.some(route => {
+    // Exact match or starts with (for dynamic routes like /api/driver-loads/:id)
+    return path === route || path.startsWith(route);
+  });
 };
 
 // Routes that should trigger cache invalidation when called with POST/PUT/DELETE
@@ -240,6 +271,12 @@ export const redisCacheMiddleware = async (req, res, next) => {
 
   // Check for cache bypass header
   if (req.headers['x-cache-bypass'] === 'true') {
+    return next();
+  }
+
+  // Check NO_CACHE list - these endpoints should never be cached
+  if (shouldSkipCache(req.path)) {
+    res.set('X-Cache', 'SKIP');
     return next();
   }
 

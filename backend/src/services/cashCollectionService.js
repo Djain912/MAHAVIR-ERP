@@ -492,13 +492,11 @@ export const submitCashCollection = async (collectionData) => {
     });
   }
   
-  // ========== BILL CANCEL STOCK ADD-BACK MOVED TO updateCashCollection ==========
-  // Stock is NOT added back immediately on driver submission.
-  // Instead, it's added back when admin saves collection details (after potential editing).
-  // This allows admin to edit bill cancel items before stock is adjusted.
-  // See updateCashCollection() for the stock add-back logic.
+  // ========== BILL CANCEL STOCK - NOT ADDED BACK HERE ==========
+  // Stock is NOT restored when driver submits. Admin may update bill cancel items.
+  // Stock will be added back when admin saves/updates the collection.
   if (billCancelItems && billCancelItems.length > 0) {
-    console.log(`📦 Bill cancel items recorded (${billCancelItems.length} items). Stock will be added back when collection is saved by admin.`);
+    console.log(`📦 Bill cancel items recorded (${billCancelItems.length} items). Stock will be restored when admin saves collection.`);
   }
 
   console.log('💾 Saving cash collection with all calculations:', {
@@ -517,7 +515,7 @@ export const submitCashCollection = async (collectionData) => {
   }, null, 2));
 
   await cashCollection.save();
-  
+
   // DEBUG: Verify saved data
   const savedCollection = await CashCollection.findById(cashCollection._id);
   console.log('💰 [VERIFY SAVED] commonCollection after save:', JSON.stringify({
@@ -1183,6 +1181,11 @@ export const updateCashCollection = async (collectionId, updateData) => {
     ...(collection.picklistCollection?.billCancelItems || []),
     ...(collection.counterSalesCollection?.billCancelItems || [])
   ];
+  
+  console.log('🔴🔴🔴 BILL CANCEL STOCK RESTORATION CHECK 🔴🔴🔴');
+  console.log('🔴 allBillCancelItems.length:', allBillCancelItems.length);
+  console.log('🔴 billCancelStockProcessed:', collection.billCancelStockProcessed);
+  console.log('🔴 allBillCancelItems:', JSON.stringify(allBillCancelItems, null, 2));
   
   // Only process if there are bill cancel items AND stock hasn't been added back yet
   if (allBillCancelItems.length > 0 && !collection.billCancelStockProcessed) {
@@ -1890,11 +1893,11 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
           driverId: updatedCollection.driverId._id || updatedCollection.driverId,
           amount: collectionTotalCash,
           collectionDate: updatedCollection.collectionDate,
-          source: 'Driver Collection',
+          source: 'Direct Collection',
           expectedAmount: collectionTotalCash,
           variance: 0,
           reconciliationStatus: 'Pending',
-          remarks: `Auto-created from collection bifurcation`,
+          remarks: `Auto-created from driver collection bifurcation`,
           denominations: (updatedCollection.denominations || []).map(d => ({
             note: d.noteValue,
             count: d.noteCount,
@@ -1915,6 +1918,58 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
     }
   } catch (error) {
     console.error('❌ Error auto-creating cash entries:', error.message);
+  }
+
+  // ============================
+  // ADD BACK BILL CANCEL ITEMS TO INVENTORY
+  // ============================
+  // Stock is added back when admin bifurcates collection (after potential editing)
+  // Uses boxes.pieces arithmetic for proper stock calculation
+  try {
+    const allBillCancelItems = [
+      ...(updatedCollection.picklistCollection?.billCancelItems || []),
+      ...(updatedCollection.counterSalesCollection?.billCancelItems || [])
+    ];
+    
+    console.log('🔴🔴🔴 BILL CANCEL STOCK RESTORATION CHECK (updateCollectionDetails) 🔴🔴🔴');
+    console.log('🔴 allBillCancelItems.length:', allBillCancelItems.length);
+    console.log('🔴 billCancelStockProcessed:', updatedCollection.billCancelStockProcessed);
+    
+    // Only process if there are bill cancel items AND stock hasn't been added back yet
+    if (allBillCancelItems.length > 0 && !updatedCollection.billCancelStockProcessed) {
+      const Product = (await import('../models/Product.js')).default;
+      const { addBoxesPieces, extractPackSize } = await import('./stockService.js');
+      
+      console.log(`📦 Adding back ${allBillCancelItems.length} bill cancel items to inventory (boxes.pieces format)...`);
+      
+      for (const item of allBillCancelItems) {
+        if (item.productId && item.quantity > 0) {
+          const product = await Product.findById(item.productId);
+          if (product) {
+            const previousQty = product.quantity || 0;
+            const packSize = extractPackSize(product.packSize);
+            
+            // Use boxes.pieces arithmetic for adding stock back
+            const newQty = addBoxesPieces(previousQty, item.quantity, packSize);
+            product.quantity = newQty;
+            await product.save();
+            
+            console.log(`  ✅ ${item.productName || item.productCode || product.productCode}: Added ${item.quantity} back (Pack: ${packSize}) → ${previousQty} → ${newQty}`);
+          }
+        }
+      }
+      
+      // Mark as processed so stock isn't added again on future updates
+      updatedCollection.billCancelStockProcessed = true;
+      await updatedCollection.save();
+      console.log(`✅ Bill cancel items restored to inventory (boxes.pieces format). Marked as processed.`);
+    } else if (allBillCancelItems.length === 0) {
+      console.log('ℹ️ No bill cancel items to process');
+    } else {
+      console.log('ℹ️ Bill cancel stock already processed');
+    }
+  } catch (error) {
+    console.error('❌ Error processing bill cancel stock restoration:', error.message);
   }
 
   // ============================

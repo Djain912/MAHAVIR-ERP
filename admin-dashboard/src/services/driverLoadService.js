@@ -201,6 +201,15 @@ export const cancelDriverLoad = async (loadId) => {
   return response.data;
 };
 
+/**
+ * Delete driver load with full rollback (works for draft and finalized loads)
+ * Restores stock, releases counter sales, clears picklist assignment
+ */
+export const deleteDriverLoad = async (loadId) => {
+  const response = await api.delete(`/driver-loads/${loadId}/delete`);
+  return response.data;
+};
+
 export default {
   getDriversForAssignment,
   getPartiesForAssignment,
@@ -224,5 +233,6 @@ export default {
   getProducts,
   assignCounterSalesOnly,
   assignManualProductsOnly,
-  cancelDriverLoad
+  cancelDriverLoad,
+  deleteDriverLoad
 };

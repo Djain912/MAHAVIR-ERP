@@ -28,6 +28,7 @@ import {
   getDriverLoadStats,
   completeDriverLoad,
   cancelDriverLoad,
+  deleteDriverLoad,
   createLoadWithCounterSales,
   createLoadWithManualProducts,
   cleanupAbandonedDrafts
@@ -92,6 +93,9 @@ router.post('/:loadId/finalize', authenticate, authorize('Admin', 'Supervisor'),
 
 // Cancel draft driver load (delete without committing)
 router.delete('/:loadId/cancel', authenticate, authorize('Admin', 'Supervisor'), cancelDriverLoad);
+
+// Delete driver load with full rollback (works for both draft and finalized)
+router.delete('/:loadId/delete', authenticate, authorize('Admin', 'Supervisor'), deleteDriverLoad);
 
 // Cleanup abandoned draft loads (older than 24 hours)
 router.post('/cleanup/abandoned-drafts', authenticate, authorize('Admin', 'Supervisor'), cleanupAbandonedDrafts);

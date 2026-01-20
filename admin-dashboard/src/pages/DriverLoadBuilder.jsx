@@ -195,10 +195,31 @@ export default function DriverLoadBuilder() {
 
   const fetchDrivers = async () => {
     try {
+      console.log('Fetching drivers...');
       const response = await driverLoadService.getDriversForAssignment();
-      setDrivers(response.drivers || []);
+      console.log('Drivers response:', response);
+      const driverList = response.drivers || response.data || [];
+      console.log('Drivers fetched:', driverList.length);
+      setDrivers(driverList);
+      
+      // If no drivers found, retry once after 1 second
+      if (driverList.length === 0) {
+        console.log('No drivers found, retrying in 1 second...');
+        setTimeout(async () => {
+          try {
+            const retryResponse = await driverLoadService.getDriversForAssignment();
+            const retryList = retryResponse.drivers || retryResponse.data || [];
+            console.log('Retry drivers fetched:', retryList.length);
+            setDrivers(retryList);
+          } catch (retryError) {
+            console.error('Retry fetch drivers error:', retryError);
+          }
+        }, 1000);
+      }
     } catch (error) {
       console.error('Error fetching drivers:', error);
+      // Retry on error after 2 seconds
+      setTimeout(fetchDrivers, 2000);
     }
   };
 
@@ -265,6 +286,78 @@ export default function DriverLoadBuilder() {
     } catch (error) {
       console.error('Error loading for edit:', error);
       alert('Failed to load for editing');
+    }
+  };
+
+  // Delete load with full rollback (restores stock, releases counter sales, etc.)
+  const handleDeleteLoad = async (load) => {
+    const loadInfo = `${load.loadNumber} (${load.driverName || 'No driver'})`;
+    const wasFinalized = !load.isDraft;
+    
+    let confirmMsg = `⚠️ DELETE Load ${loadInfo}?\n\n`;
+    
+    if (wasFinalized) {
+      confirmMsg += `This load was FINALIZED. Deleting will:\n`;
+      confirmMsg += `• Restore stock for ${load.pickListItems?.length || 0} picklist items\n`;
+      confirmMsg += `• Restore stock for ${load.counterSaleOrders?.length || 0} counter sale orders\n`;
+      confirmMsg += `• Restore stock for ${load.manualProducts?.length || 0} manual products\n`;
+      confirmMsg += `• Release counter sales back to "Not Assigned"\n`;
+      confirmMsg += `• Free up the picklist for re-assignment\n\n`;
+    } else {
+      confirmMsg += `This is a DRAFT load. Deleting will:\n`;
+      confirmMsg += `• Release any assigned counter sales\n`;
+      confirmMsg += `• Free up the picklist for re-assignment\n`;
+      confirmMsg += `• No stock changes (draft loads don't deduct stock)\n\n`;
+    }
+    
+    confirmMsg += `This action CANNOT be undone. Continue?`;
+    
+    if (!confirm(confirmMsg)) return;
+    
+    try {
+      setLoading(true);
+      const response = await driverLoadService.deleteDriverLoad(load._id);
+      
+      if (response.success) {
+        let successMsg = `✅ Load ${loadInfo} deleted successfully!\n\n`;
+        
+        if (response.rollbackSummary) {
+          const summary = response.rollbackSummary;
+          if (summary.picklistStockRestored) {
+            successMsg += `📦 Picklist stock restored: ${summary.picklistItemsRestored || 0} items\n`;
+          }
+          if (summary.counterSalesStockRestored > 0) {
+            successMsg += `📦 Counter sale stock restored: ${summary.counterSalesStockRestored} items\n`;
+          }
+          if (summary.manualProductsStockRestored > 0) {
+            successMsg += `📦 Manual products stock restored: ${summary.manualProductsStockRestored} items\n`;
+          }
+          if (summary.counterSalesReleased > 0) {
+            successMsg += `🔓 Counter sales released: ${summary.counterSalesReleased} orders\n`;
+          }
+          if (summary.picklistRestored) {
+            successMsg += `📋 Picklist freed for re-assignment\n`;
+          }
+        }
+        
+        alert(successMsg);
+        
+        // Refresh data
+        fetchAssignedLoads();
+        fetchApprovedPickLists();
+        fetchAvailableCounterSales();
+        
+        // Clear current load if it was the one deleted
+        if (currentDriverLoad?._id === load._id) {
+          setCurrentDriverLoad(null);
+          setActiveStep('picklist');
+        }
+      }
+    } catch (error) {
+      console.error('Error deleting load:', error);
+      alert(error.response?.data?.message || 'Failed to delete load');
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -550,8 +643,14 @@ export default function DriverLoadBuilder() {
       setProductSearch('');
       
       // Refresh driver load
-      const response = await driverLoadService.getDriverLoadById(currentDriverLoad._id);
-      setCurrentDriverLoad(response.load);
+      try {
+        const response = await driverLoadService.getDriverLoadById(currentDriverLoad._id);
+        if (response?.load) {
+          setCurrentDriverLoad(response.load);
+        }
+      } catch (refreshError) {
+        console.error('Error refreshing load (non-critical):', refreshError);
+      }
       
     } catch (error) {
       console.error('Error adding product:', error);
@@ -568,8 +667,14 @@ export default function DriverLoadBuilder() {
       await driverLoadService.removeManualProduct(currentDriverLoad._id, index);
       
       // Refresh driver load
-      const response = await driverLoadService.getDriverLoadById(currentDriverLoad._id);
-      setCurrentDriverLoad(response.load);
+      try {
+        const response = await driverLoadService.getDriverLoadById(currentDriverLoad._id);
+        if (response?.load) {
+          setCurrentDriverLoad(response.load);
+        }
+      } catch (refreshError) {
+        console.error('Error refreshing load (non-critical):', refreshError);
+      }
     } catch (error) {
       console.error('Error removing product:', error);
       alert('Failed to remove product');
@@ -592,19 +697,29 @@ export default function DriverLoadBuilder() {
       return;
     }
     
+    // Store current load ID before any changes
+    const loadId = currentDriverLoad._id;
+    
     try {
       setLoading(true);
-      await driverLoadService.addCounterSaleOrders(currentDriverLoad._id, selectedCounterSales);
+      await driverLoadService.addCounterSaleOrders(loadId, selectedCounterSales);
       
-      alert(`${selectedCounterSales.length} order(s) assigned!`);
-      
-      // Refresh
-      const response = await driverLoadService.getDriverLoadById(currentDriverLoad._id);
-      setCurrentDriverLoad(response.load);
+      // Refresh the load - but don't set to null if it fails
+      try {
+        const response = await driverLoadService.getDriverLoadById(loadId);
+        if (response?.load) {
+          setCurrentDriverLoad(response.load);
+        }
+      } catch (refreshError) {
+        console.error('Error refreshing load (non-critical):', refreshError);
+        // Don't reset currentDriverLoad - keep the existing data
+      }
       
       // Remove assigned orders from available list
       setAvailableCounterSales(prev => prev.filter(o => !selectedCounterSales.includes(o._id)));
       setSelectedCounterSales([]);
+      
+      alert(`${selectedCounterSales.length} order(s) assigned!`);
     } catch (error) {
       console.error('Error assigning counter sales:', error);
       alert(error.response?.data?.message || 'Failed to assign orders');
@@ -925,19 +1040,38 @@ export default function DriverLoadBuilder() {
               <div className="space-y-4">
                 {/* Driver Selection */}
                 <div>
-                  <label className="block text-xs font-medium text-gray-600 mb-1.5">Select Driver *</label>
-                  <select
-                    value={selectedDriverId}
-                    onChange={(e) => setSelectedDriverId(e.target.value)}
-                    className="w-full px-3 py-2.5 border border-gray-200 text-sm focus:ring-2 focus:ring-black focus:border-black bg-white"
-                  >
-                    <option value="">-- Choose Driver --</option>
-                    {drivers.map(driver => (
-                      <option key={driver._id} value={driver._id}>
-                        {driver.name} ({driver.phone})
-                      </option>
-                    ))}
-                  </select>
+                  <label className="block text-xs font-medium text-gray-600 mb-1.5">
+                    Select Driver *
+                    {drivers.length === 0 && (
+                      <button 
+                        onClick={fetchDrivers}
+                        className="ml-2 text-blue-600 hover:text-blue-800 text-xs underline"
+                      >
+                        (Refresh)
+                      </button>
+                    )}
+                  </label>
+                  <div className="flex gap-2">
+                    <select
+                      value={selectedDriverId}
+                      onChange={(e) => setSelectedDriverId(e.target.value)}
+                      className="flex-1 px-3 py-2.5 border border-gray-200 text-sm focus:ring-2 focus:ring-black focus:border-black bg-white"
+                    >
+                      <option value="">{drivers.length === 0 ? '-- Loading... --' : '-- Choose Driver --'}</option>
+                      {drivers.map(driver => (
+                        <option key={driver._id} value={driver._id}>
+                          {driver.name} ({driver.phone})
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      onClick={fetchDrivers}
+                      className="px-3 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 text-sm rounded transition-colors"
+                      title="Refresh drivers"
+                    >
+                      🔄
+                    </button>
+                  </div>
                 </div>
 
                 {/* Scheduled Date */}
@@ -1057,22 +1191,41 @@ export default function DriverLoadBuilder() {
 
             {/* Driver Selection */}
             <div className="max-w-md">
-              <label className="block text-xs font-medium text-gray-600 mb-1.5">Select Driver *</label>
-              <select
-                value={selectedDriverId}
-                onChange={(e) => setSelectedDriverId(e.target.value)}
-                className="w-full px-3 py-2.5 border border-gray-200 text-sm focus:ring-2 focus:ring-black focus:border-black bg-white"
-              >
-                <option value="">-- Choose Driver --</option>
-                {drivers.map(driver => (
-                  <option 
-                    key={driver._id} 
-                    value={driver._id}
+              <label className="block text-xs font-medium text-gray-600 mb-1.5">
+                Select Driver * 
+                {drivers.length === 0 && (
+                  <button 
+                    onClick={fetchDrivers}
+                    className="ml-2 text-blue-600 hover:text-blue-800 text-xs underline"
                   >
-                    {driver.name} ({driver.phone}) {driver.todayLoadsCount > 0 ? `(${driver.todayLoadsCount} load${driver.todayLoadsCount > 1 ? 's' : ''} today)` : ''}
-                  </option>
-                ))}
-              </select>
+                    (Refresh drivers)
+                  </button>
+                )}
+              </label>
+              <div className="flex gap-2">
+                <select
+                  value={selectedDriverId}
+                  onChange={(e) => setSelectedDriverId(e.target.value)}
+                  className="flex-1 px-3 py-2.5 border border-gray-200 text-sm focus:ring-2 focus:ring-black focus:border-black bg-white"
+                >
+                  <option value="">{drivers.length === 0 ? '-- Loading drivers... --' : '-- Choose Driver --'}</option>
+                  {drivers.map(driver => (
+                    <option 
+                      key={driver._id} 
+                      value={driver._id}
+                    >
+                      {driver.name} ({driver.phone}) {driver.todayLoadsCount > 0 ? `(${driver.todayLoadsCount} load${driver.todayLoadsCount > 1 ? 's' : ''} today)` : ''}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  onClick={fetchDrivers}
+                  className="px-3 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 text-sm rounded transition-colors"
+                  title="Refresh drivers list"
+                >
+                  🔄
+                </button>
+              </div>
               {selectedDriverId && drivers.find(d => d._id === selectedDriverId)?.todayLoadsCount > 0 && (
                 <p className="mt-1 text-xs text-gray-600">
                   ⚠️ This driver already has {drivers.find(d => d._id === selectedDriverId)?.todayLoadsCount} active load(s) today
@@ -1456,6 +1609,13 @@ export default function DriverLoadBuilder() {
                                 title="Edit / Continue Building"
                               >
                                 Edit
+                              </button>
+                              <button
+                                onClick={() => handleDeleteLoad(load)}
+                                className="px-2 py-1 text-xs bg-red-100 hover:bg-red-200 text-red-700 rounded transition-colors"
+                                title={load.isDraft ? "Delete Draft (no stock changes)" : "Delete & Restore Stock"}
+                              >
+                                🗑️ Delete
                               </button>
                             </>
                           )}

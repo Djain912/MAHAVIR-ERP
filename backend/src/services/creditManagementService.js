@@ -13,25 +13,35 @@ import mongoose from 'mongoose';
  */
 export const getOrCreateCreditRecord = async (partyType, partyId) => {
   try {
-    // Check if record exists
-    let creditRecord = await CreditManagement.findOne({ partyType, partyId });
+    // Check if record exists - search by partyId ONLY (not partyType)
+    // This handles cases where shopType might be incorrectly labeled as Retailer vs Wholesaler
+    let creditRecord = await CreditManagement.findOne({ partyId });
     
     if (creditRecord) {
+      // If found but partyType doesn't match, log warning but continue
+      if (creditRecord.partyType !== partyType) {
+        console.warn(`⚠️ PartyType mismatch for ${creditRecord.partyName}: allocation says ${partyType}, record has ${creditRecord.partyType}. Using existing record.`);
+      }
       return creditRecord;
     }
     
-    // Fetch party details
-    const Model = partyType === 'Retailer' ? Retailer : Wholesaler;
-    const party = await Model.findById(partyId);
+    // Fetch party details - try Retailer first, then Wholesaler
+    let party = await Retailer.findById(partyId);
+    let actualPartyType = 'Retailer';
     
     if (!party) {
-      console.warn(`⚠️ ${partyType} with ID ${partyId} not found - skipping credit record creation`);
+      party = await Wholesaler.findById(partyId);
+      actualPartyType = 'Wholesaler';
+    }
+    
+    if (!party) {
+      console.warn(`⚠️ Party with ID ${partyId} not found in Retailer or Wholesaler - skipping credit record creation`);
       return null;
     }
     
-    // Create new credit record
+    // Create new credit record with ACTUAL partyType (not the one passed in)
     creditRecord = await CreditManagement.create({
-      partyType,
+      partyType: actualPartyType,
       partyId,
       partyName: party.name,
       partyCode: party.code || party.retailerCode || party.wholesalerCode,
@@ -41,7 +51,7 @@ export const getOrCreateCreditRecord = async (partyType, partyId) => {
       paymentTermsDays: party.paymentTermsDays || 30
     });
     
-    console.log(`✅ Created credit record for ${partyType}: ${party.name}`);
+    console.log(`✅ Created credit record for ${actualPartyType}: ${party.name}`);
     return creditRecord;
   } catch (error) {
     console.error('Error in getOrCreateCreditRecord:', error);
