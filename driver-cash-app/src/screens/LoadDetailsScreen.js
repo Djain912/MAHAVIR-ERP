@@ -145,12 +145,9 @@ export default function LoadDetailsScreen({ navigation, route }) {
                 <View style={styles.itemDetails}>
                   <Text style={styles.itemName}>{item.itemName}</Text>
                   <Text style={styles.itemMeta}>
-                    Qty: <Text style={styles.itemQty}>{item.sellQty || 0}</Text> | MRP: {formatCurrency(item.mrp)}
+                    Qty: <Text style={styles.itemQty}>{item.sellQty || 0}</Text>
                   </Text>
                 </View>
-                <Text style={styles.itemTotal}>
-                  {formatCurrency((item.sellQty || 0) * (item.mrp || 0))}
-                </Text>
               </View>
             ))}
           </View>
@@ -238,12 +235,6 @@ export default function LoadDetailsScreen({ navigation, route }) {
               </Text>
             </View>
             <View style={styles.breakdownItem}>
-              <Text style={styles.breakdownLabel}>Manual</Text>
-              <Text style={styles.breakdownValue}>
-                {formatCurrency(load.manualProductsTotals?.totalValue || 0)}
-              </Text>
-            </View>
-            <View style={styles.breakdownItem}>
               <Text style={styles.breakdownLabel}>Counter</Text>
               <Text style={styles.breakdownValue}>
                 {formatCurrency(load.counterSalesTotals?.totalAmount || 0)}
@@ -251,19 +242,6 @@ export default function LoadDetailsScreen({ navigation, route }) {
             </View>
           </View>
         </View>
-
-        {/* Start Delivery Button */}
-        {load.status === 'Assigned' && (
-          <TouchableOpacity
-            style={styles.startButton}
-            onPress={handleStartDelivery}
-            disabled={starting}
-          >
-            <Text style={styles.startButtonText}>
-              {starting ? 'Starting...' : 'Start Delivery'}
-            </Text>
-          </TouchableOpacity>
-        )}
       </View>
 
       {/* Picklist Info */}
@@ -330,13 +308,6 @@ export default function LoadDetailsScreen({ navigation, route }) {
           </Text>
           <Text style={styles.statLabel}>Picklist Value</Text>
           <Text style={styles.statSubLabel}>{load.pickListItems?.length || 0} items</Text>
-        </View>
-        <View style={[styles.statCard, styles.statManual]}>
-          <Text style={styles.statValue}>
-            {formatCurrency(load.manualProductsTotals?.totalValue || 0)}
-          </Text>
-          <Text style={styles.statLabel}>Manual Value</Text>
-          <Text style={styles.statSubLabel}>{load.manualProducts?.length || 0} products</Text>
         </View>
         <View style={[styles.statCard, styles.statCounter]}>
           <Text style={styles.statValue}>

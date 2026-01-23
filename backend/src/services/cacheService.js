@@ -235,16 +235,17 @@ class CacheService {
    */
   async invalidateEntity(entityType, entityId = null) {
     const patterns = {
-      driver: ['driver:*', 'list:drivers*', 'stats:driver*'],
-      product: ['product:*', 'list:products*', 'stock:*', 'summary:stock*'],
+      driver: ['driver:*', 'list:drivers*', 'stats:driver*', 'list:driver-loads*'],
+      product: ['product:*', 'list:products*', 'stock:*', 'summary:stock*', 'list:counter-products*'],
       retailer: ['retailer:*', 'list:retailers*'],
       wholesaler: ['wholesaler:*', 'list:wholesalers*'],
-      collection: ['collection:*', 'stats:collection*', 'summary:day*'],
-      stock: ['stock:*', 'summary:stock*', 'product:*'],
-      credit: ['credit:*', 'summary:credit*'],
+      collection: ['collection:*', 'stats:collection*', 'summary:day*', 'summary:credit*', 'stats:rgb*', 'list:cash*'],
+      stock: ['stock:*', 'summary:stock*', 'product:*', 'stats:stock*'],
+      credit: ['credit:*', 'summary:credit*', 'summary:credit-ledger*'],
       cheque: ['cheque:*', 'summary:cheque*'],
-      load: ['load:*', 'list:loads*'],
-      order: ['order:*', 'list:orders*']
+      load: ['load:*', 'list:loads*', 'list:driver-loads*', 'stock:*'],
+      order: ['order:*', 'list:orders*', 'list:counter*', 'summary:counter*', 'stock:*'],
+      expense: ['expense:*', 'list:expense*', 'summary:expense*']
     };
 
     const patternsToInvalidate = patterns[entityType] || [];
@@ -260,6 +261,7 @@ class CacheService {
       totalDeleted++;
     }
 
+    console.log(`🔄 Cache invalidated for entity "${entityType}": ${totalDeleted} keys cleared`);
     return totalDeleted;
   }
 

@@ -1628,20 +1628,30 @@ export default function CashCollectionScreenV2({ route, navigation }) {
 
         {/* Submit Button - Only on Common Tab */}
         {activeTab === 'Common' && (
-        <TouchableOpacity
-          style={[styles.submitButton, loading && styles.submitButtonDisabled]}
-          onPress={handleSubmit}
-          disabled={loading}
-        >
-          {loading ? (
-            <ActivityIndicator color="#fff" />
+        <>
+          {/* Check if collection already submitted */}
+          {(driverLoad?.collectionId || driverLoad?.collectionStatus === 'Complete' || driverLoad?.status === 'Completed') ? (
+            <View style={[styles.submitButton, styles.submitButtonDisabled]}>
+              <CheckCircle size={20} color="#FFFFFF" strokeWidth={2} style={{ marginRight: 8 }} />
+              <Text style={styles.submitButtonText}>Collection Already Submitted</Text>
+            </View>
           ) : (
-            <>
-              <Send size={20} color="#FFFFFF" strokeWidth={2} style={{ marginRight: 8 }} />
-              <Text style={styles.submitButtonText}>Submit Collection</Text>
-            </>
+            <TouchableOpacity
+              style={[styles.submitButton, loading && styles.submitButtonDisabled]}
+              onPress={handleSubmit}
+              disabled={loading}
+            >
+              {loading ? (
+                <ActivityIndicator color="#fff" />
+              ) : (
+                <>
+                  <Send size={20} color="#FFFFFF" strokeWidth={2} style={{ marginRight: 8 }} />
+                  <Text style={styles.submitButtonText}>Submit Collection</Text>
+                </>
+              )}
+            </TouchableOpacity>
           )}
-        </TouchableOpacity>
+        </>
         )}
 
         {/* Next Button - Only on Picklist and CounterSales tabs */}

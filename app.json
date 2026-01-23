@@ -1,3 +1,12 @@
 {
-  "expo": {}
+  "expo": {
+    "extra": {
+      "eas": {
+        "projectId": "63164a22-e404-4b6a-9fb2-f22475a467c5"
+      }
+    },
+    "android": {
+      "package": "com.darshanjain0912.mahavirerp"
+    }
+  }
 }

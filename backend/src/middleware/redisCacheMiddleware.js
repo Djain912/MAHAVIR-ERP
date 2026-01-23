@@ -200,16 +200,24 @@ const shouldSkipCache = (path) => {
 // Routes that should trigger cache invalidation when called with POST/PUT/DELETE
 const INVALIDATION_TRIGGERS = {
   '/api/drivers': ['driver'],
-  '/api/products': ['product'],
+  '/api/products': ['product', 'stock'],
   '/api/retailers': ['retailer'],
   '/api/wholesalers': ['wholesaler'],
   '/api/stock': ['stock', 'product'],
-  '/api/cash-collections': ['collection', 'credit'],
-  '/api/credit-management': ['credit'],
-  '/api/cheques': ['cheque'],
+  '/api/cash-collections': ['collection', 'credit', 'cheque'],
+  '/api/credit-management': ['credit', 'collection'],
+  '/api/credit-ledger': ['credit', 'collection'],
+  '/api/cheques': ['cheque', 'collection'],
   '/api/expenses': ['expense'],
-  '/api/driver-loads': ['load'],
-  '/api/counter-sale': ['order']
+  '/api/driver-loads': ['load', 'stock', 'collection'],
+  '/api/counter-sale': ['order', 'stock'],
+  '/api/counter-sales': ['order', 'stock'],
+  '/api/picklists': ['load', 'stock'],
+  '/api/picklists-extracted': ['load', 'stock'],
+  '/api/dispatches': ['load', 'stock'],
+  '/api/attendance': ['driver'],
+  '/api/salary': ['driver'],
+  '/api/purchase-bills': ['stock', 'product']
 };
 
 /**

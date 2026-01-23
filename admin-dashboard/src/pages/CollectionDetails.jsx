@@ -3362,9 +3362,24 @@ const CollectionDetails = () => {
             <div className="flex justify-between items-center p-2 border-b border-gray-300">
               <div>
                 <div className="text-sm font-bold text-gray-900">Cheque Allocations</div>
-                <div className="text-xs text-gray-500">
-                  Allocated: {formatCurrency(getTotalAllocatedCheque())} / {formatCurrency(collection?.totalChequeReceived || 0)}
-                  <span className="ml-2 text-gray-600">Press <kbd className="px-1 bg-gray-100 rounded font-mono">+</kbd> or <kbd className="px-1 bg-gray-100 rounded font-mono">Insert</kbd> to add</span>
+                <div className="text-xs text-gray-500 flex items-center gap-2 flex-wrap">
+                  <span>Total: {formatCurrency(collection?.totalChequeReceived || 0)}</span>
+                  <span className="text-gray-300">│</span>
+                  {collection?.picklistCollection && (getSectionRemaining.picklist?.cheque || 0) > 0 && (
+                    <span className="px-1.5 py-0.5 rounded bg-blue-100 text-blue-700 font-medium">
+                      Picklist: ₹{(getSectionRemaining.picklist?.cheque || 0).toLocaleString()}
+                    </span>
+                  )}
+                  {collection?.counterSalesCollection && (getSectionRemaining.counterSales?.cheque || 0) > 0 && (
+                    <span className="px-1.5 py-0.5 rounded bg-green-100 text-green-700 font-medium">
+                      Counter: ₹{(getSectionRemaining.counterSales?.cheque || 0).toLocaleString()}
+                    </span>
+                  )}
+                  {getRemainingCheque() === 0 && (
+                    <span className="px-1.5 py-0.5 rounded bg-green-100 text-green-700 font-bold">✓ Complete</span>
+                  )}
+                  <span className="text-gray-300">│</span>
+                  <span className="text-gray-500">Press <kbd className="px-1 bg-gray-200 rounded font-mono text-[10px]">+</kbd> to add</span>
                 </div>
               </div>
               {!isAlreadySegregated && !isAddingNew && (
@@ -3565,9 +3580,24 @@ const CollectionDetails = () => {
             <div className="flex justify-between items-center p-2 border-b border-gray-300">
               <div>
                 <div className="text-sm font-bold text-gray-900">Credit Allocations</div>
-                <div className="text-xs text-gray-500">
-                  Allocated: {formatCurrency(getTotalAllocatedCredit())} / {formatCurrency(collection?.totalCreditGiven || 0)}
-                  <span className="ml-2 text-gray-600">Press <kbd className="px-1 bg-gray-100 rounded font-mono">+</kbd> or <kbd className="px-1 bg-gray-100 rounded font-mono">Insert</kbd> to add</span>
+                <div className="text-xs text-gray-500 flex items-center gap-2 flex-wrap">
+                  <span>Total: {formatCurrency(collection?.totalCreditGiven || 0)}</span>
+                  <span className="text-gray-300">│</span>
+                  {collection?.picklistCollection && (getSectionRemaining.picklist?.credit || 0) > 0 && (
+                    <span className="px-1.5 py-0.5 rounded bg-blue-100 text-blue-700 font-medium">
+                      Picklist: ₹{(getSectionRemaining.picklist?.credit || 0).toLocaleString()}
+                    </span>
+                  )}
+                  {collection?.counterSalesCollection && (getSectionRemaining.counterSales?.credit || 0) > 0 && (
+                    <span className="px-1.5 py-0.5 rounded bg-green-100 text-green-700 font-medium">
+                      Counter: ₹{(getSectionRemaining.counterSales?.credit || 0).toLocaleString()}
+                    </span>
+                  )}
+                  {getRemainingCredit() === 0 && (
+                    <span className="px-1.5 py-0.5 rounded bg-green-100 text-green-700 font-bold">✓ Complete</span>
+                  )}
+                  <span className="text-gray-300">│</span>
+                  <span className="text-gray-500">Press <kbd className="px-1 bg-gray-200 rounded font-mono text-[10px]">+</kbd> to add</span>
                 </div>
               </div>
               {!isAlreadySegregated && !isAddingNew && (
@@ -3779,9 +3809,18 @@ const CollectionDetails = () => {
             <div className="flex justify-between items-center p-2 border-b border-gray-300">
               <div>
                 <div className="text-sm font-bold text-gray-900">Credit Received</div>
-                <div className="text-xs text-gray-500">
-                  Allocated: {formatCurrency(getTotalAllocatedCreditReceived())} / {formatCurrency(collection?.commonCollection?.totalCreditReceived || 0)}
-                  <span className="ml-2 text-gray-600">Press <kbd className="px-1 bg-gray-100 rounded font-mono">+</kbd> to add</span>
+                <div className="text-xs text-gray-500 flex items-center gap-2">
+                  <span>Total: {formatCurrency(collection?.commonCollection?.totalCreditReceived || 0)}</span>
+                  <span className="text-gray-300">│</span>
+                  {getRemainingCreditReceived() > 0 ? (
+                    <span className="px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 font-medium">
+                      Pending: ₹{getRemainingCreditReceived().toLocaleString()}
+                    </span>
+                  ) : (
+                    <span className="px-1.5 py-0.5 rounded bg-green-100 text-green-700 font-bold">✓ Complete</span>
+                  )}
+                  <span className="text-gray-300">│</span>
+                  <span className="text-gray-500">Press <kbd className="px-1 bg-gray-200 rounded font-mono text-[10px]">+</kbd> to add</span>
                 </div>
               </div>
               {!isAlreadySegregated && (collection?.commonCollection?.totalCreditReceived || 0) > 0 && getRemainingCreditReceived() > 0 && !isAddingNew && (
@@ -4135,9 +4174,18 @@ const CollectionDetails = () => {
             <div className="flex justify-between items-center p-2 border-b border-gray-300">
               <div>
                 <div className="text-sm font-bold text-gray-900">Bounce Recovery</div>
-                <div className="text-xs text-gray-500">
-                  Allocated: {formatCurrency(getTotalAllocatedBounceReceived())} / {formatCurrency(collection?.commonCollection?.totalBounceReceived || 0)}
-                  <span className="ml-2 text-gray-600">Press <kbd className="px-1 bg-gray-100 rounded font-mono">+</kbd> to add</span>
+                <div className="text-xs text-gray-500 flex items-center gap-2">
+                  <span>Total: {formatCurrency(collection?.commonCollection?.totalBounceReceived || 0)}</span>
+                  <span className="text-gray-300">│</span>
+                  {getRemainingBounceReceived() > 0 ? (
+                    <span className="px-1.5 py-0.5 rounded bg-red-100 text-red-700 font-medium">
+                      Pending: ₹{getRemainingBounceReceived().toLocaleString()}
+                    </span>
+                  ) : (
+                    <span className="px-1.5 py-0.5 rounded bg-green-100 text-green-700 font-bold">✓ Complete</span>
+                  )}
+                  <span className="text-gray-300">│</span>
+                  <span className="text-gray-500">Press <kbd className="px-1 bg-gray-200 rounded font-mono text-[10px]">+</kbd> to add</span>
                 </div>
               </div>
               {!isAlreadySegregated && (collection?.commonCollection?.totalBounceReceived || 0) > 0 && getRemainingBounceReceived() > 0 && !isAddingNew && (
@@ -4956,15 +5004,104 @@ const CollectionDetails = () => {
                 </div>
               </div>
             ) : (
-              <div className="bg-gray-50 border border-gray-300 rounded p-3">
-                <div className="flex items-center gap-2 mb-3">
-                  <FaWineBottle className="text-gray-500" />
-                  <span className="text-xs font-bold text-gray-800">Pending Calculation</span>
-                </div>
-                <div className="text-xs text-gray-600">
-                  Bottle reconciliation will be calculated when saving bifurcation
-                </div>
-              </div>
+              // PREVIEW: Show calculated RGB details BEFORE saving (effects run AFTER saving)
+              (() => {
+                // Calculate preview values from source data
+                let previewSellQty = 0;
+                let previewRgbLoaded = 0;
+                
+                // Try from pickListItems first
+                if (collection?.driverLoadId?.pickListItems?.length > 0) {
+                  const rgbItems = collection.driverLoadId.pickListItems.filter(item => {
+                    const cat1 = (item.category1 || '').toUpperCase();
+                    const cat2 = (item.category2 || '').toUpperCase();
+                    return cat1.includes('RGB') || cat2.includes('RGB');
+                  });
+                  previewSellQty = rgbItems.reduce((sum, item) => sum + (item.sellQty || 0), 0);
+                  previewRgbLoaded = rgbItems.reduce((sum, item) => sum + (item.loQty || 0), 0);
+                }
+                
+                // Fallback to pickListTotals
+                if (previewSellQty === 0) {
+                  previewSellQty = collection?.driverLoadId?.pickListTotals?.rgbTotalSellQty || 0;
+                  previewRgbLoaded = collection?.driverLoadId?.pickListTotals?.rgbTotalLoQty || 0;
+                }
+                
+                // Fallback to pickListId
+                if (previewSellQty === 0) {
+                  previewSellQty = collection?.driverLoadId?.pickListId?.rgbTotalSellQty || 0;
+                  previewRgbLoaded = collection?.driverLoadId?.pickListId?.rgbTotalLoQty || 0;
+                }
+                
+                // Get empty bottles received from driver's submission
+                const previewEmptyReceived = collection?.commonCollection?.emptyBottlesReceived || 0;
+                
+                // Calculate preview day-wise short (what WILL be saved)
+                const previewDayWiseShort = previewSellQty - previewEmptyReceived;
+                
+                return (
+                  <div className="space-y-3">
+                    {/* Preview Header */}
+                    <div className="bg-blue-50 border border-blue-300 rounded p-3">
+                      <div className="flex items-center gap-2 mb-3">
+                        <FaWineBottle className="text-blue-600" />
+                        <span className="text-xs font-bold text-blue-800">RGB Preview (Before Save)</span>
+                        <span className="text-xs text-blue-600 bg-blue-100 px-2 py-0.5 rounded ml-auto">Effects run after saving</span>
+                      </div>
+                      
+                      {previewSellQty > 0 ? (
+                        <>
+                          {/* Main Metrics Grid - Preview */}
+                          <div className="grid grid-cols-3 gap-2 text-xs mb-3">
+                            <div className="text-center bg-white rounded p-2 border border-blue-200">
+                              <div className="text-gray-500">RGB Load</div>
+                              <div className="font-bold text-gray-700 text-lg">{previewRgbLoaded}</div>
+                            </div>
+                            <div className="text-center bg-white rounded p-2 border border-blue-200">
+                              <div className="text-gray-500">Sell Qty</div>
+                              <div className="font-bold text-gray-700 text-lg">{previewSellQty}</div>
+                            </div>
+                            <div className="text-center bg-white rounded p-2 border border-blue-200">
+                              <div className="text-gray-500">Empty Received</div>
+                              <div className="font-bold text-gray-700 text-lg">{previewEmptyReceived}</div>
+                            </div>
+                          </div>
+                          
+                          {/* Preview Day-Wise Short */}
+                          <div className={`text-center rounded p-3 border ${previewDayWiseShort > 0 ? 'bg-red-50 border-red-300' : previewDayWiseShort < 0 ? 'bg-green-50 border-green-300' : 'bg-gray-100 border-gray-300'}`}>
+                            <div className="text-gray-600 text-xs font-medium">Day-Wise Short/More (Preview)</div>
+                            <div className={`font-bold text-xl ${previewDayWiseShort > 0 ? 'text-red-600' : previewDayWiseShort < 0 ? 'text-green-600' : 'text-gray-700'}`}>
+                              {previewDayWiseShort > 0 ? '+' : ''}{previewDayWiseShort}
+                            </div>
+                            <div className="text-xs text-gray-500 mt-1">
+                              {previewDayWiseShort > 0 ? 'Short (Driver owes bottles)' : previewDayWiseShort < 0 ? 'More (Excess returned)' : 'Balanced'}
+                            </div>
+                          </div>
+                          
+                          {/* Formula Display */}
+                          <div className="mt-3 pt-2 border-t border-blue-200">
+                            <div className="text-xs text-blue-700 font-medium">Calculation Formula:</div>
+                            <div className="text-xs text-gray-600 mt-1">
+                              Day Short/More = Sell Qty - Empty Received = {previewSellQty} - {previewEmptyReceived} = {previewDayWiseShort}
+                            </div>
+                          </div>
+                          
+                          {/* Info Note */}
+                          <div className="mt-3 pt-2 border-t border-blue-200">
+                            <div className="text-xs text-blue-600 italic">
+                              ⓘ This is a preview. Cumulative tracking & ledger effects will be applied after saving.
+                            </div>
+                          </div>
+                        </>
+                      ) : (
+                        <div className="text-xs text-gray-600">
+                          No RGB items found in this load. RGB calculation not applicable.
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()
             )}
             </>
               );
@@ -4972,6 +5109,71 @@ const CollectionDetails = () => {
           </div>
         )}
       </div>
+
+      {/* ========== STICKY BIFURCATION STATUS BAR - COMPACT ========== */}
+      {!isAlreadySegregated && collection && (
+        <div className="sticky bottom-0 bg-gray-800 text-white shadow-lg z-30 border-t border-gray-600 -mx-3 mt-3">
+          <div className="px-3 py-1.5">
+            <div className="flex items-center justify-between gap-2 text-[11px]">
+              
+              {/* PICKLIST */}
+              {collection.picklistCollection && (
+                <div className="flex items-center gap-2">
+                  <span className="font-bold text-blue-300">PICKLIST:</span>
+                  <span className={`px-1.5 py-0.5 rounded ${getSectionRemaining.picklist?.cheque === 0 ? 'bg-green-600' : 'bg-orange-500'}`}>
+                    Chq {getSectionRemaining.picklist?.cheque === 0 ? '✓' : `₹${(getSectionRemaining.picklist?.cheque || 0).toLocaleString()}`}
+                  </span>
+                  <span className={`px-1.5 py-0.5 rounded ${getSectionRemaining.picklist?.credit === 0 ? 'bg-green-600' : 'bg-orange-500'}`}>
+                    Crd {getSectionRemaining.picklist?.credit === 0 ? '✓' : `₹${(getSectionRemaining.picklist?.credit || 0).toLocaleString()}`}
+                  </span>
+                </div>
+              )}
+
+              <div className="h-4 w-px bg-gray-600"></div>
+
+              {/* COUNTER */}
+              {collection.counterSalesCollection && (
+                <div className="flex items-center gap-2">
+                  <span className="font-bold text-green-300">COUNTER:</span>
+                  <span className={`px-1.5 py-0.5 rounded ${getSectionRemaining.counterSales?.cheque === 0 ? 'bg-green-600' : 'bg-orange-500'}`}>
+                    Chq {getSectionRemaining.counterSales?.cheque === 0 ? '✓' : `₹${(getSectionRemaining.counterSales?.cheque || 0).toLocaleString()}`}
+                  </span>
+                  <span className={`px-1.5 py-0.5 rounded ${getSectionRemaining.counterSales?.credit === 0 ? 'bg-green-600' : 'bg-orange-500'}`}>
+                    Crd {getSectionRemaining.counterSales?.credit === 0 ? '✓' : `₹${(getSectionRemaining.counterSales?.credit || 0).toLocaleString()}`}
+                  </span>
+                  <span className={`px-1.5 py-0.5 rounded ${getRemainingBillCancelled() === 0 ? 'bg-green-600' : 'bg-red-500'}`}>
+                    Cancel {getRemainingBillCancelled() === 0 ? '✓' : `₹${getRemainingBillCancelled().toLocaleString()}`}
+                  </span>
+                </div>
+              )}
+
+              <div className="h-4 w-px bg-gray-600"></div>
+
+              {/* COMMON */}
+              {((collection?.commonCollection?.totalCreditReceived || 0) > 0 || (collection?.commonCollection?.totalBounceReceived || 0) > 0) && (
+                <div className="flex items-center gap-2">
+                  <span className="font-bold text-purple-300">COMMON:</span>
+                  {(collection?.commonCollection?.totalCreditReceived || 0) > 0 && (
+                    <span className={`px-1.5 py-0.5 rounded ${getRemainingCreditReceived() === 0 ? 'bg-green-600' : 'bg-orange-500'}`}>
+                      CrRecv {getRemainingCreditReceived() === 0 ? '✓' : `₹${getRemainingCreditReceived().toLocaleString()}`}
+                    </span>
+                  )}
+                  {(collection?.commonCollection?.totalBounceReceived || 0) > 0 && (
+                    <span className={`px-1.5 py-0.5 rounded ${getRemainingBounceReceived() === 0 ? 'bg-green-600' : 'bg-orange-500'}`}>
+                      Bounce {getRemainingBounceReceived() === 0 ? '✓' : `₹${getRemainingBounceReceived().toLocaleString()}`}
+                    </span>
+                  )}
+                </div>
+              )}
+
+              {/* STATUS */}
+              <div className={`ml-auto px-3 py-1 rounded font-bold ${isFullyBifurcated() ? 'bg-green-600' : 'bg-yellow-500 text-black'}`}>
+                {isFullyBifurcated() ? '✅ Ready to Submit' : '⏳ Pending'}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Add Cheque Modal - Compact */}
       {showAddChequeModal && (
@@ -5021,7 +5223,7 @@ const CollectionDetails = () => {
                 <p className="text-xs text-gray-500 mt-0.5">If customer not found, it will be auto-created on save</p>
               </div>
 
-              {/* Bill Type Selection */}
+              {/* Bill Type Selection with Remaining Info */}
               <div>
                 <label className="block text-xs font-bold text-gray-700 mb-1">Bill Type</label>
                 <select
@@ -5032,6 +5234,18 @@ const CollectionDetails = () => {
                   <option value="Picklist">Picklist</option>
                   <option value="Counter">Counter Sales</option>
                 </select>
+                {/* Show remaining amount for selected bill type */}
+                <div className={`mt-1 px-2 py-1 rounded text-xs font-bold ${
+                  (chequeForm.billType === 'Picklist' ? getSectionRemaining.picklist?.cheque : getSectionRemaining.counterSales?.cheque) === 0 
+                    ? 'bg-green-100 text-green-700' 
+                    : 'bg-orange-100 text-orange-700'
+                }`}>
+                  💡 {chequeForm.billType} Cheque Remaining: ₹{(
+                    chequeForm.billType === 'Picklist' 
+                      ? getSectionRemaining.picklist?.cheque || 0 
+                      : getSectionRemaining.counterSales?.cheque || 0
+                  ).toLocaleString()}
+                </div>
               </div>
 
               {/* Cheque Details */}
@@ -5058,6 +5272,16 @@ const CollectionDetails = () => {
                     className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs"
                     placeholder="0.00"
                   />
+                  {/* Show remaining after this entry */}
+                  {chequeForm.amount && (
+                    <div className="text-[10px] text-gray-500 mt-0.5">
+                      After this: ₹{Math.max(0, (
+                        chequeForm.billType === 'Picklist' 
+                          ? (getSectionRemaining.picklist?.cheque || 0) 
+                          : (getSectionRemaining.counterSales?.cheque || 0)
+                      ) - parseFloat(chequeForm.amount || 0)).toLocaleString()} left
+                    </div>
+                  )}
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-2">
@@ -5204,6 +5428,18 @@ const CollectionDetails = () => {
                   <option value="Picklist">Picklist</option>
                   <option value="Counter">Counter Sales</option>
                 </select>
+                {/* Show remaining amount for selected bill type */}
+                <div className={`mt-1 px-2 py-1 rounded text-xs font-bold ${
+                  (creditForm.billType === 'Picklist' ? getSectionRemaining.picklist?.credit : getSectionRemaining.counterSales?.credit) === 0 
+                    ? 'bg-green-100 text-green-700' 
+                    : 'bg-orange-100 text-orange-700'
+                }`}>
+                  💡 {creditForm.billType} Credit Remaining: ₹{(
+                    creditForm.billType === 'Picklist' 
+                      ? getSectionRemaining.picklist?.credit || 0 
+                      : getSectionRemaining.counterSales?.credit || 0
+                  ).toLocaleString()}
+                </div>
               </div>
 
               {/* Amount Fields */}
@@ -5217,6 +5453,16 @@ const CollectionDetails = () => {
                     className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs"
                     placeholder="0.00"
                   />
+                  {/* Show remaining after this entry */}
+                  {creditForm.creditAmount && (
+                    <div className="text-[10px] text-gray-500 mt-0.5">
+                      After this: ₹{Math.max(0, (
+                        creditForm.billType === 'Picklist' 
+                          ? (getSectionRemaining.picklist?.credit || 0) 
+                          : (getSectionRemaining.counterSales?.credit || 0)
+                      ) - parseFloat(creditForm.creditAmount || 0)).toLocaleString()} left
+                    </div>
+                  )}
                 </div>
               </div>
 

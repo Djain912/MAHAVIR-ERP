@@ -14,7 +14,7 @@ import {
 import { 
   BarChart3, Banknote, CheckCircle, AlertTriangle, Wine,
   TrendingUp, TrendingDown, Package, ShoppingCart, FileText,
-  Home, History, CreditCard, Calendar, DollarSign, Percent
+  Home, History, CreditCard, Calendar, DollarSign, Percent, CircleDollarSign
 } from 'lucide-react-native';
 import { getStoredUser } from '../services/authService';
 import { getDriverStats } from '../services/cashCollectionService';
@@ -136,19 +136,43 @@ export default function StatsScreen({ navigation }) {
             </View>
             
             <View style={styles.summaryCard}>
-              <View style={[styles.summaryIcon, { backgroundColor: '#DBEAFE' }]}>
-                <CheckCircle size={22} color="#2563EB" strokeWidth={1.5} />
+              <View style={[styles.summaryIcon, { backgroundColor: '#E0E7FF' }]}>
+                <CreditCard size={22} color="#4F46E5" strokeWidth={1.5} />
               </View>
-              <Text style={styles.summaryValue}>{stats?.verified || 0}</Text>
-              <Text style={styles.summaryLabel}>Verified</Text>
+              <Text style={styles.summaryValue}>{formatCurrency(stats?.totalChequeCollected || 0)}</Text>
+              <Text style={styles.summaryLabel}>Total Cheque</Text>
             </View>
             
             <View style={styles.summaryCard}>
               <View style={[styles.summaryIcon, { backgroundColor: '#FEF3C7' }]}>
-                <Calendar size={22} color="#D97706" strokeWidth={1.5} />
+                <TrendingUp size={22} color="#D97706" strokeWidth={1.5} />
               </View>
-              <Text style={styles.summaryValue}>{stats?.pending || 0}</Text>
-              <Text style={styles.summaryLabel}>Pending</Text>
+              <Text style={styles.summaryValue}>{formatCurrency(stats?.totalCreditGiven || 0)}</Text>
+              <Text style={styles.summaryLabel}>Total Credit</Text>
+            </View>
+            
+            <View style={styles.summaryCard}>
+              <View style={[styles.summaryIcon, { backgroundColor: '#FEE2E2' }]}>
+                <AlertTriangle size={22} color="#DC2626" strokeWidth={1.5} />
+              </View>
+              <Text style={styles.summaryValue}>{formatCurrency(stats?.totalVariance || 0)}</Text>
+              <Text style={styles.summaryLabel}>Total Variance</Text>
+            </View>
+            
+            <View style={styles.summaryCard}>
+              <View style={[styles.summaryIcon, { backgroundColor: '#DBEAFE' }]}>
+                <DollarSign size={22} color="#2563EB" strokeWidth={1.5} />
+              </View>
+              <Text style={styles.summaryValue}>{formatCurrency(stats?.totalExpenseAmount || 0)}</Text>
+              <Text style={styles.summaryLabel}>Total Expenses</Text>
+            </View>
+            
+            <View style={styles.summaryCard}>
+              <View style={[styles.summaryIcon, { backgroundColor: '#D1FAE5' }]}>
+                <CircleDollarSign size={22} color="#059669" strokeWidth={1.5} />
+              </View>
+              <Text style={styles.summaryValue}>{formatCurrency(stats?.totalCreditReceived || 0)}</Text>
+              <Text style={styles.summaryLabel}>Credit Received</Text>
             </View>
           </View>
         </Animated.View>
