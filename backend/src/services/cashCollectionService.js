@@ -727,7 +727,7 @@ export const getCashCollectionById = async (collectionId) => {
     .populate('billCancelItems.productId', 'name code')
     .populate({
       path: 'driverLoadId',
-      select: 'loadNumber scheduledDate pickListId pickListTotals pickListItems manualProductsTotals counterSalesTotals grandTotals route salesMan',
+      select: 'loadNumber scheduledDate pickListId pickListTotals pickListItems manualProductsTotals counterSalesTotals counterSaleOrders grandTotals route salesMan',
       populate: {
         path: 'pickListId',
         select: 'pickListNumber expectedCollection totalCollected totalItems totalSellQty route salesMan rgbTotalSellQty rgbTotalLoQty'

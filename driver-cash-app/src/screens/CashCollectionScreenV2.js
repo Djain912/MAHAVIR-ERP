@@ -14,6 +14,7 @@ import {
   Dimensions,
   StatusBar,
   Platform,
+  KeyboardAvoidingView,
 } from 'react-native';
 import { 
   Banknote, 
@@ -36,6 +37,7 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getStoredUser } from '../services/authService';
 import { submitCashCollection } from '../services/cashCollectionService';
+import { API_URL } from '../services/api';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -43,7 +45,7 @@ const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const FORM_DRAFT_KEY = 'CASH_COLLECTION_FORM_DRAFT';
 
 const DENOMINATIONS = [
-  { value: 2000, label: '₹2000' },
+  // { value: 2000, label: '₹2000' },
   { value: 500, label: '₹500' },
   { value: 200, label: '₹200' },
   { value: 100, label: '₹100' },
@@ -554,19 +556,13 @@ export default function CashCollectionScreenV2({ route, navigation }) {
 
   const loadProducts = async () => {
     try {
-      const apiUrl = process.env.EXPO_PUBLIC_API_URL;
-      if (!apiUrl) {
-        Alert.alert('Configuration Error', 'API URL is not configured.');
-        return;
-      }
-      
       const token = await AsyncStorage.getItem('authToken');
       if (!token) {
         Alert.alert('Authentication Error', 'Please login again.');
         return;
       }
       
-      const response = await fetch(`${apiUrl}/products?limit=1000`, {
+      const response = await fetch(`${API_URL}/products?limit=1000`, {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',
@@ -1715,19 +1711,23 @@ export default function CashCollectionScreenV2({ route, navigation }) {
       
       {/* Add Expense Modal */}
       <Modal visible={showAddExpenseModal} animationType="slide" transparent>
-        <View style={styles.modalOverlay}>
-          <View style={[styles.modalContent, { maxHeight: '80%' }]}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Add Expense</Text>
-              <TouchableOpacity onPress={() => {
-                setShowAddExpenseModal(false);
-                setNewExpenseCategory('COIN');
-                setNewExpenseAmount('');
-                setNewExpenseDescription('');
-              }}>
-                <Text style={styles.modalClose}>✕</Text>
-              </TouchableOpacity>
-            </View>
+        <KeyboardAvoidingView 
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={{ flex: 1 }}
+        >
+          <View style={[styles.modalOverlay, { justifyContent: 'flex-end' }]}>
+            <View style={[styles.modalContent, { maxHeight: '85%', marginBottom: 0, borderBottomLeftRadius: 0, borderBottomRightRadius: 0 }]}>
+              <View style={styles.modalHeader}>
+                <Text style={styles.modalTitle}>Add Expense</Text>
+                <TouchableOpacity onPress={() => {
+                  setShowAddExpenseModal(false);
+                  setNewExpenseCategory('COIN');
+                  setNewExpenseAmount('');
+                  setNewExpenseDescription('');
+                }}>
+                  <Text style={styles.modalClose}>✕</Text>
+                </TouchableOpacity>
+              </View>
             
             {/* Category Selection */}
             <Text style={{ fontSize: 13, fontWeight: '600', color: '#000', marginBottom: 8 }}>Category</Text>
@@ -1786,13 +1786,15 @@ export default function CashCollectionScreenV2({ route, navigation }) {
                 backgroundColor: '#000',
                 paddingVertical: 14,
                 borderRadius: 8,
-                alignItems: 'center'
+                alignItems: 'center',
+                marginBottom: Platform.OS === 'ios' ? 20 : 10
               }}
             >
               <Text style={{ color: '#fff', fontSize: 15, fontWeight: '700' }}>Add Expense</Text>
             </TouchableOpacity>
+            </View>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </Animated.View>
   );

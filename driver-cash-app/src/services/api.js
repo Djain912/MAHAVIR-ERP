@@ -1,15 +1,36 @@
 import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import Constants from 'expo-constants';
 
-// Use environment variable for API URL
-// IMPORTANT: This must match your computer's IP address
-// Find it: Windows Command Prompt → ipconfig → IPv4 Address
-const API_URL = process.env.EXPO_PUBLIC_API_URL || 'http://192.168.0.155:5000/api';
+// ============================================
+// SMART API URL CONFIGURATION
+// ============================================
+// - Development (Expo Go / npx expo start): Uses local IP
+// - Production (APK build): Uses online server
+// ============================================
+
+const PRODUCTION_URL = 'https://mahvirbackend.onrender.com/api';
+const LOCAL_URL = 'http://192.168.0.127:5000/api'; // Change this to your local IP
+
+// Determine if running in development or production
+const isDevelopment = __DEV__;
+
+// Use environment variable if set, otherwise auto-detect
+const getApiUrl = () => {
+  // If env variable is explicitly set, use it
+  if (process.env.EXPO_PUBLIC_API_URL) {
+    return process.env.EXPO_PUBLIC_API_URL;
+  }
+  
+  // Auto-detect: Development uses local, Production uses online
+  return isDevelopment ? LOCAL_URL : PRODUCTION_URL;
+};
+
+const API_URL = getApiUrl();
 
 console.log('🌐 API Configuration:');
-console.log('   Env API_URL:', process.env.EXPO_PUBLIC_API_URL);
-console.log('   Final API_URL:', API_URL);
-console.log('   Backend health: http://192.168.0.155:5000/health');
+console.log('   Mode:', isDevelopment ? '🔧 DEVELOPMENT' : '🚀 PRODUCTION');
+console.log('   API URL:', API_URL);
 
 const api = axios.create({
   baseURL: API_URL,
@@ -77,4 +98,6 @@ api.interceptors.response.use(
   }
 );
 
+// Export API_URL for components that need direct fetch access
+export { API_URL };
 export default api;

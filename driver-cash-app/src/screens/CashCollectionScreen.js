@@ -12,6 +12,7 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getStoredUser } from '../services/authService';
 import { submitCashCollection } from '../services/cashCollectionService';
+import { API_URL } from '../services/api';
 
 const DENOMINATIONS = [
   { value: 2000, label: '₹2000' },
@@ -91,12 +92,6 @@ export default function CashCollectionScreen({ route, navigation }) {
 
   const loadProducts = async () => {
     try {
-      const apiUrl = process.env.EXPO_PUBLIC_API_URL;
-      if (!apiUrl) {
-        Alert.alert('Configuration Error', 'API URL is not configured. Please check .env file.');
-        return;
-      }
-      
       // Get auth token
       const token = await AsyncStorage.getItem('authToken');
       if (!token) {
@@ -105,7 +100,7 @@ export default function CashCollectionScreen({ route, navigation }) {
       }
       
       // Load products from products endpoint with authentication
-      const response = await fetch(`${apiUrl}/products?limit=1000`, {
+      const response = await fetch(`${API_URL}/products?limit=1000`, {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',
