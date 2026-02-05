@@ -160,20 +160,23 @@ export const getDriversForAssignment = async (req, res) => {
     // Get all drivers with role='Driver' or all active drivers
     let drivers = await Driver.find({ role: 'Driver', active: true })
       .select('name phone vehicleNumber')
-      .sort({ name: 1 });
+      .sort({ name: 1 })
+      .lean();
     
     // If no drivers found with strict filter, try getting all active users
     if (drivers.length === 0) {
       drivers = await Driver.find({ active: { $ne: false } })
         .select('name phone vehicleNumber role')
-        .sort({ name: 1 });
+        .sort({ name: 1 })
+        .lean();
     }
     
     // If still no drivers, get all
     if (drivers.length === 0) {
       drivers = await Driver.find({})
         .select('name phone vehicleNumber role active')
-        .sort({ name: 1 });
+        .sort({ name: 1 })
+        .lean();
     }
     
     // Check which drivers have loads today (now supports multiple loads) - using IST timezone
@@ -182,7 +185,7 @@ export const getDriversForAssignment = async (req, res) => {
     const todayLoads = await DriverLoad.find({
       loadDate: { $gte: today, $lt: tomorrow },
       status: { $in: ['Draft', 'Assigned', 'InProgress'] }
-    }).select('driverId pickListNumber loadNumber status');
+    }).select('driverId pickListNumber loadNumber status').lean();
     
     // Map driver to their loads (now returns array of loads)
     const driverLoadsMap = {};
@@ -200,7 +203,7 @@ export const getDriversForAssignment = async (req, res) => {
     
     // Add load info to each driver (now shows count and active loads)
     const driversWithStatus = drivers.map(d => ({
-      ...d.toObject(),
+      ...d,  // Already plain object from .lean()
       hasLoadToday: !!driverLoadsMap[d._id.toString()],
       todayLoadsCount: driverLoadsMap[d._id.toString()]?.length || 0,
       todayLoads: driverLoadsMap[d._id.toString()] || [],
@@ -626,21 +629,21 @@ export const getDriverTodayLoads = async (req, res) => {
 
     // Use IST timezone for consistent date handling
     let startOfDay, endOfDay;
+    const istOffset = 5.5 * 60 * 60 * 1000; // 5 hours 30 minutes in ms
     
     if (date) {
-      // If date is provided, parse it and calculate IST boundaries
-      const targetDate = new Date(date);
-      const istOffset = 5.5 * 60 * 60 * 1000; // 5 hours 30 minutes in ms
+      // If date is provided (YYYY-MM-DD format), parse it as IST date
+      // Example: "2026-02-05" should be Feb 5 00:00 IST to Feb 5 23:59 IST
+      const [year, month, day] = date.split('-').map(Number);
       
-      // Start of day in IST then convert to UTC
-      const startIST = new Date(targetDate);
-      startIST.setHours(0, 0, 0, 0);
-      startOfDay = new Date(startIST.getTime() - istOffset);
+      // Create IST midnight for this date, then convert to UTC
+      // IST 00:00:00 = UTC -5:30 = previous day 18:30:00 UTC
+      const istMidnight = new Date(Date.UTC(year, month - 1, day, 0, 0, 0, 0));
+      startOfDay = new Date(istMidnight.getTime() - istOffset);
       
-      // End of day in IST then convert to UTC
-      const endIST = new Date(targetDate);
-      endIST.setHours(23, 59, 59, 999);
-      endOfDay = new Date(endIST.getTime() - istOffset);
+      // IST 23:59:59.999 = UTC -5:30 = same day 18:29:59.999 UTC
+      const istEndOfDay = new Date(Date.UTC(year, month - 1, day, 23, 59, 59, 999));
+      endOfDay = new Date(istEndOfDay.getTime() - istOffset);
     } else {
       // No date provided - use today in IST
       const { today, tomorrow } = getISTDates();
@@ -649,6 +652,7 @@ export const getDriverTodayLoads = async (req, res) => {
     }
 
     console.log(`📅 Fetching loads for driver ${driverId} scheduled between ${startOfDay.toISOString()} and ${endOfDay.toISOString()}`);
+    console.log(`   Requested date: ${date || 'not provided (using today)'}`);
 
     // Only show FINALIZED loads to driver (Draft loads are not visible until finalized)
     // Draft = load being built, Assigned = finalized and ready for driver
@@ -664,11 +668,14 @@ export const getDriverTodayLoads = async (req, res) => {
       .populate('counterSaleOrders.orderId')
       .sort({ createdAt: -1 });
 
-    console.log(`✅ Found ${driverLoads.length} loads for today`);
+    console.log(`✅ Found ${driverLoads.length} loads for driver ${driverId}`);
+    if (driverLoads.length > 0) {
+      driverLoads.forEach(l => console.log(`   - ${l.loadNumber} | ${l.status} | scheduled: ${l.scheduledDate?.toISOString()}`));
+    }
 
     res.json({
       success: true,
-      date: startOfDay.toISOString().split('T')[0],
+      date: date || startOfDay.toISOString().split('T')[0],
       count: driverLoads.length,
       driverLoads
     });
@@ -762,7 +769,8 @@ export const getUnassignedCounterSales = async (req, res) => {
       deliveryStatus: { $in: ['NotAssigned', null] }
     })
       .populate('items.productId', 'code name brandFullName')
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1 })
+      .lean();
 
     res.json({
       success: true,
@@ -788,8 +796,9 @@ export const getPartiesForAssignment = async (req, res) => {
         search ? { name: { $regex: search, $options: 'i' } } : {}
       )
         .select('name phone address')
-        .limit(50);
-      parties.push(...retailers.map(r => ({ ...r.toObject(), partyType: 'Retailer' })));
+        .limit(50)
+        .lean();
+      parties.push(...retailers.map(r => ({ ...r, partyType: 'Retailer' })));
     }
     
     if (!type || type === 'Wholesaler') {
@@ -797,8 +806,9 @@ export const getPartiesForAssignment = async (req, res) => {
         search ? { name: { $regex: search, $options: 'i' } } : {}
       )
         .select('name phone address')
-        .limit(50);
-      parties.push(...wholesalers.map(w => ({ ...w.toObject(), partyType: 'Wholesaler' })));
+        .limit(50)
+        .lean();
+      parties.push(...wholesalers.map(w => ({ ...w, partyType: 'Wholesaler' })));
     }
 
     res.json({
@@ -832,7 +842,8 @@ export const getProductsForSelection = async (req, res) => {
     const products = await Product.find(query)
       .select('name brandName brandFullName code mrp pricePerUnit category')
       .limit(50)
-      .sort({ name: 1 });
+      .sort({ name: 1 })
+      .lean();
 
     res.json({
       success: true,
@@ -1163,6 +1174,15 @@ export const finalizeDriverLoad = async (req, res) => {
     driverLoad.finalizedAt = new Date();
     driverLoad.finalizedBy = req.user?._id;
     driverLoad.updatedBy = req.user?._id;
+    
+    // ========== FIX: Update scheduledDate to TODAY if load is finalized before scheduled date ==========
+    // This ensures the load shows immediately in driver's app on finalization day
+    const { today } = getISTDates();
+    if (driverLoad.scheduledDate > today) {
+      console.log(`  📅 Updating scheduledDate from ${driverLoad.scheduledDate.toISOString()} to today (${today.toISOString()})`);
+      driverLoad.scheduledDate = today;
+    }
+    
     await driverLoad.save({ session });
 
     // Commit transaction
@@ -1303,7 +1323,8 @@ export const getAvailableCounterSales = async (req, res) => {
     })
       .populate('items.productId', 'code name brandFullName')
       .sort({ createdAt: -1 })
-      .limit(100);
+      .limit(100)
+      .lean();
 
     res.json({
       success: true,
@@ -1366,7 +1387,8 @@ export const getDriverLoads = async (req, res) => {
       .populate('pickListId', 'pickListNumber')
       .sort({ scheduledDate: -1, createdAt: -1 })
       .skip((page - 1) * limit)
-      .limit(parseInt(limit));
+      .limit(parseInt(limit))
+      .lean();
 
     // Transform loads for frontend
     const transformedLoads = loads.map(load => ({

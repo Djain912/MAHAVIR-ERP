@@ -219,7 +219,8 @@ export const getLockedSettlements = async (filters = {}) => {
       .populate('lockedBy', 'name role')
       .select('collectionDate driverId lockedBy lockedAt lockReason overallPendingAmount netSale')
       .sort({ lockedAt: -1 })
-      .limit(filters.limit || 50);
+      .limit(filters.limit || 50)
+      .lean();  // OPTIMIZATION: Use lean() for read-only queries
     
     return settlements;
   } catch (error) {

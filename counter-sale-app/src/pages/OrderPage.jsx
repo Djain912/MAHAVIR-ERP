@@ -156,29 +156,22 @@ const OrderPage = ({ user, onLogout }) => {
       const strValue = String(quantity);
       if (!isValidDecimalInput(strValue)) return; // Block invalid input
       
-      // Store raw string for display while typing
-      if (strValue === '' || strValue === '0') {
-        // Remove product if empty or zero
-        const newSelected = { ...selectedProducts };
-        delete newSelected[productId];
-        setSelectedProducts(newSelected);
-        return;
-      }
-      
+      // Keep the product with empty/blank value while typing - DON'T remove it
+      // This allows user to backspace and retype without losing the input field
       setSelectedProducts({
         ...selectedProducts,
         [productId]: {
           productId: product._id,
           code: product.code,
           name: product.brandFullName || product.name,
-          quantity: strValue, // Store raw string while typing
+          quantity: strValue, // Store raw string while typing (can be empty)
           availableQuantity: maxQty
         }
       });
       return;
     }
     
-    // Final parse for button clicks - validate boxes.pieces format
+    // Final parse for button clicks or onBlur - validate boxes.pieces format
     const validation = validateBoxesPieces(quantity);
     if (!validation.valid) {
       // Show warning and use corrected value
@@ -188,7 +181,7 @@ const OrderPage = ({ user, onLogout }) => {
     const qty = validation.value;
     
     if (qty <= 0) {
-      // Remove product
+      // Remove product only on blur/button click when value is 0 or invalid
       const newSelected = { ...selectedProducts };
       delete newSelected[productId];
       setSelectedProducts(newSelected);
@@ -439,7 +432,7 @@ const OrderPage = ({ user, onLogout }) => {
                       </div>
                     ) : (
                       <button
-                        onClick={() => updateQuantity(product._id, 1)}
+                        onClick={() => updateQuantity(product._id, '', true)}
                         disabled={product.availableQuantity === 0}
                         className="w-8 h-8 bg-gray-900 text-white rounded-lg flex items-center justify-center hover:bg-gray-800 active:scale-95 transition-all disabled:opacity-30 disabled:cursor-not-allowed"
                       >

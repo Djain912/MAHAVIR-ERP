@@ -180,7 +180,8 @@ export const getSalesByDriver = async (driverId, date = null) => {
   const sales = await Sale.find(query)
     .populate('retailerId', 'name address phone route')
     .populate('productsSold.productId', 'name size')
-    .sort({ saleDate: -1 });
+    .sort({ saleDate: -1 })
+    .lean();  // OPTIMIZATION: Use lean() for read-only queries
   
   return sales;
 };
@@ -255,12 +256,14 @@ export const getReconciliationReport = async (dispatchId) => {
   
   // Get dispatch items
   const dispatchItems = await DriverDispatchItem.find({ dispatchId })
-    .populate('productId', 'name size');
+    .populate('productId', 'name size')
+    .lean();  // OPTIMIZATION: Use lean() for read-only queries
   
   // Get sales for this dispatch
   const sales = await Sale.find({ dispatchId })
     .populate('retailerId', 'name')
-    .populate('productsSold.productId', 'name size');
+    .populate('productsSold.productId', 'name size')
+    .lean();  // OPTIMIZATION: Use lean() for read-only queries
   
   // Calculate stock reconciliation
   const stockReconciliation = dispatchItems.map(item => {

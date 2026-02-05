@@ -511,7 +511,10 @@ export const submitCashCollection = async (collectionData) => {
     creditReceivedCash: cashCollection.commonCollection?.creditReceivedCash,
     creditReceivedCashDenominations: cashCollection.commonCollection?.creditReceivedCashDenominations,
     bounceReceivedCash: cashCollection.commonCollection?.bounceReceivedCash,
-    bounceReceivedCashDenominations: cashCollection.commonCollection?.bounceReceivedCashDenominations
+    bounceReceivedCashDenominations: cashCollection.commonCollection?.bounceReceivedCashDenominations,
+    combinedCashDenominations: cashCollection.commonCollection?.combinedCashDenominations,
+    combinedCashCoins: cashCollection.commonCollection?.combinedCashCoins,
+    combinedCashTotal: cashCollection.commonCollection?.combinedCashTotal
   }, null, 2));
 
   await cashCollection.save();
@@ -522,7 +525,10 @@ export const submitCashCollection = async (collectionData) => {
     creditReceivedCash: savedCollection.commonCollection?.creditReceivedCash,
     creditReceivedCashDenominations: savedCollection.commonCollection?.creditReceivedCashDenominations,
     bounceReceivedCash: savedCollection.commonCollection?.bounceReceivedCash,
-    bounceReceivedCashDenominations: savedCollection.commonCollection?.bounceReceivedCashDenominations
+    bounceReceivedCashDenominations: savedCollection.commonCollection?.bounceReceivedCashDenominations,
+    combinedCashDenominations: savedCollection.commonCollection?.combinedCashDenominations,
+    combinedCashCoins: savedCollection.commonCollection?.combinedCashCoins,
+    combinedCashTotal: savedCollection.commonCollection?.combinedCashTotal
   }, null, 2));
 
   return await CashCollection.findById(cashCollection._id)
@@ -744,7 +750,10 @@ export const getCashCollectionById = async (collectionId) => {
     creditReceivedCash: collection.commonCollection?.creditReceivedCash,
     creditReceivedCashDenominations: collection.commonCollection?.creditReceivedCashDenominations,
     bounceReceivedCash: collection.commonCollection?.bounceReceivedCash,
-    bounceReceivedCashDenominations: collection.commonCollection?.bounceReceivedCashDenominations
+    bounceReceivedCashDenominations: collection.commonCollection?.bounceReceivedCashDenominations,
+    combinedCashDenominations: collection.commonCollection?.combinedCashDenominations,
+    combinedCashCoins: collection.commonCollection?.combinedCashCoins,
+    combinedCashTotal: collection.commonCollection?.combinedCashTotal
   }, null, 2));
 
   return collection;
@@ -1214,6 +1223,92 @@ export const updateCashCollection = async (collectionId, updateData) => {
     // Mark as processed so stock isn't added again on future updates
     collection.billCancelStockProcessed = true;
     console.log(`✅ Bill cancel items restored to inventory (boxes.pieces format). Marked as processed.`);
+  }
+  
+  // ========== COUNTER SALE BILL CANCEL: UPDATE ORDER AMOUNTS & CREDIT LEDGER ==========
+  // Process counter sale bill cancellations - update order amounts and credit ledger
+  const counterSaleBillCancelItems = collection.counterSalesCollection?.billCancelItems || [];
+  if (counterSaleBillCancelItems.length > 0 && !collection.counterSaleBillCancelProcessed) {
+    console.log(`📋 Processing ${counterSaleBillCancelItems.length} counter sale bill cancel items...`);
+    
+    const CounterSaleOrder = (await import('../models/CounterSaleOrder.js')).default;
+    const CreditLedger = (await import('../models/CreditLedger.js')).default;
+    
+    // Group cancel items by orderId
+    const cancelsByOrder = {};
+    for (const item of counterSaleBillCancelItems) {
+      if (item.orderId) {
+        if (!cancelsByOrder[item.orderId]) {
+          cancelsByOrder[item.orderId] = [];
+        }
+        cancelsByOrder[item.orderId].push(item);
+      }
+    }
+    
+    // Process each order's cancellations
+    for (const [orderId, items] of Object.entries(cancelsByOrder)) {
+      try {
+        const order = await CounterSaleOrder.findById(orderId);
+        if (!order) {
+          console.log(`  ⚠️ Order ${orderId} not found, skipping...`);
+          continue;
+        }
+        
+        // Calculate total cancel amount for this order
+        const totalCancelAmount = items.reduce((sum, item) => {
+          return sum + ((parseFloat(item.quantity) || 0) * (parseFloat(item.price) || 0));
+        }, 0);
+        
+        console.log(`  📋 Order ${order.orderNumber}: Cancelling ₹${totalCancelAmount}`);
+        
+        const previousAmount = order.totalAmount || 0;
+        const newAmount = Math.max(0, previousAmount - totalCancelAmount);
+        
+        // Update order
+        order.totalAmount = newAmount;
+        
+        // If amount becomes 0, mark as cancelled
+        if (newAmount === 0) {
+          order.status = 'Cancelled';
+          order.notes = `${order.notes || ''}\n[Auto] Fully cancelled due to bill cancellation on ${new Date().toISOString().split('T')[0]}`;
+          console.log(`  🗑️ Order ${order.orderNumber} fully cancelled (amount = 0)`);
+        } else {
+          order.notes = `${order.notes || ''}\n[Auto] Partial cancellation: ₹${totalCancelAmount} on ${new Date().toISOString().split('T')[0]}`;
+          console.log(`  ✏️ Order ${order.orderNumber}: Amount reduced from ₹${previousAmount} to ₹${newAmount}`);
+        }
+        
+        await order.save();
+        
+        // Update Credit Ledger if order was on credit
+        if (order.paymentStatus === 'Credited' || order.paymentStatus === 'Partial') {
+          // Create a BILL_CANCELLED entry to reduce credit
+          const creditLedgerEntry = new CreditLedger({
+            customerId: order.customerId,
+            customerName: order.customerName || 'Counter Sale Customer',
+            customerType: 'Counter Sale',
+            transactionType: 'BILL_CANCELLED',
+            amount: -totalCancelAmount, // Negative = reduces outstanding credit
+            invoiceNumber: order.orderNumber,
+            invoiceDate: new Date(),
+            driverId: collection.driverId,
+            driverName: collection.driverName,
+            source: 'COUNTER_SALE',
+            collectionId: collection._id,
+            notes: `Bill cancellation for order ${order.orderNumber}. Items: ${items.map(i => `${i.productName} x${i.quantity}`).join(', ')}`
+          });
+          
+          await creditLedgerEntry.save();
+          console.log(`  💳 Credit Ledger updated: -₹${totalCancelAmount} for ${order.customerName}`);
+        }
+        
+      } catch (orderError) {
+        console.error(`  ❌ Error processing order ${orderId}:`, orderError.message);
+      }
+    }
+    
+    // Mark as processed
+    collection.counterSaleBillCancelProcessed = true;
+    console.log(`✅ Counter sale bill cancellations processed.`);
   }
 
   // 🔍 DEBUG: Log billCancelItems before save
@@ -1968,6 +2063,98 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
     } else {
       console.log('ℹ️ Bill cancel stock already processed');
     }
+    
+    // ========== COUNTER SALE BILL CANCEL: UPDATE ORDER AMOUNTS & CREDIT LEDGER ==========
+    // Process counter sale bill cancellations - update order amounts and credit ledger
+    const counterSaleBillCancelItems = updatedCollection.counterSalesCollection?.billCancelItems || [];
+    if (counterSaleBillCancelItems.length > 0 && !updatedCollection.counterSaleBillCancelProcessed) {
+      console.log(`📋 Processing ${counterSaleBillCancelItems.length} counter sale bill cancel items...`);
+      
+      const CounterSaleOrder = (await import('../models/CounterSaleOrder.js')).default;
+      const CreditLedger = (await import('../models/CreditLedger.js')).default;
+      
+      // Group cancel items by orderId
+      const cancelsByOrder = {};
+      for (const item of counterSaleBillCancelItems) {
+        if (item.orderId) {
+          if (!cancelsByOrder[item.orderId]) {
+            cancelsByOrder[item.orderId] = [];
+          }
+          cancelsByOrder[item.orderId].push(item);
+        }
+      }
+      
+      // Process each order's cancellations
+      for (const [orderId, items] of Object.entries(cancelsByOrder)) {
+        try {
+          const order = await CounterSaleOrder.findById(orderId);
+          if (!order) {
+            console.log(`  ⚠️ Order ${orderId} not found, skipping...`);
+            continue;
+          }
+          
+          // Calculate total cancel amount for this order
+          const totalCancelAmount = items.reduce((sum, item) => {
+            return sum + ((parseFloat(item.quantity) || 0) * (parseFloat(item.price) || 0));
+          }, 0);
+          
+          console.log(`  📋 Order ${order.orderNumber}: Cancelling ₹${totalCancelAmount}`);
+          
+          const previousAmount = order.totalAmount || 0;
+          const newAmount = Math.max(0, previousAmount - totalCancelAmount);
+          
+          // Update order
+          order.totalAmount = newAmount;
+          
+          // If amount becomes 0, mark as cancelled
+          if (newAmount === 0) {
+            order.status = 'Cancelled';
+            order.notes = `${order.notes || ''}\n[Auto] Fully cancelled due to bill cancellation on ${new Date().toISOString().split('T')[0]}`;
+            console.log(`  🗑️ Order ${order.orderNumber} fully cancelled (amount = 0)`);
+          } else {
+            order.notes = `${order.notes || ''}\n[Auto] Partial cancellation: ₹${totalCancelAmount} on ${new Date().toISOString().split('T')[0]}`;
+            console.log(`  ✏️ Order ${order.orderNumber}: Amount reduced from ₹${previousAmount} to ₹${newAmount}`);
+          }
+          
+          await order.save();
+          
+          // Update Credit Ledger if order was on credit
+          if (order.paymentStatus === 'Credited' || order.paymentStatus === 'Partial') {
+            // Create a BILL_CANCELLED entry to reduce credit
+            const creditLedgerEntry = new CreditLedger({
+              customerId: order.customerId,
+              customerName: order.customerName || 'Counter Sale Customer',
+              customerType: 'Counter Sale',
+              transactionType: 'BILL_CANCELLED',
+              amount: -totalCancelAmount, // Negative = reduces outstanding credit
+              invoiceNumber: order.orderNumber,
+              invoiceDate: new Date(),
+              driverId: updatedCollection.driverId,
+              driverName: updatedCollection.driverName,
+              source: 'COUNTER_SALE',
+              collectionId: updatedCollection._id,
+              notes: `Bill cancellation for order ${order.orderNumber}. Items: ${items.map(i => `${i.productName} x${i.quantity}`).join(', ')}`
+            });
+            
+            await creditLedgerEntry.save();
+            console.log(`  💳 Credit Ledger updated: -₹${totalCancelAmount} for ${order.customerName}`);
+          }
+          
+        } catch (orderError) {
+          console.error(`  ❌ Error processing order ${orderId}:`, orderError.message);
+        }
+      }
+      
+      // Mark as processed
+      updatedCollection.counterSaleBillCancelProcessed = true;
+      await updatedCollection.save();
+      console.log(`✅ Counter sale bill cancellations processed.`);
+    } else if (counterSaleBillCancelItems.length === 0) {
+      console.log('ℹ️ No counter sale bill cancel items to process');
+    } else {
+      console.log('ℹ️ Counter sale bill cancel already processed');
+    }
+    
   } catch (error) {
     console.error('❌ Error processing bill cancel stock restoration:', error.message);
   }

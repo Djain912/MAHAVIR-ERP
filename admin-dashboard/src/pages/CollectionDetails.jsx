@@ -307,16 +307,15 @@ const CollectionDetails = () => {
       }
       
       // Tab switching with Ctrl+1/2/3/4/5/6/7
-      if (e.ctrlKey && ['1', '2', '3', '4', '5', '6', '7'].includes(e.key)) {
+      if (e.ctrlKey && ['1', '2', '3', '4', '5', '6'].includes(e.key)) {
         e.preventDefault();
         const tabMap = {
           '1': 'cheque',
           '2': 'credit', 
           '3': 'creditReceived',
           '4': 'bounceReceived',
-          '5': 'billCancelled',
-          '6': 'expense',
-          '7': 'rgb'
+          '5': 'expense', // billCancelled disabled - driver app handles it
+          '6': 'rgb'
         };
         setActiveTab(tabMap[e.key]);
         setIsAddingNew(false);
@@ -1034,24 +1033,34 @@ const CollectionDetails = () => {
       });
     }
     
-    // ========== ADD CREDIT RECEIVED CASH DENOMINATIONS ==========
-    if (collection?.commonCollection?.creditReceivedCashDenominations) {
-      collection.commonCollection.creditReceivedCashDenominations.forEach(d => {
+    // ========== ADD COMBINED CASH DENOMINATIONS (Credit + Bounce Received) ==========
+    // New approach: Single combined denominations for Credit Cash + Bounce Cash
+    if (collection?.commonCollection?.combinedCashDenominations?.length > 0) {
+      collection.commonCollection.combinedCashDenominations.forEach(d => {
         if (driverDenoms.hasOwnProperty(d.noteValue)) {
           driverDenoms[d.noteValue] += d.noteCount || 0;
         }
       });
-      driverDenoms.coins += collection.commonCollection.creditReceivedCashCoins || 0;
-    }
-    
-    // ========== ADD BOUNCE RECEIVED CASH DENOMINATIONS ==========
-    if (collection?.commonCollection?.bounceReceivedCashDenominations) {
-      collection.commonCollection.bounceReceivedCashDenominations.forEach(d => {
-        if (driverDenoms.hasOwnProperty(d.noteValue)) {
-          driverDenoms[d.noteValue] += d.noteCount || 0;
-        }
-      });
-      driverDenoms.coins += collection.commonCollection.bounceReceivedCashCoins || 0;
+      driverDenoms.coins += collection.commonCollection.combinedCashCoins || 0;
+    } else {
+      // Fallback to legacy separate denominations for old data
+      if (collection?.commonCollection?.creditReceivedCashDenominations) {
+        collection.commonCollection.creditReceivedCashDenominations.forEach(d => {
+          if (driverDenoms.hasOwnProperty(d.noteValue)) {
+            driverDenoms[d.noteValue] += d.noteCount || 0;
+          }
+        });
+        driverDenoms.coins += collection.commonCollection.creditReceivedCashCoins || 0;
+      }
+      
+      if (collection?.commonCollection?.bounceReceivedCashDenominations) {
+        collection.commonCollection.bounceReceivedCashDenominations.forEach(d => {
+          if (driverDenoms.hasOwnProperty(d.noteValue)) {
+            driverDenoms[d.noteValue] += d.noteCount || 0;
+          }
+        });
+        driverDenoms.coins += collection.commonCollection.bounceReceivedCashCoins || 0;
+      }
     }
     
     // Fallback to legacy denominations if V2 collections not available
@@ -2430,14 +2439,11 @@ const CollectionDetails = () => {
         return;
       }
 
-      // Validate bill cancellation - must be fully allocated if there are any
-      const remainingBillCancelled = getRemainingBillCancelled();
-      const totalBillCancelledAvailable = getTotalBillCancelled();
-      if (totalBillCancelledAvailable > 0 && remainingBillCancelled > 0 && billCancelledAllocations.length > 0) {
-        // Only warn if they started allocating but didn't finish
-        // Allow partial allocation since bill cancel may not be fully done yet
-        console.log(`[Save] Bill Cancelled: ₹${remainingBillCancelled} remaining out of ₹${totalBillCancelledAvailable}`);
-      }
+      // NOTE: Bill cancellation is now handled directly by driver app
+      // The driver selects specific bills and items to cancel, which is sent to backend
+      // Backend processes: stock restoration, order amount update, credit ledger update
+      // No bifurcation needed here anymore
+      console.log('[Save] Bill Cancel processing skipped - handled by driver app');
       
       const data = {
         cashAllocations,
@@ -2446,23 +2452,16 @@ const CollectionDetails = () => {
         previousCredits,
         creditReceivedAllocations,
         bounceReceivedAllocations,
-        billCancelledAllocations: billCancelledAllocations.map(item => ({
-          counterSaleOrderId: item.counterSaleOrderId,
-          orderNumber: item.orderNumber,
-          customerName: item.customerName,
-          customerPhone: item.customerPhone,
-          originalAmount: item.originalAmount,
-          cancelledAmount: item.cancelledAmount,
-          remarks: item.remarks
-        }))
+        // NOTE: billCancelledAllocations removed - driver app now handles bill cancellations
+        // Backend processes: stock restoration, order amount update, credit ledger update
+        // directly from counterSalesCollection.billCancelItems submitted by driver
       };
       
       console.log('[Save] Saving allocations:', data);
       console.log('[Save] Credit Received Count:', creditReceivedAllocations.length);
       console.log('[Save] Bounce Received Count:', bounceReceivedAllocations.length);
       console.log('[Save] Main Cheque Allocations Count:', chequeAllocations.length);
-      console.log('[Save] Bill Cancelled Count:', billCancelledAllocations.length);
-      console.log('[Save] Bill Cancelled Data:', JSON.stringify(data.billCancelledAllocations, null, 2));
+      console.log('[Save] Bill Cancelled - Handled by driver app, not sending from admin');
       console.log('[Save] Credit Received Data:', JSON.stringify(creditReceivedAllocations, null, 2));
       console.log('[Save] Bounce Received Data:', JSON.stringify(bounceReceivedAllocations, null, 2));
       console.log('[Save] Main Cheque Allocations Data:', JSON.stringify(chequeAllocations, null, 2));
@@ -2705,14 +2704,15 @@ const CollectionDetails = () => {
   const isAlreadySegregated = collection.segregationStatus === 'Fully Segregated';
 
   // Excel-inspired tabs configuration with shortcuts
+  // NOTE: Bill Cancel tab disabled - driver app now handles bill cancellations directly
   const tabs = [
     { id: 'cheque', label: 'CHEQUE', icon: FaFileInvoiceDollar, color: 'blue', shortcut: '1' },
     { id: 'credit', label: 'CREDIT', icon: FaCreditCard, color: 'orange', shortcut: '2' },
     { id: 'creditReceived', label: 'CREDIT RECV', icon: FaCoins, color: 'teal', shortcut: '3' },
     { id: 'bounceReceived', label: 'BOUNCE RECV', icon: FaBan, color: 'purple', shortcut: '4' },
-    { id: 'billCancelled', label: 'BILL CANCEL', icon: FaTimesCircle, color: 'red', shortcut: '5' },
-    { id: 'expense', label: 'EXPENSE', icon: FaMoneyBill, color: 'pink', shortcut: '6' },
-    { id: 'rgb', label: 'RGB', icon: FaWineBottle, color: 'green', shortcut: '7' }
+    // { id: 'billCancelled', label: 'BILL CANCEL', icon: FaTimesCircle, color: 'red', shortcut: '5' }, // DISABLED - Driver app handles this
+    { id: 'expense', label: 'EXPENSE', icon: FaMoneyBill, color: 'pink', shortcut: '5' },
+    { id: 'rgb', label: 'RGB', icon: FaWineBottle, color: 'green', shortcut: '6' }
   ];
 
   const formatCurrency = (amount) => {
@@ -3069,61 +3069,74 @@ const CollectionDetails = () => {
                 );
               })()}
 
-              {/* Credit Received Cash Section */}
-              {collection?.commonCollection?.creditReceivedCashDenominations?.length > 0 && (
-                <div className="bg-purple-50 border border-purple-200 rounded p-2">
-                  <div className="text-xs font-bold text-purple-800 mb-1">💰 CREDIT RECEIVED</div>
-                  <div className="flex flex-wrap gap-1">
-                    {[2000, 500, 200, 100, 50, 20, 10].map(noteValue => {
-                      const count = collection.commonCollection.creditReceivedCashDenominations
-                        .filter(d => d.noteValue === noteValue)
-                        .reduce((sum, d) => sum + (d.noteCount || 0), 0);
-                      if (count === 0) return null;
-                      return (
-                        <span key={noteValue} className="text-[10px] bg-white border border-purple-300 px-1 py-0.5 rounded">
-                          ₹{noteValue}×{count}
+              {/* Common Section - Combined Cash Denominations (Credit + Bounce Received) */}
+              {(() => {
+                // Check for combined cash denominations first (new approach)
+                const hasCombined = collection?.commonCollection?.combinedCashDenominations?.length > 0;
+                const combinedDenoms = hasCombined ? collection.commonCollection.combinedCashDenominations : [];
+                const combinedCoins = hasCombined ? (collection.commonCollection.combinedCashCoins || 0) : 0;
+                
+                // Fallback to legacy separate denominations
+                const legacyCreditDenoms = !hasCombined && collection?.commonCollection?.creditReceivedCashDenominations?.length > 0 
+                  ? collection.commonCollection.creditReceivedCashDenominations : [];
+                const legacyBounceDenoms = !hasCombined && collection?.commonCollection?.bounceReceivedCashDenominations?.length > 0 
+                  ? collection.commonCollection.bounceReceivedCashDenominations : [];
+                const legacyCreditCoins = !hasCombined ? (collection?.commonCollection?.creditReceivedCashCoins || 0) : 0;
+                const legacyBounceCoins = !hasCombined ? (collection?.commonCollection?.bounceReceivedCashCoins || 0) : 0;
+                
+                // Merge legacy denominations
+                const commonDenoms = { 2000: 0, 500: 0, 200: 0, 100: 0, 50: 0, 20: 0, 10: 0 };
+                let commonCoins = 0;
+                
+                if (hasCombined) {
+                  combinedDenoms.forEach(d => {
+                    if (commonDenoms.hasOwnProperty(d.noteValue)) {
+                      commonDenoms[d.noteValue] += d.noteCount || 0;
+                    }
+                  });
+                  commonCoins = combinedCoins;
+                } else {
+                  [...legacyCreditDenoms, ...legacyBounceDenoms].forEach(d => {
+                    if (commonDenoms.hasOwnProperty(d.noteValue)) {
+                      commonDenoms[d.noteValue] += d.noteCount || 0;
+                    }
+                  });
+                  commonCoins = legacyCreditCoins + legacyBounceCoins;
+                }
+                
+                const hasCommonDenoms = Object.values(commonDenoms).some(v => v > 0) || commonCoins > 0;
+                if (!hasCommonDenoms) return null;
+                
+                const creditCash = collection?.commonCollection?.creditReceivedCash || 0;
+                const bounceCash = collection?.commonCollection?.bounceReceivedCash || 0;
+                
+                return (
+                  <div className="bg-purple-50 border border-purple-200 rounded p-2">
+                    <div className="text-xs font-bold text-purple-800 mb-1">💰 COMMON (Credit + Bounce)</div>
+                    <div className="flex flex-wrap gap-1">
+                      {[2000, 500, 200, 100, 50, 20, 10].map(noteValue => {
+                        if (commonDenoms[noteValue] === 0) return null;
+                        return (
+                          <span key={noteValue} className="text-[10px] bg-white border border-purple-300 px-1 py-0.5 rounded">
+                            ₹{noteValue}×{commonDenoms[noteValue]}
+                          </span>
+                        );
+                      })}
+                      {commonCoins > 0 && (
+                        <span className="text-[10px] bg-white border border-purple-300 px-1 py-0.5 rounded">
+                          Coins ₹{commonCoins}
                         </span>
-                      );
-                    })}
-                    {(collection.commonCollection.creditReceivedCashCoins || 0) > 0 && (
-                      <span className="text-[10px] bg-white border border-purple-300 px-1 py-0.5 rounded">
-                        Coins ₹{collection.commonCollection.creditReceivedCashCoins}
-                      </span>
-                    )}
+                      )}
+                    </div>
+                    <div className="text-[10px] text-purple-700 font-bold mt-1">
+                      Total: ₹{(Object.entries(commonDenoms).reduce((sum, [note, count]) => sum + (parseInt(note) * count), 0) + commonCoins).toLocaleString()}
+                    </div>
+                    <div className="text-[10px] text-gray-500 mt-0.5">
+                      Credit: ₹{creditCash.toLocaleString()} | Bounce: ₹{bounceCash.toLocaleString()}
+                    </div>
                   </div>
-                  <div className="text-[10px] text-purple-700 font-bold mt-1">
-                    Total: ₹{(collection.commonCollection.creditReceivedCashDenominations.reduce((sum, d) => sum + ((d.noteValue || 0) * (d.noteCount || 0)), 0) + (collection.commonCollection.creditReceivedCashCoins || 0)).toLocaleString()}
-                  </div>
-                </div>
-              )}
-
-              {/* Bounce Received Cash Section */}
-              {collection?.commonCollection?.bounceReceivedCashDenominations?.length > 0 && (
-                <div className="bg-red-50 border border-red-200 rounded p-2">
-                  <div className="text-xs font-bold text-red-800 mb-1">🔄 BOUNCE RECEIVED</div>
-                  <div className="flex flex-wrap gap-1">
-                    {[2000, 500, 200, 100, 50, 20, 10].map(noteValue => {
-                      const count = collection.commonCollection.bounceReceivedCashDenominations
-                        .filter(d => d.noteValue === noteValue)
-                        .reduce((sum, d) => sum + (d.noteCount || 0), 0);
-                      if (count === 0) return null;
-                      return (
-                        <span key={noteValue} className="text-[10px] bg-white border border-red-300 px-1 py-0.5 rounded">
-                          ₹{noteValue}×{count}
-                        </span>
-                      );
-                    })}
-                    {(collection.commonCollection.bounceReceivedCashCoins || 0) > 0 && (
-                      <span className="text-[10px] bg-white border border-red-300 px-1 py-0.5 rounded">
-                        Coins ₹{collection.commonCollection.bounceReceivedCashCoins}
-                      </span>
-                    )}
-                  </div>
-                  <div className="text-[10px] text-red-700 font-bold mt-1">
-                    Total: ₹{(collection.commonCollection.bounceReceivedCashDenominations.reduce((sum, d) => sum + ((d.noteValue || 0) * (d.noteCount || 0)), 0) + (collection.commonCollection.bounceReceivedCashCoins || 0)).toLocaleString()}
-                  </div>
-                </div>
-              )}
+                );
+              })()}
 
             </div>
           </div>
@@ -5220,9 +5233,13 @@ const CollectionDetails = () => {
                   <span className={`px-1.5 py-0.5 rounded ${getSectionRemaining.counterSales?.credit === 0 ? 'bg-green-600' : 'bg-orange-500'}`}>
                     Crd {getSectionRemaining.counterSales?.credit === 0 ? '✓' : `₹${(getSectionRemaining.counterSales?.credit || 0).toLocaleString()}`}
                   </span>
-                  <span className={`px-1.5 py-0.5 rounded ${getRemainingBillCancelled() === 0 ? 'bg-green-600' : 'bg-red-500'}`}>
-                    Cancel {getRemainingBillCancelled() === 0 ? '✓' : `₹${getRemainingBillCancelled().toLocaleString()}`}
-                  </span>
+                  {/* Bill Cancel status - driver app handles this now, show as info only */}
+                  {((collection?.counterSalesCollection?.billCancelItems || []).length > 0) && (
+                    <span className="px-1.5 py-0.5 rounded bg-gray-600 text-gray-200 text-xs">
+                      Cancel: ₹{(collection?.counterSalesCollection?.billCancelItems || [])
+                        .reduce((sum, item) => sum + ((item.quantity || 0) * (item.price || 0)), 0).toLocaleString()} (Driver)
+                    </span>
+                  )}
                 </div>
               )}
 

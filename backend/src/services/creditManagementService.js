@@ -4,6 +4,7 @@
  */
 
 import CreditManagement from '../models/CreditManagement.js';
+import CreditLedger from '../models/CreditLedger.js';
 import Retailer from '../models/Retailer.js';
 import Wholesaler from '../models/Wholesaler.js';
 import mongoose from 'mongoose';
@@ -125,11 +126,16 @@ export const addCreditTransaction = async (partyType, partyId, transactionData, 
 
 /**
  * Get all credit records with filters
+ * Now includes Counter Sale customers from CreditLedger
  */
 export const getAllCreditRecords = async (filters = {}) => {
   const query = {};
   
-  if (filters.partyType) {
+  // If filtering by partyType and it's Counter Sale, we need different logic
+  const includeCounterSales = !filters.partyType || filters.partyType === 'Counter Sale';
+  const includeRetailersWholesalers = !filters.partyType || filters.partyType !== 'Counter Sale';
+  
+  if (filters.partyType && filters.partyType !== 'Counter Sale') {
     query.partyType = filters.partyType;
   }
   
@@ -150,29 +156,249 @@ export const getAllCreditRecords = async (filters = {}) => {
   }
   
   const page = parseInt(filters.page) || 1;
-  const limit = parseInt(filters.limit) || 50;
-  const skip = (page - 1) * limit;
-  
+  // Increased default limit to 500 to show all parties
+  const limit = parseInt(filters.limit) || 500;
   const sortBy = filters.sortBy || 'outstandingBalance';
   const sortOrder = filters.sortOrder === 'asc' ? 1 : -1;
   
-  const [records, total] = await Promise.all([
-    CreditManagement.find(query)
-      .populate('partyId')
-      .sort({ [sortBy]: sortOrder })
-      .skip(skip)
-      .limit(limit)
-      .lean(),
-    CreditManagement.countDocuments(query)
-  ]);
+  let allRecords = [];
+  let totalCount = 0;
+  
+  // Get Retailer/Wholesaler records from CreditManagement
+  // This should include BOTH Retailers AND Wholesalers
+  if (includeRetailersWholesalers && filters.partyType !== 'Counter Sale') {
+    console.log('[CreditMgmt] Fetching Retailers/Wholesalers with query:', query);
+    const [records, total] = await Promise.all([
+      CreditManagement.find(query)
+        .populate('partyId')
+        .sort({ [sortBy]: sortOrder })
+        .lean(),
+      CreditManagement.countDocuments(query)
+    ]);
+    console.log(`[CreditMgmt] Found ${records.length} Retailer/Wholesaler records`);
+    // Log party types found
+    const partyTypes = [...new Set(records.map(r => r.partyType))];
+    console.log(`[CreditMgmt] Party types found:`, partyTypes);
+    allRecords = [...records];
+    totalCount = total;
+  }
+  
+  // Get Counter Sale customers from CreditLedger (aggregated)
+  if (includeCounterSales) {
+    const counterSaleQuery = { customerType: 'Counter Sale' };
+    
+    if (filters.search) {
+      counterSaleQuery.customerName = { $regex: filters.search, $options: 'i' };
+    }
+    
+    // Aggregate Counter Sale customers with their totals
+    const counterSaleRecords = await CreditLedger.aggregate([
+      { $match: counterSaleQuery },
+      { 
+        $group: {
+          _id: { customerId: '$customerId', customerName: '$customerName' },
+          partyName: { $first: '$customerName' },
+          customerType: { $first: '$customerType' },
+          totalCreditGiven: { 
+            $sum: { 
+              $cond: [
+                { $in: ['$transactionType', ['CREDIT_GIVEN']] }, 
+                '$amount', 
+                0 
+              ] 
+            } 
+          },
+          totalPaymentReceived: { 
+            $sum: { 
+              $cond: [
+                { $in: ['$transactionType', ['CREDIT_RECEIVED', 'BILL_CANCELLED']] }, 
+                { $abs: '$amount' }, 
+                0 
+              ] 
+            } 
+          },
+          lastCreditDate: { 
+            $max: { 
+              $cond: [
+                { $eq: ['$transactionType', 'CREDIT_GIVEN'] }, 
+                '$createdAt', 
+                null 
+              ] 
+            } 
+          },
+          lastPaymentDate: { 
+            $max: { 
+              $cond: [
+                { $in: ['$transactionType', ['CREDIT_RECEIVED', 'BILL_CANCELLED']] }, 
+                '$createdAt', 
+                null 
+              ] 
+            } 
+          },
+          transactionCount: { $sum: 1 }
+        }
+      },
+      {
+        $project: {
+          _id: { $ifNull: ['$_id.customerId', { $toString: '$_id.customerName' }] },
+          partyId: '$_id.customerId',
+          partyType: { $literal: 'Counter Sale' },
+          partyName: '$partyName',
+          partyCode: { $literal: '' },
+          totalCreditGiven: 1,
+          totalPaymentReceived: 1,
+          outstandingBalance: { $subtract: ['$totalCreditGiven', '$totalPaymentReceived'] },
+          lastCreditDate: 1,
+          lastPaymentDate: 1,
+          transactionCount: 1,
+          creditStatus: {
+            $cond: [
+              { $gt: [{ $subtract: ['$totalCreditGiven', '$totalPaymentReceived'] }, 0] },
+              'Active',
+              'Clear'
+            ]
+          }
+        }
+      },
+      // Filter by credit status if specified
+      ...(filters.creditStatus ? [{ $match: { creditStatus: filters.creditStatus } }] : []),
+      // Filter by outstanding balance
+      ...(filters.minOutstanding ? [{ $match: { outstandingBalance: { $gte: parseFloat(filters.minOutstanding) } } }] : []),
+      { $sort: { [sortBy]: sortOrder } }
+    ]);
+    
+    console.log(`[CreditMgmt] Found ${counterSaleRecords.length} Counter Sale records from CreditLedger`);
+    
+    // Add counter sale records to the mix
+    allRecords = [...allRecords, ...counterSaleRecords];
+    totalCount += counterSaleRecords.length;
+  }
+  
+  // ALSO check CreditLedger for Retailers/Wholesalers not in CreditManagement model
+  // This handles cases where credit was given via CreditLedger but party doesn't have CreditManagement record
+  if (includeRetailersWholesalers && filters.partyType !== 'Counter Sale') {
+    const ledgerCustomerTypes = filters.partyType 
+      ? [filters.partyType] 
+      : ['Retailer', 'Wholesaler'];
+    
+    const ledgerQuery = { customerType: { $in: ledgerCustomerTypes } };
+    
+    if (filters.search) {
+      ledgerQuery.customerName = { $regex: filters.search, $options: 'i' };
+    }
+    
+    // Get existing partyIds from CreditManagement records to exclude duplicates
+    const existingPartyIds = allRecords
+      .filter(r => r.partyId)
+      .map(r => r.partyId._id?.toString() || r.partyId.toString());
+    
+    // Aggregate from CreditLedger for parties not in CreditManagement
+    const ledgerRecords = await CreditLedger.aggregate([
+      { $match: ledgerQuery },
+      { 
+        $group: {
+          _id: { customerId: '$customerId', customerName: '$customerName', customerType: '$customerType' },
+          partyName: { $first: '$customerName' },
+          customerType: { $first: '$customerType' },
+          totalCreditGiven: { 
+            $sum: { 
+              $cond: [
+                { $in: ['$transactionType', ['CREDIT_GIVEN']] }, 
+                '$amount', 
+                0 
+              ] 
+            } 
+          },
+          totalPaymentReceived: { 
+            $sum: { 
+              $cond: [
+                { $in: ['$transactionType', ['CREDIT_RECEIVED', 'BILL_CANCELLED']] }, 
+                { $abs: '$amount' }, 
+                0 
+              ] 
+            } 
+          },
+          lastCreditDate: { 
+            $max: { 
+              $cond: [
+                { $eq: ['$transactionType', 'CREDIT_GIVEN'] }, 
+                '$createdAt', 
+                null 
+              ] 
+            } 
+          },
+          lastPaymentDate: { 
+            $max: { 
+              $cond: [
+                { $in: ['$transactionType', ['CREDIT_RECEIVED', 'BILL_CANCELLED']] }, 
+                '$createdAt', 
+                null 
+              ] 
+            } 
+          },
+          transactionCount: { $sum: 1 }
+        }
+      },
+      {
+        $project: {
+          _id: { $ifNull: ['$_id.customerId', { $toString: '$_id.customerName' }] },
+          partyId: '$_id.customerId',
+          partyType: '$customerType',
+          partyName: '$partyName',
+          partyCode: { $literal: '' },
+          totalCreditGiven: 1,
+          totalPaymentReceived: 1,
+          outstandingBalance: { $subtract: ['$totalCreditGiven', '$totalPaymentReceived'] },
+          lastCreditDate: 1,
+          lastPaymentDate: 1,
+          transactionCount: 1,
+          creditStatus: {
+            $cond: [
+              { $gt: [{ $subtract: ['$totalCreditGiven', '$totalPaymentReceived'] }, 0] },
+              'Active',
+              'Clear'
+            ]
+          }
+        }
+      },
+      // Filter by credit status if specified
+      ...(filters.creditStatus ? [{ $match: { creditStatus: filters.creditStatus } }] : []),
+      // Filter by outstanding balance
+      ...(filters.minOutstanding ? [{ $match: { outstandingBalance: { $gte: parseFloat(filters.minOutstanding) } } }] : []),
+    ]);
+    
+    // Filter out parties already in CreditManagement to avoid duplicates
+    const newLedgerRecords = ledgerRecords.filter(r => {
+      const partyIdStr = r.partyId?.toString();
+      return !partyIdStr || !existingPartyIds.includes(partyIdStr);
+    });
+    
+    console.log(`[CreditMgmt] Found ${newLedgerRecords.length} additional Retailer/Wholesaler records from CreditLedger`);
+    
+    allRecords = [...allRecords, ...newLedgerRecords];
+    totalCount += newLedgerRecords.length;
+  }
+  
+  // Sort combined records
+  if (sortBy === 'outstandingBalance') {
+    allRecords.sort((a, b) => sortOrder * (b.outstandingBalance - a.outstandingBalance));
+  } else if (sortBy === 'partyName') {
+    allRecords.sort((a, b) => sortOrder * a.partyName.localeCompare(b.partyName));
+  }
+  
+  console.log(`[CreditMgmt] Total records after combining: ${allRecords.length}`);
+  
+  // Apply pagination to combined results
+  const skip = (page - 1) * limit;
+  const paginatedRecords = allRecords.slice(skip, skip + limit);
   
   return {
-    creditRecords: records,
+    creditRecords: paginatedRecords,
     pagination: {
-      total,
+      total: totalCount,
       page,
       limit,
-      pages: Math.ceil(total / limit)
+      pages: Math.ceil(totalCount / limit)
     }
   };
 };

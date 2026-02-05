@@ -184,10 +184,12 @@ export const getDriverDispatchById = async (dispatchId) => {
   }
   
   const items = await DriverDispatchItem.find({ dispatchId })
-    .populate('productId', 'name size pricePerUnit');
+    .populate('productId', 'name size pricePerUnit')
+    .lean();
   
   const cashDenominations = await CashDenomination.find({ dispatchId })
-    .sort({ noteValue: -1 });
+    .sort({ noteValue: -1 })
+    .lean();
   
   return {
     ...dispatch.toObject(),
@@ -256,7 +258,8 @@ export const getActiveDispatchForDriver = async (driverId) => {
   }
   
   const items = await DriverDispatchItem.find({ dispatchId: dispatch._id })
-    .populate('productId', 'name size pricePerUnit');
+    .populate('productId', 'name size pricePerUnit')
+    .lean();
   
   const cashDenominations = await CashDenomination.find({ dispatchId: dispatch._id })
     .sort({ noteValue: -1 });

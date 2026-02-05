@@ -215,7 +215,8 @@ export const getStockById = async (productId) => {
  */
 export const getAvailableStockSummary = async () => {
   const products = await Product.find({ active: true })
-    .select('name code brandFullName quantity purchaseRate mrp');
+    .select('name code brandFullName quantity purchaseRate mrp')
+    .lean();  // OPTIMIZATION: Use lean() for read-only queries
   
   return products.map(product => ({
     productId: product._id,
@@ -275,7 +276,8 @@ export const getLowStockAlerts = async (threshold = 10) => {
     quantity: { $lt: threshold, $gt: 0 }
   })
   .select('name code brandFullName quantity mrp')
-  .sort({ quantity: 1 });
+  .sort({ quantity: 1 })
+  .lean();  // OPTIMIZATION: Use lean() for read-only queries
   
   return lowStockProducts.map(product => ({
     productId: product._id,
@@ -363,7 +365,8 @@ export const getDamagedStock = async () => {
     quantity: { $lt: 5 } // Products with critically low stock
   })
   .select('name code brandFullName quantity mrp')
-  .sort({ quantity: 1 });
+  .sort({ quantity: 1 })
+  .lean();  // OPTIMIZATION: Use lean() for read-only queries
   
   return products.map(product => ({
     productId: product._id,

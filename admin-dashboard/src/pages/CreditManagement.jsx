@@ -25,8 +25,8 @@ const CreditManagement = () => {
   const [showTransactionModal, setShowTransactionModal] = useState(false);
   const [syncing, setSyncing] = useState(false);
   
-  // NEW: Main Tab state - 'parties', 'invoices', or 'allLedger'
-  const [mainTab, setMainTab] = useState('parties');
+  // NEW: Main Tab state - 'invoices', 'parties', or 'allLedger' (Invoice Report is default)
+  const [mainTab, setMainTab] = useState('invoices');
   
   // NEW: Invoice Report state
   const [invoiceReportData, setInvoiceReportData] = useState(null);
@@ -321,19 +321,27 @@ const CreditManagement = () => {
     }
   };
 
-  // Load all ledger when tab is active or filters change
+  // BACKGROUND LOAD: Load all tabs data on component mount (non-blocking)
+  useEffect(() => {
+    // Load all data in background so it's ready when user switches tabs
+    fetchInvoiceReport();
+    fetchAllLedgerEntries(1);
+    // fetchCreditRecords is already called in another useEffect
+  }, []); // Only on mount
+
+  // Load all ledger when filters change
   useEffect(() => {
     if (mainTab === 'allLedger') {
       fetchAllLedgerEntries(1);
     }
-  }, [mainTab, allLedgerFilters]);
+  }, [allLedgerFilters]);
 
-  // Fetch invoice report when tab changes or filters change
+  // Fetch invoice report when filters change
   useEffect(() => {
     if (mainTab === 'invoices') {
       fetchInvoiceReport();
     }
-  }, [mainTab, invoiceFilters]);
+  }, [invoiceFilters]);
 
   // NEW: Load customer ledger
   const loadCustomerLedger = async (customerId, customerType) => {
@@ -581,18 +589,8 @@ const CreditManagement = () => {
         </div>
       </div>
 
-      {/* Main Tabs - Spreadsheet Style */}
+      {/* Main Tabs - Spreadsheet Style (Reordered: Invoice Report > Party-wise > All Ledger) */}
       <div className="flex gap-0 mb-2 border-b-2 border-black">
-        <button
-          onClick={() => setMainTab('parties')}
-          className={`px-4 py-1.5 text-[11px] font-bold border-t border-l border-r border-black -mb-[2px] ${
-            mainTab === 'parties'
-              ? 'bg-white text-black border-b-2 border-b-white'
-              : 'bg-gray-200 text-gray-600 hover:bg-gray-100'
-          }`}
-        >
-          Party-wise Credit
-        </button>
         <button
           onClick={() => setMainTab('invoices')}
           className={`px-4 py-1.5 text-[11px] font-bold border-t border-l border-r border-black -mb-[2px] ${
@@ -601,7 +599,17 @@ const CreditManagement = () => {
               : 'bg-gray-200 text-gray-600 hover:bg-gray-100'
           }`}
         >
-          Invoice Report
+          📊 Invoice Report
+        </button>
+        <button
+          onClick={() => setMainTab('parties')}
+          className={`px-4 py-1.5 text-[11px] font-bold border-t border-l border-r border-black -mb-[2px] ${
+            mainTab === 'parties'
+              ? 'bg-white text-black border-b-2 border-b-white'
+              : 'bg-gray-200 text-gray-600 hover:bg-gray-100'
+          }`}
+        >
+          👥 Party-wise Credit
         </button>
         <button
           onClick={() => setMainTab('allLedger')}
@@ -649,6 +657,7 @@ const CreditManagement = () => {
                   <option value="">All Types</option>
                   <option value="Retailer">Retailer</option>
                   <option value="Wholesaler">Wholesaler</option>
+                  <option value="Counter Sale">Counter Sale</option>
                 </select>
               </div>
               <div>
@@ -990,6 +999,7 @@ const CreditManagement = () => {
               <option value="">All Types</option>
               <option value="Retailer">Retailer</option>
               <option value="Wholesaler">Wholesaler</option>
+              <option value="Counter Sale">Counter Sale</option>
             </select>
           </div>
           {/* <div>
@@ -1052,7 +1062,8 @@ const CreditManagement = () => {
                 </tr>
               </thead>
               <tbody>
-                {creditRecords.map((record) => (
+                {/* Sort by outstanding balance descending (highest first) */}
+                {[...creditRecords].sort((a, b) => (b.outstandingBalance || 0) - (a.outstandingBalance || 0)).map((record) => (
                   <tr key={record._id} className="border-b border-gray-200 hover:bg-gray-100 transition-colors">
                     <td className="px-3 py-2">
                       <div>
@@ -1062,7 +1073,11 @@ const CreditManagement = () => {
                     </td>
                     <td className="px-3 py-2">
                       <span className={`px-2 py-0.5 text-xs font-bold ${
-                        record.partyType === 'Retailer' ? 'bg-gray-100 text-gray-800 border border-gray-300' : 'bg-gray-200 text-black border border-black'
+                        record.partyType === 'Retailer' 
+                          ? 'bg-gray-100 text-gray-800 border border-gray-300' 
+                          : record.partyType === 'Counter Sale'
+                            ? 'bg-orange-100 text-orange-800 border border-orange-300'
+                            : 'bg-gray-200 text-black border border-black'
                       }`}>
                         {record.partyType}
                       </span>

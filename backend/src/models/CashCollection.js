@@ -142,6 +142,10 @@ const billCancelItemSchema = new mongoose.Schema({
     required: true,
     min: [0, 'Quantity cannot be negative']
   },
+  maxQuantity: {  // Max qty from the original bill (for validation)
+    type: Number,
+    default: 0
+  },
   price: {
     type: Number,
     default: 0,
@@ -152,6 +156,13 @@ const billCancelItemSchema = new mongoose.Schema({
     default: 0,
     min: [0, 'Total cannot be negative']
   },
+  // Counter Sale Order reference (for bill-based cancellation)
+  orderId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'CounterSaleOrder'
+  },
+  orderNumber: String,
+  customerName: String,
   reason: String,
   addedAt: {
     type: Date,
@@ -479,6 +490,11 @@ const cashCollectionSchema = new mongoose.Schema({
     bounceReceivedCashCoins: { type: Number, default: 0, min: 0 },
     bounceReceivedAt: { type: Date, default: Date.now },
     
+    // Combined Cash Denominations (Credit + Bounce together)
+    combinedCashDenominations: [denominationSchema],
+    combinedCashCoins: { type: Number, default: 0, min: 0 },
+    combinedCashTotal: { type: Number, default: 0, min: 0 },
+    
     // Daily Expense timestamp
     expenseAddedAt: { type: Date, default: Date.now },
     
@@ -798,6 +814,14 @@ const cashCollectionSchema = new mongoose.Schema({
   // When true, bill cancel items have been added back to inventory
   // Prevents double-processing on multiple saves
   billCancelStockProcessed: {
+    type: Boolean,
+    default: false
+  },
+  
+  // Counter Sale Bill Cancel Processing Flag
+  // When true, counter sale orders and credit ledger have been updated
+  // Prevents double-processing on multiple saves
+  counterSaleBillCancelProcessed: {
     type: Boolean,
     default: false
   },

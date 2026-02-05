@@ -188,7 +188,8 @@ export const getReconciliationReports = async (filters = {}) => {
     const reports = await PickListExtracted.find(query)
       .populate('collectionId', 'totalCashCollected totalChequeReceived totalOnlineReceived totalCreditGiven')
       .populate('reconciledBy', 'name')
-      .sort({ reconciledAt: -1 });
+      .sort({ reconciledAt: -1 })
+      .lean();  // OPTIMIZATION: Use lean() for read-only queries
     
     return reports.map(report => ({
       _id: report._id,

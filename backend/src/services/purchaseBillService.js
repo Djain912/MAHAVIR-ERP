@@ -180,7 +180,8 @@ export const getAllPurchaseBills = async (filters = {}) => {
     .populate('createdBy', 'name')
     .sort({ createdAt: -1 })
     .skip(skip)
-    .limit(limit);
+    .limit(limit)
+    .lean();
   
   const total = await PurchaseBill.countDocuments(query);
   

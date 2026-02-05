@@ -6,7 +6,17 @@ import api from './api';
  */
 export const getDriverTodayLoads = async (driverId) => {
   try {
-    const today = new Date().toISOString().split('T')[0]; // YYYY-MM-DD
+    // Get today's date in IST (local time for India)
+    const now = new Date();
+    const istOffset = 5.5 * 60; // IST is UTC+5:30
+    const istNow = new Date(now.getTime() + (istOffset * 60 * 1000));
+    const year = istNow.getUTCFullYear();
+    const month = String(istNow.getUTCMonth() + 1).padStart(2, '0');
+    const day = String(istNow.getUTCDate()).padStart(2, '0');
+    const today = `${year}-${month}-${day}`; // YYYY-MM-DD in IST
+    
+    console.log('[DriverLoadService] Fetching loads for date:', today);
+    
     const response = await api.get(`/driver-loads/driver/${driverId}/today`, {
       params: { date: today }
     });

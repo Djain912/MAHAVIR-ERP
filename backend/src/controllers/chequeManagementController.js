@@ -244,7 +244,8 @@ export const generateChequePDF = async (req, res) => {
       cheques = await ChequeManagement.find({ _id: { $in: chequeIds } })
         .populate('retailerId', 'name')
         .populate('driverId', 'name')
-        .sort({ depositDate: -1 });
+        .sort({ depositDate: -1 })
+        .lean();
     } else {
       // Get all cheques matching filters (no pagination)
       const result = await chequeService.getAllCheques({

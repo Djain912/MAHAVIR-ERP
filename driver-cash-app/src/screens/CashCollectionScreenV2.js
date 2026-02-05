@@ -114,6 +114,10 @@ export default function CashCollectionScreenV2({ route, navigation }) {
   const [products, setProducts] = useState([]);
   const [showProductSearch, setShowProductSearch] = useState(false);
   const [productSearch, setProductSearch] = useState('');
+  
+  // Counter Sale Bill Cancel - New states for bill-based cancellation
+  const [selectedBillForCancel, setSelectedBillForCancel] = useState(null);
+  const [showBillSelectModal, setShowBillSelectModal] = useState(false);
 
   // Collection sections for each dispatch type (ManualProducts removed)
   const [picklistCollection, setPicklistCollection] = useState(getDefaultSection());
@@ -134,18 +138,25 @@ export default function CashCollectionScreenV2({ route, navigation }) {
   const [dailyExpenseAmount, setDailyExpenseAmount] = useState('');
   const [expenseNotes, setExpenseNotes] = useState('');
   const [emptyBottlesReceived, setEmptyBottlesReceived] = useState('');
-  // Credit Received - Cash and Cheque separately
+  // Credit Received - Cash and Cheque separately (amounts only - user enters these first)
   const [creditReceivedCash, setCreditReceivedCash] = useState('');
   const [creditReceivedCheque, setCreditReceivedCheque] = useState('');
-  // Cash denominations for Credit Received
+  // Bounce Received - Cash and Cheque separately (amounts only - user enters these first)
+  const [bounceReceivedCash, setBounceReceivedCash] = useState('');
+  const [bounceReceivedCheque, setBounceReceivedCheque] = useState('');
+  
+  // ========== COMBINED CASH DENOMINATIONS (for Credit Cash + Bounce Cash) ==========
+  // Single denomination form for combined cash amount (entered after amounts)
+  const [combinedCashDenominations, setCombinedCashDenominations] = useState(
+    DENOMINATIONS.map(d => ({ denomination: d.value, count: 0, total: 0 }))
+  );
+  const [combinedCashCoins, setCombinedCashCoins] = useState(0);
+  
+  // Legacy states kept for backward compatibility with saved drafts and API
   const [creditReceivedCashDenominations, setCreditReceivedCashDenominations] = useState(
     DENOMINATIONS.map(d => ({ denomination: d.value, count: 0, total: 0 }))
   );
   const [creditReceivedCashCoins, setCreditReceivedCashCoins] = useState(0);
-  // Bounce Received - Cash and Cheque separately
-  const [bounceReceivedCash, setBounceReceivedCash] = useState('');
-  const [bounceReceivedCheque, setBounceReceivedCheque] = useState('');
-  // Cash denominations for Bounce Received
   const [bounceReceivedCashDenominations, setBounceReceivedCashDenominations] = useState(
     DENOMINATIONS.map(d => ({ denomination: d.value, count: 0, total: 0 }))
   );
@@ -171,10 +182,14 @@ export default function CashCollectionScreenV2({ route, navigation }) {
         emptyBottlesReceived,
         creditReceivedCash,
         creditReceivedCheque,
-        creditReceivedCashDenominations,
-        creditReceivedCashCoins,
         bounceReceivedCash,
         bounceReceivedCheque,
+        // Combined cash denominations (new approach)
+        combinedCashDenominations,
+        combinedCashCoins,
+        // Legacy states for backward compatibility
+        creditReceivedCashDenominations,
+        creditReceivedCashCoins,
         bounceReceivedCashDenominations,
         bounceReceivedCashCoins,
         notes,
@@ -239,10 +254,14 @@ export default function CashCollectionScreenV2({ route, navigation }) {
       if (draftData.emptyBottlesReceived) setEmptyBottlesReceived(draftData.emptyBottlesReceived);
       if (draftData.creditReceivedCash) setCreditReceivedCash(draftData.creditReceivedCash);
       if (draftData.creditReceivedCheque) setCreditReceivedCheque(draftData.creditReceivedCheque);
-      if (draftData.creditReceivedCashDenominations) setCreditReceivedCashDenominations(draftData.creditReceivedCashDenominations);
-      if (draftData.creditReceivedCashCoins !== undefined) setCreditReceivedCashCoins(draftData.creditReceivedCashCoins);
       if (draftData.bounceReceivedCash) setBounceReceivedCash(draftData.bounceReceivedCash);
       if (draftData.bounceReceivedCheque) setBounceReceivedCheque(draftData.bounceReceivedCheque);
+      // Restore combined cash denominations (new approach)
+      if (draftData.combinedCashDenominations) setCombinedCashDenominations(draftData.combinedCashDenominations);
+      if (draftData.combinedCashCoins !== undefined) setCombinedCashCoins(draftData.combinedCashCoins);
+      // Legacy states for backward compatibility
+      if (draftData.creditReceivedCashDenominations) setCreditReceivedCashDenominations(draftData.creditReceivedCashDenominations);
+      if (draftData.creditReceivedCashCoins !== undefined) setCreditReceivedCashCoins(draftData.creditReceivedCashCoins);
       if (draftData.bounceReceivedCashDenominations) setBounceReceivedCashDenominations(draftData.bounceReceivedCashDenominations);
       if (draftData.bounceReceivedCashCoins !== undefined) setBounceReceivedCashCoins(draftData.bounceReceivedCashCoins);
       if (draftData.notes) setNotes(draftData.notes);
@@ -388,6 +407,45 @@ export default function CashCollectionScreenV2({ route, navigation }) {
     // Auto-update the total bounceReceivedCash
     const newTotal = calculateDenominationTotal(bounceReceivedCashDenominations, coinsValue);
     setBounceReceivedCash(newTotal.toString());
+  };
+
+  // ========== NEW: Combined Cash Denomination Functions ==========
+  // Update Combined Cash denomination (for Credit Cash + Bounce Cash)
+  const updateCombinedCashDenomination = (index, count) => {
+    const newDenominations = [...combinedCashDenominations];
+    const countValue = parseInt(count) || 0;
+    newDenominations[index] = {
+      ...newDenominations[index],
+      count: countValue,
+      total: parseFloat(newDenominations[index].denomination) * parseFloat(countValue),
+    };
+    setCombinedCashDenominations(newDenominations);
+    // Note: We don't auto-update amounts here - user enters amounts first, then denominations must match
+  };
+
+  // Update Combined Cash coins
+  const updateCombinedCashCoins = (value) => {
+    const coinsValue = parseFloat(value) || 0;
+    setCombinedCashCoins(coinsValue);
+  };
+
+  // Calculate combined cash denomination total
+  const getCombinedCashDenominationTotal = () => {
+    return calculateDenominationTotal(combinedCashDenominations, combinedCashCoins);
+  };
+
+  // Get expected combined cash total (Credit Cash + Bounce Cash)
+  const getExpectedCombinedCashTotal = () => {
+    return (parseFloat(creditReceivedCash) || 0) + (parseFloat(bounceReceivedCash) || 0);
+  };
+
+  // Check if combined denominations match the expected total
+  const isCombinedDenominationValid = () => {
+    const denominationTotal = getCombinedCashDenominationTotal();
+    const expectedTotal = getExpectedCombinedCashTotal();
+    // If no cash amounts entered, denomination can be 0
+    if (expectedTotal === 0) return true;
+    return denominationTotal === expectedTotal;
   };
   
   // ========== EXPENSE MANAGEMENT FUNCTIONS ==========
@@ -651,7 +709,7 @@ export default function CashCollectionScreenV2({ route, navigation }) {
     setCurrentSection(prev => ({ ...prev, creditAmount: parseFloat(value) || 0 }));
   };
 
-  // Add Bill Cancel Item
+  // Add Bill Cancel Item (for Picklist - generic product search)
   const addBillCancelItem = (product) => {
     const newItem = {
       id: Date.now(),
@@ -666,6 +724,72 @@ export default function CashCollectionScreenV2({ route, navigation }) {
     }));
     setShowProductSearch(false);
     setProductSearch('');
+  };
+
+  // ========== COUNTER SALE BILL CANCEL FUNCTIONS ==========
+  // Add product from selected counter sale bill for cancellation
+  const addBillCancelItemFromBill = (product, order) => {
+    // Check if this product from this bill is already added
+    const orderId = order.counterSaleOrderId?.toString() || order.counterSaleOrderId;
+    const productId = product.productId?.toString() || product.productId;
+    
+    const existingItem = counterSalesCollection.billCancelItems.find(
+      item => item.productId === productId && item.orderId === orderId
+    );
+    
+    if (existingItem) {
+      Alert.alert('Already Added', 'This product from this bill is already in the cancel list.');
+      return;
+    }
+    
+    const newItem = {
+      id: Date.now(),
+      productId: productId,
+      productCode: product.productCode || '',
+      productName: product.productName,
+      quantity: '', // Driver will enter this
+      maxQuantity: product.quantity, // Max qty from bill
+      price: product.pricePerUnit || 0, // Price from bill (READ ONLY)
+      orderId: orderId,
+      orderNumber: order.orderNumber,
+      customerName: order.customerName,
+    };
+    
+    setCounterSalesCollection(prev => ({
+      ...prev,
+      billCancelItems: [...prev.billCancelItems, newItem],
+    }));
+  };
+  
+  // Update Counter Sale Bill Cancel Item (only qty, price is read-only)
+  const updateCounterSaleBillCancelQty = (id, value) => {
+    const qty = parseFloat(value) || 0;
+    const updated = counterSalesCollection.billCancelItems.map(item => {
+      if (item.id === id) {
+        // Validate qty doesn't exceed maxQuantity
+        const validQty = Math.min(qty, item.maxQuantity || qty);
+        if (qty > (item.maxQuantity || qty)) {
+          Alert.alert('Invalid Quantity', `Maximum quantity for this product is ${item.maxQuantity}`);
+        }
+        return { ...item, quantity: validQty.toString() };
+      }
+      return item;
+    });
+    setCounterSalesCollection(prev => ({ ...prev, billCancelItems: updated }));
+  };
+  
+  // Remove Counter Sale Bill Cancel Item
+  const removeCounterSaleBillCancelItem = (id) => {
+    setCounterSalesCollection(prev => ({
+      ...prev,
+      billCancelItems: prev.billCancelItems.filter(item => item.id !== id),
+    }));
+  };
+  
+  // Get products from selected bill for cancellation
+  const getProductsFromSelectedBill = () => {
+    if (!selectedBillForCancel) return [];
+    return selectedBillForCancel.items || [];
   };
 
   // Update Bill Cancel Item
@@ -728,6 +852,19 @@ export default function CashCollectionScreenV2({ route, navigation }) {
       return;
     }
 
+    // ========== VALIDATE COMBINED CASH DENOMINATIONS ==========
+    const expectedCombinedCash = getExpectedCombinedCashTotal();
+    const actualCombinedDenomination = getCombinedCashDenominationTotal();
+    
+    if (expectedCombinedCash > 0 && !isCombinedDenominationValid()) {
+      Alert.alert(
+        'Denomination Mismatch',
+        `Combined cash denominations (₹${formatCurrency(actualCombinedDenomination)}) must equal the total cash amount (₹${formatCurrency(expectedCombinedCash)}).\n\nDifference: ₹${formatCurrency(Math.abs(actualCombinedDenomination - expectedCombinedCash))}\n\nPlease go to Common tab and correct the denominations.`,
+        [{ text: 'OK' }]
+      );
+      return;
+    }
+
     // Calculate total credit/bounce received
     const totalCreditReceived = (parseFloat(creditReceivedCash) || 0) + (parseFloat(creditReceivedCheque) || 0);
     const totalBounceReceived = (parseFloat(bounceReceivedCash) || 0) + (parseFloat(bounceReceivedCheque) || 0);
@@ -768,14 +905,19 @@ export default function CashCollectionScreenV2({ route, navigation }) {
           expectedAmount: section.expectedAmount,
           billDetails: section.billDetails,
           
-          // Bill Cancelled Items
+          // Bill Cancelled Items - Include new fields for counter sale bill tracking
           billCancelItems: section.billCancelItems.filter(item => item.productId && item.quantity).map(item => ({
             productId: item.productId,
             productCode: item.productCode || '',
             productName: item.productName,
             quantity: parseFloat(item.quantity) || 0,
+            maxQuantity: parseFloat(item.maxQuantity) || 0,
             price: parseFloat(item.price) || 0,
             total: (parseFloat(item.quantity) || 0) * (parseFloat(item.price) || 0),
+            // Counter sale bill reference (for bill-based cancellation)
+            orderId: item.orderId || null,
+            orderNumber: item.orderNumber || '',
+            customerName: item.customerName || '',
           })),
           totalBillCancelAmount: sectionTotals.cancelTotal,
           
@@ -853,16 +995,24 @@ export default function CashCollectionScreenV2({ route, navigation }) {
                     productCode: item.productCode || '',
                     productName: item.productName,
                     quantity: parseFloat(item.quantity) || 0,
+                    maxQuantity: parseFloat(item.maxQuantity) || 0,
                     price: parseFloat(item.price) || 0,
                     total: (parseFloat(item.quantity) || 0) * (parseFloat(item.price) || 0),
+                    orderId: item.orderId || null,
+                    orderNumber: item.orderNumber || '',
+                    customerName: item.customerName || '',
                   }))
                 : (index === 0 ? section.billCancelItems.filter(item => item.productId && item.quantity).map(item => ({
                     productId: item.productId,
                     productCode: item.productCode || '',
                     productName: item.productName,
                     quantity: parseFloat(item.quantity) || 0,
+                    maxQuantity: parseFloat(item.maxQuantity) || 0,
                     price: parseFloat(item.price) || 0,
                     total: (parseFloat(item.quantity) || 0) * (parseFloat(item.price) || 0),
+                    orderId: item.orderId || null,
+                    orderNumber: item.orderNumber || '',
+                    customerName: item.customerName || '',
                   })) : []),
               productsAdded: order.productsAdded || [],
               // Calculate totalBillCancelAmount from billCancelItems
@@ -920,23 +1070,27 @@ export default function CashCollectionScreenV2({ route, navigation }) {
           creditReceivedCash: parseFloat(creditReceivedCash) || 0,
           creditReceivedCheque: parseFloat(creditReceivedCheque) || 0,
           totalCreditReceived: (parseFloat(creditReceivedCash) || 0) + (parseFloat(creditReceivedCheque) || 0),
-          // Credit Received Cash Denominations
-          creditReceivedCashDenominations: creditReceivedCashDenominations.filter(d => d.count > 0).map(d => ({
+          
+          // ========== COMBINED CASH DENOMINATIONS ==========
+          // Store the combined denominations as entered by driver (Credit Cash + Bounce Cash)
+          // This is the ONLY denomination breakdown stored - no splitting to avoid rounding errors
+          combinedCashDenominations: combinedCashDenominations.filter(d => d.count > 0).map(d => ({
             noteValue: d.denomination,
             noteCount: parseInt(d.count) || 0,
             totalValue: d.total || (d.denomination * (parseInt(d.count) || 0)),
           })),
-          creditReceivedCashCoins: parseFloat(creditReceivedCashCoins) || 0,
+          combinedCashCoins: parseFloat(combinedCashCoins) || 0,
+          combinedCashTotal: getCombinedCashDenominationTotal(),
+          
+          // Legacy fields - keep empty to avoid double counting
+          // The amounts (creditReceivedCash, bounceReceivedCash) are already stored separately for bifurcation
+          creditReceivedCashDenominations: [],
+          creditReceivedCashCoins: 0,
           bounceReceivedCash: parseFloat(bounceReceivedCash) || 0,
           bounceReceivedCheque: parseFloat(bounceReceivedCheque) || 0,
           totalBounceReceived: (parseFloat(bounceReceivedCash) || 0) + (parseFloat(bounceReceivedCheque) || 0),
-          // Bounce Received Cash Denominations
-          bounceReceivedCashDenominations: bounceReceivedCashDenominations.filter(d => d.count > 0).map(d => ({
-            noteValue: d.denomination,
-            noteCount: parseInt(d.count) || 0,
-            totalValue: d.total || (d.denomination * (parseInt(d.count) || 0)),
-          })),
-          bounceReceivedCashCoins: parseFloat(bounceReceivedCashCoins) || 0,
+          bounceReceivedCashDenominations: [],
+          bounceReceivedCashCoins: 0,
           creditReceivedAt: new Date().toISOString(),
           bounceReceivedAt: new Date().toISOString(),
           expenseAddedAt: new Date().toISOString(),
@@ -1152,11 +1306,11 @@ export default function CashCollectionScreenV2({ route, navigation }) {
           </View>
         )}
 
-        {/* Bill Cancel Items */}
-        {!isCommonTab && (
+        {/* Bill Cancel Items - DIFFERENT UI FOR PICKLIST vs COUNTER SALES */}
+        {!isCommonTab && activeTab === 'Picklist' && (
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Bill Cancelled Items</Text>
-          <Text style={styles.subtitle}>Products returned/cancelled for {activeTab}</Text>
+          <Text style={styles.subtitle}>Products returned/cancelled for Picklist</Text>
           
           <TouchableOpacity 
             style={styles.addBtn}
@@ -1206,6 +1360,136 @@ export default function CashCollectionScreenV2({ route, navigation }) {
               </View>
             </View>
           ))}
+
+          {sectionTotals.cancelTotal > 0 && (
+            <View style={styles.totalRow}>
+              <Text style={styles.totalLabel}>Total Cancelled:</Text>
+              <Text style={[styles.totalValue, { color: '#DC2626' }]}>₹{formatCurrency(sectionTotals.cancelTotal)}</Text>
+            </View>
+          )}
+        </View>
+        )}
+        
+        {/* Counter Sales Bill Cancel - Bill-based selection */}
+        {!isCommonTab && activeTab === 'CounterSales' && (
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Bill Cancelled Items</Text>
+          <Text style={styles.subtitle}>Select a bill and choose products to cancel</Text>
+          
+          {/* Bill Selection Button */}
+          <TouchableOpacity 
+            style={[styles.addBtn, { backgroundColor: '#3B82F6' }]}
+            onPress={() => setShowBillSelectModal(true)}
+          >
+            <Text style={styles.addBtnText}>
+              {selectedBillForCancel 
+                ? `📋 ${selectedBillForCancel.orderNumber} - ${selectedBillForCancel.customerName}` 
+                : '+ Select Bill to Cancel Items'}
+            </Text>
+          </TouchableOpacity>
+          
+          {/* Show products from selected bill */}
+          {selectedBillForCancel && (
+            <View style={{ marginTop: 12 }}>
+              <Text style={{ fontSize: 13, fontWeight: '600', color: '#374151', marginBottom: 8 }}>
+                Products in {selectedBillForCancel.orderNumber}:
+              </Text>
+              {getProductsFromSelectedBill().map((product, idx) => {
+                // Check if already added to cancel list (convert to strings for comparison)
+                const productIdStr = product.productId?.toString() || product.productId;
+                const orderIdStr = selectedBillForCancel.counterSaleOrderId?.toString() || selectedBillForCancel.counterSaleOrderId;
+                const alreadyAdded = counterSalesCollection.billCancelItems.find(
+                  item => item.productId === productIdStr && item.orderId === orderIdStr
+                );
+                return (
+                  <View key={`product-${idx}`} style={{ 
+                    flexDirection: 'row', 
+                    alignItems: 'center', 
+                    justifyContent: 'space-between',
+                    paddingVertical: 10,
+                    paddingHorizontal: 12,
+                    backgroundColor: alreadyAdded ? '#FEF3C7' : '#F9FAFB',
+                    borderRadius: 8,
+                    marginBottom: 6,
+                    borderWidth: 1,
+                    borderColor: alreadyAdded ? '#F59E0B' : '#E5E7EB'
+                  }}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontSize: 14, fontWeight: '500', color: '#111827' }}>
+                        {product.productName}
+                      </Text>
+                      <Text style={{ fontSize: 12, color: '#6B7280' }}>
+                        Qty: {product.quantity} | ₹{product.pricePerUnit || 0}/unit
+                      </Text>
+                    </View>
+                    {alreadyAdded ? (
+                      <Text style={{ fontSize: 12, color: '#F59E0B', fontWeight: '600' }}>Added ✓</Text>
+                    ) : (
+                      <TouchableOpacity
+                        style={{ 
+                          backgroundColor: '#DC2626', 
+                          paddingHorizontal: 12, 
+                          paddingVertical: 6, 
+                          borderRadius: 6 
+                        }}
+                        onPress={() => addBillCancelItemFromBill(product, selectedBillForCancel)}
+                      >
+                        <Text style={{ color: '#fff', fontSize: 12, fontWeight: '600' }}>+ Cancel</Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                );
+              })}
+            </View>
+          )}
+          
+          {/* List of items being cancelled */}
+          {counterSalesCollection.billCancelItems.length > 0 && (
+            <View style={{ marginTop: 16 }}>
+              <Text style={{ fontSize: 14, fontWeight: '600', color: '#DC2626', marginBottom: 8 }}>
+                🗑️ Items to Cancel:
+              </Text>
+              {counterSalesCollection.billCancelItems.map(item => (
+                <View key={item.id} style={[styles.cancelItemCard, { borderLeftColor: '#DC2626', borderLeftWidth: 3 }]}>
+                  <View style={styles.itemHeader}>
+                    <View>
+                      <Text style={styles.itemName}>{item.productName}</Text>
+                      <Text style={{ fontSize: 11, color: '#6B7280' }}>
+                        Bill: {item.orderNumber} | {item.customerName}
+                      </Text>
+                    </View>
+                    <TouchableOpacity onPress={() => removeCounterSaleBillCancelItem(item.id)}>
+                      <Text style={styles.removeBtn}>✕</Text>
+                    </TouchableOpacity>
+                  </View>
+                  <View style={styles.itemInputs}>
+                    <View style={styles.inputGroup}>
+                      <Text style={styles.inputLabel}>Qty (Max: {item.maxQuantity})</Text>
+                      <TextInput
+                        style={styles.smallInput}
+                        placeholder="0"
+                        keyboardType="numeric"
+                        value={item.quantity?.toString() || ''}
+                        onChangeText={(val) => updateCounterSaleBillCancelQty(item.id, val)}
+                      />
+                    </View>
+                    <View style={styles.inputGroup}>
+                      <Text style={styles.inputLabel}>Price</Text>
+                      <Text style={[styles.smallInput, { backgroundColor: '#F3F4F6', textAlign: 'center', paddingTop: 10 }]}>
+                        ₹{item.price || 0}
+                      </Text>
+                    </View>
+                    <View style={styles.inputGroup}>
+                      <Text style={styles.inputLabel}>Total</Text>
+                      <Text style={styles.itemTotal}>
+                        ₹{formatCurrency((parseFloat(item.quantity) || 0) * (parseFloat(item.price) || 0))}
+                      </Text>
+                    </View>
+                  </View>
+                </View>
+              ))}
+            </View>
+          )}
 
           {sectionTotals.cancelTotal > 0 && (
             <View style={styles.totalRow}>
@@ -1367,52 +1651,30 @@ export default function CashCollectionScreenV2({ route, navigation }) {
           <Text style={styles.cardTitle}>Common Fields (Shared Across All Sections)</Text>
           <Text style={styles.subtitle}>Credit/Bounce Received, Expenses, Bottles</Text>
 
-          {/* Credit Received */}
-          <View style={styles.commonFieldGroup}>
-            <Text style={styles.commonFieldLabel}>Credit Received (Previous Credit Collection)</Text>
+          {/* ========== STEP 1: Enter Amount Inputs ========== */}
+          {/* Credit Received - Amount Inputs Only */}
+          <View style={[styles.commonFieldGroup, { backgroundColor: '#DCFCE7', borderRadius: 8, padding: 12, marginBottom: 16 }]}>
+            <Text style={[styles.commonFieldLabel, { color: '#16A34A', marginBottom: 12 }]}>
+              💰 Credit Received (Previous Credit Collection)
+            </Text>
             
-            {/* Cash with Denominations */}
-            <View style={{ marginBottom: 16 }}>
-              <Text style={[styles.cardTitle, { color: '#16A34A', marginBottom: 8 }]}>💵 Cash Denominations</Text>
-              {creditReceivedCashDenominations.map((denom, index) => (
-                <View key={denom.denomination} style={[styles.denominationRow, { borderLeftWidth: 3, borderLeftColor: '#16A34A' }]}>
-                  <View style={styles.denominationLabel}>
-                    <Text style={[styles.denominationText, { color: '#16A34A' }]}>₹{denom.denomination}</Text>
-                  </View>
-                  <TextInput
-                    style={styles.denominationInput}
-                    placeholder="0"
-                    keyboardType="number-pad"
-                    value={denom.count > 0 ? denom.count.toString() : ''}
-                    onChangeText={(val) => updateCreditReceivedCashDenomination(index, val)}
-                  />
-                  <Text style={[styles.denominationTotal, { color: '#16A34A' }]}>
-                    ₹{formatCurrency(denom.total)}
-                  </Text>
-                </View>
-              ))}
-              {/* Coins */}
-              <View style={[styles.coinsSection, { borderColor: '#16A34A' }]}>
-                <Text style={[styles.coinsLabel, { color: '#16A34A' }]}>Coins (₹1 + ₹2 + ₹5)</Text>
-                <TextInput
-                  style={styles.coinsInput}
-                  placeholder="Enter total coins amount"
-                  keyboardType="numeric"
-                  value={creditReceivedCashCoins > 0 ? creditReceivedCashCoins.toString() : ''}
-                  onChangeText={updateCreditReceivedCashCoins}
-                />
-              </View>
-              <View style={[styles.totalRow, { borderTopColor: '#16A34A' }]}>
-                <Text style={[styles.totalLabel, { color: '#16A34A' }]}>Total Cash:</Text>
-                <Text style={[styles.totalValue, { color: '#16A34A' }]}>₹{formatCurrency(parseFloat(creditReceivedCash) || 0)}</Text>
-              </View>
+            {/* Credit Cash Amount */}
+            <View style={{ marginBottom: 12 }}>
+              <Text style={{ fontSize: 13, fontWeight: '600', color: '#16A34A', marginBottom: 6 }}>Cash Amount</Text>
+              <TextInput
+                style={[styles.input, { borderColor: '#16A34A', backgroundColor: '#fff' }]}
+                placeholder="₹0"
+                keyboardType="numeric"
+                value={creditReceivedCash}
+                onChangeText={setCreditReceivedCash}
+              />
             </View>
             
-            {/* Cheque */}
-            <View style={{ marginBottom: 12 }}>
-              <Text style={[styles.cardTitle, { color: '#3B82F6', marginBottom: 8 }]}>📄 Cheque Amount</Text>
+            {/* Credit Cheque Amount */}
+            <View>
+              <Text style={{ fontSize: 13, fontWeight: '600', color: '#3B82F6', marginBottom: 6 }}>Cheque Amount</Text>
               <TextInput
-                style={[styles.input, { borderColor: '#3B82F6' }]}
+                style={[styles.input, { borderColor: '#3B82F6', backgroundColor: '#fff' }]}
                 placeholder="₹0"
                 keyboardType="numeric"
                 value={creditReceivedCheque}
@@ -1420,58 +1682,35 @@ export default function CashCollectionScreenV2({ route, navigation }) {
               />
             </View>
             
-            <View style={[styles.totalRow, { backgroundColor: '#16A34A', padding: 14, borderRadius: 8, borderTopWidth: 0, marginTop: 4 }]}>
-              <Text style={[styles.totalLabel, { color: '#FFFFFF' }]}>Total Credit Received:</Text>
-              <Text style={[styles.totalValue, { color: '#FFFFFF' }]}>₹{formatCurrency((parseFloat(creditReceivedCash) || 0) + (parseFloat(creditReceivedCheque) || 0))}</Text>
+            <View style={[styles.totalRow, { backgroundColor: '#16A34A', padding: 10, borderRadius: 6, borderTopWidth: 0, marginTop: 12 }]}>
+              <Text style={[styles.totalLabel, { color: '#FFFFFF', fontSize: 13 }]}>Total Credit Received:</Text>
+              <Text style={[styles.totalValue, { color: '#FFFFFF', fontSize: 15 }]}>₹{formatCurrency((parseFloat(creditReceivedCash) || 0) + (parseFloat(creditReceivedCheque) || 0))}</Text>
             </View>
           </View>
 
-          {/* Bounce Received */}
-          <View style={styles.commonFieldGroup}>
-            <Text style={styles.commonFieldLabel}>Bounce Received (Bounced Cheque Recovery)</Text>
+          {/* Bounce Received - Amount Inputs Only */}
+          <View style={[styles.commonFieldGroup, { backgroundColor: '#FEE2E2', borderRadius: 8, padding: 12, marginBottom: 16 }]}>
+            <Text style={[styles.commonFieldLabel, { color: '#DC2626', marginBottom: 12 }]}>
+              🔄 Bounce Received (Bounced Cheque Recovery)
+            </Text>
             
-            {/* Cash with Denominations */}
-            <View style={{ marginBottom: 16 }}>
-              <Text style={[styles.cardTitle, { color: '#DC2626', marginBottom: 8 }]}>💵 Cash Denominations</Text>
-              {bounceReceivedCashDenominations.map((denom, index) => (
-                <View key={denom.denomination} style={[styles.denominationRow, { borderLeftWidth: 3, borderLeftColor: '#DC2626' }]}>
-                  <View style={styles.denominationLabel}>
-                    <Text style={[styles.denominationText, { color: '#DC2626' }]}>₹{denom.denomination}</Text>
-                  </View>
-                  <TextInput
-                    style={styles.denominationInput}
-                    placeholder="0"
-                    keyboardType="number-pad"
-                    value={denom.count > 0 ? denom.count.toString() : ''}
-                    onChangeText={(val) => updateBounceReceivedCashDenomination(index, val)}
-                  />
-                  <Text style={[styles.denominationTotal, { color: '#DC2626' }]}>
-                    ₹{formatCurrency(denom.total)}
-                  </Text>
-                </View>
-              ))}
-              {/* Coins */}
-              <View style={[styles.coinsSection, { borderColor: '#DC2626' }]}>
-                <Text style={[styles.coinsLabel, { color: '#DC2626' }]}>Coins (₹1 + ₹2 + ₹5)</Text>
-                <TextInput
-                  style={styles.coinsInput}
-                  placeholder="Enter total coins amount"
-                  keyboardType="numeric"
-                  value={bounceReceivedCashCoins > 0 ? bounceReceivedCashCoins.toString() : ''}
-                  onChangeText={updateBounceReceivedCashCoins}
-                />
-              </View>
-              <View style={[styles.totalRow, { borderTopColor: '#DC2626' }]}>
-                <Text style={[styles.totalLabel, { color: '#DC2626' }]}>Total Cash:</Text>
-                <Text style={[styles.totalValue, { color: '#DC2626' }]}>₹{formatCurrency(parseFloat(bounceReceivedCash) || 0)}</Text>
-              </View>
+            {/* Bounce Cash Amount */}
+            <View style={{ marginBottom: 12 }}>
+              <Text style={{ fontSize: 13, fontWeight: '600', color: '#DC2626', marginBottom: 6 }}>Cash Amount</Text>
+              <TextInput
+                style={[styles.input, { borderColor: '#DC2626', backgroundColor: '#fff' }]}
+                placeholder="₹0"
+                keyboardType="numeric"
+                value={bounceReceivedCash}
+                onChangeText={setBounceReceivedCash}
+              />
             </View>
             
-            {/* Cheque */}
-            <View style={{ marginBottom: 12 }}>
-              <Text style={[styles.cardTitle, { color: '#3B82F6', marginBottom: 8 }]}>📄 Cheque Amount</Text>
+            {/* Bounce Cheque Amount */}
+            <View>
+              <Text style={{ fontSize: 13, fontWeight: '600', color: '#3B82F6', marginBottom: 6 }}>Cheque Amount</Text>
               <TextInput
-                style={[styles.input, { borderColor: '#3B82F6' }]}
+                style={[styles.input, { borderColor: '#3B82F6', backgroundColor: '#fff' }]}
                 placeholder="₹0"
                 keyboardType="numeric"
                 value={bounceReceivedCheque}
@@ -1479,11 +1718,87 @@ export default function CashCollectionScreenV2({ route, navigation }) {
               />
             </View>
             
-            <View style={[styles.totalRow, { backgroundColor: '#DC2626', padding: 14, borderRadius: 8, borderTopWidth: 0, marginTop: 4 }]}>
-              <Text style={[styles.totalLabel, { color: '#FFFFFF' }]}>Total Bounce Received:</Text>
-              <Text style={[styles.totalValue, { color: '#FFFFFF' }]}>₹{formatCurrency((parseFloat(bounceReceivedCash) || 0) + (parseFloat(bounceReceivedCheque) || 0))}</Text>
+            <View style={[styles.totalRow, { backgroundColor: '#DC2626', padding: 10, borderRadius: 6, borderTopWidth: 0, marginTop: 12 }]}>
+              <Text style={[styles.totalLabel, { color: '#FFFFFF', fontSize: 13 }]}>Total Bounce Received:</Text>
+              <Text style={[styles.totalValue, { color: '#FFFFFF', fontSize: 15 }]}>₹{formatCurrency((parseFloat(bounceReceivedCash) || 0) + (parseFloat(bounceReceivedCheque) || 0))}</Text>
             </View>
           </View>
+
+          {/* ========== STEP 2: Combined Cash Denominations ========== */}
+          {/* Only show if any cash amount is entered */}
+          {(parseFloat(creditReceivedCash) > 0 || parseFloat(bounceReceivedCash) > 0) && (
+          <View style={[styles.commonFieldGroup, { backgroundColor: '#F3E8FF', borderRadius: 8, padding: 12, marginBottom: 16, borderWidth: 2, borderColor: '#9333EA' }]}>
+            <Text style={[styles.commonFieldLabel, { color: '#9333EA', marginBottom: 8 }]}>
+              💵 Cash Denominations (Combined)
+            </Text>
+            <Text style={{ fontSize: 12, color: '#7C3AED', marginBottom: 12 }}>
+              Total cash from Credit + Bounce = ₹{formatCurrency(getExpectedCombinedCashTotal())}
+            </Text>
+            
+            {/* Denomination Inputs */}
+            {combinedCashDenominations.map((denom, index) => (
+              <View key={denom.denomination} style={[styles.denominationRow, { borderLeftWidth: 3, borderLeftColor: '#9333EA' }]}>
+                <View style={styles.denominationLabel}>
+                  <Text style={[styles.denominationText, { color: '#9333EA' }]}>₹{denom.denomination}</Text>
+                </View>
+                <TextInput
+                  style={styles.denominationInput}
+                  placeholder="0"
+                  keyboardType="number-pad"
+                  value={denom.count > 0 ? denom.count.toString() : ''}
+                  onChangeText={(val) => updateCombinedCashDenomination(index, val)}
+                />
+                <Text style={[styles.denominationTotal, { color: '#9333EA' }]}>
+                  ₹{formatCurrency(denom.total)}
+                </Text>
+              </View>
+            ))}
+            
+            {/* Coins */}
+            <View style={[styles.coinsSection, { borderColor: '#9333EA' }]}>
+              <Text style={[styles.coinsLabel, { color: '#9333EA' }]}>Coins (₹1 + ₹2 + ₹5)</Text>
+              <TextInput
+                style={styles.coinsInput}
+                placeholder="Enter total coins amount"
+                keyboardType="numeric"
+                value={combinedCashCoins > 0 ? combinedCashCoins.toString() : ''}
+                onChangeText={(val) => updateCombinedCashCoins(val)}
+              />
+            </View>
+            
+            {/* Denomination Total with Validation */}
+            <View style={[styles.totalRow, { 
+              backgroundColor: isCombinedDenominationValid() ? '#9333EA' : '#EF4444', 
+              padding: 10, 
+              borderRadius: 6, 
+              borderTopWidth: 0, 
+              marginTop: 8 
+            }]}>
+              <Text style={[styles.totalLabel, { color: '#FFFFFF', fontSize: 13 }]}>Denomination Total:</Text>
+              <Text style={[styles.totalValue, { color: '#FFFFFF', fontSize: 15 }]}>₹{formatCurrency(getCombinedCashDenominationTotal())}</Text>
+            </View>
+            
+            {/* Validation Message */}
+            {!isCombinedDenominationValid() && (
+              <View style={{ backgroundColor: '#FEE2E2', padding: 10, borderRadius: 6, marginTop: 8 }}>
+                <Text style={{ color: '#DC2626', fontSize: 12, fontWeight: '600', textAlign: 'center' }}>
+                  ⚠️ Denominations (₹{formatCurrency(getCombinedCashDenominationTotal())}) must equal Cash Total (₹{formatCurrency(getExpectedCombinedCashTotal())})
+                </Text>
+                <Text style={{ color: '#DC2626', fontSize: 11, textAlign: 'center', marginTop: 4 }}>
+                  Difference: ₹{formatCurrency(Math.abs(getCombinedCashDenominationTotal() - getExpectedCombinedCashTotal()))}
+                </Text>
+              </View>
+            )}
+            
+            {isCombinedDenominationValid() && getExpectedCombinedCashTotal() > 0 && (
+              <View style={{ backgroundColor: '#DCFCE7', padding: 10, borderRadius: 6, marginTop: 8 }}>
+                <Text style={{ color: '#16A34A', fontSize: 12, fontWeight: '600', textAlign: 'center' }}>
+                  ✅ Denominations match the total cash amount!
+                </Text>
+              </View>
+            )}
+          </View>
+          )}
 
           {/* Daily Expenses - Multiple with Categories */}
           <View style={styles.commonFieldGroup}>
@@ -1704,6 +2019,65 @@ export default function CashCollectionScreenV2({ route, navigation }) {
                   {product.purchaseRate && <Text style={styles.productPrice}>₹{product.purchaseRate}</Text>}
                 </TouchableOpacity>
               ))}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+      
+      {/* Bill Select Modal - For Counter Sales Bill Cancel */}
+      <Modal visible={showBillSelectModal} animationType="slide" transparent>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Select Bill to Cancel Items</Text>
+              <TouchableOpacity onPress={() => setShowBillSelectModal(false)}>
+                <Text style={styles.modalClose}>✕</Text>
+              </TouchableOpacity>
+            </View>
+            <Text style={{ fontSize: 13, color: '#6B7280', marginBottom: 12 }}>
+              Select a counter sale bill to choose products for cancellation
+            </Text>
+            <ScrollView style={styles.productList}>
+              {counterSalesCollection.orders?.length > 0 ? (
+                counterSalesCollection.orders.map((order, index) => (
+                  <TouchableOpacity
+                    key={order.counterSaleOrderId?.toString() || `order-${index}`}
+                    style={[
+                      styles.productItem, 
+                      { 
+                        borderLeftWidth: 4, 
+                        borderLeftColor: selectedBillForCancel?.counterSaleOrderId?.toString() === order.counterSaleOrderId?.toString() ? '#3B82F6' : '#E5E7EB',
+                        backgroundColor: selectedBillForCancel?.counterSaleOrderId?.toString() === order.counterSaleOrderId?.toString() ? '#EFF6FF' : '#FFFFFF'
+                      }
+                    ]}
+                    onPress={() => {
+                      setSelectedBillForCancel(order);
+                      setShowBillSelectModal(false);
+                    }}
+                  >
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <View>
+                        <Text style={[styles.productName, { fontSize: 15, fontWeight: '600' }]}>
+                          📋 {order.orderNumber}
+                        </Text>
+                        <Text style={{ fontSize: 13, color: '#374151', marginTop: 2 }}>
+                          {order.customerName}
+                        </Text>
+                        <Text style={{ fontSize: 12, color: '#6B7280', marginTop: 2 }}>
+                          {order.items?.length || 0} items | ₹{order.expectedAmount || 0}
+                        </Text>
+                      </View>
+                      <Text style={{ fontSize: 16, fontWeight: 'bold', color: '#3B82F6' }}>
+                        ₹{formatCurrency(order.expectedAmount || 0)}
+                      </Text>
+                    </View>
+                  </TouchableOpacity>
+                ))
+              ) : (
+                <View style={{ padding: 20, alignItems: 'center' }}>
+                  <Text style={{ color: '#6B7280', fontSize: 14 }}>No counter sale bills assigned</Text>
+                </View>
+              )}
             </ScrollView>
           </View>
         </View>

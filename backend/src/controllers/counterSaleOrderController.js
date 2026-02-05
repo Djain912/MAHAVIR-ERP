@@ -553,14 +553,14 @@ export const getAvailableProducts = async (req, res) => {
   try {
     console.log('[counterSaleOrder] === FETCHING PRODUCTS ===');
     
-    // Get ALL products to debug
-    const allProducts = await Product.find({});
-    console.log(`[counterSaleOrder] Total products in DB: ${allProducts.length}`);
+    // Get ALL products count to debug (lean for fast count-like operation)
+    const totalCount = await Product.countDocuments({});
+    console.log(`[counterSaleOrder] Total products in DB: ${totalCount}`);
     
-    // Get products (remove active filter for now)
+    // Get products with only required fields and lean() for faster response
     const products = await Product.find({})
       .select('code name brandFullName brandName category mrp quantity availableQuantity active')
-      .lean();
+      .lean();  // OPTIMIZATION: Use lean() for faster read-only query
     
     console.log(`[counterSaleOrder] Products after query: ${products.length}`);
 

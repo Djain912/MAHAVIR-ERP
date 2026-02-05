@@ -109,10 +109,11 @@ export const getDailyAttendance = async (req, res) => {
       date: { $gte: startOfDay, $lte: endOfDay }
     }).populate('employeeId', 'name phone role salary')
       .populate('markedBy', 'name')
-      .sort({ 'employeeId.name': 1, shift: 1 });
+      .sort({ 'employeeId.name': 1, shift: 1 })
+      .lean();
     
     // Get all active employees
-    const allEmployees = await Driver.find({ active: true }).select('name phone role salary');
+    const allEmployees = await Driver.find({ active: true }).select('name phone role salary').lean();
     
     // Group attendance by employee and shift
     const attendanceByEmployee = {};

@@ -152,7 +152,8 @@ export const getRGBTrackingRecords = async (filters = {}) => {
       .populate('pickListId', 'pickListNumber vehicleNumber loadOutDate')
       .populate('driverId', 'name phone')
       .populate('verifiedBy', 'name')
-      .sort({ date: -1 });
+      .sort({ date: -1 })
+      .lean();
     
     return records;
     
