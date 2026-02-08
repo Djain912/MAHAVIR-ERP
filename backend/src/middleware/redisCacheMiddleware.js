@@ -19,117 +19,171 @@ import cacheService, { DEFAULT_TTL, CACHE_PREFIXES } from '../services/cacheServ
 // Define which routes should be cached and for how long
 
 const CACHE_CONFIG = {
-  // ===== STATIC/REFERENCE DATA (Cache longer) =====
+  // ===== STATIC/REFERENCE DATA (Cache longer - 30 mins) =====
   '/api/drivers': { 
-    ttl: DEFAULT_TTL.LONG, 
+    ttl: 1800,  // 30 minutes - drivers rarely change
     prefix: CACHE_PREFIXES.LIST,
     key: 'drivers',
     invalidateOn: ['driver']
   },
   '/api/drivers/stats': { 
-    ttl: DEFAULT_TTL.MEDIUM, 
+    ttl: 900,  // 15 minutes
     prefix: CACHE_PREFIXES.STATS,
     key: 'driver-stats',
     invalidateOn: ['driver']
   },
   '/api/products': { 
-    ttl: DEFAULT_TTL.LONG, 
+    ttl: 1800,  // 30 minutes - products rarely change
     prefix: CACHE_PREFIXES.LIST,
     key: 'products',
     invalidateOn: ['product', 'stock']
   },
   '/api/retailers': { 
-    ttl: DEFAULT_TTL.LONG, 
+    ttl: 1800,  // 30 minutes - retailers rarely change
     prefix: CACHE_PREFIXES.LIST,
     key: 'retailers',
     invalidateOn: ['retailer']
   },
   '/api/wholesalers': { 
-    ttl: DEFAULT_TTL.LONG, 
+    ttl: 1800,  // 30 minutes - wholesalers rarely change
     prefix: CACHE_PREFIXES.LIST,
     key: 'wholesalers',
     invalidateOn: ['wholesaler']
   },
 
-  // ===== STOCK DATA (Cache medium) =====
+  // ===== STOCK DATA (Cache 10 mins) =====
   '/api/stock/available': { 
-    ttl: DEFAULT_TTL.MEDIUM, 
+    ttl: 600,  // 10 minutes
     prefix: CACHE_PREFIXES.STOCK,
     key: 'available',
     invalidateOn: ['stock', 'product']
   },
   '/api/stock/available/summary': { 
-    ttl: DEFAULT_TTL.MEDIUM, 
+    ttl: 600,  // 10 minutes
     prefix: CACHE_PREFIXES.SUMMARY,
     key: 'stock',
     invalidateOn: ['stock', 'product']
   },
   '/api/stock/stats': { 
-    ttl: DEFAULT_TTL.MEDIUM, 
+    ttl: 600,  // 10 minutes
     prefix: CACHE_PREFIXES.STATS,
     key: 'stock-stats',
     invalidateOn: ['stock', 'product']
   },
 
-  // ===== SUMMARY/STATS DATA (Cache short) =====
+  // ===== CREDIT MANAGEMENT - AGGRESSIVE CACHING (10 mins) =====
+  '/api/credit-management': { 
+    ttl: 600,  // 10 minutes - main credit records
+    prefix: CACHE_PREFIXES.CREDIT,
+    key: 'credit-records',
+    invalidateOn: ['credit', 'collection']
+  },
   '/api/credit-management/summary': { 
-    ttl: DEFAULT_TTL.SHORT, 
+    ttl: 600,  // 10 minutes - summary updates with data
     prefix: CACHE_PREFIXES.SUMMARY,
     key: 'credit',
     invalidateOn: ['credit', 'collection']
   },
-  '/api/credit-ledger/summary': { 
-    ttl: DEFAULT_TTL.SHORT, 
-    prefix: CACHE_PREFIXES.SUMMARY,
+  '/api/credit-management/invoice-report': { 
+    ttl: 600,  // 10 minutes - invoice report
+    prefix: CACHE_PREFIXES.CREDIT,
+    key: 'invoice-report',
+    invalidateOn: ['credit', 'collection']
+  },
+  '/api/credit-management/all-ledger': { 
+    ttl: 600,  // 10 minutes - all ledger entries
+    prefix: CACHE_PREFIXES.CREDIT,
+    key: 'all-ledger',
+    invalidateOn: ['credit', 'collection']
+  },
+  '/api/credit-ledger': { 
+    ttl: 600,  // 10 minutes - credit ledger
+    prefix: CACHE_PREFIXES.CREDIT,
     key: 'credit-ledger',
     invalidateOn: ['credit', 'collection']
   },
+  '/api/credit-ledger/summary': { 
+    ttl: 600,  // 10 minutes
+    prefix: CACHE_PREFIXES.SUMMARY,
+    key: 'credit-ledger-summary',
+    invalidateOn: ['credit', 'collection']
+  },
+  
+  // ===== CHEQUES (5 mins - more frequent updates) =====
+  '/api/cheques': { 
+    ttl: 300,  // 5 minutes
+    prefix: CACHE_PREFIXES.CHEQUE,
+    key: 'cheques-list',
+    invalidateOn: ['cheque']
+  },
   '/api/cheques/summary': { 
-    ttl: DEFAULT_TTL.SHORT, 
+    ttl: 300,  // 5 minutes
     prefix: CACHE_PREFIXES.SUMMARY,
     key: 'cheques',
     invalidateOn: ['cheque']
   },
+  '/api/cheques/bounced': { 
+    ttl: 300,  // 5 minutes
+    prefix: CACHE_PREFIXES.CHEQUE,
+    key: 'bounced-cheques',
+    invalidateOn: ['cheque']
+  },
+  
+  // ===== EXPENSES (10 mins) =====
+  '/api/expenses': { 
+    ttl: 600,  // 10 minutes
+    prefix: CACHE_PREFIXES.LIST,
+    key: 'expenses-list',
+    invalidateOn: ['expense']
+  },
   '/api/expenses/summary': { 
-    ttl: DEFAULT_TTL.SHORT, 
+    ttl: 600,  // 10 minutes
     prefix: CACHE_PREFIXES.SUMMARY,
     key: 'expenses',
     invalidateOn: ['expense']
   },
+  
+  // ===== DISPATCHES (5 mins) =====
+  '/api/dispatches': { 
+    ttl: 300,  // 5 minutes
+    prefix: CACHE_PREFIXES.LIST,
+    key: 'dispatches',
+    invalidateOn: ['dispatch']
+  },
   '/api/dispatches/stats': { 
-    ttl: DEFAULT_TTL.SHORT, 
+    ttl: 300,  // 5 minutes
     prefix: CACHE_PREFIXES.STATS,
     key: 'dispatch-stats',
     invalidateOn: ['dispatch']
   },
   '/api/sales/stats': { 
-    ttl: DEFAULT_TTL.SHORT, 
+    ttl: 300,  // 5 minutes
     prefix: CACHE_PREFIXES.STATS,
     key: 'sales-stats',
     invalidateOn: ['sale']
   },
   '/api/attendance/daily': { 
-    ttl: DEFAULT_TTL.SHORT, 
+    ttl: 300,  // 5 minutes
     prefix: CACHE_PREFIXES.LIST,
     key: 'attendance',
     invalidateOn: ['attendance']
   },
 
-  // ===== COUNTER SALE DATA =====
+  // ===== COUNTER SALE DATA (15 mins) =====
   '/api/counter-sale/products': { 
-    ttl: DEFAULT_TTL.MEDIUM, 
+    ttl: 900,  // 15 minutes - products don't change often
     prefix: CACHE_PREFIXES.LIST,
     key: 'counter-products',
     invalidateOn: ['product']
   },
   '/api/counter-sales/products': { 
-    ttl: DEFAULT_TTL.MEDIUM, 
+    ttl: 900,  // 15 minutes
     prefix: CACHE_PREFIXES.LIST,
     key: 'counter-products-2',
     invalidateOn: ['product']
   },
   '/api/counter-sales/summary': { 
-    ttl: DEFAULT_TTL.SHORT, 
+    ttl: 300,  // 5 minutes
     prefix: CACHE_PREFIXES.SUMMARY,
     key: 'counter-summary',
     invalidateOn: ['counter-sale']
@@ -138,15 +192,21 @@ const CACHE_CONFIG = {
   // NOTE: /api/driver-loads removed from caching - needs real-time data
   // Driver load builder requires fresh data for proper workflow
   
-  // ===== CASH COLLECTIONS =====
+  // ===== CASH COLLECTIONS (5 mins) =====
+  '/api/cash-collections': { 
+    ttl: 300,  // 5 minutes - collections list
+    prefix: CACHE_PREFIXES.COLLECTION,
+    key: 'collections-list',
+    invalidateOn: ['collection']
+  },
   '/api/cash-collections/cash-allocations': { 
-    ttl: DEFAULT_TTL.SHORT, 
+    ttl: 300,  // 5 minutes
     prefix: CACHE_PREFIXES.COLLECTION,
     key: 'cash-allocations',
     invalidateOn: ['collection']
   },
   '/api/cash-collections/rgb-stats': { 
-    ttl: DEFAULT_TTL.SHORT, 
+    ttl: 300,  // 5 minutes
     prefix: CACHE_PREFIXES.STATS,
     key: 'rgb-stats',
     invalidateOn: ['collection']
@@ -306,12 +366,17 @@ export const redisCacheMiddleware = async (req, res, next) => {
       console.log(`⚡ CACHE HIT: ${req.path} (${cacheKey})`);
       res.set('X-Cache', 'HIT');
       res.set('X-Cache-Key', cacheKey);
+      // Add browser cache headers - let browser cache for 60 seconds
+      res.set('Cache-Control', `public, max-age=60, stale-while-revalidate=${config.ttl}`);
+      res.set('ETag', `"${Buffer.from(JSON.stringify(cachedData)).length}"`);
       return res.json(cachedData);
     }
 
     // Cache MISS - proceed with request and cache response
     console.log(`💾 CACHE MISS: ${req.path} (${cacheKey})`);
     res.set('X-Cache', 'MISS');
+    // Add browser cache headers even for fresh data
+    res.set('Cache-Control', `public, max-age=60, stale-while-revalidate=${config.ttl}`);
     
     // Override res.json to cache the response
     const originalJson = res.json.bind(res);

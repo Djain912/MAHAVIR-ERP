@@ -93,9 +93,7 @@ const Login = () => {
         </form>
 
         <div className="mt-4 text-center text-[10px] text-gray-500">
-          <p className="mb-1">Default credentials:</p>
-          <p className="font-mono text-[10px] bg-gray-100 px-2 py-0.5 border border-black mb-1">Admin: 9999999999 / admin123</p>
-          <p className="font-mono text-[10px] bg-gray-100 px-2 py-0.5 border border-black">Driver: 9876543210 / driver123</p>
+         
         </div>
       </div>
     </div>
