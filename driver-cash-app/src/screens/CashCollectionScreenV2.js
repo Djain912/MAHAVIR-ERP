@@ -589,25 +589,46 @@ export default function CashCollectionScreenV2({ route, navigation }) {
 
     // Initialize Counter Sales section with full order details
     if (driverLoad.counterSalesTotals) {
+      // Helper to extract ObjectId string from populated object or direct value
+      const extractOrderId = (orderId) => {
+        if (!orderId) return null;
+        // If it's a populated object with _id, use _id
+        if (typeof orderId === 'object' && orderId._id) {
+          return orderId._id.toString ? orderId._id.toString() : String(orderId._id);
+        }
+        // If it's already a string, return as is
+        if (typeof orderId === 'string') return orderId;
+        // Otherwise try to stringify
+        return orderId.toString ? orderId.toString() : String(orderId);
+      };
+
       setCounterSalesCollection(prev => ({
         ...prev,
         expectedAmount: driverLoad.counterSalesTotals?.totalAmount || 0,
-        billDetails: driverLoad.counterSaleOrders?.map(order => ({
-          billNumber: order.orderNumber || order._id,
-          billAmount: order.totalAmount || 0,
-          referenceId: order.orderId || order._id,
-          referenceType: 'CounterSale',
-        })) || [],
+        billDetails: driverLoad.counterSaleOrders?.map(order => {
+          // orderId might be populated to full order object
+          const populatedOrder = order.orderId && typeof order.orderId === 'object' ? order.orderId : null;
+          return {
+            billNumber: populatedOrder?.orderNumber || order.orderNumber || order._id,
+            billAmount: populatedOrder?.totalAmount || order.totalAmount || 0,
+            referenceId: extractOrderId(order.orderId) || order._id,
+            referenceType: 'CounterSale',
+          };
+        }) || [],
         // Store full counter sale order details for credit report
-        orders: driverLoad.counterSaleOrders?.map(order => ({
-          counterSaleOrderId: order.orderId || order._id,
-          orderNumber: order.orderNumber,
-          customerName: order.customerName || 'Counter Sale Customer',
-          customerPhone: order.customerPhone || '',
-          customerType: order.customerType || 'Retailer',
-          expectedAmount: order.totalAmount || 0,
-          items: order.items || [],
-        })) || [],
+        orders: driverLoad.counterSaleOrders?.map(order => {
+          // orderId might be populated to full order object with all details
+          const populatedOrder = order.orderId && typeof order.orderId === 'object' ? order.orderId : null;
+          return {
+            counterSaleOrderId: extractOrderId(order.orderId) || order._id,
+            orderNumber: populatedOrder?.orderNumber || order.orderNumber || '',
+            customerName: populatedOrder?.customerName || order.customerName || 'Counter Sale Customer',
+            customerPhone: populatedOrder?.customerPhone || order.customerPhone || '',
+            customerType: populatedOrder?.customerType || order.customerType || 'Retailer',
+            expectedAmount: populatedOrder?.totalAmount || order.totalAmount || 0,
+            items: populatedOrder?.items || order.items || [],
+          };
+        }) || [],
       }));
     }
   };
@@ -1468,7 +1489,7 @@ export default function CashCollectionScreenV2({ route, navigation }) {
                       <TextInput
                         style={styles.smallInput}
                         placeholder="0"
-                        keyboardType="numeric"
+                        keyboardType="decimal-pad"
                         value={item.quantity?.toString() || ''}
                         onChangeText={(val) => updateCounterSaleBillCancelQty(item.id, val)}
                       />

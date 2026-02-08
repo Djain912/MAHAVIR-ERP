@@ -810,12 +810,14 @@ export const recordBounceRecovery = async (parentChequeId, recoveryData, userId)
       throw new Error('Recovery amount must be greater than 0');
     }
 
-    // Calculate current outstanding - ALWAYS use amount - totalRecovered
-    // Don't trust stored outstandingAmount as it may not be set correctly
+    // Calculate current outstanding - MUST include bounce fine
+    // Outstanding = Original Amount + Bounce Fine (₹590) - Total Recovered
     const totalRecovered = parentCheque.totalRecovered || 0;
-    const currentOutstanding = parentCheque.amount - totalRecovered;
+    const bounceFine = parentCheque.bounceFine || 0;
+    const totalWithFine = parentCheque.amount + bounceFine;
+    const currentOutstanding = totalWithFine - totalRecovered;
     
-    console.log(`[recordBounceRecovery] Cheque ${parentCheque.chequeNumber}: amount=${parentCheque.amount}, totalRecovered=${totalRecovered}, outstanding=${currentOutstanding}`);
+    console.log(`[recordBounceRecovery] Cheque ${parentCheque.chequeNumber}: amount=${parentCheque.amount}, fine=${bounceFine}, totalWithFine=${totalWithFine}, totalRecovered=${totalRecovered}, outstanding=${currentOutstanding}`);
 
     if (recoveryAmount > currentOutstanding) {
       throw new Error(`Recovery amount (₹${recoveryAmount}) exceeds outstanding (₹${currentOutstanding})`);
@@ -883,8 +885,10 @@ export const recordBounceRecovery = async (parentChequeId, recoveryData, userId)
     }
 
     // Update parent cheque's recovery tracking
+    // Outstanding = Original Amount + Bounce Fine - Total Recovered
     const newTotalRecovered = (parentCheque.totalRecovered || 0) + recoveryAmount;
-    const newOutstanding = parentCheque.amount - newTotalRecovered;
+    const totalAmountWithFine = parentCheque.amount + (parentCheque.bounceFine || 0);
+    const newOutstanding = totalAmountWithFine - newTotalRecovered;
 
     parentCheque.totalRecovered = newTotalRecovered;
     parentCheque.outstandingAmount = Math.max(0, newOutstanding);

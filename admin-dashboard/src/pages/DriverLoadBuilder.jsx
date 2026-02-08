@@ -1601,7 +1601,7 @@ export default function DriverLoadBuilder() {
                           >
                             View
                           </button>
-                          {load.status !== 'Completed' && (
+                          {load.status !== 'Completed' && !load.collectionId && (
                             <>
                               <button
                                 onClick={() => handleEditLoad(load)}
@@ -1618,6 +1618,11 @@ export default function DriverLoadBuilder() {
                                 🗑️ Delete
                               </button>
                             </>
+                          )}
+                          {load.collectionId && (
+                            <span className="px-2 py-1 text-xs bg-emerald-100 text-emerald-700 rounded" title="Settlement saved - cannot delete">
+                              ✓ Settled
+                            </span>
                           )}
                         </div>
                       </td>

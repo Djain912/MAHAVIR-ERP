@@ -2562,45 +2562,20 @@ const CollectionDetails = () => {
           }
         });
         
-        // 3. Bounce Received Allocations (new cheques deposited as recovery - stored as regular cheques, NOT bounce cheques)
-        bounceReceivedAllocations.forEach((allocation, index) => {
-          console.log(`[Cheque] Bounce Allocation ${index}:`, {
-            chequeAmount: allocation.chequeAmount,
-            chequeNumber: allocation.chequeNumber,
-            hasAmount: allocation.chequeAmount > 0,
-            hasChequeNumber: !!allocation.chequeNumber,
-            willCreate: allocation.chequeAmount > 0 && allocation.chequeNumber
-          });
-          
-          if (allocation.chequeAmount > 0 && allocation.chequeNumber) {
-            console.log(`[OK] Creating recovery cheque for: ${allocation.chequeNumber}`);
-            allCheques.push({
-              collectionId: collectionId,
-              driverId: collection.driverId._id || collection.driverId,
-              retailerId: allocation.shopId,
-              retailerName: allocation.shopName,
-              shopType: allocation.shopType,
-              chequeNumber: allocation.chequeNumber,
-              chequeDate: allocation.chequeDate,
-              depositDate: allocation.chequeDate || new Date(),
-              bankName: allocation.bankName,
-              amount: allocation.chequeAmount,
-              status: 'Pending',
-              remarks: `Recovery from bounce - ${allocation.remarks || ''}`,
-              source: 'Direct Collection' // Store as regular cheque, NOT as bounce cheque
-            });
-          } else {
-            console.log(`[Skip] Skipping bounce allocation ${index}:`, {
-              reason: !allocation.chequeAmount ? 'No cheque amount' : 'No cheque number'
-            });
-          }
-        });
+        // 3. Bounce Received Allocations - SKIPPED HERE
+        // Recovery cheques are already created by recordBounceRecovery() API call in STEP 1 above
+        // That API properly links the recovery cheque to the parent bounced cheque with:
+        // - parentChequeId: links to bounced cheque
+        // - isRecoveryCheque: true
+        // - bounceRecoveryMethod: 'Cash' or 'Cheque'
+        // Creating another cheque here would result in duplicates!
+        console.log(`[Cheque] Bounce Received Allocations: ${bounceReceivedAllocations.length} - SKIPPED (already handled by recordBounceRecovery API)`);
         
         console.log('[Cheque] Total cheques to create:', allCheques.length);
         console.log('[Cheque] Breakdown:');
         console.log('  - Main Cheque Allocations:', chequeAllocations.length);
         console.log('  - Credit Received Cheques:', creditReceivedAllocations.filter(a => a.chequeAmount > 0 && a.chequeNumber).length);
-        console.log('  - Bounce Received Cheques:', bounceReceivedAllocations.filter(a => a.chequeAmount > 0 && a.chequeNumber).length);
+        console.log('  - Bounce Received Cheques: 0 (handled by recordBounceRecovery)');
         console.log('[Cheque] All Cheques Details:', JSON.stringify(allCheques, null, 2));
         
         // Create all cheques in Cheque Management
@@ -3434,6 +3409,7 @@ const CollectionDetails = () => {
                    {/* Date */}
                   <div className="col-span-2">
                     <input
+                      ref={firstInputRef}
                       type="date"
                       value={chequeForm.chequeDate}
                       onChange={(e) => setChequeForm({ ...chequeForm, chequeDate: e.target.value })}
@@ -3482,7 +3458,6 @@ const CollectionDetails = () => {
                   {/* Shop Name */}
                   <div className="col-span-3 relative">
                     <input
-                      ref={firstInputRef}
                       type="text"
                       value={shopSearchTerm || chequeForm.shopName}
                       onChange={(e) => {
@@ -3511,15 +3486,14 @@ const CollectionDetails = () => {
                       </div>
                     )}
                   </div>
-                  {/* Bill Type */}
+                  {/* Bill Type - Disabled, always Picklist */}
                   <div className="col-span-1">
                     <select
-                      value={chequeForm.billType}
-                      onChange={(e) => setChequeForm({ ...chequeForm, billType: e.target.value })}
-                      className="w-full border border-gray-400 rounded px-1 py-1.5 text-xs focus:ring-2 focus:ring-gray-500"
+                      value="Picklist"
+                      disabled
+                      className="w-full border border-gray-400 rounded px-1 py-1.5 text-xs bg-gray-200 text-gray-600 cursor-not-allowed"
                     >
                       <option value="Picklist">Picklist</option>
-                      <option value="Counter">Counter</option>
                     </select>
                   </div>
                  
@@ -3666,13 +3640,25 @@ const CollectionDetails = () => {
                   </div>
                 </div>
                 
-                {/* Row 1: Shop, Bill Type, Driver, MGR */}
+                {/* Row 1: Invoice, Shop, Amount, Bill Type, Remarks */}
                 <div className="grid grid-cols-12 gap-2 mb-2">
-                  {/* Shop Name */}
-                  <div className="col-span-4 relative">
-                    <label className="block text-xs font-bold text-gray-600 mb-1">Shop Name *</label>
+                  {/* Invoice Number */}
+                  <div className="col-span-2">
+                    <label className="block text-xs font-bold text-gray-600 mb-1">Invoice # *</label>
                     <input
                       ref={firstInputRef}
+                      type="text"
+                      value={creditForm.invoiceNumber}
+                      onChange={(e) => setCreditForm({ ...creditForm, invoiceNumber: e.target.value })}
+                      onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddCredit)}
+                      className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs focus:ring-2 focus:ring-gray-500"
+                      placeholder="Invoice number"
+                    />
+                  </div>
+                  {/* Shop Name */}
+                  <div className="col-span-3 relative">
+                    <label className="block text-xs font-bold text-gray-600 mb-1">Shop Name *</label>
+                    <input
                       type="text"
                       value={shopSearchTerm || creditForm.shopName}
                       onChange={(e) => {
@@ -3701,19 +3687,19 @@ const CollectionDetails = () => {
                       </div>
                     )}
                   </div>
-                  {/* Invoice Number */}
-                  <div className="col-span-4">
-                    <label className="block text-xs font-bold text-gray-600 mb-1">Invoice #</label>
+                  {/* Credit Amount */}
+                  <div className="col-span-2">
+                    <label className="block text-xs font-bold text-gray-600 mb-1">Amount *</label>
                     <input
-                      type="text"
-                      value={creditForm.invoiceNumber}
-                      onChange={(e) => setCreditForm({ ...creditForm, invoiceNumber: e.target.value })}
+                      type="number"
+                      value={creditForm.creditAmount}
+                      onChange={(e) => setCreditForm({ ...creditForm, creditAmount: e.target.value })}
                       onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddCredit)}
                       className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs focus:ring-2 focus:ring-gray-500"
-                      placeholder="Invoice number"
+                      placeholder="Credit ₹"
                     />
                   </div>
-                  {/* Bill Type - Only Picklist (Counter Sales credit auto-allocated, Manual not used) */}
+                  {/* Bill Type - Only Picklist */}
                   <div className="col-span-2">
                     <label className="block text-xs font-bold text-gray-600 mb-1">Bill Type</label>
                     <select
@@ -3724,23 +3710,9 @@ const CollectionDetails = () => {
                       <option value="Picklist">Picklist</option>
                       {/* Counter Sales & Manual excluded */}
                     </select>
-                    <div className="text-xs text-gray-400 mt-0.5">Counter Sales credit is auto-allocated</div>
                   </div>
-                  {/* Credit Amount */}
-                  <div className="col-span-4">
-                    <label className="block text-xs font-bold text-gray-600 mb-1">Credit Amount *</label>
-                    <input
-                      type="number"
-                      value={creditForm.creditAmount}
-                      onChange={(e) => setCreditForm({ ...creditForm, creditAmount: e.target.value })}
-                      onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddCredit)}
-                      className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs focus:ring-2 focus:ring-gray-500"
-                      placeholder="Credit ₹"
-                    />
-                  </div>
-                  
                   {/* Remarks */}
-                  <div className="col-span-4">
+                  <div className="col-span-3">
                     <label className="block text-xs font-bold text-gray-600 mb-1">Remarks</label>
                     <input
                       type="text"
@@ -3751,10 +3723,9 @@ const CollectionDetails = () => {
                       placeholder="Optional notes"
                     />
                   </div>
-                  
                 </div>
 
-                {/* Row 2: Credit Amount, Invoice, Remarks */}
+                {/* Row 2: Driver, MGR */}
                 <div className="grid grid-cols-12 gap-2">
                   {/* Driver (who submitted collection) */}
                   <div className="col-span-3">

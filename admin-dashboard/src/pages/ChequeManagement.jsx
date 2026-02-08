@@ -362,7 +362,8 @@ const ChequeManagement = () => {
 
     const amount = parseFloat(recoveryData.recoveryAmount);
     // Use database outstandingAmount (includes bounce fine of ₹590)
-    const outstandingAmount = selectedChequeForRecovery.outstandingAmount || (selectedChequeForRecovery.amount - (selectedChequeForRecovery.totalRecovered || 0));
+    const bounceFine = selectedChequeForRecovery.bounceFine || 0;
+    const outstandingAmount = selectedChequeForRecovery.outstandingAmount || ((selectedChequeForRecovery.amount + bounceFine) - (selectedChequeForRecovery.totalRecovered || 0));
     
     if (amount > outstandingAmount) {
       alert(`Recovery amount cannot exceed outstanding amount of ₹${outstandingAmount.toLocaleString()}`);
@@ -380,7 +381,8 @@ const ChequeManagement = () => {
       // Update parent cheque with recovery tracking
       const newTotalRecovered = (selectedChequeForRecovery.totalRecovered || 0) + amount;
       // Calculate new outstanding from current outstandingAmount (which includes bounce fine)
-      const currentOutstanding = selectedChequeForRecovery.outstandingAmount || (selectedChequeForRecovery.amount - (selectedChequeForRecovery.totalRecovered || 0));
+      const currentBounceFine = selectedChequeForRecovery.bounceFine || 0;
+      const currentOutstanding = selectedChequeForRecovery.outstandingAmount || ((selectedChequeForRecovery.amount + currentBounceFine) - (selectedChequeForRecovery.totalRecovered || 0));
       const newOutstanding = currentOutstanding - amount;
       
       await chequeService.updateCheque(selectedChequeForRecovery._id, {
@@ -809,7 +811,9 @@ const ChequeManagement = () => {
                 const hasRecoveries = recoveryCheques.length > 0;
                 const isExpanded = expandedRows.has(cheque._id);
                 // Use database outstandingAmount (includes bounce fine of ₹590 for bounced cheques)
-                const outstandingAmount = cheque.outstandingAmount || (cheque.amount - (cheque.totalRecovered || 0));
+                // Fallback: amount + bounceFine - totalRecovered
+                const bounceFine = cheque.bounceFine || 0;
+                const outstandingAmount = cheque.outstandingAmount || ((cheque.amount + bounceFine) - (cheque.totalRecovered || 0));
                 
                 return (
                   <React.Fragment key={cheque._id}>
@@ -1078,7 +1082,7 @@ const ChequeManagement = () => {
                   const hasRecoveries = recoveryCheques.length > 0;
                   const isExpanded = expandedRows.has(cheque._id);
                   // Use database outstandingAmount (includes bounce fine of ₹590 for bounced cheques)
-                  const outstandingAmount = cheque.outstandingAmount || (cheque.amount - (cheque.totalRecovered || 0));
+                  const outstandingAmount = cheque.outstandingAmount || ((cheque.amount + (cheque.bounceFine || 0)) - (cheque.totalRecovered || 0));
                   
                   return (
                     <div key={cheque._id} className="px-6 py-4 hover:bg-slate-50">
@@ -1312,7 +1316,7 @@ const ChequeManagement = () => {
                 <div className="col-span-2">
                   <span className="text-gray-600">Outstanding Amount:</span>
                   <span className="ml-2 font-bold text-black">
-                    ₹{(selectedChequeForRecovery.amount - (selectedChequeForRecovery.totalRecovered || 0)).toLocaleString()}
+                    ₹{((selectedChequeForRecovery.amount + (selectedChequeForRecovery.bounceFine || 0)) - (selectedChequeForRecovery.totalRecovered || 0)).toLocaleString()}
                   </span>
                 </div>
               </div>
@@ -1348,7 +1352,7 @@ const ChequeManagement = () => {
                 value={recoveryData.recoveryAmount}
                 onChange={(e) => setRecoveryData({...recoveryData, recoveryAmount: e.target.value})}
                 min="0"
-                max={selectedChequeForRecovery.amount - (selectedChequeForRecovery.totalRecovered || 0)}
+                max={(selectedChequeForRecovery.amount + (selectedChequeForRecovery.bounceFine || 0)) - (selectedChequeForRecovery.totalRecovered || 0)}
               />
               
               {/* Cheque Details (shown only if recovery method is Cheque) */}
@@ -1413,7 +1417,7 @@ const ChequeManagement = () => {
                     <div className="flex justify-between border-t border-black pt-1">
                       <span className="text-gray-600">Remaining Outstanding:</span>
                       <span className="font-bold text-black">
-                        ₹{(selectedChequeForRecovery.amount - (selectedChequeForRecovery.totalRecovered || 0) - parseFloat(recoveryData.recoveryAmount)).toLocaleString()}
+                        ₹{((selectedChequeForRecovery.amount + (selectedChequeForRecovery.bounceFine || 0)) - (selectedChequeForRecovery.totalRecovered || 0) - parseFloat(recoveryData.recoveryAmount)).toLocaleString()}
                       </span>
                     </div>
                   </div>

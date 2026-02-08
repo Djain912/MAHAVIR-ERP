@@ -25,8 +25,8 @@ const CreditManagement = () => {
   const [showTransactionModal, setShowTransactionModal] = useState(false);
   const [syncing, setSyncing] = useState(false);
   
-  // NEW: Main Tab state - 'invoices', 'parties', or 'allLedger' (Invoice Report is default)
-  const [mainTab, setMainTab] = useState('invoices');
+  // NEW: Main Tab state - 'allLedger', 'invoices', or 'parties' (All Parties Ledger is default)
+  const [mainTab, setMainTab] = useState('allLedger');
   
   // NEW: Invoice Report state
   const [invoiceReportData, setInvoiceReportData] = useState(null);
@@ -54,6 +54,13 @@ const CreditManagement = () => {
     search: '',
     bankPaymentStartDate: '',
     bankPaymentEndDate: ''
+  });
+  
+  // PRELOAD STATE: Track if tabs are preloaded for instant switching
+  const [preloadStatus, setPreloadStatus] = useState({
+    allLedger: false,
+    invoices: false,
+    parties: false
   });
   
   // NEW: Invoice Ledger Modal state
@@ -120,9 +127,11 @@ const CreditManagement = () => {
   
   console.log('[CreditManagement] loaded - User:', user, 'isAdmin:', isAdmin);
 
+  // Re-fetch party-wise data when filters change (only if already visible or preloaded)
   useEffect(() => {
-    fetchCreditRecords();
-    fetchSummary();
+    if (mainTab === 'parties' || preloadStatus.parties) {
+      fetchCreditRecords();
+    }
   }, [filters]);
 
   const fetchCreditRecords = async () => {
@@ -321,24 +330,50 @@ const CreditManagement = () => {
     }
   };
 
-  // BACKGROUND LOAD: Load all tabs data on component mount (non-blocking)
+  // BACKGROUND PRELOAD: Load ALL tabs data on component mount (non-blocking, parallel)
+  // This ensures instant tab switching with no latency
   useEffect(() => {
-    // Load all data in background so it's ready when user switches tabs
-    fetchInvoiceReport();
-    fetchAllLedgerEntries(1);
-    // fetchCreditRecords is already called in another useEffect
+    console.log('[Preload] Starting background preload of all tabs...');
+    
+    // Load all three tabs in parallel for instant switching
+    const preloadAllTabs = async () => {
+      // Parallel fetch for maximum speed
+      const promises = [
+        // All Ledger (default tab)
+        fetchAllLedgerEntries(1).then(() => {
+          setPreloadStatus(prev => ({ ...prev, allLedger: true }));
+          console.log('[Preload] ✅ All Ledger ready');
+        }),
+        // Invoice Report
+        fetchInvoiceReport().then(() => {
+          setPreloadStatus(prev => ({ ...prev, invoices: true }));
+          console.log('[Preload] ✅ Invoice Report ready');
+        }),
+        // Party-wise Credit (fetchCreditRecords)
+        fetchCreditRecords().then(() => {
+          setPreloadStatus(prev => ({ ...prev, parties: true }));
+          console.log('[Preload] ✅ Party-wise Credit ready');
+        })
+      ];
+      
+      await Promise.allSettled(promises);
+      console.log('[Preload] All tabs preloaded and ready for instant switching!');
+    };
+    
+    preloadAllTabs();
+    fetchSummary(); // Also load summary
   }, []); // Only on mount
 
-  // Load all ledger when filters change
+  // Load all ledger when filters change (but don't block if already visible)
   useEffect(() => {
-    if (mainTab === 'allLedger') {
+    if (mainTab === 'allLedger' || preloadStatus.allLedger) {
       fetchAllLedgerEntries(1);
     }
   }, [allLedgerFilters]);
 
   // Fetch invoice report when filters change
   useEffect(() => {
-    if (mainTab === 'invoices') {
+    if (mainTab === 'invoices' || preloadStatus.invoices) {
       fetchInvoiceReport();
     }
   }, [invoiceFilters]);
@@ -589,8 +624,18 @@ const CreditManagement = () => {
         </div>
       </div>
 
-      {/* Main Tabs - Spreadsheet Style (Reordered: Invoice Report > Party-wise > All Ledger) */}
+      {/* Main Tabs - Spreadsheet Style (Order: All Parties Ledger > Invoice Report > Party-wise Credit) */}
       <div className="flex gap-0 mb-2 border-b-2 border-black">
+        <button
+          onClick={() => setMainTab('allLedger')}
+          className={`px-4 py-1.5 text-[11px] font-bold border-t border-l border-r border-black -mb-[2px] ${
+            mainTab === 'allLedger'
+              ? 'bg-white text-black border-b-2 border-b-white'
+              : 'bg-gray-200 text-gray-600 hover:bg-gray-100'
+          }`}
+        >
+          📋 All Parties Ledger
+        </button>
         <button
           onClick={() => setMainTab('invoices')}
           className={`px-4 py-1.5 text-[11px] font-bold border-t border-l border-r border-black -mb-[2px] ${
@@ -610,16 +655,6 @@ const CreditManagement = () => {
           }`}
         >
           👥 Party-wise Credit
-        </button>
-        <button
-          onClick={() => setMainTab('allLedger')}
-          className={`px-4 py-1.5 text-[11px] font-bold border-t border-l border-r border-black -mb-[2px] ${
-            mainTab === 'allLedger'
-              ? 'bg-white text-black border-b-2 border-b-white'
-              : 'bg-gray-200 text-gray-600 hover:bg-gray-100'
-          }`}
-        >
-          📋 All Parties Ledger
         </button>
       </div>
 

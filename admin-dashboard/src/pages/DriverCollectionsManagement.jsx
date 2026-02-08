@@ -327,34 +327,40 @@ export default function DriverCollectionsManagement() {
 
         
 
-        {/* Summary Cards */}
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-3">
+        {/* Summary Cards - Picklist Only */}
+        <div className="grid grid-cols-2 md:grid-cols-6 gap-3 mb-3">
           <div className="bg-blue-50 border border-blue-300 rounded p-3">
             <div className="text-xs text-blue-700 font-bold mb-1">Total Collections</div>
             <div className="text-xl font-bold text-blue-900">{filteredCollections.length}</div>
           </div>
-          <div className="bg-emerald-50 border border-emerald-300 rounded p-3">
-            <div className="text-xs text-emerald-700 font-bold mb-1">Cash Collected</div>
-            <div className="text-xl font-bold text-emerald-900">
-              ₹{filteredCollections.reduce((sum, c) => sum + (c.grandTotals?.totalCashCollected || c.totalCashCollected || 0), 0).toLocaleString()}
+          <div className="bg-slate-50 border border-slate-300 rounded p-3">
+            <div className="text-xs text-slate-700 font-bold mb-1">Expected (Picklist)</div>
+            <div className="text-xl font-bold text-slate-900">
+              ₹{filteredCollections.reduce((sum, c) => sum + (c.picklistCollection?.expectedAmount || 0), 0).toLocaleString()}
             </div>
           </div>
-          <div className="bg-gray-50 border border-gray-400 rounded p-3">
-            <div className="text-xs text-gray-700 font-bold mb-1">Total Cheques</div>
-            <div className="text-xl font-bold text-gray-900">
-              ₹{filteredCollections.reduce((sum, c) => sum + (c.grandTotals?.totalChequeCollected || c.totalChequeReceived || 0), 0).toLocaleString()}
+          <div className="bg-emerald-50 border border-emerald-300 rounded p-3">
+            <div className="text-xs text-emerald-700 font-bold mb-1">Cash (Picklist)</div>
+            <div className="text-xl font-bold text-emerald-900">
+              ₹{filteredCollections.reduce((sum, c) => sum + (c.picklistCollection?.cashCollection?.totalCash || 0), 0).toLocaleString()}
+            </div>
+          </div>
+          <div className="bg-purple-50 border border-purple-300 rounded p-3">
+            <div className="text-xs text-purple-700 font-bold mb-1">Cheque (Picklist)</div>
+            <div className="text-xl font-bold text-purple-900">
+              ₹{filteredCollections.reduce((sum, c) => sum + (c.picklistCollection?.chequeAmount || 0), 0).toLocaleString()}
             </div>
           </div>
           <div className="bg-amber-50 border border-amber-300 rounded p-3">
-            <div className="text-xs text-amber-700 font-bold mb-1">Credit Given</div>
+            <div className="text-xs text-amber-700 font-bold mb-1">Credit (Picklist)</div>
             <div className="text-xl font-bold text-amber-900">
-              ₹{filteredCollections.reduce((sum, c) => sum + (c.totalCreditGiven || 0), 0).toLocaleString()}
+              ₹{filteredCollections.reduce((sum, c) => sum + (c.picklistCollection?.creditAmount || 0), 0).toLocaleString()}
             </div>
           </div>
           <div className="bg-rose-50 border border-rose-300 rounded p-3">
-            <div className="text-xs text-rose-700 font-bold mb-1">Bill Cancelled</div>
+            <div className="text-xs text-rose-700 font-bold mb-1">Cancelled (Picklist)</div>
             <div className="text-xl font-bold text-rose-900">
-              ₹{filteredCollections.reduce((sum, c) => sum + (c.totalBillCancelAmount || 0), 0).toLocaleString()}
+              ₹{filteredCollections.reduce((sum, c) => sum + (c.picklistCollection?.totalBillCancelAmount || 0), 0).toLocaleString()}
             </div>
           </div>
         </div>
@@ -426,8 +432,8 @@ export default function DriverCollectionsManagement() {
                   <th className="px-3 py-2 text-right text-xs font-bold text-gray-700 uppercase">Cheque</th>
                   <th className="px-3 py-2 text-right text-xs font-bold text-gray-700 uppercase">Credit</th>
                   <th className="px-3 py-2 text-right text-xs font-bold text-gray-700 uppercase">Cancelled</th>
-                  <th className="px-3 py-2 text-right text-xs font-bold text-gray-700 uppercase">Bottles</th>
-                  <th className="px-3 py-2 text-right text-xs font-bold text-gray-700 uppercase">Variance</th>
+                  <th className="px-3 py-2 text-right text-xs font-bold text-gray-700 uppercase">Expense</th>
+                  <th className="px-3 py-2 text-right text-xs font-bold text-gray-700 uppercase">RGB</th>
                   <th className="px-3 py-2 text-center text-xs font-bold text-gray-700 uppercase">Actions</th>
                   <th className="px-3 py-2 text-center text-xs font-bold text-gray-700 uppercase">Status</th>
                 </tr>
@@ -450,32 +456,28 @@ export default function DriverCollectionsManagement() {
                         <div className="text-[11px] text-[#000]">{collection.driverId?.phone}</div>
                       </td>
                       <td className="px-3 py-2 whitespace-nowrap text-[13px] text-[#000] text-right currency-cell border-r border-b border-[#d4d4d4]">
-                        ₹{collection.expectedCash?.toLocaleString()}
+                        ₹{(collection.picklistCollection?.expectedAmount || 0).toLocaleString()}
                       </td>
                       <td className="px-3 py-2 whitespace-nowrap text-[13px] text-[#107c10] text-right currency-cell border-r border-b border-[#d4d4d4]">
-                        ₹{((collection.grandTotals?.totalCashCollected || collection.totalCashCollected || 0) + 
-                           (collection.grandTotals?.totalCreditReceived || collection.creditReceivedCash || 0) + 
-                           (collection.grandTotals?.totalBounceReceived || collection.bounceReceivedCash || 0)).toLocaleString()}
+                        ₹{(collection.picklistCollection?.cashCollection?.totalCash || 0).toLocaleString()}
                       </td>
                       <td className="px-3 py-2 whitespace-nowrap text-[13px] text-[#8764b8] text-right currency-cell border-r border-b border-[#d4d4d4]">
-                        ₹{((collection.grandTotals?.totalChequeCollected || collection.totalChequeReceived || 0) + 
-                           (collection.creditReceivedCheque || 0) + 
-                           (collection.bounceReceivedCheque || 0)).toLocaleString()}
+                        ₹{(collection.picklistCollection?.chequeAmount || 0).toLocaleString()}
                       </td>
                       <td className="px-3 py-2 whitespace-nowrap text-[13px] text-[#d83b01] text-right currency-cell border-r border-b border-[#d4d4d4]">
-                        ₹{(collection.grandTotals?.totalCreditGiven || collection.totalCreditGiven || 0).toLocaleString()}
+                        ₹{(collection.picklistCollection?.creditAmount || 0).toLocaleString()}
                       </td>
                       <td className="px-3 py-2 whitespace-nowrap text-[13px] border-r border-b border-[#d4d4d4]">
-                        {collection.billCancelItems?.length > 0 ? (
+                        {(collection.picklistCollection?.billCancelItems?.length > 0) ? (
                           <div className="group relative text-right">
                             <span className="text-[#c50f1f] font-medium cursor-help currency-cell">
-                              ₹{(collection.totalBillCancelAmount || 0).toLocaleString()}
-                              <span className="text-[11px] ml-1">({collection.billCancelItems.length})</span>
+                              ₹{(collection.picklistCollection?.totalBillCancelAmount || 0).toLocaleString()}
+                              <span className="text-[11px] ml-1">({collection.picklistCollection?.billCancelItems?.length})</span>
                             </span>
                             {/* Tooltip with details */}
                             <div className="hidden group-hover:block absolute z-10 bg-white border-2 border-[#d4d4d4] p-2 left-0 top-full mt-1 min-w-[200px]" style={{boxShadow: '0 2px 8px rgba(0,0,0,0.15)'}}>
                               <div className="text-[13px] font-bold text-[#c50f1f] mb-1">Cancelled Products:</div>
-                              {collection.billCancelItems.map((item, idx) => (
+                              {collection.picklistCollection?.billCancelItems?.map((item, idx) => (
                                 <div key={idx} className="text-[11px] text-[#000] mb-1 border-b border-[#e0e0e0] pb-1">
                                   <div className="font-medium">{item.productName}</div>
                                   <div className="text-[#000]">Qty: {item.quantity} × ₹{item.price} = ₹{item.total}</div>
@@ -487,11 +489,11 @@ export default function DriverCollectionsManagement() {
                           <span className="text-[#999] text-right block">-</span>
                         )}
                       </td>
-                      <td className="px-3 py-2 whitespace-nowrap text-[13px] text-[#000] text-right number-cell border-r border-b border-[#d4d4d4]">
-                        {collection.emptyBottlesReceived || 0}
+                      <td className="px-3 py-2 whitespace-nowrap text-[13px] text-[#ca5010] text-right currency-cell border-r border-b border-[#d4d4d4]">
+                        ₹{(collection.driverSummary?.totalExpenseAmount || 0).toLocaleString()}
                       </td>
-                      <td className={`px-3 py-2 whitespace-nowrap text-[13px] font-bold text-right currency-cell border-r border-b border-[#d4d4d4] ${getVarianceColor(collection.variance)}`}>
-                        {collection.variance >= 0 ? '+' : ''}₹{collection.variance?.toLocaleString()}
+                      <td className="px-3 py-2 whitespace-nowrap text-[13px] text-[#0078d4] text-right number-cell border-r border-b border-[#d4d4d4]">
+                        {collection.emptyBottlesReceived || 0}
                       </td>
                       <td className="px-3 py-2 whitespace-nowrap text-center border-r border-b border-[#d4d4d4]">
                         <button

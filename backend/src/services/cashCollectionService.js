@@ -15,6 +15,59 @@ import * as creditManagementService from './creditManagementService.js';
 import { createLedgerEntry } from './creditLedgerService.js';
 
 /**
+ * Helper to extract ObjectId from string, object, or populated document
+ * Handles cases where orderId might be "[object Object]" or a populated object
+ */
+const extractObjectId = (value) => {
+  if (!value) return null;
+  
+  // If it's already a valid ObjectId, return as is
+  if (mongoose.Types.ObjectId.isValid(value) && typeof value !== 'object') {
+    return value;
+  }
+  
+  // If it's an object with _id, extract _id
+  if (typeof value === 'object' && value._id) {
+    return value._id.toString ? value._id.toString() : String(value._id);
+  }
+  
+  // If it's an ObjectId instance
+  if (value instanceof mongoose.Types.ObjectId) {
+    return value.toString();
+  }
+  
+  // If it's a string that looks like "[object Object]", return null
+  if (typeof value === 'string' && value.includes('[object')) {
+    console.warn(`⚠️ Invalid ObjectId string detected: "${value}"`);
+    return null;
+  }
+  
+  // Check if it's a valid ObjectId string
+  if (typeof value === 'string' && mongoose.Types.ObjectId.isValid(value)) {
+    return value;
+  }
+  
+  console.warn(`⚠️ Could not extract ObjectId from:`, value);
+  return null;
+};
+
+/**
+ * Clean billCancelItems to ensure orderIds are valid ObjectIds
+ */
+const cleanBillCancelItems = (items) => {
+  if (!items || !Array.isArray(items)) return [];
+  
+  return items.map(item => ({
+    ...item,
+    orderId: extractObjectId(item.orderId),
+    productId: extractObjectId(item.productId),
+  })).filter(item => {
+    // Only include items that have valid data
+    return item.productName && item.quantity >= 0;
+  });
+};
+
+/**
  * Submit a new cash collection
  */
 export const submitCashCollection = async (collectionData) => {
@@ -160,6 +213,25 @@ export const submitCashCollection = async (collectionData) => {
   
   const previousVariance = lastCollection?.cumulativeVariance || 0;
 
+  // Clean billCancelItems to ensure valid ObjectIds
+  const cleanedBillCancelItems = cleanBillCancelItems(billCancelItems);
+  
+  // Clean counterSalesCollection billCancelItems
+  const cleanedCounterSalesCollection = counterSalesCollection ? {
+    ...counterSalesCollection,
+    billCancelItems: cleanBillCancelItems(counterSalesCollection.billCancelItems),
+    orders: counterSalesCollection.orders?.map(order => ({
+      ...order,
+      billCancelItems: cleanBillCancelItems(order.billCancelItems),
+    })) || [],
+  } : undefined;
+  
+  // Clean picklistCollection billCancelItems
+  const cleanedPicklistCollection = picklistCollection ? {
+    ...picklistCollection,
+    billCancelItems: cleanBillCancelItems(picklistCollection.billCancelItems),
+  } : undefined;
+
   // Create cash collection with both old and new schema support
   const cashCollection = new CashCollection({
     driverId,
@@ -180,8 +252,8 @@ export const submitCashCollection = async (collectionData) => {
     emptyBottlesReceived: emptyBottlesReceived || commonCollection?.emptyBottlesReceived || 0,
     returnedFullCrates: returnedFullCrates || 0,
     returnedEmptyCrates: returnedEmptyCrates || 0,
-    // NEW FIELDS - Bill Cancel Items
-    billCancelItems: billCancelItems || [],
+    // NEW FIELDS - Bill Cancel Items (cleaned)
+    billCancelItems: cleanedBillCancelItems,
     totalBillCancelAmount: totalBillCancelAmount || 0,
     // OTHER NEW FIELDS
     invoiceNumber: invoiceNumber || '',
@@ -194,11 +266,11 @@ export const submitCashCollection = async (collectionData) => {
     notes,
     status: 'Submitted',
     
-    // NEW V2 SCHEMA - Dispatch Type Specific Collections
+    // NEW V2 SCHEMA - Dispatch Type Specific Collections (cleaned)
     dispatchType: dispatchType || 'Combined',
-    picklistCollection: picklistCollection || undefined,
+    picklistCollection: cleanedPicklistCollection,
     manualProductsCollection: manualProductsCollection || undefined,
-    counterSalesCollection: counterSalesCollection || undefined,
+    counterSalesCollection: cleanedCounterSalesCollection,
     
     // COMMON COLLECTION - Credit/Bounce Received, Bottles, Expenses
     commonCollection: commonCollection || undefined,
@@ -518,6 +590,20 @@ export const submitCashCollection = async (collectionData) => {
   }, null, 2));
 
   await cashCollection.save();
+
+  // ========== UPDATE DRIVER LOAD WITH COLLECTION ID ==========
+  // This links the settlement to the driver load so we know settlement is saved
+  // Also mark status as 'Completed' so driver can be assigned a new load
+  if (driverLoadId && driverLoad) {
+    await DriverLoad.findByIdAndUpdate(driverLoadId, {
+      collectionId: cashCollection._id,
+      collectionStatus: 'Partial', // Mark as Partial until fully verified
+      status: 'Completed', // Mark load as completed so driver can get new assignment
+      completedAt: new Date(),
+      totalCollected: cashCollection.totalCashCollected + (cashCollection.totalChequeReceived || 0)
+    });
+    console.log(`✅ Linked CashCollection ${cashCollection._id} to DriverLoad ${driverLoadId} and marked as Completed`);
+  }
 
   // DEBUG: Verify saved data
   const savedCollection = await CashCollection.findById(cashCollection._id);

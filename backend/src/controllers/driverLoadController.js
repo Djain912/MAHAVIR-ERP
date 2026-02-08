@@ -1390,23 +1390,45 @@ export const getDriverLoads = async (req, res) => {
       .limit(parseInt(limit))
       .lean();
 
+    // Get all load IDs to check for existing settlements
+    const loadIds = loads.map(l => l._id);
+    
+    // Find CashCollections that reference these driver loads (fallback for old data)
+    const CashCollection = (await import('../models/CashCollection.js')).default;
+    const existingSettlements = await CashCollection.find({
+      driverLoadId: { $in: loadIds }
+    }).select('_id driverLoadId').lean();
+    
+    // Create a map of driverLoadId -> collectionId for quick lookup
+    const settlementMap = {};
+    existingSettlements.forEach(s => {
+      settlementMap[s.driverLoadId.toString()] = s._id;
+    });
+
     // Transform loads for frontend
-    const transformedLoads = loads.map(load => ({
-      _id: load._id,
-      loadNumber: load.loadNumber,
-      driverId: load.driverId,
-      driverName: load.driverName,
-      scheduledDate: load.scheduledDate,
-      loadDate: load.loadDate,
-      status: load.status,
-      vehicleNumber: load.vehicleNumber,
-      pickListItems: load.pickListItems || [],
-      manualProducts: load.manualProducts || [],
-      counterSaleOrders: load.counterSaleOrders || [],
-      totalValue: (load.pickListTotals?.totalMrpValue || 0) + 
-        (load.manualProducts || []).reduce((sum, p) => sum + ((p.mrp || 0) * (p.quantity || 0)), 0) +
-        (load.counterSaleOrders || []).reduce((sum, o) => sum + (o.totalAmount || 0), 0)
-    }));
+    const transformedLoads = loads.map(load => {
+      // Check if collectionId exists on load OR if there's a CashCollection referencing this load
+      const hasSettlement = load.collectionId || settlementMap[load._id.toString()];
+      
+      return {
+        _id: load._id,
+        loadNumber: load.loadNumber,
+        driverId: load.driverId,
+        driverName: load.driverName,
+        scheduledDate: load.scheduledDate,
+        loadDate: load.loadDate,
+        status: load.status,
+        vehicleNumber: load.vehicleNumber,
+        pickListItems: load.pickListItems || [],
+        manualProducts: load.manualProducts || [],
+        counterSaleOrders: load.counterSaleOrders || [],
+        collectionId: hasSettlement || null, // If exists, settlement is saved
+        collectionStatus: load.collectionStatus || 'Pending',
+        totalValue: (load.pickListTotals?.totalMrpValue || 0) + 
+          (load.manualProducts || []).reduce((sum, p) => sum + ((p.mrp || 0) * (p.quantity || 0)), 0) +
+          (load.counterSaleOrders || []).reduce((sum, o) => sum + (o.totalAmount || 0), 0)
+      };
+    });
 
     const total = await DriverLoad.countDocuments(filter);
 
@@ -1692,6 +1714,19 @@ export const deleteDriverLoad = async (req, res) => {
     if (!driverLoad) {
       await session.abortTransaction();
       return res.status(404).json({ success: false, message: 'Driver load not found' });
+    }
+
+    // ========== SETTLEMENT CHECK: Prevent deletion if settlement exists ==========
+    // Check both: collectionId on DriverLoad AND CashCollection with driverLoadId (fallback for old data)
+    const CashCollection = (await import('../models/CashCollection.js')).default;
+    const existingSettlement = await CashCollection.findOne({ driverLoadId: loadId }).session(session);
+    
+    if (driverLoad.collectionId || existingSettlement) {
+      await session.abortTransaction();
+      return res.status(400).json({ 
+        success: false, 
+        message: 'Cannot delete this load - settlement has already been saved. Please delete the settlement first from Driver Collections.' 
+      });
     }
 
     console.log(`\n🗑️ DELETING Driver Load ${driverLoad.loadNumber} (Status: ${driverLoad.status}, isDraft: ${driverLoad.isDraft})...`);

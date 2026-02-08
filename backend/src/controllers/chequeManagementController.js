@@ -80,10 +80,14 @@ export const updateChequeStatus = async (req, res) => {
       remarks
     );
     
-    res.json(cheque);
+    res.json({
+      success: true,
+      message: `Cheque status updated to ${status}`,
+      cheque
+    });
   } catch (error) {
     console.error('Error updating cheque status:', error);
-    res.status(400).json({ error: error.message });
+    res.status(400).json({ success: false, error: error.message });
   }
 };
 

@@ -54,6 +54,18 @@ const indexDefinitions = {
       fields: { createdAt: -1 }, 
       options: { name: 'idx_created', background: true },
       reason: 'Recent collections listing'
+    },
+    // NEW: Compound index for segregation status filtering
+    {
+      fields: { segregationStatus: 1, collectionDate: -1 },
+      options: { name: 'idx_segregation_date', background: true },
+      reason: 'Filter by segregation status with date sort'
+    },
+    // NEW: Covering index for list views (includes commonly selected fields)
+    {
+      fields: { collectionDate: -1, driverId: 1, status: 1, totalCashCollected: 1 },
+      options: { name: 'idx_list_covering', background: true },
+      reason: 'Covering index for frequent list queries'
     }
   ],
 
@@ -85,6 +97,24 @@ const indexDefinitions = {
       fields: { status: 1, createdAt: -1 }, 
       options: { name: 'idx_status_created', background: true },
       reason: 'Active loads listing'
+    },
+    // NEW: loadDate index for date-range queries
+    {
+      fields: { loadDate: -1, status: 1 },
+      options: { name: 'idx_loadDate_status', background: true },
+      reason: 'Date-based load queries with status filter'
+    },
+    // NEW: collectionId for settlement lookup
+    {
+      fields: { collectionId: 1 },
+      options: { name: 'idx_collectionId', sparse: true, background: true },
+      reason: 'Lookup loads with settlements'
+    },
+    // NEW: Compound for driver assignment checks
+    {
+      fields: { driverId: 1, loadDate: -1, status: 1 },
+      options: { name: 'idx_driver_loadDate_status', background: true },
+      reason: 'Check driver loads for specific date'
     }
   ],
 
