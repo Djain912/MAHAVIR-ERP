@@ -398,7 +398,7 @@ const DashboardEnhanced = () => {
 
   // Stat Card Component
   const StatCard = ({ title, value, subtitle, icon: Icon, trend, trendLabel, color = 'black', alert }) => (
-    <div className={`bg-white border-2 ${alert ? 'border-red-500' : 'border-black'} p-3`}>
+    <div className={`bg-white border-2 ${alert ? 'border-red-500' : 'border-gray-300'} p-3`}>
       <div className="flex items-start justify-between mb-1">
         <div className={`p-1.5 ${alert ? 'bg-red-100' : 'bg-gray-100'}`}>
           <Icon className={alert ? 'text-red-600' : 'text-black'} size={14} />
@@ -434,7 +434,7 @@ const DashboardEnhanced = () => {
     <div className="min-h-screen bg-gray-100 p-2">
       <div className="max-w-7xl mx-auto">
         {/* Header */}
-        <div className="bg-black p-2 mb-2 flex justify-between items-center">
+        <div className="bg-gray-900 p-2 mb-2 flex justify-between items-center">
           <div>
             <h1 className="text-sm font-bold text-white uppercase tracking-wider">
               BUSINESS DASHBOARD
@@ -544,7 +544,7 @@ const DashboardEnhanced = () => {
         </div>
 
         {/* CHEQUE STATUS BAR */}
-        <div className="bg-white border-2 border-black p-2 mb-2">
+        <div className="bg-white border border-gray-200 rounded-lg p-2 mb-2">
           <div className="flex items-center justify-between flex-wrap gap-2">
             <div className="flex items-center gap-1">
               <FaMoneyCheck className="text-black" />
@@ -561,7 +561,7 @@ const DashboardEnhanced = () => {
         {/* CHARTS ROW 1 */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-2 mb-2">
           {/* Cash Flow Trend */}
-          <Card title="7-Day Cash Flow Trend" className="border-2 border-black bg-white">
+          <Card title="7-Day Cash Flow Trend" className="border border-gray-200 rounded-lg bg-white">
             <ResponsiveContainer width="100%" height={200}>
               <AreaChart data={chartsData.cashFlow}>
                 <defs>
@@ -586,7 +586,7 @@ const DashboardEnhanced = () => {
           </Card>
 
           {/* Top Products by Stock */}
-          <Card title="Top Products (Stock Value)" className="border-2 border-black bg-white">
+          <Card title="Top Products (Stock Value)" className="border border-gray-200 rounded-lg bg-white">
             <ResponsiveContainer width="100%" height={200}>
               <BarChart data={chartsData.topProducts} layout="vertical">
                 <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
@@ -605,7 +605,7 @@ const DashboardEnhanced = () => {
         {/* CHARTS ROW 2 */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-2 mb-2">
           {/* Dispatch Status */}
-          <Card title="Dispatch Status" className="border-2 border-black bg-white">
+          <Card title="Dispatch Status" className="border border-gray-200 rounded-lg bg-white">
             <ResponsiveContainer width="100%" height={160}>
               <PieChart>
                 <Pie
@@ -628,7 +628,7 @@ const DashboardEnhanced = () => {
           </Card>
 
           {/* Credit Ageing */}
-          <Card title="Credit Ageing" className="border-2 border-black bg-white">
+          <Card title="Credit Ageing" className="border border-gray-200 rounded-lg bg-white">
             <ResponsiveContainer width="100%" height={160}>
               <PieChart>
                 <Pie
@@ -651,7 +651,7 @@ const DashboardEnhanced = () => {
           </Card>
 
           {/* Expense Breakdown */}
-          <Card title="Expense Breakdown" className="border-2 border-black bg-white">
+          <Card title="Expense Breakdown" className="border border-gray-200 rounded-lg bg-white">
             <ResponsiveContainer width="100%" height={160}>
               <PieChart>
                 <Pie
@@ -677,10 +677,10 @@ const DashboardEnhanced = () => {
         {/* DETAILED TABLES */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-2 mb-2">
           {/* Top Creditors */}
-          <Card title="Top Outstanding Credits" className="border-2 border-black bg-white">
+          <Card title="Top Outstanding Credits" className="border border-gray-200 rounded-lg bg-white">
             <div className="overflow-x-auto">
               <table className="min-w-full">
-                <thead className="bg-gray-200 border-b-2 border-black">
+                <thead className="bg-gray-200 border-b-2 border-gray-200">
                   <tr>
                     <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Customer</th>
                     <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Type</th>
@@ -707,10 +707,10 @@ const DashboardEnhanced = () => {
           </Card>
 
           {/* Low Stock Items */}
-          <Card title="Low Stock Alerts" className="border-2 border-black bg-white">
+          <Card title="Low Stock Alerts" className="border border-gray-200 rounded-lg bg-white">
             <div className="overflow-x-auto">
               <table className="min-w-full">
-                <thead className="bg-gray-200 border-b-2 border-black">
+                <thead className="bg-gray-200 border-b-2 border-gray-200">
                   <tr>
                     <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Product</th>
                     <th className="px-2 py-1.5 text-right text-[10px] font-bold text-black uppercase">Qty</th>
@@ -736,10 +736,10 @@ const DashboardEnhanced = () => {
         </div>
 
         {/* PENDING CHEQUES */}
-        <Card title="Pending Cheques" className="border-2 border-black bg-white mb-2">
+        <Card title="Pending Cheques" className="border border-gray-200 rounded-lg bg-white mb-2">
           <div className="overflow-x-auto">
             <table className="min-w-full">
-              <thead className="bg-gray-200 border-b-2 border-black">
+              <thead className="bg-gray-200 border-b-2 border-gray-200">
                 <tr>
                   <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Cheque No</th>
                   <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Party</th>
@@ -772,29 +772,29 @@ const DashboardEnhanced = () => {
         </Card>
 
         {/* QUICK ACTIONS */}
-        <Card title="Quick Actions" className="border-2 border-black">
+        <Card title="Quick Actions" className="border border-gray-200 rounded-lg">
           <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-2">
-            <a href="/cash-collections" className="flex flex-col items-center justify-center gap-1 p-3 border-2 border-gray-300 hover:border-black hover:bg-gray-50 transition-all">
+            <a href="/cash-collections" className="flex flex-col items-center justify-center gap-1 p-3 border-2 border-gray-300 hover:border-gray-400 hover:bg-gray-50 transition-all">
               <FaCashRegister className="text-black" size={20} />
               <span className="text-[10px] font-bold text-black">Collections</span>
             </a>
-            <a href="/credit-management" className="flex flex-col items-center justify-center gap-1 p-3 border-2 border-gray-300 hover:border-black hover:bg-gray-50 transition-all">
+            <a href="/credit-management" className="flex flex-col items-center justify-center gap-1 p-3 border-2 border-gray-300 hover:border-gray-400 hover:bg-gray-50 transition-all">
               <FaCreditCard className="text-black" size={20} />
               <span className="text-[10px] font-bold text-black">Credits</span>
             </a>
-            <a href="/cheque-management" className="flex flex-col items-center justify-center gap-1 p-3 border-2 border-gray-300 hover:border-black hover:bg-gray-50 transition-all">
+            <a href="/cheque-management" className="flex flex-col items-center justify-center gap-1 p-3 border-2 border-gray-300 hover:border-gray-400 hover:bg-gray-50 transition-all">
               <FaMoneyCheck className="text-black" size={20} />
               <span className="text-[10px] font-bold text-black">Cheques</span>
             </a>
-            <a href="/expenses" className="flex flex-col items-center justify-center gap-1 p-3 border-2 border-gray-300 hover:border-black hover:bg-gray-50 transition-all">
+            <a href="/expenses" className="flex flex-col items-center justify-center gap-1 p-3 border-2 border-gray-300 hover:border-gray-400 hover:bg-gray-50 transition-all">
               <FaReceipt className="text-black" size={20} />
               <span className="text-[10px] font-bold text-black">Expenses</span>
             </a>
-            <a href="/driver-load" className="flex flex-col items-center justify-center gap-1 p-3 border-2 border-gray-300 hover:border-black hover:bg-gray-50 transition-all">
+            <a href="/driver-load" className="flex flex-col items-center justify-center gap-1 p-3 border-2 border-gray-300 hover:border-gray-400 hover:bg-gray-50 transition-all">
               <FaTruck className="text-black" size={20} />
               <span className="text-[10px] font-bold text-black">Dispatch</span>
             </a>
-            <a href="/reports" className="flex flex-col items-center justify-center gap-1 p-3 border-2 border-gray-300 hover:border-black hover:bg-gray-50 transition-all">
+            <a href="/reports" className="flex flex-col items-center justify-center gap-1 p-3 border-2 border-gray-300 hover:border-gray-400 hover:bg-gray-50 transition-all">
               <FaChartLine className="text-black" size={20} />
               <span className="text-[10px] font-bold text-black">Reports</span>
             </a>

@@ -46,7 +46,7 @@ const DayEndSummary = () => {
   const getStatusColor = (status) => {
     switch (status) {
       case 'Payment Processed':
-        return 'text-black bg-gray-200 border border-black';
+        return 'text-black bg-gray-200 border border-gray-300 rounded';
       case 'Verified - Awaiting Payment Processing':
         return 'text-gray-700 bg-gray-100 border border-gray-400';
       case 'Partially Verified':
@@ -73,7 +73,7 @@ const DayEndSummary = () => {
   if (loading && !summaryData) {
     return (
       <div className="flex items-center justify-center h-64">
-        <div className="animate-spin h-12 w-12 border-b-2 border-black"></div>
+        <div className="animate-spin h-12 w-12 border-4 border-gray-200 border-t-gray-900 rounded-full"></div>
       </div>
     );
   }
@@ -94,11 +94,11 @@ const DayEndSummary = () => {
             type="date"
             value={selectedDate}
             onChange={(e) => setSelectedDate(e.target.value)}
-            className="px-4 py-2 border border-gray-400 focus:ring-1 focus:ring-black focus:border-black"
+            className="px-4 py-2 border border-gray-400 focus:ring-1 focus:ring-gray-400 focus:border-gray-400"
           />
           <button
             onClick={fetchDayEndSummary}
-            className="px-4 py-2 bg-black text-white hover:bg-gray-800 transition-colors flex items-center gap-2 border border-black"
+            className="px-4 py-2 bg-gray-900 text-white hover:bg-gray-800 transition-colors flex items-center gap-2 border border-gray-300 rounded"
           >
             <FaSearch />
             <span>Load</span>
@@ -108,7 +108,7 @@ const DayEndSummary = () => {
 
       {/* Overall Summary Card */}
       {summaryData && (
-        <div className="bg-black text-white p-6 border-2 border-black">
+        <div className="bg-gray-900 text-white p-6 border border-gray-200 rounded-lg">
           <h2 className="text-xl font-bold mb-4">
             Overall Summary - {new Date(summaryData.summary.date).toLocaleDateString('en-IN', { 
               weekday: 'long', 
@@ -164,7 +164,7 @@ const DayEndSummary = () => {
         <div className="space-y-4">
           <h2 className="text-xl font-bold text-black">Driver Collections</h2>
           {summaryData.drivers.map((driver) => (
-            <div key={driver.driverId} className="bg-white border-2 border-black overflow-hidden">
+            <div key={driver.driverId} className="bg-white border border-gray-200 rounded-lg overflow-hidden">
               {/* Driver Header */}
               <div 
                 className="p-4 cursor-pointer hover:bg-gray-50 transition-colors"
@@ -172,7 +172,7 @@ const DayEndSummary = () => {
               >
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-4">
-                    <div className="bg-black text-white w-12 h-12 flex items-center justify-center">
+                    <div className="bg-gray-900 text-white w-12 h-12 flex items-center justify-center">
                       <FaUser size={20} />
                     </div>
                     <div>
@@ -200,7 +200,7 @@ const DayEndSummary = () => {
 
               {/* Expanded Details */}
               {expandedDrivers[driver.driverId] && (
-                <div className="border-t border-black bg-gray-50 p-4">
+                <div className="border-t border-gray-200 bg-gray-50 p-4">
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
                     <div>
                       <p className="text-sm text-gray-600">Cash</p>
@@ -239,7 +239,7 @@ const DayEndSummary = () => {
 
                   {/* Action Buttons */}
                   <div className="flex gap-3 pt-4 border-t border-gray-300">
-                    <button className="flex-1 px-4 py-2 bg-black text-white hover:bg-gray-800 transition-colors flex items-center justify-center gap-2 border border-black">
+                    <button className="flex-1 px-4 py-2 bg-gray-900 text-white hover:bg-gray-800 transition-colors flex items-center justify-center gap-2 border border-gray-300 rounded">
                       <FaMoneyBillWave />
                       <span>Process Payment</span>
                     </button>

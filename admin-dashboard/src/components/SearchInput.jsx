@@ -31,7 +31,7 @@ const SearchInput = ({
         value={value}
         onChange={onChange}
         placeholder={placeholder}
-        className="w-full pl-9 pr-9 py-2 border border-black text-sm text-black placeholder-gray-400 bg-white focus:outline-none focus:ring-1 focus:ring-black transition-colors duration-100"
+        className="w-full pl-9 pr-9 py-2 border border-gray-300 rounded text-sm text-black placeholder-gray-400 bg-white focus:outline-none focus:ring-1 focus:ring-gray-400 transition-colors duration-100"
       />
       {value && (
         <button

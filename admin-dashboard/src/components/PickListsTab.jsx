@@ -194,7 +194,7 @@ const PickListsTab = ({ selectedDate }) => {
         <div className="space-y-4">
           <div className="flex items-center gap-4">
             <label className="flex-1">
-              <div className="border-2 border-dashed border-gray-300 p-6 text-center hover:border-black transition-colors cursor-pointer">
+              <div className="border-2 border-dashed border-gray-300 p-6 text-center hover:border-gray-400 transition-colors cursor-pointer">
                 <FaFilePdf className="mx-auto text-4xl text-black mb-2" />
                 <p className="text-gray-600">
                   {selectedFile ? selectedFile.name : 'Click to select PDF file'}
@@ -212,7 +212,7 @@ const PickListsTab = ({ selectedDate }) => {
           <button
             onClick={handleUploadAndExtract}
             disabled={!selectedFile || uploadingPDF}
-            className="w-full px-6 py-3 bg-black text-white hover:bg-gray-800 transition-colors disabled:bg-gray-300 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+            className="w-full px-6 py-3 bg-gray-900 text-white hover:bg-gray-800 transition-colors disabled:bg-gray-300 disabled:cursor-not-allowed flex items-center justify-center gap-2"
           >
             {uploadingPDF ? (
               <>
@@ -252,13 +252,13 @@ const PickListsTab = ({ selectedDate }) => {
                   <div className="flex gap-2">
                     <button
                       onClick={() => handleApproveReturnedStock(pickList._id)}
-                      className="px-4 py-2 bg-black text-white hover:bg-gray-800 transition-colors text-sm"
+                      className="px-4 py-2 bg-gray-900 text-white hover:bg-gray-800 transition-colors text-sm"
                     >
                       Approve & Add to Inventory
                     </button>
                     <button
                       onClick={() => handleRejectReturnedStock(pickList._id)}
-                      className="px-4 py-2 bg-white border border-black text-black hover:bg-gray-100 transition-colors text-sm"
+                      className="px-4 py-2 bg-white border border-gray-300 rounded text-black hover:bg-gray-100 transition-colors text-sm"
                     >
                       Reject
                     </button>
@@ -297,7 +297,7 @@ const PickListsTab = ({ selectedDate }) => {
         
         {loading ? (
           <div className="flex items-center justify-center p-8">
-            <div className="animate-spin h-8 w-8 border-b-2 border-black"></div>
+            <div className="animate-spin h-8 w-8 border-b-2 border-gray-200"></div>
           </div>
         ) : pickLists.length === 0 ? (
           <div className="text-center py-12 text-gray-500">

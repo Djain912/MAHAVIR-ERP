@@ -86,9 +86,9 @@ const CreditCollectionModal = ({ shop, creditItems = [], onClose, onSubmit }) =>
 
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white w-full max-w-2xl max-h-[90vh] overflow-y-auto border border-black">
+      <div className="bg-white w-full max-w-2xl max-h-[90vh] overflow-y-auto border border-gray-300 rounded">
         {/* Header */}
-        <div className="bg-black px-4 py-3 flex items-center justify-between sticky top-0">
+        <div className="bg-gray-900 px-4 py-3 flex items-center justify-between sticky top-0">
           <h3 className="text-sm font-semibold text-white flex items-center gap-2">
             <FaMoneyBillWave />
             Collect Credit from {shop.shopName || shop.name}
@@ -103,7 +103,7 @@ const CreditCollectionModal = ({ shop, creditItems = [], onClose, onSubmit }) =>
 
         <form onSubmit={handleSubmit} className="p-4">
           {/* Outstanding Summary */}
-          <div className="bg-gray-100 border border-black p-4 mb-4">
+          <div className="bg-gray-100 border border-gray-300 rounded p-4 mb-4">
             <div className="flex justify-between items-center">
               <span className="text-black font-medium">Total Outstanding:</span>
               <span className="text-xl font-bold text-black">
@@ -118,17 +118,17 @@ const CreditCollectionModal = ({ shop, creditItems = [], onClose, onSubmit }) =>
               <label className="block text-sm font-medium text-black mb-2">
                 Collecting Against:
               </label>
-              <div className="space-y-2 max-h-48 overflow-y-auto bg-gray-50 p-3 border border-black">
+              <div className="space-y-2 max-h-48 overflow-y-auto bg-gray-50 p-3 border border-gray-300 rounded">
                 {creditItems.filter(c => c.outstanding > 0).map(credit => (
                   <label
                     key={credit.id}
-                    className="flex items-center gap-3 p-3 bg-white border border-gray-300 hover:border-black cursor-pointer transition-colors"
+                    className="flex items-center gap-3 p-3 bg-white border border-gray-300 hover:border-gray-400 cursor-pointer transition-colors"
                   >
                     <input
                       type="checkbox"
                       checked={formData.selectedCredits.includes(credit.id)}
                       onChange={() => toggleCredit(credit.id)}
-                      className="w-4 h-4 text-black border-black focus:ring-black"
+                      className="w-4 h-4 text-gray-700 border-gray-300 focus:ring-gray-400"
                     />
                     <div className="flex-1">
                       <div className="flex justify-between items-start">
@@ -160,7 +160,7 @@ const CreditCollectionModal = ({ shop, creditItems = [], onClose, onSubmit }) =>
               type="number"
               value={formData.amount}
               onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
-              className="w-full border border-black px-3 py-2 text-lg font-semibold focus:outline-none focus:ring-1 focus:ring-black"
+              className="w-full border border-gray-300 rounded px-3 py-2 text-lg font-semibold focus:outline-none focus:ring-1 focus:ring-gray-400"
               placeholder="0.00"
               min="0"
               step="0.01"
@@ -182,8 +182,8 @@ const CreditCollectionModal = ({ shop, creditItems = [], onClose, onSubmit }) =>
                   key={mode}
                   className={`flex items-center justify-center gap-2 p-3 border cursor-pointer transition-all ${
                     formData.paymentMode === mode
-                      ? 'border-black bg-black text-white'
-                      : 'border-gray-300 hover:border-black text-black'
+                      ? 'border-gray-900 bg-gray-900 text-white'
+                      : 'border-gray-300 hover:border-gray-400 text-black'
                   }`}
                 >
                   <input
@@ -202,7 +202,7 @@ const CreditCollectionModal = ({ shop, creditItems = [], onClose, onSubmit }) =>
 
           {/* Cheque Details */}
           {formData.paymentMode === 'Cheque' && (
-            <div className="mb-4 p-4 bg-gray-50 border border-black">
+            <div className="mb-4 p-4 bg-gray-50 border border-gray-300 rounded">
               <h4 className="font-medium text-black mb-3">Cheque Details</h4>
               
               <div className="grid grid-cols-2 gap-3 mb-3">
@@ -214,7 +214,7 @@ const CreditCollectionModal = ({ shop, creditItems = [], onClose, onSubmit }) =>
                     type="text"
                     value={formData.chequeNumber}
                     onChange={(e) => setFormData({ ...formData, chequeNumber: e.target.value })}
-                    className="w-full border border-black px-3 py-2 focus:outline-none focus:ring-1 focus:ring-black"
+                    className="w-full border border-gray-300 rounded px-3 py-2 focus:outline-none focus:ring-1 focus:ring-gray-400"
                     placeholder="6 digits"
                     maxLength="6"
                     pattern="\d{6}"
@@ -230,7 +230,7 @@ const CreditCollectionModal = ({ shop, creditItems = [], onClose, onSubmit }) =>
                     type="date"
                     value={formData.chequeDate}
                     onChange={(e) => setFormData({ ...formData, chequeDate: e.target.value })}
-                    className="w-full border border-black px-3 py-2 focus:outline-none focus:ring-1 focus:ring-black"
+                    className="w-full border border-gray-300 rounded px-3 py-2 focus:outline-none focus:ring-1 focus:ring-gray-400"
                     required
                   />
                 </div>
@@ -244,7 +244,7 @@ const CreditCollectionModal = ({ shop, creditItems = [], onClose, onSubmit }) =>
                   type="text"
                   value={formData.bankName}
                   onChange={(e) => setFormData({ ...formData, bankName: e.target.value })}
-                  className="w-full border border-black px-3 py-2 focus:outline-none focus:ring-1 focus:ring-black"
+                  className="w-full border border-gray-300 rounded px-3 py-2 focus:outline-none focus:ring-1 focus:ring-gray-400"
                   placeholder="Enter bank name"
                   required
                 />
@@ -260,7 +260,7 @@ const CreditCollectionModal = ({ shop, creditItems = [], onClose, onSubmit }) =>
             <textarea
               value={formData.notes}
               onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-              className="w-full border border-black px-3 py-2 focus:outline-none focus:ring-1 focus:ring-black"
+              className="w-full border border-gray-300 rounded px-3 py-2 focus:outline-none focus:ring-1 focus:ring-gray-400"
               rows="3"
               placeholder="Any additional notes..."
             />
@@ -271,13 +271,13 @@ const CreditCollectionModal = ({ shop, creditItems = [], onClose, onSubmit }) =>
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 px-4 py-2 border border-black text-black font-medium hover:bg-gray-50 transition-colors"
+              className="flex-1 px-4 py-2 border border-gray-300 rounded text-black font-medium hover:bg-gray-50 transition-colors"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="flex-1 flex items-center justify-center gap-2 px-4 py-2 bg-black text-white font-medium hover:bg-gray-800 transition-colors"
+              className="flex-1 flex items-center justify-center gap-2 px-4 py-2 bg-gray-900 text-white font-medium hover:bg-gray-800 transition-colors"
             >
               <FaCheckCircle />
               Record Collection

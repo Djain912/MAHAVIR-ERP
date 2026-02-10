@@ -22,8 +22,15 @@ const ChequeManagement = () => {
   const [retailers, setRetailers] = useState([]);
   const [pagination, setPagination] = useState({});
   
-  // View mode: 'list' (default), 'daywise'
+  // View mode: 'list' (default), 'daywise', 'bounced'
   const [viewMode, setViewMode] = useState('list');
+  
+  // Bounced cheques tab state
+  const [bouncedCheques, setBouncedCheques] = useState([]);
+  const [bouncedLoading, setBouncedLoading] = useState(false);
+  const [bouncedSearchTerm, setBouncedSearchTerm] = useState('');
+  const [expandedBouncedRows, setExpandedBouncedRows] = useState(new Set());
+  const [recoveryCheques, setRecoveryCheques] = useState({}); // Map of parentId -> recovery cheques
   
   // Filters
   const [filters, setFilters] = useState({
@@ -78,12 +85,21 @@ const ChequeManagement = () => {
   useEffect(() => {
     loadDrivers();
     loadRetailers();
+    // Load bounced cheques in background for faster tab switch
+    loadBouncedCheques();
   }, []);
 
   useEffect(() => {
     loadCheques();
     loadSummary();
   }, [filters]);
+  
+  // Reload bounced cheques when switching to bounced tab
+  useEffect(() => {
+    if (viewMode === 'bounced') {
+      loadBouncedCheques();
+    }
+  }, [viewMode]);
 
   const loadDrivers = async () => {
     try {
@@ -103,6 +119,60 @@ const ChequeManagement = () => {
       console.error('Error loading retailers:', error);
       setRetailers([]);
     }
+  };
+
+  // Load bounced cheques with recovery payments
+  const loadBouncedCheques = async () => {
+    try {
+      setBouncedLoading(true);
+      const result = await chequeService.searchBouncedCheques(bouncedSearchTerm);
+      
+      if (result?.cheques) {
+        setBouncedCheques(result.cheques);
+        
+        // Load ALL recovery cheques in one batch query
+        const allRecoveries = await chequeService.getAllCheques({
+          isRecoveryCheque: 'true',
+          limit: 500
+        });
+        
+        // Group recovery cheques by parent ID
+        const recoveryMap = {};
+        const recoveryList = allRecoveries?.cheques || allRecoveries || [];
+        
+        recoveryList.forEach(recovery => {
+          if (recovery.parentChequeId) {
+            const parentId = typeof recovery.parentChequeId === 'object' 
+              ? recovery.parentChequeId._id 
+              : recovery.parentChequeId;
+            if (!recoveryMap[parentId]) {
+              recoveryMap[parentId] = [];
+            }
+            recoveryMap[parentId].push(recovery);
+          }
+        });
+        
+        setRecoveryCheques(recoveryMap);
+      } else {
+        setBouncedCheques([]);
+      }
+    } catch (error) {
+      console.error('Error loading bounced cheques:', error);
+      setBouncedCheques([]);
+    } finally {
+      setBouncedLoading(false);
+    }
+  };
+
+  // Toggle bounced row expansion
+  const toggleBouncedRow = (chequeId) => {
+    const newExpanded = new Set(expandedBouncedRows);
+    if (newExpanded.has(chequeId)) {
+      newExpanded.delete(chequeId);
+    } else {
+      newExpanded.add(chequeId);
+    }
+    setExpandedBouncedRows(newExpanded);
   };
 
   const loadCheques = async () => {
@@ -516,13 +586,13 @@ const ChequeManagement = () => {
 
   const getStatusColor = (status) => {
     const colors = {
-      'Pending': 'bg-gray-200 text-black border border-black',
-      'Deposited': 'bg-gray-100 text-black border border-black',
-      'Cleared': 'bg-black text-white',
-      'Bounced': 'bg-white text-black border-2 border-black',
-      'Cancelled': 'bg-gray-100 text-gray-600 border border-gray-400'
+      'Pending': 'bg-amber-50 text-amber-700 border border-amber-200',
+      'Deposited': 'bg-blue-50 text-blue-700 border border-blue-200',
+      'Cleared': 'bg-green-50 text-green-700 border border-green-200',
+      'Bounced': 'bg-red-50 text-red-700 border border-red-200',
+      'Cancelled': 'bg-gray-100 text-gray-500 border border-gray-200'
     };
-    return colors[status] || 'bg-gray-100 text-black border border-black';
+    return colors[status] || 'bg-gray-50 text-gray-700 border border-gray-200';
   };
 
   if (loading && cheques.length === 0) {
@@ -532,13 +602,13 @@ const ChequeManagement = () => {
   return (
     <div className="min-h-screen bg-gray-100 p-2 space-y-2">
       {/* Header */}
-      <div className="bg-black p-2 flex justify-between items-center">
+      <div className="bg-gray-900 p-2 flex justify-between items-center">
         <h1 className="text-sm font-bold text-white uppercase tracking-wider">Cheque Management</h1>
         <div className="flex gap-1">
-          <button onClick={handleImportFromSales} className="px-2 py-1 bg-white border border-black text-[11px] font-bold text-black hover:bg-gray-100">
+          <button onClick={handleImportFromSales} className="px-2 py-1 bg-white border border-gray-300 rounded text-[11px] font-bold text-black hover:bg-gray-100">
             Import from Sales
           </button>
-          <button onClick={handleDownloadPDF} className="px-2 py-1 bg-black border border-black text-sm font-medium text-white hover:bg-gray-800">
+          <button onClick={handleDownloadPDF} className="px-2 py-1 bg-gray-900 border border-gray-300 rounded text-sm font-medium text-white hover:bg-gray-800">
             Download PDF
           </button>
         </div>
@@ -547,7 +617,7 @@ const ChequeManagement = () => {
       {/* Summary Cards */}
       {summary && (
         <div className="grid grid-cols-1 md:grid-cols-5 gap-2">
-          <div className="bg-white border-2 border-black p-2">
+          <div className="bg-white border border-gray-200 rounded-lg p-2">
             <div className="text-[10px] text-black font-bold mb-0.5">Total Cheques</div>
             <div className="text-lg font-bold text-black">{summary.totalCheques}</div>
             <div className="text-[10px] text-gray-600">
@@ -555,7 +625,7 @@ const ChequeManagement = () => {
             </div>
           </div>
           
-          <div className="bg-white border-2 border-black p-2">
+          <div className="bg-white border border-gray-200 rounded-lg p-2">
             <div className="text-[10px] text-black font-bold mb-0.5">Pending</div>
             <div className="text-lg font-bold text-black">
               {summary.pending.count}
@@ -565,7 +635,7 @@ const ChequeManagement = () => {
             </div>
           </div>
           
-          <div className="bg-gray-100 border-2 border-black p-2">
+          <div className="bg-gray-100 border border-gray-200 rounded-lg p-2">
             <div className="text-[10px] text-black font-bold mb-0.5">Deposited</div>
             <div className="text-lg font-bold text-black">
               {summary.deposited.count}
@@ -575,7 +645,7 @@ const ChequeManagement = () => {
             </div>
           </div>
           
-          <div className="bg-white border-2 border-black p-2">
+          <div className="bg-white border border-gray-200 rounded-lg p-2">
             <div className="text-[10px] text-black font-bold mb-0.5">Cleared</div>
             <div className="text-lg font-bold text-black">
               {summary.cleared.count}
@@ -585,7 +655,7 @@ const ChequeManagement = () => {
             </div>
           </div>
           
-          <div className="bg-white border-2 border-black p-2">
+          <div className="bg-white border border-gray-200 rounded-lg p-2">
             <div className="text-[10px] text-black font-bold mb-0.5">Bounced</div>
             <div className="text-lg font-bold text-black">
               {summary.bounced.count}
@@ -597,32 +667,33 @@ const ChequeManagement = () => {
         </div>
       )}
 
-      {/* View Mode Toggle */}
-      {/* <div className="flex gap-1 mb-2">
+      {/* View Mode Toggle Tabs */}
+      <div className="flex gap-1 mb-2">
         <button
           onClick={() => setViewMode('list')}
-          className={`px-2 py-1 text-[11px] font-bold flex items-center gap-1 transition-colors border ${
+          className={`px-3 py-1.5 text-[11px] font-bold flex items-center gap-1 transition-colors border ${
             viewMode === 'list'
-              ? 'bg-black text-white border-black'
-              : 'bg-white text-black border-black hover:bg-gray-100'
+              ? 'bg-blue-600 text-white border-blue-600'
+              : 'bg-white text-black border-gray-300 rounded hover:bg-gray-100'
           }`}
         >
-          LIST
+          📋 ALL CHEQUES
         </button>
         <button
-          onClick={() => setViewMode('daywise')}
-          className={`px-2 py-1 text-[11px] font-bold flex items-center gap-1 transition-colors border ${
-            viewMode === 'daywise'
-              ? 'bg-black text-white border-black'
-              : 'bg-white text-black border-black hover:bg-gray-100'
+          onClick={() => setViewMode('bounced')}
+          className={`px-3 py-1.5 text-[11px] font-bold flex items-center gap-1 transition-colors border ${
+            viewMode === 'bounced'
+              ? 'bg-rose-600 text-white border-rose-600'
+              : 'bg-white text-black border-gray-300 rounded hover:bg-gray-100'
           }`}
         >
-          DAY-WISE
+          ⚠️ BOUNCED & RECOVERY ({summary?.bounced?.count || 0})
         </button>
-      </div> */}
+      </div>
 
-      {/* Filters */}
-      <div className="bg-white border-2 border-black p-2 mb-2">
+      {/* Show filters only for list view */}
+      {viewMode === 'list' && (
+      <div className="bg-white border border-gray-200 rounded-lg p-2 mb-2">
         <div className="grid grid-cols-4 gap-2">
           <div>
             <label className="block text-[10px] font-bold text-black mb-0.5">Start Date</label>
@@ -630,7 +701,7 @@ const ChequeManagement = () => {
               type="date"
               value={filters.startDate}
               onChange={(e) => handleFilterChange('startDate', e.target.value)}
-              className="w-full border border-black px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-rose-400"
+              className="w-full border border-gray-300 rounded px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-gray-400"
             />
           </div>
           
@@ -640,7 +711,7 @@ const ChequeManagement = () => {
               type="date"
               value={filters.endDate}
               onChange={(e) => handleFilterChange('endDate', e.target.value)}
-              className="w-full border border-black px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-rose-400"
+              className="w-full border border-gray-300 rounded px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-gray-400"
             />
           </div>
           
@@ -649,7 +720,7 @@ const ChequeManagement = () => {
             <select
               value={filters.status}
               onChange={(e) => handleFilterChange('status', e.target.value)}
-              className="w-full px-1.5 py-1 border border-black text-[11px] focus:ring-1 focus:ring-rose-400 bg-white"
+              className="w-full px-1.5 py-1 border border-gray-300 rounded text-[11px] focus:ring-1 focus:ring-gray-400 bg-white"
             >
               <option value="">All Statuses</option>
               <option value="Pending">Pending</option>
@@ -667,7 +738,7 @@ const ChequeManagement = () => {
               placeholder="Search by bank..."
               value={filters.bankName}
               onChange={(e) => handleFilterChange('bankName', e.target.value)}
-              className="w-full px-1.5 py-1 border border-black text-sm focus:ring-1 focus:ring-black"
+              className="w-full px-1.5 py-1 border border-gray-300 rounded text-sm focus:ring-1 focus:ring-gray-400"
             />
           </div>
           
@@ -676,7 +747,7 @@ const ChequeManagement = () => {
             <select
               value={filters.retailerId}
               onChange={(e) => handleFilterChange('retailerId', e.target.value)}
-              className="w-full px-1.5 py-1 border border-black text-[11px] focus:ring-1 focus:ring-rose-400 bg-white"
+              className="w-full px-1.5 py-1 border border-gray-300 rounded text-[11px] focus:ring-1 focus:ring-gray-400 bg-white"
             >
               <option value="">All Retailers</option>
               {retailers.map(r => (
@@ -690,7 +761,7 @@ const ChequeManagement = () => {
             <select
               value={filters.driverId}
               onChange={(e) => handleFilterChange('driverId', e.target.value)}
-              className="w-full px-1.5 py-1 border border-black text-[11px] focus:ring-1 focus:ring-rose-400 bg-white"
+              className="w-full px-1.5 py-1 border border-gray-300 rounded text-[11px] focus:ring-1 focus:ring-gray-400 bg-white"
             >
               <option value="">All Drivers</option>
               {drivers.map(d => (
@@ -706,7 +777,7 @@ const ChequeManagement = () => {
               placeholder="Search by number..."
               value={filters.chequeNumber}
               onChange={(e) => handleFilterChange('chequeNumber', e.target.value)}
-              className="w-full px-3 py-2 border border-black text-sm focus:ring-1 focus:ring-black"
+              className="w-full px-3 py-2 border border-gray-300 rounded text-sm focus:ring-1 focus:ring-gray-400"
             />
           </div>
           
@@ -726,16 +797,17 @@ const ChequeManagement = () => {
                 page: 1,
                 limit: 50
               })}
-              className="w-full px-3 py-2 border border-black text-sm text-black hover:bg-gray-50 bg-white"
+              className="w-full px-3 py-2 border border-gray-300 rounded text-sm text-black hover:bg-gray-50 bg-white"
             >
               Clear Filters
             </button>
           </div>
         </div>
       </div>
+      )}
 
-      Bulk Actions
-      {selectedCheques.size > 0 && (
+      {/* Bulk Actions - Only show for list view */}
+      {viewMode === 'list' && selectedCheques.size > 0 && (
         <Card className="p-4 bg-gray-100">
           <div className="flex justify-between items-center">
             <div className="text-black">
@@ -760,52 +832,52 @@ const ChequeManagement = () => {
         </Card>
       )}
 
-      {/* Cheques Display - List or Day-wise */}
-      {viewMode === 'list' ? (
+      {/* Cheques Display - List, Bounced, or Day-wise */}
+      {viewMode === 'list' && (
         // LIST VIEW
-        <Card className="overflow-hidden">
+        <div className="bg-white border border-gray-200 rounded-lg overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-200">
-            <thead className="bg-slate-50">
+            <table className="min-w-full border-collapse">
+            <thead className="bg-gray-50 border-b border-gray-200">
               <tr>
-                <th className="px-4 py-3 text-left">
+                <th className="px-3 py-2.5 text-left w-10">
                   <input
                     type="checkbox"
                     checked={selectAll}
                     onChange={handleSelectAll}
-                    className="rounded border-slate-300 focus:ring-slate-500"
+                    className="rounded border-gray-300 focus:ring-gray-400"
                   />
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">
+                <th className="px-3 py-2.5 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider border-r border-gray-100">
                   Date
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">
+                <th className="px-3 py-2.5 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider border-r border-gray-100">
                   Cheque Date
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">
-                  Cheque Number
+                <th className="px-3 py-2.5 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider border-r border-gray-100">
+                  Cheque No.
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">
+                <th className="px-3 py-2.5 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider border-r border-gray-100">
                   Retailer
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">
+                <th className="px-3 py-2.5 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider border-r border-gray-100">
                   Bank
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">
+                <th className="px-3 py-2.5 text-right text-xs font-semibold text-gray-500 uppercase tracking-wider border-r border-gray-100">
                   Amount
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">
+                <th className="px-3 py-2.5 text-center text-xs font-semibold text-gray-500 uppercase tracking-wider border-r border-gray-100">
                   Status
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">
+                <th className="px-3 py-2.5 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider border-r border-gray-100">
                   Driver
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">
+                <th className="px-3 py-2.5 text-center text-xs font-semibold text-gray-500 uppercase tracking-wider">
                   Actions
                 </th>
               </tr>
             </thead>
-            <tbody className="bg-white divide-y divide-slate-200">
+            <tbody className="bg-white divide-y divide-gray-100">
               {cheques.filter(c => !c.isRecoveryCheque).map(cheque => {
                 const recoveryCheques = getRecoveryCheques(cheque._id);
                 const hasRecoveries = recoveryCheques.length > 0;
@@ -818,13 +890,13 @@ const ChequeManagement = () => {
                 return (
                   <React.Fragment key={cheque._id}>
                     {/* Main Cheque Row */}
-                    <tr className={`hover:bg-slate-50 ${cheque.status === 'Bounced' ? 'bg-rose-50' : ''}`}>
-                      <td className="px-4 py-3">
-                        <div className="flex items-center gap-2">
+                    <tr className={`hover:bg-blue-50/40 transition-colors`}>
+                      <td className="px-3 py-2 border-r border-gray-100">
+                        <div className="flex items-center gap-1.5">
                           {hasRecoveries && (
                             <button
                               onClick={() => toggleRowExpansion(cheque._id)}
-                              className="text-slate-500 hover:text-slate-700"
+                              className="text-gray-400 hover:text-gray-700 text-xs"
                             >
                               {isExpanded ? '▼' : '▶'}
                             </button>
@@ -833,78 +905,76 @@ const ChequeManagement = () => {
                             type="checkbox"
                             checked={selectedCheques.has(cheque._id)}
                             onChange={() => handleSelectCheque(cheque._id)}
-                            className="rounded border-slate-300 focus:ring-slate-500"
+                            className="rounded border-gray-300 focus:ring-gray-400"
                           />
                         </div>
                       </td>
-                      <td className="px-4 py-3 text-sm">
+                      <td className="px-3 py-2 text-sm text-gray-900 border-r border-gray-100">
                         <div>{cheque.collectionDate ? new Date(cheque.collectionDate).toLocaleDateString() : new Date(cheque.depositDate).toLocaleDateString()}</div>
                         {cheque.source && (
-                          <div className="text-xs text-slate-500">{cheque.source}</div>
+                          <div className="text-[10px] text-gray-400">{cheque.source}</div>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-sm">
+                      <td className="px-3 py-2 text-sm text-gray-900 border-r border-gray-100">
                         {cheque.chequeDate ? new Date(cheque.chequeDate).toLocaleDateString() : '-'}
                       </td>
-                      <td className="px-4 py-3 text-sm font-medium text-slate-800">
+                      <td className="px-3 py-2 text-sm font-semibold text-gray-900 border-r border-gray-100">
                         {cheque.chequeNumber}
                       </td>
-                      <td className="px-4 py-3 text-sm">
+                      <td className="px-3 py-2 text-sm text-gray-900 border-r border-gray-100">
                         <div className="font-medium">{cheque.retailerName || cheque.retailerId?.name || '-'}</div>
                         {(cheque.retailerId?.phone || cheque.retailerPhone) && (
-                          <div className="text-xs text-slate-500">{cheque.retailerId?.phone || cheque.retailerPhone}</div>
+                          <div className="text-[10px] text-gray-400">{cheque.retailerId?.phone || cheque.retailerPhone}</div>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-sm">
-                        <div className="font-medium">{cheque.bankName || '-'}</div>
+                      <td className="px-3 py-2 text-sm text-gray-900 border-r border-gray-100">
+                        {cheque.bankName || '-'}
                       </td>
-                      <td className="px-4 py-3 text-sm">
-                        <div className="font-medium text-slate-800">₹{cheque.amount.toLocaleString()}</div>
+                      <td className="px-3 py-2 text-sm text-right border-r border-gray-100">
+                        <div className="font-semibold text-gray-900">₹{cheque.amount.toLocaleString()}</div>
                         {cheque.status === 'Bounced' && cheque.bounceFine > 0 && (
-                          <div className="text-xs text-orange-600 mt-1">
+                          <div className="text-[10px] text-orange-600">
                             + Fine: ₹{cheque.bounceFine.toLocaleString()}
                           </div>
                         )}
                         {cheque.status === 'Bounced' && cheque.totalRecovered > 0 && (
-                          <div className="text-xs text-emerald-600 mt-1">
+                          <div className="text-[10px] text-green-600">
                             Recovered: ₹{cheque.totalRecovered.toLocaleString()}
                           </div>
                         )}
                         {cheque.status === 'Bounced' && outstandingAmount > 0 && (
-                          <div className="text-xs text-rose-600 mt-1 font-bold">
-                            Outstanding: ₹{outstandingAmount.toLocaleString()}
+                          <div className="text-[10px] text-red-600 font-bold">
+                            Due: ₹{outstandingAmount.toLocaleString()}
                           </div>
                         )}
                       </td>
-                      <td className="px-4 py-3">
-                        <span className={`px-2 py-1 text-xs font-semibold rounded-full ${getStatusColor(cheque.status)}`}>
+                      <td className="px-3 py-2 text-center border-r border-gray-100">
+                        <span className={`px-2 py-0.5 text-[10px] font-bold rounded-full ${getStatusColor(cheque.status)}`}>
                           {cheque.status}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-sm">
-                        <div className="font-medium">{cheque.driverId?.name || cheque.driverName || '-'}</div>
+                      <td className="px-3 py-2 text-sm text-gray-900 border-r border-gray-100">
+                        <div>{cheque.driverId?.name || cheque.driverName || '-'}</div>
                         {cheque.driverId?.phone && (
-                          <div className="text-xs text-slate-500">{cheque.driverId.phone}</div>
+                          <div className="text-[10px] text-gray-400">{cheque.driverId.phone}</div>
                         )}
                       </td>
-                      <td className="px-4 py-3">
+                      <td className="px-3 py-2 text-center">
                         {cheque.status === 'Pending' || cheque.status === 'Deposited' ? (
-                          <Button
+                          <button
                             onClick={() => handleBounceClick(cheque)}
-                            size="sm"
-                            className="bg-red-600 hover:bg-red-700 text-white mr-2"
+                            className="px-2 py-1 text-[10px] font-bold bg-red-50 text-red-600 border border-red-200 rounded hover:bg-red-100 transition-colors"
                           >
-                            Mark Bounced
-                          </Button>
+                            Bounce
+                          </button>
                         ) : null}
                         {cheque.status === 'Bounced' && outstandingAmount > 0 && (
-                          <Button
+                          <button
                             onClick={() => handleRecordRecovery(cheque)}
-                            size="sm"
-                            className="bg-emerald-600 hover:bg-emerald-700"
+                            className="px-2 py-1 text-[10px] font-bold bg-green-50 text-green-600 border border-green-200 rounded hover:bg-green-100 transition-colors"
                           >
-                            Record Recovery
-                          </Button>
+                            Recover
+                          </button>
                         )}
                       </td>
                     </tr>
@@ -913,87 +983,69 @@ const ChequeManagement = () => {
                     {isExpanded && hasRecoveries && recoveryCheques.map((recovery, idx) => {
                       const recoveryOutstanding = recovery.amount - (recovery.totalRecovered || 0);
                       return (
-                        <tr key={recovery._id} className={`hover:bg-emerald-100 ${recovery.status === 'Bounced' ? 'bg-rose-50' : 'bg-emerald-50'}`}>
-                          <td className="px-4 py-3">
-                            <div className="ml-8 flex items-center">
-                              <span className={`${recovery.status === 'Bounced' ? 'text-rose-600' : 'text-emerald-600'} mr-2`}>└─</span>
+                        <tr key={recovery._id} className={`${recovery.status === 'Bounced' ? 'bg-rose-50/30' : 'bg-green-50/30'} hover:bg-blue-50/40`}>
+                          <td className="px-3 py-1.5 border-r border-gray-100">
+                            <div className="ml-6 flex items-center gap-1">
+                              <span className="text-gray-300">└</span>
                               {recovery.bounceRecoveryMethod === 'Cheque' && (
                                 <input
                                   type="checkbox"
                                   checked={selectedCheques.has(recovery._id)}
                                   onChange={() => handleSelectCheque(recovery._id)}
-                                  className="rounded border-slate-300 focus:ring-slate-500 ml-2"
+                                  className="rounded border-gray-300 focus:ring-gray-400"
                                 />
                               )}
                             </div>
                           </td>
-                          <td className="px-4 py-3 text-sm">
+                          <td className="px-3 py-1.5 text-xs text-gray-600 border-r border-gray-100">
                             {new Date(recovery.recoveryDate || recovery.depositDate).toLocaleDateString()}
                           </td>
-                          <td className="px-4 py-3 text-sm">
-                            <div className="flex items-center">
-                              <span className={`${recovery.status === 'Bounced' ? 'text-rose-600' : 'text-emerald-600'} mr-2`}>↳</span>
-                              <div>
-                                <div className={`font-medium ${recovery.status === 'Bounced' ? 'text-rose-700' : 'text-emerald-700'}`}>
-                                  Recovery #{idx + 1}
-                                </div>
-                                <div className={`text-xs ${recovery.status === 'Bounced' ? 'text-rose-600' : 'text-emerald-600'}`}>
-                                  {recovery.bounceRecoveryMethod === 'Cash' && '💵 '}
-                                  {recovery.bounceRecoveryMethod === 'Online' && '📱 '}
-                                  {recovery.bounceRecoveryMethod === 'Cheque' && '📝 '}
-                                  {recovery.bounceRecoveryMethod === 'Credit Adjustment' && '📋 '}
-                                  {recovery.bounceRecoveryMethod}
-                                  {recovery.bounceRecoveryMethod === 'Cheque' && recovery.chequeNumber && ` - ${recovery.chequeNumber}`}
-                                </div>
-                              </div>
-                            </div>
+                          <td className="px-3 py-1.5 text-xs text-gray-600 border-r border-gray-100">
+                            <span className={`inline-block px-1.5 py-0.5 rounded text-[9px] font-bold mr-1 ${recovery.bounceRecoveryMethod === 'Cash' ? 'bg-green-100 text-green-700' : recovery.bounceRecoveryMethod === 'Cheque' ? 'bg-blue-100 text-blue-700' : 'bg-gray-100 text-gray-700'}`}>
+                              {recovery.bounceRecoveryMethod}
+                            </span>
                           </td>
-                          <td className="px-4 py-3 text-sm text-slate-500">
-                            {recovery.retailerName || recovery.retailerId?.name || 'Same'}
+                          <td className="px-3 py-1.5 text-xs text-gray-700 border-r border-gray-100">
+                            {recovery.chequeNumber || '-'}
                           </td>
-                          <td className="px-4 py-3 text-sm text-slate-500">
-                            {recovery.bankName || 'N/A'}
+                          <td className="px-3 py-1.5 text-xs text-gray-500 border-r border-gray-100">
+                            {recovery.retailerName || recovery.retailerId?.name || '-'}
                           </td>
-                          <td className="px-4 py-3 text-sm">
-                            <div className={`font-medium ${recovery.status === 'Bounced' ? 'text-rose-700' : 'text-emerald-700'}`}>
+                          <td className="px-3 py-1.5 text-xs text-gray-500 border-r border-gray-100">
+                            {recovery.bankName || '-'}
+                          </td>
+                          <td className="px-3 py-1.5 text-xs text-right font-semibold border-r border-gray-100">
+                            <span className={recovery.status === 'Bounced' ? 'text-red-600' : 'text-green-600'}>
                               ₹{recovery.recoveryAmount?.toLocaleString() || recovery.amount.toLocaleString()}
-                            </div>
-                            {recovery.status === 'Bounced' && recovery.totalRecovered > 0 && (
-                              <div className="text-xs text-emerald-600 mt-1">
-                                Recovered: ₹{recovery.totalRecovered.toLocaleString()}
-                              </div>
-                            )}
+                            </span>
                             {recovery.status === 'Bounced' && recoveryOutstanding > 0 && (
-                              <div className="text-xs text-rose-600 mt-1">
-                                Outstanding: ₹{recoveryOutstanding.toLocaleString()}
-                              </div>
+                              <div className="text-[10px] text-red-500">Due: ₹{recoveryOutstanding.toLocaleString()}</div>
                             )}
                           </td>
-                          <td className="px-4 py-3">
+                          <td className="px-3 py-1.5 text-center border-r border-gray-100">
                             {recovery.bounceRecoveryMethod === 'Cheque' ? (
-                              <span className={`px-2 py-1 text-xs font-semibold rounded-full ${getStatusColor(recovery.status)}`}>
+                              <span className={`px-2 py-0.5 text-[10px] font-bold rounded-full ${getStatusColor(recovery.status)}`}>
                                 {recovery.status}
                               </span>
                             ) : (
-                              <span className="px-2 py-1 text-xs font-semibold rounded-full bg-emerald-100 text-emerald-800">
+                              <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-green-100 text-green-700">
                                 Received
                               </span>
                             )}
                           </td>
-                          <td className="px-4 py-3 text-sm text-slate-500">
-                            {recovery.driverId?.name || 'Same'}
+                          <td className="px-3 py-1.5 text-xs text-gray-500 border-r border-gray-100">
+                            {recovery.driverId?.name || '-'}
                           </td>
-                          <td className="px-4 py-3">
+                          <td className="px-3 py-1.5 text-center">
                             {recovery.bounceRecoveryMethod === 'Cheque' && recovery.status === 'Bounced' && recoveryOutstanding > 0 ? (
-                              <Button
+                              <button
                                 onClick={() => handleRecordRecovery(recovery)}
-                                size="sm"
-                                className="bg-emerald-600 hover:bg-emerald-700 text-xs"
+                                className="px-2 py-0.5 text-[10px] font-bold bg-green-50 text-green-600 border border-green-200 rounded hover:bg-green-100"
                               >
-                                Record Recovery
-                              </Button>
+                                Recover
+                              </button>
                             ) : (
-                              <span className="text-sm text-slate-500">{recovery.remarks}</span>
+                              <span className="text-[10px] text-gray-400">{recovery.remarks || '-'}</span>
                             )}
                           </td>
                         </tr>
@@ -1008,8 +1060,8 @@ const ChequeManagement = () => {
 
         {/* Pagination */}
         {pagination.pages > 1 && (
-          <div className="px-4 py-3 border-t border-slate-200 flex justify-between items-center">
-            <div className="text-sm text-slate-700">
+          <div className="px-4 py-3 border-t border-gray-200 flex justify-between items-center">
+            <div className="text-sm text-gray-600">
               Showing {((pagination.page - 1) * pagination.limit) + 1} to{' '}
               {Math.min(pagination.page * pagination.limit, pagination.total)} of{' '}
               {pagination.total} results
@@ -1037,14 +1089,207 @@ const ChequeManagement = () => {
             </div>
           </div>
         )}
-        </Card>
-      ) : (
+        </div>
+      )}
+
+      {/* BOUNCED CHEQUES VIEW */}
+      {viewMode === 'bounced' && (
+        <div className="space-y-3">
+          {/* Search and Refresh */}
+          <div className="bg-white border border-gray-200 rounded-lg p-3 flex gap-3 items-end">
+            <div className="flex-1">
+              <label className="block text-[10px] font-bold text-black mb-0.5">Search Bounced Cheques</label>
+              <input
+                type="text"
+                placeholder="Search by cheque number, customer name, bank..."
+                value={bouncedSearchTerm}
+                onChange={(e) => setBouncedSearchTerm(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && loadBouncedCheques()}
+                className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-gray-400"
+              />
+            </div>
+            <button
+              onClick={loadBouncedCheques}
+              disabled={bouncedLoading}
+              className="px-4 py-2 bg-rose-600 text-white text-sm font-bold hover:bg-rose-700 disabled:opacity-50"
+            >
+              {bouncedLoading ? 'Loading...' : 'Search'}
+            </button>
+          </div>
+
+          {/* Summary Cards */}
+          <div className="grid grid-cols-4 gap-3">
+            <div className="bg-rose-50 border-2 border-rose-300 p-3 rounded">
+              <div className="text-xs text-rose-700 font-bold">Total Bounced</div>
+              <div className="text-2xl font-bold text-rose-900">{bouncedCheques.length}</div>
+            </div>
+            <div className="bg-amber-50 border-2 border-amber-300 p-3 rounded">
+              <div className="text-xs text-amber-700 font-bold">Total Amount</div>
+              <div className="text-2xl font-bold text-amber-900">
+                ₹{bouncedCheques.reduce((sum, c) => sum + (c.amount || 0), 0).toLocaleString('en-IN')}
+              </div>
+            </div>
+            <div className="bg-blue-50 border-2 border-blue-300 p-3 rounded">
+              <div className="text-xs text-blue-700 font-bold">Total Recovered</div>
+              <div className="text-2xl font-bold text-blue-900">
+                ₹{bouncedCheques.reduce((sum, c) => sum + (c.totalRecovered || 0), 0).toLocaleString('en-IN')}
+              </div>
+            </div>
+            <div className="bg-red-50 border-2 border-red-300 p-3 rounded">
+              <div className="text-xs text-red-700 font-bold">Outstanding</div>
+              <div className="text-2xl font-bold text-red-900">
+                ₹{bouncedCheques.reduce((sum, c) => sum + (c.outstandingAmount || 0), 0).toLocaleString('en-IN')}
+              </div>
+            </div>
+          </div>
+
+          {/* Bounced Cheques Table */}
+          {bouncedLoading ? (
+            <div className="bg-white border border-gray-200 rounded-lg p-8 text-center">
+              <div className="animate-spin h-8 w-8 border-4 border-rose-600 border-t-transparent rounded-full mx-auto mb-2"></div>
+              <div className="text-gray-600">Loading bounced cheques...</div>
+            </div>
+          ) : bouncedCheques.length === 0 ? (
+            <div className="bg-white border border-gray-200 rounded-lg p-8 text-center text-gray-600">
+              No bounced cheques found.
+            </div>
+          ) : (
+            <div className="bg-white border border-gray-200 rounded-lg overflow-hidden">
+              <table className="min-w-full border-collapse">
+                <thead className="bg-gray-50 border-b border-gray-200">
+                  <tr>
+                    <th className="px-3 py-2.5 text-left w-8 border-r border-gray-100"></th>
+                    <th className="px-3 py-2.5 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider border-r border-gray-100">Bounce Date</th>
+                    <th className="px-3 py-2.5 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider border-r border-gray-100">Cheque No.</th>
+                    <th className="px-3 py-2.5 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider border-r border-gray-100">Customer</th>
+                    <th className="px-3 py-2.5 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider border-r border-gray-100">Bank</th>
+                    <th className="px-3 py-2.5 text-right text-xs font-semibold text-gray-500 uppercase tracking-wider border-r border-gray-100">Amount</th>
+                    <th className="px-3 py-2.5 text-right text-xs font-semibold text-gray-500 uppercase tracking-wider border-r border-gray-100">Fine</th>
+                    <th className="px-3 py-2.5 text-right text-xs font-semibold text-gray-500 uppercase tracking-wider border-r border-gray-100">Recovered</th>
+                    <th className="px-3 py-2.5 text-right text-xs font-semibold text-gray-500 uppercase tracking-wider border-r border-gray-100">Outstanding</th>
+                    <th className="px-3 py-2.5 text-center text-xs font-semibold text-gray-500 uppercase tracking-wider">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="bg-white divide-y divide-gray-100">
+                  {bouncedCheques.map((cheque) => {
+                    const isExpanded = expandedBouncedRows.has(cheque._id);
+                    const recoveries = recoveryCheques[cheque._id] || [];
+                    const bounceFine = cheque.bounceFine || 0;
+                    const totalWithFine = cheque.amount + bounceFine;
+                    const outstanding = cheque.outstandingAmount ?? (totalWithFine - (cheque.totalRecovered || 0));
+                    const isFullyRecovered = outstanding <= 0;
+                    
+                    return (
+                      <React.Fragment key={cheque._id}>
+                        {/* Parent Bounced Cheque Row */}
+                        <tr className={`hover:bg-blue-50/40 transition-colors ${isFullyRecovered ? 'bg-green-50/30' : ''}`}>
+                          <td className="px-3 py-2 border-r border-gray-100">
+                            {recoveries.length > 0 && (
+                              <button
+                                onClick={() => toggleBouncedRow(cheque._id)}
+                                className="text-gray-400 hover:text-gray-700 text-xs"
+                              >
+                                {isExpanded ? '▼' : '▶'}
+                              </button>
+                            )}
+                          </td>
+                          <td className="px-3 py-2 text-sm text-gray-900 border-r border-gray-100">
+                            {cheque.bouncedAt ? new Date(cheque.bouncedAt).toLocaleDateString('en-IN') : '-'}
+                          </td>
+                          <td className="px-3 py-2 text-sm font-semibold text-gray-900 border-r border-gray-100">
+                            {cheque.chequeNumber}
+                          </td>
+                          <td className="px-3 py-2 text-sm text-gray-900 border-r border-gray-100">
+                            {cheque.customerName || cheque.retailerName || '-'}
+                          </td>
+                          <td className="px-3 py-2 text-sm text-gray-700 border-r border-gray-100">
+                            {cheque.bankName}
+                          </td>
+                          <td className="px-3 py-2 text-sm text-right font-semibold text-gray-900 border-r border-gray-100">
+                            ₹{(cheque.amount || 0).toLocaleString('en-IN')}
+                          </td>
+                          <td className="px-3 py-2 text-sm text-right text-rose-600 font-medium border-r border-gray-100">
+                            {bounceFine > 0 ? `₹${bounceFine}` : '-'}
+                          </td>
+                          <td className="px-3 py-2 text-sm text-right text-blue-600 font-semibold border-r border-gray-100">
+                            ₹{(cheque.totalRecovered || 0).toLocaleString('en-IN')}
+                          </td>
+                          <td className={`px-3 py-2 text-sm text-right font-bold border-r border-gray-100 ${outstanding > 0 ? 'text-red-600' : 'text-green-600'}`}>
+                            ₹{outstanding.toLocaleString('en-IN')}
+                          </td>
+                          <td className="px-3 py-2 text-center">
+                            {isFullyRecovered ? (
+                              <span className="px-2 py-0.5 bg-green-50 text-green-700 text-[10px] font-bold rounded-full border border-green-200">
+                                RECOVERED
+                              </span>
+                            ) : (cheque.totalRecovered || 0) > 0 ? (
+                              <span className="px-2 py-0.5 bg-amber-50 text-amber-700 text-[10px] font-bold rounded-full border border-amber-200">
+                                PARTIAL
+                              </span>
+                            ) : (
+                              <span className="px-2 py-0.5 bg-red-50 text-red-700 text-[10px] font-bold rounded-full border border-red-200">
+                                PENDING
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                        
+                        {/* Recovery Payments (Expanded) */}
+                        {isExpanded && recoveries.length > 0 && (
+                          recoveries.map((recovery, idx) => (
+                            <tr key={recovery._id} className="bg-blue-50/30 hover:bg-blue-50/60">
+                              <td className="px-3 py-1.5 border-r border-gray-100"></td>
+                              <td className="px-3 py-1.5 text-xs text-gray-600 border-r border-gray-100">
+                                <span className="text-gray-300 mr-1">└</span> {new Date(recovery.recoveryDate || recovery.depositDate).toLocaleDateString('en-IN')}
+                              </td>
+                              <td className="px-3 py-1.5 text-xs text-gray-700 border-r border-gray-100">
+                                {recovery.chequeNumber || '-'}
+                              </td>
+                              <td colSpan="2" className="px-3 py-1.5 text-xs text-gray-600 border-r border-gray-100">
+                                <span className={`inline-block px-1.5 py-0.5 rounded text-[9px] font-bold mr-1 ${
+                                  recovery.bounceRecoveryMethod === 'Cash' ? 'bg-green-100 text-green-700' :
+                                  recovery.bounceRecoveryMethod === 'Cheque' ? 'bg-blue-100 text-blue-700' :
+                                  'bg-gray-100 text-gray-700'
+                                }`}>
+                                  {recovery.bounceRecoveryMethod || 'Recovery'}
+                                </span>
+                                {recovery.bankName && ` ${recovery.bankName}`}
+                              </td>
+                              <td className="px-3 py-1.5 text-xs text-right font-semibold text-blue-700 border-r border-gray-100">
+                                ₹{(recovery.amount || recovery.recoveryAmount || 0).toLocaleString('en-IN')}
+                              </td>
+                              <td className="px-3 py-1.5 border-r border-gray-100"></td>
+                              <td className="px-3 py-1.5 border-r border-gray-100"></td>
+                              <td className="px-3 py-1.5 border-r border-gray-100"></td>
+                              <td className="px-3 py-1.5 text-center">
+                                <span className={`px-1.5 py-0.5 text-[9px] font-bold rounded-full border ${
+                                  recovery.status === 'Cleared' ? 'bg-green-50 text-green-700 border-green-200' :
+                                  recovery.status === 'Bounced' ? 'bg-red-50 text-red-700 border-red-200' :
+                                  'bg-gray-50 text-gray-700 border-gray-200'
+                                }`}>
+                                  {recovery.status}
+                                </span>
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </React.Fragment>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {viewMode === 'daywise' && (
         // DAY-WISE VIEW
         <div className="space-y-6">
           {groupChequesByDate(cheques.filter(c => !c.isRecoveryCheque)).map((dayGroup) => (
-            <div key={dayGroup.date} className="bg-white border-2 border-slate-200 rounded-xl overflow-hidden shadow-sm">
+            <div key={dayGroup.date} className="bg-white border-2 border-gray-200 rounded-lg overflow-hidden shadow-sm">
               {/* Date Header */}
-              <div className="bg-slate-800 text-white px-6 py-3 flex justify-between items-center">
+              <div className="bg-gray-800 text-white px-6 py-3 flex justify-between items-center">
                 <div className="flex items-center gap-3">
                   <span className="text-2xl">📅</span>
                   <h3 className="text-lg font-bold">{formatDate(dayGroup.date)}</h3>
@@ -1057,17 +1302,17 @@ const ChequeManagement = () => {
                   </div>
                   <div className="flex gap-3">
                     {dayGroup.statusCounts.Pending > 0 && (
-                      <span className="bg-gray-200 text-black px-2 py-0.5 border border-black">
+                      <span className="bg-gray-200 text-black px-2 py-0.5 border border-gray-300 rounded">
                         Pending: {dayGroup.statusCounts.Pending}
                       </span>
                     )}
                     {dayGroup.statusCounts.Cleared > 0 && (
-                      <span className="bg-black text-white px-2 py-0.5">
+                      <span className="bg-gray-900 text-white px-2 py-0.5">
                         Cleared: {dayGroup.statusCounts.Cleared}
                       </span>
                     )}
                     {dayGroup.statusCounts.Bounced > 0 && (
-                      <span className="bg-white text-black px-2 py-0.5 border-2 border-black">
+                      <span className="bg-white text-black px-2 py-0.5 border border-gray-200 rounded-lg">
                         Bounced: {dayGroup.statusCounts.Bounced}
                       </span>
                     )}
@@ -1076,7 +1321,7 @@ const ChequeManagement = () => {
               </div>
               
               {/* Cheques List */}
-              <div className="divide-y divide-slate-100">
+              <div className="divide-y divide-gray-100">
                 {dayGroup.cheques.map((cheque) => {
                   const recoveryCheques = getRecoveryCheques(cheque._id);
                   const hasRecoveries = recoveryCheques.length > 0;
@@ -1085,7 +1330,7 @@ const ChequeManagement = () => {
                   const outstandingAmount = cheque.outstandingAmount || ((cheque.amount + (cheque.bounceFine || 0)) - (cheque.totalRecovered || 0));
                   
                   return (
-                    <div key={cheque._id} className="px-6 py-4 hover:bg-slate-50">
+                    <div key={cheque._id} className="px-6 py-4 hover:bg-gray-50">
                       {/* Main Cheque */}
                       <div className="flex justify-between items-start">
                         <div className="flex-1">
@@ -1093,7 +1338,7 @@ const ChequeManagement = () => {
                             {hasRecoveries && (
                               <button
                                 onClick={() => toggleRowExpansion(cheque._id)}
-                                className="text-slate-500 hover:text-slate-700 text-lg"
+                                className="text-gray-500 hover:text-gray-700 text-lg"
                               >
                                 {isExpanded ? '▼' : '▶'}
                               </button>
@@ -1102,36 +1347,36 @@ const ChequeManagement = () => {
                               type="checkbox"
                               checked={selectedCheques.has(cheque._id)}
                               onChange={() => handleSelectCheque(cheque._id)}
-                              className="rounded border-slate-300 focus:ring-slate-500"
+                              className="rounded border-gray-300 focus:ring-gray-500"
                             />
-                            <h4 className="text-[13px] font-bold text-slate-900">
+                            <h4 className="text-[13px] font-bold text-gray-900">
                               {cheque.retailerName || cheque.retailerId?.name || 'N/A'}
                             </h4>
                             <span className={`px-2 py-1 text-xs font-semibold rounded-full ${getStatusColor(cheque.status)}`}>
                               {cheque.status}
                             </span>
                             {cheque.billReference && (
-                              <span className="ml-2 text-xs bg-gray-100 text-black px-2 py-0.5 border border-black">
+                              <span className="ml-2 text-xs bg-gray-100 text-black px-2 py-0.5 border border-gray-300 rounded">
                                 {cheque.billReference.type}: {cheque.billReference.billNumber}
                               </span>
                             )}
                           </div>
                           <div className="grid grid-cols-4 gap-4 text-[13px]">
                             <div>
-                              <span className="text-slate-500">Cheque #:</span>{' '}
-                              <span className="font-semibold text-slate-900">{cheque.chequeNumber}</span>
+                              <span className="text-gray-500">Cheque #:</span>{' '}
+                              <span className="font-semibold text-gray-900">{cheque.chequeNumber}</span>
                             </div>
                             <div>
-                              <span className="text-slate-500">Bank:</span>{' '}
-                              <span className="font-semibold text-slate-900">{cheque.bankName}</span>
+                              <span className="text-gray-500">Bank:</span>{' '}
+                              <span className="font-semibold text-gray-900">{cheque.bankName}</span>
                             </div>
                             <div>
-                              <span className="text-slate-500">Driver:</span>{' '}
-                              <span className="font-semibold text-slate-900">{cheque.driverId?.name || 'N/A'}</span>
+                              <span className="text-gray-500">Driver:</span>{' '}
+                              <span className="font-semibold text-gray-900">{cheque.driverId?.name || 'N/A'}</span>
                             </div>
                             <div>
-                              <span className="text-slate-500">Deposit:</span>{' '}
-                              <span className="font-semibold text-slate-900">
+                              <span className="text-gray-500">Deposit:</span>{' '}
+                              <span className="font-semibold text-gray-900">
                                 {formatDate(cheque.depositDate)}
                               </span>
                             </div>
@@ -1142,15 +1387,15 @@ const ChequeManagement = () => {
                             </div>
                           )}
                           {cheque.source && (
-                            <div className="text-xs text-slate-500 mt-2 italic">Source: {cheque.source}</div>
+                            <div className="text-xs text-gray-500 mt-2 italic">Source: {cheque.source}</div>
                           )}
                           {cheque.remarks && (
-                            <div className="text-xs text-slate-600 mt-2 italic">"{cheque.remarks}"</div>
+                            <div className="text-xs text-gray-600 mt-2 italic">"{cheque.remarks}"</div>
                           )}
                         </div>
                         <div className="text-right ml-6">
-                          <div className="text-[13px] text-slate-500 mb-1">Amount</div>
-                          <div className="text-lg font-bold text-slate-900">{formatCurrency(cheque.amount)}</div>
+                          <div className="text-[13px] text-gray-500 mb-1">Amount</div>
+                          <div className="text-lg font-bold text-gray-900">{formatCurrency(cheque.amount)}</div>
                           {cheque.status === 'Bounced' && cheque.bounceFine > 0 && (
                             <div className="text-xs text-orange-600">+ Fine: ₹{cheque.bounceFine.toLocaleString()}</div>
                           )}
@@ -1160,7 +1405,7 @@ const ChequeManagement = () => {
                           {cheque.status === 'Bounced' && outstandingAmount > 0 && (
                             <button
                               onClick={() => handleRecordRecovery(cheque)}
-                              className="mt-2 px-3 py-1 text-xs bg-black text-white hover:bg-gray-800"
+                              className="mt-2 px-3 py-1 text-xs bg-gray-900 text-white hover:bg-gray-800"
                             >
                               Record Recovery
                             </button>
@@ -1170,11 +1415,11 @@ const ChequeManagement = () => {
                       
                       {/* Recovery Cheques */}
                       {isExpanded && hasRecoveries && (
-                        <div className="ml-12 mt-3 space-y-2 border-l-2 border-black pl-4">
+                        <div className="ml-12 mt-3 space-y-2 border-l-2 border-gray-200 pl-4">
                           {recoveryCheques.map((recovery) => {
                             const recoveryOutstanding = recovery.amount - (recovery.totalRecovered || 0);
                             return (
-                              <div key={recovery._id} className={`p-3 ${recovery.status === 'Bounced' ? 'bg-gray-100 border-2 border-black' : 'bg-gray-50 border border-black'}`}>
+                              <div key={recovery._id} className={`p-3 ${recovery.status === 'Bounced' ? 'bg-gray-100 border border-gray-200 rounded-lg' : 'bg-gray-50 border border-gray-300 rounded'}`}>
                                 <div className="flex justify-between items-start">
                                   <div className="flex-1">
                                     <div className="flex items-center gap-2 mb-1">
@@ -1208,7 +1453,7 @@ const ChequeManagement = () => {
                                     {recovery.bounceRecoveryMethod === 'Cheque' && recovery.status === 'Bounced' && recoveryOutstanding > 0 && (
                                       <button
                                         onClick={() => handleRecordRecovery(recovery)}
-                                        className="mt-1 px-2 py-0.5 text-xs bg-black text-white hover:bg-gray-800"
+                                        className="mt-1 px-2 py-0.5 text-xs bg-gray-900 text-white hover:bg-gray-800"
                                       >
                                         Recover
                                       </button>
@@ -1251,13 +1496,13 @@ const ChequeManagement = () => {
               />
               
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">
+                <label className="block text-sm font-medium text-gray-700 mb-1">
                   Remarks (Optional)
                 </label>
                 <textarea
                   value={bulkRemarks}
                   onChange={(e) => setBulkRemarks(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-slate-500 focus:border-slate-500"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-gray-500 focus:border-gray-500"
                   rows="3"
                   placeholder="Enter remarks..."
                 />
@@ -1292,7 +1537,7 @@ const ChequeManagement = () => {
             </h3>
             
             {/* Original Cheque Info */}
-            <div className="bg-gray-100 border-2 border-black p-4 mb-4">
+            <div className="bg-gray-100 border border-gray-200 rounded-lg p-4 mb-4">
               <h4 className="font-bold text-black mb-2">Bounced Cheque Details</h4>
               <div className="grid grid-cols-2 gap-2 text-sm">
                 <div>
@@ -1357,8 +1602,8 @@ const ChequeManagement = () => {
               
               {/* Cheque Details (shown only if recovery method is Cheque) */}
               {recoveryData.recoveryMethod === 'Cheque' && (
-                <div className="bg-slate-100 p-4 rounded-xl space-y-4">
-                  <h4 className="font-semibold text-slate-800">New Cheque Details</h4>
+                <div className="bg-gray-100 p-4 rounded-lg space-y-4">
+                  <h4 className="font-semibold text-gray-800">New Cheque Details</h4>
                   <div className="grid grid-cols-2 gap-4">
                     <Input
                       label="Cheque Number"
@@ -1387,13 +1632,13 @@ const ChequeManagement = () => {
               )}
               
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">
+                <label className="block text-sm font-medium text-gray-700 mb-1">
                   Remarks (Optional)
                 </label>
                 <textarea
                   value={recoveryData.remarks}
                   onChange={(e) => setRecoveryData({...recoveryData, remarks: e.target.value})}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-slate-500 focus:border-slate-500"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-gray-500 focus:border-gray-500"
                   rows="3"
                   placeholder="Enter any additional remarks..."
                 />
@@ -1401,7 +1646,7 @@ const ChequeManagement = () => {
               
               {/* Recovery Summary */}
               {recoveryData.recoveryAmount && (
-                <div className="bg-gray-50 border-2 border-black p-4">
+                <div className="bg-gray-50 border border-gray-200 rounded-lg p-4">
                   <h4 className="font-bold text-black mb-2">Recovery Summary</h4>
                   <div className="space-y-1 text-sm">
                     <div className="flex justify-between">
@@ -1414,7 +1659,7 @@ const ChequeManagement = () => {
                         ₹{((selectedChequeForRecovery.totalRecovered || 0) + parseFloat(recoveryData.recoveryAmount)).toLocaleString()}
                       </span>
                     </div>
-                    <div className="flex justify-between border-t border-black pt-1">
+                    <div className="flex justify-between border-t border-gray-200 pt-1">
                       <span className="text-gray-600">Remaining Outstanding:</span>
                       <span className="font-bold text-black">
                         ₹{((selectedChequeForRecovery.amount + (selectedChequeForRecovery.bounceFine || 0)) - (selectedChequeForRecovery.totalRecovered || 0) - parseFloat(recoveryData.recoveryAmount)).toLocaleString()}
@@ -1427,7 +1672,7 @@ const ChequeManagement = () => {
               <div className="flex gap-2 pt-4">
                 <Button
                   onClick={handleSaveRecovery}
-                  className="flex-1 bg-black hover:bg-gray-800"
+                  className="flex-1 bg-gray-900 hover:bg-gray-800"
                 >
                   Save Recovery
                 </Button>
@@ -1452,13 +1697,13 @@ const ChequeManagement = () => {
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
           <Card className="max-w-2xl w-full max-h-[90vh] overflow-y-auto">
             <div className="flex justify-between items-center mb-6">
-              <h2 className="text-2xl font-bold text-slate-800">Mark Cheque as Bounced</h2>
+              <h2 className="text-2xl font-bold text-gray-800">Mark Cheque as Bounced</h2>
               <button
                 onClick={() => {
                   setShowBounceModal(false);
                   setSelectedChequeForBounce(null);
                 }}
-                className="text-slate-400 hover:text-slate-600"
+                className="text-gray-400 hover:text-gray-600"
               >
                 <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -1467,7 +1712,7 @@ const ChequeManagement = () => {
             </div>
 
             {/* Cheque Details */}
-            <div className="bg-gray-100 border-2 border-black p-4 mb-6">
+            <div className="bg-gray-100 border border-gray-200 rounded-lg p-4 mb-6">
               <h3 className="font-bold text-black mb-3">Cheque Details</h3>
               <div className="grid grid-cols-2 gap-3 text-sm">
                 <div>
@@ -1492,13 +1737,13 @@ const ChequeManagement = () => {
             {/* Bounce Form */}
             <div className="space-y-4">
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">
+                <label className="block text-sm font-medium text-gray-700 mb-1">
                   Bounce Reason *
                 </label>
                 <select
                   value={bounceData.bounceReason}
                   onChange={(e) => setBounceData({...bounceData, bounceReason: e.target.value})}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-red-500 focus:border-red-500"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-red-500"
                 >
                   <option value="Insufficient Funds">Insufficient Funds</option>
                   <option value="Account Closed">Account Closed</option>
@@ -1511,7 +1756,7 @@ const ChequeManagement = () => {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">
+                <label className="block text-sm font-medium text-gray-700 mb-1">
                   Bounce Date
                 </label>
                 <Input
@@ -1522,7 +1767,7 @@ const ChequeManagement = () => {
               </div>
 
               {/* Impact Warning */}
-              <div className="bg-gray-50 border-2 border-black p-4">
+              <div className="bg-gray-50 border border-gray-200 rounded-lg p-4">
                 <h4 className="font-bold text-black mb-2 flex items-center">
                   <svg className="w-5 h-5 mr-2" fill="currentColor" viewBox="0 0 20 20">
                     <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
@@ -1539,7 +1784,7 @@ const ChequeManagement = () => {
               <div className="flex gap-2 pt-4">
                 <Button
                   onClick={handleBounceCheque}
-                  className="flex-1 bg-black hover:bg-gray-800"
+                  className="flex-1 bg-gray-900 hover:bg-gray-800"
                 >
                   Confirm Bounce
                 </Button>

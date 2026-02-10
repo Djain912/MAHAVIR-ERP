@@ -1,6 +1,6 @@
 /**
  * Modal Component
- * Clean black & white modal styling
+ * Modern minimal modal styling
  */
 
 import React from 'react';
@@ -22,28 +22,28 @@ const Modal = ({ isOpen, onClose, title, children, size = 'md', icon: Icon }) =>
       <div className="flex items-center justify-center min-h-screen px-4 pt-4 pb-20 text-center sm:block sm:p-0">
         {/* Overlay */}
         <div
-          className="fixed inset-0 bg-black/50"
+          className="fixed inset-0 bg-black/40"
           onClick={onClose}
         />
 
         {/* Modal */}
-        <div className={`inline-block align-bottom bg-white text-left overflow-hidden transform transition-all sm:my-8 sm:align-middle w-full ${sizeClasses[size]} border border-black`}>
+        <div className={`inline-block align-bottom bg-white text-left overflow-hidden transform transition-all sm:my-8 sm:align-middle w-full ${sizeClasses[size]} rounded-lg border border-gray-200 shadow-xl`}>
           {/* Header */}
-          <div className="px-4 py-3 border-b border-black flex items-center justify-between bg-black">
+          <div className="px-5 py-3.5 border-b border-gray-200 flex items-center justify-between bg-gray-50">
             <div className="flex items-center gap-2">
-              {Icon && <Icon className="text-white" size={16} />}
-              <h3 className="text-sm font-semibold text-white">{title}</h3>
+              {Icon && <Icon className="text-gray-400" size={15} />}
+              <h3 className="text-sm font-semibold text-gray-900">{title}</h3>
             </div>
             <button
               onClick={onClose}
-              className="text-white hover:text-gray-300 p-1 border border-gray-600 bg-gray-800 transition-colors"
+              className="text-gray-400 hover:text-gray-600 p-1 hover:bg-gray-200 rounded transition-colors"
             >
               <FaTimes size={12} />
             </button>
           </div>
 
           {/* Content */}
-          <div className="px-4 py-4 bg-white text-sm">{children}</div>
+          <div className="px-5 py-4 bg-white text-sm">{children}</div>
         </div>
       </div>
     </div>

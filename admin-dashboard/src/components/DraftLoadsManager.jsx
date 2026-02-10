@@ -178,7 +178,7 @@ export default function DraftLoadsManager({ onLoadFinalized, onLoadCanceled }) {
               <button
                 onClick={() => handleFinalize(load._id)}
                 disabled={processingLoadId === load._id}
-                className="flex-1 flex items-center justify-center gap-2 px-4 py-3 bg-black text-white hover:bg-gray-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors font-medium"
+                className="flex-1 flex items-center justify-center gap-2 px-4 py-3 bg-gray-900 text-white hover:bg-gray-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors font-medium"
               >
                 <FaCheckCircle />
                 {processingLoadId === load._id ? 'Finalizing...' : 'Finalize Load'}
@@ -187,7 +187,7 @@ export default function DraftLoadsManager({ onLoadFinalized, onLoadCanceled }) {
               <button
                 onClick={() => handleCancel(load._id)}
                 disabled={processingLoadId === load._id}
-                className="flex-1 flex items-center justify-center gap-2 px-4 py-3 bg-white border-2 border-black text-black hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed transition-colors font-medium"
+                className="flex-1 flex items-center justify-center gap-2 px-4 py-3 bg-white border border-gray-200 rounded-lg text-black hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed transition-colors font-medium"
               >
                 <FaTimesCircle />
                 {processingLoadId === load._id ? 'Canceling...' : 'Cancel Draft'}

@@ -19,6 +19,8 @@ export const getAllCheques = async (filters = {}) => {
     if (filters.retailerId) params.append('retailerId', filters.retailerId);
     if (filters.driverId) params.append('driverId', filters.driverId);
     if (filters.chequeNumber) params.append('chequeNumber', filters.chequeNumber);
+    if (filters.parentChequeId) params.append('parentChequeId', filters.parentChequeId);
+    if (filters.isRecoveryCheque) params.append('isRecoveryCheque', filters.isRecoveryCheque);
     if (filters.page) params.append('page', filters.page);
     if (filters.limit) params.append('limit', filters.limit);
     if (filters.sortBy) params.append('sortBy', filters.sortBy);

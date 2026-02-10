@@ -214,7 +214,7 @@ const BusinessAnalyticsNew = () => {
   // KPI Card Component
   const KPICard = ({ title, value, subtitle, icon: Icon, trend, alert, color = 'black', onClick }) => (
     <div 
-      className={`bg-white border-2 ${alert ? 'border-red-500' : 'border-black'} p-3 ${onClick ? 'cursor-pointer hover:bg-gray-50' : ''}`}
+      className={`bg-white border-2 ${alert ? 'border-red-500' : 'border-gray-300'} p-3 ${onClick ? 'cursor-pointer hover:bg-gray-50' : ''}`}
       onClick={onClick}
     >
       <div className="flex items-start justify-between mb-1">
@@ -254,7 +254,7 @@ const BusinessAnalyticsNew = () => {
     return (
       <div className="min-h-screen bg-gray-100 flex items-center justify-center">
         <div className="text-center">
-          <div className="w-12 h-12 border-4 border-black border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
+          <div className="w-12 h-12 border-4 border-gray-200 border-t-gray-900 rounded-full animate-spin mx-auto mb-4"></div>
           <p className="text-black font-bold">Loading Business Analytics...</p>
         </div>
       </div>
@@ -278,7 +278,7 @@ const BusinessAnalyticsNew = () => {
     <div className="min-h-screen bg-gray-100 p-2">
       <div className="max-w-7xl mx-auto">
         {/* Header */}
-        <div className="bg-black p-3 mb-2 flex flex-col lg:flex-row justify-between items-start lg:items-center gap-3">
+        <div className="bg-gray-900 p-3 mb-2 flex flex-col lg:flex-row justify-between items-start lg:items-center gap-3">
           <div>
             <h1 className="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
               <FaChartBar /> BUSINESS ANALYTICS DASHBOARD
@@ -342,8 +342,8 @@ const BusinessAnalyticsNew = () => {
               </button>
               
               {showExportMenu && (
-                <div className="absolute right-0 mt-1 w-56 bg-white border-2 border-black shadow-lg z-50">
-                  <div className="p-2 bg-gray-100 border-b border-black">
+                <div className="absolute right-0 mt-1 w-56 bg-white border border-gray-200 rounded-lg shadow-lg z-50">
+                  <div className="p-2 bg-gray-100 border-b border-gray-200">
                     <p className="text-[10px] font-bold text-black uppercase">Export Reports to Excel</p>
                   </div>
                   {EXPORT_OPTIONS.map(opt => (
@@ -407,7 +407,7 @@ const BusinessAnalyticsNew = () => {
         </div>
 
         {/* Tabs Navigation */}
-        <div className="bg-white border-2 border-black mb-2">
+        <div className="bg-white border border-gray-200 rounded-lg mb-2">
           <div className="flex overflow-x-auto">
             {tabs.map(tab => (
               <button
@@ -415,7 +415,7 @@ const BusinessAnalyticsNew = () => {
                 onClick={() => setActiveTab(tab.id)}
                 className={`flex items-center gap-1 px-3 py-2 text-[10px] font-bold uppercase whitespace-nowrap transition-colors border-b-2 ${
                   activeTab === tab.id
-                    ? 'text-black border-black bg-gray-100'
+                    ? 'text-black border-gray-300 rounded bg-gray-100'
                     : 'text-gray-500 border-transparent hover:text-black hover:bg-gray-50'
                 }`}
               >
@@ -432,7 +432,7 @@ const BusinessAnalyticsNew = () => {
           {activeTab === 'overview' && (
             <div className="space-y-2">
               {/* Daily Trends Chart */}
-              <div className="bg-white border-2 border-black p-3">
+              <div className="bg-white border border-gray-200 rounded-lg p-3">
                 <h3 className="text-xs font-bold text-black uppercase mb-2 flex items-center gap-2">
                   <FaChartLine size={12} /> Daily Collection Trend
                 </h3>
@@ -455,7 +455,7 @@ const BusinessAnalyticsNew = () => {
 
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-2">
                 {/* Payment Method Distribution */}
-                <div className="bg-white border-2 border-black p-3">
+                <div className="bg-white border border-gray-200 rounded-lg p-3">
                   <h3 className="text-xs font-bold text-black uppercase mb-2 flex items-center gap-2">
                     <FaChartPie size={12} /> Payment Method Distribution
                   </h3>
@@ -483,7 +483,7 @@ const BusinessAnalyticsNew = () => {
                 </div>
 
                 {/* Quick Stats Grid */}
-                <div className="bg-white border-2 border-black p-3">
+                <div className="bg-white border border-gray-200 rounded-lg p-3">
                   <h3 className="text-xs font-bold text-black uppercase mb-2 flex items-center gap-2">
                     <FaListAlt size={12} /> Quick Stats
                   </h3>
@@ -531,7 +531,7 @@ const BusinessAnalyticsNew = () => {
 
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-2">
                 {/* Picklist vs Counter Sales Breakdown */}
-                <div className="bg-white border-2 border-black p-3">
+                <div className="bg-white border border-gray-200 rounded-lg p-3">
                   <h3 className="text-xs font-bold text-black uppercase mb-2">Collection Source Breakdown</h3>
                   <div className="space-y-2">
                     <div className="flex justify-between items-center p-2 bg-blue-50 border border-blue-200">
@@ -550,7 +550,7 @@ const BusinessAnalyticsNew = () => {
                 </div>
 
                 {/* Status Breakdown */}
-                <div className="bg-white border-2 border-black p-3">
+                <div className="bg-white border border-gray-200 rounded-lg p-3">
                   <h3 className="text-xs font-bold text-black uppercase mb-2">Collection Status</h3>
                   <div className="grid grid-cols-3 gap-2">
                     <div className="text-center p-2 bg-yellow-50 border border-yellow-200">
@@ -570,7 +570,7 @@ const BusinessAnalyticsNew = () => {
               </div>
 
               {/* Driver-wise Collections Table */}
-              <div className="bg-white border-2 border-black p-3">
+              <div className="bg-white border border-gray-200 rounded-lg p-3">
                 <h3 className="text-xs font-bold text-black uppercase mb-2">Driver-wise Collections</h3>
                 <div className="overflow-x-auto max-h-[300px]">
                   <table className="w-full">
@@ -618,7 +618,7 @@ const BusinessAnalyticsNew = () => {
               </div>
 
               {/* Dispatch Status Breakdown */}
-              <div className="bg-white border-2 border-black p-3">
+              <div className="bg-white border border-gray-200 rounded-lg p-3">
                 <h3 className="text-xs font-bold text-black uppercase mb-2">Dispatch Status Breakdown</h3>
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
                   {Object.entries(dispatches.byStatus || {}).map(([status, count]) => (
@@ -649,7 +649,7 @@ const BusinessAnalyticsNew = () => {
               </div>
 
               {/* Payment Breakdown */}
-              <div className="bg-white border-2 border-black p-3">
+              <div className="bg-white border border-gray-200 rounded-lg p-3">
                 <h3 className="text-xs font-bold text-black uppercase mb-2">Counter Sales by Payment Method</h3>
                 <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
                   {Object.entries(counterSales.byPayment || {}).map(([method, amount]) => (
@@ -666,7 +666,7 @@ const BusinessAnalyticsNew = () => {
               </div>
 
               {/* Top Counter Sale Products */}
-              <div className="bg-white border-2 border-black p-3">
+              <div className="bg-white border border-gray-200 rounded-lg p-3">
                 <h3 className="text-xs font-bold text-black uppercase mb-2">Top Selling Products (Counter Sales)</h3>
                 <div className="overflow-x-auto max-h-[300px]">
                   <table className="w-full">
@@ -704,7 +704,7 @@ const BusinessAnalyticsNew = () => {
 
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-2">
                 {/* Expense by Category */}
-                <div className="bg-white border-2 border-black p-3">
+                <div className="bg-white border border-gray-200 rounded-lg p-3">
                   <h3 className="text-xs font-bold text-black uppercase mb-2">Expenses by Category</h3>
                   <div className="space-y-2">
                     {Object.entries(expenses.byCategory || {})
@@ -715,7 +715,7 @@ const BusinessAnalyticsNew = () => {
                           <div className="flex items-center gap-2">
                             <div className="w-24 h-2 bg-gray-200 rounded">
                               <div 
-                                className="h-2 bg-black rounded" 
+                                className="h-2 bg-gray-900 rounded" 
                                 style={{ width: `${(amount / (expenses.total || 1)) * 100}%` }}
                               ></div>
                             </div>
@@ -727,7 +727,7 @@ const BusinessAnalyticsNew = () => {
                 </div>
 
                 {/* Expense Pie Chart */}
-                <div className="bg-white border-2 border-black p-3">
+                <div className="bg-white border border-gray-200 rounded-lg p-3">
                   <h3 className="text-xs font-bold text-black uppercase mb-2">Expense Distribution</h3>
                   <ResponsiveContainer width="100%" height={200}>
                     <PieChart>
@@ -790,7 +790,7 @@ const BusinessAnalyticsNew = () => {
               </div>
 
               {/* Cheque Status Visual */}
-              <div className="bg-white border-2 border-black p-3">
+              <div className="bg-white border border-gray-200 rounded-lg p-3">
                 <h3 className="text-xs font-bold text-black uppercase mb-3">Cheque Status Overview</h3>
                 <div className="grid grid-cols-3 gap-4">
                   <div className="text-center p-4 border-2 border-yellow-400 bg-yellow-50">
@@ -832,7 +832,7 @@ const BusinessAnalyticsNew = () => {
               </div>
 
               {/* Top Outstanding Accounts */}
-              <div className="bg-white border-2 border-black p-3">
+              <div className="bg-white border border-gray-200 rounded-lg p-3">
                 <h3 className="text-xs font-bold text-black uppercase mb-2">Top Outstanding Accounts</h3>
                 <div className="overflow-x-auto max-h-[300px]">
                   <table className="w-full">
@@ -869,7 +869,7 @@ const BusinessAnalyticsNew = () => {
               </div>
 
               {/* Driver Performance Chart */}
-              <div className="bg-white border-2 border-black p-3">
+              <div className="bg-white border border-gray-200 rounded-lg p-3">
                 <h3 className="text-xs font-bold text-black uppercase mb-2">Driver Performance Comparison</h3>
                 <ResponsiveContainer width="100%" height={250}>
                   <BarChart data={(drivers.performance || []).slice(0, 10)}>
@@ -888,7 +888,7 @@ const BusinessAnalyticsNew = () => {
               </div>
 
               {/* Driver Performance Table */}
-              <div className="bg-white border-2 border-black p-3">
+              <div className="bg-white border border-gray-200 rounded-lg p-3">
                 <h3 className="text-xs font-bold text-black uppercase mb-2">Driver-wise Performance</h3>
                 <div className="overflow-x-auto max-h-[300px]">
                   <table className="w-full">
@@ -929,7 +929,7 @@ const BusinessAnalyticsNew = () => {
               </div>
 
               {/* Top Products Chart */}
-              <div className="bg-white border-2 border-black p-3">
+              <div className="bg-white border border-gray-200 rounded-lg p-3">
                 <h3 className="text-xs font-bold text-black uppercase mb-2">Top Products by Revenue</h3>
                 <ResponsiveContainer width="100%" height={250}>
                   <BarChart data={(products.topProducts || []).slice(0, 10)} layout="vertical">
@@ -946,7 +946,7 @@ const BusinessAnalyticsNew = () => {
               </div>
 
               {/* Products Table */}
-              <div className="bg-white border-2 border-black p-3">
+              <div className="bg-white border border-gray-200 rounded-lg p-3">
                 <h3 className="text-xs font-bold text-black uppercase mb-2">Product-wise Sales</h3>
                 <div className="overflow-x-auto max-h-[300px]">
                   <table className="w-full">

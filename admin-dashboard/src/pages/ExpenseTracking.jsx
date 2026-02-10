@@ -330,9 +330,9 @@ export default function ExpenseTracking() {
 
   const getStatusBadge = (status) => {
     const colors = {
-      Pending: 'bg-gray-200 text-black border-black',
-      Approved: 'bg-white text-black border-black',
-      Rejected: 'bg-gray-100 text-black border-black'
+      Pending: 'bg-gray-200 text-black border-gray-300 rounded',
+      Approved: 'bg-white text-black border-gray-300 rounded',
+      Rejected: 'bg-gray-100 text-black border-gray-300 rounded'
     };
     return (
       <span className={`px-1.5 py-0.5 text-[10px] font-bold border ${colors[status]}`}>
@@ -346,11 +346,11 @@ export default function ExpenseTracking() {
   return (
     <div className="min-h-screen bg-gray-100 p-2">
       {/* Header */}
-      <div className="bg-black p-2 flex justify-between items-center mb-2">
+      <div className="bg-gray-900 p-2 flex justify-between items-center mb-2">
         <h1 className="text-sm font-bold text-white uppercase tracking-wider">
           EXPENSE TRACKING
         </h1>
-        <button onClick={() => setShowModal(true)} className="px-2 py-1 bg-black border border-black text-sm font-medium text-white hover:bg-gray-800">
+        <button onClick={() => setShowModal(true)} className="px-2 py-1 bg-gray-900 border border-gray-300 rounded text-sm font-medium text-white hover:bg-gray-800">
           Add Expense
         </button>
       </div>
@@ -358,19 +358,19 @@ export default function ExpenseTracking() {
       {/* Daily Summary Cards */}
       {dailySummary?.summary && (
         <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mb-2">
-          <div className="bg-white border-2 border-black p-2">
+          <div className="bg-white border border-gray-200 rounded-lg p-2">
             <div className="text-[10px] text-black font-bold mb-0.5">Total Expenses</div>
             <div className="text-lg font-bold text-black">{dailySummary.summary.totalExpenses}</div>
           </div>
-          <div className="bg-gray-100 border-2 border-black p-2">
+          <div className="bg-gray-100 border border-gray-200 rounded-lg p-2">
             <div className="text-[10px] text-black font-bold mb-0.5">Total Amount</div>
             <div className="text-lg font-bold text-black">₹{(dailySummary.summary.totalAmount || 0).toLocaleString('en-IN')}</div>
           </div>
-          <div className="bg-white border-2 border-black p-2">
+          <div className="bg-white border border-gray-200 rounded-lg p-2">
             <div className="text-[10px] text-black font-bold mb-0.5">Pending</div>
             <div className="text-lg font-bold text-black">{dailySummary.summary.byStatus?.Pending || 0}</div>
           </div>
-          <div className="bg-white border-2 border-black p-2">
+          <div className="bg-white border border-gray-200 rounded-lg p-2">
             <div className="text-[10px] text-black font-bold mb-0.5">Approved</div>
             <div className="text-lg font-bold text-black">{dailySummary.summary.byStatus?.Approved || 0}</div>
           </div>
@@ -379,11 +379,11 @@ export default function ExpenseTracking() {
 
       {/* Category Breakdown */}
       {dailySummary?.summary?.byCategory && Object.keys(dailySummary.summary.byCategory).length > 0 && (
-        <div className="border-2 border-black bg-white p-2 mb-2">
-          <h3 className="text-[11px] font-bold uppercase text-black mb-2 pb-1 border-b border-black">Category Breakdown</h3>
+        <div className="border border-gray-200 rounded-lg bg-white p-2 mb-2">
+          <h3 className="text-[11px] font-bold uppercase text-black mb-2 pb-1 border-b border-gray-200">Category Breakdown</h3>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
             {Object.entries(dailySummary.summary.byCategory).map(([category, data]) => (
-              <div key={category} className="bg-gray-50 border border-black p-2">
+              <div key={category} className="bg-gray-50 border border-gray-300 rounded p-2">
                 <div className="text-[10px] font-bold text-black">{category}</div>
                 <div className="text-[11px] font-bold text-black">₹{(data.amount || 0).toLocaleString('en-IN')}</div>
                 <div className="text-[10px] text-gray-600">{data.count} entries</div>
@@ -395,7 +395,7 @@ export default function ExpenseTracking() {
 
       {/* Cash Denominations Used - Compact View */}
       {dailySummary?.denominationsUsed && dailySummary.cashExpenseCount > 0 && (
-        <div className="border border-black bg-white p-2 mb-2">
+        <div className="border border-gray-300 rounded bg-white p-2 mb-2">
           <div className="flex items-center justify-between mb-1">
             <span className="text-[10px] font-bold text-black uppercase">💸 Cash Used ({dailySummary.cashExpenseCount})</span>
             <span className="text-[10px] font-bold text-black">₹{Object.entries(dailySummary.denominationsUsed).reduce((sum, [key, count]) => {
@@ -450,7 +450,7 @@ export default function ExpenseTracking() {
       )} */}
 
       {/* Filters */}
-      <div className="bg-white border-2 border-black p-2 mb-2">
+      <div className="bg-white border border-gray-200 rounded-lg p-2 mb-2">
         <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
           <div>
             <label className="block text-[10px] font-bold text-black mb-0.5">Date</label>
@@ -458,7 +458,7 @@ export default function ExpenseTracking() {
               type="date"
               value={selectedDate}
               onChange={(e) => setSelectedDate(e.target.value)}
-              className="w-full border border-black px-2 py-1 text-[11px] focus:outline-none"
+              className="w-full border border-gray-300 rounded px-2 py-1 text-[11px] focus:outline-none"
             />
           </div>
           <div>
@@ -466,7 +466,7 @@ export default function ExpenseTracking() {
             <select
               value={filterDriver}
               onChange={(e) => setFilterDriver(e.target.value)}
-              className="w-full border border-black px-2 py-1 text-[11px] focus:outline-none bg-white"
+              className="w-full border border-gray-300 rounded px-2 py-1 text-[11px] focus:outline-none bg-white"
             >
               <option value="All">All Drivers</option>
               {Array.isArray(drivers) && drivers.map(driver => (
@@ -479,7 +479,7 @@ export default function ExpenseTracking() {
             <select
               value={filterStatus}
               onChange={(e) => setFilterStatus(e.target.value)}
-              className="w-full border border-black px-2 py-1 text-[11px] focus:outline-none bg-white"
+              className="w-full border border-gray-300 rounded px-2 py-1 text-[11px] focus:outline-none bg-white"
             >
               <option value="All">All Status</option>
               <option value="Pending">Pending</option>
@@ -492,7 +492,7 @@ export default function ExpenseTracking() {
             <select
               value={filterCategory}
               onChange={(e) => setFilterCategory(e.target.value)}
-              className="w-full border border-black px-2 py-1 text-[11px] focus:outline-none bg-white"
+              className="w-full border border-gray-300 rounded px-2 py-1 text-[11px] focus:outline-none bg-white"
             >
               <option value="All">All Categories</option>
               {EXPENSE_CATEGORIES.map(cat => (
@@ -504,10 +504,10 @@ export default function ExpenseTracking() {
       </div>
 
       {/* Expenses Table */}
-      <div className="border-2 border-black bg-white">
+      <div className="border border-gray-200 rounded-lg bg-white">
         <div className="overflow-x-auto">
           <table className="w-full">
-            <thead className="bg-gray-200 border-b-2 border-black">
+            <thead className="bg-gray-200 border-b-2 border-gray-200">
               <tr>
                 <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Date</th>
                 <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Driver</th>
@@ -555,13 +555,13 @@ export default function ExpenseTracking() {
                         <>
                           <button
                             onClick={() => handleApprove(expense._id)}
-                            className="text-black hover:bg-gray-100 px-1 border border-black"
+                            className="text-black hover:bg-gray-100 px-1 border border-gray-300 rounded"
                           >
                             Approve
                           </button>
                           <button
                             onClick={() => handleReject(expense._id)}
-                            className="text-black hover:bg-gray-100 px-1 border border-black"
+                            className="text-black hover:bg-gray-100 px-1 border border-gray-300 rounded"
                           >
                             Reject
                           </button>
@@ -569,7 +569,7 @@ export default function ExpenseTracking() {
                       )}
                       <button
                         onClick={() => handleDelete(expense._id)}
-                        className="text-black hover:bg-gray-100 px-1 border border-black"
+                        className="text-black hover:bg-gray-100 px-1 border border-gray-300 rounded"
                       >
                         Delete
                       </button>

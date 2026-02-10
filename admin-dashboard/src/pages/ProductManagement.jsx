@@ -39,18 +39,14 @@ const ProductManagement = () => {
   const [filterType, setFilterType] = useState('');
   const [showInactive, setShowInactive] = useState(false);
   const [formData, setFormData] = useState({
-    headBrand: '',
-    serialNumber: '',
-    brandName: '',
-    subSrNo: '',
     code: '',
+    brandName: '',
     brandFullName: '',
     ml: '',
     type: '',
     brand: '',
     mrp: '',
     packSize: '',
-    purchaseRate: '',
     gstRate: '',
     hsnCode: ''
   });
@@ -112,8 +108,8 @@ const ProductManagement = () => {
   const validateForm = () => {
     const newErrors = {};
     
-    if (!formData.brandName.trim()) {
-      newErrors.brandName = 'Brand name is required';
+    if (!formData.code.trim()) {
+      newErrors.code = 'Product code is required';
     }
     
     if (!formData.brandFullName.trim()) {
@@ -124,6 +120,10 @@ const ProductManagement = () => {
       newErrors.mrp = 'MRP is required';
     } else if (isNaN(formData.mrp) || parseFloat(formData.mrp) < 0) {
       newErrors.mrp = 'MRP must be a positive number';
+    }
+    
+    if (!formData.packSize) {
+      newErrors.packSize = 'Pack size is required';
     }
     
     setErrors(newErrors);
@@ -141,18 +141,14 @@ const ProductManagement = () => {
     setLoading(true);
     try {
       const productData = {
-        headBrand: formData.headBrand.trim(),
-        serialNumber: formData.serialNumber.trim(),
-        brandName: formData.brandName.trim(),
-        subSrNo: formData.subSrNo.trim(),
         code: formData.code.trim().toUpperCase(),
+        brandName: formData.brandName.trim(),
         brandFullName: formData.brandFullName.trim(),
         ml: formData.ml.trim(),
         type: formData.type.trim(),
         brand: formData.brand.trim(),
         mrp: parseFloat(formData.mrp),
         packSize: formData.packSize ? parseInt(formData.packSize) : undefined,
-        purchaseRate: formData.purchaseRate ? parseFloat(formData.purchaseRate) : undefined,
         gstRate: formData.gstRate ? parseFloat(formData.gstRate) : undefined,
         hsnCode: formData.hsnCode ? formData.hsnCode.trim() : undefined
       };
@@ -179,18 +175,14 @@ const ProductManagement = () => {
   const handleEdit = (product) => {
     setEditingProduct(product);
     setFormData({
-      headBrand: product.headBrand || '',
-      serialNumber: product.serialNumber || '',
-      brandName: product.brandName || '',
-      subSrNo: product.subSrNo || '',
       code: product.code || '',
+      brandName: product.brandName || '',
       brandFullName: product.brandFullName || '',
       ml: product.ml || '',
       type: product.type || '',
       brand: product.brand || '',
       mrp: product.mrp?.toString() || '',
       packSize: product.packSize?.toString() || '',
-      purchaseRate: product.purchaseRate?.toString() || '',
       gstRate: product.gstRate?.toString() || '',
       hsnCode: product.hsnCode || ''
     });
@@ -233,18 +225,14 @@ const ProductManagement = () => {
 
   const resetForm = () => {
     setFormData({
-      headBrand: '',
-      serialNumber: '',
-      brandName: '',
-      subSrNo: '',
       code: '',
+      brandName: '',
       brandFullName: '',
       ml: '',
       type: '',
       brand: '',
       mrp: '',
       packSize: '',
-      purchaseRate: '',
       gstRate: '',
       hsnCode: ''
     });
@@ -545,69 +533,40 @@ const ProductManagement = () => {
         size="xl"
       >
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {/* Row 1: Code and Brand Full Name */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <Input
-              label="Head Brand"
-              type="text"
-              name="headBrand"
-              value={formData.headBrand}
-              onChange={handleInputChange}
-              placeholder="e.g., Coca Cola"
-            />
-            
-            <Input
-              label="Serial Number"
-              type="text"
-              name="serialNumber"
-              value={formData.serialNumber}
-              onChange={handleInputChange}
-              placeholder="e.g., 1"
-            />
-            
-            <Input
-              label="Brand Name *"
-              type="text"
-              name="brandName"
-              value={formData.brandName}
-              onChange={handleInputChange}
-              error={errors.brandName}
-              placeholder="e.g., Coca Cola"
-            />
-            
-            <Input
-              label="Sub Sr No"
-              type="text"
-              name="subSrNo"
-              value={formData.subSrNo}
-              onChange={handleInputChange}
-              placeholder="e.g., 1"
-            />
-            
-            <Input
-              label="Product Code"
+              label="Product Code *"
               type="text"
               name="code"
               value={formData.code}
               onChange={handleInputChange}
-              placeholder="e.g., KOC200/KOC200P"
+              error={errors.code}
+              placeholder="e.g., KOC200"
             />
             
+            <div className="md:col-span-2">
+              <Input
+                label="Brand Full Name *"
+                type="text"
+                name="brandFullName"
+                value={formData.brandFullName}
+                onChange={handleInputChange}
+                error={errors.brandFullName}
+                placeholder="e.g., 200ML RGB Coca Cola RS. 10 (Pack of 24)"
+              />
+            </div>
+          </div>
+
+          {/* Row 2: Brand details */}
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
             <Input
-              label="ML"
+              label="Brand Name"
               type="text"
-              name="ml"
-              value={formData.ml}
+              name="brandName"
+              value={formData.brandName}
               onChange={handleInputChange}
-              placeholder="e.g., 200ml"
-            />
-            
-            <Input
-              label="Type"
-              type="text"
-              name="type"
-              value={formData.type}
-              onChange={handleInputChange}
-              placeholder="e.g., RGB, PET, Can"
+              placeholder="e.g., Coca Cola"
             />
             
             <Input
@@ -619,6 +578,34 @@ const ProductManagement = () => {
               placeholder="e.g., Coca Cola"
             />
             
+            <Input
+              label="ML"
+              type="text"
+              name="ml"
+              value={formData.ml}
+              onChange={handleInputChange}
+              placeholder="e.g., 200ml"
+            />
+            
+            <div>
+              <label className="block text-xs font-bold text-gray-700 mb-1">Type</label>
+              <select
+                name="type"
+                value={formData.type}
+                onChange={handleInputChange}
+                className="w-full px-3 py-2 border border-gray-300 rounded text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 bg-white"
+              >
+                <option value="">Select Type</option>
+                <option value="RGB">RGB (Returnable Glass Bottle)</option>
+                <option value="PET">PET (Plastic Bottle)</option>
+                <option value="CAN">CAN</option>
+                <option value="TETRA">TETRA</option>
+              </select>
+            </div>
+          </div>
+
+          {/* Row 3: Pricing and Pack */}
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
             <Input
               label="MRP (₹) *"
               type="number"
@@ -632,24 +619,14 @@ const ProductManagement = () => {
             />
             
             <Input
-              label="Pack Size"
+              label="Pack Size *"
               type="number"
               name="packSize"
               value={formData.packSize}
               onChange={handleInputChange}
+              error={errors.packSize}
               placeholder="e.g., 24"
               min="1"
-            />
-            
-            <Input
-              label="Purchase Rate (₹)"
-              type="number"
-              name="purchaseRate"
-              value={formData.purchaseRate}
-              onChange={handleInputChange}
-              placeholder="Enter purchase rate"
-              step="0.01"
-              min="0"
             />
             
             <Input
@@ -675,17 +652,7 @@ const ProductManagement = () => {
             />
           </div>
           
-          <Input
-            label="Brand Full Name *"
-            type="text"
-            name="brandFullName"
-            value={formData.brandFullName}
-            onChange={handleInputChange}
-            error={errors.brandFullName}
-            placeholder="e.g., 200ML RGB Coca Cola RS. 10 (Pack of 24)"
-          />
-          
-          <div className="flex justify-end gap-3 mt-6">
+          <div className="flex justify-end gap-3 pt-4 border-t border-gray-200">
             <Button
               type="button"
               variant="outline"

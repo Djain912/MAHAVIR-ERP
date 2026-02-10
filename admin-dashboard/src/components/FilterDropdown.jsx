@@ -17,7 +17,7 @@ const FilterDropdown = ({
   return (
     <div className={`relative inline-block ${className}`}>
       <button
-        className="inline-flex items-center gap-2 px-3 py-2 bg-white border border-black text-sm font-medium text-black hover:bg-gray-50 focus:outline-none focus:ring-1 focus:ring-black transition-colors duration-100"
+        className="inline-flex items-center gap-2 px-3 py-2 bg-white border border-gray-300 rounded text-sm font-medium text-black hover:bg-gray-50 focus:outline-none focus:ring-1 focus:ring-gray-400 transition-colors duration-100"
         onClick={(e) => {
           const select = e.currentTarget.nextElementSibling;
           if (select) select.click();

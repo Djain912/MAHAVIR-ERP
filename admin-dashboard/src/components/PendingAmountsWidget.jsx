@@ -65,14 +65,14 @@ const PendingAmountsWidget = ({ pendingAmounts }) => {
       <div className="flex items-center justify-between mb-4">
         <h2 className="text-lg font-bold text-gray-800 uppercase tracking-tight">Pending Amounts Summary</h2>
         {hasPendingAmounts && (
-          <span className="px-2 py-0.5 bg-gray-100 text-black border border-black rounded-sm text-xs font-bold uppercase tracking-wider">
+          <span className="px-2 py-0.5 bg-gray-100 text-black border border-gray-300 rounded rounded-sm text-xs font-bold uppercase tracking-wider">
             Action Required
           </span>
         )}
       </div>
 
       {/* Overall Pending */}
-      <div className={`mb-4 p-3 rounded-sm border ${hasPendingAmounts ? 'bg-gray-100 border-black' : 'bg-gray-50 border-gray-200'}`}>
+      <div className={`mb-4 p-3 rounded-sm border ${hasPendingAmounts ? 'bg-gray-100 border-gray-300' : 'bg-gray-50 border-gray-200'}`}>
         <div className="flex items-center justify-between">
           <div className="flex items-center space-x-2">
             <AlertCircle className={hasPendingAmounts ? 'text-black' : 'text-gray-500'} size={20} />

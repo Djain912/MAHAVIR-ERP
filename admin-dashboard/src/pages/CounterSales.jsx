@@ -458,8 +458,8 @@ export default function CounterSales() {
 
   const getStatusBadge = (status) => {
     const colors = {
-      Pending: 'bg-gray-200 text-gray-800 border border-black',
-      Approved: 'bg-white text-black border border-black',
+      Pending: 'bg-gray-200 text-gray-800 border border-gray-300 rounded',
+      Approved: 'bg-white text-black border border-gray-300 rounded',
       Cancelled: 'bg-gray-100 text-gray-700 border border-gray-700'
     };
     return colors[status] || 'bg-gray-100 text-gray-700 border border-gray-400';
@@ -468,8 +468,8 @@ export default function CounterSales() {
   const getPaymentBadge = (status) => {
     const colors = {
       Credited: 'bg-gray-100 text-gray-700 border border-gray-700',
-      Partial: 'bg-gray-200 text-gray-800 border border-black',
-      Paid: 'bg-white text-black border border-black'
+      Partial: 'bg-gray-200 text-gray-800 border border-gray-300 rounded',
+      Paid: 'bg-white text-black border border-gray-300 rounded'
     };
     return colors[status] || 'bg-gray-100 text-gray-700 border border-gray-400';
   };
@@ -510,42 +510,42 @@ export default function CounterSales() {
   return (
     <div className="min-h-screen bg-gray-100 p-2 space-y-2">
       {/* Header */}
-      <div className="bg-black p-2 flex justify-between items-center">
+      <div className="bg-gray-900 p-2 flex justify-between items-center">
         <div>
           <h1 className="text-sm font-bold text-white uppercase tracking-wider">Counter Sales</h1>
           <p className="text-gray-400 text-[10px]">Manage counter sale orders and direct sales</p>
         </div>
         {/* <button 
           onClick={() => setShowModal(true)}
-          className="px-3 py-1 bg-black border border-black text-[11px] font-bold text-white hover:bg-gray-800 transition-colors"
+          className="px-3 py-1 bg-gray-900 border border-gray-300 rounded text-[11px] font-bold text-white hover:bg-gray-800 transition-colors"
         >
           New Sale
         </button> */}
       </div>
 
       {/* Tabs */}
-      {/* <div className="bg-white border-2 border-black flex">
+      {/* <div className="bg-white border border-gray-200 rounded-lg flex">
         <button
           onClick={() => setActiveTab('orders')}
           className={`flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold transition-colors ${
             activeTab === 'orders'
-              ? 'bg-black text-white'
+              ? 'bg-gray-900 text-white'
               : 'bg-white text-black hover:bg-gray-100'
           }`}
         >
           <FaClipboardList size={12} />
           Counter Sale Orders
           {orders.filter(o => o.status === 'Pending').length > 0 && (
-            <span className="bg-black text-white text-[10px] px-1 py-0.5">
+            <span className="bg-gray-900 text-white text-[10px] px-1 py-0.5">
               {orders.filter(o => o.status === 'Pending').length}
             </span>
           )}
         </button>
         <button
           onClick={() => setActiveTab('sales')}
-          className={`flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold border-l border-black transition-colors ${
+          className={`flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold border-l border-gray-200 transition-colors ${
             activeTab === 'sales'
-              ? 'bg-black text-white'
+              ? 'bg-gray-900 text-white'
               : 'bg-white text-black hover:bg-gray-100'
           }`}
         >
@@ -558,13 +558,13 @@ export default function CounterSales() {
       {activeTab === 'orders' && (
         <>
           {/* Order Filters */}
-          <div className="bg-white border-2 border-black p-2 grid grid-cols-1 md:grid-cols-4 gap-2 items-end">
+          <div className="bg-white border border-gray-200 rounded-lg p-2 grid grid-cols-1 md:grid-cols-4 gap-2 items-end">
             <div>
               <label className="block text-[10px] font-bold text-black mb-0.5">Status</label>
               <select
                 value={orderFilter.status}
                 onChange={(e) => setOrderFilter({ ...orderFilter, status: e.target.value })}
-                className="w-full px-1.5 py-1 text-[11px] border border-black focus:ring-1 focus:ring-gray-400 bg-white"
+                className="w-full px-1.5 py-1 text-[11px] border border-gray-300 rounded focus:ring-1 focus:ring-gray-400 bg-white"
               >
                 <option value="">All Status</option>
                 <option value="Pending">Pending</option>
@@ -577,7 +577,7 @@ export default function CounterSales() {
               <select
                 value={orderFilter.paymentStatus}
                 onChange={(e) => setOrderFilter({ ...orderFilter, paymentStatus: e.target.value })}
-                className="w-full px-1.5 py-1 text-[11px] border border-black focus:ring-1 focus:ring-gray-400 bg-white"
+                className="w-full px-1.5 py-1 text-[11px] border border-gray-300 rounded focus:ring-1 focus:ring-gray-400 bg-white"
               >
                 <option value="">All Payments</option>
                 <option value="Credited">Unpaid</option>
@@ -588,7 +588,7 @@ export default function CounterSales() {
             <div>
               <button
                 onClick={() => setOrderFilter({ status: '', paymentStatus: '' })}
-                className="px-2 py-1 text-[11px] text-black border border-black hover:bg-gray-100 transition-colors"
+                className="px-2 py-1 text-[11px] text-black border border-gray-300 rounded hover:bg-gray-100 transition-colors"
               >
                 Clear Filters
               </button>
@@ -596,10 +596,10 @@ export default function CounterSales() {
           </div>
 
           {/* Orders Table */}
-          <div className="border-2 border-black bg-white">
+          <div className="border border-gray-200 rounded-lg bg-white">
             <div className="overflow-x-auto">
               <table className="min-w-full">
-                <thead className="bg-gray-200 border-b-2 border-black">
+                <thead className="bg-gray-200 border-b-2 border-gray-200">
                   <tr>
                     <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Order #</th>
                     <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Customer</th>
@@ -656,7 +656,7 @@ export default function CounterSales() {
                                 setSelectedOrder(order);
                                 setShowDetailsModal(true);
                               }}
-                              className="p-1 text-[10px] font-bold text-black border border-black hover:bg-gray-100 transition-colors"
+                              className="p-1 text-[10px] font-bold text-black border border-gray-300 rounded hover:bg-gray-100 transition-colors"
                               title="View Details"
                             >
                               <FaEye size={14} />
@@ -697,21 +697,21 @@ export default function CounterSales() {
           {/* Daily Summary Cards */}
           {dailySummary?.summary && (
             <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
-              <div className="bg-white border-2 border-black p-2">
+              <div className="bg-white border border-gray-200 rounded-lg p-2">
                 <div className="text-[10px] font-bold text-black">Total Sales</div>
                 <div className="text-lg font-bold text-black">{dailySummary.summary.totalSales}</div>
               </div>
-              <div className="bg-white border-2 border-black p-2">
+              <div className="bg-white border border-gray-200 rounded-lg p-2">
                 <div className="text-[10px] font-bold text-black">Total Amount</div>
                 <div className="text-lg font-bold text-black">₹{dailySummary.summary.totalAmount?.toFixed(2)}</div>
               </div>
-              <div className="bg-white border-2 border-black p-2">
+              <div className="bg-white border border-gray-200 rounded-lg p-2">
                 <div className="text-[10px] font-bold text-black">Cash Collected</div>
                 <div className="text-lg font-bold text-black">
                   ₹{dailySummary.summary.byPaymentMode?.Cash?.amount?.toFixed(2) || 0}
                 </div>
               </div>
-              <div className="bg-white border-2 border-black p-2">
+              <div className="bg-white border border-gray-200 rounded-lg p-2">
                 <div className="text-[10px] font-bold text-black">Digital Payment</div>
                 <div className="text-lg font-bold text-black">
                   ₹{((dailySummary.summary.byPaymentMode?.UPI?.amount || 0) + 
@@ -722,23 +722,23 @@ export default function CounterSales() {
           )}
 
           {/* Date Filter */}
-          <div className="bg-white border-2 border-black p-2 grid grid-cols-1 md:grid-cols-4 gap-2 items-end">
+          <div className="bg-white border border-gray-200 rounded-lg p-2 grid grid-cols-1 md:grid-cols-4 gap-2 items-end">
             <div>
               <label className="block text-[10px] font-bold text-black mb-0.5">Date</label>
               <input
                 type="date"
                 value={selectedDate}
                 onChange={(e) => setSelectedDate(e.target.value)}
-                className="w-full px-1.5 py-1 text-[11px] border border-black focus:ring-1 focus:ring-gray-400"
+                className="w-full px-1.5 py-1 text-[11px] border border-gray-300 rounded focus:ring-1 focus:ring-gray-400"
               />
             </div>
           </div>
 
           {/* Sales Table */}
-          <div className="border-2 border-black bg-white">
+          <div className="border border-gray-200 rounded-lg bg-white">
             <div className="overflow-x-auto">
               <table className="min-w-full">
-                <thead className="bg-gray-200 border-b-2 border-black">
+                <thead className="bg-gray-200 border-b-2 border-gray-200">
                   <tr>
                     <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Sale #</th>
                     <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Date</th>
@@ -776,7 +776,7 @@ export default function CounterSales() {
                           ₹{sale.finalAmount?.toFixed(2)}
                         </td>
                         <td className="px-2 py-1 whitespace-nowrap">
-                          <span className="px-1.5 py-0.5 text-[10px] font-bold border border-black">
+                          <span className="px-1.5 py-0.5 text-[10px] font-bold border border-gray-300 rounded">
                             {sale.paymentMode}
                           </span>
                         </td>
@@ -1026,7 +1026,7 @@ export default function CounterSales() {
             )}
 
             {(formData.paymentMode === 'Cash' || formData.paymentMode === 'Mixed') && (
-              <div className="mt-4 p-4 bg-gray-100 border-2 border-black">
+              <div className="mt-4 p-4 bg-gray-100 border border-gray-200 rounded-lg">
                 <div className="flex justify-between items-center">
                   <span className="font-bold text-black">Change to Return:</span>
                   <span className="text-xl font-bold text-black">
@@ -1128,7 +1128,7 @@ export default function CounterSales() {
             </div>
 
             {/* Total */}
-            <div className="flex justify-between items-center p-3 bg-gray-100 border-2 border-black">
+            <div className="flex justify-between items-center p-3 bg-gray-100 border border-gray-200 rounded-lg">
               <span className="font-bold text-black">Total Amount:</span>
               <span className="text-xl font-bold text-black">
                 ₹{approveData.items.reduce((sum, item) => sum + (item.quantity * item.pricePerUnit), 0).toFixed(2)}
@@ -1220,9 +1220,9 @@ export default function CounterSales() {
                           </td>
                           <td className="px-3 py-2">
                             <span className={`px-2 py-0.5 text-xs font-bold ${
-                              payment.paymentType === 'Cash' ? 'bg-black text-white' :
-                              payment.paymentType === 'Cheque' ? 'bg-gray-100 text-black border border-black' :
-                              'bg-white text-black border border-black'
+                              payment.paymentType === 'Cash' ? 'bg-gray-900 text-white' :
+                              payment.paymentType === 'Cheque' ? 'bg-gray-100 text-black border border-gray-300 rounded' :
+                              'bg-white text-black border border-gray-300 rounded'
                             }`}>
                               {payment.paymentType}
                             </span>
@@ -1389,7 +1389,7 @@ export default function CounterSales() {
                 </div>
               </div>
             ) : (
-              <div className="bg-gray-100 border-2 border-black p-4 text-center">
+              <div className="bg-gray-100 border border-gray-200 rounded-lg p-4 text-center">
                 <div className="text-black font-bold">✓ Fully Paid</div>
                 <div className="text-[10px] text-gray-600 mt-1">All payments have been recorded</div>
                 <Button variant="secondary" onClick={() => setShowPaymentModal(false)} className="mt-3">
@@ -1504,7 +1504,7 @@ export default function CounterSales() {
               <h3 className="text-sm font-semibold text-gray-700 mb-2">Order Timeline</h3>
               <div className="bg-white border border-gray-200 rounded-lg p-3 space-y-2">
                 <div className="flex items-center gap-3 text-sm">
-                  <div className="w-2 h-2 bg-black"></div>
+                  <div className="w-2 h-2 bg-gray-900"></div>
                   <span className="text-gray-600">Created:</span>
                   <span className="font-bold text-black">
                     {new Date(selectedOrder.createdAt).toLocaleString()}
@@ -1537,7 +1537,7 @@ export default function CounterSales() {
             {selectedOrder.notes && (
               <div>
                 <h3 className="text-sm font-bold text-black mb-2">Notes</h3>
-                <div className="bg-gray-100 border-2 border-black p-3 text-sm text-black">
+                <div className="bg-gray-100 border border-gray-200 rounded-lg p-3 text-sm text-black">
                   {selectedOrder.notes}
                 </div>
               </div>

@@ -159,35 +159,37 @@ const Dashboard = () => {
   ];
 
   const StatCard = ({ title, value, icon: Icon, bgColor, subtitle, trend }) => (
-    <div className="bg-white border-2 border-black p-2">
+    <div className="bg-white border border-gray-200 rounded-lg p-3">
       <div className="flex items-start justify-between mb-1">
-        <Icon className="text-gray-700" size={14} />
+        <div className="p-1.5 bg-gray-100 rounded">
+          <Icon className="text-gray-500" size={13} />
+        </div>
         {trend && (
-          <div className={`flex items-center text-[10px] font-bold ${trend > 0 ? 'text-black' : 'text-gray-600'}`}>
+          <div className={`flex items-center text-[10px] font-semibold ${trend > 0 ? 'text-green-600' : 'text-red-500'}`}>
             {trend > 0 ? <FaArrowUp size={8} /> : <FaArrowDown size={8} />}
-            {Math.abs(trend)}%
+            <span className="ml-0.5">{Math.abs(trend)}%</span>
           </div>
         )}
       </div>
-      <p className="text-[10px] font-bold text-gray-700 mb-0.5">{title}</p>
-      <p className="text-lg font-bold text-black">{value}</p>
-      {subtitle && <p className="text-[10px] text-gray-500">{subtitle}</p>}
+      <p className="text-[11px] font-medium text-gray-500 mt-2 mb-0.5">{title}</p>
+      <p className="text-lg font-bold text-gray-900">{value}</p>
+      {subtitle && <p className="text-[10px] text-gray-400 mt-0.5">{subtitle}</p>}
     </div>
   );
 
-  // Colors for charts - Grayscale palette
+  // Colors for charts - Clean minimal palette
   const COLORS = {
-    primary: '#000000',      // Black
-    secondary: '#333333',    // Dark Gray
-    tertiary: '#666666',     // Medium Gray
-    success: '#333333',      // Dark Gray
-    warning: '#666666',      // Medium Gray
-    danger: '#999999',       // Light Gray
-    info: '#CCCCCC',         // Very Light Gray
-    purple: '#666666'        // Medium Gray
+    primary: '#1a1a1a',
+    secondary: '#4b5563',
+    tertiary: '#9ca3af',
+    success: '#16a34a',
+    warning: '#d97706',
+    danger: '#dc2626',
+    info: '#e5e7eb',
+    purple: '#7c3aed'
   };
 
-  const CHART_COLORS = ['#000000', '#333333', '#666666', '#999999', '#CCCCCC', '#E5E5E5'];
+  const CHART_COLORS = ['#1a1a1a', '#4b5563', '#9ca3af', '#d1d5db', '#e5e7eb', '#f3f4f6'];
 
   // Prepare chart data
   const stockChartData = stats.availableStock.slice(0, 8).map(item => ({
@@ -225,20 +227,21 @@ const Dashboard = () => {
   ];
 
   return (
-    <div className="min-h-screen bg-gray-100 p-2">
+    <div className="p-1">
       <div className="max-w-7xl mx-auto">
         {/* Header */}
-        <div className="bg-black p-2 mb-2 flex justify-between items-center">
-          <h1 className="text-sm font-bold text-white uppercase tracking-wider">
-            DASHBOARD
-          </h1>
-          <div className="text-[10px] text-white bg-gray-800 px-2 py-0.5 border border-gray-600">
-            {new Date().toLocaleDateString('en-IN')}
+        <div className="mb-4 flex justify-between items-center">
+          <div>
+            <h1 className="text-lg font-semibold text-gray-900">Dashboard</h1>
+            <p className="text-xs text-gray-500 mt-0.5">Overview of your business metrics</p>
+          </div>
+          <div className="text-xs text-gray-500 bg-white px-3 py-1.5 border border-gray-200 rounded">
+            {new Date().toLocaleDateString('en-IN', { weekday: 'long', year: 'numeric', month: 'short', day: 'numeric' })}
           </div>
         </div>
 
         {/* Statistics Grid */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mb-2">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
           <StatCard
             title="Total Drivers"
             value={stats.drivers?.totalDrivers || 0}
@@ -270,65 +273,67 @@ const Dashboard = () => {
         </div>
 
         {/* Analytics Charts Row 1 */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-2 mb-2">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 mb-3">
           {/* Sales Trend Chart */}
-          <Card title="Sales Trend Analysis" className="border-2 border-black bg-white">
+          <Card title="Sales Trend Analysis">
             <ResponsiveContainer width="100%" height={200}>
               <AreaChart data={salesTrendData}>
                 <defs>
                   <linearGradient id="colorSales" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#000000" stopOpacity={0.3}/>
-                    <stop offset="95%" stopColor="#000000" stopOpacity={0}/>
+                    <stop offset="5%" stopColor="#1a1a1a" stopOpacity={0.15}/>
+                    <stop offset="95%" stopColor="#1a1a1a" stopOpacity={0}/>
                   </linearGradient>
                   <linearGradient id="colorTarget" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#666666" stopOpacity={0.3}/>
-                    <stop offset="95%" stopColor="#666666" stopOpacity={0}/>
+                    <stop offset="5%" stopColor="#9ca3af" stopOpacity={0.15}/>
+                    <stop offset="95%" stopColor="#9ca3af" stopOpacity={0}/>
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                <XAxis dataKey="month" stroke="#000" style={{ fontSize: '10px', fontWeight: '600' }} />
-                <YAxis stroke="#000" style={{ fontSize: '10px', fontWeight: '600' }} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#f3f4f6" />
+                <XAxis dataKey="month" stroke="#9ca3af" style={{ fontSize: '11px' }} />
+                <YAxis stroke="#9ca3af" style={{ fontSize: '11px' }} />
                 <Tooltip 
                   contentStyle={{ 
                     backgroundColor: '#fff', 
-                    border: '2px solid #000', 
-                    borderRadius: '0',
-                    boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)'
+                    border: '1px solid #e5e7eb', 
+                    borderRadius: '8px',
+                    boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)',
+                    fontSize: '12px'
                   }} 
                 />
-                <Legend wrapperStyle={{ fontSize: '12px', fontWeight: '600' }} />
-                <Area type="monotone" dataKey="sales" stroke="#000" strokeWidth={2} fill="url(#colorSales)" name="Actual Sales" />
-                <Area type="monotone" dataKey="target" stroke="#666666" strokeWidth={2} fill="url(#colorTarget)" name="Target" />
+                <Legend wrapperStyle={{ fontSize: '12px' }} />
+                <Area type="monotone" dataKey="sales" stroke="#1a1a1a" strokeWidth={2} fill="url(#colorSales)" name="Actual Sales" />
+                <Area type="monotone" dataKey="target" stroke="#9ca3af" strokeWidth={2} fill="url(#colorTarget)" name="Target" />
               </AreaChart>
             </ResponsiveContainer>
           </Card>
 
           {/* Stock Distribution Chart */}
-          <Card title="Top Stock Products" className="border-2 border-black bg-white">
+          <Card title="Top Stock Products">
             <ResponsiveContainer width="100%" height={200}>
               <BarChart data={stockChartData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                <XAxis dataKey="name" stroke="#000" style={{ fontSize: '9px', fontWeight: '600' }} angle={-45} textAnchor="end" height={70} />
-                <YAxis stroke="#000" style={{ fontSize: '10px', fontWeight: '600' }} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#f3f4f6" />
+                <XAxis dataKey="name" stroke="#9ca3af" style={{ fontSize: '9px' }} angle={-45} textAnchor="end" height={70} />
+                <YAxis stroke="#9ca3af" style={{ fontSize: '11px' }} />
                 <Tooltip 
                   contentStyle={{ 
                     backgroundColor: '#fff', 
-                    border: '2px solid #000', 
-                    borderRadius: '0',
-                    boxShadow: 'none'
+                    border: '1px solid #e5e7eb', 
+                    borderRadius: '8px',
+                    boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)',
+                    fontSize: '12px'
                   }} 
                 />
-                <Legend wrapperStyle={{ fontSize: '10px', fontWeight: '600' }} />
-                <Bar dataKey="quantity" fill="#000" name="Quantity" radius={[0, 0, 0, 0]} />
+                <Legend wrapperStyle={{ fontSize: '11px' }} />
+                <Bar dataKey="quantity" fill="#1a1a1a" name="Quantity" radius={[3, 3, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </Card>
         </div>
 
         {/* Analytics Charts Row 2 */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-2 mb-2">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 mb-3">
           {/* Dispatch Status Pie Chart */}
-          <Card title="Dispatch Status" className="border-2 border-black bg-white">
+          <Card title="Dispatch Status">
             <ResponsiveContainer width="100%" height={180}>
               <PieChart>
                 <Pie
@@ -342,22 +347,22 @@ const Dashboard = () => {
                   dataKey="value"
                 >
                   {dispatchStatusData.map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={index === 0 ? '#000000' : index === 1 ? '#666666' : '#CCCCCC'} />
+                    <Cell key={`cell-${index}`} fill={index === 0 ? '#16a34a' : index === 1 ? '#d97706' : '#e5e7eb'} />
                   ))}
                 </Pie>
                 <Tooltip contentStyle={{ 
                   backgroundColor: '#fff', 
-                  border: '2px solid #000', 
-                  borderRadius: '0',
-                  fontSize: '10px',
-                  fontWeight: '600'
+                  border: '1px solid #e5e7eb', 
+                  borderRadius: '8px',
+                  fontSize: '11px',
+                  boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)'
                 }} />
               </PieChart>
             </ResponsiveContainer>
           </Card>
 
           {/* Customer Distribution */}
-          <Card title="Customer Distribution" className="border-2 border-black bg-white">
+          <Card title="Customer Distribution">
             <ResponsiveContainer width="100%" height={180}>
               <PieChart>
                 <Pie
@@ -371,82 +376,82 @@ const Dashboard = () => {
                   dataKey="value"
                 >
                   {customerDistributionData.map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={index === 0 ? '#000000' : '#666666'} />
+                    <Cell key={`cell-${index}`} fill={index === 0 ? '#1a1a1a' : '#9ca3af'} />
                   ))}
                 </Pie>
                 <Tooltip contentStyle={{ 
                   backgroundColor: '#fff', 
-                  border: '2px solid #000', 
-                  borderRadius: '0',
-                  fontSize: '10px',
-                  fontWeight: '600'
+                  border: '1px solid #e5e7eb', 
+                  borderRadius: '8px',
+                  fontSize: '11px',
+                  boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)'
                 }} />
               </PieChart>
             </ResponsiveContainer>
           </Card>
 
           {/* Driver Performance */}
-          <Card title="Driver Performance" className="border-2 border-black bg-white">
+          <Card title="Driver Performance">
             <ResponsiveContainer width="100%" height={180}>
               <BarChart data={driverPerformanceData} layout="horizontal">
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                <XAxis type="number" stroke="#000" style={{ fontSize: '10px', fontWeight: '600' }} />
-                <YAxis type="category" dataKey="name" stroke="#000" style={{ fontSize: '9px', fontWeight: '600' }} width={60} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#f3f4f6" />
+                <XAxis type="number" stroke="#9ca3af" style={{ fontSize: '11px' }} />
+                <YAxis type="category" dataKey="name" stroke="#9ca3af" style={{ fontSize: '10px' }} width={60} />
                 <Tooltip 
                   contentStyle={{ 
                     backgroundColor: '#fff', 
-                    border: '2px solid #000', 
-                    borderRadius: '0',
-                    fontSize: '10px',
-                    fontWeight: '600'
+                    border: '1px solid #e5e7eb', 
+                    borderRadius: '8px',
+                    fontSize: '11px',
+                    boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)'
                   }} 
                 />
-                <Bar dataKey="deliveries" fill="#333333" radius={[0, 0, 0, 0]} name="Deliveries" />
+                <Bar dataKey="deliveries" fill="#4b5563" radius={[0, 3, 3, 0]} name="Deliveries" />
               </BarChart>
             </ResponsiveContainer>
           </Card>
         </div>
 
       {/* Available Stock */}
-      <Card title="Available Stock Summary" className="mb-2 border-2 border-black bg-white">
+      <Card title="Available Stock Summary" className="mb-3">
         {stats.availableStock.length === 0 ? (
-          <div className="text-center py-4">
-            <FaWarehouse className="mx-auto text-gray-400 mb-2" size={32} />
-            <p className="text-gray-500 text-[11px]">No stock available</p>
+          <div className="text-center py-8">
+            <FaWarehouse className="mx-auto text-gray-300 mb-2" size={32} />
+            <p className="text-gray-400 text-sm">No stock available</p>
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="min-w-full">
-              <thead className="bg-gray-200 border-b-2 border-black">
-                <tr>
-                  <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Product</th>
-                  <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Quantity</th>
-                  <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Value</th>
-                  <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Batches</th>
+              <thead>
+                <tr className="border-b border-gray-200">
+                  <th className="px-3 py-2 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Product</th>
+                  <th className="px-3 py-2 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Quantity</th>
+                  <th className="px-3 py-2 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Value</th>
+                  <th className="px-3 py-2 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Batches</th>
                 </tr>
               </thead>
-              <tbody className="bg-white">
+              <tbody>
                 {Array.isArray(stats.availableStock) && stats.availableStock.length > 0 ? (
                   stats.availableStock.map((item, index) => (
-                    <tr key={index} className={`border-b border-gray-300 ${index % 2 === 0 ? 'bg-white' : 'bg-gray-50'} hover:bg-gray-100`}>
-                      <td className="px-2 py-1 whitespace-nowrap">
-                        <div className="text-[11px] font-bold text-black">{item.productName}</div>
-                        <div className="text-[10px] text-gray-500">{item.productSize}</div>
+                    <tr key={index} className="border-b border-gray-100 hover:bg-gray-50 transition-colors">
+                      <td className="px-3 py-2 whitespace-nowrap">
+                        <div className="text-sm font-medium text-gray-900">{item.productName}</div>
+                        <div className="text-xs text-gray-400">{item.productSize}</div>
                       </td>
-                      <td className="px-2 py-1 whitespace-nowrap text-[11px] font-bold text-black">
+                      <td className="px-3 py-2 whitespace-nowrap text-sm text-gray-700 font-medium tabular-nums">
                         {item.totalQuantity}
                       </td>
-                      <td className="px-2 py-1 whitespace-nowrap text-[11px] font-bold text-black">
+                      <td className="px-3 py-2 whitespace-nowrap text-sm text-gray-700 font-medium tabular-nums">
                         ₹{item.totalValue?.toLocaleString() || 0}
                       </td>
-                      <td className="px-2 py-1 whitespace-nowrap text-[11px] font-bold text-black">
+                      <td className="px-3 py-2 whitespace-nowrap text-sm text-gray-700 font-medium tabular-nums">
                         {item.batches}
                       </td>
                     </tr>
                   ))
                 ) : (
                   <tr>
-                    <td colSpan="4" className="px-2 py-4 text-center text-gray-500 text-[11px]">
+                    <td colSpan="4" className="px-3 py-6 text-center text-gray-400 text-sm">
                       No stock data available
                     </td>
                   </tr>
@@ -458,113 +463,113 @@ const Dashboard = () => {
       </Card>
 
       {/* Customers Overview */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
         {/* Wholesalers */}
-        <Card title="Wholesalers Summary" className="border-2 border-black">
-          <div className="mb-4 p-3 bg-gray-100 border border-black">
+        <Card title="Wholesalers Summary">
+          <div className="mb-4 p-3 bg-gray-50 rounded-lg border border-gray-100">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-xs font-medium text-gray-600 mb-0.5">Total Wholesalers</p>
-                <span className="text-2xl font-bold text-black">{stats.wholesalers?.length || 0}</span>
+                <p className="text-xs font-medium text-gray-500 mb-0.5">Total Wholesalers</p>
+                <span className="text-2xl font-bold text-gray-900">{stats.wholesalers?.length || 0}</span>
               </div>
-              <div className="p-2 bg-black">
-                <FaStore className="text-white" size={20} />
+              <div className="p-2.5 bg-gray-900 rounded-lg">
+                <FaStore className="text-white" size={18} />
               </div>
             </div>
           </div>
           {stats.wholesalers && stats.wholesalers.length > 0 ? (
             <div className="space-y-2 max-h-80 overflow-y-auto pr-2">
               {stats.wholesalers.slice(0, 5).map((wholesaler) => (
-                <div key={wholesaler._id} className="flex items-center justify-between p-3 bg-gray-50 hover:bg-gray-100 border border-gray-300 transition-colors">
+                <div key={wholesaler._id} className="flex items-center justify-between p-3 hover:bg-gray-50 rounded-lg border border-gray-100 transition-colors">
                   <div className="flex-1">
-                    <div className="font-semibold text-sm text-black">{wholesaler.businessName || wholesaler.name}</div>
-                    <div className="text-xs text-gray-500 mt-0.5">{wholesaler.phone}</div>
+                    <div className="font-medium text-sm text-gray-900">{wholesaler.businessName || wholesaler.name}</div>
+                    <div className="text-xs text-gray-400 mt-0.5">{wholesaler.phone}</div>
                   </div>
                   <div className="text-right ml-4">
-                    <div className="text-xs text-gray-500 uppercase">Credit</div>
-                    <div className="text-sm font-bold text-black">₹{(wholesaler.creditLimit || 0).toLocaleString()}</div>
+                    <div className="text-xs text-gray-400">Credit</div>
+                    <div className="text-sm font-semibold text-gray-900 tabular-nums">₹{(wholesaler.creditLimit || 0).toLocaleString()}</div>
                   </div>
                 </div>
               ))}
               {stats.wholesalers.length > 5 && (
-                <a href="/wholesalers" className="block text-center text-sm font-semibold text-black hover:text-gray-700 py-2 px-3 bg-gray-100 hover:bg-gray-200 border border-black transition-colors">
+                <a href="/wholesalers" className="block text-center text-sm font-medium text-gray-600 hover:text-gray-900 py-2 px-3 bg-gray-50 hover:bg-gray-100 rounded-lg transition-colors">
                   View all {stats.wholesalers.length} wholesalers →
                 </a>
               )}
             </div>
           ) : (
             <div className="text-center py-8">
-              <FaStore className="mx-auto text-gray-400 mb-2" size={32} />
-              <p className="text-gray-500 text-sm">No wholesalers found</p>
+              <FaStore className="mx-auto text-gray-300 mb-2" size={32} />
+              <p className="text-gray-400 text-sm">No wholesalers found</p>
             </div>
           )}
         </Card>
 
         {/* Retailers */}
-        <Card title="Retailers Summary" className="border-2 border-black">
-          <div className="mb-4 p-3 bg-gray-100 border border-black">
+        <Card title="Retailers Summary">
+          <div className="mb-4 p-3 bg-gray-50 rounded-lg border border-gray-100">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-xs font-medium text-gray-600 mb-0.5">Total Retailers</p>
-                <span className="text-2xl font-bold text-black">{stats.retailers?.length || 0}</span>
+                <p className="text-xs font-medium text-gray-500 mb-0.5">Total Retailers</p>
+                <span className="text-2xl font-bold text-gray-900">{stats.retailers?.length || 0}</span>
               </div>
-              <div className="p-2 bg-black">
-                <FaStore className="text-white" size={20} />
+              <div className="p-2.5 bg-gray-900 rounded-lg">
+                <FaStore className="text-white" size={18} />
               </div>
             </div>
           </div>
           {stats.retailers && stats.retailers.length > 0 ? (
             <div className="space-y-2 max-h-80 overflow-y-auto pr-2">
               {stats.retailers.slice(0, 5).map((retailer) => (
-                <div key={retailer._id} className="flex items-center justify-between p-3 bg-gray-50 hover:bg-gray-100 border border-gray-300 transition-colors">
+                <div key={retailer._id} className="flex items-center justify-between p-3 hover:bg-gray-50 rounded-lg border border-gray-100 transition-colors">
                   <div className="flex-1">
-                    <div className="font-semibold text-sm text-black">{retailer.shopName || retailer.name}</div>
-                    <div className="text-xs text-gray-500 mt-0.5">{retailer.phone}</div>
+                    <div className="font-medium text-sm text-gray-900">{retailer.shopName || retailer.name}</div>
+                    <div className="text-xs text-gray-400 mt-0.5">{retailer.phone}</div>
                   </div>
                   <div className="text-right ml-4">
-                    <div className="text-xs text-gray-500 font-medium uppercase tracking-wide">Credit Limit</div>
-                    <div className="text-sm font-bold text-black">₹{(retailer.creditLimit || 0).toLocaleString()}</div>
+                    <div className="text-xs text-gray-400">Credit Limit</div>
+                    <div className="text-sm font-semibold text-gray-900 tabular-nums">₹{(retailer.creditLimit || 0).toLocaleString()}</div>
                   </div>
                 </div>
               ))}
               {stats.retailers.length > 5 && (
-                <a href="/retailers" className="block text-center text-sm font-semibold text-black hover:text-gray-700 py-3 px-4 bg-gray-100 hover:bg-gray-200 border border-black transition-colors">
+                <a href="/retailers" className="block text-center text-sm font-medium text-gray-600 hover:text-gray-900 py-2 px-3 bg-gray-50 hover:bg-gray-100 rounded-lg transition-colors">
                   View all {stats.retailers.length} retailers →
                 </a>
               )}
             </div>
           ) : (
-            <div className="text-center py-12">
-              <FaStore className="mx-auto text-gray-400 mb-3" size={40} />
-              <p className="text-gray-500 font-medium text-sm">No retailers found</p>
+            <div className="text-center py-8">
+              <FaStore className="mx-auto text-gray-300 mb-3" size={32} />
+              <p className="text-gray-400 text-sm">No retailers found</p>
             </div>
           )}
         </Card>
       </div>
 
       {/* Quick Actions */}
-      <Card title="Quick Actions" className="border-2 border-black">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <Card title="Quick Actions">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <a
             href="/stock-intake"
-            className="group flex items-center justify-center gap-3 p-6 border-2 border-gray-300 hover:border-black hover:bg-gray-50 transition-all duration-300"
+            className="group flex items-center justify-center gap-3 p-5 border border-gray-200 rounded-lg hover:border-gray-400 hover:bg-gray-50 transition-all"
           >
-            <FaBox className="text-black group-hover:scale-110 transition-transform" size={24} />
-            <span className="font-semibold text-black">Add Stock</span>
+            <FaBox className="text-gray-400 group-hover:text-gray-700 transition-colors" size={20} />
+            <span className="font-medium text-gray-700 group-hover:text-gray-900">Add Stock</span>
           </a>
           <a
             href="/dispatch"
-            className="group flex items-center justify-center gap-3 p-6 border-2 border-gray-300 hover:border-black hover:bg-gray-50 transition-all duration-300"
+            className="group flex items-center justify-center gap-3 p-5 border border-gray-200 rounded-lg hover:border-gray-400 hover:bg-gray-50 transition-all"
           >
-            <FaTruck className="text-black group-hover:scale-110 transition-transform" size={24} />
-            <span className="font-semibold text-black">Create Dispatch</span>
+            <FaTruck className="text-gray-400 group-hover:text-gray-700 transition-colors" size={20} />
+            <span className="font-medium text-gray-700 group-hover:text-gray-900">Create Dispatch</span>
           </a>
           <a
             href="/reports"
-            className="group flex items-center justify-center gap-3 p-6 border-2 border-gray-300 hover:border-black hover:bg-gray-50 transition-all duration-300"
+            className="group flex items-center justify-center gap-3 p-5 border border-gray-200 rounded-lg hover:border-gray-400 hover:bg-gray-50 transition-all"
           >
-            <FaChartLine className="text-black group-hover:scale-110 transition-transform" size={24} />
-            <span className="font-semibold text-black">View Reports</span>
+            <FaChartLine className="text-gray-400 group-hover:text-gray-700 transition-colors" size={20} />
+            <span className="font-medium text-gray-700 group-hover:text-gray-900">View Reports</span>
           </a>
         </div>
       </Card>

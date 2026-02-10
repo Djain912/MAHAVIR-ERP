@@ -250,9 +250,9 @@ export default function DriverLoadManagement() {
 
   const getStatusBadge = (status) => {
     const styles = {
-      active: 'bg-black text-white',
-      completed: 'bg-gray-100 text-black border border-black',
-      cancelled: 'bg-white text-black border border-black'
+      active: 'bg-gray-900 text-white',
+      completed: 'bg-gray-100 text-black border border-gray-300 rounded',
+      cancelled: 'bg-white text-black border border-gray-300 rounded'
     };
     
     const labels = {
@@ -307,7 +307,7 @@ export default function DriverLoadManagement() {
   return (
     <div className="space-y-4">
       {/* Header */}
-      <div className="bg-black p-2 flex flex-col md:flex-row md:items-center md:justify-between gap-2">
+      <div className="bg-gray-900 p-2 flex flex-col md:flex-row md:items-center md:justify-between gap-2">
         <div>
           <h1 className="text-sm font-bold text-white uppercase tracking-wider">🚛 Driver Load Management</h1>
           <p className="text-gray-400 text-[10px]">Manage driver loads: Picklist + Manual + Counter Sale Orders</p>
@@ -316,32 +316,32 @@ export default function DriverLoadManagement() {
 
       {/* Draft Loads Section - HIGH PRIORITY */}
       <div>
-        <h2 className="text-sm font-bold text-black mb-2 uppercase border-b border-black pb-1">⚠️ Draft Loads (Action Required)</h2>
+        <h2 className="text-sm font-bold text-black mb-2 uppercase border-b border-gray-200 pb-1">⚠️ Draft Loads (Action Required)</h2>
         <DraftLoadsManager onLoadFinalized={fetchDriverLoads} onLoadCanceled={fetchDriverLoads} />
       </div>
 
       {/* Stats Cards */}
       {stats && (
         <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-          <Card className="bg-black text-white border-none">
+          <Card className="bg-gray-900 text-white border-none">
             <div className="text-center p-2">
               <div className="text-xl font-bold">{stats.activeLoads || 0}</div>
               <div className="text-[10px] text-gray-300">Active Loads</div>
             </div>
           </Card>
-          <Card className="bg-gray-100 border-2 border-black">
+          <Card className="bg-gray-100 border border-gray-200 rounded-lg">
             <div className="text-center p-2">
               <div className="text-xl font-bold text-black">{stats.completedLoads || 0}</div>
               <div className="text-[10px] text-gray-600">Completed</div>
             </div>
           </Card>
-          <Card className="bg-white border-2 border-black">
+          <Card className="bg-white border border-gray-200 rounded-lg">
             <div className="text-center p-2">
               <div className="text-xl font-bold text-black">{stats.totalManualProducts || 0}</div>
               <div className="text-[10px] text-gray-600">Manual Products</div>
             </div>
           </Card>
-          <Card className="bg-white border-2 border-black">
+          <Card className="bg-white border border-gray-200 rounded-lg">
             <div className="text-center p-2">
               <div className="text-xl font-bold text-black">{stats.totalCounterSales || 0}</div>
               <div className="text-[10px] text-gray-600">Counter Sale Orders</div>
@@ -360,8 +360,8 @@ export default function DriverLoadManagement() {
                 onClick={() => setActiveTab(tab)}
                 className={`px-3 py-1 text-[11px] font-bold transition-colors border ${
                   activeTab === tab
-                    ? 'bg-black text-white border-black'
-                    : 'bg-white text-black border-black hover:bg-gray-100'
+                    ? 'bg-gray-900 text-white border-gray-900'
+                    : 'bg-white text-black border-gray-300 rounded hover:bg-gray-100'
                 }`}
               >
                 {tab.charAt(0).toUpperCase() + tab.slice(1)}
@@ -391,7 +391,7 @@ export default function DriverLoadManagement() {
           <div className="overflow-x-auto">
             <table className="w-full">
               <thead>
-                <tr className="bg-gray-200 border-b-2 border-black">
+                <tr className="bg-gray-200 border-b-2 border-gray-200">
                   <th className="text-left py-2 px-3 font-bold text-black text-[10px] uppercase">Load #</th>
                   <th className="text-left py-2 px-3 font-bold text-black text-[10px] uppercase">Driver</th>
                   <th className="text-left py-2 px-3 font-bold text-black text-[10px] uppercase">Date</th>
@@ -418,7 +418,7 @@ export default function DriverLoadManagement() {
                     <td className="py-2 px-3 text-[11px]">{formatDate(load.scheduledDate || load.date)}</td>
                     <td className="py-2 px-3 text-center">
                       <div className="flex flex-col items-center">
-                        <span className="px-2 py-0.5 bg-gray-100 border border-black text-[10px] font-bold">
+                        <span className="px-2 py-0.5 bg-gray-100 border border-gray-300 rounded text-[10px] font-bold">
                           {load.pickListItems?.length || load.picklistItems?.length || 0} items
                         </span>
                         <span className="text-[10px] text-gray-600">{formatCurrency(picklistValue)}</span>
@@ -426,7 +426,7 @@ export default function DriverLoadManagement() {
                     </td>
                     <td className="py-2 px-3 text-center">
                       <div className="flex flex-col items-center">
-                        <span className="px-2 py-0.5 bg-gray-50 border border-black text-[10px] font-bold">
+                        <span className="px-2 py-0.5 bg-gray-50 border border-gray-300 rounded text-[10px] font-bold">
                           {load.manualProducts?.length || load.manualItems?.length || 0} items
                         </span>
                         <span className="text-[10px] text-gray-600">{formatCurrency(manualValue)}</span>
@@ -434,7 +434,7 @@ export default function DriverLoadManagement() {
                     </td>
                     <td className="py-2 px-3 text-center">
                       <div className="flex flex-col items-center">
-                        <span className="px-2 py-0.5 bg-white border border-black text-[10px] font-bold">
+                        <span className="px-2 py-0.5 bg-white border border-gray-300 rounded text-[10px] font-bold">
                           {load.counterSaleOrders?.length || load.counterSaleItems?.length || 0} orders
                         </span>
                         <span className="text-[10px] text-gray-600">{formatCurrency(counterValue)}</span>
@@ -448,7 +448,7 @@ export default function DriverLoadManagement() {
                       <div className="flex items-center justify-center gap-1">
                         <button
                           onClick={() => handleViewDetails(load)}
-                          className="p-1 text-black hover:bg-gray-100 border border-black transition-colors text-[10px]"
+                          className="p-1 text-black hover:bg-gray-100 border border-gray-300 rounded transition-colors text-[10px]"
                           title="View Details"
                         >
                           👁️
@@ -457,21 +457,21 @@ export default function DriverLoadManagement() {
                           <>
                             <button
                               onClick={() => openManualProductModal(load)}
-                              className="p-1 text-black hover:bg-gray-100 border border-black transition-colors text-[10px]"
+                              className="p-1 text-black hover:bg-gray-100 border border-gray-300 rounded transition-colors text-[10px]"
                               title="Add Manual Products"
                             >
                               ➕
                             </button>
                             <button
                               onClick={() => openCounterSaleModal(load)}
-                              className="p-1 text-black hover:bg-gray-100 border border-black transition-colors text-[10px] font-bold"
+                              className="p-1 text-black hover:bg-gray-100 border border-gray-300 rounded transition-colors text-[10px] font-bold"
                               title="Assign Counter Sale Orders"
                             >
                               +CS
                             </button>
                             <button
                               onClick={() => handleCompleteLoad(load)}
-                              className="p-1 text-black hover:bg-gray-100 border border-black transition-colors text-[10px] font-bold"
+                              className="p-1 text-black hover:bg-gray-100 border border-gray-300 rounded transition-colors text-[10px] font-bold"
                               title="Mark Complete"
                             >
                               Done

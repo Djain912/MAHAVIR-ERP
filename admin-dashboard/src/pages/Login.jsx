@@ -35,10 +35,10 @@ const Login = () => {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-black px-4">
-      <div className="max-w-md w-full bg-white border-2 border-black p-6">
+    <div className="min-h-screen flex items-center justify-center bg-gray-900 px-4">
+      <div className="max-w-md w-full bg-white border border-gray-200 rounded-xl shadow-lg p-8">
         <div className="text-center mb-6">
-          <div className="bg-black w-14 h-14 flex items-center justify-center mx-auto mb-3">
+          <div className="bg-gray-900 w-14 h-14 rounded-xl flex items-center justify-center mx-auto mb-3">
             <FaLock className="text-white text-xl" />
           </div>
           <h1 className="text-xl font-bold text-black uppercase tracking-wider mb-1">Mahavir ERP</h1>
@@ -62,7 +62,7 @@ const Login = () => {
                 placeholder="10-digit phone number"
                 maxLength="10"
                 required
-                className="w-full pl-7 px-2 py-1.5 text-sm border border-black focus:outline-none focus:ring-1 focus:ring-black"
+                className="w-full pl-7 px-2 py-1.5 text-sm border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-gray-400"
               />
             </div>
           </div>
@@ -82,12 +82,12 @@ const Login = () => {
                 onChange={handleChange}
                 placeholder="Enter password"
                 required
-                className="w-full pl-7 px-2 py-1.5 text-sm border border-black focus:outline-none focus:ring-1 focus:ring-black"
+                className="w-full pl-7 px-2 py-1.5 text-sm border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-gray-400"
               />
             </div>
           </div>
 
-          <button type="submit" disabled={loading} className="w-full py-2 bg-black text-white text-[11px] font-bold uppercase tracking-wider hover:bg-gray-800 disabled:opacity-50">
+          <button type="submit" disabled={loading} className="w-full py-2.5 bg-gray-900 text-white text-xs font-bold uppercase tracking-wider hover:bg-gray-800 rounded-lg disabled:opacity-50 transition-colors">
             {loading ? 'Logging in...' : 'Login'}
           </button>
         </form>

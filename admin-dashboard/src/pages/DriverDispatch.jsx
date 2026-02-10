@@ -291,12 +291,12 @@ const DriverDispatch = () => {
 
   const getStatusBadge = (status) => {
     const colors = {
-      Active: 'bg-black text-white',
-      Completed: 'bg-gray-100 text-black border border-black',
-      Settled: 'bg-white text-black border border-black'
+      Active: 'bg-gray-900 text-white',
+      Completed: 'bg-gray-100 text-black border border-gray-300 rounded',
+      Settled: 'bg-white text-black border border-gray-300 rounded'
     };
     return (
-      <span className={`px-2 py-1 text-xs font-bold ${colors[status] || 'bg-gray-100 text-black border border-black'}`}>
+      <span className={`px-2 py-1 text-xs font-bold ${colors[status] || 'bg-gray-100 text-black border border-gray-300 rounded'}`}>
         {status}
       </span>
     );
@@ -304,13 +304,13 @@ const DriverDispatch = () => {
 
   return (
     <div className="min-h-screen bg-gray-100 p-2">
-      <div className="bg-black p-2 flex justify-between items-center mb-2">
+      <div className="bg-gray-900 p-2 flex justify-between items-center mb-2">
         <h1 className="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
           🚚 DRIVER DISPATCH
         </h1>
         <button
           onClick={() => setShowCreateModal(true)}
-          className="px-3 py-1 bg-white text-black text-[11px] font-bold border border-black hover:bg-gray-100 transition-colors"
+          className="px-3 py-1 bg-white text-black text-[11px] font-bold border border-gray-300 rounded hover:bg-gray-100 transition-colors"
         >
           + Create New Dispatch
         </button>
@@ -318,36 +318,36 @@ const DriverDispatch = () => {
 
       {/* Statistics Cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mb-2">
-        <div className="bg-white border-2 border-black p-2">
+        <div className="bg-white border border-gray-200 rounded-lg p-2">
           <div className="text-[10px] text-black font-bold mb-0.5">Total Dispatches</div>
           <div className="text-lg font-bold text-black">{stats.totalDispatches}</div>
         </div>
 
-        <div className="bg-black text-white p-2">
+        <div className="bg-gray-900 text-white p-2">
           <div className="text-[10px] font-bold mb-0.5">Active Dispatches</div>
           <div className="text-lg font-bold">{stats.activeDispatches}</div>
         </div>
 
-        <div className="bg-gray-100 border-2 border-black p-2">
+        <div className="bg-gray-100 border border-gray-200 rounded-lg p-2">
           <div className="text-[10px] text-black font-bold mb-0.5">Completed Today</div>
           <div className="text-lg font-bold text-black">{stats.completedToday}</div>
         </div>
 
-        <div className="bg-white border-2 border-black p-2">
+        <div className="bg-white border border-gray-200 rounded-lg p-2">
           <div className="text-[10px] text-black font-bold mb-0.5">Stock Value (Active)</div>
           <div className="text-lg font-bold text-black">₹{stats.totalStockValue.toFixed(2)}</div>
         </div>
       </div>
 
       {/* Filters */}
-      <div className="bg-white border-2 border-black p-2 mb-2">
+      <div className="bg-white border border-gray-200 rounded-lg p-2 mb-2">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
           <div>
             <label className="block text-[10px] font-bold text-black mb-0.5">Status</label>
             <select
               value={filterStatus}
               onChange={(e) => setFilterStatus(e.target.value)}
-              className="w-full border border-black px-2 py-1 text-[11px] focus:outline-none bg-white"
+              className="w-full border border-gray-300 rounded px-2 py-1 text-[11px] focus:outline-none bg-white"
             >
               <option value="">All Statuses</option>
               <option value="Active">Active</option>
@@ -361,7 +361,7 @@ const DriverDispatch = () => {
             <select
               value={filterDriver}
               onChange={(e) => setFilterDriver(e.target.value)}
-              className="w-full border border-black px-2 py-1 text-[11px] focus:outline-none bg-white"
+              className="w-full border border-gray-300 rounded px-2 py-1 text-[11px] focus:outline-none bg-white"
             >
               <option value="">All Drivers</option>
               {drivers.map(driver => (
@@ -378,7 +378,7 @@ const DriverDispatch = () => {
       <Card title="All Dispatches">
         <div className="overflow-x-auto">
           <table className="min-w-full">
-            <thead className="bg-gray-200 border-b-2 border-black">
+            <thead className="bg-gray-200 border-b-2 border-gray-200">
               <tr>
                 <th className="px-3 py-2 text-left text-[10px] font-bold text-black uppercase">Date</th>
                 <th className="px-3 py-2 text-left text-[10px] font-bold text-black uppercase">Driver</th>
@@ -425,7 +425,7 @@ const DriverDispatch = () => {
                     <td className="px-3 py-2 whitespace-nowrap text-[11px]">
                       <button
                         onClick={() => handleViewDetails(dispatch)}
-                        className="text-black hover:bg-gray-100 p-1 border border-black mr-1"
+                        className="text-black hover:bg-gray-100 p-1 border border-gray-300 rounded mr-1"
                         title="View Details"
                       >
                         <FaEye className="inline" />
@@ -433,7 +433,7 @@ const DriverDispatch = () => {
                       {dispatch.status === 'Active' && (
                         <button
                           onClick={() => handleUpdateStatus(dispatch._id, 'Completed')}
-                          className="text-black hover:bg-gray-100 p-1 border border-black"
+                          className="text-black hover:bg-gray-100 p-1 border border-gray-300 rounded"
                           title="Mark as Completed"
                         >
                           <FaCheck className="inline" />
@@ -451,9 +451,9 @@ const DriverDispatch = () => {
       {/* Create Dispatch Modal */}
       {showCreateModal && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 overflow-y-auto p-4">
-    <div className="bg-white border-2 border-black max-w-4xl w-full max-h-[90vh] overflow-visible">
+    <div className="bg-white border border-gray-200 rounded-lg max-w-4xl w-full max-h-[90vh] overflow-visible">
             <div className="p-4">
-              <div className="flex justify-between items-center mb-4 pb-2 border-b border-black">
+              <div className="flex justify-between items-center mb-4 pb-2 border-b border-gray-200">
                 <h2 className="text-lg font-bold text-black uppercase">Create New Dispatch</h2>
                 <button
                   onClick={() => {
@@ -476,7 +476,7 @@ const DriverDispatch = () => {
                     <select
                       value={formData.driverId}
                       onChange={(e) => setFormData({ ...formData, driverId: e.target.value })}
-                      className="w-full border border-black px-2 py-1.5 text-[11px] focus:outline-none bg-white"
+                      className="w-full border border-gray-300 rounded px-2 py-1.5 text-[11px] focus:outline-none bg-white"
                       required
                     >
                       <option value="">Select Driver</option>
@@ -496,7 +496,7 @@ const DriverDispatch = () => {
                       type="date"
                       value={formData.date}
                       onChange={(e) => setFormData({ ...formData, date: e.target.value })}
-                      className="w-full border border-black px-2 py-1.5 text-[11px] focus:outline-none"
+                      className="w-full border border-gray-300 rounded px-2 py-1.5 text-[11px] focus:outline-none"
                       required
                     />
                   </div>
@@ -519,7 +519,7 @@ const DriverDispatch = () => {
                           }}
                           onFocus={() => setShowProductDropdown(true)}
                           placeholder="Search by brand, name, or type..."
-                          className="w-full border border-black px-2 py-1.5 pr-8 text-[11px] focus:outline-none"
+                          className="w-full border border-gray-300 rounded px-2 py-1.5 pr-8 text-[11px] focus:outline-none"
                         />
                         {selectedProduct ? (
                           <div className="absolute right-2 top-1.5 text-black text-lg">
@@ -532,7 +532,7 @@ const DriverDispatch = () => {
                       
                       {/* Dropdown */}
                       {showProductDropdown && filteredProducts.length > 0 && (
-                        <div className="absolute z-60 w-full mt-1 bg-white border-2 border-black max-h-60 overflow-y-auto">
+                        <div className="absolute z-60 w-full mt-1 bg-white border border-gray-200 rounded-lg max-h-60 overflow-y-auto">
                           {filteredProducts.map(product => {
                             const stock = stockSummary.find(s => s.productId === product._id);
                             return (

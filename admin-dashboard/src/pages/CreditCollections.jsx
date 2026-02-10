@@ -159,7 +159,7 @@ const CreditCollections = () => {
 
   const getStatusBadge = (item) => {
     if (item.pendingAmount <= 0) {
-      return <span className="px-2 py-0.5 bg-gray-100 text-black border border-black text-xs font-bold">Settled</span>;
+      return <span className="px-2 py-0.5 bg-gray-100 text-black border border-gray-300 rounded text-xs font-bold">Settled</span>;
     }
     if (item.isSegregated) {
       return <span className="px-2 py-0.5 bg-white text-gray-700 border border-gray-400 text-xs font-bold">Pending</span>;
@@ -341,16 +341,16 @@ const CreditCollections = () => {
           <FaCreditCard className="text-black" />
           CREDIT COLLECTIONS
         </h1>
-        <div className="text-xs text-gray-600 bg-gray-100 px-3 py-1 border border-black">{new Date().toLocaleDateString('en-IN')}</div>
+        <div className="text-xs text-gray-600 bg-gray-100 px-3 py-1 border border-gray-300 rounded">{new Date().toLocaleDateString('en-IN')}</div>
       </div>
 
       {/* Summary Cards */}
       <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-4">
-        <div className="bg-gray-100 border border-black p-3">
+        <div className="bg-gray-100 border border-gray-300 rounded p-3">
           <div className="text-xs text-black font-bold mb-1">Credits Given</div>
           <div className="text-xl font-bold text-black">{formatCurrency(summary.totalCreditsGiven)}</div>
         </div>
-        <div className="bg-gray-100 border border-black p-3">
+        <div className="bg-gray-100 border border-gray-300 rounded p-3">
           <div className="text-xs text-black font-bold mb-1">Received</div>
           <div className="text-xl font-bold text-black">{formatCurrency(summary.totalCreditsReceived)}</div>
         </div>
@@ -374,7 +374,7 @@ const CreditCollections = () => {
           onClick={() => setActiveView('daywise')}
           className={`px-3 py-1.5 text-xs font-bold flex items-center gap-1 transition-colors ${
             activeView === 'daywise'
-              ? 'bg-black text-white border border-black'
+              ? 'bg-gray-900 text-white border border-gray-300 rounded'
               : 'bg-gray-100 text-gray-700 border border-gray-300 hover:bg-gray-200'
           }`}
         >
@@ -385,7 +385,7 @@ const CreditCollections = () => {
           onClick={() => setActiveView('overall')}
           className={`px-3 py-1.5 text-xs font-bold flex items-center gap-1 transition-colors ${
             activeView === 'overall'
-              ? 'bg-black text-white border border-black'
+              ? 'bg-gray-900 text-white border border-gray-300 rounded'
               : 'bg-gray-100 text-gray-700 border border-gray-300 hover:bg-gray-200'
           }`}
         >
@@ -402,7 +402,7 @@ const CreditCollections = () => {
             <select
               value={filters.driverId}
               onChange={(e) => setFilters({ ...filters, driverId: e.target.value })}
-              className="w-full border border-gray-400 px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-black"
+              className="w-full border border-gray-400 px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-gray-400"
             >
               <option value="">All Drivers</option>
               {drivers.map(driver => (
@@ -416,7 +416,7 @@ const CreditCollections = () => {
               type="date"
               value={filters.startDate}
               onChange={(e) => setFilters({ ...filters, startDate: e.target.value })}
-              className="w-full border border-gray-400 px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-black"
+              className="w-full border border-gray-400 px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-gray-400"
             />
           </div>
           <div>
@@ -425,7 +425,7 @@ const CreditCollections = () => {
               type="date"
               value={filters.endDate}
               onChange={(e) => setFilters({ ...filters, endDate: e.target.value })}
-              className="w-full border border-gray-400 px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-black"
+              className="w-full border border-gray-400 px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-gray-400"
             />
           </div>
           <div>
@@ -433,7 +433,7 @@ const CreditCollections = () => {
             <select
               value={filters.status}
               onChange={(e) => setFilters({ ...filters, status: e.target.value })}
-              className="w-full border border-gray-400 px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-black"
+              className="w-full border border-gray-400 px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-gray-400"
             >
               <option value="">All Status</option>
               <option value="Pending">Pending</option>
@@ -447,7 +447,7 @@ const CreditCollections = () => {
               value={filters.customerSearch}
               onChange={(e) => setFilters({ ...filters, customerSearch: e.target.value })}
               placeholder="Name or phone"
-              className="w-full border border-gray-400 px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-black"
+              className="w-full border border-gray-400 px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-gray-400"
             />
           </div>
           <div>
@@ -457,7 +457,7 @@ const CreditCollections = () => {
               value={filters.billNumber}
               onChange={(e) => setFilters({ ...filters, billNumber: e.target.value })}
               placeholder="Search bill"
-              className="w-full border border-gray-400 px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-black"
+              className="w-full border border-gray-400 px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-gray-400"
             />
           </div>
         </div>
@@ -466,7 +466,7 @@ const CreditCollections = () => {
       {/* Content */}
       {loading ? (
         <div className="flex justify-center items-center py-12">
-          <div className="animate-spin h-12 w-12 border-b-2 border-black"></div>
+          <div className="animate-spin h-12 w-12 border-4 border-gray-200 border-t-gray-900 rounded-full"></div>
         </div>
       ) : (
         <>
@@ -477,7 +477,7 @@ const CreditCollections = () => {
       {/* Details Modal */}
       {showDetailsModal && selectedCredit && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white border-2 border-black max-w-2xl w-full max-h-[90vh] overflow-y-auto">
+          <div className="bg-white border border-gray-200 rounded-lg max-w-2xl w-full max-h-[90vh] overflow-y-auto">
             <div className="px-6 py-4 border-b border-gray-300 flex items-center justify-between sticky top-0 bg-white">
               <h3 className="text-lg font-bold text-black flex items-center gap-2">
                 <FaFileInvoice />
@@ -569,7 +569,7 @@ const CreditCollections = () => {
             <div className="px-6 py-4 bg-gray-50 border-t border-gray-300 flex justify-end gap-3">
               <button
                 onClick={() => navigate(`/collections/${selectedCredit.collectionId}`)}
-                className="px-4 py-2 bg-black text-white font-semibold text-xs hover:bg-gray-800 transition-colors flex items-center gap-2"
+                className="px-4 py-2 bg-gray-900 text-white font-semibold text-xs hover:bg-gray-800 transition-colors flex items-center gap-2"
               >
                 <FaHistory />
                 View Full Collection

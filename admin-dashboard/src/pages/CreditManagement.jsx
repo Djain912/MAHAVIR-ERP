@@ -223,7 +223,7 @@ const CreditManagement = () => {
     switch (status) {
       case 'Active': return 'bg-gray-100 text-black';
       case 'Overdue': return 'bg-white text-gray-700 border border-gray-400';
-      case 'Blocked': return 'bg-black text-white';
+      case 'Blocked': return 'bg-gray-900 text-white';
       case 'Cleared': return 'bg-gray-50 text-gray-700';
       default: return 'bg-gray-50 text-gray-700';
     }
@@ -615,20 +615,20 @@ const CreditManagement = () => {
   return (
     <div className="min-h-screen bg-white p-2">
       {/* Header - Spreadsheet Style */}
-      <div className="flex justify-between items-center mb-2 pb-1 border-b-2 border-black">
+      <div className="flex justify-between items-center mb-2 pb-1 border-b-2 border-gray-200">
         <h1 className="text-sm font-bold text-black uppercase tracking-wide">
           CREDIT MANAGEMENT
         </h1>
-        <div className="text-[10px] text-gray-600 bg-gray-100 px-2 py-0.5 border border-black">
+        <div className="text-[10px] text-gray-600 bg-gray-100 px-2 py-0.5 border border-gray-300 rounded">
           {new Date().toLocaleDateString('en-IN')}
         </div>
       </div>
 
       {/* Main Tabs - Spreadsheet Style (Order: All Parties Ledger > Invoice Report > Party-wise Credit) */}
-      <div className="flex gap-0 mb-2 border-b-2 border-black">
+      <div className="flex gap-0 mb-2 border-b-2 border-gray-200">
         <button
           onClick={() => setMainTab('allLedger')}
-          className={`px-4 py-1.5 text-[11px] font-bold border-t border-l border-r border-black -mb-[2px] ${
+          className={`px-4 py-1.5 text-[11px] font-bold border-t border-l border-r border-gray-200 -mb-[2px] ${
             mainTab === 'allLedger'
               ? 'bg-white text-black border-b-2 border-b-white'
               : 'bg-gray-200 text-gray-600 hover:bg-gray-100'
@@ -638,7 +638,7 @@ const CreditManagement = () => {
         </button>
         <button
           onClick={() => setMainTab('invoices')}
-          className={`px-4 py-1.5 text-[11px] font-bold border-t border-l border-r border-black -mb-[2px] ${
+          className={`px-4 py-1.5 text-[11px] font-bold border-t border-l border-r border-gray-200 -mb-[2px] ${
             mainTab === 'invoices'
               ? 'bg-white text-black border-b-2 border-b-white'
               : 'bg-gray-200 text-gray-600 hover:bg-gray-100'
@@ -648,7 +648,7 @@ const CreditManagement = () => {
         </button>
         <button
           onClick={() => setMainTab('parties')}
-          className={`px-4 py-1.5 text-[11px] font-bold border-t border-l border-r border-black -mb-[2px] ${
+          className={`px-4 py-1.5 text-[11px] font-bold border-t border-l border-r border-gray-200 -mb-[2px] ${
             mainTab === 'parties'
               ? 'bg-white text-black border-b-2 border-b-white'
               : 'bg-gray-200 text-gray-600 hover:bg-gray-100'
@@ -662,7 +662,7 @@ const CreditManagement = () => {
       {mainTab === 'invoices' && (
         <div className="mb-2">
           {/* Invoice Report Filters - Spreadsheet Style */}
-          <div className="bg-gray-100 border-2 border-black p-2 mb-2">
+          <div className="bg-gray-100 border border-gray-200 rounded-lg p-2 mb-2">
             <div className="grid grid-cols-8 gap-2">
               <div>
                 <label className="block text-[10px] font-bold text-black mb-0.5">Start Date</label>
@@ -670,7 +670,7 @@ const CreditManagement = () => {
                   type="date"
                   value={invoiceFilters.startDate}
                   onChange={(e) => setInvoiceFilters({ ...invoiceFilters, startDate: e.target.value })}
-                  className="w-full border border-black px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-black"
+                  className="w-full border border-gray-300 rounded px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-gray-400"
                 />
               </div>
               <div>
@@ -679,7 +679,7 @@ const CreditManagement = () => {
                   type="date"
                   value={invoiceFilters.endDate}
                   onChange={(e) => setInvoiceFilters({ ...invoiceFilters, endDate: e.target.value })}
-                  className="w-full border border-black px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-black"
+                  className="w-full border border-gray-300 rounded px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-gray-400"
                 />
               </div>
               <div>
@@ -687,7 +687,7 @@ const CreditManagement = () => {
                 <select
                   value={invoiceFilters.partyType}
                   onChange={(e) => setInvoiceFilters({ ...invoiceFilters, partyType: e.target.value })}
-                  className="w-full border border-black px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-black"
+                  className="w-full border border-gray-300 rounded px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-gray-400"
                 >
                   <option value="">All Types</option>
                   <option value="Retailer">Retailer</option>
@@ -702,7 +702,7 @@ const CreditManagement = () => {
                   value={invoiceFilters.search}
                   onChange={(e) => setInvoiceFilters({ ...invoiceFilters, search: e.target.value })}
                   placeholder="Customer/Invoice..."
-                  className="w-full border border-black px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-black"
+                  className="w-full border border-gray-300 rounded px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-gray-400"
                 />
               </div>
               <div>
@@ -712,7 +712,7 @@ const CreditManagement = () => {
                   value={invoiceFilters.managerSearch}
                   onChange={(e) => setInvoiceFilters({ ...invoiceFilters, managerSearch: e.target.value })}
                   placeholder="Manager name..."
-                  className="w-full border border-black px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-black"
+                  className="w-full border border-gray-300 rounded px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-gray-400"
                 />
               </div>
               <div>
@@ -720,7 +720,7 @@ const CreditManagement = () => {
                 <select
                   value={invoiceFilters.paymentStatus}
                   onChange={(e) => setInvoiceFilters({ ...invoiceFilters, paymentStatus: e.target.value })}
-                  className="w-full border border-black px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-black"
+                  className="w-full border border-gray-300 rounded px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-gray-400"
                 >
                   <option value="">All Invoices</option>
                   <option value="outstanding">Outstanding Only</option>
@@ -732,7 +732,7 @@ const CreditManagement = () => {
                 <select
                   value={invoiceViewMode}
                   onChange={(e) => setInvoiceViewMode(e.target.value)}
-                  className="w-full border border-black px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-black"
+                  className="w-full border border-gray-300 rounded px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-gray-400"
                 >
                   <option value="all">All Invoices</option>
                   <option value="daywise">Day-wise Summary</option>
@@ -742,7 +742,7 @@ const CreditManagement = () => {
                 <label className="block text-[10px] font-bold text-black mb-0.5">&nbsp;</label>
                 <button
                   onClick={() => setInvoiceFilters({ startDate: '', endDate: '', partyType: '', search: '', managerSearch: '', paymentStatus: '' })}
-                  className="w-full px-2 py-1 bg-white border-2 border-black text-[11px] font-bold text-black hover:bg-gray-100"
+                  className="w-full px-2 py-1 bg-white border border-gray-200 rounded-lg text-[11px] font-bold text-black hover:bg-gray-100"
                 >
                   Clear
                 </button>
@@ -752,20 +752,20 @@ const CreditManagement = () => {
 
           {/* Invoice Summary - Spreadsheet Style */}
           {invoiceReportData?.summary && (
-            <div className="grid grid-cols-5 gap-0 mb-2 border-2 border-black">
-              <div className="bg-white p-2 border-r border-black">
+            <div className="grid grid-cols-5 gap-0 mb-2 border border-gray-200 rounded-lg">
+              <div className="bg-white p-2 border-r border-gray-200">
                 <div className="text-[10px] text-gray-600 font-bold">Invoice Amount</div>
                 <div className="text-sm font-bold text-black">₹{(invoiceReportData.summary.totalInvoiceAmount || 0).toLocaleString('en-IN')}</div>
               </div>
-              <div className="bg-white p-2 border-r border-black">
+              <div className="bg-white p-2 border-r border-gray-200">
                 <div className="text-[10px] text-gray-600 font-bold">Credit Received</div>
                 <div className="text-sm font-bold text-black">₹{(invoiceReportData.summary.totalCreditReceived || 0).toLocaleString('en-IN')}</div>
               </div>
-              <div className="bg-gray-100 p-2 border-r border-black">
+              <div className="bg-gray-100 p-2 border-r border-gray-200">
                 <div className="text-[10px] text-black font-bold">Balance Amount</div>
                 <div className="text-sm font-bold text-black">₹{(invoiceReportData.summary.totalBalance || 0).toLocaleString('en-IN')}</div>
               </div>
-              <div className="bg-white p-2 border-r border-black">
+              <div className="bg-white p-2 border-r border-gray-200">
                 <div className="text-[10px] text-gray-600 font-bold">Total Invoices</div>
                 <div className="text-sm font-bold text-black">{invoiceReportData.summary.totalInvoices || 0}</div>
               </div>
@@ -780,7 +780,7 @@ const CreditManagement = () => {
           <div className="border border-gray-300 overflow-hidden">
             {invoiceReportLoading ? (
               <div className="p-8 text-center bg-gray-50">
-                <div className="animate-spin h-12 w-12 border-b-2 border-black mx-auto"></div>
+                <div className="animate-spin h-12 w-12 border-4 border-gray-200 border-t-gray-900 rounded-full mx-auto"></div>
                 <p className="mt-4 text-gray-600 text-xs">Loading invoice report...</p>
               </div>
             ) : invoiceViewMode === 'daywise' ? (
@@ -938,7 +938,7 @@ const CreditManagement = () => {
                           <td className="px-3 py-2 text-xs text-center text-gray-700">{inv.managerName || '-'}</td>
                           <td className="px-3 py-2 text-center">
                             <span className={`px-2 py-0.5 text-xs font-bold ${
-                              inv.customerType === 'Retailer' ? 'bg-gray-100 text-gray-800 border border-gray-300' : 'bg-gray-200 text-black border border-black'
+                              inv.customerType === 'Retailer' ? 'bg-gray-100 text-gray-800 border border-gray-300' : 'bg-gray-200 text-black border border-gray-300 rounded'
                             }`}>
                               {inv.customerType}
                             </span>
@@ -949,7 +949,7 @@ const CreditManagement = () => {
                   </tbody>
                   {/* Summary Row */}
                   {invoiceReportData?.invoices?.length > 0 && (
-                    <tfoot className="bg-gray-200 border-t-2 border-black sticky bottom-0">
+                    <tfoot className="bg-gray-200 border-t-2 border-gray-200 sticky bottom-0">
                       <tr>
                         <td colSpan="3" className="px-3 py-2 text-xs font-bold text-black">TOTAL</td>
                         <td className="px-3 py-2 text-xs text-right font-bold text-black">₹{(invoiceReportData.summary?.totalInvoiceAmount || 0).toLocaleString('en-IN')}</td>
@@ -976,7 +976,7 @@ const CreditManagement = () => {
           <button
             onClick={handleSyncParties}
             disabled={syncing}
-            className="px-3 py-1.5 bg-black text-white text-xs font-bold hover:bg-gray-800 transition-colors flex items-center gap-1 border border-black disabled:opacity-50"
+            className="px-3 py-1.5 bg-gray-900 text-white text-xs font-bold hover:bg-gray-800 transition-colors flex items-center gap-1 border border-gray-300 rounded disabled:opacity-50"
           >
             {syncing ? 'SYNCING...' : 'SYNC ALL PARTIES'}
           </button>
@@ -985,11 +985,11 @@ const CreditManagement = () => {
 
       {/* Summary Cards */}
       <div className="grid grid-cols-2 md:grid-cols-6 gap-3 mb-4">
-        <div className="bg-gray-100 border border-black p-3">
+        <div className="bg-gray-100 border border-gray-300 rounded p-3">
           <div className="text-xs text-black font-bold mb-1">Total Outstanding</div>
           <div className="text-xl font-bold text-black">₹{(summary.totalOutstanding || 0).toLocaleString('en-IN')}</div>
         </div>
-        <div className="bg-gray-100 border border-black p-3">
+        <div className="bg-gray-100 border border-gray-300 rounded p-3">
           <div className="text-xs text-black font-bold mb-1">Active</div>
           <div className="text-xl font-bold text-black">{summary.activeAccounts || 0}</div>
         </div>
@@ -1005,7 +1005,7 @@ const CreditManagement = () => {
           <div className="text-xs text-gray-700 font-bold mb-1">Credit Given</div>
           <div className="text-xl font-bold text-gray-700">₹{(summary.totalCreditGiven || 0).toLocaleString('en-IN')}</div>
         </div>
-        <div className="bg-gray-100 border border-black p-3">
+        <div className="bg-gray-100 border border-gray-300 rounded p-3">
           <div className="text-xs text-black font-bold mb-1">Received</div>
           <div className="text-xl font-bold text-black">₹{(summary.totalPaymentReceived || 0).toLocaleString('en-IN')}</div>
         </div>
@@ -1021,7 +1021,7 @@ const CreditManagement = () => {
               value={filters.search}
               onChange={(e) => setFilters({ ...filters, search: e.target.value })}
               placeholder="Search..."
-              className="w-full border border-gray-400 px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-black"
+              className="w-full border border-gray-400 px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-gray-400"
             />
           </div>
           <div>
@@ -1029,7 +1029,7 @@ const CreditManagement = () => {
             <select
               value={filters.partyType}
               onChange={(e) => setFilters({ ...filters, partyType: e.target.value })}
-              className="w-full border border-gray-400 px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-black"
+              className="w-full border border-gray-400 px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-gray-400"
             >
               <option value="">All Types</option>
               <option value="Retailer">Retailer</option>
@@ -1042,7 +1042,7 @@ const CreditManagement = () => {
             <select
               value={filters.creditStatus}
               onChange={(e) => setFilters({ ...filters, creditStatus: e.target.value })}
-              className="w-full border border-gray-400 px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-black"
+              className="w-full border border-gray-400 px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-gray-400"
             >
               <option value="">All Status</option>
               <option value="Active">Active</option>
@@ -1067,7 +1067,7 @@ const CreditManagement = () => {
       <div className="border border-gray-300 overflow-hidden">
         {loading ? (
           <div className="p-8 text-center bg-gray-50">
-            <div className="animate-spin h-12 w-12 border-b-2 border-black mx-auto"></div>
+            <div className="animate-spin h-12 w-12 border-4 border-gray-200 border-t-gray-900 rounded-full mx-auto"></div>
             <p className="mt-4 text-gray-600 text-xs">Loading credit records...</p>
           </div>
         ) : creditRecords.length === 0 ? (
@@ -1075,7 +1075,7 @@ const CreditManagement = () => {
             <p className="text-gray-600 text-xs mb-3">No credit records found</p>
             <button
               onClick={handleSyncParties}
-              className="px-3 py-1.5 bg-black text-white text-xs font-bold hover:bg-gray-800 border border-black"
+              className="px-3 py-1.5 bg-gray-900 text-white text-xs font-bold hover:bg-gray-800 border border-gray-300 rounded"
             >
               Sync Parties to Create Records
             </button>
@@ -1112,7 +1112,7 @@ const CreditManagement = () => {
                           ? 'bg-gray-100 text-gray-800 border border-gray-300' 
                           : record.partyType === 'Counter Sale'
                             ? 'bg-orange-100 text-orange-800 border border-orange-300'
-                            : 'bg-gray-200 text-black border border-black'
+                            : 'bg-gray-200 text-black border border-gray-300 rounded'
                       }`}>
                         {record.partyType}
                       </span>
@@ -1143,14 +1143,14 @@ const CreditManagement = () => {
                       <div className="flex gap-1 justify-center">
                         <button
                           onClick={() => handleViewLedger(record)}
-                          className="px-2 py-1 bg-black text-white text-xs font-bold hover:bg-gray-800 transition-colors border border-black"
+                          className="px-2 py-1 bg-gray-900 text-white text-xs font-bold hover:bg-gray-800 transition-colors border border-gray-300 rounded"
                         >
                           Ledger
                         </button>
                         {record.outstandingBalance > 0 && (
                           <button
                             onClick={() => handleReceivePayment(record)}
-                            className="px-2 py-1 bg-gray-200 text-black text-xs font-bold hover:bg-gray-300 transition-colors border border-black"
+                            className="px-2 py-1 bg-gray-200 text-black text-xs font-bold hover:bg-gray-300 transition-colors border border-gray-300 rounded"
                           >
                             Receive ₹
                           </button>
@@ -1171,7 +1171,7 @@ const CreditManagement = () => {
       {mainTab === 'allLedger' && (
         <div className="mb-2">
           {/* Filters - Row 1 */}
-          <div className="bg-gray-100 border-2 border-black p-2 mb-2">
+          <div className="bg-gray-100 border border-gray-200 rounded-lg p-2 mb-2">
             <div className="grid grid-cols-8 gap-2 mb-2">
               <div>
                 <label className="block text-[10px] font-bold text-black mb-0.5">Entry Start</label>
@@ -1179,7 +1179,7 @@ const CreditManagement = () => {
                   type="date"
                   value={allLedgerFilters.startDate}
                   onChange={(e) => setAllLedgerFilters({ ...allLedgerFilters, startDate: e.target.value })}
-                  className="w-full border border-black px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-black"
+                  className="w-full border border-gray-300 rounded px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-gray-400"
                 />
               </div>
               <div>
@@ -1188,7 +1188,7 @@ const CreditManagement = () => {
                   type="date"
                   value={allLedgerFilters.endDate}
                   onChange={(e) => setAllLedgerFilters({ ...allLedgerFilters, endDate: e.target.value })}
-                  className="w-full border border-black px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-black"
+                  className="w-full border border-gray-300 rounded px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-gray-400"
                 />
               </div>
               <div>
@@ -1214,7 +1214,7 @@ const CreditManagement = () => {
                 <select
                   value={allLedgerFilters.transactionType}
                   onChange={(e) => setAllLedgerFilters({ ...allLedgerFilters, transactionType: e.target.value })}
-                  className="w-full border border-black px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-black bg-white"
+                  className="w-full border border-gray-300 rounded px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-gray-400 bg-white"
                 >
                   <option value="">All Types</option>
                   <option value="CREDIT_GIVEN">Credit Given</option>
@@ -1229,7 +1229,7 @@ const CreditManagement = () => {
                 <select
                   value={allLedgerFilters.paymentMode}
                   onChange={(e) => setAllLedgerFilters({ ...allLedgerFilters, paymentMode: e.target.value })}
-                  className="w-full border border-black px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-black bg-white"
+                  className="w-full border border-gray-300 rounded px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-gray-400 bg-white"
                 >
                   <option value="">All Modes</option>
                   <option value="CASH">Cash</option>
@@ -1245,13 +1245,13 @@ const CreditManagement = () => {
                   value={allLedgerFilters.search}
                   onChange={(e) => setAllLedgerFilters({ ...allLedgerFilters, search: e.target.value })}
                   placeholder="Name / Invoice"
-                  className="w-full border border-black px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-black"
+                  className="w-full border border-gray-300 rounded px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-gray-400"
                 />
               </div>
               <div className="flex items-end gap-1">
                 <button
                   onClick={() => fetchAllLedgerEntries(1)}
-                  className="px-3 py-1 bg-black text-white text-[11px] font-bold hover:bg-gray-800 border border-black"
+                  className="px-3 py-1 bg-gray-900 text-white text-[11px] font-bold hover:bg-gray-800 border border-gray-300 rounded"
                 >
                   Search
                 </button>
@@ -1268,7 +1268,7 @@ const CreditManagement = () => {
                       bankPaymentEndDate: ''
                     });
                   }}
-                  className="px-2 py-1 bg-white text-black text-[11px] font-bold hover:bg-gray-100 border border-black"
+                  className="px-2 py-1 bg-white text-black text-[11px] font-bold hover:bg-gray-100 border border-gray-300 rounded"
                 >
                   Clear
                 </button>
@@ -1303,14 +1303,14 @@ const CreditManagement = () => {
                 <button
                   onClick={() => fetchAllLedgerEntries(allLedgerPagination.page - 1)}
                   disabled={allLedgerPagination.page <= 1}
-                  className="px-2 py-0.5 text-[10px] bg-gray-100 border border-black disabled:opacity-50"
+                  className="px-2 py-0.5 text-[10px] bg-gray-100 border border-gray-300 rounded disabled:opacity-50"
                 >
                   ← Prev
                 </button>
                 <button
                   onClick={() => fetchAllLedgerEntries(allLedgerPagination.page + 1)}
                   disabled={allLedgerPagination.page >= allLedgerPagination.pages}
-                  className="px-2 py-0.5 text-[10px] bg-gray-100 border border-black disabled:opacity-50"
+                  className="px-2 py-0.5 text-[10px] bg-gray-100 border border-gray-300 rounded disabled:opacity-50"
                 >
                   Next →
                 </button>
@@ -1319,10 +1319,10 @@ const CreditManagement = () => {
           </div>
 
           {/* Ledger Table */}
-          <div className="border-2 border-black">
+          <div className="border border-gray-200 rounded-lg">
             {allLedgerLoading ? (
               <div className="py-12 text-center">
-                <div className="animate-spin h-8 w-8 border-b-2 border-black mx-auto mb-2"></div>
+                <div className="animate-spin h-8 w-8 border-2 border-gray-200 border-t-gray-900 rounded-full mx-auto mb-2"></div>
                 <p className="text-xs text-gray-500">Loading ledger entries...</p>
               </div>
             ) : allLedgerEntries.length === 0 ? (
@@ -1333,7 +1333,7 @@ const CreditManagement = () => {
               <div className="overflow-x-auto max-h-[65vh]">
                 <table className="w-full text-[11px]">
                   <thead className="bg-gray-200 sticky top-0 z-10">
-                    <tr className="border-b-2 border-black">
+                    <tr className="border-b-2 border-gray-200">
                       <th className="px-2 py-1.5 text-left font-bold text-black border-r border-gray-400">Entry Date</th>
                       <th className="px-2 py-1.5 text-left font-bold text-blue-700 border-r border-gray-400 bg-blue-50">🏦 Bank Date</th>
                       <th className="px-2 py-1.5 text-left font-bold text-black border-r border-gray-400">Customer</th>
@@ -1428,7 +1428,7 @@ const CreditManagement = () => {
       {/* Transaction Modal */}
       {showTransactionModal && selectedRecord && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white border-2 border-black max-w-6xl w-full max-h-[90vh] overflow-hidden">
+          <div className="bg-white border border-gray-200 rounded-lg max-w-6xl w-full max-h-[90vh] overflow-hidden">
             <div className="bg-gray-100 border-b border-gray-300 p-4 flex justify-between items-center">
               <div>
                 <h2 className="text-lg font-bold uppercase text-black">{selectedRecord.partyName}</h2>
@@ -1452,7 +1452,7 @@ const CreditManagement = () => {
                 onClick={() => setLedgerView('transactions')}
                 className={`px-4 py-1.5 text-xs font-bold transition-colors ${
                   ledgerView === 'transactions'
-                    ? 'bg-black text-white border border-black'
+                    ? 'bg-gray-900 text-white border border-gray-300 rounded'
                     : 'bg-white text-gray-700 border border-gray-300 hover:bg-gray-50'
                 }`}
               >
@@ -1462,7 +1462,7 @@ const CreditManagement = () => {
                 onClick={() => setLedgerView('outstanding')}
                 className={`px-4 py-1.5 text-xs font-bold transition-colors ${
                   ledgerView === 'outstanding'
-                    ? 'bg-black text-white border border-black'
+                    ? 'bg-gray-900 text-white border border-gray-300 rounded'
                     : 'bg-white text-gray-700 border border-gray-300 hover:bg-gray-50'
                 }`}
               >
@@ -1472,7 +1472,7 @@ const CreditManagement = () => {
                 onClick={() => setLedgerView('paid')}
                 className={`px-4 py-1.5 text-xs font-bold transition-colors ${
                   ledgerView === 'paid'
-                    ? 'bg-gray-800 text-white border border-black'
+                    ? 'bg-gray-800 text-white border border-gray-300 rounded'
                     : 'bg-white text-gray-700 border border-gray-300 hover:bg-gray-50'
                 }`}
               >
@@ -1482,11 +1482,11 @@ const CreditManagement = () => {
             {/* Summary Cards in Modal */}
             <div className="p-4 border-b border-gray-300 bg-gray-50">
               <div className="grid grid-cols-5 gap-2">
-                <div className="bg-gray-100 border border-black p-2">
+                <div className="bg-gray-100 border border-gray-300 rounded p-2">
                   <p className="text-xs text-black font-bold">Current Balance</p>
                   <p className="text-lg font-bold text-black">₹{(customerLedger?.currentBalance || 0).toLocaleString('en-IN')}</p>
                 </div>
-                <div className="bg-gray-100 border border-black p-2">
+                <div className="bg-gray-100 border border-gray-300 rounded p-2">
                   <p className="text-xs text-black font-bold">Limit</p>
                   <p className="text-sm font-bold text-black">₹{(selectedRecord.creditLimit || 0).toLocaleString('en-IN')}</p>
                 </div>
@@ -1494,7 +1494,7 @@ const CreditManagement = () => {
                   <p className="text-xs text-gray-700 font-bold">Given</p>
                   <p className="text-sm font-bold text-gray-700">₹{(customerLedger?.totalCreditGiven || 0).toLocaleString('en-IN')}</p>
                 </div>
-                <div className="bg-gray-100 border border-black p-2">
+                <div className="bg-gray-100 border border-gray-300 rounded p-2">
                   <p className="text-xs text-black font-bold">Received</p>
                   <p className="text-sm font-bold text-black">₹{Math.abs(customerLedger?.totalCreditReceived || 0).toLocaleString('en-IN')}</p>
                 </div>
@@ -1509,7 +1509,7 @@ const CreditManagement = () => {
             <div className="p-4 overflow-y-auto max-h-[500px]">
               {loadingLedger ? (
                 <div className="py-12 text-center">
-                  <div className="animate-spin h-8 w-8 border-b-2 border-black mx-auto mb-2"></div>
+                  <div className="animate-spin h-8 w-8 border-2 border-gray-200 border-t-gray-900 rounded-full mx-auto mb-2"></div>
                   <p className="text-xs text-gray-500">Loading ledger...</p>
                 </div>
               ) : ledgerView === 'transactions' ? (
@@ -1555,7 +1555,7 @@ const CreditManagement = () => {
                                 <td className="px-2 py-2">
                                   <span className={`px-2 py-0.5 text-xs font-bold ${
                                     entry.transactionType === 'CREDIT_GIVEN' ? 'bg-white text-gray-700 border border-gray-400' :
-                                    entry.transactionType === 'CREDIT_RECEIVED' ? 'bg-gray-100 text-black border border-black' :
+                                    entry.transactionType === 'CREDIT_RECEIVED' ? 'bg-gray-100 text-black border border-gray-300 rounded' :
                                     'bg-gray-50 text-gray-600 border border-gray-300'
                                   }`}>
                                     {entry.transactionType.replace('_', ' ')}
@@ -1631,7 +1631,7 @@ const CreditManagement = () => {
                   ) : (
                     <div className="space-y-3">
                       {paidInvoices.map((invoice, index) => (
-                        <div key={index} className="border border-black bg-gray-100 p-3">
+                        <div key={index} className="border border-gray-300 rounded bg-gray-100 p-3">
                           <div className="flex justify-between items-start mb-2">
                             <div>
                               <h4 className="font-bold text-black flex items-center gap-2">
@@ -1675,7 +1675,7 @@ const CreditManagement = () => {
       {/* Payment Allocation Modal */}
       {showPaymentModal && selectedRecord && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white border-2 border-black max-w-4xl w-full max-h-[90vh] overflow-hidden">
+          <div className="bg-white border border-gray-200 rounded-lg max-w-4xl w-full max-h-[90vh] overflow-hidden">
             <div className="bg-gray-100 border-b border-gray-300 p-4 flex justify-between items-center">
               <div>
                 <h2 className="text-lg font-bold uppercase text-black">Receive Payment</h2>
@@ -1700,7 +1700,7 @@ const CreditManagement = () => {
                       setPaymentMode(e.target.value);
                       setBankPassword(''); // Reset password on mode change
                     }}
-                    className="w-full border border-gray-400 px-2 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-black"
+                    className="w-full border border-gray-400 px-2 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-gray-400"
                   >
                     <option value="CASH">Cash</option>
                     <option value="CHEQUE">Cheque</option>
@@ -1715,14 +1715,14 @@ const CreditManagement = () => {
                     value={paymentAmount}
                     onChange={(e) => setPaymentAmount(e.target.value)}
                     placeholder="Enter amount"
-                    className="w-full border border-gray-400 px-2 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-black"
+                    className="w-full border border-gray-400 px-2 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-gray-400"
                   />
                 </div>
-                <div className="bg-gray-100 border border-black p-2">
+                <div className="bg-gray-100 border border-gray-300 rounded p-2">
                   <p className="text-xs text-black font-bold">Outstanding</p>
                   <p className="text-lg font-bold text-black">₹{(selectedRecord.outstandingBalance || 0).toLocaleString('en-IN')}</p>
                 </div>
-                <div className={`${Math.abs(totalAllocated - parseFloat(paymentAmount || 0)) < 0.01 && totalAllocated > 0 ? 'bg-gray-100 border-black' : 'bg-white border-gray-400'} border p-2`}>
+                <div className={`${Math.abs(totalAllocated - parseFloat(paymentAmount || 0)) < 0.01 && totalAllocated > 0 ? 'bg-gray-100 border-gray-300' : 'bg-white border-gray-400'} border p-2`}>
                   <p className="text-xs font-bold">Allocated</p>
                   <p className="text-lg font-bold">₹{totalAllocated.toLocaleString('en-IN')}</p>
                 </div>
@@ -1730,7 +1730,7 @@ const CreditManagement = () => {
               
               {/* Cheque Details */}
               {paymentMode === 'CHEQUE' && (
-                <div className="mt-3 grid grid-cols-3 gap-3 p-3 bg-gray-100 border border-black">
+                <div className="mt-3 grid grid-cols-3 gap-3 p-3 bg-gray-100 border border-gray-300 rounded">
                   <div>
                     <label className="block text-xs font-bold text-gray-700 mb-1">Cheque Number *</label>
                     <input
@@ -1738,7 +1738,7 @@ const CreditManagement = () => {
                       value={chequeDetails.chequeNumber}
                       onChange={(e) => setChequeDetails({...chequeDetails, chequeNumber: e.target.value})}
                       placeholder="Enter cheque number"
-                      className="w-full border border-gray-400 px-2 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-black"
+                      className="w-full border border-gray-400 px-2 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-gray-400"
                     />
                   </div>
                   <div>
@@ -1747,7 +1747,7 @@ const CreditManagement = () => {
                       type="date"
                       value={chequeDetails.chequeDate}
                       onChange={(e) => setChequeDetails({...chequeDetails, chequeDate: e.target.value})}
-                      className="w-full border border-gray-400 px-2 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-black"
+                      className="w-full border border-gray-400 px-2 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-gray-400"
                     />
                   </div>
                   <div>
@@ -1757,7 +1757,7 @@ const CreditManagement = () => {
                       value={chequeDetails.bankName}
                       onChange={(e) => setChequeDetails({...chequeDetails, bankName: e.target.value})}
                       placeholder="Enter bank name"
-                      className="w-full border border-gray-400 px-2 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-black"
+                      className="w-full border border-gray-400 px-2 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-gray-400"
                     />
                   </div>
                 </div>
@@ -1860,7 +1860,7 @@ const CreditManagement = () => {
               
               {loadingPendingInvoices ? (
                 <div className="py-8 text-center">
-                  <div className="animate-spin h-8 w-8 border-b-2 border-black mx-auto mb-2"></div>
+                  <div className="animate-spin h-8 w-8 border-2 border-gray-200 border-t-gray-900 rounded-full mx-auto mb-2"></div>
                   <p className="text-xs text-gray-500">Loading pending invoices...</p>
                 </div>
               ) : pendingInvoices.length === 0 ? (
@@ -1899,7 +1899,7 @@ const CreditManagement = () => {
                                 onChange={(e) => handleAllocationChange(invoice.invoiceNumber, e.target.value)}
                                 placeholder="₹ Allocate"
                                 max={invoice.pendingAmount}
-                                className="w-full border border-gray-400 px-2 py-1.5 text-sm text-right focus:outline-none focus:ring-1 focus:ring-black"
+                                className="w-full border border-gray-400 px-2 py-1.5 text-sm text-right focus:outline-none focus:ring-1 focus:ring-gray-400"
                               />
                             </div>
                             <button
@@ -1946,7 +1946,7 @@ const CreditManagement = () => {
                 <button
                   onClick={handleProcessPayment}
                   disabled={processingPayment || invoiceAllocations.length === 0 || Math.abs(totalAllocated - parseFloat(paymentAmount || 0)) > 0.01}
-                  className="px-4 py-1.5 bg-black text-white text-xs font-bold hover:bg-gray-800 transition-colors border border-black disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="px-4 py-1.5 bg-gray-900 text-white text-xs font-bold hover:bg-gray-800 transition-colors border border-gray-300 rounded disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {processingPayment ? 'Processing...' : 'Process Payment'}
                 </button>
@@ -1959,9 +1959,9 @@ const CreditManagement = () => {
       {/* Invoice Ledger Modal */}
       {showInvoiceLedgerModal && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white border-2 border-black w-full max-w-4xl max-h-[90vh] overflow-hidden flex flex-col">
+          <div className="bg-white border border-gray-200 rounded-lg w-full max-w-4xl max-h-[90vh] overflow-hidden flex flex-col">
             {/* Modal Header */}
-            <div className="bg-gray-100 border-b-2 border-black px-4 py-3 flex justify-between items-center">
+            <div className="bg-gray-100 border-b-2 border-gray-200 px-4 py-3 flex justify-between items-center">
               <div>
                 <h2 className="text-lg font-bold text-black">
                   📄 Invoice Ledger: {selectedInvoiceLedger?.invoiceNumber || 'Loading...'}
@@ -1989,14 +1989,14 @@ const CreditManagement = () => {
             <div className="p-4 overflow-y-auto flex-1">
               {loadingInvoiceLedger ? (
                 <div className="flex items-center justify-center py-12">
-                  <div className="animate-spin h-8 w-8 border-2 border-black border-t-transparent rounded-full"></div>
+                  <div className="animate-spin h-8 w-8 border-2 border-gray-200 border-t-gray-900 rounded-full"></div>
                   <span className="ml-3 text-gray-600">Loading invoice ledger...</span>
                 </div>
               ) : selectedInvoiceLedger ? (
                 <>
                   {/* Invoice Summary Cards */}
                   <div className="grid grid-cols-4 gap-3 mb-4">
-                    <div className="bg-gray-100 border-2 border-black p-3">
+                    <div className="bg-gray-100 border border-gray-200 rounded-lg p-3">
                       <div className="text-[10px] font-bold text-gray-600 mb-0.5">INVOICE AMOUNT</div>
                       <div className="text-lg font-bold text-black">
                         ₹{(selectedInvoiceLedger.totalAmount || 0).toLocaleString('en-IN')}
@@ -2032,8 +2032,8 @@ const CreditManagement = () => {
                   )}
 
                   {/* Payment History / Transactions */}
-                  <div className="border-2 border-black">
-                    <div className="bg-gray-200 px-3 py-2 border-b border-black">
+                  <div className="border border-gray-200 rounded-lg">
+                    <div className="bg-gray-200 px-3 py-2 border-b border-gray-200">
                       <h3 className="font-bold text-sm text-black">📋 Payment History ({selectedInvoiceLedger.transactions?.length || 0} transactions)</h3>
                     </div>
                     
@@ -2115,13 +2115,13 @@ const CreditManagement = () => {
             </div>
 
             {/* Modal Footer */}
-            <div className="border-t-2 border-black px-4 py-3 bg-gray-50 flex justify-end">
+            <div className="border-t-2 border-gray-200 px-4 py-3 bg-gray-50 flex justify-end">
               <button
                 onClick={() => {
                   setShowInvoiceLedgerModal(false);
                   setSelectedInvoiceLedger(null);
                 }}
-                className="px-4 py-2 bg-black text-white text-xs font-bold hover:bg-gray-800 border border-black"
+                className="px-4 py-2 bg-gray-900 text-white text-xs font-bold hover:bg-gray-800 border border-gray-300 rounded"
               >
                 Close
               </button>

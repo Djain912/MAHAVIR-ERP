@@ -868,7 +868,7 @@ export default function DriverLoadBuilder() {
   return (
     <div className="space-y-4">
       {/* Header - Clean ERP Style */}
-      <div className="bg-black p-2 flex justify-between items-center">
+      <div className="bg-gray-900 p-2 flex justify-between items-center">
         <div>
           <h1 className="text-sm font-bold text-white uppercase tracking-wider">Driver Load Builder</h1>
           <p className="text-[10px] text-gray-400 mt-0.5">Build complete driver loads: Picklist + Manual Products + Counter Sales</p>
@@ -876,7 +876,7 @@ export default function DriverLoadBuilder() {
         {activeStep !== 'picklist' && (
           <button
             onClick={handleStartNew}
-            className="px-3 py-1 bg-white text-black text-[11px] font-bold border border-black hover:bg-gray-100 transition-colors"
+            className="px-3 py-1 bg-white text-black text-[11px] font-bold border border-gray-300 rounded hover:bg-gray-100 transition-colors"
           >
             ← Start New Load
           </button>
@@ -892,7 +892,7 @@ export default function DriverLoadBuilder() {
       ) : (
         <>
       {/* Progress Steps - Clean Horizontal Stepper */}
-      <div className="bg-white border-2 border-black p-3">
+      <div className="bg-white border border-gray-200 rounded-lg p-3">
         <div className="flex items-center justify-between max-w-2xl mx-auto">
           {[
             { key: 'picklist', num: '1', label: 'Select Source' },
@@ -905,9 +905,9 @@ export default function DriverLoadBuilder() {
                 <div className="flex flex-col items-center">
                   <div className={`w-8 h-8 flex items-center justify-center text-[11px] font-bold transition-all ${
                     status === 'active' 
-                      ? 'bg-black text-white' 
+                      ? 'bg-gray-900 text-white' 
                       : status === 'completed'
-                        ? 'bg-gray-200 text-black border-2 border-black'
+                        ? 'bg-gray-200 text-black border border-gray-200 rounded-lg'
                         : 'bg-gray-100 text-gray-400 border border-gray-300'
                   }`}>
                     {status === 'completed' ? '✓' : step.num}
@@ -921,7 +921,7 @@ export default function DriverLoadBuilder() {
                 </div>
                 {idx < 2 && (
                   <div className={`flex-1 h-0.5 mx-3 ${
-                    status === 'completed' ? 'bg-black' : 'bg-gray-200'
+                    status === 'completed' ? 'bg-gray-900' : 'bg-gray-200'
                   }`} />
                 )}
               </div>
@@ -951,7 +951,7 @@ export default function DriverLoadBuilder() {
                 />
                 <label
                   htmlFor="picklist-upload"
-                  className="inline-block px-4 py-2 bg-black text-white text-sm font-medium cursor-pointer hover:bg-gray-800 transition-colors"
+                  className="inline-block px-4 py-2 bg-gray-900 text-white text-sm font-medium cursor-pointer hover:bg-gray-800 transition-colors"
                 >
                   Choose File
                 </label>
@@ -961,7 +961,7 @@ export default function DriverLoadBuilder() {
                     <button
                       onClick={handleUploadAndExtract}
                       disabled={uploading}
-                      className="px-3 py-1.5 bg-black text-white text-sm font-medium hover:bg-gray-800 disabled:opacity-50"
+                      className="px-3 py-1.5 bg-gray-900 text-white text-sm font-medium hover:bg-gray-800 disabled:opacity-50"
                     >
                       {uploading ? 'Processing...' : 'Extract & Continue →'}
                     </button>
@@ -1010,7 +1010,7 @@ export default function DriverLoadBuilder() {
                       <div
                         key={pickList._id}
                         onClick={() => handleSelectPickList(pickList)}
-                        className="flex items-center justify-between p-3 border border-gray-200 hover:border-black hover:bg-gray-50 cursor-pointer transition-all"
+                        className="flex items-center justify-between p-3 border border-gray-200 hover:border-gray-400 hover:bg-gray-50 cursor-pointer transition-all"
                       >
                         <div>
                           <div className="font-medium text-sm text-black">{pickList.pickListNumber}</div>
@@ -1055,7 +1055,7 @@ export default function DriverLoadBuilder() {
                     <select
                       value={selectedDriverId}
                       onChange={(e) => setSelectedDriverId(e.target.value)}
-                      className="flex-1 px-3 py-2.5 border border-gray-200 text-sm focus:ring-2 focus:ring-black focus:border-black bg-white"
+                      className="flex-1 px-3 py-2.5 border border-gray-200 text-sm focus:ring-2 focus:ring-gray-400 focus:border-gray-400 bg-white"
                     >
                       <option value="">{drivers.length === 0 ? '-- Loading... --' : '-- Choose Driver --'}</option>
                       {drivers.map(driver => (
@@ -1084,7 +1084,7 @@ export default function DriverLoadBuilder() {
                     value={scheduledDate}
                     onChange={(e) => setScheduledDate(e.target.value)}
                     min={new Date().toISOString().split('T')[0]}
-                    className="w-full px-3 py-2.5 border border-gray-200 text-sm focus:ring-2 focus:ring-black focus:border-black"
+                    className="w-full px-3 py-2.5 border border-gray-200 text-sm focus:ring-2 focus:ring-gray-400 focus:border-gray-400"
                   />
                 </div>
 
@@ -1130,7 +1130,7 @@ export default function DriverLoadBuilder() {
                 <button
                   onClick={handleAssignCounterSalesOnly}
                   disabled={!selectedDriverId || selectedCounterSales.length === 0 || assigningDriver}
-                  className="w-full mt-4 px-4 py-3 bg-black text-white font-medium hover:bg-gray-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                  className="w-full mt-4 px-4 py-3 bg-gray-900 text-white font-medium hover:bg-gray-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                 >
                   {assigningDriver ? 'Assigning...' : `Assign ${selectedCounterSales.length} Counter Sale(s) →`}
                 </button>
@@ -1206,7 +1206,7 @@ export default function DriverLoadBuilder() {
                 <select
                   value={selectedDriverId}
                   onChange={(e) => setSelectedDriverId(e.target.value)}
-                  className="flex-1 px-3 py-2.5 border border-gray-200 text-sm focus:ring-2 focus:ring-black focus:border-black bg-white"
+                  className="flex-1 px-3 py-2.5 border border-gray-200 text-sm focus:ring-2 focus:ring-gray-400 focus:border-gray-400 bg-white"
                 >
                   <option value="">{drivers.length === 0 ? '-- Loading drivers... --' : '-- Choose Driver --'}</option>
                   {drivers.map(driver => (
@@ -1240,14 +1240,14 @@ export default function DriverLoadBuilder() {
                   setActiveStep('picklist');
                   setSelectedPickList(null);
                 }}
-                className="px-4 py-2 border border-black text-black text-sm font-medium hover:bg-gray-50 transition-colors"
+                className="px-4 py-2 border border-gray-300 rounded text-black text-sm font-medium hover:bg-gray-50 transition-colors"
               >
                 ← Back
               </button>
               <button
                 onClick={handleAssignDriver}
                 disabled={!selectedDriverId || assigningDriver}
-                className="px-6 py-2 bg-black text-white text-sm font-medium hover:bg-gray-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                className="px-6 py-2 bg-gray-900 text-white text-sm font-medium hover:bg-gray-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
               >
                 {assigningDriver ? 'Assigning...' : 'Assign & Continue →'}
               </button>
@@ -1275,7 +1275,7 @@ export default function DriverLoadBuilder() {
                       DRAFT MODE
                     </span>
                   ) : (
-                    <span className="px-2 py-1 bg-black text-white text-xs font-semibold">
+                    <span className="px-2 py-1 bg-gray-900 text-white text-xs font-semibold">
                       Building
                     </span>
                   )}
@@ -1299,7 +1299,7 @@ export default function DriverLoadBuilder() {
                 {currentDriverLoad.isDraft && (
                   <button
                     onClick={() => setShowCancelConfirm(true)}
-                    className="px-5 py-2.5 bg-white hover:bg-gray-100 text-black font-medium border-2 border-black hover:border-gray-800 transition-colors"
+                    className="px-5 py-2.5 bg-white hover:bg-gray-100 text-black font-medium border border-gray-200 rounded-lg hover:border-gray-800 transition-colors"
                   >
                     ✕ Cancel Draft
                   </button>

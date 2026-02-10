@@ -153,7 +153,7 @@ const RGBTrackingTab = ({ selectedDate }) => {
           onClick={() => setActiveView('drivers')}
           className={`px-4 py-2 text-sm font-medium flex items-center gap-2 transition-colors ${
             activeView === 'drivers' 
-              ? 'bg-black text-white' 
+              ? 'bg-gray-900 text-white' 
               : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
           }`}
         >
@@ -164,7 +164,7 @@ const RGBTrackingTab = ({ selectedDate }) => {
           onClick={() => setActiveView('tracking')}
           className={`px-4 py-2 text-sm font-medium flex items-center gap-2 transition-colors ${
             activeView === 'tracking' 
-              ? 'bg-black text-white' 
+              ? 'bg-gray-900 text-white' 
               : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
           }`}
         >
@@ -311,13 +311,13 @@ const RGBTrackingTab = ({ selectedDate }) => {
                   <div className="flex gap-2">
                     <button
                       onClick={() => handleApproveRGB(rgb._id)}
-                      className="px-4 py-2 bg-black text-white hover:bg-gray-800 transition-colors text-sm"
+                      className="px-4 py-2 bg-gray-900 text-white hover:bg-gray-800 transition-colors text-sm"
                     >
                       Approve & Add to Inventory
                     </button>
                     <button
                       onClick={() => handleRejectRGB(rgb._id)}
-                      className="px-4 py-2 bg-white border border-black text-black hover:bg-gray-100 transition-colors text-sm"
+                      className="px-4 py-2 bg-white border border-gray-300 rounded text-black hover:bg-gray-100 transition-colors text-sm"
                     >
                       Reject
                     </button>
@@ -363,7 +363,7 @@ const RGBTrackingTab = ({ selectedDate }) => {
         
         {loading ? (
           <div className="flex items-center justify-center p-8">
-            <div className="animate-spin h-8 w-8 border-b-2 border-black"></div>
+            <div className="animate-spin h-8 w-8 border-b-2 border-gray-200"></div>
           </div>
         ) : rgbTracking.length === 0 ? (
           <div className="text-center py-12 text-gray-500">

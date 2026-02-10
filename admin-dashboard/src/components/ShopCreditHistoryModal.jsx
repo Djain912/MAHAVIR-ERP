@@ -155,9 +155,9 @@ const ShopCreditHistoryModal = ({ shop, onClose, onCollect }) => {
 
   return (
     <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
-      <div className="bg-white w-full max-w-5xl max-h-[90vh] overflow-hidden flex flex-col border border-black">
+      <div className="bg-white w-full max-w-5xl max-h-[90vh] overflow-hidden flex flex-col border border-gray-300 rounded">
         {/* Header */}
-        <div className="bg-black px-6 py-5 flex items-center justify-between">
+        <div className="bg-gray-900 px-6 py-5 flex items-center justify-between">
           <div className="flex items-center gap-4 flex-1">
             <div className="bg-white/20 p-3">
               <FaStore className="text-3xl text-white" />
@@ -192,7 +192,7 @@ const ShopCreditHistoryModal = ({ shop, onClose, onCollect }) => {
         {/* Summary Cards */}
         <div className="bg-gray-50 px-6 py-4 border-b border-gray-200">
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-            <div className="bg-white p-4 border-l-4 border-black">
+            <div className="bg-white p-4 border-l-4 border-gray-900">
               <p className="text-xs text-gray-600 mb-1">Total Outstanding</p>
               <p className="text-2xl font-bold text-black">
                 ₹{totalOutstanding.toLocaleString()}
@@ -225,7 +225,7 @@ const ShopCreditHistoryModal = ({ shop, onClose, onCollect }) => {
             onClick={() => setActiveTab('timeline')}
             className={`px-6 py-3 font-semibold transition-colors ${
               activeTab === 'timeline'
-                ? 'text-black border-b-2 border-black'
+                ? 'text-black border-b-2 border-gray-200'
                 : 'text-gray-500 hover:text-gray-700'
             }`}
           >
@@ -236,7 +236,7 @@ const ShopCreditHistoryModal = ({ shop, onClose, onCollect }) => {
             onClick={() => setActiveTab('payments')}
             className={`px-6 py-3 font-semibold transition-colors ${
               activeTab === 'payments'
-                ? 'text-black border-b-2 border-black'
+                ? 'text-black border-b-2 border-gray-200'
                 : 'text-gray-500 hover:text-gray-700'
             }`}
           >
@@ -266,7 +266,7 @@ const ShopCreditHistoryModal = ({ shop, onClose, onCollect }) => {
                       <div
                         key={credit.id}
                         className={`border-l-4 ${
-                          credit.status === 'Pending' ? 'border-black' :
+                          credit.status === 'Pending' ? 'border-gray-300' :
                           credit.status === 'Partial' ? 'border-gray-500' :
                           'border-gray-400'
                         } bg-white p-4 border border-gray-200 hover:bg-gray-50 transition-colors`>
@@ -347,7 +347,7 @@ const ShopCreditHistoryModal = ({ shop, onClose, onCollect }) => {
                     paymentHistory.map((payment) => (
                       <div
                         key={payment.id}
-                        className="bg-gray-50 border-l-4 border-black p-4 border border-gray-200"
+                        className="bg-gray-50 border-l-4 border-gray-900 p-4 border border-gray-200"
                       >
                         <div className="flex items-start justify-between mb-3">
                           <div className="flex items-center gap-3">
@@ -408,7 +408,7 @@ const ShopCreditHistoryModal = ({ shop, onClose, onCollect }) => {
             {totalOutstanding > 0 && (
               <button
                 onClick={() => onCollect(shop)}
-                className="flex-1 flex items-center justify-center gap-2 bg-black text-white px-6 py-3 hover:bg-gray-800 font-semibold transition-colors"
+                className="flex-1 flex items-center justify-center gap-2 bg-gray-900 text-white px-6 py-3 hover:bg-gray-800 font-semibold transition-colors"
               >
                 <FaMoneyBillWave />
                 Collect ₹{totalOutstanding.toLocaleString()}
@@ -431,7 +431,7 @@ const ShopCreditHistoryModal = ({ shop, onClose, onCollect }) => {
             {totalOutstanding > 1000 && (
               <button
                 onClick={handleBlockCredit}
-                className="flex items-center gap-2 bg-black text-white px-4 py-3 hover:bg-gray-800 transition-colors"
+                className="flex items-center gap-2 bg-gray-900 text-white px-4 py-3 hover:bg-gray-800 transition-colors"
               >
                 <FaBan />
                 Block Credit

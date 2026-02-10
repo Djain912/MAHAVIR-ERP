@@ -73,7 +73,7 @@ const DayEndSummary = () => {
   if (loading && !summaryData) {
     return (
       <div className="flex items-center justify-center h-64">
-        <div className="animate-spin h-12 w-12 border-b-2 border-black"></div>
+        <div className="animate-spin h-12 w-12 border-b-2 border-gray-200"></div>
       </div>
     );
   }
@@ -94,11 +94,11 @@ const DayEndSummary = () => {
             type="date"
             value={selectedDate}
             onChange={(e) => setSelectedDate(e.target.value)}
-            className="px-4 py-2 border border-gray-300 focus:ring-2 focus:ring-black focus:border-transparent"
+            className="px-4 py-2 border border-gray-300 focus:ring-2 focus:ring-gray-400 focus:border-transparent"
           />
           <button
             onClick={fetchDayEndSummary}
-            className="px-4 py-2 bg-black text-white hover:bg-gray-800 transition-colors flex items-center gap-2"
+            className="px-4 py-2 bg-gray-900 text-white hover:bg-gray-800 transition-colors flex items-center gap-2"
           >
             <FaSearch />
             <span>Load</span>
@@ -108,7 +108,7 @@ const DayEndSummary = () => {
 
       {/* Overall Summary Card */}
       {summaryData && (
-        <div className="bg-black text-white p-6">
+        <div className="bg-gray-900 text-white p-6">
           <h2 className="text-xl font-bold mb-4">
             Overall Summary - {new Date(summaryData.summary.date).toLocaleDateString('en-IN', { 
               weekday: 'long', 
@@ -172,7 +172,7 @@ const DayEndSummary = () => {
               >
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-4">
-                    <div className="bg-black text-white w-12 h-12 flex items-center justify-center">
+                    <div className="bg-gray-900 text-white w-12 h-12 flex items-center justify-center">
                       <FaUser size={20} />
                     </div>
                     <div>
@@ -239,11 +239,11 @@ const DayEndSummary = () => {
 
                   {/* Action Buttons */}
                   <div className="flex gap-3 pt-4 border-t border-gray-200">
-                    <button className="flex-1 px-4 py-2 bg-black text-white hover:bg-gray-800 transition-colors flex items-center justify-center gap-2">
+                    <button className="flex-1 px-4 py-2 bg-gray-900 text-white hover:bg-gray-800 transition-colors flex items-center justify-center gap-2">
                       <FaMoneyBillWave />
                       <span>Process Payment</span>
                     </button>
-                    <button className="px-4 py-2 border border-black hover:bg-gray-100 transition-colors">
+                    <button className="px-4 py-2 border border-gray-300 rounded hover:bg-gray-100 transition-colors">
                       View Details
                     </button>
                   </div>

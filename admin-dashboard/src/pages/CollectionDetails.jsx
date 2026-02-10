@@ -2831,7 +2831,7 @@ const CollectionDetails = () => {
             <button
               onClick={handleSaveAllAllocations}
               disabled={loading || isAlreadySegregated}
-              className={`flex items-center gap-1 px-3 py-1.5 rounded text-xs font-bold ${!isAlreadySegregated && !loading ? 'bg-black text-white hover:bg-gray-800' : 'bg-gray-300 text-gray-500 cursor-not-allowed'}`}
+              className={`flex items-center gap-1 px-3 py-1.5 rounded text-xs font-bold ${!isAlreadySegregated && !loading ? 'bg-gray-900 text-white hover:bg-gray-800' : 'bg-gray-300 text-gray-500 cursor-not-allowed'}`}
               tabIndex={-1}
             >
               <FaSave /> {loading ? 'Saving...' : 'Save & Submit'}
@@ -2926,7 +2926,7 @@ const CollectionDetails = () => {
                   setEditDenominations(denoms);
                   setShowEditDenominationModal(true);
                 }}
-                className="flex items-center gap-1 px-2 py-0.5 bg-black text-white text-xs rounded hover:bg-gray-800"
+                className="flex items-center gap-1 px-2 py-0.5 bg-gray-900 text-white text-xs rounded hover:bg-gray-800"
               >
                 <FaEdit className="text-xs" /> Edit
               </button>
@@ -3389,7 +3389,7 @@ const CollectionDetails = () => {
               {!isAlreadySegregated && !isAddingNew && (
                 <button
                   onClick={startAddingNewEntry}
-                  className="flex items-center gap-1 px-2 py-1 bg-black text-white text-xs font-bold rounded hover:bg-gray-800"
+                  className="flex items-center gap-1 px-2 py-1 bg-gray-900 text-white text-xs font-bold rounded hover:bg-gray-800"
                   tabIndex={-1}
                 >
                   <FaPlus /> Add (Insert)
@@ -3501,7 +3501,7 @@ const CollectionDetails = () => {
                   <div className="col-span-1 flex items-center gap-1">
                     <button
                       onClick={handleAddCheque}
-                      className="p-1.5 bg-black text-white rounded hover:bg-gray-800"
+                      className="p-1.5 bg-gray-900 text-white rounded hover:bg-gray-800"
                       title="Add (Enter)"
                       tabIndex={-1}
                     >
@@ -3606,7 +3606,7 @@ const CollectionDetails = () => {
               {!isAlreadySegregated && !isAddingNew && (
                 <button
                   onClick={startAddingNewEntry}
-                  className="flex items-center gap-1 px-2 py-1 bg-black text-white text-xs font-bold rounded hover:bg-gray-800"
+                  className="flex items-center gap-1 px-2 py-1 bg-gray-900 text-white text-xs font-bold rounded hover:bg-gray-800"
                   tabIndex={-1}
                 >
                   <FaPlus /> Add (Insert)
@@ -3625,7 +3625,7 @@ const CollectionDetails = () => {
                   <div className="flex items-center gap-2">
                     <button
                       onClick={handleAddCredit}
-                      className="flex items-center gap-1 px-3 py-1.5 bg-black text-white rounded hover:bg-gray-800 text-xs font-bold"
+                      className="flex items-center gap-1 px-3 py-1.5 bg-gray-900 text-white rounded hover:bg-gray-800 text-xs font-bold"
                       title="Save (Enter)"
                     >
                       <FaCheck /> Save
@@ -3826,7 +3826,7 @@ const CollectionDetails = () => {
               {!isAlreadySegregated && (collection?.commonCollection?.totalCreditReceived || 0) > 0 && getRemainingCreditReceived() > 0 && !isAddingNew && (
                 <button
                   onClick={startAddingNewEntry}
-                  className="flex items-center gap-1 px-2 py-1 text-xs font-bold rounded bg-black text-white hover:bg-gray-800"
+                  className="flex items-center gap-1 px-2 py-1 text-xs font-bold rounded bg-gray-900 text-white hover:bg-gray-800"
                   tabIndex={-1}
                 >
                   <FaPlus /> Add (Insert)
@@ -3845,7 +3845,7 @@ const CollectionDetails = () => {
                   <div className="flex items-center gap-2">
                     <button
                       onClick={handleAddCreditReceived}
-                      className="flex items-center gap-1 px-3 py-1.5 bg-black text-white rounded hover:bg-gray-800 text-xs font-bold"
+                      className="flex items-center gap-1 px-3 py-1.5 bg-gray-900 text-white rounded hover:bg-gray-800 text-xs font-bold"
                       title="Save (Enter)"
                     >
                       <FaCheck /> Save
@@ -4242,7 +4242,7 @@ const CollectionDetails = () => {
               {!isAlreadySegregated && (collection?.commonCollection?.totalBounceReceived || 0) > 0 && getRemainingBounceReceived() > 0 && !isAddingNew && (
                 <button
                   onClick={startAddingNewEntry}
-                  className="flex items-center gap-1 px-2 py-1 text-xs font-bold rounded bg-black text-white hover:bg-gray-800"
+                  className="flex items-center gap-1 px-2 py-1 text-xs font-bold rounded bg-gray-900 text-white hover:bg-gray-800"
                   tabIndex={-1}
                 >
                   <FaPlus /> Add (Insert)
@@ -4261,7 +4261,7 @@ const CollectionDetails = () => {
                   <div className="flex items-center gap-2">
                     <button
                       onClick={handleAddBounceReceived}
-                      className="flex items-center gap-1 px-3 py-1.5 bg-black text-white rounded hover:bg-gray-800 text-xs font-bold"
+                      className="flex items-center gap-1 px-3 py-1.5 bg-gray-900 text-white rounded hover:bg-gray-800 text-xs font-bold"
                       title="Save (Enter)"
                     >
                       <FaCheck /> Save
@@ -4659,7 +4659,7 @@ const CollectionDetails = () => {
               })() && (
                 <button
                   onClick={startAddingNewEntry}
-                  className="flex items-center gap-1 px-2 py-1 text-xs font-bold rounded bg-black text-white hover:bg-gray-800"
+                  className="flex items-center gap-1 px-2 py-1 text-xs font-bold rounded bg-gray-900 text-white hover:bg-gray-800"
                   tabIndex={-1}
                 >
                   <FaPlus /> Add (Insert)
@@ -4678,7 +4678,7 @@ const CollectionDetails = () => {
                   <div className="flex items-center gap-2">
                     <button
                       onClick={handleAddBillCancelled}
-                      className="flex items-center gap-1 px-3 py-1.5 bg-black text-white rounded hover:bg-gray-800 text-xs font-bold"
+                      className="flex items-center gap-1 px-3 py-1.5 bg-gray-900 text-white rounded hover:bg-gray-800 text-xs font-bold"
                       title="Save (Enter)"
                     >
                       <FaCheck /> Save
@@ -5404,7 +5404,7 @@ const CollectionDetails = () => {
                 </button>
                 <button
                   onClick={handleAddCheque}
-                  className="flex-1 px-3 py-1.5 bg-black text-white rounded text-xs font-bold hover:bg-gray-800"
+                  className="flex-1 px-3 py-1.5 bg-gray-900 text-white rounded text-xs font-bold hover:bg-gray-800"
                 >
                   Add Cheque
                 </button>
@@ -5578,7 +5578,7 @@ const CollectionDetails = () => {
                 </button>
                 <button
                   onClick={handleAddCredit}
-                  className="flex-1 px-3 py-1.5 bg-black text-white rounded text-xs font-bold hover:bg-gray-800"
+                  className="flex-1 px-3 py-1.5 bg-gray-900 text-white rounded text-xs font-bold hover:bg-gray-800"
                 >
                   Add Credit
                 </button>
@@ -5765,7 +5765,7 @@ const CollectionDetails = () => {
                 </button>
                 <button
                   onClick={handleAddCreditReceived}
-                  className="flex-1 px-3 py-1.5 bg-black text-white rounded text-xs font-bold hover:bg-gray-800"
+                  className="flex-1 px-3 py-1.5 bg-gray-900 text-white rounded text-xs font-bold hover:bg-gray-800"
                 >
                   Add
                 </button>
@@ -5908,7 +5908,7 @@ const CollectionDetails = () => {
                 </button>
                 <button
                   onClick={handleAddBounceReceived}
-                  className="flex-1 px-3 py-1.5 bg-black text-white rounded text-xs font-bold hover:bg-gray-800"
+                  className="flex-1 px-3 py-1.5 bg-gray-900 text-white rounded text-xs font-bold hover:bg-gray-800"
                 >
                   Add
                 </button>
@@ -5998,7 +5998,7 @@ const CollectionDetails = () => {
                 </button>
                 <button
                   onClick={handleSaveDenominations}
-                  className="flex-1 px-3 py-2 bg-black text-white rounded text-sm font-bold hover:bg-gray-800"
+                  className="flex-1 px-3 py-2 bg-gray-900 text-white rounded text-sm font-bold hover:bg-gray-800"
                 >
                   <FaSave className="inline mr-1" /> Save Changes
                 </button>
@@ -6784,7 +6784,7 @@ const CollectionDetails = () => {
                 </button>
                 <button
                   onClick={handleSaveSourceData}
-                  className="flex-1 px-3 py-2 bg-black text-white rounded text-sm font-bold hover:bg-gray-800 flex items-center justify-center gap-2"
+                  className="flex-1 px-3 py-2 bg-gray-900 text-white rounded text-sm font-bold hover:bg-gray-800 flex items-center justify-center gap-2"
                   disabled={loading}
                 >
                   {loading ? (

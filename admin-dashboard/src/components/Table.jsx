@@ -1,13 +1,13 @@
 /**
  * Table Component
- * Excel-style table with black & white styling
+ * Clean Excel-style table with minimal styling
  */
 
 import React from 'react';
 
 const Table = ({ children, className = '' }) => {
   return (
-    <div className="w-full border border-black bg-white overflow-hidden">
+    <div className="w-full border border-gray-200 rounded-lg bg-white overflow-hidden">
       <table className={`w-full table-fixed border-collapse ${className}`}>
         {children}
       </table>
@@ -17,7 +17,7 @@ const Table = ({ children, className = '' }) => {
 
 const TableHeader = ({ children, className = '' }) => {
   return (
-    <thead className={`bg-gray-100 border-b border-black ${className}`}>
+    <thead className={`bg-gray-50 border-b border-gray-200 ${className}`}>
       {children}
     </thead>
   );
@@ -25,7 +25,7 @@ const TableHeader = ({ children, className = '' }) => {
 
 const TableBody = ({ children, className = '' }) => {
   return (
-    <tbody className={`bg-white ${className}`}>
+    <tbody className={`bg-white divide-y divide-gray-100 ${className}`}>
       {children}
     </tbody>
   );
@@ -34,7 +34,7 @@ const TableBody = ({ children, className = '' }) => {
 const TableRow = ({ children, className = '', onClick, hover = true }) => {
   return (
     <tr 
-      className={`${hover ? 'hover:bg-gray-50' : ''} ${onClick ? 'cursor-pointer' : ''} transition-colors duration-75 border-b border-gray-300 last:border-b-0 ${className}`}
+      className={`${hover ? 'hover:bg-blue-50/40' : ''} ${onClick ? 'cursor-pointer' : ''} transition-colors duration-75 ${className}`}
       onClick={onClick}
     >
       {children}
@@ -50,7 +50,7 @@ const TableHead = ({ children, className = '', align = 'left' }) => {
   };
 
   return (
-    <th className={`px-3 py-2 text-xs font-semibold text-black uppercase tracking-wide border-r border-black last:border-r-0 ${alignClasses[align]} ${className}`}>
+    <th className={`px-3 py-2.5 text-xs font-semibold text-gray-500 uppercase tracking-wider border-r border-gray-100 last:border-r-0 ${alignClasses[align]} ${className}`}>
       {children}
     </th>
   );
@@ -64,7 +64,7 @@ const TableCell = ({ children, className = '', align = 'left' }) => {
   };
 
   return (
-    <td className={`px-3 py-2 text-sm text-black border-r border-gray-200 last:border-r-0 break-words ${alignClasses[align]} ${className}`}>
+    <td className={`px-3 py-2 text-sm text-gray-900 border-r border-gray-100 last:border-r-0 break-words ${alignClasses[align]} ${className}`}>
       {children}
     </td>
   );
@@ -73,7 +73,7 @@ const TableCell = ({ children, className = '', align = 'left' }) => {
 // Container with border
 const TableContainer = ({ children, className = '' }) => {
   return (
-    <div className={`bg-white border border-black overflow-hidden ${className}`}>
+    <div className={`bg-white border border-gray-200 rounded-lg overflow-hidden ${className}`}>
       {children}
     </div>
   );

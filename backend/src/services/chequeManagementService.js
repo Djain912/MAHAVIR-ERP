@@ -78,6 +78,8 @@ export const getAllCheques = async (filters = {}) => {
     chequeNumber,
     amountMin,
     amountMax,
+    parentChequeId,
+    isRecoveryCheque,
     page = 1,
     limit = 50,
     sortBy = 'depositDate',
@@ -86,6 +88,16 @@ export const getAllCheques = async (filters = {}) => {
 
   // Build query
   const query = {};
+
+  // Filter by parent cheque (for recovery cheques)
+  if (parentChequeId) {
+    query.parentChequeId = parentChequeId;
+  }
+  
+  // Filter by recovery cheque flag
+  if (isRecoveryCheque !== undefined) {
+    query.isRecoveryCheque = isRecoveryCheque === 'true' || isRecoveryCheque === true;
+  }
 
   if (startDate || endDate) {
     query.depositDate = {};

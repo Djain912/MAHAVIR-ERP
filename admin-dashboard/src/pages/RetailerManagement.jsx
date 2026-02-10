@@ -188,21 +188,21 @@ const RetailerManagement = () => {
       label: 'Total Retailers',
       count: retailers.length,
       icon: FaStore,
-      bgColor: 'bg-white border-2 border-black',
+      bgColor: 'bg-white border border-gray-200 rounded-lg',
       textColor: 'text-black'
     },
     {
       label: 'Active Retailers',
       count: retailers.filter(r => r.active).length,
       icon: FaStore,
-      bgColor: 'bg-white border-2 border-black',
+      bgColor: 'bg-white border border-gray-200 rounded-lg',
       textColor: 'text-black'
     },
     {
       label: 'Total Routes',
       count: routes.length,
       icon: FaRoute,
-      bgColor: 'bg-white border-2 border-black',
+      bgColor: 'bg-white border border-gray-200 rounded-lg',
       textColor: 'text-black'
     },
     {
@@ -217,14 +217,14 @@ const RetailerManagement = () => {
   return (
     <div className="min-h-screen bg-gray-100 p-2 space-y-2">
       {/* Header */}
-      <div className="bg-black p-2 flex justify-between items-center">
+      <div className="bg-gray-900 p-2 flex justify-between items-center">
         <h1 className="text-sm font-bold text-white uppercase tracking-wider">Retailer Management</h1>
         <button
           onClick={() => {
             resetForm();
             setShowModal(true);
           }}
-          className="px-2 py-1 bg-rose-600 border border-black text-[11px] font-bold text-white hover:bg-rose-700 flex items-center gap-1"
+          className="px-2 py-1 bg-rose-600 border border-gray-300 rounded text-[11px] font-bold text-white hover:bg-rose-700 flex items-center gap-1"
         >
           <FaPlus size={10} /> Add Retailer
         </button>
@@ -252,7 +252,7 @@ const RetailerManagement = () => {
 
       {/* Filters */}
       <div className="mb-2">
-        <div className="bg-white border-2 border-black p-2 grid grid-cols-1 md:grid-cols-3 gap-2 items-end">
+        <div className="bg-white border border-gray-200 rounded-lg p-2 grid grid-cols-1 md:grid-cols-3 gap-2 items-end">
           <div>
             <label className="block text-[10px] font-bold text-black mb-0.5">Search</label>
             <input
@@ -260,7 +260,7 @@ const RetailerManagement = () => {
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="Search by name, manager, phone..."
-              className="w-full px-1.5 py-1 border border-black text-[11px] focus:ring-1 focus:ring-rose-400"
+              className="w-full px-1.5 py-1 border border-gray-300 rounded text-[11px] focus:ring-1 focus:ring-gray-400"
             />
           </div>
           <div>
@@ -268,7 +268,7 @@ const RetailerManagement = () => {
             <select
               value={managerFilter}
               onChange={(e) => setManagerFilter(e.target.value)}
-              className="w-full px-1.5 py-1 border border-black text-[11px] focus:ring-1 focus:ring-rose-400 bg-white"
+              className="w-full px-1.5 py-1 border border-gray-300 rounded text-[11px] focus:ring-1 focus:ring-gray-400 bg-white"
             >
               <option value="">All Managers</option>
               {managers.map(manager => (
@@ -281,7 +281,7 @@ const RetailerManagement = () => {
             <select
               value={routeFilter}
               onChange={(e) => setRouteFilter(e.target.value)}
-              className="w-full px-1.5 py-1 border border-black text-[11px] focus:ring-1 focus:ring-rose-400 bg-white"
+              className="w-full px-1.5 py-1 border border-gray-300 rounded text-[11px] focus:ring-1 focus:ring-gray-400 bg-white"
             >
               <option value="">All Routes</option>
               {Array.isArray(routes) && routes.map(route => (
@@ -293,13 +293,13 @@ const RetailerManagement = () => {
       </div>
 
       {/* Retailers Table */}
-      <div className="border-2 border-black bg-white">
-        <div className="bg-gray-200 border-b-2 border-black px-2 py-1">
+      <div className="border border-gray-200 rounded-lg bg-white">
+        <div className="bg-gray-200 border-b-2 border-gray-200 px-2 py-1">
           <h2 className="text-[11px] font-bold text-black uppercase">Retailers List ({filteredRetailers.length})</h2>
         </div>
         <div className="overflow-x-auto">
           <table className="min-w-full">
-            <thead className="bg-gray-200 border-b-2 border-black">
+            <thead className="bg-gray-200 border-b-2 border-gray-200">
               <tr>
                 <th className="px-2 py-1 text-left text-[10px] font-bold text-black uppercase">
                   Outlet Name
@@ -352,7 +352,7 @@ const RetailerManagement = () => {
                     <td className="px-2 py-1 whitespace-nowrap">
                       <div className="flex items-center">
                         <FaRoute className="h-3 w-3 text-gray-500 mr-1" />
-                        <span className="px-1 text-[10px] font-bold border border-black">
+                        <span className="px-1 text-[10px] font-bold border border-gray-300 rounded">
                           {retailer.route}
                         </span>
                       </div>
@@ -368,7 +368,7 @@ const RetailerManagement = () => {
                         onClick={() => handleToggleActive(retailer)}
                         className={`px-1 text-[10px] font-bold cursor-pointer hover:opacity-80 border ${
                           retailer.active
-                            ? 'bg-white text-black border-black'
+                            ? 'bg-white text-black border-gray-300 rounded'
                             : 'bg-rose-100 text-rose-700 border-rose-700'
                         }`}
                       >
@@ -379,7 +379,7 @@ const RetailerManagement = () => {
                       <div className="flex gap-1">
                         <button
                           onClick={() => handleEdit(retailer)}
-                          className="p-1 text-black border border-black hover:bg-gray-100"
+                          className="p-1 text-black border border-gray-300 rounded hover:bg-gray-100"
                           title="Edit retailer"
                         >
                           <FaEdit size={10} />
