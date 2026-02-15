@@ -1426,6 +1426,23 @@ export const updateCashCollection = async (collectionId, updateData) => {
           await creditLedgerEntry.save();
           console.log(`  💳 Credit Ledger updated: -₹${totalCancelAmount} for ${order.customerName}`);
         }
+
+        // ========== UPDATE CREDIT MANAGEMENT (outstanding balance) ==========
+        try {
+          const creditManagementService = await import('./creditManagementService.js');
+          await creditManagementService.processBillCancellation({
+            counterSaleOrderId: orderId,
+            orderNumber: order.orderNumber,
+            partyType: 'Counter Sale',
+            partyId: order.customerId || order.customerPhone,
+            partyName: order.customerName,
+            cancelledAmount: totalCancelAmount,
+            remarks: `Auto bill cancellation from driver settlement. Items: ${items.map(i => `${i.productName} x${i.quantity}`).join(', ')}`
+          });
+          console.log(`  📊 CreditManagement updated: -₹${totalCancelAmount} outstanding for ${order.customerName}`);
+        } catch (cmError) {
+          console.error(`  ⚠️ CreditManagement update failed for order ${orderId} (non-fatal):`, cmError.message);
+        }
         
       } catch (orderError) {
         console.error(`  ❌ Error processing order ${orderId}:`, orderError.message);
@@ -2297,6 +2314,23 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
             
             await creditLedgerEntry.save();
             console.log(`  💳 Credit Ledger updated: -₹${totalCancelAmount} for ${order.customerName}`);
+          }
+
+          // ========== UPDATE CREDIT MANAGEMENT (outstanding balance) ==========
+          try {
+            const creditManagementService = await import('./creditManagementService.js');
+            await creditManagementService.processBillCancellation({
+              counterSaleOrderId: orderId,
+              orderNumber: order.orderNumber,
+              partyType: 'Counter Sale',
+              partyId: order.customerId || order.customerPhone,
+              partyName: order.customerName,
+              cancelledAmount: totalCancelAmount,
+              remarks: `Auto bill cancellation from driver settlement. Items: ${items.map(i => `${i.productName} x${i.quantity}`).join(', ')}`
+            });
+            console.log(`  📊 CreditManagement updated: -₹${totalCancelAmount} outstanding for ${order.customerName}`);
+          } catch (cmError) {
+            console.error(`  ⚠️ CreditManagement update failed for order ${orderId} (non-fatal):`, cmError.message);
           }
           
         } catch (orderError) {
