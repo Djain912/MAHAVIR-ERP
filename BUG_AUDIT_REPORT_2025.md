@@ -114,7 +114,7 @@ pages: Math.ceil(total / limit)
 ### 9. Hardcoded API URL in Driver App
 **Location:** `driver-cash-app/src/services/api.js`
 ```javascript
-const API_URL = process.env.EXPO_PUBLIC_API_URL || 'http://192.168.0.132:5000/api';
+const API_URL = process.env.EXPO_PUBLIC_API_URL || 'http://192.168.0.155132:5000/api';
 ```
 **Issue:** Fallback IP may not work on all networks
 

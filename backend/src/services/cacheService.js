@@ -91,6 +91,8 @@ class CacheService {
    * @param {number} ttl - Time to live in seconds (default: 5 minutes)
    */
   async set(key, value, ttl = DEFAULT_TTL.MEDIUM) {
+    // ⚠️ CACHE TEMPORARILY DISABLED - remove this return to re-enable
+    return true;
     try {
       const serialized = JSON.stringify(value);
 
@@ -127,6 +129,8 @@ class CacheService {
    * @returns {any} Parsed value or null if not found
    */
   async get(key) {
+    // ⚠️ CACHE TEMPORARILY DISABLED - remove this return to re-enable
+    return null;
     try {
       let value = null;
 

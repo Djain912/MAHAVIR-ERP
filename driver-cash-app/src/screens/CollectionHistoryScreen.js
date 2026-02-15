@@ -72,7 +72,7 @@ export default function CollectionHistoryScreen({ navigation }) {
   const getVarianceColor = (variance) => {
     if (variance === 0) return '#10B981';
     if (Math.abs(variance) < 100) return '#F59E0B';
-    return '#EF4444';
+    return variance > 0 ? '#EF4444' : '#10B981'; // positive (short) = red, negative (more) = green
   };
 
   const renderItem = ({ item, index }) => {
@@ -139,13 +139,13 @@ export default function CollectionHistoryScreen({ navigation }) {
             <View style={styles.varianceItem}>
               <Text style={styles.varianceLabel}>Day Variance</Text>
               <View style={styles.varianceValueRow}>
-                {(item.variance || 0) >= 0 ? (
-                  <TrendingUp size={14} color={getVarianceColor(item.variance || 0)} strokeWidth={1.5} />
-                ) : (
+                {(item.variance || 0) > 0 ? (
                   <TrendingDown size={14} color={getVarianceColor(item.variance || 0)} strokeWidth={1.5} />
-                )}
+                ) : (item.variance || 0) < 0 ? (
+                  <TrendingUp size={14} color={getVarianceColor(item.variance || 0)} strokeWidth={1.5} />
+                ) : null}
                 <Text style={[styles.varianceValue, { color: getVarianceColor(item.variance || 0) }]}>
-                  {(item.variance || 0) >= 0 ? '+' : ''}₹{(item.variance || 0).toLocaleString()}
+                  {(item.variance || 0) > 0 ? '-' : (item.variance || 0) < 0 ? '+' : ''}₹{Math.abs(item.variance || 0).toLocaleString()}
                 </Text>
               </View>
             </View>
@@ -153,7 +153,7 @@ export default function CollectionHistoryScreen({ navigation }) {
             <View style={styles.varianceItem}>
               <Text style={styles.varianceLabel}>Running Total</Text>
               <Text style={[styles.varianceValue, styles.runningTotal, { color: getVarianceColor(item.cumulativeVariance || 0) }]}>
-                {(item.cumulativeVariance || 0) >= 0 ? '+' : ''}₹{Math.abs(item.cumulativeVariance || 0).toLocaleString()}
+                {(item.cumulativeVariance || 0) > 0 ? '-' : (item.cumulativeVariance || 0) < 0 ? '+' : ''}₹{Math.abs(item.cumulativeVariance || 0).toLocaleString()}
               </Text>
             </View>
           </View>

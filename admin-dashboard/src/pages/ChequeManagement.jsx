@@ -31,6 +31,7 @@ const ChequeManagement = () => {
   const [bouncedSearchTerm, setBouncedSearchTerm] = useState('');
   const [expandedBouncedRows, setExpandedBouncedRows] = useState(new Set());
   const [recoveryCheques, setRecoveryCheques] = useState({}); // Map of parentId -> recovery cheques
+  const [bouncedFilter, setBouncedFilter] = useState('all'); // 'all', 'pending', 'recovered'
   
   // Filters
   const [filters, setFilters] = useState({
@@ -131,20 +132,27 @@ const ChequeManagement = () => {
         setBouncedCheques(result.cheques);
         
         // Load ALL recovery cheques in one batch query
-        const allRecoveries = await chequeService.getAllCheques({
-          isRecoveryCheque: 'true',
-          limit: 500
-        });
+        // Fetch both by isRecoveryCheque flag AND by source 'Bounce Recovery' for backward compat
+        const [flagged, bySource] = await Promise.all([
+          chequeService.getAllCheques({ isRecoveryCheque: 'true', limit: 500 }),
+          chequeService.getAllCheques({ source: 'Bounce Recovery', limit: 500 })
+        ]);
         
-        // Group recovery cheques by parent ID
+        // Group recovery cheques by parent ID, merging both sets
         const recoveryMap = {};
-        const recoveryList = allRecoveries?.cheques || allRecoveries || [];
+        const seen = new Set();
+        const flaggedList = flagged?.cheques || flagged || [];
+        const sourceList = bySource?.cheques || bySource || [];
         
-        recoveryList.forEach(recovery => {
+        [...flaggedList, ...sourceList].forEach(recovery => {
+          const id = recovery._id?.toString();
+          if (seen.has(id)) return;
+          seen.add(id);
+          
           if (recovery.parentChequeId) {
             const parentId = typeof recovery.parentChequeId === 'object' 
-              ? recovery.parentChequeId._id 
-              : recovery.parentChequeId;
+              ? recovery.parentChequeId._id?.toString() 
+              : recovery.parentChequeId.toString();
             if (!recoveryMap[parentId]) {
               recoveryMap[parentId] = [];
             }
@@ -178,7 +186,7 @@ const ChequeManagement = () => {
   const loadCheques = async () => {
     try {
       setLoading(true);
-      const data = await chequeService.getAllCheques(filters);
+      const data = await chequeService.getAllCheques({ ...filters, excludeBounced: 'true' });
       
       console.log('=== CHEQUE DEBUG ===');
       console.log('API Response:', data);
@@ -448,85 +456,27 @@ const ChequeManagement = () => {
     try {
       setLoading(true);
       
-      // Update parent cheque with recovery tracking
-      const newTotalRecovered = (selectedChequeForRecovery.totalRecovered || 0) + amount;
-      // Calculate new outstanding from current outstandingAmount (which includes bounce fine)
-      const currentBounceFine = selectedChequeForRecovery.bounceFine || 0;
-      const currentOutstanding = selectedChequeForRecovery.outstandingAmount || ((selectedChequeForRecovery.amount + currentBounceFine) - (selectedChequeForRecovery.totalRecovered || 0));
-      const newOutstanding = currentOutstanding - amount;
-      
-      await chequeService.updateCheque(selectedChequeForRecovery._id, {
-        totalRecovered: newTotalRecovered,
-        outstandingAmount: newOutstanding,
-        status: newOutstanding === 0 ? 'Cleared' : 'Bounced'
+      // Use the proper backend API that handles everything in a single transaction
+      // This prevents duplicate recovery cheques and ensures data consistency
+      const result = await chequeService.recordBounceRecovery(selectedChequeForRecovery._id, {
+        recoveryMethod: recoveryData.recoveryMethod,
+        amount: amount,
+        chequeNumber: recoveryData.chequeNumber,
+        chequeDate: recoveryData.chequeDate,
+        bankName: recoveryData.bankName,
+        collectionId: selectedChequeForRecovery.collectionId,
+        remarks: recoveryData.remarks || ''
       });
       
-      // If recovery by cheque, create a new cheque entry
-      if (recoveryData.recoveryMethod === 'Cheque') {
-        const recoveryChequeData = {
-          parentChequeId: selectedChequeForRecovery._id,
-          isRecoveryCheque: true,
-          bounceRecoveryMethod: recoveryData.recoveryMethod,
-          recoveryAmount: amount,
-          recoveryDate: recoveryData.recoveryDate,
-          recoveryCollectionId: selectedChequeForRecovery.collectionId,
-          
-          // New cheque details
-          chequeNumber: recoveryData.chequeNumber,
-          chequeDate: recoveryData.chequeDate,
-          bankName: recoveryData.bankName,
-          depositDate: recoveryData.chequeDate || recoveryData.recoveryDate,
-          status: 'Pending',
-          
-          // Copy parent cheque details
-          retailerId: selectedChequeForRecovery.retailerId?._id || selectedChequeForRecovery.retailerId,
-          retailerName: selectedChequeForRecovery.retailerName,
-          shopType: selectedChequeForRecovery.shopType,
-          driverId: selectedChequeForRecovery.driverId?._id || selectedChequeForRecovery.driverId,
-          collectionId: selectedChequeForRecovery.collectionId,
-          source: 'Bounce Recovery',
-          amount: amount,
-          remarks: recoveryData.remarks || `Recovery for bounced cheque ${selectedChequeForRecovery.chequeNumber}`
-        };
-
-        // Create the recovery cheque
-        await chequeService.createCheque(recoveryChequeData);
-      } else {
-        // For Cash/Online/Credit Adjustment, also create a recovery record to show in tree
-        const recoveryRecordData = {
-          parentChequeId: selectedChequeForRecovery._id,
-          isRecoveryCheque: true,
-          bounceRecoveryMethod: recoveryData.recoveryMethod,
-          recoveryAmount: amount,
-          recoveryDate: recoveryData.recoveryDate,
-          recoveryCollectionId: selectedChequeForRecovery.collectionId,
-          
-          // No cheque number for cash/online recovery
-          chequeNumber: `CASH-${Date.now().toString().slice(-6)}`, // Generate unique identifier
-          depositDate: recoveryData.recoveryDate,
-          bankName: recoveryData.recoveryMethod === 'Cash' ? 'CASH' : (recoveryData.recoveryMethod === 'Online' ? 'ONLINE' : 'CREDIT ADJ'),
-          status: 'Cleared', // Cash/Online is immediately cleared
-          
-          // Copy parent cheque details
-          retailerId: selectedChequeForRecovery.retailerId?._id || selectedChequeForRecovery.retailerId,
-          retailerName: selectedChequeForRecovery.retailerName,
-          shopType: selectedChequeForRecovery.shopType,
-          driverId: selectedChequeForRecovery.driverId?._id || selectedChequeForRecovery.driverId,
-          collectionId: selectedChequeForRecovery.collectionId,
-          source: 'Bounce Recovery',
-          amount: amount,
-          remarks: recoveryData.remarks || `${recoveryData.recoveryMethod} recovery for bounced cheque ${selectedChequeForRecovery.chequeNumber}`
-        };
-
-        // Create the cash/online recovery record
-        await chequeService.createCheque(recoveryRecordData);
-      }
+      const parentResult = result.parentCheque || {};
+      const remaining = parentResult.outstandingAmount || 0;
       
-      alert(`Recovery recorded successfully! ${newOutstanding > 0 ? `Remaining outstanding: ₹${newOutstanding.toLocaleString()}` : 'Cheque fully recovered!'}`);
+      alert(`Recovery recorded successfully! ${remaining > 0 ? `Remaining outstanding: ₹${remaining.toLocaleString()}` : 'Cheque fully recovered!'}`);
       setShowRecoveryModal(false);
       setSelectedChequeForRecovery(null);
       loadCheques();
       loadSummary();
+      loadBouncedCheques(); // Refresh recovery tree data
     } catch (error) {
       console.error('Error recording recovery:', error);
       alert('Failed to record recovery: ' + (error.response?.data?.error || error.message || 'Unknown error'));
@@ -581,7 +531,22 @@ const ChequeManagement = () => {
   };
 
   const getRecoveryCheques = (parentChequeId) => {
-    return cheques.filter(c => c.parentChequeId === parentChequeId);
+    const parentId = parentChequeId?.toString();
+    // First check the dedicated recoveryCheques map (loaded in batch from API)
+    const fromMap = recoveryCheques[parentId] || [];
+    // Also check the main cheques array (for current page data)
+    const fromCheques = cheques.filter(c => c.parentChequeId && c.parentChequeId.toString() === parentId);
+    // Merge and deduplicate by _id
+    const seen = new Set();
+    const merged = [];
+    [...fromMap, ...fromCheques].forEach(c => {
+      const id = c._id?.toString();
+      if (id && !seen.has(id)) {
+        seen.add(id);
+        merged.push(c);
+      }
+    });
+    return merged;
   };
 
   const getStatusColor = (status) => {
@@ -726,7 +691,6 @@ const ChequeManagement = () => {
               <option value="Pending">Pending</option>
               <option value="Deposited">Deposited</option>
               <option value="Cleared">Cleared</option>
-              <option value="Bounced">Bounced</option>
               <option value="Cancelled">Cancelled</option>
             </select>
           </div>
@@ -849,10 +813,10 @@ const ChequeManagement = () => {
                   />
                 </th>
                 <th className="px-3 py-2.5 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider border-r border-gray-100">
-                  Date
+                  Cheque Date
                 </th>
                 <th className="px-3 py-2.5 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider border-r border-gray-100">
-                  Cheque Date
+                  Submit Date
                 </th>
                 <th className="px-3 py-2.5 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider border-r border-gray-100">
                   Cheque No.
@@ -878,7 +842,7 @@ const ChequeManagement = () => {
               </tr>
             </thead>
             <tbody className="bg-white divide-y divide-gray-100">
-              {cheques.filter(c => !c.isRecoveryCheque).map(cheque => {
+              {cheques.map(cheque => {
                 const recoveryCheques = getRecoveryCheques(cheque._id);
                 const hasRecoveries = recoveryCheques.length > 0;
                 const isExpanded = expandedRows.has(cheque._id);
@@ -916,7 +880,7 @@ const ChequeManagement = () => {
                         )}
                       </td>
                       <td className="px-3 py-2 text-sm text-gray-900 border-r border-gray-100">
-                        {cheque.chequeDate ? new Date(cheque.chequeDate).toLocaleDateString() : '-'}
+                        {cheque.createdAt ? new Date(cheque.createdAt).toLocaleDateString() : '-'}
                       </td>
                       <td className="px-3 py-2 text-sm font-semibold text-gray-900 border-r border-gray-100">
                         {cheque.chequeNumber}
@@ -981,7 +945,10 @@ const ChequeManagement = () => {
                     
                     {/* Recovery Cheques (Nested Tree) */}
                     {isExpanded && hasRecoveries && recoveryCheques.map((recovery, idx) => {
-                      const recoveryOutstanding = recovery.amount - (recovery.totalRecovered || 0);
+                      const recoveryBounceFine = recovery.bounceFine || 0;
+                      const recoveryOutstanding = recovery.status === 'Bounced' 
+                        ? (recovery.outstandingAmount ?? ((recovery.amount + recoveryBounceFine) - (recovery.totalRecovered || 0)))
+                        : recovery.amount - (recovery.totalRecovered || 0);
                       return (
                         <tr key={recovery._id} className={`${recovery.status === 'Bounced' ? 'bg-rose-50/30' : 'bg-green-50/30'} hover:bg-blue-50/40`}>
                           <td className="px-3 py-1.5 border-r border-gray-100">
@@ -1018,6 +985,9 @@ const ChequeManagement = () => {
                             <span className={recovery.status === 'Bounced' ? 'text-red-600' : 'text-green-600'}>
                               ₹{recovery.recoveryAmount?.toLocaleString() || recovery.amount.toLocaleString()}
                             </span>
+                            {recovery.status === 'Bounced' && recoveryBounceFine > 0 && (
+                              <div className="text-[10px] text-orange-600">+ Fine: ₹{recoveryBounceFine.toLocaleString()}</div>
+                            )}
                             {recovery.status === 'Bounced' && recoveryOutstanding > 0 && (
                               <div className="text-[10px] text-red-500">Due: ₹{recoveryOutstanding.toLocaleString()}</div>
                             )}
@@ -1037,7 +1007,14 @@ const ChequeManagement = () => {
                             {recovery.driverId?.name || '-'}
                           </td>
                           <td className="px-3 py-1.5 text-center">
-                            {recovery.bounceRecoveryMethod === 'Cheque' && recovery.status === 'Bounced' && recoveryOutstanding > 0 ? (
+                            {recovery.bounceRecoveryMethod === 'Cheque' && (recovery.status === 'Pending' || recovery.status === 'Deposited') ? (
+                              <button
+                                onClick={() => handleBounceClick(recovery)}
+                                className="px-2 py-0.5 text-[10px] font-bold bg-red-50 text-red-600 border border-red-200 rounded hover:bg-red-100 mr-1"
+                              >
+                                Bounce
+                              </button>
+                            ) : recovery.bounceRecoveryMethod === 'Cheque' && recovery.status === 'Bounced' && recoveryOutstanding > 0 ? (
                               <button
                                 onClick={() => handleRecordRecovery(recovery)}
                                 className="px-2 py-0.5 text-[10px] font-bold bg-green-50 text-green-600 border border-green-200 rounded hover:bg-green-100"
@@ -1117,31 +1094,67 @@ const ChequeManagement = () => {
             </button>
           </div>
 
+          {/* Filter: All / Pending / Recovered */}
+          <div className="flex gap-2">
+            {[
+              { key: 'all', label: 'All', color: 'gray' },
+              { key: 'pending', label: 'Pending Recovery', color: 'red' },
+              { key: 'recovered', label: 'Fully Recovered', color: 'green' }
+            ].map(f => (
+              <button
+                key={f.key}
+                onClick={() => setBouncedFilter(f.key)}
+                className={`px-3 py-1.5 text-xs font-bold rounded border transition-colors ${
+                  bouncedFilter === f.key
+                    ? f.color === 'red' ? 'bg-red-600 text-white border-red-600'
+                    : f.color === 'green' ? 'bg-green-600 text-white border-green-600'
+                    : 'bg-gray-700 text-white border-gray-700'
+                    : 'bg-white text-gray-600 border-gray-300 hover:bg-gray-50'
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
           {/* Summary Cards */}
+          {(() => {
+            const baseCheques = bouncedCheques.filter(c => !c.isRecoveryCheque && c.source !== 'Bounce Recovery');
+            const filteredCheques = baseCheques.filter(c => {
+              const bounceFine = c.bounceFine || 0;
+              const totalWithFine = c.amount + bounceFine;
+              const outstanding = c.outstandingAmount ?? (totalWithFine - (c.totalRecovered || 0));
+              const isFullyRecovered = outstanding <= 0;
+              if (bouncedFilter === 'pending') return !isFullyRecovered;
+              if (bouncedFilter === 'recovered') return isFullyRecovered;
+              return true; // 'all'
+            });
+            return (
           <div className="grid grid-cols-4 gap-3">
             <div className="bg-rose-50 border-2 border-rose-300 p-3 rounded">
               <div className="text-xs text-rose-700 font-bold">Total Bounced</div>
-              <div className="text-2xl font-bold text-rose-900">{bouncedCheques.length}</div>
+              <div className="text-2xl font-bold text-rose-900">{filteredCheques.length}</div>
             </div>
             <div className="bg-amber-50 border-2 border-amber-300 p-3 rounded">
               <div className="text-xs text-amber-700 font-bold">Total Amount</div>
               <div className="text-2xl font-bold text-amber-900">
-                ₹{bouncedCheques.reduce((sum, c) => sum + (c.amount || 0), 0).toLocaleString('en-IN')}
+                ₹{filteredCheques.reduce((sum, c) => sum + (c.amount || 0), 0).toLocaleString('en-IN')}
               </div>
             </div>
             <div className="bg-blue-50 border-2 border-blue-300 p-3 rounded">
               <div className="text-xs text-blue-700 font-bold">Total Recovered</div>
               <div className="text-2xl font-bold text-blue-900">
-                ₹{bouncedCheques.reduce((sum, c) => sum + (c.totalRecovered || 0), 0).toLocaleString('en-IN')}
+                ₹{filteredCheques.reduce((sum, c) => sum + (c.totalRecovered || 0), 0).toLocaleString('en-IN')}
               </div>
             </div>
             <div className="bg-red-50 border-2 border-red-300 p-3 rounded">
               <div className="text-xs text-red-700 font-bold">Outstanding</div>
               <div className="text-2xl font-bold text-red-900">
-                ₹{bouncedCheques.reduce((sum, c) => sum + (c.outstandingAmount || 0), 0).toLocaleString('en-IN')}
+                ₹{filteredCheques.reduce((sum, c) => sum + (c.outstandingAmount || 0), 0).toLocaleString('en-IN')}
               </div>
             </div>
           </div>
+            );
+          })()}
 
           {/* Bounced Cheques Table */}
           {bouncedLoading ? (
@@ -1171,7 +1184,16 @@ const ChequeManagement = () => {
                   </tr>
                 </thead>
                 <tbody className="bg-white divide-y divide-gray-100">
-                  {bouncedCheques.map((cheque) => {
+                  {bouncedCheques.filter(c => {
+                    if (c.isRecoveryCheque || c.source === 'Bounce Recovery') return false;
+                    const bf = c.bounceFine || 0;
+                    const twf = c.amount + bf;
+                    const ost = c.outstandingAmount ?? (twf - (c.totalRecovered || 0));
+                    const fullyRecovered = ost <= 0;
+                    if (bouncedFilter === 'pending') return !fullyRecovered;
+                    if (bouncedFilter === 'recovered') return fullyRecovered;
+                    return true;
+                  }).map((cheque) => {
                     const isExpanded = expandedBouncedRows.has(cheque._id);
                     const recoveries = recoveryCheques[cheque._id] || [];
                     const bounceFine = cheque.bounceFine || 0;
@@ -1218,26 +1240,43 @@ const ChequeManagement = () => {
                             ₹{outstanding.toLocaleString('en-IN')}
                           </td>
                           <td className="px-3 py-2 text-center">
-                            {isFullyRecovered ? (
-                              <span className="px-2 py-0.5 bg-green-50 text-green-700 text-[10px] font-bold rounded-full border border-green-200">
-                                RECOVERED
-                              </span>
-                            ) : (cheque.totalRecovered || 0) > 0 ? (
-                              <span className="px-2 py-0.5 bg-amber-50 text-amber-700 text-[10px] font-bold rounded-full border border-amber-200">
-                                PARTIAL
-                              </span>
-                            ) : (
-                              <span className="px-2 py-0.5 bg-red-50 text-red-700 text-[10px] font-bold rounded-full border border-red-200">
-                                PENDING
-                              </span>
-                            )}
+                            <div className="flex items-center justify-center gap-1.5">
+                              {isFullyRecovered ? (
+                                <span className="px-2 py-0.5 bg-green-50 text-green-700 text-[10px] font-bold rounded-full border border-green-200">
+                                  RECOVERED
+                                </span>
+                              ) : (cheque.totalRecovered || 0) > 0 ? (
+                                <span className="px-2 py-0.5 bg-amber-50 text-amber-700 text-[10px] font-bold rounded-full border border-amber-200">
+                                  PARTIAL
+                                </span>
+                              ) : (
+                                <span className="px-2 py-0.5 bg-red-50 text-red-700 text-[10px] font-bold rounded-full border border-red-200">
+                                  PENDING
+                                </span>
+                              )}
+                              {!isFullyRecovered && outstanding > 0 && (
+                                <button
+                                  onClick={() => handleRecordRecovery(cheque)}
+                                  className="px-2 py-0.5 text-[10px] font-bold bg-green-50 text-green-600 border border-green-200 rounded hover:bg-green-100 transition-colors"
+                                >
+                                  Recover
+                                </button>
+                              )}
+                            </div>
                           </td>
                         </tr>
                         
                         {/* Recovery Payments (Expanded) */}
                         {isExpanded && recoveries.length > 0 && (
-                          recoveries.map((recovery, idx) => (
-                            <tr key={recovery._id} className="bg-blue-50/30 hover:bg-blue-50/60">
+                          recoveries.map((recovery, idx) => {
+                            const rcvBounceFine = recovery.bounceFine || 0;
+                            const rcvTotalWithFine = recovery.amount + rcvBounceFine;
+                            const rcvOutstanding = recovery.status === 'Bounced'
+                              ? (recovery.outstandingAmount ?? (rcvTotalWithFine - (recovery.totalRecovered || 0)))
+                              : 0;
+                            return (
+                            <React.Fragment key={recovery._id}>
+                            <tr className={`${recovery.status === 'Bounced' ? 'bg-rose-50/30' : 'bg-blue-50/30'} hover:bg-blue-50/60`}>
                               <td className="px-3 py-1.5 border-r border-gray-100"></td>
                               <td className="px-3 py-1.5 text-xs text-gray-600 border-r border-gray-100">
                                 <span className="text-gray-300 mr-1">└</span> {new Date(recovery.recoveryDate || recovery.depositDate).toLocaleDateString('en-IN')}
@@ -1258,20 +1297,121 @@ const ChequeManagement = () => {
                               <td className="px-3 py-1.5 text-xs text-right font-semibold text-blue-700 border-r border-gray-100">
                                 ₹{(recovery.amount || recovery.recoveryAmount || 0).toLocaleString('en-IN')}
                               </td>
-                              <td className="px-3 py-1.5 border-r border-gray-100"></td>
-                              <td className="px-3 py-1.5 border-r border-gray-100"></td>
-                              <td className="px-3 py-1.5 border-r border-gray-100"></td>
+                              <td className="px-3 py-1.5 text-xs text-right border-r border-gray-100">
+                                {recovery.status === 'Bounced' && rcvBounceFine > 0 ? (
+                                  <span className="text-rose-600 font-medium">₹{rcvBounceFine.toLocaleString('en-IN')}</span>
+                                ) : '-'}
+                              </td>
+                              <td className="px-3 py-1.5 text-xs text-right border-r border-gray-100">
+                                {(recovery.totalRecovered || 0) > 0 ? (
+                                  <span className="text-blue-600 font-semibold">₹{(recovery.totalRecovered || 0).toLocaleString('en-IN')}</span>
+                                ) : '-'}
+                              </td>
+                              <td className={`px-3 py-1.5 text-xs text-right font-bold border-r border-gray-100 ${rcvOutstanding > 0 ? 'text-red-600' : ''}`}>
+                                {recovery.status === 'Bounced' ? `₹${rcvOutstanding.toLocaleString('en-IN')}` : '-'}
+                              </td>
                               <td className="px-3 py-1.5 text-center">
-                                <span className={`px-1.5 py-0.5 text-[9px] font-bold rounded-full border ${
-                                  recovery.status === 'Cleared' ? 'bg-green-50 text-green-700 border-green-200' :
-                                  recovery.status === 'Bounced' ? 'bg-red-50 text-red-700 border-red-200' :
-                                  'bg-gray-50 text-gray-700 border-gray-200'
-                                }`}>
-                                  {recovery.status}
-                                </span>
+                                <div className="flex items-center justify-center gap-1">
+                                  <span className={`px-1.5 py-0.5 text-[9px] font-bold rounded-full border ${
+                                    recovery.status === 'Cleared' ? 'bg-green-50 text-green-700 border-green-200' :
+                                    recovery.status === 'Bounced' ? 'bg-red-50 text-red-700 border-red-200' :
+                                    'bg-gray-50 text-gray-700 border-gray-200'
+                                  }`}>
+                                    {recovery.status}
+                                  </span>
+                                  {recovery.bounceRecoveryMethod === 'Cheque' && (recovery.status === 'Pending' || recovery.status === 'Deposited') && (
+                                    <button
+                                      onClick={() => handleBounceClick(recovery)}
+                                      className="px-1.5 py-0.5 text-[9px] font-bold bg-red-50 text-red-600 border border-red-200 rounded hover:bg-red-100"
+                                    >
+                                      Bounce
+                                    </button>
+                                  )}
+                                  {recovery.bounceRecoveryMethod === 'Cheque' && recovery.status === 'Bounced' && (
+                                    <button
+                                      onClick={() => handleRecordRecovery(recovery)}
+                                      className="px-1.5 py-0.5 text-[9px] font-bold bg-green-50 text-green-600 border border-green-200 rounded hover:bg-green-100"
+                                    >
+                                      Recover
+                                    </button>
+                                  )}
+                                </div>
                               </td>
                             </tr>
-                          ))
+
+                          {/* Sub-Recovery Cheques (3rd level - recoveries of bounced recovery cheques) */}
+                          {recovery.status === 'Bounced' && (recoveryCheques[recovery._id?.toString()] || recoveryCheques[recovery._id] || []).map((subRecovery) => {
+                            const subFine = subRecovery.bounceFine || 0;
+                            const subOutstanding = subRecovery.status === 'Bounced'
+                              ? (subRecovery.outstandingAmount ?? ((subRecovery.amount + subFine) - (subRecovery.totalRecovered || 0)))
+                              : 0;
+                            return (
+                              <tr key={subRecovery._id} className={`${subRecovery.status === 'Bounced' ? 'bg-rose-50/20' : 'bg-emerald-50/20'} hover:bg-blue-50/40`}>
+                                <td className="px-3 py-1 border-r border-gray-100"></td>
+                                <td className="px-3 py-1 text-[10px] text-gray-500 border-r border-gray-100">
+                                  <span className="text-gray-200 ml-4">└</span> {new Date(subRecovery.recoveryDate || subRecovery.depositDate).toLocaleDateString('en-IN')}
+                                </td>
+                                <td className="px-3 py-1 text-[10px] text-gray-600 border-r border-gray-100">
+                                  {subRecovery.chequeNumber || '-'}
+                                </td>
+                                <td colSpan="2" className="px-3 py-1 text-[10px] text-gray-500 border-r border-gray-100">
+                                  <span className={`inline-block px-1 py-0.5 rounded text-[8px] font-bold mr-1 ${
+                                    subRecovery.bounceRecoveryMethod === 'Cash' ? 'bg-green-100 text-green-700' :
+                                    subRecovery.bounceRecoveryMethod === 'Cheque' ? 'bg-blue-100 text-blue-700' :
+                                    'bg-gray-100 text-gray-700'
+                                  }`}>
+                                    {subRecovery.bounceRecoveryMethod || 'Recovery'}
+                                  </span>
+                                  {subRecovery.bankName && ` ${subRecovery.bankName}`}
+                                </td>
+                                <td className="px-3 py-1 text-[10px] text-right font-semibold text-blue-600 border-r border-gray-100">
+                                  ₹{(subRecovery.amount || 0).toLocaleString('en-IN')}
+                                </td>
+                                <td className="px-3 py-1 text-[10px] text-right border-r border-gray-100">
+                                  {subRecovery.status === 'Bounced' && subFine > 0 ? (
+                                    <span className="text-rose-600 font-medium">₹{subFine.toLocaleString('en-IN')}</span>
+                                  ) : '-'}
+                                </td>
+                                <td className="px-3 py-1 text-[10px] text-right border-r border-gray-100">
+                                  {(subRecovery.totalRecovered || 0) > 0 ? (
+                                    <span className="text-blue-600 font-semibold">₹{(subRecovery.totalRecovered || 0).toLocaleString('en-IN')}</span>
+                                  ) : '-'}
+                                </td>
+                                <td className={`px-3 py-1 text-[10px] text-right font-bold border-r border-gray-100 ${subOutstanding > 0 ? 'text-red-600' : ''}`}>
+                                  {subRecovery.status === 'Bounced' ? `₹${subOutstanding.toLocaleString('en-IN')}` : '-'}
+                                </td>
+                                <td className="px-3 py-1 text-center">
+                                  <div className="flex items-center justify-center gap-1">
+                                    <span className={`px-1 py-0.5 text-[8px] font-bold rounded-full border ${
+                                      subRecovery.status === 'Cleared' ? 'bg-green-50 text-green-700 border-green-200' :
+                                      subRecovery.status === 'Bounced' ? 'bg-red-50 text-red-700 border-red-200' :
+                                      'bg-gray-50 text-gray-700 border-gray-200'
+                                    }`}>
+                                      {subRecovery.status}
+                                    </span>
+                                    {subRecovery.bounceRecoveryMethod === 'Cheque' && (subRecovery.status === 'Pending' || subRecovery.status === 'Deposited') && (
+                                      <button
+                                        onClick={() => handleBounceClick(subRecovery)}
+                                        className="px-1 py-0.5 text-[8px] font-bold bg-red-50 text-red-600 border border-red-200 rounded hover:bg-red-100"
+                                      >
+                                        Bounce
+                                      </button>
+                                    )}
+                                    {subRecovery.bounceRecoveryMethod === 'Cheque' && subRecovery.status === 'Bounced' && (
+                                      <button
+                                        onClick={() => handleRecordRecovery(subRecovery)}
+                                        className="px-1 py-0.5 text-[8px] font-bold bg-green-50 text-green-600 border border-green-200 rounded hover:bg-green-100"
+                                      >
+                                        Recover
+                                      </button>
+                                    )}
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                          </React.Fragment>
+                          );})
                         )}
                       </React.Fragment>
                     );
@@ -1286,7 +1426,7 @@ const ChequeManagement = () => {
       {viewMode === 'daywise' && (
         // DAY-WISE VIEW
         <div className="space-y-6">
-          {groupChequesByDate(cheques.filter(c => !c.isRecoveryCheque)).map((dayGroup) => (
+          {groupChequesByDate(cheques).map((dayGroup) => (
             <div key={dayGroup.date} className="bg-white border-2 border-gray-200 rounded-lg overflow-hidden shadow-sm">
               {/* Date Header */}
               <div className="bg-gray-800 text-white px-6 py-3 flex justify-between items-center">
@@ -1417,7 +1557,10 @@ const ChequeManagement = () => {
                       {isExpanded && hasRecoveries && (
                         <div className="ml-12 mt-3 space-y-2 border-l-2 border-gray-200 pl-4">
                           {recoveryCheques.map((recovery) => {
-                            const recoveryOutstanding = recovery.amount - (recovery.totalRecovered || 0);
+                            const recoveryBounceFine = recovery.bounceFine || 0;
+                            const recoveryOutstanding = recovery.status === 'Bounced'
+                              ? (recovery.outstandingAmount ?? ((recovery.amount + recoveryBounceFine) - (recovery.totalRecovered || 0)))
+                              : recovery.amount - (recovery.totalRecovered || 0);
                             return (
                               <div key={recovery._id} className={`p-3 ${recovery.status === 'Bounced' ? 'bg-gray-100 border border-gray-200 rounded-lg' : 'bg-gray-50 border border-gray-300 rounded'}`}>
                                 <div className="flex justify-between items-start">
@@ -1450,6 +1593,20 @@ const ChequeManagement = () => {
                                   </div>
                                   <div className="text-right">
                                     <div className="text-sm font-bold text-black">{formatCurrency(recovery.amount)}</div>
+                                    {recovery.status === 'Bounced' && recoveryBounceFine > 0 && (
+                                      <div className="text-[10px] text-orange-600">+ Fine: ₹{recoveryBounceFine.toLocaleString()}</div>
+                                    )}
+                                    {recovery.status === 'Bounced' && recoveryOutstanding > 0 && (
+                                      <div className="text-[10px] text-red-600 font-bold">Due: ₹{recoveryOutstanding.toLocaleString()}</div>
+                                    )}
+                                    {recovery.bounceRecoveryMethod === 'Cheque' && (recovery.status === 'Pending' || recovery.status === 'Deposited') && (
+                                      <button
+                                        onClick={() => handleBounceClick(recovery)}
+                                        className="mt-1 px-2 py-0.5 text-xs bg-red-100 text-red-700 border border-red-200 hover:bg-red-200"
+                                      >
+                                        Bounce
+                                      </button>
+                                    )}
                                     {recovery.bounceRecoveryMethod === 'Cheque' && recovery.status === 'Bounced' && recoveryOutstanding > 0 && (
                                       <button
                                         onClick={() => handleRecordRecovery(recovery)}

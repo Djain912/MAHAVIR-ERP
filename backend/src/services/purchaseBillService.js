@@ -500,3 +500,232 @@ export const deletePurchaseBill = async (billId, userId) => {
     throw error;
   }
 };
+
+/**
+ * Standalone return: return any product by productId (not tied to a specific bill item)
+ * Accepts pieces count, deducts from Product.quantity, and logs as a standalone return bill
+ */
+export const returnProductStandalone = async (returnData, userId) => {
+  const session = await mongoose.startSession();
+  session.startTransaction();
+  
+  try {
+    const { productId, pieces, reason } = returnData;
+    
+    if (!productId) throw new Error('Product ID is required');
+    if (!pieces || pieces <= 0) throw new Error('Return quantity (pieces) must be greater than 0');
+    
+    const product = await Product.findById(productId).session(session);
+    if (!product) throw new Error('Product not found');
+    
+    const packSize = parsePackSize(product.packSize);
+    const boxesEquivalent = pieces / packSize;
+    
+    // Don't allow returning more than current stock
+    if (boxesEquivalent > product.quantity) {
+      throw new Error(`Cannot return ${pieces} pcs (${boxesEquivalent.toFixed(2)} boxes). Current stock: ${product.quantity} boxes`);
+    }
+    
+    // Deduct from product quantity
+    await Product.findByIdAndUpdate(
+      productId,
+      {
+        $inc: { quantity: -boxesEquivalent },
+        $set: { updatedAt: new Date() }
+      },
+      { session }
+    );
+    
+    // Create a standalone return bill for record keeping
+    const fullBoxes = Math.floor(pieces / packSize);
+    const loosePieces = pieces % packSize;
+    const remainingAfter = product.quantity - boxesEquivalent;
+    
+    const returnBill = new PurchaseBill({
+      invoiceNumber: `RET-${Date.now()}`,
+      billDate: new Date(),
+      supplierName: 'Standalone Return',
+      items: [{
+        productId: product._id,
+        productName: product.brandFullName || product.name,
+        productCode: product.code,
+        packSize,
+        quantityBoxes: 0,
+        purchaseRate: product.purchaseRate || 0,
+        totalAmount: 0,
+        returnedPieces: pieces,
+        remainingBoxes: 0,
+        remainingDisplay: '0',
+        returnHistory: [{
+          returnedPieces: pieces,
+          reason: reason || 'Standalone Return',
+          returnedAt: new Date(),
+          returnedBy: userId
+        }]
+      }],
+      totalBoxes: 0,
+      totalAmount: 0,
+      totalReturnedPieces: pieces,
+      status: 'full-return',
+      notes: `Standalone return: ${pieces} pcs (${fullBoxes} boxes + ${loosePieces} pcs) of ${product.brandFullName || product.name}. Reason: ${reason || 'Return'}`,
+      createdBy: userId
+    });
+    
+    await returnBill.save({ session });
+    
+    await session.commitTransaction();
+    session.endSession();
+    
+    return {
+      success: true,
+      message: `Returned ${pieces} pcs (${fullBoxes} boxes + ${loosePieces} pcs) of ${product.brandFullName || product.name}`,
+      data: {
+        productName: product.brandFullName || product.name,
+        packSize,
+        returnedPieces: pieces,
+        boxesEquivalent,
+        remainingStock: remainingAfter
+      }
+    };
+    
+  } catch (error) {
+    await session.abortTransaction();
+    session.endSession();
+    throw error;
+  }
+};
+
+/**
+ * Return any product within an existing purchase bill
+ * Adds the product as a new return-only line item to the bill and deducts Product.quantity
+ */
+export const returnAnyProductInBill = async (billId, returnData, userId) => {
+  const session = await mongoose.startSession();
+  session.startTransaction();
+  
+  try {
+    const { productId, pieces, reason } = returnData;
+    
+    if (!productId) throw new Error('Product ID is required');
+    if (!pieces || pieces <= 0) throw new Error('Return quantity (pieces) must be greater than 0');
+    
+    const bill = await PurchaseBill.findById(billId).session(session);
+    if (!bill) throw new Error('Purchase bill not found');
+    
+    const product = await Product.findById(productId).session(session);
+    if (!product) throw new Error('Product not found');
+    
+    const packSize = parsePackSize(product.packSize);
+    const boxesEquivalent = pieces / packSize;
+    
+    // Don't allow returning more than current stock
+    if (boxesEquivalent > product.quantity) {
+      throw new Error(`Cannot return ${pieces} pcs (${boxesEquivalent.toFixed(2)} boxes). Current stock: ${product.quantity} boxes`);
+    }
+    
+    // Check if this product already exists in the bill
+    const existingIdx = bill.items.findIndex(i => i.productId.toString() === productId.toString());
+    
+    if (existingIdx >= 0) {
+      // Product exists in bill - treat as normal return on that item
+      const item = bill.items[existingIdx];
+      const totalPieces = item.quantityBoxes * item.packSize;
+      const maxReturnable = totalPieces - item.returnedPieces;
+      
+      if (pieces > maxReturnable) {
+        throw new Error(`Product already in bill. Max returnable from bill: ${maxReturnable} pcs. Use standalone return for more.`);
+      }
+      
+      item.returnHistory.push({
+        returnedPieces: pieces,
+        reason: reason || 'Return',
+        returnedAt: new Date(),
+        returnedBy: userId
+      });
+      
+      item.returnedPieces += pieces;
+      
+      const remainingPieces = totalPieces - item.returnedPieces;
+      const fullBoxes = Math.floor(remainingPieces / item.packSize);
+      const loosePieces = remainingPieces % item.packSize;
+      item.remainingBoxes = remainingPieces / item.packSize;
+      item.remainingDisplay = loosePieces > 0 ? `${fullBoxes}.${loosePieces.toString().padStart(2, '0')}` : `${fullBoxes}`;
+    } else {
+      // Product NOT in bill - add as a return-only line item (quantityBoxes = 0)
+      const fullBoxes = Math.floor(pieces / packSize);
+      const loosePieces = pieces % packSize;
+      
+      bill.items.push({
+        productId: product._id,
+        productName: product.brandFullName || product.name,
+        productCode: product.code,
+        packSize,
+        quantityBoxes: 0,
+        purchaseRate: product.purchaseRate || 0,
+        totalAmount: 0,
+        returnedPieces: pieces,
+        remainingBoxes: 0,
+        remainingDisplay: '0',
+        returnHistory: [{
+          returnedPieces: pieces,
+          reason: reason || 'Return (not in original bill)',
+          returnedAt: new Date(),
+          returnedBy: userId
+        }]
+      });
+    }
+    
+    // Update bill totals
+    bill.totalReturnedPieces = bill.items.reduce((sum, i) => sum + i.returnedPieces, 0);
+    bill.updatedBy = userId;
+    
+    const allReturned = bill.items.every(i => {
+      const tp = i.quantityBoxes * i.packSize;
+      return tp === 0 || i.returnedPieces >= tp;
+    });
+    
+    if (allReturned && bill.items.some(i => i.quantityBoxes > 0)) {
+      bill.status = 'full-return';
+    } else if (bill.totalReturnedPieces > 0) {
+      bill.status = 'partial-return';
+    }
+    
+    await bill.save({ session });
+    
+    // Deduct from Product.quantity
+    await Product.findByIdAndUpdate(
+      productId,
+      {
+        $inc: { quantity: -boxesEquivalent },
+        $set: { updatedAt: new Date() }
+      },
+      { session }
+    );
+    
+    await session.commitTransaction();
+    session.endSession();
+    
+    const updatedBill = await PurchaseBill.findById(billId)
+      .populate('items.productId', 'brandFullName name code packSize mrp quantity')
+      .populate('createdBy', 'name');
+    
+    return {
+      success: true,
+      message: `Returned ${pieces} pcs of ${product.brandFullName || product.name} in bill ${bill.invoiceNumber}`,
+      data: {
+        bill: updatedBill,
+        returnDetails: {
+          productName: product.brandFullName || product.name,
+          packSize,
+          returnedPieces: pieces,
+          boxesEquivalent
+        }
+      }
+    };
+    
+  } catch (error) {
+    await session.abortTransaction();
+    session.endSession();
+    throw error;
+  }
+};

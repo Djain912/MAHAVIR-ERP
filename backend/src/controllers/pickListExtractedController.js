@@ -186,14 +186,32 @@ export const validateStockForPickList = async (req, res, next) => {
       
       const actualCode = item.itemName || item.itemCode.split('.').pop();
       
-      // Find product
-      const product = await Product.findOne({ 
-        $or: [
-          { code: actualCode },
-          { code: { $regex: `^${actualCode}/`, $options: 'i' } },
-          { code: { $regex: `/${actualCode}$`, $options: 'i' } }
-        ]
-      });
+      // Find product (with MRP disambiguation for similar codes like KNW115 / KNW115NF)
+      let product = await Product.findOne({ code: actualCode });
+      
+      // MRP disambiguation: if MRP doesn't match, find correct product
+      if (product && item.mrp) {
+        const productMrp = parseFloat(product.mrp) || 0;
+        const itemMrp = parseFloat(item.mrp) || 0;
+        if (itemMrp > 0 && productMrp !== itemMrp) {
+          const candidates = await Product.find({ code: { $regex: `^${actualCode}`, $options: 'i' } });
+          const mrpMatch = candidates.find(p => parseFloat(p.mrp) === itemMrp);
+          if (mrpMatch) {
+            console.log(`✅ Validation MRP disambiguation: "${actualCode}" MRP ₹${itemMrp} → "${mrpMatch.code}"`);
+            product = mrpMatch;
+          }
+        }
+      }
+      
+      if (!product) {
+        // Fallback: try regex for slash-separated codes
+        product = await Product.findOne({ 
+          $or: [
+            { code: { $regex: `^${actualCode}/`, $options: 'i' } },
+            { code: { $regex: `/${actualCode}$`, $options: 'i' } }
+          ]
+        });
+      }
       
       if (!product) {
         missingProducts.push({
@@ -704,13 +722,32 @@ async function enrichItemsWithRGBStatus(items) {
     
     // Check if already marked as RGB
     if (!isRgb && item.itemCode) {
-      // Try to find product in database
-      const product = await Product.findOne({
-        $or: [
-          { code: item.itemCode },
-          { code: new RegExp(item.itemCode, 'i') }
-        ]
-      });
+      // Try to find product in database (exact match first, then MRP disambiguation)
+      let product = await Product.findOne({ code: item.itemCode });
+      
+      // If exact match found but MRP doesn't match, try MRP disambiguation
+      if (product && item.mrp) {
+        const productMrp = parseFloat(product.mrp) || 0;
+        const itemMrp = parseFloat(item.mrp) || 0;
+        if (itemMrp > 0 && productMrp !== itemMrp) {
+          // MRP mismatch — find alternatives with matching code prefix + MRP
+          const candidates = await Product.find({
+            code: { $regex: `^${item.itemCode}`, $options: 'i' }
+          });
+          const mrpMatch = candidates.find(p => parseFloat(p.mrp) === itemMrp);
+          if (mrpMatch) {
+            console.log(`✅ RGB enrichment MRP disambiguation: "${item.itemCode}" MRP ₹${itemMrp} → "${mrpMatch.code}"`);
+            product = mrpMatch;
+          }
+        }
+      }
+      
+      if (!product) {
+        // Fallback: anchored regex match (exact code, case-insensitive)
+        product = await Product.findOne({
+          code: new RegExp(`^${item.itemCode}$`, 'i')
+        });
+      }
       
       if (product) {
         // Check product type/category for RGB

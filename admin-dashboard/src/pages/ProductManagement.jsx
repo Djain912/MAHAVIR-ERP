@@ -285,6 +285,27 @@ const ProductManagement = () => {
       icon: FaRupeeSign,
       bgColor: 'bg-emerald-100',
       textColor: 'text-emerald-600'
+    },
+    {
+      label: 'Total Stock Qty',
+      count: products.length > 0 
+        ? formatQuantityBoxesPieces(
+            products.reduce((sum, p) => sum + (p.availableQuantity || 0), 0),
+            '24'
+          )
+        : '0.00',
+      icon: FaBoxes,
+      bgColor: 'bg-blue-100',
+      textColor: 'text-blue-600'
+    },
+    {
+      label: 'Total Stock Value',
+      count: products.length > 0 
+        ? `₹${products.reduce((sum, p) => sum + ((p.availableQuantity || 0) * (p.mrp || 0)), 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
+        : '₹0',
+      icon: FaRupeeSign,
+      bgColor: 'bg-amber-100',
+      textColor: 'text-amber-600'
     }
   ];
 
@@ -318,7 +339,7 @@ const ProductManagement = () => {
       </div>
 
       {/* Statistics Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-3">
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 mb-3">
         <div className="bg-blue-50 border border-blue-300 rounded p-3">
           <div className="text-xs text-blue-700 font-bold mb-1">Total Products</div>
           <div className="text-xl font-bold text-blue-900">{stats[0].count}</div>
@@ -334,6 +355,15 @@ const ProductManagement = () => {
         <div className="bg-amber-50 border border-amber-300 rounded p-3">
           <div className="text-xs text-amber-700 font-bold mb-1">Avg MRP</div>
           <div className="text-xl font-bold text-amber-900">{stats[3].count}</div>
+        </div>
+        <div className="bg-blue-50 border border-blue-300 rounded p-3">
+          <div className="text-xs text-blue-700 font-bold mb-1">Total Stock Qty</div>
+          <div className="text-lg font-bold text-blue-900">{stats[4].count}</div>
+          <div className="text-[10px] text-blue-600 font-medium">boxes.pcs</div>
+        </div>
+        <div className="bg-amber-50 border border-amber-300 rounded p-3">
+          <div className="text-xs text-amber-700 font-bold mb-1">Stock Value</div>
+          <div className="text-lg font-bold text-amber-900">{stats[5].count}</div>
         </div>
       </div>
 
@@ -403,9 +433,9 @@ const ProductManagement = () => {
                 <th className="px-3 py-2 text-left text-xs font-bold text-gray-700 uppercase">
                   Code
                 </th>
-                <th className="px-3 py-2 text-left text-xs font-bold text-gray-700 uppercase">
+                {/* <th className="px-3 py-2 text-left text-xs font-bold text-gray-700 uppercase">
                   Brand Name
-                </th>
+                </th> */}
                 <th className="px-3 py-2 text-left text-xs font-bold text-gray-700 uppercase">
                   Full Name
                 </th>
@@ -457,9 +487,9 @@ const ProductManagement = () => {
                     <td className="px-3 py-2 whitespace-nowrap">
                       <div className="text-xs font-bold text-gray-900">{product.code || '-'}</div>
                     </td>
-                    <td className="px-3 py-2 whitespace-nowrap">
+                    {/* <td className="px-3 py-2 whitespace-nowrap">
                       <div className="text-xs text-gray-900">{product.brandName}</div>
-                    </td>
+                    </td> */}
                     <td className="px-3 py-2 text-xs text-gray-900 max-w-md">
                       {product.brandFullName}
                     </td>

@@ -100,6 +100,25 @@ export const returnPiecesFromBill = async (billId, itemIndex, returnData) => {
 };
 
 /**
+ * Return any product within an existing bill (even if not originally in the bill)
+ * @param {String} billId - Bill ID
+ * @param {Object} returnData - { productId, pieces, reason }
+ */
+export const returnAnyProductInBill = async (billId, returnData) => {
+  const response = await api.post(`/purchase-bills/${billId}/return-product`, returnData);
+  return response.data;
+};
+
+/**
+ * Standalone return: return any product (not tied to any bill)
+ * @param {Object} returnData - { productId, pieces, reason }
+ */
+export const returnProductStandalone = async (returnData) => {
+  const response = await api.post('/purchase-bills/return-standalone', returnData);
+  return response.data;
+};
+
+/**
  * Get purchase summary grouped by product
  */
 export const getPurchaseSummaryByProduct = async () => {

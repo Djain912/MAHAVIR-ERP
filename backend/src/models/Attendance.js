@@ -1,16 +1,25 @@
 /**
  * Attendance Model
- * Tracks daily attendance for drivers/employees
+ * Tracks daily attendance for drivers and loaders
+ * Supports polymorphic employee references (Driver or Loader)
  */
 
 import mongoose from 'mongoose';
 
 const attendanceSchema = new mongoose.Schema({
-  // Employee reference (Driver model includes Admin/Supervisor/Driver)
+  // Employee reference - can be Driver or Loader
   employeeId: {
     type: mongoose.Schema.Types.ObjectId,
-    ref: 'Driver',
-    required: true
+    required: true,
+    refPath: 'employeeType'
+  },
+  
+  // Employee type discriminator
+  employeeType: {
+    type: String,
+    enum: ['Driver', 'Loader'],
+    required: true,
+    default: 'Driver'
   },
   
   // Attendance date
@@ -90,8 +99,8 @@ attendanceSchema.index({ date: 1 });
 // Index for shift-based queries
 attendanceSchema.index({ shift: 1 });
 
-// Static method to mark attendance (Two-shift support)
-attendanceSchema.statics.markAttendance = async function(employeeId, date, status, markedBy, remarks = '', shift) {
+// Static method to mark attendance (Two-shift support, multi-type)
+attendanceSchema.statics.markAttendance = async function(employeeId, date, status, markedBy, remarks = '', shift, employeeType = 'Driver') {
   if (!shift) {
     throw new Error('Shift is required (Shift-1 or Shift-2)');
   }
@@ -109,10 +118,11 @@ attendanceSchema.statics.markAttendance = async function(employeeId, date, statu
       markedBy,
       remarks,
       date: startOfDay,
-      shift
+      shift,
+      employeeType
     },
     { upsert: true, new: true }
-  ).populate('employeeId', 'name phone role');
+  ).populate('employeeId', 'name phone role salary shiftCount');
   
   return attendance;
 };
@@ -146,7 +156,7 @@ attendanceSchema.statics.getEmployeeSummary = async function(employeeId, startDa
   return { attendance, summary };
 };
 
-// Static method to get monthly attendance report
+// Static method to get monthly attendance report (multi-type support)
 attendanceSchema.statics.getMonthlyReport = async function(year, month) {
   const startDate = new Date(year, month - 1, 1);
   const endDate = new Date(year, month, 0, 23, 59, 59, 999);
@@ -159,7 +169,7 @@ attendanceSchema.statics.getMonthlyReport = async function(year, month) {
     },
     {
       $group: {
-        _id: '$employeeId',
+        _id: { employeeId: '$employeeId', employeeType: '$employeeType' },
         present: {
           $sum: { $cond: [{ $eq: ['$status', 'Present'] }, 1, 0] }
         },
@@ -184,21 +194,32 @@ attendanceSchema.statics.getMonthlyReport = async function(year, month) {
           }
         }
       }
-    },
-    {
-      $lookup: {
-        from: 'drivers',
-        localField: '_id',
-        foreignField: '_id',
-        as: 'employee'
-      }
-    },
-    {
-      $unwind: '$employee'
     }
   ]);
   
-  return attendance;
+  // Resolve employee details from correct collection
+  const populatedAttendance = [];
+  for (const record of attendance) {
+    const collectionName = record._id.employeeType === 'Loader' ? 'loaders' : 'drivers';
+    const projection = collectionName === 'loaders'
+      ? { name: 1, phone: 1, salary: 1, salaryType: 1, monthlySalary: 1, dailyWage: 1, shiftCount: 1 }
+      : { name: 1, phone: 1, role: 1, salary: 1, dailyWage: 1, commissionPerUnit: 1 };
+    const employeeData = await mongoose.connection.db.collection(collectionName).findOne(
+      { _id: record._id.employeeId },
+      { projection }
+    );
+    
+    if (employeeData) {
+      populatedAttendance.push({
+        ...record,
+        _id: record._id.employeeId,
+        employeeType: record._id.employeeType,
+        employee: employeeData
+      });
+    }
+  }
+  
+  return populatedAttendance;
 };
 
 const Attendance = mongoose.model('Attendance', attendanceSchema);

@@ -489,8 +489,40 @@ export default function DriverCollectionsManagement() {
                           <span className="text-[#999] text-right block">-</span>
                         )}
                       </td>
-                      <td className="px-3 py-2 whitespace-nowrap text-[13px] text-[#ca5010] text-right currency-cell border-r border-b border-[#d4d4d4]">
-                        ₹{(collection.driverSummary?.totalExpenseAmount || 0).toLocaleString()}
+                      <td className="px-3 py-2 whitespace-nowrap text-[13px] border-r border-b border-[#d4d4d4]">
+                        {(collection.commonCollection?.expenses?.length > 0 || (collection.commonCollection?.dailyExpenseAmount > 0)) ? (
+                          <div className="group relative text-right">
+                            <span className="text-[#ca5010] font-medium cursor-help currency-cell">
+                              ₹{((collection.commonCollection?.totalExpenseAmount || 0) + (collection.commonCollection?.dailyExpenseAmount || 0)).toLocaleString()}
+                              <span className="text-[11px] ml-1">
+                                ({(collection.commonCollection?.expenses?.length || 0) + (collection.commonCollection?.dailyExpenseAmount > 0 ? 1 : 0)})
+                              </span>
+                            </span>
+                            {/* Tooltip with expense details */}
+                            <div className="hidden group-hover:block absolute z-10 bg-white border-2 border-[#d4d4d4] p-2 left-0 top-full mt-1 min-w-[220px]" style={{boxShadow: '0 2px 8px rgba(0,0,0,0.15)'}}>
+                              <div className="text-[13px] font-bold text-[#ca5010] mb-1">Expenses:</div>
+                              {collection.commonCollection?.expenses?.map((expense, idx) => (
+                                <div key={idx} className="text-[11px] text-[#000] mb-1 border-b border-[#e0e0e0] pb-1">
+                                  <div className="font-medium">{expense.category}</div>
+                                  <div className="text-[#000]">₹{expense.amount.toLocaleString()}</div>
+                                  {expense.description && <div className="text-[#666] text-[10px]">{expense.description}</div>}
+                                </div>
+                              ))}
+                              {/* Legacy expense if exists */}
+                              {collection.commonCollection?.dailyExpenseAmount > 0 && (
+                                <div className="text-[11px] text-[#000] mb-1 border-b border-[#e0e0e0] pb-1">
+                                  <div className="font-medium">Daily Expense (Legacy)</div>
+                                  <div className="text-[#000]">₹{collection.commonCollection.dailyExpenseAmount.toLocaleString()}</div>
+                                  {collection.commonCollection?.expenseNotes && (
+                                    <div className="text-[#666] text-[10px]">{collection.commonCollection.expenseNotes}</div>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        ) : (
+                          <span className="text-[#999] text-right block">-</span>
+                        )}
                       </td>
                       <td className="px-3 py-2 whitespace-nowrap text-[13px] text-[#0078d4] text-right number-cell border-r border-b border-[#d4d4d4]">
                         {collection.emptyBottlesReceived || 0}

@@ -7,6 +7,7 @@ import SalarySlip from '../models/SalarySlip.js';
 import SalaryAdvance from '../models/SalaryAdvance.js';
 import Leave from '../models/Leave.js';
 import Driver from '../models/Driver.js';
+import Loader from '../models/Loader.js';
 
 // ============= SALARY SLIP OPERATIONS =============
 
@@ -16,7 +17,7 @@ import Driver from '../models/Driver.js';
  */
 export const generateSalarySlip = async (req, res) => {
   try {
-    const { employeeId, month, year, commission } = req.body;
+    const { employeeId, month, year, commission, employeeType, saleQty } = req.body;
     
     if (!employeeId || !month || !year) {
       return res.status(400).json({
@@ -30,7 +31,9 @@ export const generateSalarySlip = async (req, res) => {
       parseInt(month),
       parseInt(year),
       parseFloat(commission) || 0,
-      req.user._id
+      req.user._id,
+      employeeType || 'Driver',
+      parseFloat(saleQty) || 0
     );
     
     res.status(201).json({
@@ -62,26 +65,54 @@ export const generateAllSalarySlips = async (req, res) => {
       });
     }
     
-    // Get all active employees
-    const employees = await Driver.find({ active: true });
+    // Get all active employees (both drivers and loaders)
+    const drivers = await Driver.find({ active: true });
+    const loaders = await Loader.find({ active: true });
     
     const results = [];
     const errors = [];
     
-    for (const employee of employees) {
+    // Generate for drivers
+    for (const employee of drivers) {
       try {
         const salarySlip = await SalarySlip.generateSlip(
           employee._id,
           parseInt(month),
           parseInt(year),
           0,
-          req.user._id
+          req.user._id,
+          'Driver',
+          0
         );
         results.push(salarySlip);
       } catch (error) {
         errors.push({
           employeeId: employee._id,
           employeeName: employee.name,
+          employeeType: 'Driver',
+          error: error.message
+        });
+      }
+    }
+    
+    // Generate for loaders
+    for (const employee of loaders) {
+      try {
+        const salarySlip = await SalarySlip.generateSlip(
+          employee._id,
+          parseInt(month),
+          parseInt(year),
+          0,
+          req.user._id,
+          'Loader',
+          0
+        );
+        results.push(salarySlip);
+      } catch (error) {
+        errors.push({
+          employeeId: employee._id,
+          employeeName: employee.name,
+          employeeType: 'Loader',
           error: error.message
         });
       }

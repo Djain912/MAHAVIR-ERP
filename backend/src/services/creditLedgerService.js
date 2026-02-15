@@ -148,7 +148,16 @@ export const createLedgerEntry = async (data) => {
  * Get customer's ledger with filters
  */
 export const getCustomerLedger = async (customerId, filters = {}) => {
-  const query = { customerId };
+  // Ensure customerId is a valid ObjectId for queries
+  let objectIdCustomerId;
+  try {
+    objectIdCustomerId = new mongoose.Types.ObjectId(customerId);
+  } catch (e) {
+    console.warn('[getCustomerLedger] customerId is not a valid ObjectId:', customerId);
+    objectIdCustomerId = null;
+  }
+
+  const query = objectIdCustomerId ? { customerId: objectIdCustomerId } : { customerId };
 
   // Apply filters
   if (filters.startDate || filters.endDate) {
@@ -173,6 +182,8 @@ export const getCustomerLedger = async (customerId, filters = {}) => {
     query.source = filters.source;
   }
 
+  console.log('[getCustomerLedger] Query:', JSON.stringify(query));
+
   const ledger = await CreditLedger.find(query)
     .sort({ createdAt: -1 })
     .populate('driverId', 'name phone')
@@ -180,22 +191,110 @@ export const getCustomerLedger = async (customerId, filters = {}) => {
     .populate('createdBy', 'name')
     .lean();
 
+  console.log(`[getCustomerLedger] CreditLedger entries found: ${ledger.length}`);
+
+  // Also fetch embedded transactions from CreditManagement model
+  // This covers credit given through dispatch/collection flow which only writes to CreditManagement
+  let cmTransactions = [];
+  try {
+    // Try both the ObjectId and string version for partyId lookup
+    const cmQuery = objectIdCustomerId ? { partyId: objectIdCustomerId } : { partyId: customerId };
+    const creditMgmtRecord = await CreditManagement.findOne(cmQuery)
+      .populate('transactions.createdBy', 'name')
+      .lean();
+    
+    console.log(`[getCustomerLedger] CreditManagement record found: ${!!creditMgmtRecord}, transactions: ${creditMgmtRecord?.transactions?.length || 0}`);
+
+    if (creditMgmtRecord && creditMgmtRecord.transactions && creditMgmtRecord.transactions.length > 0) {
+      // Map CreditManagement transactions to CreditLedger format
+      const transactionTypeMap = {
+        'Credit Given': 'CREDIT_GIVEN',
+        'Payment Received': 'CREDIT_RECEIVED',
+        'Credit Adjustment': 'CREDIT_ADJUSTMENT',
+        'Discount Given': 'DISCOUNT_GIVEN',
+        'bill_cancelled': 'BILL_CANCELLED',
+        'Bill Cancelled': 'BILL_CANCELLED'
+      };
+
+      // Collect existing ledger entry identifiers to avoid duplicates
+      const existingKeys = new Set(
+        ledger.map(e => `${e.transactionType}_${Math.abs(e.amount)}_${new Date(e.createdAt).toISOString().slice(0,10)}`)
+      );
+
+      let runningBal = 0;
+      // Sort CM transactions chronologically to calculate running balance
+      const sortedCmTx = [...creditMgmtRecord.transactions].sort((a, b) => new Date(a.date) - new Date(b.date));
+      
+      for (const tx of sortedCmTx) {
+        const mappedType = transactionTypeMap[tx.transactionType] || tx.transactionType;
+        const amount = tx.transactionType === 'Payment Received' || tx.transactionType === 'bill_cancelled' || tx.transactionType === 'Bill Cancelled'
+          ? -Math.abs(tx.amount)
+          : Math.abs(tx.amount);
+        
+        runningBal += amount;
+
+        // Check if this transaction already exists in ledger (deduplicate)
+        const txKey = `${mappedType}_${Math.abs(tx.amount)}_${new Date(tx.date).toISOString().slice(0,10)}`;
+        if (existingKeys.has(txKey)) continue;
+
+        cmTransactions.push({
+          _id: tx._id,
+          customerId: customerId,
+          customerName: creditMgmtRecord.partyName,
+          customerType: creditMgmtRecord.partyType,
+          transactionType: mappedType,
+          amount: amount,
+          invoiceNumber: tx.billReference?.billNumber || null,
+          invoiceDate: tx.date,
+          paymentMode: tx.paymentMethod || null,
+          chequeId: tx.chequeId || null,
+          source: 'CreditManagement',
+          collectionId: tx.collectionId || null,
+          runningBalance: runningBal,
+          previousBalance: runningBal - amount,
+          description: tx.remarks || (tx.billReference?.billNumber ? `Bill: ${tx.billReference.billNumber}` : null),
+          createdBy: tx.createdBy || null,
+          createdAt: tx.date,
+          updatedAt: tx.date,
+          _fromCreditManagement: true
+        });
+      }
+    }
+  } catch (cmError) {
+    console.error('[getCustomerLedger] Error fetching CreditManagement transactions:', cmError.message);
+    // Don't throw - CreditLedger entries are still valid
+  }
+
+  // Merge ledger entries from both sources
+  const combinedLedger = [...ledger, ...cmTransactions].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+
   // Get current balance
   const currentBalance = await CreditLedger.getCurrentBalance(customerId);
+  
+  // If no CreditLedger balance but we have CreditManagement data, use CM balance
+  let finalBalance = currentBalance;
+  if (finalBalance === 0 && cmTransactions.length > 0) {
+    try {
+      const cmRecord = await CreditManagement.findOne({ partyId: customerId }).lean();
+      if (cmRecord) {
+        finalBalance = cmRecord.outstandingBalance || (cmRecord.totalCreditGiven - cmRecord.totalPaymentReceived);
+      }
+    } catch (e) { /* ignore */ }
+  }
 
-  // Calculate totals from ledger entries
-  const totalCreditGiven = ledger
+  // Calculate totals from combined ledger entries
+  const totalCreditGiven = combinedLedger
     .filter(entry => entry.transactionType === 'CREDIT_GIVEN')
     .reduce((sum, entry) => sum + Math.abs(entry.amount), 0);
 
-  const totalCreditReceived = ledger
-    .filter(entry => entry.transactionType === 'CREDIT_RECEIVED')
+  const totalCreditReceived = combinedLedger
+    .filter(entry => entry.transactionType === 'CREDIT_RECEIVED' || entry.transactionType === 'BILL_CANCELLED')
     .reduce((sum, entry) => sum + Math.abs(entry.amount), 0);
 
   return {
-    ledger,
-    currentBalance,
-    totalEntries: ledger.length,
+    ledger: combinedLedger,
+    currentBalance: finalBalance,
+    totalEntries: combinedLedger.length,
     totalCreditGiven,
     totalCreditReceived
   };
@@ -431,7 +530,12 @@ export const getOutstandingInvoices = async (filters = {}) => {
   const query = {};
 
   if (filters.customerId) {
-    query.customerId = filters.customerId;
+    // Must cast to ObjectId for aggregate pipeline
+    try {
+      query.customerId = new mongoose.Types.ObjectId(filters.customerId);
+    } catch (e) {
+      query.customerId = filters.customerId;
+    }
   }
 
   if (filters.customerType) {
@@ -462,7 +566,12 @@ export const getPaidInvoices = async (filters = {}) => {
   const query = {};
 
   if (filters.customerId) {
-    query.customerId = filters.customerId;
+    // Must cast to ObjectId for aggregate pipeline
+    try {
+      query.customerId = new mongoose.Types.ObjectId(filters.customerId);
+    } catch (e) {
+      query.customerId = filters.customerId;
+    }
   }
 
   if (filters.customerType) {

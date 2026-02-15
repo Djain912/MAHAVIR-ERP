@@ -6,11 +6,26 @@
 import mongoose from 'mongoose';
 
 const salarySlipSchema = new mongoose.Schema({
-  // Employee reference
+  // Employee reference (polymorphic - Driver or Loader)
   employeeId: {
     type: mongoose.Schema.Types.ObjectId,
-    ref: 'Driver',
+    refPath: 'employeeType',
     required: true
+  },
+  employeeType: {
+    type: String,
+    enum: ['Driver', 'Loader'],
+    default: 'Driver',
+    required: true
+  },
+  // Salary calculation method used
+  // 'monthly' = Fixed monthly salary / days in month
+  // 'daily' = Fixed daily wage × days present
+  // 'daily+commission' = Daily wage + commission per sale unit (Drivers only)
+  salaryCalcType: {
+    type: String,
+    enum: ['monthly', 'daily', 'daily+commission'],
+    default: 'monthly'
   },
   
   // Month and Year
@@ -168,21 +183,50 @@ salarySlipSchema.pre('save', function(next) {
 });
 
 // Static method to generate salary slip
-salarySlipSchema.statics.generateSlip = async function(employeeId, month, year, commissionAmount = 0, generatedBy) {
-  const mongoose = require('mongoose');
+// Supports:
+//   Loader (monthly): monthlySalary / daysInMonth * workingDays
+//   Loader (daily):   dailyWage * workingDays
+//   Driver:           dailyWage * workingDays + commissionPerUnit * saleQty
+salarySlipSchema.statics.generateSlip = async function(employeeId, month, year, commissionAmount = 0, generatedBy, employeeType = 'Driver', saleQty = 0) {
   const Driver = mongoose.model('Driver');
+  const Loader = mongoose.model('Loader');
   const Attendance = mongoose.model('Attendance');
   const SalaryAdvance = mongoose.model('SalaryAdvance');
   const Leave = mongoose.model('Leave');
   
-  // Get employee details
-  const employee = await Driver.findById(employeeId);
+  // Get employee details from correct collection
+  let employee;
+  if (employeeType === 'Loader') {
+    employee = await Loader.findById(employeeId);
+  } else {
+    employee = await Driver.findById(employeeId);
+  }
   if (!employee) {
-    throw new Error('Employee not found');
+    throw new Error(`${employeeType} not found`);
   }
   
-  // Get employee's basic salary
-  const basicSalary = employee.salary || 12000;
+  // Determine salary calculation type and base values
+  let salaryCalcType, basicSalary, dailyWageRate, commissionPerUnit;
+  
+  if (employeeType === 'Loader') {
+    if (employee.salaryType === 'daily') {
+      salaryCalcType = 'daily';
+      basicSalary = 0;
+      dailyWageRate = employee.dailyWage || 0;
+    } else {
+      // monthly
+      salaryCalcType = 'monthly';
+      basicSalary = employee.monthlySalary || employee.salary || 8000;
+      dailyWageRate = 0;
+    }
+    commissionPerUnit = 0;
+  } else {
+    // Driver: always daily wage + commission
+    salaryCalcType = 'daily+commission';
+    basicSalary = employee.salary || 0;
+    dailyWageRate = employee.dailyWage || 0;
+    commissionPerUnit = employee.commissionPerUnit || 0;
+  }
   
   // Get attendance summary for the month
   const startDate = new Date(year, month - 1, 1);
@@ -241,11 +285,26 @@ salarySlipSchema.statics.generateSlip = async function(employeeId, month, year, 
   const workingDays = summary.present + (summary.halfDay * 0.5) + paidLeaveDays;
   const absentDays = summary.absent;
   
-  // Calculate per day salary
-  const perDaySalary = basicSalary / daysInMonth;
+  // Calculate per day salary and base amount based on salary calculation type
+  let perDaySalary, basicAmount, calculatedCommission;
   
-  // Calculate pro-rated basic amount
-  const basicAmount = perDaySalary * workingDays;
+  if (salaryCalcType === 'monthly') {
+    // Loader (monthly): Fixed monthly / days in month
+    perDaySalary = basicSalary / daysInMonth;
+    basicAmount = perDaySalary * workingDays;
+    calculatedCommission = 0;
+  } else if (salaryCalcType === 'daily') {
+    // Loader (daily): Fixed daily wage × working days
+    perDaySalary = dailyWageRate;
+    basicAmount = dailyWageRate * workingDays;
+    calculatedCommission = 0;
+  } else {
+    // Driver (daily+commission): Daily wage × working days + commission
+    perDaySalary = dailyWageRate;
+    basicAmount = dailyWageRate * workingDays;
+    // Commission = commissionPerUnit × saleQty, or use manual commissionAmount
+    calculatedCommission = commissionAmount > 0 ? commissionAmount : (commissionPerUnit * saleQty);
+  }
   
   // Calculate deductions
   const absentDeduction = perDaySalary * absentDays;
@@ -276,7 +335,9 @@ salarySlipSchema.statics.generateSlip = async function(employeeId, month, year, 
   const salarySlip = await this.findOneAndUpdate(
     { employeeId, month, year },
     {
-      basicSalary,
+      employeeType,
+      salaryCalcType,
+      basicSalary: salaryCalcType === 'monthly' ? basicSalary : dailyWageRate,
       attendance: {
         totalDays: daysInMonth,
         presentDays: summary.present,
@@ -289,7 +350,7 @@ salarySlipSchema.statics.generateSlip = async function(employeeId, month, year, 
       leaveDetails,
       earnings: {
         basicAmount: Math.round(basicAmount),
-        commission: commissionAmount,
+        commission: Math.round(calculatedCommission),
         bonus: 0,
         allowances: 0,
         overtime: 0
@@ -307,16 +368,38 @@ salarySlipSchema.statics.generateSlip = async function(employeeId, month, year, 
       status: 'Draft'
     },
     { upsert: true, new: true }
-  ).populate('employeeId', 'name phone role salary');
+  );
+
+  // Manually populate employee from correct collection
+  let populatedEmployee;
+  if (employeeType === 'Loader') {
+    populatedEmployee = await Loader.findById(employeeId).select('name phone salary monthlySalary dailyWage salaryType shiftCount');
+  } else {
+    populatedEmployee = await Driver.findById(employeeId).select('name phone role salary dailyWage commissionPerUnit');
+  }
+  const result = salarySlip.toObject();
+  result.employeeId = populatedEmployee;
   
-  return salarySlip;
+  return result;
 };
 
 // Static method to get monthly salary report
 salarySlipSchema.statics.getMonthlyReport = async function(month, year) {
-  return await this.find({ month, year })
-    .populate('employeeId', 'name phone role')
-    .sort({ 'employeeId.name': 1 });
+  const Driver = mongoose.model('Driver');
+  const Loader = mongoose.model('Loader');
+  
+  const slips = await this.find({ month, year }).sort({ employeeType: 1 }).lean();
+  
+  // Manually populate from correct collection
+  for (const slip of slips) {
+    if (slip.employeeType === 'Loader') {
+      slip.employeeId = await Loader.findById(slip.employeeId).select('name phone shiftCount salaryType monthlySalary dailyWage').lean();
+    } else {
+      slip.employeeId = await Driver.findById(slip.employeeId).select('name phone role salary dailyWage commissionPerUnit').lean();
+    }
+  }
+  
+  return slips;
 };
 
 // Instance method to mark as paid

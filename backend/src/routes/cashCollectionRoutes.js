@@ -1,5 +1,6 @@
 import express from 'express';
 import * as cashCollectionController from '../controllers/cashCollectionController.js';
+import * as bifurcationDraftController from '../controllers/bifurcationDraftController.js';
 import { authenticate, authorize } from '../middlewares/auth.js';
 
 const router = express.Router();
@@ -77,6 +78,22 @@ router.patch('/:id/verify',
 router.patch('/:id/reconcile',
   authorize('Admin'),
   cashCollectionController.reconcileCashCollection
+);
+
+// ===== Bifurcation Draft (auto-save/restore before final submit) =====
+router.post('/:id/draft',
+  authorize('Admin', 'Supervisor'),
+  bifurcationDraftController.saveDraft
+);
+
+router.get('/:id/draft',
+  authorize('Admin', 'Supervisor'),
+  bifurcationDraftController.getDraft
+);
+
+router.delete('/:id/draft',
+  authorize('Admin', 'Supervisor'),
+  bifurcationDraftController.deleteDraft
 );
 
 // Update collection details (cheque, credit, bounce) - Admin only

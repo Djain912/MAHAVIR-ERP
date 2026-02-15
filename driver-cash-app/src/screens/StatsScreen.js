@@ -204,9 +204,9 @@ export default function StatsScreen({ navigation }) {
             </View>
             <Text style={[
               styles.varianceAmount,
-              { color: (stats?.cumulativeVariance || stats?.totalVariance || 0) >= 0 ? '#16A34A' : '#DC2626' }
+              { color: (stats?.cumulativeVariance || stats?.totalVariance || 0) > 0 ? '#DC2626' : '#16A34A' }
             ]}>
-              {(stats?.cumulativeVariance || stats?.totalVariance || 0) >= 0 ? '+' : ''}
+              {(stats?.cumulativeVariance || stats?.totalVariance || 0) > 0 ? '-' : (stats?.cumulativeVariance || stats?.totalVariance || 0) < 0 ? '+' : ''}
               ₹{Math.abs(stats?.cumulativeVariance || stats?.totalVariance || 0).toLocaleString()}
             </Text>
           </View>
@@ -221,9 +221,9 @@ export default function StatsScreen({ navigation }) {
               </View>
               <Text style={[
                 styles.varianceDetailValue,
-                { color: (stats?.varianceBreakdown?.picklist?.variance || 0) >= 0 ? '#16A34A' : '#DC2626' }
+                { color: (stats?.varianceBreakdown?.picklist?.variance || 0) > 0 ? '#DC2626' : '#16A34A' }
               ]}>
-                {(stats?.varianceBreakdown?.picklist?.variance || 0) >= 0 ? '+' : ''}
+                {(stats?.varianceBreakdown?.picklist?.variance || 0) > 0 ? '-' : (stats?.varianceBreakdown?.picklist?.variance || 0) < 0 ? '+' : ''}
                 ₹{Math.abs(stats?.varianceBreakdown?.picklist?.variance || 0).toLocaleString()}
               </Text>
               <View style={styles.varianceDetailRow}>
@@ -256,9 +256,9 @@ export default function StatsScreen({ navigation }) {
               </View>
               <Text style={[
                 styles.varianceDetailValue,
-                { color: (stats?.varianceBreakdown?.counterSales?.variance || 0) >= 0 ? '#16A34A' : '#DC2626' }
+                { color: (stats?.varianceBreakdown?.counterSales?.variance || 0) > 0 ? '#DC2626' : '#16A34A' }
               ]}>
-                {(stats?.varianceBreakdown?.counterSales?.variance || 0) >= 0 ? '+' : ''}
+                {(stats?.varianceBreakdown?.counterSales?.variance || 0) > 0 ? '-' : (stats?.varianceBreakdown?.counterSales?.variance || 0) < 0 ? '+' : ''}
                 ₹{Math.abs(stats?.varianceBreakdown?.counterSales?.variance || 0).toLocaleString()}
               </Text>
               <View style={styles.varianceDetailRow}>
@@ -362,7 +362,7 @@ export default function StatsScreen({ navigation }) {
                     styles.rgbShortageValue,
                     { color: (stats.rgbStats.dayWiseShort || 0) > 0 ? '#DC2626' : '#16A34A' }
                   ]}>
-                    {(stats.rgbStats.dayWiseShort || 0) > 0 ? '+' : ''}{stats.rgbStats.dayWiseShort || 0}
+                    {(stats.rgbStats.dayWiseShort || 0) > 0 ? '-' : (stats.rgbStats.dayWiseShort || 0) < 0 ? '+' : ''}{Math.abs(stats.rgbStats.dayWiseShort || 0)}
                   </Text>
                   <Text style={styles.rgbShortageStatus}>
                     {(stats.rgbStats.dayWiseShort || 0) > 0 ? 'Short' : 'OK'}

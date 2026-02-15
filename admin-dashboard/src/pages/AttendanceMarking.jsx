@@ -1,6 +1,6 @@
 /**
  * Attendance Management Page
- * Mark daily attendance and view employee-wise attendance summary
+ * Mark daily attendance for Drivers (1 shift) and Loaders (1-2 shifts)
  */
 
 import React, { useState, useEffect } from 'react';
@@ -10,20 +10,23 @@ import Select from '../components/Select';
 import Loading from '../components/Loading';
 import * as attendanceService from '../services/attendanceService';
 import * as driverService from '../services/driverService';
-import { FaCalendarAlt, FaUser, FaChartBar, FaCheckCircle, FaTimesCircle, FaCalendarCheck } from 'react-icons/fa';
+import * as loaderService from '../services/loaderService';
+import { FaCalendarAlt, FaUser, FaChartBar, FaCheckCircle, FaTimesCircle, FaCalendarCheck, FaTruck, FaBoxes, FaFilter } from 'react-icons/fa';
 
 const AttendanceMarking = () => {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
-  const [employees, setEmployees] = useState([]);
+  const [employees, setEmployees] = useState([]); // Combined drivers + loaders
   const [attendanceData, setAttendanceData] = useState({}); // Format: { employeeId: { shift1: {...}, shift2: {...} } }
   const [markedAttendance, setMarkedAttendance] = useState([]);
   const [summary, setSummary] = useState(null);
+  const [typeFilter, setTypeFilter] = useState('all'); // 'all', 'drivers', 'loaders'
   
   // New state for tabs and employee-wise view
-  const [activeTab, setActiveTab] = useState('daily'); // 'daily' or 'employee'
+  const [activeTab, setActiveTab] = useState('daily'); // 'daily' or 'employee' or 'monthly'
   const [selectedEmployee, setSelectedEmployee] = useState(null);
+  const [selectedEmployeeType, setSelectedEmployeeType] = useState('Driver');
   const [employeeAttendance, setEmployeeAttendance] = useState(null);
   const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth() + 1);
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
@@ -38,20 +41,24 @@ const AttendanceMarking = () => {
     if (selectedDate) {
       loadDailyAttendance();
     }
-  }, [selectedDate]);
+  }, [selectedDate, typeFilter]);
 
   const loadEmployees = async () => {
     try {
-      const data = await driverService.getAllDrivers();
-      console.log('=== EMPLOYEES DEBUG ===');
-      console.log('Raw response:', data);
-      console.log('Is array?', Array.isArray(data));
-      console.log('Count:', data?.length);
-      console.log('=====================');
+      const [driversData, loadersData] = await Promise.all([
+        driverService.getAllDrivers(),
+        loaderService.getAllLoaders()
+      ]);
       
-      const filteredEmployees = Array.isArray(data) ? data.filter(d => d.active) : [];
-      console.log('Filtered active employees:', filteredEmployees.length);
-      setEmployees(filteredEmployees);
+      const activeDrivers = (Array.isArray(driversData) ? driversData : [])
+        .filter(d => d.active)
+        .map(d => ({ ...d, employeeType: 'Driver', shiftCount: 1 }));
+      
+      const activeLoaders = (Array.isArray(loadersData) ? loadersData : [])
+        .filter(l => l.active)
+        .map(l => ({ ...l, employeeType: 'Loader', shiftCount: l.shiftCount || 2 }));
+      
+      setEmployees([...activeDrivers, ...activeLoaders]);
     } catch (error) {
       console.error('Error loading employees:', error);
       alert('Failed to load employees');
@@ -62,15 +69,32 @@ const AttendanceMarking = () => {
   const loadDailyAttendance = async () => {
     try {
       setLoading(true);
-      const data = await attendanceService.getDailyAttendance(selectedDate);
+      const data = await attendanceService.getDailyAttendance(selectedDate, typeFilter);
       
       setMarkedAttendance(data.marked || []);
       setSummary(data.summary || null);
       
-      // Initialize attendance data with shift support
+      // Use allEmployees from backend if available, otherwise use locally loaded employees
+      const allEmps = data.allEmployees?.length > 0 ? data.allEmployees : employees;
+      
+      // Filter based on typeFilter for display
+      let displayEmployees = allEmps;
+      if (typeFilter === 'drivers') {
+        displayEmployees = allEmps.filter(e => e.employeeType === 'Driver');
+      } else if (typeFilter === 'loaders') {
+        displayEmployees = allEmps.filter(e => e.employeeType === 'Loader');
+      }
+      
+      if (displayEmployees.length > 0) {
+        setEmployees(displayEmployees);
+      }
+      
+      // Initialize attendance data with shift support based on employee type
       const initialData = {};
-      employees.forEach(emp => {
-        const empAttendance = data.attendanceByEmployee?.find(a => a.employee._id === emp._id);
+      displayEmployees.forEach(emp => {
+        const empAttendance = data.attendanceByEmployee?.find(a => 
+          (a.employee?._id || a.employee) === emp._id
+        );
         const shift1Data = empAttendance?.shifts?.find(s => s.shift === 'Shift-1');
         const shift2Data = empAttendance?.shifts?.find(s => s.shift === 'Shift-2');
         
@@ -80,11 +104,12 @@ const AttendanceMarking = () => {
             remarks: shift1Data?.remarks || '',
             _id: shift1Data?._id
           },
-          shift2: {
+          // Only initialize shift2 for employees who support it (Loaders with shiftCount >= 2)
+          shift2: (emp.shiftCount >= 2) ? {
             status: shift2Data?.status || 'Present',
             remarks: shift2Data?.remarks || '',
             _id: shift2Data?._id
-          }
+          } : null
         };
       });
       
@@ -104,7 +129,11 @@ const AttendanceMarking = () => {
       const startDate = new Date(selectedYear, selectedMonth - 1, 1).toISOString().split('T')[0];
       const endDate = new Date(selectedYear, selectedMonth, 0).toISOString().split('T')[0];
       
-      const data = await attendanceService.getEmployeeAttendance(employeeId, startDate, endDate);
+      // Find the employee to determine type
+      const emp = employees.find(e => e._id === employeeId);
+      const empType = emp?.employeeType || selectedEmployeeType || 'Driver';
+      
+      const data = await attendanceService.getEmployeeAttendance(employeeId, startDate, endDate, empType);
       setEmployeeAttendance(data);
     } catch (error) {
       console.error('Error loading employee attendance:', error);
@@ -197,7 +226,7 @@ const AttendanceMarking = () => {
     employees.forEach(emp => {
       updated[emp._id] = {
         shift1: { status, remarks: '' },
-        shift2: { status, remarks: '' }
+        shift2: (emp.shiftCount >= 2) ? { status, remarks: '' } : null
       };
     });
     setAttendanceData(updated);
@@ -212,21 +241,25 @@ const AttendanceMarking = () => {
       employees.forEach(emp => {
         const empData = attendanceData[emp._id];
         
-        // Add Shift-1 record
+        // Add Shift-1 record (all employees have Shift-1)
         attendanceRecords.push({
           employeeId: emp._id,
+          employeeType: emp.employeeType || 'Driver',
           status: empData?.shift1?.status || 'Present',
           remarks: empData?.shift1?.remarks || '',
           shift: 'Shift-1'
         });
         
-        // Add Shift-2 record
-        attendanceRecords.push({
-          employeeId: emp._id,
-          status: empData?.shift2?.status || 'Present',
-          remarks: empData?.shift2?.remarks || '',
-          shift: 'Shift-2'
-        });
+        // Add Shift-2 record only for employees with shiftCount >= 2
+        if (emp.shiftCount >= 2) {
+          attendanceRecords.push({
+            employeeId: emp._id,
+            employeeType: emp.employeeType || 'Driver',
+            status: empData?.shift2?.status || 'Present',
+            remarks: empData?.shift2?.remarks || '',
+            shift: 'Shift-2'
+          });
+        }
       });
 
       await attendanceService.bulkMarkAttendance(selectedDate, attendanceRecords);
@@ -302,7 +335,7 @@ const AttendanceMarking = () => {
       {/* Daily Marking Tab */}
       {activeTab === 'daily' && (
         <>
-          <div className="flex items-center gap-2 mb-4">
+          <div className="flex items-center gap-3 mb-4 flex-wrap">
             <input
               type="date"
               value={selectedDate}
@@ -311,42 +344,71 @@ const AttendanceMarking = () => {
               max={new Date().toISOString().split('T')[0]}
             />
             <div className="text-xs text-gray-600 bg-blue-50 px-3 py-1 rounded border border-blue-200">{new Date(selectedDate).toLocaleDateString('en-IN')}</div>
+            
+            {/* Type Filter */}
+            <div className="flex bg-gray-100 rounded-lg p-0.5 ml-2">
+              {[
+                { key: 'all', label: 'All', icon: null },
+                { key: 'drivers', label: 'Drivers', icon: <FaTruck className="text-[10px]" /> },
+                { key: 'loaders', label: 'Loaders', icon: <FaBoxes className="text-[10px]" /> }
+              ].map(f => (
+                <button
+                  key={f.key}
+                  onClick={() => setTypeFilter(f.key)}
+                  className={`px-3 py-1 text-xs font-bold rounded-lg transition-colors flex items-center gap-1 ${
+                    typeFilter === f.key
+                      ? 'bg-blue-600 text-white shadow'
+                      : 'text-gray-600 hover:bg-gray-200'
+                  }`}
+                >
+                  {f.icon} {f.label}
+                </button>
+              ))}
+            </div>
           </div>
 
       {/* Summary */}
       {summary && (
-        <div className="grid grid-cols-4 md:grid-cols-8 gap-3 mb-4">
-          <div className="bg-blue-50 border border-blue-300 rounded p-3 text-center">
-            <div className="text-xl font-bold text-blue-900">{summary.total}</div>
-            <div className="text-xs text-blue-700 font-bold">Total</div>
+        <div className="grid grid-cols-5 md:grid-cols-10 gap-2 mb-4">
+          <div className="bg-blue-50 border border-blue-300 rounded p-2 text-center">
+            <div className="text-lg font-bold text-blue-900">{summary.total}</div>
+            <div className="text-[10px] text-blue-700 font-bold">Total</div>
           </div>
-          <div className="bg-gray-50 border border-gray-300 rounded p-3 text-center">
-            <div className="text-xl font-bold text-gray-900">{summary.markedEmployees}</div>
-            <div className="text-xs text-gray-700 font-bold">Marked</div>
+          <div className="bg-indigo-50 border border-indigo-300 rounded p-2 text-center">
+            <div className="text-lg font-bold text-indigo-900">{summary.totalDrivers || 0}</div>
+            <div className="text-[10px] text-indigo-700 font-bold">Drivers</div>
           </div>
-          <div className="bg-emerald-50 border border-emerald-300 rounded p-3 text-center">
-            <div className="text-xl font-bold text-emerald-900">{summary.present}</div>
-            <div className="text-xs text-emerald-700 font-bold">Present</div>
+          <div className="bg-violet-50 border border-violet-300 rounded p-2 text-center">
+            <div className="text-lg font-bold text-violet-900">{summary.totalLoaders || 0}</div>
+            <div className="text-[10px] text-violet-700 font-bold">Loaders</div>
           </div>
-          <div className="bg-rose-50 border border-rose-300 rounded p-3 text-center">
-            <div className="text-xl font-bold text-rose-900">{summary.absent}</div>
-            <div className="text-xs text-rose-700 font-bold">Absent</div>
+          <div className="bg-gray-50 border border-gray-300 rounded p-2 text-center">
+            <div className="text-lg font-bold text-gray-900">{summary.markedEmployees}</div>
+            <div className="text-[10px] text-gray-700 font-bold">Marked</div>
           </div>
-          <div className="bg-amber-50 border border-amber-300 rounded p-3 text-center">
-            <div className="text-xl font-bold text-amber-900">{summary.halfDay}</div>
-            <div className="text-xs text-amber-700 font-bold">Half Day</div>
+          <div className="bg-emerald-50 border border-emerald-300 rounded p-2 text-center">
+            <div className="text-lg font-bold text-emerald-900">{summary.present}</div>
+            <div className="text-[10px] text-emerald-700 font-bold">Present</div>
           </div>
-          <div className="bg-gray-50 border border-gray-300 rounded p-3 text-center">
-            <div className="text-xl font-bold text-gray-900">{summary.leave}</div>
-            <div className="text-xs text-gray-700 font-bold">Leave</div>
+          <div className="bg-rose-50 border border-rose-300 rounded p-2 text-center">
+            <div className="text-lg font-bold text-rose-900">{summary.absent}</div>
+            <div className="text-[10px] text-rose-700 font-bold">Absent</div>
           </div>
-          <div className="bg-blue-50 border border-blue-300 rounded p-3 text-center">
-            <div className="text-xl font-bold text-blue-900">{summary.shift1}</div>
-            <div className="text-xs text-blue-700 font-bold">Shift-1</div>
+          <div className="bg-amber-50 border border-amber-300 rounded p-2 text-center">
+            <div className="text-lg font-bold text-amber-900">{summary.halfDay}</div>
+            <div className="text-[10px] text-amber-700 font-bold">Half Day</div>
           </div>
-          <div className="bg-amber-50 border border-amber-300 rounded p-3 text-center">
-            <div className="text-xl font-bold text-amber-900">{summary.shift2}</div>
-            <div className="text-xs text-amber-700 font-bold">Shift-2</div>
+          <div className="bg-gray-50 border border-gray-300 rounded p-2 text-center">
+            <div className="text-lg font-bold text-gray-900">{summary.leave}</div>
+            <div className="text-[10px] text-gray-700 font-bold">Leave</div>
+          </div>
+          <div className="bg-blue-50 border border-blue-300 rounded p-2 text-center">
+            <div className="text-lg font-bold text-blue-900">{summary.shift1}</div>
+            <div className="text-[10px] text-blue-700 font-bold">Shift-1</div>
+          </div>
+          <div className="bg-amber-50 border border-amber-300 rounded p-2 text-center">
+            <div className="text-lg font-bold text-amber-900">{summary.shift2}</div>
+            <div className="text-[10px] text-amber-700 font-bold">Shift-2</div>
           </div>
         </div>
       )}
@@ -370,22 +432,26 @@ const AttendanceMarking = () => {
           <table className="w-full">
             <thead className="bg-blue-50 border-b border-gray-300">
               <tr>
-                <th className="px-3 py-2 text-left text-xs font-bold text-gray-700 uppercase" rowSpan="2">#</th>
-                <th className="px-3 py-2 text-left text-xs font-bold text-gray-700 uppercase" rowSpan="2">Employee</th>
-                <th className="px-3 py-2 text-left text-xs font-bold text-gray-700 uppercase" rowSpan="2">Phone</th>
-                <th className="px-3 py-2 text-left text-xs font-bold text-gray-700 uppercase" rowSpan="2">Role</th>
-                <th className="px-3 py-2 text-center text-xs font-bold text-gray-700 uppercase" colSpan="3">Shift-1 (Morning)</th>
-                <th className="px-3 py-2 text-center text-xs font-bold text-gray-700 uppercase" colSpan="3">Shift-2 (Evening)</th>
-              </tr>
-              <tr>
-                <th className="px-2 py-2 text-center text-xs font-bold text-blue-700 bg-blue-50">Status</th>
-                <th className="px-2 py-2 text-center text-xs font-bold text-blue-700 bg-blue-50">Remarks</th>
-                <th className="px-2 py-2 text-center text-xs font-bold text-emerald-700 bg-emerald-50">Status</th>
-                <th className="px-2 py-2 text-center text-xs font-bold text-emerald-700 bg-emerald-50">Remarks</th>
+                <th className="px-3 py-2 text-left text-xs font-bold text-gray-700 uppercase">#</th>
+                <th className="px-3 py-2 text-left text-xs font-bold text-gray-700 uppercase">Employee</th>
+                <th className="px-3 py-2 text-center text-xs font-bold text-gray-700 uppercase">Type</th>
+                <th className="px-3 py-2 text-right text-xs font-bold text-gray-700 uppercase">Salary</th>
+                <th className="px-2 py-2 text-center text-xs font-bold text-blue-700 bg-blue-50">S1 Status</th>
+                <th className="px-2 py-2 text-center text-xs font-bold text-blue-700 bg-blue-50">S1 Remarks</th>
+                <th className="px-2 py-2 text-center text-xs font-bold text-emerald-700 bg-emerald-50">S2 Status</th>
+                <th className="px-2 py-2 text-center text-xs font-bold text-emerald-700 bg-emerald-50">S2 Remarks</th>
               </tr>
             </thead>
             <tbody className="bg-white divide-y divide-gray-200">
-              {employees.map((employee, index) => {
+              {/* Render Drivers section */}
+              {employees.filter(e => e.employeeType === 'Driver').length > 0 && typeFilter !== 'loaders' && (
+                <tr className="bg-indigo-50">
+                  <td colSpan="8" className="px-3 py-1.5 text-xs font-bold text-indigo-800 uppercase flex items-center gap-1">
+                    <FaTruck /> Drivers ({employees.filter(e => e.employeeType === 'Driver').length})
+                  </td>
+                </tr>
+              )}
+              {employees.filter(e => e.employeeType === 'Driver').map((employee, index) => {
                 const empData = attendanceData[employee._id] || {};
                 return (
                   <tr key={employee._id} className="hover:bg-blue-50 transition-colors">
@@ -393,11 +459,16 @@ const AttendanceMarking = () => {
                     <td className="px-3 py-2">
                       <div className="font-bold text-xs text-gray-900">{employee.name}</div>
                     </td>
-                    <td className="px-3 py-2 text-xs text-gray-600">{employee.phone}</td>
-                    <td className="px-3 py-2 text-xs">
-                      <span className="px-2 py-1 text-xs rounded bg-gray-100 text-gray-800 border border-gray-300">
-                        {employee.role}
+                    <td className="px-3 py-2 text-center">
+                      <span className="px-2 py-0.5 text-[10px] rounded bg-indigo-100 text-indigo-800 border border-indigo-300 font-bold">
+                        Driver
                       </span>
+                    </td>
+                    <td className="px-3 py-2 text-right text-xs">
+                      <div className="text-gray-900 font-bold">₹{employee.dailyWage || 0}/day</div>
+                      {employee.commissionPerUnit > 0 && (
+                        <div className="text-[10px] text-teal-600">+₹{employee.commissionPerUnit}/unit</div>
+                      )}
                     </td>
                     
                     {/* Shift-1 Status */}
@@ -426,12 +497,53 @@ const AttendanceMarking = () => {
                       />
                     </td>
                     
-                    {/* Shift-2 Status */}
-                    <td className="px-2 py-2 bg-emerald-50 border-l border-emerald-200">
+                    {/* Shift-2 N/A for drivers */}
+                    <td className="px-2 py-2 bg-gray-100 text-center border-l border-gray-200" colSpan="2">
+                      <span className="text-[10px] text-gray-400 font-bold">N/A (1 Shift)</span>
+                    </td>
+                  </tr>
+                );
+              })}
+
+              {/* Render Loaders section */}
+              {employees.filter(e => e.employeeType === 'Loader').length > 0 && typeFilter !== 'drivers' && (
+                <tr className="bg-violet-50">
+                  <td colSpan="8" className="px-3 py-1.5 text-xs font-bold text-violet-800 uppercase flex items-center gap-1">
+                    <FaBoxes /> Loaders ({employees.filter(e => e.employeeType === 'Loader').length})
+                  </td>
+                </tr>
+              )}
+              {employees.filter(e => e.employeeType === 'Loader').map((employee, index) => {
+                const empData = attendanceData[employee._id] || {};
+                const has2Shifts = employee.shiftCount >= 2;
+                return (
+                  <tr key={employee._id} className="hover:bg-violet-50 transition-colors">
+                    <td className="px-3 py-2 text-xs">{index + 1}</td>
+                    <td className="px-3 py-2">
+                      <div className="font-bold text-xs text-gray-900">{employee.name}</div>
+                    </td>
+                    <td className="px-3 py-2 text-center">
+                      <span className="px-2 py-0.5 text-[10px] rounded bg-violet-100 text-violet-800 border border-violet-300 font-bold">
+                        Loader ({employee.shiftCount}S)
+                      </span>
+                    </td>
+                    <td className="px-3 py-2 text-right text-xs">
+                      {employee.salaryType === 'daily' ? (
+                        <div className="text-gray-900 font-bold">₹{employee.dailyWage || 0}/day</div>
+                      ) : (
+                        <div>
+                          <div className="text-gray-900 font-bold">₹{(employee.monthlySalary || employee.salary || 0).toLocaleString()}/mo</div>
+                          <div className="text-[10px] text-gray-500">Monthly</div>
+                        </div>
+                      )}
+                    </td>
+                    
+                    {/* Shift-1 Status */}
+                    <td className="px-2 py-2 bg-blue-50 border-l border-blue-200">
                       <select
-                        value={empData.shift2?.status || 'Present'}
-                        onChange={(e) => handleStatusChange(employee._id, 'shift2', e.target.value)}
-                        className={`px-2 py-1 text-xs rounded w-full ${getStatusColor(empData.shift2?.status || 'Present')}`}
+                        value={empData.shift1?.status || 'Present'}
+                        onChange={(e) => handleStatusChange(employee._id, 'shift1', e.target.value)}
+                        className={`px-2 py-1 text-xs rounded w-full ${getStatusColor(empData.shift1?.status || 'Present')}`}
                       >
                         <option value="Present">Present</option>
                         <option value="Absent">Absent</option>
@@ -441,16 +553,48 @@ const AttendanceMarking = () => {
                       </select>
                     </td>
                     
-                    {/* Shift-2 Remarks */}
-                    <td className="px-2 py-2 bg-emerald-50 border-r border-emerald-200">
+                    {/* Shift-1 Remarks */}
+                    <td className="px-2 py-2 bg-blue-50 border-r border-blue-200">
                       <input
                         type="text"
-                        value={empData.shift2?.remarks || ''}
-                        onChange={(e) => handleRemarksChange(employee._id, 'shift2', e.target.value)}
+                        value={empData.shift1?.remarks || ''}
+                        onChange={(e) => handleRemarksChange(employee._id, 'shift1', e.target.value)}
                         placeholder="Remarks..."
-                        className="px-2 py-1 text-xs border rounded w-full"
+                        className="px-2 py-1 text-xs border border-gray-300 rounded w-full focus:outline-none focus:ring-1 focus:ring-blue-500"
                       />
                     </td>
+                    
+                    {/* Shift-2 - conditional based on shiftCount */}
+                    {has2Shifts ? (
+                      <>
+                        <td className="px-2 py-2 bg-emerald-50 border-l border-emerald-200">
+                          <select
+                            value={empData.shift2?.status || 'Present'}
+                            onChange={(e) => handleStatusChange(employee._id, 'shift2', e.target.value)}
+                            className={`px-2 py-1 text-xs rounded w-full ${getStatusColor(empData.shift2?.status || 'Present')}`}
+                          >
+                            <option value="Present">Present</option>
+                            <option value="Absent">Absent</option>
+                            <option value="Half-Day">Half Day</option>
+                            <option value="Leave">Leave</option>
+                            <option value="Holiday">Holiday</option>
+                          </select>
+                        </td>
+                        <td className="px-2 py-2 bg-emerald-50 border-r border-emerald-200">
+                          <input
+                            type="text"
+                            value={empData.shift2?.remarks || ''}
+                            onChange={(e) => handleRemarksChange(employee._id, 'shift2', e.target.value)}
+                            placeholder="Remarks..."
+                            className="px-2 py-1 text-xs border rounded w-full"
+                          />
+                        </td>
+                      </>
+                    ) : (
+                      <td className="px-2 py-2 bg-gray-100 text-center border-l border-gray-200" colSpan="2">
+                        <span className="text-[10px] text-gray-400 font-bold">N/A (1 Shift)</span>
+                      </td>
+                    )}
                   </tr>
                 );
               })}
@@ -475,18 +619,34 @@ const AttendanceMarking = () => {
       {activeTab === 'employee' && (
         <div className="space-y-4">
           {/* Employee Selection */}
-          <div className="flex items-center gap-4 bg-gray-50 p-4 rounded-lg border border-gray-200">
+          <div className="flex items-center gap-4 bg-gray-50 p-4 rounded-lg border border-gray-200 flex-wrap">
             <div className="flex items-center gap-2">
               <label className="text-xs font-bold text-gray-700">Employee:</label>
               <select
                 value={selectedEmployee || ''}
-                onChange={(e) => setSelectedEmployee(e.target.value)}
-                className="border border-gray-400 rounded px-3 py-2 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500 min-w-[200px]"
+                onChange={(e) => {
+                  setSelectedEmployee(e.target.value);
+                  // Determine employee type
+                  const emp = employees.find(em => em._id === e.target.value);
+                  if (emp) setSelectedEmployeeType(emp.employeeType || 'Driver');
+                }}
+                className="border border-gray-400 rounded px-3 py-2 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500 min-w-[250px]"
               >
                 <option value="">Select Employee</option>
-                {employees.map(emp => (
-                  <option key={emp._id} value={emp._id}>{emp.name} - {emp.role}</option>
-                ))}
+                {employees.filter(e => e.employeeType === 'Driver').length > 0 && (
+                  <optgroup label="Drivers">
+                    {employees.filter(e => e.employeeType === 'Driver').map(emp => (
+                      <option key={emp._id} value={emp._id}>{emp.name} - {emp.role || 'Driver'}</option>
+                    ))}
+                  </optgroup>
+                )}
+                {employees.filter(e => e.employeeType === 'Loader').length > 0 && (
+                  <optgroup label="Loaders">
+                    {employees.filter(e => e.employeeType === 'Loader').map(emp => (
+                      <option key={emp._id} value={emp._id}>{emp.name} - Loader ({emp.shiftCount}S)</option>
+                    ))}
+                  </optgroup>
+                )}
               </select>
             </div>
             <div className="flex items-center gap-2">
@@ -548,6 +708,66 @@ const AttendanceMarking = () => {
                   <div className="text-xs text-purple-700 font-bold">Holidays</div>
                 </div>
               </div>
+
+              {/* Salary Estimation Card */}
+              {(() => {
+                const emp = employees.find(e => e._id === selectedEmployee);
+                if (!emp) return null;
+                const daysInMonth = new Date(selectedYear, selectedMonth, 0).getDate();
+                const workingDays = (employeeAttendance.summary?.present || 0) + ((employeeAttendance.summary?.halfDay || 0) * 0.5);
+                let rate = '';
+                let estSalary = 0;
+                let salaryBreakdown = '';
+
+                if (emp.employeeType === 'Loader') {
+                  if (emp.salaryType === 'daily') {
+                    const dw = emp.dailyWage || 0;
+                    estSalary = dw * workingDays;
+                    rate = `₹${dw}/day (Daily Wages)`;
+                    salaryBreakdown = `₹${dw} × ${workingDays} days = ₹${Math.round(estSalary).toLocaleString()}`;
+                  } else {
+                    const ms = emp.monthlySalary || emp.salary || 0;
+                    const perDay = ms / daysInMonth;
+                    estSalary = perDay * workingDays;
+                    rate = `₹${ms.toLocaleString()}/month (Fixed Monthly)`;
+                    salaryBreakdown = `₹${ms.toLocaleString()} ÷ ${daysInMonth} days × ${workingDays} days = ₹${Math.round(estSalary).toLocaleString()}`;
+                  }
+                } else {
+                  const dw = emp.dailyWage || 0;
+                  estSalary = dw * workingDays;
+                  rate = `₹${dw}/day`;
+                  salaryBreakdown = `₹${dw} × ${workingDays} days = ₹${Math.round(estSalary).toLocaleString()}`;
+                  if (emp.commissionPerUnit > 0) {
+                    rate += ` + ₹${emp.commissionPerUnit}/unit commission`;
+                    salaryBreakdown += ` + commission (based on sale qty)`;
+                  }
+                }
+
+                return (
+                  <div className="bg-teal-50 border border-teal-300 rounded-lg p-4">
+                    <h4 className="text-sm font-bold text-teal-800 mb-2 flex items-center gap-2">
+                      💰 Salary Estimation
+                      <span className={`ml-2 px-2 py-0.5 text-[10px] rounded font-bold ${
+                        emp.employeeType === 'Loader' ? 'bg-violet-100 text-violet-800' : 'bg-indigo-100 text-indigo-800'
+                      }`}>{emp.employeeType || 'Driver'}</span>
+                    </h4>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                      <div>
+                        <div className="text-[10px] text-teal-600 font-medium">Rate</div>
+                        <div className="text-xs font-bold text-teal-900">{rate}</div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] text-teal-600 font-medium">Calculation</div>
+                        <div className="text-xs font-bold text-teal-900">{salaryBreakdown}</div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] text-teal-600 font-medium">Estimated Salary</div>
+                        <div className="text-xl font-bold text-teal-900">₹{Math.round(estSalary).toLocaleString()}</div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* Attendance Calendar Grid */}
               <div className="border border-gray-300 rounded-lg overflow-hidden">
@@ -712,14 +932,16 @@ const AttendanceMarking = () => {
                     <tr>
                       <th className="px-3 py-2 text-left text-xs font-bold text-gray-700">#</th>
                       <th className="px-3 py-2 text-left text-xs font-bold text-gray-700">Employee</th>
-                      <th className="px-3 py-2 text-left text-xs font-bold text-gray-700">Role</th>
+                      <th className="px-3 py-2 text-center text-xs font-bold text-gray-700">Type</th>
+                      <th className="px-3 py-2 text-right text-xs font-bold text-gray-700">Rate</th>
                       <th className="px-3 py-2 text-center text-xs font-bold text-emerald-700 bg-emerald-50">Present</th>
                       <th className="px-3 py-2 text-center text-xs font-bold text-rose-700 bg-rose-50">Absent</th>
                       <th className="px-3 py-2 text-center text-xs font-bold text-amber-700 bg-amber-50">Half Day</th>
                       <th className="px-3 py-2 text-center text-xs font-bold text-gray-700 bg-gray-50">Leave</th>
                       <th className="px-3 py-2 text-center text-xs font-bold text-purple-700 bg-purple-50">Holiday</th>
                       <th className="px-3 py-2 text-center text-xs font-bold text-blue-700 bg-blue-50">Working Days</th>
-                      <th className="px-3 py-2 text-center text-xs font-bold text-blue-700 bg-blue-50">Attendance %</th>
+                      <th className="px-3 py-2 text-center text-xs font-bold text-blue-700 bg-blue-50">Att %</th>
+                      <th className="px-3 py-2 text-right text-xs font-bold text-teal-700 bg-teal-50">Est. Salary</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-200">
@@ -729,13 +951,48 @@ const AttendanceMarking = () => {
                         const attendancePercent = totalDays > 0 
                           ? Math.round(((emp.present + (emp.halfDay * 0.5)) / (totalDays - emp.holiday - emp.leave)) * 100) 
                           : 0;
+                        
+                        // Calculate estimated salary based on type
+                        const daysInMonth = new Date(selectedYear, selectedMonth, 0).getDate();
+                        const workingDays = emp.totalWorkingDays || (emp.present + (emp.halfDay * 0.5));
+                        let estSalary = 0;
+                        let rateDisplay = '';
+                        
+                        if (emp.employeeType === 'Loader') {
+                          if (emp.employee?.salaryType === 'daily') {
+                            const dw = emp.employee?.dailyWage || 0;
+                            estSalary = dw * workingDays;
+                            rateDisplay = `₹${dw}/day`;
+                          } else {
+                            const ms = emp.employee?.monthlySalary || emp.employee?.salary || 0;
+                            const perDay = ms / daysInMonth;
+                            estSalary = perDay * workingDays;
+                            rateDisplay = `₹${ms.toLocaleString()}/mo`;
+                          }
+                        } else {
+                          // Driver: dailyWage × days + commission (commission not available here)
+                          const dw = emp.employee?.dailyWage || 0;
+                          estSalary = dw * workingDays;
+                          rateDisplay = `₹${dw}/day`;
+                          if (emp.employee?.commissionPerUnit > 0) {
+                            rateDisplay += ` +₹${emp.employee.commissionPerUnit}/u`;
+                          }
+                        }
+                        
                         return (
                           <tr key={emp._id} className="hover:bg-gray-50">
                             <td className="px-3 py-2 text-xs">{idx + 1}</td>
                             <td className="px-3 py-2 text-xs font-bold">{emp.employee?.name || 'Unknown'}</td>
-                            <td className="px-3 py-2 text-xs">
-                              <span className="px-2 py-1 bg-gray-100 rounded text-gray-700">{emp.employee?.role || '-'}</span>
+                            <td className="px-3 py-2 text-xs text-center">
+                              <span className={`px-2 py-0.5 text-[10px] rounded font-bold ${
+                                emp.employeeType === 'Loader' 
+                                  ? 'bg-violet-100 text-violet-800 border border-violet-300' 
+                                  : 'bg-indigo-100 text-indigo-800 border border-indigo-300'
+                              }`}>
+                                {emp.employeeType || emp.employee?.role || 'Driver'}
+                              </span>
                             </td>
+                            <td className="px-3 py-2 text-right text-[10px] text-gray-700 font-medium">{rateDisplay}</td>
                             <td className="px-3 py-2 text-center bg-emerald-50">
                               <span className="text-xs font-bold text-emerald-700">{emp.present}</span>
                             </td>
@@ -762,12 +1019,15 @@ const AttendanceMarking = () => {
                                 {isNaN(attendancePercent) ? 'N/A' : `${attendancePercent}%`}
                               </span>
                             </td>
+                            <td className="px-3 py-2 text-right bg-teal-50">
+                              <span className="text-xs font-bold text-teal-800">₹{Math.round(estSalary).toLocaleString()}</span>
+                            </td>
                           </tr>
                         );
                       })
                     ) : (
                       <tr>
-                        <td colSpan="10" className="px-3 py-8 text-center text-gray-500">
+                        <td colSpan="12" className="px-3 py-8 text-center text-gray-500">
                           No attendance data found for this month
                         </td>
                       </tr>

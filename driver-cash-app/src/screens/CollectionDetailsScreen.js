@@ -61,7 +61,7 @@ export default function CollectionDetailsScreen({ route }) {
   const getVarianceColor = (variance) => {
     if (variance === 0) return '#16A34A';
     if (Math.abs(variance) < 100) return '#F59E0B';
-    return '#DC2626';
+    return variance > 0 ? '#DC2626' : '#16A34A'; // positive (short) = red, negative (more) = green
   };
 
   if (loading) {
@@ -121,13 +121,13 @@ export default function CollectionDetailsScreen({ route }) {
           <View style={[styles.summaryRow, styles.varianceRow]}>
             <Text style={styles.varianceLabel}>Day Variance:</Text>
             <Text style={[styles.varianceValue, { color: getVarianceColor(collection.variance || 0) }]}>
-              {collection.variance >= 0 ? '+' : ''}₹{collection.variance?.toLocaleString() || '0'}
+              {collection.variance > 0 ? '-' : collection.variance < 0 ? '+' : ''}₹{Math.abs(collection.variance || 0).toLocaleString()}
             </Text>
           </View>
           <View style={[styles.summaryRow, styles.varianceRow]}>
             <Text style={styles.varianceLabel}>Running Total:</Text>
             <Text style={[styles.varianceValue, { color: getVarianceColor(collection.cumulativeVariance || 0) }]}>
-              {(collection.cumulativeVariance || 0) >= 0 ? '+' : ''}₹{Math.abs(collection.cumulativeVariance || 0).toLocaleString()}
+              {(collection.cumulativeVariance || 0) > 0 ? '-' : (collection.cumulativeVariance || 0) < 0 ? '+' : ''}₹{Math.abs(collection.cumulativeVariance || 0).toLocaleString()}
             </Text>
           </View>
         </View>
@@ -263,7 +263,7 @@ export default function CollectionDetailsScreen({ route }) {
                 styles.rgbResultValue, 
                 { color: (collection.rgbCalculation.dayWiseShort || 0) > 0 ? '#DC2626' : '#2563EB' }
               ]}>
-                {(collection.rgbCalculation.dayWiseShort || 0) > 0 ? '+' : ''}{collection.rgbCalculation.dayWiseShort || 0}
+                {(collection.rgbCalculation.dayWiseShort || 0) > 0 ? '-' : (collection.rgbCalculation.dayWiseShort || 0) < 0 ? '+' : ''}{Math.abs(collection.rgbCalculation.dayWiseShort || 0)}
               </Text>
               <Text style={styles.rgbResultNote}>
                 {(collection.rgbCalculation.dayWiseShort || 0) > 0 ? 'Short' : (collection.rgbCalculation.dayWiseShort || 0) < 0 ? 'More' : 'Balanced'}

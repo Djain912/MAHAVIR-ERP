@@ -43,6 +43,8 @@ const validateBoxesPieces = (value, packSize = 12) => {
   return corrected;
 };
 
+const CREATOR_NAMES = ['VIPUL', 'TUSHAR', 'KAMLESH', 'DINESH', 'MAHAVIR', 'ASHOK', 'ACCOUNTANT'];
+
 const AdminCreateOrder = ({ admin }) => {
   const navigate = useNavigate();
   const searchInputRef = useRef(null);
@@ -67,6 +69,7 @@ const AdminCreateOrder = ({ admin }) => {
   const [filteredProducts, setFilteredProducts] = useState([]);
   const [selectedProducts, setSelectedProducts] = useState({}); // { productId: { ...productData, quantity, pricePerUnit } }
   const [showProductDropdown, setShowProductDropdown] = useState(false);
+  const [customerRates, setCustomerRates] = useState({}); // { productId: customRate } from CustomerPricing
 
   // Payment state
   const [paymentMode, setPaymentMode] = useState('Credit'); // 'Credit', 'Cash', 'Cheque'
@@ -90,6 +93,7 @@ const AdminCreateOrder = ({ admin }) => {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [whoCreated, setWhoCreated] = useState('');
 
   // Fetch customers and products on mount
   useEffect(() => {
@@ -156,15 +160,41 @@ const AdminCreateOrder = ({ admin }) => {
     }
   };
 
-  const handleSelectCustomer = (customer) => {
+  const handleSelectCustomer = async (customer) => {
     setSelectedCustomer(customer);
     setCustomerSearch(customer.name);
     setShowCustomerDropdown(false);
     setNewCustomerMode(false);
+
+    // Fetch custom rates for this customer
+    try {
+      const customerId = customer.originalCustomerId || customer._id;
+      const res = await axios.get(`/api/customer-pricing/rates/${customerId}`, {
+        headers: { Authorization: `Bearer ${admin.token}` }
+      });
+      const rates = res.data?.data || {};
+      setCustomerRates(rates);
+
+      // Auto-update prices for already selected products
+      if (Object.keys(rates).length > 0 && Object.keys(selectedProducts).length > 0) {
+        const updated = { ...selectedProducts };
+        Object.keys(updated).forEach(pid => {
+          if (rates[pid] !== undefined) {
+            updated[pid] = { ...updated[pid], pricePerUnit: rates[pid] };
+          }
+        });
+        setSelectedProducts(updated);
+      }
+    } catch (err) {
+      console.log('No custom pricing found, using default rates');
+      setCustomerRates({});
+    }
   };
 
   const handleAddProduct = (product) => {
     if (!selectedProducts[product._id]) {
+      // Check if customer has a custom rate for this product
+      const customRate = customerRates[product._id];
       setSelectedProducts({
         ...selectedProducts,
         [product._id]: {
@@ -172,7 +202,7 @@ const AdminCreateOrder = ({ admin }) => {
           productCode: product.code || '',
           productName: product.brandFullName || product.name || product.code,
           quantity: 1,
-          pricePerUnit: 0,
+          pricePerUnit: customRate !== undefined ? customRate : 0,
           availableQuantity: product.quantity || 0,
           packSize: product.packSize || 12
         }
@@ -375,6 +405,7 @@ const AdminCreateOrder = ({ admin }) => {
         items,
         totalAmount,
         paymentMode,
+        whoCreated: whoCreated || null,
         payment: paymentMode === 'Cash' ? {
           type: 'Cash',
           amount: cashPayment.amount,
@@ -575,6 +606,31 @@ const AdminCreateOrder = ({ admin }) => {
                     </svg>
                   </button>
                 </div>
+              )}
+            </div>
+          </div>
+
+          {/* Created By Selection */}
+          <div className="bg-white rounded-xl border border-gray-100 overflow-hidden">
+            <div className="px-4 py-3 border-b border-gray-100 flex items-center gap-2">
+              <svg className="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V8a2 2 0 00-2-2h-5m-4 0V5a2 2 0 114 0v1m-4 0a2 2 0 104 0m-5 8a2 2 0 100-4 2 2 0 000 4zm0 0c1.306 0 2.417.835 2.83 2M9 14a3.001 3.001 0 00-2.83 2M15 11h3m-3 4h2" />
+              </svg>
+              <h2 className="text-sm font-semibold text-gray-900">Created By</h2>
+            </div>
+            <div className="p-4">
+              <select
+                value={whoCreated}
+                onChange={(e) => setWhoCreated(e.target.value)}
+                className="w-full px-3 py-2.5 bg-gray-100 border-0 rounded-lg text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-gray-900/10"
+              >
+                <option value="">-- Select Person --</option>
+                {CREATOR_NAMES.map(name => (
+                  <option key={name} value={name}>{name}</option>
+                ))}
+              </select>
+              {!whoCreated && (
+                <p className="text-[10px] text-amber-600 mt-1.5">⚠ Please select who is creating this bill</p>
               )}
             </div>
           </div>

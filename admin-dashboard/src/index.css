@@ -75,6 +75,25 @@
   ::-webkit-scrollbar-corner {
     background: transparent;
   }
+  
+  /* Enhanced scrollbar for invoice allocation area */
+  .invoice-scroll-area::-webkit-scrollbar {
+    width: 10px;
+  }
+  
+  .invoice-scroll-area::-webkit-scrollbar-track {
+    background: #f1f1f1;
+    border-radius: 5px;
+  }
+  
+  .invoice-scroll-area::-webkit-scrollbar-thumb {
+    background: #888;
+    border-radius: 5px;
+  }
+  
+  .invoice-scroll-area::-webkit-scrollbar-thumb:hover {
+    background: #555;
+  }
 }
 
 /* ========================================

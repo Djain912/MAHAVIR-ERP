@@ -24,6 +24,7 @@ import redisCacheMiddleware, {
 } from './middleware/redisCacheMiddleware.js';
 import smartRateLimiter, { authRateLimiter } from './middleware/rateLimiter.js';
 import cacheService from './services/cacheService.js';
+import { cleanupDuplicateRecoveryCheques } from './services/chequeManagementService.js';
 
 // Import models (to register schemas)
 import './models/User.js';
@@ -33,6 +34,7 @@ import authRoutes from './routes/authRoutes.js';
 import driverRoutes from './routes/driverRoutes.js';
 import retailerRoutes from './routes/retailerRoutes.js';
 import wholesalerRoutes from './routes/wholesalerRoutes.js';
+import customerPricingRoutes from './routes/customerPricingRoutes.js';
 import productRoutes from './routes/productRoutes.js';
 import stockRoutes from './routes/stockRoutes.js';
 import dispatchRoutes from './routes/dispatchRoutes.js';
@@ -55,6 +57,7 @@ import driverPerformanceRoutes from './routes/driverPerformance.js';
 import analyticsRoutes from './routes/analyticsRoutes.js';
 import businessAnalyticsRoutes from './routes/businessAnalyticsRoutes.js';
 import purchaseBillRoutes from './routes/purchaseBillRoutes.js';
+import loaderRoutes from './routes/loaderRoutes.js';
 
 // Create Express app
 const app = express();
@@ -133,6 +136,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/drivers', driverRoutes);
 app.use('/api/retailers', retailerRoutes);
 app.use('/api/wholesalers', wholesalerRoutes);
+app.use('/api/customer-pricing', customerPricingRoutes);
 app.use('/api/products', productRoutes);
 app.use('/api/stock', stockRoutes);
 app.use('/api/dispatches', dispatchRoutes);
@@ -155,6 +159,7 @@ app.use('/api/driver-performance', driverPerformanceRoutes);
 app.use('/api/analytics', analyticsRoutes);
 app.use('/api/business-analytics', businessAnalyticsRoutes);
 app.use('/api/purchase-bills', purchaseBillRoutes);
+app.use('/api/loaders', loaderRoutes);
 
 // Root route
 app.get('/', (req, res) => {
@@ -180,6 +185,9 @@ app.listen(PORT, '0.0.0.0', () => {
   console.log(`🌐 API URL: http://localhost:${PORT}`);
   console.log(`🌍 Network accessible on: http://<your-ip>:${PORT}`);
   console.log(`💊 Health check: http://localhost:${PORT}/health\n`);
+  
+  // One-time cleanup: remove duplicate recovery cheques from old bug
+  cleanupDuplicateRecoveryCheques().catch(err => console.error('Cleanup error:', err.message));
 });
 
 // Handle unhandled promise rejections

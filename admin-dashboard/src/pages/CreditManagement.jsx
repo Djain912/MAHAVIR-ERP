@@ -25,8 +25,8 @@ const CreditManagement = () => {
   const [showTransactionModal, setShowTransactionModal] = useState(false);
   const [syncing, setSyncing] = useState(false);
   
-  // NEW: Main Tab state - 'allLedger', 'invoices', or 'parties' (All Parties Ledger is default)
-  const [mainTab, setMainTab] = useState('allLedger');
+  // NEW: Main Tab state - 'allLedger', 'invoices', or 'parties' (Invoice Report is default)
+  const [mainTab, setMainTab] = useState('invoices');
   
   // NEW: Invoice Report state
   const [invoiceReportData, setInvoiceReportData] = useState(null);
@@ -624,18 +624,8 @@ const CreditManagement = () => {
         </div>
       </div>
 
-      {/* Main Tabs - Spreadsheet Style (Order: All Parties Ledger > Invoice Report > Party-wise Credit) */}
+      {/* Main Tabs - Spreadsheet Style (Order: Invoice Report > Party-wise Credit > All Parties Ledger) */}
       <div className="flex gap-0 mb-2 border-b-2 border-gray-200">
-        <button
-          onClick={() => setMainTab('allLedger')}
-          className={`px-4 py-1.5 text-[11px] font-bold border-t border-l border-r border-gray-200 -mb-[2px] ${
-            mainTab === 'allLedger'
-              ? 'bg-white text-black border-b-2 border-b-white'
-              : 'bg-gray-200 text-gray-600 hover:bg-gray-100'
-          }`}
-        >
-          📋 All Parties Ledger
-        </button>
         <button
           onClick={() => setMainTab('invoices')}
           className={`px-4 py-1.5 text-[11px] font-bold border-t border-l border-r border-gray-200 -mb-[2px] ${
@@ -654,7 +644,17 @@ const CreditManagement = () => {
               : 'bg-gray-200 text-gray-600 hover:bg-gray-100'
           }`}
         >
-          👥 Party-wise Credit
+          👥 Party-wise Ledger
+        </button>
+        <button
+          onClick={() => setMainTab('allLedger')}
+          className={`px-4 py-1.5 text-[11px] font-bold border-t border-l border-r border-gray-200 -mb-[2px] ${
+            mainTab === 'allLedger'
+              ? 'bg-white text-black border-b-2 border-b-white'
+              : 'bg-gray-200 text-gray-600 hover:bg-gray-100'
+          }`}
+        >
+          📋 All Parties Ledger
         </button>
       </div>
 
@@ -1556,9 +1556,10 @@ const CreditManagement = () => {
                                   <span className={`px-2 py-0.5 text-xs font-bold ${
                                     entry.transactionType === 'CREDIT_GIVEN' ? 'bg-white text-gray-700 border border-gray-400' :
                                     entry.transactionType === 'CREDIT_RECEIVED' ? 'bg-gray-100 text-black border border-gray-300 rounded' :
+                                    entry.transactionType === 'BILL_CANCELLED' ? 'bg-orange-100 text-orange-800 border border-orange-300 rounded' :
                                     'bg-gray-50 text-gray-600 border border-gray-300'
                                   }`}>
-                                    {entry.transactionType.replace('_', ' ')}
+                                    {entry.transactionType === 'BILL_CANCELLED' ? '🚫 Bill Cancelled' : entry.transactionType.replace('_', ' ')}
                                   </span>
                                 </td>
                                 <td className="px-2 py-2 text-gray-700 font-medium">
@@ -1675,8 +1676,8 @@ const CreditManagement = () => {
       {/* Payment Allocation Modal */}
       {showPaymentModal && selectedRecord && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white border border-gray-200 rounded-lg max-w-4xl w-full max-h-[90vh] overflow-hidden">
-            <div className="bg-gray-100 border-b border-gray-300 p-4 flex justify-between items-center">
+          <div className="bg-white border border-gray-200 rounded-lg max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden">
+            <div className="bg-gray-100 border-b border-gray-300 p-4 flex justify-between items-center flex-shrink-0">
               <div>
                 <h2 className="text-lg font-bold uppercase text-black">Receive Payment</h2>
                 <p className="text-xs text-gray-600">{selectedRecord.partyName} • {selectedRecord.partyType}</p>
@@ -1690,7 +1691,7 @@ const CreditManagement = () => {
             </div>
             
             {/* Payment Details */}
-            <div className="p-4 border-b border-gray-300 bg-gray-50">
+            <div className="p-4 border-b border-gray-300 bg-gray-50 flex-shrink-0">
               <div className="grid grid-cols-4 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-gray-700 mb-1">Payment Mode</label>
@@ -1853,9 +1854,9 @@ const CreditManagement = () => {
             </div>
 
             {/* Invoice Allocation */}
-            <div className="p-4 overflow-y-auto max-h-[400px]">
-              <h3 className="text-sm font-bold uppercase text-gray-900 mb-3 border-b border-gray-300 pb-2">
-                Allocate to Invoices
+            <div className="flex-1 overflow-y-auto invoice-scroll-area min-h-0 p-4">
+              <h3 className="text-sm font-bold uppercase text-gray-900 mb-3 border-b border-gray-300 pb-2 sticky top-0 bg-white z-10">
+                Allocate to Invoices {pendingInvoices.length > 0 && `(${pendingInvoices.length})`}
               </h3>
               
               {loadingPendingInvoices ? (
@@ -1922,7 +1923,7 @@ const CreditManagement = () => {
             </div>
 
             {/* Footer */}
-            <div className="bg-gray-50 border-t border-gray-300 px-4 py-3 flex justify-between items-center">
+            <div className="bg-gray-50 border-t border-gray-300 px-4 py-3 flex justify-between items-center flex-shrink-0">
               <div className="text-xs text-gray-600">
                 {invoiceAllocations.length > 0 && (
                   <span>
@@ -2073,11 +2074,13 @@ const CreditManagement = () => {
                                     txn.transactionType === 'CREDIT_GIVEN' ? 'bg-blue-100 text-blue-800' :
                                     txn.transactionType === 'CREDIT_RECEIVED' ? 'bg-green-100 text-green-800' :
                                     txn.transactionType === 'CHEQUE_BOUNCE' ? 'bg-red-100 text-red-800' :
+                                    txn.transactionType === 'BILL_CANCELLED' ? 'bg-orange-100 text-orange-800' :
                                     'bg-gray-100 text-gray-800'
                                   }`}>
                                     {txn.transactionType === 'CREDIT_GIVEN' ? '📤 Credit Given' :
                                      txn.transactionType === 'CREDIT_RECEIVED' ? '📥 Received' :
                                      txn.transactionType === 'CHEQUE_BOUNCE' ? '❌ Bounce' :
+                                     txn.transactionType === 'BILL_CANCELLED' ? '🚫 Bill Cancelled' :
                                      txn.transactionType || txn.type || '-'}
                                   </span>
                                 </td>
@@ -2085,9 +2088,11 @@ const CreditManagement = () => {
                                   txn.transactionType === 'CREDIT_GIVEN' ? 'text-blue-700' :
                                   txn.transactionType === 'CREDIT_RECEIVED' ? 'text-green-700' :
                                   txn.transactionType === 'CHEQUE_BOUNCE' ? 'text-red-700' :
+                                  txn.transactionType === 'BILL_CANCELLED' ? 'text-orange-700' :
                                   'text-gray-700'
                                 }`}>
                                   {txn.transactionType === 'CREDIT_RECEIVED' ? '+' : 
+                                   txn.transactionType === 'BILL_CANCELLED' ? '+' :
                                    txn.transactionType === 'CHEQUE_BOUNCE' ? '-' : ''}
                                   ₹{Math.abs(txn.amount || 0).toLocaleString('en-IN')}
                                 </td>

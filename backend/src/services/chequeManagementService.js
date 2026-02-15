@@ -80,6 +80,8 @@ export const getAllCheques = async (filters = {}) => {
     amountMax,
     parentChequeId,
     isRecoveryCheque,
+    excludeBounced,
+    source,
     page = 1,
     limit = 50,
     sortBy = 'depositDate',
@@ -97,6 +99,18 @@ export const getAllCheques = async (filters = {}) => {
   // Filter by recovery cheque flag
   if (isRecoveryCheque !== undefined) {
     query.isRecoveryCheque = isRecoveryCheque === 'true' || isRecoveryCheque === true;
+  }
+
+  // Filter by source
+  if (source) {
+    query.source = source;
+  }
+
+  // By default, exclude bounced cheques from All Cheques list
+  // They have their own dedicated Bounce tab. Recovery cheques ARE included as normal cheques.
+  // Only apply excludeBounced when no specific status filter is set
+  if ((filters.excludeBounced === true || filters.excludeBounced === 'true') && !status) {
+    query.status = { $ne: 'Bounced' };
   }
 
   if (startDate || endDate) {
@@ -241,18 +255,20 @@ export const updateChequeStatus = async (chequeId, status, userId, remarks = '')
       // Subtract this recovery amount from parent's totalRecovered
       const newTotalRecovered = Math.max(0, (parentCheque.totalRecovered || 0) - cheque.recoveryAmount);
       
-      // Add this amount back to parent's outstanding
-      const newOutstanding = parentCheque.amount - newTotalRecovered;
+      // Include bounce fine in outstanding calculation
+      const bounceFine = parentCheque.bounceFine || 0;
+      const totalAmountWithFine = parentCheque.amount + bounceFine;
+      const newOutstanding = totalAmountWithFine - newTotalRecovered;
       
       await ChequeManagement.findByIdAndUpdate(parentCheque._id, {
         $set: {
           totalRecovered: newTotalRecovered,
-          outstandingAmount: newOutstanding,
+          outstandingAmount: Math.max(0, newOutstanding),
           status: newOutstanding > 0 ? 'Bounced' : 'Cleared'
         }
       });
       
-      console.log(`🔄 Recovery cheque ${cheque.chequeNumber} bounced - Added ₹${cheque.recoveryAmount} back to parent's outstanding`);
+      console.log(`🔄 Recovery cheque ${cheque.chequeNumber} bounced - Added ₹${cheque.recoveryAmount} back to parent's outstanding (fine: ₹${bounceFine})`);
     }
   }
 
@@ -265,8 +281,10 @@ export const updateChequeStatus = async (chequeId, status, userId, remarks = '')
       // Add this recovery amount back to parent's totalRecovered
       const newTotalRecovered = (parentCheque.totalRecovered || 0) + cheque.recoveryAmount;
       
-      // Reduce parent's outstanding
-      const newOutstanding = Math.max(0, parentCheque.amount - newTotalRecovered);
+      // Include bounce fine in outstanding calculation
+      const bounceFine = parentCheque.bounceFine || 0;
+      const totalAmountWithFine = parentCheque.amount + bounceFine;
+      const newOutstanding = Math.max(0, totalAmountWithFine - newTotalRecovered);
       
       await ChequeManagement.findByIdAndUpdate(parentCheque._id, {
         $set: {
@@ -276,7 +294,7 @@ export const updateChequeStatus = async (chequeId, status, userId, remarks = '')
         }
       });
       
-      console.log(`✅ Recovery cheque ${cheque.chequeNumber} cleared - Added ₹${cheque.recoveryAmount} to parent's recovered amount`);
+      console.log(`✅ Recovery cheque ${cheque.chequeNumber} cleared - Added ₹${cheque.recoveryAmount} to parent's recovered amount (fine: ₹${bounceFine})`);
     }
   }
 
@@ -674,6 +692,20 @@ export const createCheque = async (chequeData) => {
     }
   }
 
+  // Check for duplicate recovery cheque: same cheque number + same parent
+  if (chequeData.parentChequeId && chequeData.chequeNumber && chequeData.isRecoveryCheque) {
+    const existingRecovery = await ChequeManagement.findOne({
+      parentChequeId: chequeData.parentChequeId,
+      chequeNumber: chequeData.chequeNumber,
+      isRecoveryCheque: true
+    });
+    
+    if (existingRecovery) {
+      console.log(`⚠️ Recovery cheque ${chequeData.chequeNumber} already exists for parent ${chequeData.parentChequeId}`);
+      return existingRecovery;
+    }
+  }
+
   const cheque = await ChequeManagement.create(chequeData);
   console.log(`✅ Created new cheque: ${cheque.chequeNumber} (${cheque.source})`);
   return cheque;
@@ -723,20 +755,46 @@ export const deleteCheque = async (chequeId) => {
  * @param {number} limit - Max results
  */
 export const searchBouncedCheques = async (searchTerm, limit = 50) => {
-  // Build base query - just find bounced cheques
-  let query = { status: 'Bounced' };
+  // Build base query - find bounced cheques EXCLUDING recovery cheques
+  // Also include fully-recovered bounced cheques (status: Cleared but had bounceFine > 0)
+  // Recovery cheques that bounce should appear nested under their parent, not as top-level entries
+  const statusCondition = {
+    $or: [
+      { status: 'Bounced' },
+      // Fully recovered bounced cheques - they have bounceFine and status changed to Cleared
+      { status: 'Cleared', bounceFine: { $gt: 0 } }
+    ]
+  };
+
+  let query = { 
+    ...statusCondition,
+    isRecoveryCheque: { $ne: true },
+    source: { $ne: 'Bounce Recovery' }  // Also exclude by source for older records without flag
+  };
 
   // If search term provided, add search condition
   if (searchTerm && searchTerm.trim()) {
     const searchRegex = new RegExp(searchTerm.trim(), 'i');
+    const orConditions = [
+      { chequeNumber: searchRegex },
+      { bankName: searchRegex },
+      { retailerName: searchRegex },
+      { distributorName: searchRegex },
+      { shopName: searchRegex }
+    ];
+
+    // If search term is numeric, also match by amount
+    const numericSearch = parseFloat(searchTerm.trim());
+    if (!isNaN(numericSearch) && numericSearch > 0) {
+      orConditions.push({ amount: numericSearch });
+    }
+
     query = {
-      status: 'Bounced',
-      $or: [
-        { chequeNumber: searchRegex },
-        { bankName: searchRegex },
-        { retailerName: searchRegex },
-        { distributorName: searchRegex },
-        { shopName: searchRegex }
+      $and: [
+        statusCondition,
+        { isRecoveryCheque: { $ne: true } },
+        { source: { $ne: 'Bounce Recovery' } },
+        { $or: orConditions }
       ]
     };
   }
@@ -1026,4 +1084,80 @@ export const getChequeStats = async () => {
     pending: pendingStats[0] || { count: 0, amount: 0 },
     bounced: bouncedStats[0] || { count: 0, amount: 0 }
   };
+};
+
+/**
+ * Cleanup duplicate recovery cheques
+ * Finds recovery cheques with same chequeNumber + parentChequeId and removes the one with less info (Unknown retailer)
+ * Runs once on server startup
+ */
+export const cleanupDuplicateRecoveryCheques = async () => {
+  try {
+    // Find recovery cheques grouped by chequeNumber (regardless of parentChequeId)
+    // The duplicates have same chequeNumber but one has parentChequeId=null (bad, from auto-create) 
+    // and one has proper parentChequeId (good, from recovery modal)
+    const duplicates = await ChequeManagement.aggregate([
+      { $match: { source: 'Bounce Recovery' } },
+      { 
+        $group: { 
+          _id: '$chequeNumber', 
+          count: { $sum: 1 }, 
+          ids: { $push: '$_id' },
+          retailerNames: { $push: '$retailerName' },
+          parentIds: { $push: '$parentChequeId' }
+        } 
+      },
+      { $match: { count: { $gt: 1 } } }
+    ]);
+
+    let removed = 0;
+    for (const dup of duplicates) {
+      const cheques = await ChequeManagement.find({ _id: { $in: dup.ids } }).sort({ createdAt: 1 }).lean();
+      
+      // Keep the one with proper parentChequeId and retailer info, remove the "Unknown" ones
+      let keepIdx = -1;
+      for (let i = 0; i < cheques.length; i++) {
+        const hasParent = cheques[i].parentChequeId != null;
+        const hasName = cheques[i].retailerName && cheques[i].retailerName !== 'Unknown';
+        if (hasParent && hasName) {
+          keepIdx = i;
+          break;
+        }
+      }
+      // If no good one found, keep the first one
+      if (keepIdx === -1) keepIdx = 0;
+      
+      for (let i = 0; i < cheques.length; i++) {
+        if (i !== keepIdx) {
+          await ChequeManagement.findByIdAndDelete(cheques[i]._id);
+          removed++;
+          console.log(`🧹 Removed duplicate: ${cheques[i].chequeNumber} (${cheques[i].retailerName || 'Unknown'}) - kept ${cheques[keepIdx].retailerName || 'first'}`);
+        }
+      }
+    }
+
+    // Also remove orphaned recovery cheques with no parentChequeId and Unknown retailer
+    const orphans = await ChequeManagement.find({
+      source: 'Bounce Recovery',
+      parentChequeId: null,
+      retailerName: { $in: ['Unknown', null, ''] }
+    }).lean();
+
+    for (const orphan of orphans) {
+      await ChequeManagement.findByIdAndDelete(orphan._id);
+      removed++;
+      console.log(`🧹 Removed orphan recovery cheque: ${orphan.chequeNumber} (no parent, Unknown retailer)`);
+    }
+    
+    if (removed > 0) {
+      console.log(`🧹 Cleaned up ${removed} bad recovery cheques total`);
+    } else {
+      console.log('✅ No duplicate/orphan recovery cheques found');
+    }
+    
+    return { removed };
+  } catch (error) {
+    console.error('❌ Error cleaning up recovery cheques:', error.message);
+    return { removed: 0, error: error.message };
+  }
 };

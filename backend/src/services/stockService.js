@@ -12,6 +12,76 @@ import PickListExtracted from '../models/PickListExtracted.js';
 import mongoose from 'mongoose';
 
 /**
+ * Find product by code with MRP-based disambiguation.
+ * When multiple products share a code prefix (e.g., KNW115 vs KNW115NF),
+ * uses item.mrp to pick the correct product.
+ * 
+ * @param {string} code - The product code to match
+ * @param {number|string|null} itemMrp - MRP from picklist item (for disambiguation)
+ * @param {Object|null} session - Optional MongoDB session
+ * @returns {Object|null} - Matched product or null
+ */
+const findProductByCodeWithMrp = async (code, itemMrp = null, session = null) => {
+  // Step 1: Try exact code match first
+  let query = Product.findOne({ code: code });
+  if (session) query = query.session(session);
+  const exactMatch = await query;
+
+  // If no MRP provided for disambiguation, return exact match (or try regex fallback)
+  if (itemMrp == null || itemMrp === 0) {
+    if (exactMatch) return exactMatch;
+    // Fallback: try regex patterns for codes with slashes (e.g., "ABC/XYZ")
+    let fallbackQuery = Product.findOne({
+      $or: [
+        { code: { $regex: `^${code}/`, $options: 'i' } },
+        { code: { $regex: `/${code}$`, $options: 'i' } }
+      ]
+    });
+    if (session) fallbackQuery = fallbackQuery.session(session);
+    return await fallbackQuery;
+  }
+
+  // Step 2: We have MRP — verify exact match's MRP
+  const mrpNum = parseFloat(itemMrp);
+  if (exactMatch) {
+    const productMrp = parseFloat(exactMatch.mrp) || 0;
+    if (productMrp === mrpNum) {
+      return exactMatch; // Perfect match: code + MRP both match
+    }
+    // MRP mismatch! Try to find the correct product by a different code with matching MRP
+    console.log(`⚠️ MRP mismatch for code "${code}": Product MRP=₹${productMrp}, Picklist MRP=₹${mrpNum}. Searching alternatives...`);
+  }
+
+  // Step 3: Find all products whose code starts with or contains this code, then filter by MRP
+  let altQuery = Product.find({
+    $or: [
+      { code: code },
+      { code: { $regex: `^${code}`, $options: 'i' } },  // e.g., KNW115 matches KNW115NF
+      { code: { $regex: `^${code}/`, $options: 'i' } },
+      { code: { $regex: `/${code}$`, $options: 'i' } }
+    ]
+  });
+  if (session) altQuery = altQuery.session(session);
+  const candidates = await altQuery;
+
+  if (candidates.length <= 1) {
+    // Only one candidate (or none) — return it even if MRP doesn't match
+    return exactMatch || (candidates.length === 1 ? candidates[0] : null);
+  }
+
+  // Multiple candidates found — use MRP to disambiguate
+  const mrpMatch = candidates.find(p => parseFloat(p.mrp) === mrpNum);
+  if (mrpMatch) {
+    console.log(`✅ MRP disambiguation: Code "${code}" + MRP ₹${mrpNum} → matched "${mrpMatch.code}" (${mrpMatch.brandFullName})`);
+    return mrpMatch;
+  }
+
+  // No MRP match among candidates — return exact match if exists, else first candidate
+  console.log(`⚠️ No MRP match found among ${candidates.length} candidates for code "${code}" MRP ₹${mrpNum}. Using exact match.`);
+  return exactMatch || candidates[0];
+};
+
+/**
  * Convert boxes.pieces format to TOTAL PIECES
  * Example: 5.06 with packSize 24 = 5 boxes + 6 pieces = (5 × 24) + 6 = 126 pieces
  */
@@ -412,14 +482,8 @@ export const reduceStockForPickList = async (pickListId) => {
         // Extract actual product code from itemCode (remove prefix like "1.00.")
         const actualCode = item.itemName || item.itemCode.split('.').pop();
         
-        // Find product by item code
-        const product = await Product.findOne({ 
-          $or: [
-            { code: actualCode },
-            { code: { $regex: `^${actualCode}/`, $options: 'i' } },
-            { code: { $regex: `/${actualCode}$`, $options: 'i' } }
-          ]
-        });
+        // Find product by item code (with MRP disambiguation)
+        const product = await findProductByCodeWithMrp(actualCode, item.mrp);
         
         if (!product) {
           console.warn(`⚠️ Product not found: ${actualCode}`);
@@ -541,14 +605,8 @@ export const validateStockForPickList = async (pickListId) => {
       // Extract actual product code
       const actualCode = item.itemName || item.itemCode.split('.').pop();
       
-      // Find product by item code
-      const product = await Product.findOne({ 
-        $or: [
-          { code: actualCode },
-          { code: { $regex: `^${actualCode}/`, $options: 'i' } },
-          { code: { $regex: `/${actualCode}$`, $options: 'i' } }
-        ]
-      });
+      // Find product by item code (with MRP disambiguation)
+      const product = await findProductByCodeWithMrp(actualCode, item.mrp);
       
       if (!product) {
         insufficientStockItems.push({
@@ -669,14 +727,8 @@ export const reduceStockBySellQty = async (pickListId) => {
       
       console.log(`🔍 Checking item: ${actualCode} (sellQty: ${item.sellQty})`);
       
-      // Find product by item code
-      const product = await Product.findOne({ 
-        $or: [
-          { code: actualCode },
-          { code: { $regex: `^${actualCode}/`, $options: 'i' } },
-          { code: { $regex: `/${actualCode}$`, $options: 'i' } }
-        ]
-      });
+      // Find product by item code (with MRP disambiguation)
+      const product = await findProductByCodeWithMrp(actualCode, item.mrp);
       
       if (!product) {
         console.log(`❌ Product not found: ${actualCode}`);
@@ -831,14 +883,8 @@ export const reduceStockForItems = async (items, session = null) => {
 
       const actualCode = item.itemCode || item.itemName;
 
-      const findQuery = Product.findOne({
-        $or: [
-          { code: actualCode },
-          { code: { $regex: `^${actualCode}/`, $options: 'i' } },
-          { code: { $regex: `/${actualCode}$`, $options: 'i' } }
-        ]
-      });
-      const product = session ? await findQuery.session(session) : await findQuery;
+      // Find product by item code (with MRP disambiguation)
+      const product = await findProductByCodeWithMrp(actualCode, item.mrp, session);
 
       if (!product) {
         insufficientStockItems.push({
@@ -978,25 +1024,39 @@ export const reduceStockForItemsBulk = async (items, session = null) => {
     // Step 1: Get all unique item codes
     const itemCodes = [...new Set(items.map(i => i.itemCode || i.itemName).filter(Boolean))];
     
-    // Step 2: Fetch ALL products in ONE query using $in
+    // Step 2: Fetch ALL products in ONE query using $in (broader match for disambiguation)
     const products = await Product.find({
       $or: [
         { code: { $in: itemCodes } },
+        { code: { $regex: `^(${itemCodes.join('|')})`, $options: 'i' } },  // Prefix match for MRP disambiguation
         { code: { $regex: `^(${itemCodes.join('|')})/`, $options: 'i' } },
         { code: { $regex: `/(${itemCodes.join('|')})$`, $options: 'i' } }
       ]
     }).session(session || null).lean();
 
-    // Step 3: Create product lookup map for O(1) access
+    // Step 3: Create product lookup map with MRP disambiguation
+    // Build map: code -> product (or code -> [products] when multiple match)
     const productMap = new Map();
+    const productsByPrefix = new Map(); // code prefix -> [products] for MRP disambiguation
+    
     products.forEach(p => {
       productMap.set(p.code, p);
-      // Also map by partial codes
+      // Also map by partial codes (for slash-separated codes)
       const parts = p.code?.split('/') || [];
       parts.forEach(part => {
         if (!productMap.has(part)) productMap.set(part, p);
       });
     });
+    
+    // Build prefix map for MRP disambiguation
+    for (const code of itemCodes) {
+      const matchingProducts = products.filter(p => 
+        p.code === code || p.code.toUpperCase().startsWith(code.toUpperCase())
+      );
+      if (matchingProducts.length > 1) {
+        productsByPrefix.set(code, matchingProducts);
+      }
+    }
 
     console.log(`  📦 Found ${products.length} products for ${itemCodes.length} codes`);
 
@@ -1008,7 +1068,18 @@ export const reduceStockForItemsBulk = async (items, session = null) => {
       if (!item.sellQty || item.sellQty <= 0) continue;
 
       const code = item.itemCode || item.itemName;
-      const product = productMap.get(code);
+      let product = productMap.get(code);
+
+      // MRP disambiguation: if multiple products share this code prefix, use MRP to pick correct one
+      if (item.mrp && productsByPrefix.has(code)) {
+        const candidates = productsByPrefix.get(code);
+        const mrpNum = parseFloat(item.mrp);
+        const mrpMatch = candidates.find(p => parseFloat(p.mrp) === mrpNum);
+        if (mrpMatch) {
+          console.log(`  ✅ MRP disambiguation (bulk): Code "${code}" + MRP ₹${mrpNum} → matched "${mrpMatch.code}" (${mrpMatch.brandFullName})`);
+          product = mrpMatch;
+        }
+      }
 
       if (!product) {
         // Will handle missing products in the next step

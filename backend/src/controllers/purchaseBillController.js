@@ -130,3 +130,35 @@ export const deletePurchaseBill = async (req, res) => {
     });
   }
 };
+
+/**
+ * Standalone return: return any product (not tied to a bill item)
+ * POST /api/purchase-bills/return-standalone
+ */
+export const returnProductStandalone = async (req, res) => {
+  try {
+    const result = await purchaseBillService.returnProductStandalone(req.body, req.user._id);
+    res.status(200).json(result);
+  } catch (error) {
+    console.error('❌ Error processing standalone return:', error);
+    res.status(400).json({
+      success: false,
+      message: error.message
+    });
+  }};
+
+/**
+ * Return any product within an existing purchase bill
+ * POST /api/purchase-bills/:id/return-product
+ */
+export const returnAnyProductInBill = async (req, res) => {
+  try {
+    const result = await purchaseBillService.returnAnyProductInBill(req.params.id, req.body, req.user._id);
+    res.status(200).json(result);
+  } catch (error) {
+    console.error('\u274c Error processing in-bill return:', error);
+    res.status(400).json({
+      success: false,
+      message: error.message
+    });
+  }};

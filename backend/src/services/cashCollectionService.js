@@ -13,6 +13,7 @@ import CreditManagement from '../models/CreditManagement.js';
 import * as cashManagementService from './cashManagementService.js';
 import * as creditManagementService from './creditManagementService.js';
 import { createLedgerEntry } from './creditLedgerService.js';
+import { boxesPiecesToTotalPieces, totalPiecesToBoxesPieces } from './stockService.js';
 
 /**
  * Helper to extract ObjectId from string, object, or populated document
@@ -478,19 +479,21 @@ export const submitCashCollection = async (collectionData) => {
     // Get RGB Total Sell Qty from pickListTotals (extracted from PDF's "Total of RGB" row)
     let rgbTotalSellQty = driverLoad.pickListTotals?.rgbTotalSellQty || 0;
     
-    // FALLBACK: If rgbTotalSellQty is 0, calculate from RGB items in pickListItems
+    // FALLBACK: If rgbTotalSellQty is 0, calculate from RGB items in pickListItems (using pcs format)
     if (rgbTotalSellQty === 0 && driverLoad.pickListItems && driverLoad.pickListItems.length > 0) {
-      const rgbItemsTotal = driverLoad.pickListItems
+      const rgbItems = driverLoad.pickListItems
         .filter(item => {
           const cat1 = (item.category1 || '').toUpperCase();
           const cat2 = (item.category2 || '').toUpperCase();
           return cat1.includes('RGB') || cat2.includes('RGB');
-        })
-        .reduce((sum, item) => sum + (item.sellQty || 0), 0);
+        });
+      // Sum in total pieces then convert back to boxes.pieces
+      const totalSellPieces = rgbItems.reduce((sum, item) => sum + boxesPiecesToTotalPieces(item.sellQty || 0, 24), 0);
+      const rgbItemsTotal = totalPiecesToBoxesPieces(totalSellPieces, 24);
       
       if (rgbItemsTotal > 0) {
         rgbTotalSellQty = rgbItemsTotal;
-        console.log(`🍾 [RGB FALLBACK] Calculated from items: ${rgbTotalSellQty}`);
+        console.log(`🍾 [RGB FALLBACK] Calculated from items (pcs format): ${rgbTotalSellQty}`);
       }
     }
     
@@ -501,9 +504,13 @@ export const submitCashCollection = async (collectionData) => {
     console.log(`   - RGB Total Sell Qty (from PDF): ${rgbTotalSellQty}`);
     console.log(`   - Empty Bottles Received (driver input): ${driverEmptyBottlesReceived}`);
     
-    // Calculate day-wise short/more
+    // Calculate day-wise short/more using PCS FORMAT (boxes.pieces, pack=24)
+    // Convert to total pieces, subtract, convert back
     // Positive = Short (driver needs to return more), Negative = More (driver returned extra)
-    const dayWiseShortMore = rgbTotalSellQty - driverEmptyBottlesReceived;
+    const sellPieces = boxesPiecesToTotalPieces(rgbTotalSellQty, 24);
+    const receivedPieces = boxesPiecesToTotalPieces(driverEmptyBottlesReceived, 24);
+    const diffPieces = sellPieces - receivedPieces;
+    const dayWiseShortMore = diffPieces >= 0 ? totalPiecesToBoxesPieces(diffPieces, 24) : -totalPiecesToBoxesPieces(Math.abs(diffPieces), 24);
     
     // Get previous cumulative from last RGB tracking entry for this driver
     const RGBTracking = (await import('../models/RGBTracking.js')).default;
@@ -513,11 +520,26 @@ export const submitCashCollection = async (collectionData) => {
     }).sort({ date: -1 }).limit(1);
     
     const previousCumulative = previousRGBEntry?.cumulativeShortMore || 0;
-    const cumulativeShortMore = previousCumulative + dayWiseShortMore;
+    // Cumulative also done in pcs format
+    const cumSellPieces = boxesPiecesToTotalPieces(Math.abs(previousCumulative), 24) * (previousCumulative >= 0 ? 1 : -1);
+    const cumPieces = cumSellPieces + diffPieces;
+    const cumulativeShortMore = cumPieces >= 0 ? totalPiecesToBoxesPieces(cumPieces, 24) : -totalPiecesToBoxesPieces(Math.abs(cumPieces), 24);
     
     // Store in cash collection for backward compatibility
+    // RGB loaded also needs pcs format conversion
+    let rgbTotalLoaded = driverLoad.pickListTotals?.rgbTotalLoQty || 0;
+    if (rgbTotalLoaded === 0 && driverLoad.pickListItems?.length > 0) {
+      const rgbLoadItems = driverLoad.pickListItems.filter(item => {
+        const cat1 = (item.category1 || '').toUpperCase();
+        const cat2 = (item.category2 || '').toUpperCase();
+        return cat1.includes('RGB') || cat2.includes('RGB');
+      });
+      const totalLoadPieces = rgbLoadItems.reduce((sum, item) => sum + boxesPiecesToTotalPieces(item.loQty || 0, 24), 0);
+      rgbTotalLoaded = totalPiecesToBoxesPieces(totalLoadPieces, 24);
+    }
+    
     cashCollection.rgbCalculation = {
-      totalRGBLoaded: driverLoad.pickListTotals?.rgbTotalLoQty || 0,
+      totalRGBLoaded: rgbTotalLoaded,
       sellQty: rgbTotalSellQty,
       actualReturn: driverEmptyBottlesReceived,
       expectedReturn: rgbTotalSellQty,
@@ -646,6 +668,14 @@ const autoCreateChequesFromAllocations = async (collection, allocations, source)
         continue;
       }
 
+      // SKIP: Don't auto-create cheques for Bounce Recovery source.
+      // Recovery cheques are created properly from Cheque Management → Record Recovery modal
+      // with correct parentChequeId, retailer info, etc. Auto-creating here causes duplicates.
+      if (source === 'Bounce Recovery') {
+        console.log(`⏭️ Skipping auto-create for Bounce Recovery cheque ${allocation.chequeNumber} - handled by Cheque Management`);
+        continue;
+      }
+
       // Check for duplicates by cheque number
       const existingCheque = await ChequeManagement.findOne({
         chequeNumber: allocation.chequeNumber
@@ -678,12 +708,21 @@ const autoCreateChequesFromAllocations = async (collection, allocations, source)
         autoCreated: true,
         createdFrom: 'Cash Collection Auto-Sync',
         
-        // Status based on source
-        status: source === 'Bounce Recovery' ? 'Bounced' : 'Pending',
+        // Status - Bounce Recovery cheques start as Pending (not Bounced)
+        status: 'Pending',
         
         // Recovery tracking - Initialize properly
         totalRecovered: 0,
         outstandingAmount: allocation.chequeAmount,
+        
+        // Bounce Recovery: mark as recovery cheque and link to parent bounced cheque
+        ...(source === 'Bounce Recovery' && {
+          isRecoveryCheque: true,
+          parentChequeId: allocation.bouncedChequeId || null,
+          bounceRecoveryMethod: 'Cheque',
+          recoveryAmount: allocation.chequeAmount,
+          recoveryDate: allocation.chequeDate || collection.collectionDate || new Date()
+        }),
         
         // Additional details
         remarks: allocation.remarks || `Auto-created from ${source}`,
@@ -841,6 +880,7 @@ export const getCashCollectionById = async (collectionId) => {
     combinedCashCoins: collection.commonCollection?.combinedCashCoins,
     combinedCashTotal: collection.commonCollection?.combinedCashTotal
   }, null, 2));
+  console.log('📥 [FETCH DEBUG] Bounce Received Allocations:', JSON.stringify(collection.bounceReceivedAllocations, null, 2));
 
   return collection;
 };
@@ -1581,15 +1621,21 @@ export const getDriverCashStats = async (driverId, startDate, endDate) => {
               const cat2 = (item.category2 || '').toUpperCase();
               return cat1.includes('RGB') || cat2.includes('RGB');
             });
-            sellQty = rgbItems.reduce((sum, item) => sum + (item.sellQty || 0), 0);
-            totalLoaded = rgbItems.reduce((sum, item) => sum + (item.loQty || 0), 0);
-            console.log(`📊 RGB Fallback calculation: sellQty=${sellQty}, loQty=${totalLoaded}`);
+            // Sum in pcs format: convert to pieces, sum, convert back
+            const totalSellPieces = rgbItems.reduce((sum, item) => sum + boxesPiecesToTotalPieces(item.sellQty || 0, 24), 0);
+            sellQty = totalPiecesToBoxesPieces(totalSellPieces, 24);
+            const totalLoadPieces = rgbItems.reduce((sum, item) => sum + boxesPiecesToTotalPieces(item.loQty || 0, 24), 0);
+            totalLoaded = totalPiecesToBoxesPieces(totalLoadPieces, 24);
+            console.log(`📊 RGB Fallback (pcs): sellQty=${sellQty}, loQty=${totalLoaded}`);
           }
         }
       }
       
-      // Recalculate short with correct sellQty
-      const dayWiseShort = sellQty - actualReturn;
+      // Recalculate short with correct sellQty — PCS FORMAT
+      const _sellPcs = boxesPiecesToTotalPieces(sellQty, 24);
+      const _retPcs = boxesPiecesToTotalPieces(actualReturn, 24);
+      const _diffPcs = _sellPcs - _retPcs;
+      const dayWiseShort = _diffPcs >= 0 ? totalPiecesToBoxesPieces(_diffPcs, 24) : -totalPiecesToBoxesPieces(Math.abs(_diffPcs), 24);
       
       stats.rgbStats = {
         totalLoaded: totalLoaded,
@@ -1822,9 +1868,36 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
   }
 
   if (details.bounceReceivedAllocations !== undefined) {
+    console.log(`⚠️ Saving ${details.bounceReceivedAllocations.length} bounce received allocations`);
+    console.log('⚠️ DEBUG: RAW bounce allocations from frontend:', JSON.stringify(details.bounceReceivedAllocations, null, 2));
+    
     // Bounce received allocations need customer creation for credit ledger
     updateData.bounceReceivedAllocations = await processAllocationsWithCustomerCreation(details.bounceReceivedAllocations);
-    console.log(`⚠️ Saving ${details.bounceReceivedAllocations.length} bounce received allocations`);
+    
+    console.log('⚠️ DEBUG: Bounce allocations AFTER processAllocationsWithCustomerCreation:', JSON.stringify(updateData.bounceReceivedAllocations, null, 2));
+    
+    // Ensure all bounce-specific fields are explicitly preserved
+    updateData.bounceReceivedAllocations = updateData.bounceReceivedAllocations.map(alloc => {
+      const { id, ...rest } = alloc; // Remove React's 'id' key (not Mongoose '_id')
+      return {
+        ...rest,
+        // Explicitly include bounce-specific fields that might get lost
+        bouncedChequeId: alloc.bouncedChequeId || null,
+        bouncedChequeNumber: alloc.bouncedChequeNumber || '',
+        customerName: alloc.customerName || '',
+        originalAmount: alloc.originalAmount || 0,
+        originalBankName: alloc.originalBankName || '',
+        totalAmount: alloc.totalAmount || ((alloc.cashAmount || 0) + (alloc.chequeAmount || 0)),
+        outstandingBefore: alloc.outstandingBefore || 0,
+        outstandingAfter: alloc.outstandingAfter || 0,
+        recoveryMethod: alloc.recoveryMethod || (alloc.cashAmount > 0 ? 'Cash' : 'Cheque'),
+        recoveryBankName: alloc.recoveryBankName || '',
+        status: alloc.status || 'Pending',
+        recoveryData: alloc.recoveryData || null
+      };
+    });
+    
+    console.log('⚠️ DEBUG: FINAL bounce allocations to save:', JSON.stringify(updateData.bounceReceivedAllocations, null, 2));
   }
 
   // ✅ BILL CANCELLED ALLOCATIONS (Counter Sales)
@@ -2026,7 +2099,7 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
   console.log(`   - Credit Received: ${updatedCollection.creditReceivedAllocations?.length || 0}`);
   console.log(`   - Bounce Received: ${updatedCollection.bounceReceivedAllocations?.length || 0}`);
   console.log(`   - Bill Cancelled: ${updatedCollection.billCancelledAllocations?.length || 0}`);
-
+  console.log('📊 DEBUG: Saved Bounce Allocations:', JSON.stringify(updatedCollection.bounceReceivedAllocations, null, 2));
   // ============================
   // AUTO-CREATE CASH MANAGEMENT ENTRIES
   // ============================
@@ -3606,6 +3679,7 @@ export const getCashAllocations = async (filters = {}) => {
   
   const collections = await CashCollection.find(query)
     .populate('driverId', 'name')
+    .populate('driverLoadId', 'loadNumber pickListNumber driverName')
     .sort({ collectionDate: -1 })
     .lean();  // OPTIMIZATION: Use lean() for read-only queries
   
@@ -3627,10 +3701,12 @@ export const getCashAllocations = async (filters = {}) => {
   };
   
   for (const collection of collections) {
-    const driverName = collection.driverId?.name || 'Unknown Driver';
+    const driverName = collection.driverId?.name || collection.driverName || 'Unknown Driver';
     const driverId = collection.driverId?._id?.toString();
     const collectionDate = collection.collectionDate;
     const collectionId = collection._id?.toString();
+    const loadNum = collection.driverLoadId?.loadNumber || collection.loadNumber || '';
+    const pickListNum = collection.driverLoadId?.pickListNumber || collection.picklistCollection?.pickListNumber || '';
     
     // Get root-level denominations as primary fallback (this is where driver app stores them)
     const rootDenoms = collection.denominations || [];
@@ -3659,15 +3735,15 @@ export const getCashAllocations = async (filters = {}) => {
         driverName,
         date: collectionDate,
         collectionDate,
-        customerName: 'Picklist Collection',
+        customerName: `Picklist Collection`,
         customerPhone: '',
         customerType: 'Picklist',
         amount: picklistCash,
         denominations: normalizeDenominations(picklistDenoms),
         coins: picklistCoins,
-        billNumber: 'N/A',
-        pickListNumber: collection.picklistCollection?.pickListNumber || 'N/A',
-        loadNumber: collection.driverLoadId?.loadNumber || collection.dispatchId?.dispatchNumber || 'N/A',
+        billNumber: pickListNum || '',
+        pickListNumber: pickListNum || '',
+        loadNumber: loadNum || '',
         remarks: 'Picklist Cash Collection',
         isSegregated: collection.segregationStatus === 'Fully Segregated',
         status: collection.segregationStatus === 'Fully Segregated' ? 'Segregated' : 'Pending Bifurcation',
@@ -3701,9 +3777,9 @@ export const getCashAllocations = async (filters = {}) => {
         amount: manualCash,
         denominations: normalizeDenominations(manualDenoms),
         coins: manualCoins,
-        billNumber: 'Manual-' + collectionId?.substring(0, 8),
-        pickListNumber: 'N/A',
-        loadNumber: collection.driverLoadId?.loadNumber || 'N/A',
+        billNumber: '',
+        pickListNumber: '',
+        loadNumber: loadNum || '',
         remarks: 'Manual Products Cash Collection',
         isSegregated: collection.segregationStatus === 'Fully Segregated',
         status: collection.segregationStatus === 'Fully Segregated' ? 'Segregated' : 'Pending Bifurcation',
@@ -3775,9 +3851,9 @@ export const getCashAllocations = async (filters = {}) => {
         amount: creditReceivedCash,
         denominations: normalizeDenominations(creditReceivedDenoms),
         coins: creditReceivedCoins,
-        billNumber: 'CR-' + collectionId?.substring(0, 8),
-        pickListNumber: 'N/A',
-        loadNumber: collection.driverLoadId?.loadNumber || 'N/A',
+        billNumber: '',
+        pickListNumber: '',
+        loadNumber: loadNum || '',
         remarks: 'Credit Received - Previous Dues Collection',
         isSegregated: true,
         status: 'Credit Received',
@@ -3808,9 +3884,9 @@ export const getCashAllocations = async (filters = {}) => {
         amount: bounceReceivedCash,
         denominations: normalizeDenominations(bounceReceivedDenoms),
         coins: bounceReceivedCoins,
-        billNumber: 'BR-' + collectionId?.substring(0, 8),
-        pickListNumber: 'N/A',
-        loadNumber: collection.driverLoadId?.loadNumber || 'N/A',
+        billNumber: '',
+        pickListNumber: '',
+        loadNumber: loadNum || '',
         remarks: 'Bounce Received - Bounced Cheque Recovery',
         isSegregated: true,
         status: 'Bounce Received',
@@ -3902,7 +3978,7 @@ export const getDriverWiseRGBStats = async (startDate, endDate) => {
   // Get ALL collections (not just RGB) for complete stats
   const collections = await CashCollection.find(query)
     .populate('driverId', 'name phone')
-    .populate('driverLoadId', 'pickListTotals pickListItems counterSalesTotals')
+    .populate('driverLoadId', 'pickListTotals pickListItems counterSalesTotals counterSalesOrders loadNumber')
     .sort({ collectionDate: -1 })
     .lean();  // OPTIMIZATION: Use lean() for read-only queries
   
@@ -3939,12 +4015,19 @@ export const getDriverWiseRGBStats = async (startDate, endDate) => {
             const cat2 = (item.category2 || '').toUpperCase();
             return cat1.includes('RGB') || cat2.includes('RGB');
           });
-          sellQty = rgbItems.reduce((sum, item) => sum + (item.sellQty || 0), 0);
-          totalLoaded = rgbItems.reduce((sum, item) => sum + (item.loQty || 0), 0);
+          // Sum in pcs format
+          const totalSellPieces = rgbItems.reduce((sum, item) => sum + boxesPiecesToTotalPieces(item.sellQty || 0, 24), 0);
+          sellQty = totalPiecesToBoxesPieces(totalSellPieces, 24);
+          const totalLoadPieces = rgbItems.reduce((sum, item) => sum + boxesPiecesToTotalPieces(item.loQty || 0, 24), 0);
+          totalLoaded = totalPiecesToBoxesPieces(totalLoadPieces, 24);
         }
       }
       
-      dayWiseShort = sellQty - actualReturn;
+      // PCS FORMAT subtraction
+      const _sp = boxesPiecesToTotalPieces(sellQty, 24);
+      const _rp = boxesPiecesToTotalPieces(actualReturn, 24);
+      const _dp = _sp - _rp;
+      dayWiseShort = _dp >= 0 ? totalPiecesToBoxesPieces(_dp, 24) : -totalPiecesToBoxesPieces(Math.abs(_dp), 24);
     }
     
     // ========== SALE DETAILS CALCULATION ==========
@@ -3960,6 +4043,20 @@ export const getDriverWiseRGBStats = async (startDate, endDate) => {
     // Bill Cancel Amount
     const billCancelAmount = collection.totalBillCancelAmount || 
                              collection.grandTotals?.totalBillCancelAmount || 0;
+    
+    // ========== QUANTITY CALCULATIONS ==========
+    // Picklist Loaded Qty (from DriverLoad pickListTotals)
+    const picklistLoadedQty = collection.driverLoadId?.pickListTotals?.totalLoQty || 0;
+    // Picklist Sell Qty
+    const picklistSellQty = collection.driverLoadId?.pickListTotals?.totalSellQty || 0;
+    // Picklist Return (Load-In) Qty
+    const picklistReturnQty = collection.driverLoadId?.pickListTotals?.totalLoadInQty || 0;
+    // Counter Sale Items count
+    const counterSaleItemCount = collection.driverLoadId?.counterSalesTotals?.totalItems || 
+                                  collection.counterSalesCollection?.orders?.reduce((sum, o) => sum + (o.items?.length || 0), 0) || 0;
+    // Bill Cancel Items count
+    const billCancelItemCount = (collection.billCancelItems?.length || 0) + 
+                                 (collection.combinedCollection?.billCancelItems?.length || 0);
     
     // Net Sales (after bill cancel)
     const netPicklistSale = picklistSale - billCancelAmount;
@@ -4010,6 +4107,12 @@ export const getDriverWiseRGBStats = async (startDate, endDate) => {
         netCounterSale: 0,
         totalSaleAmount: 0,
         netTotalSale: 0,
+        // Qty Details
+        totalPicklistLoadedQty: 0,
+        totalPicklistSellQty: 0,
+        totalPicklistReturnQty: 0,
+        totalCounterSaleItems: 0,
+        totalBillCancelItems: 0,
         // Meta
         collectionsCount: 0,
         latestCollectionDate: null
@@ -4041,6 +4144,13 @@ export const getDriverWiseRGBStats = async (startDate, endDate) => {
     stats.netCounterSale += netCounterSale;
     stats.totalSaleAmount += totalSaleAmount;
     stats.netTotalSale += netTotalSale;
+    
+    // Qty Details 
+    stats.totalPicklistLoadedQty += picklistLoadedQty;
+    stats.totalPicklistSellQty += picklistSellQty;
+    stats.totalPicklistReturnQty += picklistReturnQty;
+    stats.totalCounterSaleItems += counterSaleItemCount;
+    stats.totalBillCancelItems += billCancelItemCount;
     
     stats.collectionsCount++;
     
@@ -4077,11 +4187,18 @@ export const getDriverWiseRGBStats = async (startDate, endDate) => {
     netPicklistSale: acc.netPicklistSale + driver.netPicklistSale,
     netCounterSale: acc.netCounterSale + driver.netCounterSale,
     totalSaleAmount: acc.totalSaleAmount + driver.totalSaleAmount,
-    netTotalSale: acc.netTotalSale + driver.netTotalSale
+    netTotalSale: acc.netTotalSale + driver.netTotalSale,
+    // Qty Totals
+    totalPicklistLoadedQty: acc.totalPicklistLoadedQty + driver.totalPicklistLoadedQty,
+    totalPicklistSellQty: acc.totalPicklistSellQty + driver.totalPicklistSellQty,
+    totalPicklistReturnQty: acc.totalPicklistReturnQty + driver.totalPicklistReturnQty,
+    totalCounterSaleItems: acc.totalCounterSaleItems + driver.totalCounterSaleItems,
+    totalBillCancelItems: acc.totalBillCancelItems + driver.totalBillCancelItems
   }), { 
     totalLoaded: 0, totalSold: 0, totalReturned: 0, totalDayWiseShort: 0, totalCumulativeShort: 0,
     totalExpectedCash: 0, totalCashCollected: 0, totalChequeCollected: 0, totalCreditGiven: 0, totalBillCancel: 0, totalCashShortMore: 0,
-    totalPicklistSale: 0, totalCounterSale: 0, netPicklistSale: 0, netCounterSale: 0, totalSaleAmount: 0, netTotalSale: 0
+    totalPicklistSale: 0, totalCounterSale: 0, netPicklistSale: 0, netCounterSale: 0, totalSaleAmount: 0, netTotalSale: 0,
+    totalPicklistLoadedQty: 0, totalPicklistSellQty: 0, totalPicklistReturnQty: 0, totalCounterSaleItems: 0, totalBillCancelItems: 0
   });
   
   return {

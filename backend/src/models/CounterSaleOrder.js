@@ -103,6 +103,11 @@ const counterSaleOrderSchema = new mongoose.Schema({
   },
   approvedAt: Date,
   notes: String,
+  // Who created this bill (person name from dropdown)
+  whoCreated: {
+    type: String,
+    default: null
+  },
   // PDF Bill fields
   billPdfPath: String,
   billPdfFileName: String,

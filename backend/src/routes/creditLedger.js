@@ -482,13 +482,22 @@ router.get('/search-invoices', async (req, res) => {
     console.log('[GET /search-invoices] Search:', search, 'Type:', customerType);
 
     // Search in CreditLedger for invoices matching search term
+    const orConditions = [
+      { invoiceNumber: { $regex: search, $options: 'i' } },
+      { customerName: { $regex: search, $options: 'i' } }
+    ];
+
+    // If search term is numeric, also match by amount
+    const numericSearch = parseFloat(search);
+    if (!isNaN(numericSearch) && numericSearch > 0) {
+      orConditions.push({ amount: numericSearch });
+      orConditions.push({ amount: -numericSearch });
+    }
+
     const query = {
       invoiceNumber: { $exists: true, $ne: null },
       transactionType: 'CREDIT_GIVEN', // Only get credit invoices
-      $or: [
-        { invoiceNumber: { $regex: search, $options: 'i' } },
-        { customerName: { $regex: search, $options: 'i' } }
-      ]
+      $or: orConditions
     };
 
     // Filter by customer type if specified (Retailer/Wholesaler only, not CounterSale)

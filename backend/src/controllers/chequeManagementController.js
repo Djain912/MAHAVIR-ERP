@@ -24,6 +24,8 @@ export const getAllCheques = async (req, res) => {
       amountMax: req.query.amountMax,
       parentChequeId: req.query.parentChequeId,
       isRecoveryCheque: req.query.isRecoveryCheque,
+      excludeBounced: req.query.excludeBounced,
+      source: req.query.source,
       page: parseInt(req.query.page) || 1,
       limit: parseInt(req.query.limit) || 50,
       sortBy: req.query.sortBy || 'depositDate',

@@ -6,11 +6,11 @@
 Created separate environment files for **local** and **production**:
 
 **Admin Dashboard:**
-- `.env` → Local: `http://192.168.0.130:5000/api`
+- `.env` → Local: `http://192.168.0.155130:5000/api`
 - `.env.production` → Production: `https://mahvirbackend.onrender.com/api`
 
 **Counter Sale App:**
-- `.env` → Local: `http://192.168.0.130:5000/api`
+- `.env` → Local: `http://192.168.0.155130:5000/api`
 - `.env.production` → Production: `https://mahvirbackend.onrender.com/api`
 
 **Driver App:**
@@ -108,7 +108,7 @@ MAHAVIR-ERP/
 ## 🔍 VERIFICATION
 
 ### Check Environment in Browser Console:
-- **Local:** `🌐 Admin Dashboard API URL: http://192.168.0.130:5000/api`
+- **Local:** `🌐 Admin Dashboard API URL: http://192.168.0.155130:5000/api`
 - **Production:** `🌐 Admin Dashboard API URL: https://mahvirbackend.onrender.com/api`
 
 ### Test Locally:
@@ -138,7 +138,7 @@ Edit `driver-cash-app/.env`:
 # EXPO_PUBLIC_API_URL=https://mahvirbackend.onrender.com/api
 
 # Uncomment local:
-EXPO_PUBLIC_API_URL=http://192.168.0.130:5000/api
+EXPO_PUBLIC_API_URL=http://192.168.0.155130:5000/api
 ```
 
 Then restart: `npm start`

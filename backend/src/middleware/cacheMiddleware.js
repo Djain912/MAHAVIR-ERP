@@ -84,48 +84,53 @@ export const invalidateCache = (entityType) => {
 
 /**
  * Cache middleware - caches GET requests for configured routes
+ * TEMPORARY: CACHING DISABLED FOR DEBUGGING
  */
 export const cacheMiddleware = (req, res, next) => {
-  // Only cache GET requests
-  if (req.method !== 'GET') {
-    return next();
-  }
+  // CACHING DISABLED - Skip all cache logic
+  return next();
   
-  // Check if this route should be cached
-  const config = CACHE_CONFIG[req.path];
-  if (!config) {
-    return next();
-  }
-  
-  // Generate cache key (include query params for unique keys)
-  const queryString = Object.keys(req.query).length > 0 
-    ? JSON.stringify(req.query) 
-    : '';
-  const cacheKey = `${config.key}:${queryString}`;
-  
-  // Check cache
-  const cachedData = getCache(cacheKey);
-  if (cachedData) {
-    console.log(`⚡ Cache HIT: ${req.path}`);
-    return res.json(cachedData);
-  }
-  
-  console.log(`🔍 Cache MISS: ${req.path}`);
-  
-  // Store original json method
-  const originalJson = res.json.bind(res);
-  
-  // Override json to cache the response
-  res.json = (data) => {
-    // Only cache successful responses
-    if (res.statusCode >= 200 && res.statusCode < 300) {
-      setCache(cacheKey, data, config.ttl);
-      console.log(`💾 Cached: ${req.path} (TTL: ${config.ttl / 1000}s)`);
-    }
-    return originalJson(data);
-  };
-  
-  next();
+  // ORIGINAL CODE (commented out):
+  // // Only cache GET requests
+  // if (req.method !== 'GET') {
+  //   return next();
+  // }
+  // 
+  // // Check if this route should be cached
+  // const config = CACHE_CONFIG[req.path];
+  // if (!config) {
+  //   return next();
+  // }
+  // 
+  // // Generate cache key (include query params for unique keys)
+  // const queryString = Object.keys(req.query).length > 0 
+  //   ? JSON.stringify(req.query) 
+  //   : '';
+  // const cacheKey = `${config.key}:${queryString}`;
+  // 
+  // // Check cache
+  // const cachedData = getCache(cacheKey);
+  // if (cachedData) {
+  //   console.log(`⚡ Cache HIT: ${req.path}`);
+  //   return res.json(cachedData);
+  // }
+  // 
+  // console.log(`🔍 Cache MISS: ${req.path}`);
+  // 
+  // // Store original json method
+  // const originalJson = res.json.bind(res);
+  // 
+  // // Override json to cache the response
+  // res.json = (data) => {
+  //   // Only cache successful responses
+  //   if (res.statusCode >= 200 && res.statusCode < 300) {
+  //     setCache(cacheKey, data, config.ttl);
+  //     console.log(`💾 Cached: ${req.path} (TTL: ${config.ttl / 1000}s)`);
+  //   }
+  //   return originalJson(data);
+  // };
+  // 
+  // next();
 };
 
 /**

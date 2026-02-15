@@ -18,6 +18,7 @@ import {
 } from '../services/counterSaleService';
 import { getAllWholesalers } from '../services/wholesalerService';
 import { getAllRetailers } from '../services/retailerService';
+import api from '../services/api';
 import Card from '../components/Card';
 import Button from '../components/Button';
 import Input from '../components/Input';
@@ -50,7 +51,7 @@ export default function CounterSales() {
   const [showModal, setShowModal] = useState(false);
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
   const [activeTab, setActiveTab] = useState('orders'); // 'orders' or 'sales'
-  const [orderFilter, setOrderFilter] = useState({ status: '', paymentStatus: '' });
+  const [orderFilter, setOrderFilter] = useState({ status: '', paymentStatus: '', whoCreated: '' });
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [showApproveModal, setShowApproveModal] = useState(false);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
@@ -288,18 +289,34 @@ export default function CounterSales() {
   };
 
   // Order approval handlers
-  const handleOpenApprove = (order) => {
+  const handleOpenApprove = async (order) => {
     setSelectedOrder(order);
-    setApproveData({
-      items: order.items.map(item => ({
-        productId: item.productId?._id || item.productId,
-        productCode: item.productCode,
-        productName: item.productName,
-        quantity: item.quantity,
-        pricePerUnit: item.pricePerUnit || 0
-      })),
-      notes: ''
-    });
+    
+    // Build items from order
+    let items = order.items.map(item => ({
+      productId: item.productId?._id || item.productId,
+      productCode: item.productCode,
+      productName: item.productName,
+      quantity: item.quantity,
+      pricePerUnit: item.pricePerUnit || 0
+    }));
+
+    // Try to fetch custom rates for this customer
+    try {
+      const customerId = order.customerId?._id || order.customerId;
+      const res = await api.get(`/customer-pricing/rates/${customerId}`);
+      const rates = res.data?.data || {};
+      if (Object.keys(rates).length > 0) {
+        items = items.map(item => ({
+          ...item,
+          pricePerUnit: item.pricePerUnit > 0 ? item.pricePerUnit : (rates[item.productId] || 0)
+        }));
+      }
+    } catch (err) {
+      // No custom pricing - continue with default rates
+    }
+
+    setApproveData({ items, notes: '' });
     setShowApproveModal(true);
   };
 
@@ -558,7 +575,7 @@ export default function CounterSales() {
       {activeTab === 'orders' && (
         <>
           {/* Order Filters */}
-          <div className="bg-white border border-gray-200 rounded-lg p-2 grid grid-cols-1 md:grid-cols-4 gap-2 items-end">
+          <div className="bg-white border border-gray-200 rounded-lg p-2 grid grid-cols-1 md:grid-cols-5 gap-2 items-end">
             <div>
               <label className="block text-[10px] font-bold text-black mb-0.5">Status</label>
               <select
@@ -586,11 +603,36 @@ export default function CounterSales() {
               </select>
             </div>
             <div>
+              <label className="block text-[10px] font-bold text-black mb-0.5">Created By</label>
+              <select
+                value={orderFilter.whoCreated}
+                onChange={(e) => setOrderFilter({ ...orderFilter, whoCreated: e.target.value })}
+                className="w-full px-1.5 py-1 text-[11px] border border-gray-300 rounded focus:ring-1 focus:ring-gray-400 bg-white"
+              >
+                <option value="">All Creators</option>
+                <option value="VIPUL">VIPUL</option>
+                <option value="TUSHAR">TUSHAR</option>
+                <option value="KAMLESH">KAMLESH</option>
+                <option value="DINESH">DINESH</option>
+                <option value="MAHAVIR">MAHAVIR</option>
+                <option value="ASHOK">ASHOK</option>
+                <option value="ACCOUNTANT">ACCOUNTANT</option>
+              </select>
+            </div>
+            <div>
               <button
-                onClick={() => setOrderFilter({ status: '', paymentStatus: '' })}
+                onClick={() => setOrderFilter({ status: '', paymentStatus: '', whoCreated: '' })}
                 className="px-2 py-1 text-[11px] text-black border border-gray-300 rounded hover:bg-gray-100 transition-colors"
               >
                 Clear Filters
+              </button>
+            </div>
+            <div>
+              <button
+                onClick={() => window.open('http://localhost:3001/admin/dashboard', '_blank')}
+                className="px-3 py-1 text-[11px] font-bold text-white bg-emerald-600 border border-emerald-600 rounded hover:bg-emerald-700 transition-colors"
+              >
+                + Create Order
               </button>
             </div>
           </div>
@@ -607,6 +649,7 @@ export default function CounterSales() {
                     <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Amount</th>
                     <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Status</th>
                     <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Payment</th>
+                    <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Created By</th>
                     <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Date</th>
                     <th className="px-2 py-1.5 text-center text-[10px] font-bold text-black uppercase">View</th>
                   </tr>
@@ -614,7 +657,7 @@ export default function CounterSales() {
                 <tbody className="bg-white">
                   {orders.length === 0 ? (
                     <tr>
-                      <td colSpan="8" className="px-2 py-4 text-center text-gray-500 text-[11px]">
+                      <td colSpan="9" className="px-2 py-4 text-center text-gray-500 text-[11px]">
                         No orders found
                       </td>
                     </tr>
@@ -643,6 +686,9 @@ export default function CounterSales() {
                           <span className={`px-1.5 py-0.5 text-[10px] font-bold ${getPaymentBadge(order.paymentStatus)}`}>
                             {order.paymentStatus}
                           </span>
+                        </td>
+                        <td className="px-2 py-1 whitespace-nowrap text-[10px] font-bold text-black">
+                          {order.whoCreated || '-'}
                         </td>
                         <td className="px-2 py-1 whitespace-nowrap text-[10px] text-gray-600">
                           {new Date(order.createdAt).toLocaleDateString()}
@@ -1070,6 +1116,9 @@ export default function CounterSales() {
             <div className="bg-gray-50 p-3 rounded-lg">
               <div className="text-sm font-medium text-gray-800">{selectedOrder.customerName}</div>
               <div className="text-xs text-gray-500">{selectedOrder.customerPhone} • {selectedOrder.customerType}</div>
+              {selectedOrder.whoCreated && (
+                <div className="mt-1 text-xs text-gray-600">Created by: <span className="font-bold text-black">{selectedOrder.whoCreated}</span></div>
+              )}
             </div>
 
             {/* Items with Price Setting */}
@@ -1420,6 +1469,9 @@ export default function CounterSales() {
                   <div className="text-xs text-gray-500 mt-1">
                     Created: {new Date(selectedOrder.createdAt).toLocaleString()}
                   </div>
+                  {selectedOrder.whoCreated && (
+                    <div className="mt-1 text-xs">By: <span className="font-bold text-black">{selectedOrder.whoCreated}</span></div>
+                  )}
                 </div>
                 <div className="flex gap-2">
                   <span className={`px-2 py-1 rounded-full text-xs font-medium ${getStatusBadge(selectedOrder.status)}`}>

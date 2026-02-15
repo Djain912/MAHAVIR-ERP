@@ -932,8 +932,8 @@ export default function DriverLoadBuilder() {
 
       {/* Step 1: Select Source */}
       {activeStep === 'picklist' && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {/* Left Column - Upload or Select Picklist */}
+        <div className="grid grid-cols-1 gap-6">
+          {/* Option 1 - Upload or Select Picklist */}
           <Card>
             <div className="p-1">
               <h2 className="text-lg font-semibold text-black mb-4">Option 1: Use Picklist</h2>
@@ -1028,7 +1028,7 @@ export default function DriverLoadBuilder() {
             </div>
           </Card>
 
-          {/* Right Column - Counter Sales Only */}
+          {/* Option 2 - Counter Sales Only */}
           <Card>
             <div className="p-1">
               <h2 className="text-lg font-semibold text-black mb-4">Option 2: Counter Sales Only</h2>
@@ -1489,9 +1489,9 @@ export default function DriverLoadBuilder() {
             <div className="flex gap-2 flex-wrap">
               {[
                 { key: 'today', label: 'Today' },
-                { key: 'scheduled', label: 'Scheduled' },
-                { key: 'Assigned', label: 'Active' },
-                { key: 'Completed', label: 'Completed' },
+                // { key: 'scheduled', label: 'Scheduled' },
+                // { key: 'Assigned', label: 'Active' },
+                // { key: 'Completed', label: 'Completed' },
                 { key: 'all', label: 'All' }
               ].map(tab => (
                 <button

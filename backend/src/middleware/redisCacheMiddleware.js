@@ -245,6 +245,14 @@ const NO_CACHE_ROUTES = [
   // Any finalize/assign operations
   '/api/driver-loads/assign',
   '/api/driver-loads/finalize',
+  
+  // Credit ledger - customer/invoice specific routes have URL params
+  // that are NOT included in cache keys, causing cross-customer cache pollution
+  '/api/credit-ledger/customer/',       // Customer-specific ledger
+  '/api/credit-ledger/invoice/',        // Invoice-specific details
+  '/api/credit-ledger/outstanding-invoices', // Customer-specific
+  '/api/credit-ledger/paid-invoices',   // Customer-specific
+  '/api/credit-ledger/driver/',         // Driver-specific
 ];
 
 /**
@@ -286,6 +294,10 @@ const INVALIDATION_TRIGGERS = {
 const generateCacheKey = (req, config) => {
   const baseKey = `${config.prefix}${config.key}`;
   
+  // Include full request path to prevent cross-resource cache pollution
+  // e.g., /api/credit-ledger/customer/123 vs /api/credit-ledger/customer/456
+  const pathKey = `:path:${req.path}`;
+  
   // Include query parameters in key for unique caching
   const queryString = Object.keys(req.query).length > 0 
     ? `:${JSON.stringify(req.query)}` 
@@ -294,7 +306,7 @@ const generateCacheKey = (req, config) => {
   // Include user ID for user-specific caching if needed
   const userId = req.user?.id ? `:user:${req.user.id}` : '';
   
-  return `${baseKey}${queryString}${userId}`;
+  return `${baseKey}${pathKey}${queryString}${userId}`;
 };
 
 /**
@@ -320,6 +332,8 @@ const findCacheConfig = (path) => {
  * Main cache middleware
  */
 export const redisCacheMiddleware = async (req, res, next) => {
+  // ⚠️ CACHE TEMPORARILY DISABLED - remove this return to re-enable
+  return next();
   // Only cache GET requests
   if (req.method !== 'GET') {
     // For mutations, trigger cache invalidation

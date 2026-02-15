@@ -43,11 +43,33 @@ const StockIntake = () => {
   // Expanded bill
   const [expandedBillId, setExpandedBillId] = useState(null);
 
-  // Return modal
+  // Return modal (bill-item return)
   const [showReturnModal, setShowReturnModal] = useState(false);
   const [returnBill, setReturnBill] = useState(null);
   const [returnItemIndex, setReturnItemIndex] = useState(null);
-  const [returnPieces, setReturnPieces] = useState('');
+  const [returnBoxes, setReturnBoxes] = useState('');
+  const [returnPcs, setReturnPcs] = useState('');
+
+  // Standalone return modal (any product)
+  const [showStandaloneReturn, setShowStandaloneReturn] = useState(false);
+  const [standaloneSearch, setStandaloneSearch] = useState('');
+  const [standaloneProduct, setStandaloneProduct] = useState(null);
+  const [standaloneBoxes, setStandaloneBoxes] = useState('');
+  const [standalonePcs, setStandalonePcs] = useState('');
+  const [standaloneReason, setStandaloneReason] = useState('');
+  const [showStandaloneDropdown, setShowStandaloneDropdown] = useState(false);
+  const standaloneDropdownRef = useRef(null);
+
+  // In-bill return modal (return any product within a specific bill)
+  const [showInBillReturn, setShowInBillReturn] = useState(false);
+  const [inBillReturnBill, setInBillReturnBill] = useState(null);
+  const [inBillSearch, setInBillSearch] = useState('');
+  const [inBillProduct, setInBillProduct] = useState(null);
+  const [inBillBoxes, setInBillBoxes] = useState('');
+  const [inBillPcs, setInBillPcs] = useState('');
+  const [inBillReason, setInBillReason] = useState('');
+  const [showInBillDropdown, setShowInBillDropdown] = useState(false);
+  const inBillDropdownRef = useRef(null);
 
   // Pagination & filters
   const [currentPage, setCurrentPage] = useState(1);
@@ -67,6 +89,12 @@ const StockIntake = () => {
     const handleClickOutside = (event) => {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
         setShowProductDropdown(false);
+      }
+      if (standaloneDropdownRef.current && !standaloneDropdownRef.current.contains(event.target)) {
+        setShowStandaloneDropdown(false);
+      }
+      if (inBillDropdownRef.current && !inBillDropdownRef.current.contains(event.target)) {
+        setShowInBillDropdown(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -253,31 +281,41 @@ const StockIntake = () => {
   const openReturnModal = (bill, itemIndex) => {
     setReturnBill(bill);
     setReturnItemIndex(itemIndex);
-    setReturnPieces('');
+    setReturnBoxes('');
+    setReturnPcs('');
     setShowReturnModal(true);
   };
 
   const handleProcessReturn = async () => {
-    if (!returnPieces || parseInt(returnPieces) <= 0) {
-      toast.warning('Please enter valid number of pieces');
+    const item = returnBill.items[returnItemIndex];
+    const packSize = item.packSize || 1;
+    const boxes = parseInt(returnBoxes) || 0;
+    const pcs = parseInt(returnPcs) || 0;
+
+    if (pcs >= packSize) {
+      toast.warning(`Pieces must be less than pack size (${packSize}). Use boxes for full packs.`);
       return;
     }
 
-    const pieces = parseInt(returnPieces);
-    const item = returnBill.items[returnItemIndex];
+    const totalPieces = (boxes * packSize) + pcs;
+    if (totalPieces <= 0) {
+      toast.warning('Please enter valid return quantity');
+      return;
+    }
+
     const currentBoxes = parseFloat(item.remainingDisplay.split('.')[0]) || 0;
     const currentPieces = parseFloat(item.remainingDisplay.split('.')[1]) || 0;
-    const totalRemainingPieces = (currentBoxes * item.packSize) + currentPieces;
+    const totalRemainingPieces = (currentBoxes * packSize) + currentPieces;
 
-    if (pieces > totalRemainingPieces) {
-      toast.error(`Cannot return more than ${totalRemainingPieces} pieces`);
+    if (totalPieces > totalRemainingPieces) {
+      toast.error(`Cannot return more than ${Math.floor(totalRemainingPieces / packSize)}.${totalRemainingPieces % packSize} (${totalRemainingPieces} pcs)`);
       return;
     }
 
     try {
-      const response = await stockService.returnPiecesFromBill(returnBill._id, returnItemIndex, { pieces });
+      const response = await stockService.returnPiecesFromBill(returnBill._id, returnItemIndex, { pieces: totalPieces });
       if (response.success) {
-        toast.success(`Returned ${pieces} pieces successfully!`);
+        toast.success(`Returned ${boxes}.${pcs} (${totalPieces} pcs) successfully!`);
         setShowReturnModal(false);
         loadPurchaseBills();
         loadStats();
@@ -287,6 +325,143 @@ const StockIntake = () => {
       }
     } catch (error) {
       console.error('Error processing return:', error);
+      toast.error(error.response?.data?.message || 'Failed to process return');
+    }
+  };
+
+  // Standalone return handlers
+  const standaloneFilteredProducts = products.filter(p => {
+    const search = standaloneSearch.toLowerCase();
+    return (
+      p.brandFullName?.toLowerCase().includes(search) ||
+      p.name?.toLowerCase().includes(search) ||
+      p.code?.toLowerCase().includes(search) ||
+      p.brandName?.toLowerCase().includes(search)
+    );
+  }).slice(0, 10);
+
+  const handleSelectStandaloneProduct = (product) => {
+    setStandaloneProduct(product);
+    setStandaloneSearch(product.brandFullName || product.name);
+    setShowStandaloneDropdown(false);
+    setStandaloneBoxes('');
+    setStandalonePcs('');
+  };
+
+  const handleStandaloneReturn = async () => {
+    if (!standaloneProduct) {
+      toast.warning('Please select a product');
+      return;
+    }
+
+    const packSize = extractPackSize(standaloneProduct.packSize);
+    const boxes = parseInt(standaloneBoxes) || 0;
+    const pcs = parseInt(standalonePcs) || 0;
+
+    if (pcs >= packSize) {
+      toast.warning(`Pieces must be less than pack size (${packSize}). Use boxes for full packs.`);
+      return;
+    }
+
+    const totalPieces = (boxes * packSize) + pcs;
+    if (totalPieces <= 0) {
+      toast.warning('Please enter valid return quantity');
+      return;
+    }
+
+    try {
+      const response = await stockService.returnProductStandalone({
+        productId: standaloneProduct._id,
+        pieces: totalPieces,
+        reason: standaloneReason || 'Return'
+      });
+      if (response.success) {
+        toast.success(response.message || `Returned ${boxes}.${pcs} successfully!`);
+        setShowStandaloneReturn(false);
+        setStandaloneProduct(null);
+        setStandaloneSearch('');
+        setStandaloneBoxes('');
+        setStandalonePcs('');
+        setStandaloneReason('');
+        loadPurchaseBills();
+        loadStats();
+        loadProducts();
+      } else {
+        toast.error(response.message || 'Failed to process return');
+      }
+    } catch (error) {
+      console.error('Error processing standalone return:', error);
+      toast.error(error.response?.data?.message || 'Failed to process return');
+    }
+  };
+
+  // In-bill return handlers
+  const inBillFilteredProducts = products.filter(p => {
+    const search = inBillSearch.toLowerCase();
+    return (
+      p.brandFullName?.toLowerCase().includes(search) ||
+      p.name?.toLowerCase().includes(search) ||
+      p.code?.toLowerCase().includes(search) ||
+      p.brandName?.toLowerCase().includes(search)
+    );
+  }).slice(0, 10);
+
+  const openInBillReturnModal = (bill) => {
+    setInBillReturnBill(bill);
+    setInBillSearch('');
+    setInBillProduct(null);
+    setInBillBoxes('');
+    setInBillPcs('');
+    setInBillReason('');
+    setShowInBillReturn(true);
+  };
+
+  const handleSelectInBillProduct = (product) => {
+    setInBillProduct(product);
+    setInBillSearch(product.brandFullName || product.name);
+    setShowInBillDropdown(false);
+    setInBillBoxes('');
+    setInBillPcs('');
+  };
+
+  const handleInBillReturn = async () => {
+    if (!inBillProduct) {
+      toast.warning('Please select a product');
+      return;
+    }
+
+    const packSize = extractPackSize(inBillProduct.packSize);
+    const boxes = parseInt(inBillBoxes) || 0;
+    const pcs = parseInt(inBillPcs) || 0;
+
+    if (pcs >= packSize) {
+      toast.warning(`Pieces must be less than pack size (${packSize}). Use boxes for full packs.`);
+      return;
+    }
+
+    const totalPieces = (boxes * packSize) + pcs;
+    if (totalPieces <= 0) {
+      toast.warning('Please enter valid return quantity');
+      return;
+    }
+
+    try {
+      const response = await stockService.returnAnyProductInBill(inBillReturnBill._id, {
+        productId: inBillProduct._id,
+        pieces: totalPieces,
+        reason: inBillReason || 'Return'
+      });
+      if (response.success) {
+        toast.success(response.message || `Returned ${boxes}.${pcs} successfully!`);
+        setShowInBillReturn(false);
+        loadPurchaseBills();
+        loadStats();
+        loadProducts();
+      } else {
+        toast.error(response.message || 'Failed to process return');
+      }
+    } catch (error) {
+      console.error('Error processing in-bill return:', error);
       toast.error(error.response?.data?.message || 'Failed to process return');
     }
   };
@@ -336,13 +511,22 @@ const StockIntake = () => {
           <span className="text-blue-600">📦</span>
           BILL-WISE STOCK INTAKE
         </h1>
-        <button
-          onClick={() => setShowBillForm(!showBillForm)}
-          className="px-3 py-1.5 bg-blue-600 text-white text-xs font-bold rounded hover:bg-blue-700 transition-colors flex items-center gap-1"
-        >
-          <FaPlus size={10} />
-          {showBillForm ? 'Hide Form' : 'New Purchase Bill'}
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setShowStandaloneReturn(true)}
+            className="px-3 py-1.5 bg-amber-500 text-white text-xs font-bold rounded hover:bg-amber-600 transition-colors flex items-center gap-1"
+          >
+            <FaUndo size={10} />
+            Return Product
+          </button>
+          <button
+            onClick={() => setShowBillForm(!showBillForm)}
+            className="px-3 py-1.5 bg-blue-600 text-white text-xs font-bold rounded hover:bg-blue-700 transition-colors flex items-center gap-1"
+          >
+            <FaPlus size={10} />
+            {showBillForm ? 'Hide Form' : 'New Purchase Bill'}
+          </button>
+        </div>
       </div>
 
       {/* Statistics Cards */}
@@ -644,7 +828,7 @@ const StockIntake = () => {
                           {bill.items.map((item, idx) => (
                             <tr key={idx} className="border-b border-gray-200 hover:bg-gray-50">
                               <td className="px-2 py-1.5">
-                                <div className="font-bold">{item.product?.brandFullName || item.product?.name || 'Unknown'}</div>
+                                <div className="font-bold">{item.productId?.brandFullName || item.productId?.name || 'Unknown'}</div>
                               </td>
                               <td className="px-2 py-1.5">Pack of {item.packSize}</td>
                               <td className="px-2 py-1.5 text-right">{item.quantityBoxes} boxes</td>
@@ -681,7 +865,13 @@ const StockIntake = () => {
                       </div>
                     )}
 
-                    <div className="mt-3 flex justify-end">
+                    <div className="mt-3 flex justify-between">
+                      <button
+                        onClick={() => openInBillReturnModal(bill)}
+                        className="px-3 py-1 bg-amber-100 text-amber-700 text-xs font-bold rounded hover:bg-amber-200 flex items-center gap-1"
+                      >
+                        <FaUndo size={10} /> Return Any Product
+                      </button>
                       <button
                         onClick={() => handleDeleteBill(bill._id)}
                         className="px-3 py-1 bg-red-100 text-red-700 text-xs font-bold rounded hover:bg-red-200"
@@ -718,57 +908,372 @@ const StockIntake = () => {
         )}
       </div>
 
-      {/* Return Modal */}
-      {showReturnModal && returnBill && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-lg shadow-xl max-w-lg w-full p-5">
-            <h3 className="text-sm font-bold text-gray-900 mb-3 pb-2 border-b border-gray-300">
-              ↩ Return Pieces
-            </h3>
+      {/* Return Modal (Bill-Item) - Boxes.Pcs Format */}
+      {showReturnModal && returnBill && (() => {
+        const item = returnBill.items[returnItemIndex];
+        const packSize = item?.packSize || 1;
+        const remBoxes = parseFloat(item?.remainingDisplay?.split('.')[0]) || 0;
+        const remPcs = parseFloat(item?.remainingDisplay?.split('.')[1]) || 0;
+        const previewBoxes = parseInt(returnBoxes) || 0;
+        const previewPcs = parseInt(returnPcs) || 0;
+        const totalReturnPieces = (previewBoxes * packSize) + previewPcs;
 
-            <div className="bg-blue-50 border border-blue-200 rounded p-3 mb-3 text-xs space-y-1">
-              <div><strong>Bill:</strong> {returnBill.invoiceNumber}</div>
-              <div><strong>Product:</strong> {returnBill.items[returnItemIndex]?.product?.brandFullName}</div>
-              <div><strong>Pack Size:</strong> {returnBill.items[returnItemIndex]?.packSize} pieces per box</div>
-              <div><strong>Received:</strong> {returnBill.items[returnItemIndex]?.quantityBoxes} boxes ({returnBill.items[returnItemIndex]?.quantityBoxes * returnBill.items[returnItemIndex]?.packSize} pcs)</div>
-              <div><strong>Returned:</strong> {returnBill.items[returnItemIndex]?.returnedPieces || 0} pieces</div>
-              <div><strong>Remaining:</strong> {returnBill.items[returnItemIndex]?.remainingDisplay} (boxes.pieces format)</div>
-            </div>
+        return (
+          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+            <div className="bg-white rounded-lg shadow-xl max-w-lg w-full p-5">
+              <h3 className="text-sm font-bold text-gray-900 mb-3 pb-2 border-b border-gray-300">
+                ↩ Return from Bill
+              </h3>
 
-            <div className="mb-4">
-              <label className="block text-xs font-bold text-gray-700 mb-1">Enter Pieces to Return:</label>
-              <input
-                type="number"
-                value={returnPieces}
-                onChange={(e) => setReturnPieces(e.target.value)}
-                placeholder="Number of pieces"
-                min="1"
-                max={(() => {
-                  const item = returnBill.items[returnItemIndex];
-                  const boxes = parseFloat(item.remainingDisplay.split('.')[0]) || 0;
-                  const pieces = parseFloat(item.remainingDisplay.split('.')[1]) || 0;
-                  return (boxes * item.packSize) + pieces;
-                })()}
-                className="w-full px-3 py-2 border border-gray-300 rounded text-xs focus:outline-none focus:ring-1 focus:ring-blue-500"
-              />
-              <div className="mt-2 text-[10px] text-gray-600 bg-amber-50 border border-amber-200 rounded p-2">
-                💡 Enter number of individual pieces (not boxes). Example: If returning half a box of "Pack of 24", enter 12.
+              <div className="bg-blue-50 border border-blue-200 rounded p-3 mb-3 text-xs space-y-1">
+                <div><strong>Bill:</strong> {returnBill.invoiceNumber}</div>
+                <div><strong>Product:</strong> {item?.product?.brandFullName || item?.productName}</div>
+                <div><strong>Pack Size:</strong> {packSize} pcs/box</div>
+                <div><strong>Received:</strong> {item?.quantityBoxes} boxes ({item?.quantityBoxes * packSize} pcs)</div>
+                <div><strong>Already Returned:</strong> {item?.returnedPieces || 0} pcs</div>
+                <div><strong>Remaining:</strong> <span className="font-bold text-emerald-700">{remBoxes} boxes + {remPcs} pcs</span></div>
+              </div>
+
+              <div className="mb-4">
+                <label className="block text-xs font-bold text-gray-700 mb-2">Enter Return Quantity (Boxes.Pcs):</label>
+                <div className="flex items-center gap-2">
+                  <div className="flex-1">
+                    <label className="block text-[10px] text-gray-500 mb-0.5">BOXES</label>
+                    <input
+                      type="number"
+                      value={returnBoxes}
+                      onChange={(e) => setReturnBoxes(e.target.value)}
+                      placeholder="0"
+                      min="0"
+                      className="w-full px-3 py-2 border border-gray-300 rounded text-sm font-bold text-center focus:outline-none focus:ring-1 focus:ring-blue-500"
+                    />
+                  </div>
+                  <span className="text-xl font-bold text-gray-400 mt-4">.</span>
+                  <div className="flex-1">
+                    <label className="block text-[10px] text-gray-500 mb-0.5">PCS (0-{packSize - 1})</label>
+                    <input
+                      type="number"
+                      value={returnPcs}
+                      onChange={(e) => {
+                        const val = parseInt(e.target.value) || 0;
+                        if (val < packSize) setReturnPcs(e.target.value);
+                      }}
+                      placeholder="0"
+                      min="0"
+                      max={packSize - 1}
+                      className="w-full px-3 py-2 border border-gray-300 rounded text-sm font-bold text-center focus:outline-none focus:ring-1 focus:ring-blue-500"
+                    />
+                  </div>
+                </div>
+                {totalReturnPieces > 0 && (
+                  <div className="mt-2 p-2 bg-amber-50 border border-amber-200 rounded text-xs">
+                    <strong>Total:</strong> {previewBoxes} boxes + {previewPcs} pcs = <span className="font-bold text-amber-800">{totalReturnPieces} pieces</span>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex justify-end gap-2">
+                <button
+                  onClick={() => setShowReturnModal(false)}
+                  className="px-4 py-2 bg-gray-200 text-gray-700 text-xs font-bold rounded hover:bg-gray-300"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleProcessReturn}
+                  disabled={totalReturnPieces <= 0}
+                  className="px-4 py-2 bg-blue-600 text-white text-xs font-bold rounded hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  Confirm Return ({previewBoxes}.{previewPcs})
+                </button>
               </div>
             </div>
+          </div>
+        );
+      })()}
+
+      {/* Standalone Return Modal - Any Product */}
+      {showStandaloneReturn && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-lg shadow-xl max-w-lg w-full p-5">
+            <h3 className="text-sm font-bold text-gray-900 mb-3 pb-2 border-b border-gray-300 flex items-center gap-2">
+              <FaUndo className="text-amber-600" /> Return Any Product
+            </h3>
+
+            {/* Product Search */}
+            <div className="mb-3 relative" ref={standaloneDropdownRef}>
+              <label className="block text-xs font-bold text-gray-700 mb-1">Search Product:</label>
+              <div className="relative">
+                <FaSearch className="absolute left-2 top-2.5 text-gray-400" size={10} />
+                <input
+                  type="text"
+                  value={standaloneSearch}
+                  onChange={(e) => {
+                    setStandaloneSearch(e.target.value);
+                    setShowStandaloneDropdown(e.target.value.length > 0);
+                    if (standaloneProduct && e.target.value !== (standaloneProduct.brandFullName || standaloneProduct.name)) {
+                      setStandaloneProduct(null);
+                    }
+                  }}
+                  placeholder="Type product name or code..."
+                  className="w-full pl-7 pr-3 py-2 border border-gray-300 rounded text-xs focus:outline-none focus:ring-1 focus:ring-amber-500"
+                />
+              </div>
+              {showStandaloneDropdown && standaloneFilteredProducts.length > 0 && (
+                <div className="absolute z-10 w-full mt-1 bg-white border border-gray-300 rounded shadow-lg max-h-48 overflow-y-auto">
+                  {standaloneFilteredProducts.map(p => {
+                    const ps = extractPackSize(p.packSize);
+                    return (
+                      <div
+                        key={p._id}
+                        onClick={() => handleSelectStandaloneProduct(p)}
+                        className="px-3 py-2 hover:bg-amber-50 cursor-pointer text-xs border-b border-gray-100 last:border-0"
+                      >
+                        <div className="font-bold">{p.brandFullName || p.name}</div>
+                        <div className="text-[10px] text-gray-500">
+                          Pack of {ps} | Stock: {p.quantity?.toFixed(2) || 0} boxes | {p.code}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Selected product info */}
+            {standaloneProduct && (
+              <div className="bg-blue-50 border border-blue-200 rounded p-3 mb-3 text-xs space-y-1">
+                <div><strong>Product:</strong> {standaloneProduct.brandFullName || standaloneProduct.name}</div>
+                <div><strong>Pack Size:</strong> {extractPackSize(standaloneProduct.packSize)} pcs/box</div>
+                <div><strong>Current Stock:</strong> {standaloneProduct.quantity?.toFixed(2) || 0} boxes</div>
+              </div>
+            )}
+
+            {/* Boxes.Pcs Input */}
+            {standaloneProduct && (() => {
+              const packSize = extractPackSize(standaloneProduct.packSize);
+              const previewBoxes = parseInt(standaloneBoxes) || 0;
+              const previewPcs = parseInt(standalonePcs) || 0;
+              const totalPieces = (previewBoxes * packSize) + previewPcs;
+
+              return (
+                <>
+                  <div className="mb-3">
+                    <label className="block text-xs font-bold text-gray-700 mb-2">Return Quantity (Boxes.Pcs):</label>
+                    <div className="flex items-center gap-2">
+                      <div className="flex-1">
+                        <label className="block text-[10px] text-gray-500 mb-0.5">BOXES</label>
+                        <input
+                          type="number"
+                          value={standaloneBoxes}
+                          onChange={(e) => setStandaloneBoxes(e.target.value)}
+                          placeholder="0"
+                          min="0"
+                          className="w-full px-3 py-2 border border-gray-300 rounded text-sm font-bold text-center focus:outline-none focus:ring-1 focus:ring-amber-500"
+                        />
+                      </div>
+                      <span className="text-xl font-bold text-gray-400 mt-4">.</span>
+                      <div className="flex-1">
+                        <label className="block text-[10px] text-gray-500 mb-0.5">PCS (0-{packSize - 1})</label>
+                        <input
+                          type="number"
+                          value={standalonePcs}
+                          onChange={(e) => {
+                            const val = parseInt(e.target.value) || 0;
+                            if (val < packSize) setStandalonePcs(e.target.value);
+                          }}
+                          placeholder="0"
+                          min="0"
+                          max={packSize - 1}
+                          className="w-full px-3 py-2 border border-gray-300 rounded text-sm font-bold text-center focus:outline-none focus:ring-1 focus:ring-amber-500"
+                        />
+                      </div>
+                    </div>
+                    {totalPieces > 0 && (
+                      <div className="mt-2 p-2 bg-amber-50 border border-amber-200 rounded text-xs">
+                        <strong>Total:</strong> {previewBoxes} boxes + {previewPcs} pcs = <span className="font-bold text-amber-800">{totalPieces} pieces</span>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="mb-4">
+                    <label className="block text-xs font-bold text-gray-700 mb-1">Reason (optional):</label>
+                    <input
+                      type="text"
+                      value={standaloneReason}
+                      onChange={(e) => setStandaloneReason(e.target.value)}
+                      placeholder="Damaged, Expired, Company Return..."
+                      className="w-full px-3 py-2 border border-gray-300 rounded text-xs focus:outline-none focus:ring-1 focus:ring-amber-500"
+                    />
+                  </div>
+                </>
+              );
+            })()}
 
             <div className="flex justify-end gap-2">
               <button
-                onClick={() => setShowReturnModal(false)}
+                onClick={() => {
+                  setShowStandaloneReturn(false);
+                  setStandaloneProduct(null);
+                  setStandaloneSearch('');
+                }}
                 className="px-4 py-2 bg-gray-200 text-gray-700 text-xs font-bold rounded hover:bg-gray-300"
               >
                 Cancel
               </button>
               <button
-                onClick={handleProcessReturn}
-                disabled={!returnPieces}
-                className="px-4 py-2 bg-blue-600 text-white text-xs font-bold rounded hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                onClick={handleStandaloneReturn}
+                disabled={!standaloneProduct || ((parseInt(standaloneBoxes) || 0) === 0 && (parseInt(standalonePcs) || 0) === 0)}
+                className="px-4 py-2 bg-amber-600 text-white text-xs font-bold rounded hover:bg-amber-700 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Confirm Return
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* In-Bill Return Modal - Return any product within a specific bill */}
+      {showInBillReturn && inBillReturnBill && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-lg shadow-xl max-w-lg w-full p-5">
+            <h3 className="text-sm font-bold text-gray-900 mb-3 pb-2 border-b border-gray-300 flex items-center gap-2">
+              <FaUndo className="text-amber-600" /> Return Product in Bill: {inBillReturnBill.invoiceNumber}
+            </h3>
+
+            {/* Product Search */}
+            <div className="mb-3 relative" ref={inBillDropdownRef}>
+              <label className="block text-xs font-bold text-gray-700 mb-1">Search Product:</label>
+              <div className="relative">
+                <FaSearch className="absolute left-2 top-2.5 text-gray-400" size={10} />
+                <input
+                  type="text"
+                  value={inBillSearch}
+                  onChange={(e) => {
+                    setInBillSearch(e.target.value);
+                    setShowInBillDropdown(e.target.value.length > 0);
+                    if (inBillProduct && e.target.value !== (inBillProduct.brandFullName || inBillProduct.name)) {
+                      setInBillProduct(null);
+                    }
+                  }}
+                  placeholder="Type product name or code..."
+                  className="w-full pl-7 pr-3 py-2 border border-gray-300 rounded text-xs focus:outline-none focus:ring-1 focus:ring-amber-500"
+                />
+              </div>
+              {showInBillDropdown && inBillFilteredProducts.length > 0 && (
+                <div className="absolute z-10 w-full mt-1 bg-white border border-gray-300 rounded shadow-lg max-h-48 overflow-y-auto">
+                  {inBillFilteredProducts.map(p => {
+                    const ps = extractPackSize(p.packSize);
+                    const inBill = inBillReturnBill.items.some(i => 
+                      (i.productId?._id || i.productId) === p._id || i.productName === (p.brandFullName || p.name)
+                    );
+                    return (
+                      <div
+                        key={p._id}
+                        onClick={() => handleSelectInBillProduct(p)}
+                        className={`px-3 py-2 hover:bg-amber-50 cursor-pointer text-xs border-b border-gray-100 last:border-0 ${inBill ? 'bg-blue-50' : ''}`}
+                      >
+                        <div className="font-bold flex items-center gap-1">
+                          {p.brandFullName || p.name}
+                          {inBill && <span className="text-[9px] bg-blue-200 text-blue-700 px-1 rounded">IN BILL</span>}
+                        </div>
+                        <div className="text-[10px] text-gray-500">
+                          Pack of {ps} | Stock: {p.quantity?.toFixed(2) || 0} boxes | {p.code}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Selected product info */}
+            {inBillProduct && (
+              <div className="bg-blue-50 border border-blue-200 rounded p-3 mb-3 text-xs space-y-1">
+                <div><strong>Product:</strong> {inBillProduct.brandFullName || inBillProduct.name}</div>
+                <div><strong>Pack Size:</strong> {extractPackSize(inBillProduct.packSize)} pcs/box</div>
+                <div><strong>Current Stock:</strong> {inBillProduct.quantity?.toFixed(2) || 0} boxes</div>
+              </div>
+            )}
+
+            {/* Boxes.Pcs Input */}
+            {inBillProduct && (() => {
+              const packSize = extractPackSize(inBillProduct.packSize);
+              const previewBoxes = parseInt(inBillBoxes) || 0;
+              const previewPcs = parseInt(inBillPcs) || 0;
+              const totalPieces = (previewBoxes * packSize) + previewPcs;
+
+              return (
+                <>
+                  <div className="mb-3">
+                    <label className="block text-xs font-bold text-gray-700 mb-2">Return Quantity (Boxes.Pcs):</label>
+                    <div className="flex items-center gap-2">
+                      <div className="flex-1">
+                        <label className="block text-[10px] text-gray-500 mb-0.5">BOXES</label>
+                        <input
+                          type="number"
+                          value={inBillBoxes}
+                          onChange={(e) => setInBillBoxes(e.target.value)}
+                          placeholder="0"
+                          min="0"
+                          className="w-full px-3 py-2 border border-gray-300 rounded text-sm font-bold text-center focus:outline-none focus:ring-1 focus:ring-amber-500"
+                        />
+                      </div>
+                      <span className="text-xl font-bold text-gray-400 mt-4">.</span>
+                      <div className="flex-1">
+                        <label className="block text-[10px] text-gray-500 mb-0.5">PCS (0-{packSize - 1})</label>
+                        <input
+                          type="number"
+                          value={inBillPcs}
+                          onChange={(e) => {
+                            const val = parseInt(e.target.value) || 0;
+                            if (val < packSize) setInBillPcs(e.target.value);
+                          }}
+                          placeholder="0"
+                          min="0"
+                          max={packSize - 1}
+                          className="w-full px-3 py-2 border border-gray-300 rounded text-sm font-bold text-center focus:outline-none focus:ring-1 focus:ring-amber-500"
+                        />
+                      </div>
+                    </div>
+                    {totalPieces > 0 && (
+                      <div className="mt-2 p-2 bg-amber-50 border border-amber-200 rounded text-xs">
+                        <strong>Total:</strong> {previewBoxes} boxes + {previewPcs} pcs = <span className="font-bold text-amber-800">{totalPieces} pieces</span>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="mb-4">
+                    <label className="block text-xs font-bold text-gray-700 mb-1">Reason (optional):</label>
+                    <input
+                      type="text"
+                      value={inBillReason}
+                      onChange={(e) => setInBillReason(e.target.value)}
+                      placeholder="Damaged, Expired, Company Return..."
+                      className="w-full px-3 py-2 border border-gray-300 rounded text-xs focus:outline-none focus:ring-1 focus:ring-amber-500"
+                    />
+                  </div>
+                </>
+              );
+            })()}
+
+            <div className="flex justify-end gap-2">
+              <button
+                onClick={() => {
+                  setShowInBillReturn(false);
+                  setInBillProduct(null);
+                  setInBillSearch('');
+                }}
+                className="px-4 py-2 bg-gray-200 text-gray-700 text-xs font-bold rounded hover:bg-gray-300"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleInBillReturn}
+                disabled={!inBillProduct || ((parseInt(inBillBoxes) || 0) === 0 && (parseInt(inBillPcs) || 0) === 0)}
+                className="px-4 py-2 bg-amber-600 text-white text-xs font-bold rounded hover:bg-amber-700 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                Confirm Return to Bill
               </button>
             </div>
           </div>

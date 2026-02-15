@@ -39,6 +39,17 @@ const driverSchema = new mongoose.Schema({
     default: 12000,
     min: [0, 'Salary cannot be negative']
   },
+  // Driver salary = dailyWage × days present + commissionPerUnit × sale qty
+  dailyWage: {
+    type: Number,
+    default: 0,
+    min: [0, 'Daily wage cannot be negative']
+  },
+  commissionPerUnit: {
+    type: Number,
+    default: 0,
+    min: [0, 'Commission per unit cannot be negative']
+  },
   active: {
     type: Boolean,
     default: true

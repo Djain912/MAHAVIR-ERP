@@ -151,3 +151,44 @@ export const deleteAllocation = async (collectionId, allocationType, allocationI
     throw error.response?.data || error;
   }
 };
+
+// ===== Bifurcation Draft (server-side auto-save/restore) =====
+
+/**
+ * Save bifurcation draft to server
+ */
+export const saveBifurcationDraft = async (collectionId, draftData) => {
+  try {
+    const response = await api.post(`/cash-collections/${collectionId}/draft`, draftData);
+    return response.data;
+  } catch (error) {
+    console.error('[DraftService] Save error:', error);
+    return { success: false };
+  }
+};
+
+/**
+ * Get bifurcation draft from server
+ */
+export const getBifurcationDraft = async (collectionId) => {
+  try {
+    const response = await api.get(`/cash-collections/${collectionId}/draft`);
+    return response.data;
+  } catch (error) {
+    console.error('[DraftService] Get error:', error);
+    return { success: false, draft: null };
+  }
+};
+
+/**
+ * Delete bifurcation draft from server
+ */
+export const deleteBifurcationDraft = async (collectionId) => {
+  try {
+    const response = await api.delete(`/cash-collections/${collectionId}/draft`);
+    return response.data;
+  } catch (error) {
+    console.error('[DraftService] Delete error:', error);
+    return { success: false };
+  }
+};

@@ -70,7 +70,8 @@ const AdminDashboard = ({ admin, onLogout }) => {
       filtered = filtered.filter(o =>
         o.orderNumber?.toLowerCase().includes(term) ||
         o.customerName?.toLowerCase().includes(term) ||
-        o.customerPhone?.includes(term)
+        o.customerPhone?.includes(term) ||
+        o.whoCreated?.toLowerCase().includes(term)
       );
     }
 
@@ -157,7 +158,7 @@ const AdminDashboard = ({ admin, onLogout }) => {
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Search orders..."
+              placeholder="Search orders, customers, or creators..."
               className="w-full pl-9 pr-3 py-2 bg-white border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-gray-900/10 focus:border-gray-300"
             />
           </div>
@@ -236,11 +237,14 @@ const AdminDashboard = ({ admin, onLogout }) => {
                       </span>
                     </div>
 
-                    {/* Bottom Row: Type + Date + Action Hint */}
+                    {/* Bottom Row: Type + Date + CreatedBy + Action Hint */}
                     <div className="flex items-center justify-between mt-2 pt-2 border-t border-gray-100">
                       <div className="flex items-center gap-3 text-xs text-gray-500">
                         <span className="px-2 py-0.5 bg-gray-100 rounded-md">{order.customerType}</span>
                         <span>{new Date(order.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</span>
+                        {order.whoCreated && (
+                          <span className="px-2 py-0.5 bg-gray-900 text-white rounded-md font-medium">{order.whoCreated}</span>
+                        )}
                       </div>
                       <div className="flex items-center gap-1 text-xs text-gray-400">
                         <span>{order.status === 'Pending' ? 'Review' : 'View'}</span>

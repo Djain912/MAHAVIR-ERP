@@ -168,7 +168,8 @@ const CashCollections = () => {
       const search = filters.customerSearch.toLowerCase();
       filtered = filtered.filter(item => 
         item.customerName?.toLowerCase().includes(search) ||
-        item.customerPhone?.includes(search)
+        item.customerPhone?.includes(search) ||
+        item.driverName?.toLowerCase().includes(search)
       );
     }
     
@@ -285,10 +286,11 @@ const CashCollections = () => {
                   >
                     <div className="col-span-3">
                       <div className="font-medium text-gray-900">{cash.customerName || cash.shopName || '-'}</div>
-                      {cash.customerPhone && <div className="text-xs text-gray-500">{cash.customerPhone}</div>}
+                      {cash.driverName && <div className="text-[10px] text-blue-600 font-semibold">Driver: {cash.driverName}</div>}
+                      {cash.customerPhone && <div className="text-[10px] text-gray-500">{cash.customerPhone}</div>}
                     </div>
                     <div className="col-span-2 text-gray-700">{cash.billNumber || cash.pickListNumber || '-'}</div>
-                    <div className="col-span-2 text-gray-700">{cash.loadNumber || cash.driverLoadNumber || '-'}</div>
+                    <div className="col-span-2 text-gray-700">{cash.loadNumber || '-'}</div>
                     <div className="col-span-2 text-gray-700">{cash.customerType || cash.shopType || cash.billType || '-'}</div>
                     <div className="col-span-2">{getStatusBadge(cash)}</div>
                     <div className="col-span-1 text-right font-bold text-black">{formatCurrency(cash.amount)}</div>
@@ -308,17 +310,17 @@ const CashCollections = () => {
         <div className="bg-gray-100 border-b border-gray-300">
           <div className="grid grid-cols-12 gap-2 px-4 py-2 text-xs font-bold text-gray-700">
             <div className="col-span-3 flex items-center gap-1">
-              <span>CUSTOMER</span>
+              <span>CUSTOMER / DRIVER</span>
               <button onClick={() => handleSort('customerName')}><SortIcon columnKey="customerName" /></button>
             </div>
             <div className="col-span-1 flex items-center gap-1">
               <span>DATE</span>
               <button onClick={() => handleSort('date')}><SortIcon columnKey="date" /></button>
             </div>
-            <div className="col-span-2">BILL NUMBER</div>
-            <div className="col-span-1">LOAD</div>
+            <div className="col-span-2">BILL / LOAD</div>
             <div className="col-span-2">TYPE</div>
-            <div className="col-span-2">DENOMINATIONS</div>
+            <div className="col-span-2">SOURCE</div>
+            <div className="col-span-1">DENOMS</div>
             <div className="col-span-1 flex items-center gap-1 justify-end">
               <span>AMOUNT</span>
               <button onClick={() => handleSort('amount')}><SortIcon columnKey="amount" /></button>
@@ -342,15 +344,29 @@ const CashCollections = () => {
               >
                 <div className="col-span-3">
                   <div className="font-medium text-gray-900">{cash.customerName || cash.shopName || '-'}</div>
-                  {cash.customerPhone && (
-                    <div className="text-xs text-gray-500">{cash.customerPhone}</div>
-                  )}
+                  {cash.driverName && <div className="text-[10px] text-blue-600 font-semibold">Driver: {cash.driverName}</div>}
+                  {cash.customerPhone && <div className="text-[10px] text-gray-500">{cash.customerPhone}</div>}
                 </div>
                 <div className="col-span-1 text-gray-700">{formatDate(cash.date || cash.collectionDate)}</div>
-                <div className="col-span-2 font-medium text-gray-900">{cash.billNumber || cash.pickListNumber || '-'}</div>
-                <div className="col-span-1 text-gray-700">{cash.loadNumber || cash.driverLoadNumber || '-'}</div>
-                <div className="col-span-2 text-gray-700">{cash.customerType || cash.shopType || cash.billType || '-'}</div>
-                <div className="col-span-2 text-xs text-gray-600">
+                <div className="col-span-2">
+                  {(cash.billNumber || cash.pickListNumber) ? (
+                    <div className="font-medium text-gray-900 truncate" title={cash.billNumber || cash.pickListNumber}>{cash.billNumber || cash.pickListNumber}</div>
+                  ) : null}
+                  {cash.loadNumber && <div className="text-[10px] text-gray-500 truncate" title={cash.loadNumber}>Load: {cash.loadNumber}</div>}
+                  {!cash.billNumber && !cash.pickListNumber && !cash.loadNumber && <span className="text-gray-400">-</span>}
+                </div>
+                <div className="col-span-2">
+                  <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                    cash.source === 'Picklist' ? 'bg-blue-50 text-blue-700 border border-blue-200' :
+                    cash.source === 'Manual' ? 'bg-purple-50 text-purple-700 border border-purple-200' :
+                    cash.source === 'CounterSale' ? 'bg-green-50 text-green-700 border border-green-200' :
+                    cash.source === 'CreditReceived' ? 'bg-amber-50 text-amber-700 border border-amber-200' :
+                    cash.source === 'BounceReceived' ? 'bg-red-50 text-red-700 border border-red-200' :
+                    'bg-gray-50 text-gray-700 border border-gray-200'
+                  }`}>{cash.customerType || cash.source || '-'}</span>
+                </div>
+                <div className="col-span-2 text-gray-700">{getStatusBadge(cash)}</div>
+                <div className="col-span-1 text-[10px] text-gray-500">
                   {cash.denominations && cash.denominations.length > 0 || cash.coins > 0 ? (
                     getDenominationBreakdown(cash.denominations, cash.coins)
                   ) : (
@@ -609,29 +625,39 @@ const CashCollections = () => {
               <div className="space-y-4">
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <div className="text-xs text-gray-500 font-bold mb-1">Customer Name</div>
+                    <div className="text-xs text-gray-500 font-bold mb-1">Description</div>
                     <div className="text-sm font-bold text-gray-900">{selectedCash.customerName}</div>
                   </div>
                   <div>
-                    <div className="text-xs text-gray-500 font-bold mb-1">Customer Phone</div>
-                    <div className="text-sm font-bold text-gray-900">{selectedCash.customerPhone || '-'}</div>
+                    <div className="text-xs text-gray-500 font-bold mb-1">Driver</div>
+                    <div className="text-sm font-bold text-blue-700">{selectedCash.driverName || '-'}</div>
                   </div>
+                  {selectedCash.customerPhone && (
                   <div>
-                    <div className="text-xs text-gray-500 font-bold mb-1">Customer Type</div>
+                    <div className="text-xs text-gray-500 font-bold mb-1">Customer Phone</div>
+                    <div className="text-sm font-bold text-gray-900">{selectedCash.customerPhone}</div>
+                  </div>
+                  )}
+                  <div>
+                    <div className="text-xs text-gray-500 font-bold mb-1">Type</div>
                     <div className="text-sm font-bold text-gray-900">{selectedCash.customerType || '-'}</div>
                   </div>
                   <div>
                     <div className="text-xs text-gray-500 font-bold mb-1">Date</div>
                     <div className="text-sm font-bold text-gray-900">{formatDate(selectedCash.date || selectedCash.collectionDate)}</div>
                   </div>
+                  {selectedCash.billNumber && (
                   <div>
-                    <div className="text-xs text-gray-500 font-bold mb-1">Bill Number</div>
-                    <div className="text-sm font-bold text-gray-900">{selectedCash.billNumber || '-'}</div>
+                    <div className="text-xs text-gray-500 font-bold mb-1">Bill / Picklist Number</div>
+                    <div className="text-sm font-bold text-gray-900">{selectedCash.billNumber}</div>
                   </div>
+                  )}
+                  {selectedCash.loadNumber && (
                   <div>
                     <div className="text-xs text-gray-500 font-bold mb-1">Load Number</div>
-                    <div className="text-sm font-bold text-gray-900">{selectedCash.loadNumber || '-'}</div>
+                    <div className="text-sm font-bold text-gray-900">{selectedCash.loadNumber}</div>
                   </div>
+                  )}
                 </div>
                 
                 <div className="border-t border-gray-300 pt-3">

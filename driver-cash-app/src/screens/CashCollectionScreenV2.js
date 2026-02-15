@@ -690,7 +690,13 @@ export default function CashCollectionScreenV2({ route, navigation }) {
     const cashTotal = section.denominations.reduce((sum, d) => sum + d.total, 0) + (parseFloat(section.coins) || 0);
     const chequeTotal = parseFloat(section.chequeAmount) || 0;
     const creditTotal = parseFloat(section.creditAmount) || 0;
-    const cancelTotal = section.billCancelItems.reduce((sum, item) => sum + ((parseFloat(item.quantity) || 0) * (parseFloat(item.price) || 0)), 0);
+    const cancelTotal = section.billCancelItems.reduce((sum, item) => {
+      // Picklist items have 'total' field (driver enters directly), Counter items use qty × price
+      if (item.total !== undefined) {
+        return sum + (parseFloat(item.total) || 0);
+      }
+      return sum + ((parseFloat(item.quantity) || 0) * (parseFloat(item.price) || 0));
+    }, 0);
     
     return {
       cashTotal,
@@ -737,7 +743,7 @@ export default function CashCollectionScreenV2({ route, navigation }) {
       productId: product._id,
       productName: product.brandFullName || product.brand || product.name,
       quantity: '',
-      price: product.purchaseRate || product.mrp || '',
+      total: '',
     };
     setCurrentSection(prev => ({
       ...prev,
@@ -1286,8 +1292,8 @@ export default function CashCollectionScreenV2({ route, navigation }) {
           </View>
         )}
 
-        {/* Cash Breakdown Display */}
-        {sectionTotals.cashTotal > 0 && (
+        {/* Cash Breakdown Display - Hidden for Counter tab */}
+        {sectionTotals.cashTotal > 0 && activeTab !== 'CounterSales' && (
           <View style={[styles.card, { backgroundColor: '#F9FAFB', borderColor: '#E5E7EB', borderWidth: 1 }]}>
             <View style={styles.cardTitleRow}>
               <Banknote size={18} color="#374151" strokeWidth={1.75} />
@@ -1363,20 +1369,14 @@ export default function CashCollectionScreenV2({ route, navigation }) {
                   />
                 </View>
                 <View style={styles.inputGroup}>
-                  <Text style={styles.inputLabel}>Price</Text>
+                  <Text style={styles.inputLabel}>Total Amt</Text>
                   <TextInput
                     style={styles.smallInput}
                     placeholder="₹0"
                     keyboardType="numeric"
-                    value={item.price?.toString() || ''}
-                    onChangeText={(val) => updateBillCancelItem(item.id, 'price', val)}
+                    value={item.total?.toString() || ''}
+                    onChangeText={(val) => updateBillCancelItem(item.id, 'total', val)}
                   />
-                </View>
-                <View style={styles.inputGroup}>
-                  <Text style={styles.inputLabel}>Total</Text>
-                  <Text style={styles.itemTotal}>
-                    ₹{formatCurrency((parseFloat(item.quantity) || 0) * (parseFloat(item.price) || 0))}
-                  </Text>
                 </View>
               </View>
             </View>
@@ -1521,8 +1521,8 @@ export default function CashCollectionScreenV2({ route, navigation }) {
         </View>
         )}
 
-        {/* Cash Denominations */}
-        {!isCommonTab && (
+        {/* Cash Denominations - Hidden for Counter tab (only bill cancel matters) */}
+        {!isCommonTab && activeTab !== 'CounterSales' && (
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Cash Denominations</Text>
           
@@ -1566,8 +1566,8 @@ export default function CashCollectionScreenV2({ route, navigation }) {
         </View>
         )}
 
-        {/* Cheque Amount (SIMPLIFIED - only amount) */}
-        {!isCommonTab && (
+        {/* Cheque Amount (SIMPLIFIED - only amount) - Hidden for Counter tab */}
+        {!isCommonTab && activeTab !== 'CounterSales' && (
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Cheque Received</Text>
           <Text style={styles.subtitle}>Enter total cheque amount received</Text>
@@ -1613,7 +1613,7 @@ export default function CashCollectionScreenV2({ route, navigation }) {
         )}
 
         {/* Section Summary */}
-        <View style={[styles.card, { backgroundColor: '#F0F9FF', borderColor: getTabColor(activeTab), borderWidth: 2 }]}>
+        <View style={[styles.card, { backgroundColor: '#F9FAFB', borderColor: '#000000', borderWidth: 2 }]}>
           <Text style={styles.cardTitle}>{activeTab} Summary</Text>
           {!isCommonTab && (
             <>
@@ -1625,13 +1625,17 @@ export default function CashCollectionScreenV2({ route, navigation }) {
                 <Text style={styles.summaryLabel}>Cancelled:</Text>
                 <Text style={[styles.summaryValue, { color: '#16A34A' }]}>+₹{formatCurrency(sectionTotals.cancelTotal)}</Text>
               </View>
-              <View style={styles.summaryRow}>
-                <Text style={styles.summaryLabel}>Net Expected:</Text>
-                <Text style={styles.summaryValue}>₹{formatCurrency(sectionTotals.netExpected)}</Text>
-              </View>
+              {activeTab !== 'CounterSales' && (
+                <View style={styles.summaryRow}>
+                  <Text style={styles.summaryLabel}>Net Expected:</Text>
+                  <Text style={styles.summaryValue}>₹{formatCurrency(sectionTotals.netExpected)}</Text>
+                </View>
+              )}
               <View style={[styles.summaryRow, styles.summaryDivider]} />
             </>
           )}
+          {activeTab !== 'CounterSales' && (
+          <>
           <View style={styles.summaryRow}>
             <Text style={styles.summaryLabel}>Cash:</Text>
             <Text style={styles.summaryValue}>₹{formatCurrency(sectionTotals.cashTotal)}</Text>
@@ -1644,6 +1648,8 @@ export default function CashCollectionScreenV2({ route, navigation }) {
             <Text style={styles.summaryLabel}>Credit:</Text>
             <Text style={[styles.summaryValue, { color: '#F59E0B' }]}>₹{formatCurrency(sectionTotals.creditTotal)}</Text>
           </View>
+          </>
+          )}
           {/* Show Daily Expense in Picklist section summary */}
           {activeTab === 'Picklist' && (parseFloat(dailyExpenseAmount) || 0) > 0 && (
             <View style={styles.summaryRow}>
@@ -1668,22 +1674,22 @@ export default function CashCollectionScreenV2({ route, navigation }) {
 
         {/* ========== COMMON FIELDS SECTION (only on Common tab) ========== */}
         {activeTab === 'Common' && (
-        <View style={[styles.card, { backgroundColor: '#FFFBEB', borderColor: '#F59E0B', borderWidth: 2 }]}>
+        <View style={[styles.card, { backgroundColor: '#FFFFFF', borderColor: '#000000', borderWidth: 2 }]}>
           <Text style={styles.cardTitle}>Common Fields (Shared Across All Sections)</Text>
           <Text style={styles.subtitle}>Credit/Bounce Received, Expenses, Bottles</Text>
 
           {/* ========== STEP 1: Enter Amount Inputs ========== */}
           {/* Credit Received - Amount Inputs Only */}
-          <View style={[styles.commonFieldGroup, { backgroundColor: '#DCFCE7', borderRadius: 8, padding: 12, marginBottom: 16 }]}>
-            <Text style={[styles.commonFieldLabel, { color: '#16A34A', marginBottom: 12 }]}>
+          <View style={[styles.commonFieldGroup, { backgroundColor: '#F9FAFB', borderRadius: 8, padding: 12, marginBottom: 16, borderWidth: 1, borderColor: '#D1D5DB' }]}>
+            <Text style={[styles.commonFieldLabel, { color: '#000000', marginBottom: 12 }]}>
               💰 Credit Received (Previous Credit Collection)
             </Text>
             
             {/* Credit Cash Amount */}
             <View style={{ marginBottom: 12 }}>
-              <Text style={{ fontSize: 13, fontWeight: '600', color: '#16A34A', marginBottom: 6 }}>Cash Amount</Text>
+              <Text style={{ fontSize: 13, fontWeight: '600', color: '#374151', marginBottom: 6 }}>Cash Amount</Text>
               <TextInput
-                style={[styles.input, { borderColor: '#16A34A', backgroundColor: '#fff' }]}
+                style={[styles.input, { borderColor: '#D1D5DB', backgroundColor: '#fff' }]}
                 placeholder="₹0"
                 keyboardType="numeric"
                 value={creditReceivedCash}
@@ -1693,9 +1699,9 @@ export default function CashCollectionScreenV2({ route, navigation }) {
             
             {/* Credit Cheque Amount */}
             <View>
-              <Text style={{ fontSize: 13, fontWeight: '600', color: '#3B82F6', marginBottom: 6 }}>Cheque Amount</Text>
+              <Text style={{ fontSize: 13, fontWeight: '600', color: '#374151', marginBottom: 6 }}>Cheque Amount</Text>
               <TextInput
-                style={[styles.input, { borderColor: '#3B82F6', backgroundColor: '#fff' }]}
+                style={[styles.input, { borderColor: '#D1D5DB', backgroundColor: '#fff' }]}
                 placeholder="₹0"
                 keyboardType="numeric"
                 value={creditReceivedCheque}
@@ -1703,23 +1709,23 @@ export default function CashCollectionScreenV2({ route, navigation }) {
               />
             </View>
             
-            <View style={[styles.totalRow, { backgroundColor: '#16A34A', padding: 10, borderRadius: 6, borderTopWidth: 0, marginTop: 12 }]}>
+            <View style={[styles.totalRow, { backgroundColor: '#000000', padding: 10, borderRadius: 6, borderTopWidth: 0, marginTop: 12 }]}>
               <Text style={[styles.totalLabel, { color: '#FFFFFF', fontSize: 13 }]}>Total Credit Received:</Text>
               <Text style={[styles.totalValue, { color: '#FFFFFF', fontSize: 15 }]}>₹{formatCurrency((parseFloat(creditReceivedCash) || 0) + (parseFloat(creditReceivedCheque) || 0))}</Text>
             </View>
           </View>
 
           {/* Bounce Received - Amount Inputs Only */}
-          <View style={[styles.commonFieldGroup, { backgroundColor: '#FEE2E2', borderRadius: 8, padding: 12, marginBottom: 16 }]}>
-            <Text style={[styles.commonFieldLabel, { color: '#DC2626', marginBottom: 12 }]}>
+          <View style={[styles.commonFieldGroup, { backgroundColor: '#F9FAFB', borderRadius: 8, padding: 12, marginBottom: 16, borderWidth: 1, borderColor: '#D1D5DB' }]}>
+            <Text style={[styles.commonFieldLabel, { color: '#000000', marginBottom: 12 }]}>
               🔄 Bounce Received (Bounced Cheque Recovery)
             </Text>
             
             {/* Bounce Cash Amount */}
             <View style={{ marginBottom: 12 }}>
-              <Text style={{ fontSize: 13, fontWeight: '600', color: '#DC2626', marginBottom: 6 }}>Cash Amount</Text>
+              <Text style={{ fontSize: 13, fontWeight: '600', color: '#374151', marginBottom: 6 }}>Cash Amount</Text>
               <TextInput
-                style={[styles.input, { borderColor: '#DC2626', backgroundColor: '#fff' }]}
+                style={[styles.input, { borderColor: '#D1D5DB', backgroundColor: '#fff' }]}
                 placeholder="₹0"
                 keyboardType="numeric"
                 value={bounceReceivedCash}
@@ -1729,9 +1735,9 @@ export default function CashCollectionScreenV2({ route, navigation }) {
             
             {/* Bounce Cheque Amount */}
             <View>
-              <Text style={{ fontSize: 13, fontWeight: '600', color: '#3B82F6', marginBottom: 6 }}>Cheque Amount</Text>
+              <Text style={{ fontSize: 13, fontWeight: '600', color: '#374151', marginBottom: 6 }}>Cheque Amount</Text>
               <TextInput
-                style={[styles.input, { borderColor: '#3B82F6', backgroundColor: '#fff' }]}
+                style={[styles.input, { borderColor: '#D1D5DB', backgroundColor: '#fff' }]}
                 placeholder="₹0"
                 keyboardType="numeric"
                 value={bounceReceivedCheque}
@@ -1739,7 +1745,7 @@ export default function CashCollectionScreenV2({ route, navigation }) {
               />
             </View>
             
-            <View style={[styles.totalRow, { backgroundColor: '#DC2626', padding: 10, borderRadius: 6, borderTopWidth: 0, marginTop: 12 }]}>
+            <View style={[styles.totalRow, { backgroundColor: '#000000', padding: 10, borderRadius: 6, borderTopWidth: 0, marginTop: 12 }]}>
               <Text style={[styles.totalLabel, { color: '#FFFFFF', fontSize: 13 }]}>Total Bounce Received:</Text>
               <Text style={[styles.totalValue, { color: '#FFFFFF', fontSize: 15 }]}>₹{formatCurrency((parseFloat(bounceReceivedCash) || 0) + (parseFloat(bounceReceivedCheque) || 0))}</Text>
             </View>
@@ -1748,19 +1754,19 @@ export default function CashCollectionScreenV2({ route, navigation }) {
           {/* ========== STEP 2: Combined Cash Denominations ========== */}
           {/* Only show if any cash amount is entered */}
           {(parseFloat(creditReceivedCash) > 0 || parseFloat(bounceReceivedCash) > 0) && (
-          <View style={[styles.commonFieldGroup, { backgroundColor: '#F3E8FF', borderRadius: 8, padding: 12, marginBottom: 16, borderWidth: 2, borderColor: '#9333EA' }]}>
-            <Text style={[styles.commonFieldLabel, { color: '#9333EA', marginBottom: 8 }]}>
+          <View style={[styles.commonFieldGroup, { backgroundColor: '#F9FAFB', borderRadius: 8, padding: 12, marginBottom: 16, borderWidth: 2, borderColor: '#000000' }]}>
+            <Text style={[styles.commonFieldLabel, { color: '#000000', marginBottom: 8 }]}>
               💵 Cash Denominations (Combined)
             </Text>
-            <Text style={{ fontSize: 12, color: '#7C3AED', marginBottom: 12 }}>
+            <Text style={{ fontSize: 12, color: '#374151', marginBottom: 12 }}>
               Total cash from Credit + Bounce = ₹{formatCurrency(getExpectedCombinedCashTotal())}
             </Text>
             
             {/* Denomination Inputs */}
             {combinedCashDenominations.map((denom, index) => (
-              <View key={denom.denomination} style={[styles.denominationRow, { borderLeftWidth: 3, borderLeftColor: '#9333EA' }]}>
+              <View key={denom.denomination} style={[styles.denominationRow, { borderLeftWidth: 3, borderLeftColor: '#000000' }]}>
                 <View style={styles.denominationLabel}>
-                  <Text style={[styles.denominationText, { color: '#9333EA' }]}>₹{denom.denomination}</Text>
+                  <Text style={[styles.denominationText, { color: '#000000' }]}>₹{denom.denomination}</Text>
                 </View>
                 <TextInput
                   style={styles.denominationInput}
@@ -1769,15 +1775,15 @@ export default function CashCollectionScreenV2({ route, navigation }) {
                   value={denom.count > 0 ? denom.count.toString() : ''}
                   onChangeText={(val) => updateCombinedCashDenomination(index, val)}
                 />
-                <Text style={[styles.denominationTotal, { color: '#9333EA' }]}>
+                <Text style={[styles.denominationTotal, { color: '#000000' }]}>
                   ₹{formatCurrency(denom.total)}
                 </Text>
               </View>
             ))}
             
             {/* Coins */}
-            <View style={[styles.coinsSection, { borderColor: '#9333EA' }]}>
-              <Text style={[styles.coinsLabel, { color: '#9333EA' }]}>Coins (₹1 + ₹2 + ₹5)</Text>
+            <View style={[styles.coinsSection, { borderColor: '#000000' }]}>
+              <Text style={[styles.coinsLabel, { color: '#000000' }]}>Coins (₹1 + ₹2 + ₹5)</Text>
               <TextInput
                 style={styles.coinsInput}
                 placeholder="Enter total coins amount"
@@ -1789,7 +1795,7 @@ export default function CashCollectionScreenV2({ route, navigation }) {
             
             {/* Denomination Total with Validation */}
             <View style={[styles.totalRow, { 
-              backgroundColor: isCombinedDenominationValid() ? '#9333EA' : '#EF4444', 
+              backgroundColor: isCombinedDenominationValid() ? '#000000' : '#EF4444', 
               padding: 10, 
               borderRadius: 6, 
               borderTopWidth: 0, 
@@ -1896,53 +1902,7 @@ export default function CashCollectionScreenV2({ route, navigation }) {
         </View>
         )}
 
-        {/* Grand Total Card */}
-        <View style={[styles.card, { backgroundColor: '#000' }]}>
-          <Text style={[styles.cardTitle, { color: '#fff' }]}>Grand Total</Text>
-          
-          <View style={styles.grandTotalRow}>
-            <Text style={styles.grandLabel}>Total Expected:</Text>
-            <Text style={styles.grandValue}>₹{formatCurrency(grandTotals.totalExpected)}</Text>
-          </View>
-          <View style={styles.grandTotalRow}>
-            <Text style={styles.grandLabel}>Total Cancelled:</Text>
-            <Text style={[styles.grandValue, { color: '#86EFAC' }]}>+₹{formatCurrency(grandTotals.totalCancelled)}</Text>
-          </View>
-          <View style={[styles.grandTotalRow, { borderTopWidth: 1, borderTopColor: '#374151', paddingTop: 8, marginTop: 8 }]}>
-            <Text style={styles.grandLabel}>Total Cash:</Text>
-            <Text style={styles.grandValue}>₹{formatCurrency(grandTotals.totalCash)}</Text>
-          </View>
-          <View style={styles.grandTotalRow}>
-            <Text style={styles.grandLabel}>Total Cheque:</Text>
-            <Text style={styles.grandValue}>₹{formatCurrency(grandTotals.totalCheque)}</Text>
-          </View>
-          <View style={styles.grandTotalRow}>
-            <Text style={styles.grandLabel}>Total Credit:</Text>
-            <Text style={[styles.grandValue, { color: '#FCD34D' }]}>₹{formatCurrency(grandTotals.totalCredit)}</Text>
-          </View>
-          <View style={styles.grandTotalRow}>
-            <Text style={styles.grandLabel}>Credit Received:</Text>
-            <Text style={[styles.grandValue, { color: '#86EFAC' }]}>
-              ₹{formatCurrency((parseFloat(creditReceivedCash) || 0) + (parseFloat(creditReceivedCheque) || 0))}
-            </Text>
-          </View>
-          <View style={styles.grandTotalRow}>
-            <Text style={styles.grandLabel}>Bounce Received:</Text>
-            <Text style={[styles.grandValue, { color: '#86EFAC' }]}>
-              ₹{formatCurrency((parseFloat(bounceReceivedCash) || 0) + (parseFloat(bounceReceivedCheque) || 0))}
-            </Text>
-          </View>
-          <View style={styles.grandTotalRow}>
-            <Text style={styles.grandLabel}>Daily Expense:</Text>
-            <Text style={[styles.grandValue, { color: '#FCA5A5' }]}>₹{formatCurrency(dailyExpenseAmount || 0)}</Text>
-          </View>
-          <View style={[styles.grandTotalRow, { backgroundColor: '#16A34A', padding: 12, borderRadius: 8, marginTop: 8 }]}>
-            <Text style={[styles.grandLabel, { fontWeight: 'bold', fontSize: 16 }]}>Total Collected:</Text>
-            <Text style={[styles.grandValue, { fontSize: 20, fontWeight: 'bold' }]}>
-              ₹{formatCurrency(grandTotals.totalCollected)}
-            </Text>
-          </View>
-        </View>
+        {/* Grand Total Card - REMOVED per requirement */}
 
         {/* Notes - Only on Common Tab */}
         {activeTab === 'Common' && (

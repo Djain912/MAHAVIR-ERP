@@ -33,7 +33,7 @@ netlify deploy --prod --dir=dist
 ```bash
 npm run dev
 ```
-Uses `.env` with local IP: `http://192.168.0.130:5000/api`
+Uses `.env` with local IP: `http://192.168.0.155130:5000/api`
 
 ---
 
@@ -67,7 +67,7 @@ netlify deploy --prod --dir=dist
 ```bash
 npm run dev
 ```
-Uses `.env` with local IP: `http://192.168.0.130:5000/api`
+Uses `.env` with local IP: `http://192.168.0.155130:5000/api`
 
 ---
 
@@ -90,7 +90,7 @@ Edit `driver-cash-app/.env`:
 ```bash
 # Comment production, uncomment local:
 # EXPO_PUBLIC_API_URL=https://mahvirbackend.onrender.com/api
-EXPO_PUBLIC_API_URL=http://192.168.0.130:5000/api
+EXPO_PUBLIC_API_URL=http://192.168.0.155130:5000/api
 ```
 
 Then restart:
@@ -105,8 +105,8 @@ npm start
 ### Environment Files
 | App | Dev (.env) | Production (.env.production) |
 |-----|-----------|------------------------------|
-| Admin Dashboard | `http://192.168.0.130:5000/api` | `https://mahvirbackend.onrender.com/api` |
-| Counter Sale | `http://192.168.0.130:5000/api` | `https://mahvirbackend.onrender.com/api` |
+| Admin Dashboard | `http://192.168.0.155130:5000/api` | `https://mahvirbackend.onrender.com/api` |
+| Counter Sale | `http://192.168.0.155130:5000/api` | `https://mahvirbackend.onrender.com/api` |
 | Driver App | Switch manually in `.env` | Switch manually in `.env` |
 
 ### Build Commands

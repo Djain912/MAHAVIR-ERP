@@ -37,6 +37,10 @@ const CACHE_ROUTES = {
 const NO_CACHE_ROUTES = [
   '/driver-loads',     // Real-time load status
   '/picklists',        // Real-time status
+  '/credit-ledger/customer/',    // Customer-specific ledger - must be fresh
+  '/credit-ledger/invoice/',     // Invoice-specific details - must be fresh
+  '/credit-ledger/outstanding',  // Customer-specific outstanding
+  '/credit-ledger/paid',         // Customer-specific paid
 ];
 
 // Routes to invalidate when mutation happens
@@ -58,19 +62,23 @@ const INVALIDATION_MAP = {
 
 /**
  * Get cache TTL for a route
+ * TEMPORARY: ALL CACHING DISABLED FOR DEBUGGING
  */
 const getCacheTTL = (url) => {
-  // Check if route should skip cache
-  for (const route of NO_CACHE_ROUTES) {
-    if (url.includes(route)) return 0;
-  }
+  return 0; // CACHING DISABLED - All routes skip cache
   
-  // Find matching cache route
-  for (const [route, ttl] of Object.entries(CACHE_ROUTES)) {
-    if (url.includes(route)) return ttl;
-  }
-  
-  return 0; // No cache by default
+  // ORIGINAL CODE (commented out):
+  // // Check if route should skip cache
+  // for (const route of NO_CACHE_ROUTES) {
+  //   if (url.includes(route)) return 0;
+  // }
+  // 
+  // // Find matching cache route
+  // for (const [route, ttl] of Object.entries(CACHE_ROUTES)) {
+  //   if (url.includes(route)) return ttl;
+  // }
+  // 
+  // return 0; // No cache by default
 };
 
 /**

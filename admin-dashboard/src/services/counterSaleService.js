@@ -21,6 +21,7 @@ export const getCounterSaleOrders = async (filters = {}) => {
   
   if (filters.status) params.append('status', filters.status);
   if (filters.paymentStatus) params.append('paymentStatus', filters.paymentStatus);
+  if (filters.whoCreated) params.append('whoCreated', filters.whoCreated);
   if (filters.page) params.append('page', filters.page);
   if (filters.limit) params.append('limit', filters.limit);
   

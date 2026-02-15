@@ -426,6 +426,9 @@ const AdminOrderDetail = ({ admin }) => {
                 <div className="flex items-center gap-2 mt-1">
                   <span className="text-[10px] px-1.5 py-0.5 bg-gray-100 text-gray-600 rounded">{order.customerType}</span>
                   <span className="text-[10px] text-gray-400">{new Date(order.createdAt).toLocaleDateString('en-IN')}</span>
+                  {order.whoCreated && (
+                    <span className="text-[10px] px-1.5 py-0.5 bg-gray-900 text-white rounded font-medium">By: {order.whoCreated}</span>
+                  )}
                 </div>
               </div>
             </div>

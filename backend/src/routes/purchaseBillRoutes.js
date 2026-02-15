@@ -27,6 +27,13 @@ router.get('/stats', authorize('Admin', 'Supervisor'), purchaseBillController.ge
 router.get('/summary/by-product', authorize('Admin', 'Supervisor'), purchaseBillController.getPurchaseSummaryByProduct);
 
 /**
+ * @route   POST /api/purchase-bills/return-standalone
+ * @desc    Return any product (standalone, not tied to a bill item)
+ * @access  Private (Admin, Supervisor)
+ */
+router.post('/return-standalone', authorize('Admin', 'Supervisor'), purchaseBillController.returnProductStandalone);
+
+/**
  * @route   POST /api/purchase-bills
  * @desc    Create a new purchase bill with multiple products
  * @access  Private (Admin, Supervisor)
@@ -53,6 +60,13 @@ router.get('/:id', authorize('Admin', 'Supervisor'), purchaseBillController.getP
  * @access  Private (Admin, Supervisor)
  */
 router.post('/:id/return/:itemIndex', authorize('Admin', 'Supervisor'), purchaseBillController.returnPiecesFromBill);
+
+/**
+ * @route   POST /api/purchase-bills/:id/return-product
+ * @desc    Return any product within an existing bill (even if not in original bill)
+ * @access  Private (Admin, Supervisor)
+ */
+router.post('/:id/return-product', authorize('Admin', 'Supervisor'), purchaseBillController.returnAnyProductInBill);
 
 /**
  * @route   DELETE /api/purchase-bills/:id

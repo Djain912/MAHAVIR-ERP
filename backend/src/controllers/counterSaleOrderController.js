@@ -812,11 +812,12 @@ export const cancelOrder = async (req, res) => {
  */
 export const getAllOrders = async (req, res) => {
   try {
-    const { status, paymentStatus, page = 1, limit = 20 } = req.query;
+    const { status, paymentStatus, whoCreated, page = 1, limit = 20 } = req.query;
 
     const query = {};
     if (status) query.status = status;
     if (paymentStatus) query.paymentStatus = paymentStatus;
+    if (whoCreated) query.whoCreated = whoCreated;
 
     const skip = (page - 1) * limit;
 
@@ -1651,7 +1652,7 @@ export const regenerateBillPdf = async (req, res) => {
  */
 export const adminCreateOrder = async (req, res) => {
   try {
-    const { customer, items, totalAmount, paymentMode, payment } = req.body;
+    const { customer, items, totalAmount, paymentMode, payment, whoCreated } = req.body;
 
     // Validate input
     if (!customer || !items || items.length === 0) {
@@ -1748,7 +1749,8 @@ export const adminCreateOrder = async (req, res) => {
       paymentStatus: paymentMode === 'Credit' ? 'Credited' : 'Pending',
       approvedBy: req.user._id,
       approvedAt: new Date(),
-      notes: `Order created by admin${customer.isNew ? ' (New Customer)' : ''}`
+      whoCreated: whoCreated || null,
+      notes: `Order created by admin${customer.isNew ? ' (New Customer)' : ''}${whoCreated ? ` - By ${whoCreated}` : ''}`
     });
 
     console.log(`✅ Admin created order: ${order.orderNumber}`);

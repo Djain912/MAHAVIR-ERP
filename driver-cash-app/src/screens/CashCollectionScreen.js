@@ -335,7 +335,7 @@ export default function CashCollectionScreen({ route, navigation }) {
   const getVarianceColor = () => {
     if (variance === 0) return '#16A34A'; // Green
     if (Math.abs(variance) < 100) return '#F59E0B'; // Yellow
-    return '#DC2626'; // Red
+    return variance > 0 ? '#DC2626' : '#16A34A'; // positive (short) = red, negative (more) = green
   };
 
   return (
@@ -833,7 +833,7 @@ export default function CashCollectionScreen({ route, navigation }) {
             <View style={[styles.summaryRow, styles.varianceRow]}>
               <Text style={styles.varianceLabel}>Variance:</Text>
               <Text style={[styles.varianceValue, { color: getVarianceColor() }]}>
-                {variance >= 0 ? '+' : ''}₹{variance.toLocaleString()}
+                {variance > 0 ? '-' : variance < 0 ? '+' : ''}₹{Math.abs(variance).toLocaleString()}
               </Text>
             </View>
           </View>

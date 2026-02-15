@@ -32,16 +32,16 @@ export const bulkMarkAttendance = async (date, attendanceRecords) => {
 /**
  * Get daily attendance
  */
-export const getDailyAttendance = async (date) => {
-  const response = await api.get(`/attendance/daily?date=${date}`);
+export const getDailyAttendance = async (date, type = 'all') => {
+  const response = await api.get(`/attendance/daily?date=${date}&type=${type}`);
   return response.data.data || response.data;
 };
 
 /**
  * Get employee attendance summary
  */
-export const getEmployeeAttendance = async (employeeId, startDate, endDate) => {
-  const response = await api.get(`/attendance/employee/${employeeId}?startDate=${startDate}&endDate=${endDate}`);
+export const getEmployeeAttendance = async (employeeId, startDate, endDate, employeeType = 'Driver') => {
+  const response = await api.get(`/attendance/employee/${employeeId}?startDate=${startDate}&endDate=${endDate}&employeeType=${employeeType}`);
   return response.data.data || response.data;
 };
 

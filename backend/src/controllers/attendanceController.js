@@ -1,10 +1,11 @@
 /**
  * Attendance Controller
- * Handles attendance marking and reports
+ * Handles attendance marking and reports for Drivers and Loaders
  */
 
 import Attendance from '../models/Attendance.js';
 import Driver from '../models/Driver.js';
+import Loader from '../models/Loader.js';
 
 /**
  * Mark daily attendance
@@ -12,13 +13,20 @@ import Driver from '../models/Driver.js';
  */
 export const markAttendance = async (req, res) => {
   try {
-    const { employeeId, date, status, remarks, shift } = req.body;
+    const { employeeId, date, status, remarks, shift, employeeType } = req.body;
     const markedBy = req.user.id;
+    const type = employeeType || 'Driver';
     
-    // Validate employee exists
-    const employee = await Driver.findById(employeeId);
+    // Validate employee exists in correct collection
+    let employee;
+    if (type === 'Loader') {
+      employee = await Loader.findById(employeeId);
+    } else {
+      employee = await Driver.findById(employeeId);
+    }
+    
     if (!employee) {
-      return res.status(404).json({ error: 'Employee not found' });
+      return res.status(404).json({ error: `${type} not found` });
     }
     
     // Validate shift
@@ -32,7 +40,8 @@ export const markAttendance = async (req, res) => {
       status,
       markedBy,
       remarks,
-      shift
+      shift,
+      type
     );
     
     res.json(attendance);
@@ -43,13 +52,13 @@ export const markAttendance = async (req, res) => {
 };
 
 /**
- * Bulk mark attendance for multiple employees
+ * Bulk mark attendance for multiple employees (drivers + loaders)
  * POST /api/attendance/bulk-mark
  */
 export const bulkMarkAttendance = async (req, res) => {
   try {
     const { date, attendanceRecords } = req.body;
-    // attendanceRecords = [{ employeeId, status, remarks, shift }, ...]
+    // attendanceRecords = [{ employeeId, status, remarks, shift, employeeType }, ...]
     
     const markedBy = req.user.id;
     const results = [];
@@ -72,7 +81,8 @@ export const bulkMarkAttendance = async (req, res) => {
           record.status,
           markedBy,
           record.remarks || '',
-          record.shift
+          record.shift,
+          record.employeeType || 'Driver'
         );
         results.push({ success: true, attendance });
       } catch (error) {
@@ -92,12 +102,12 @@ export const bulkMarkAttendance = async (req, res) => {
 };
 
 /**
- * Get attendance for a specific date
- * GET /api/attendance/daily?date=2025-10-25
+ * Get attendance for a specific date (includes both Drivers and Loaders)
+ * GET /api/attendance/daily?date=2025-10-25&type=all|drivers|loaders
  */
 export const getDailyAttendance = async (req, res) => {
   try {
-    const { date } = req.query;
+    const { date, type } = req.query;
     
     const startOfDay = new Date(date);
     startOfDay.setHours(0, 0, 0, 0);
@@ -105,23 +115,47 @@ export const getDailyAttendance = async (req, res) => {
     const endOfDay = new Date(date);
     endOfDay.setHours(23, 59, 59, 999);
     
-    const attendance = await Attendance.find({
-      date: { $gte: startOfDay, $lte: endOfDay }
-    }).populate('employeeId', 'name phone role salary')
-      .populate('markedBy', 'name')
-      .sort({ 'employeeId.name': 1, shift: 1 })
+    // Build query based on type filter
+    const attendanceQuery = { date: { $gte: startOfDay, $lte: endOfDay } };
+    if (type === 'drivers') {
+      attendanceQuery.employeeType = 'Driver';
+    } else if (type === 'loaders') {
+      attendanceQuery.employeeType = 'Loader';
+    }
+    
+    const attendance = await Attendance.find(attendanceQuery)
+      .sort({ employeeType: 1, shift: 1 })
       .lean();
     
+    // Manually populate from correct collection
+    for (const record of attendance) {
+      if (record.employeeType === 'Loader') {
+        record.employeeId = await Loader.findById(record.employeeId).select('name phone salary shiftCount active').lean();
+      } else {
+        record.employeeId = await Driver.findById(record.employeeId).select('name phone role salary active').lean();
+      }
+    }
+    
+    // Filter out records where employee no longer exists
+    const validAttendance = attendance.filter(a => a.employeeId);
+    
     // Get all active employees
-    const allEmployees = await Driver.find({ active: true }).select('name phone role salary').lean();
+    const allDrivers = (type !== 'loaders') ? await Driver.find({ active: true }).select('name phone role salary dailyWage commissionPerUnit').lean() : [];
+    const allLoaders = (type !== 'drivers') ? await Loader.find({ active: true }).select('name phone salary salaryType monthlySalary dailyWage shiftCount').lean() : [];
+    
+    // Add employeeType tag for frontend
+    const taggedDrivers = allDrivers.map(d => ({ ...d, employeeType: 'Driver', shiftCount: 1 }));
+    const taggedLoaders = allLoaders.map(l => ({ ...l, employeeType: 'Loader' }));
+    const allEmployees = [...taggedDrivers, ...taggedLoaders];
     
     // Group attendance by employee and shift
     const attendanceByEmployee = {};
-    attendance.forEach(a => {
+    validAttendance.forEach(a => {
       const empId = a.employeeId._id.toString();
       if (!attendanceByEmployee[empId]) {
         attendanceByEmployee[empId] = {
-          employee: a.employeeId,
+          employee: { ...a.employeeId, employeeType: a.employeeType },
+          employeeType: a.employeeType,
           shifts: []
         };
       }
@@ -137,7 +171,7 @@ export const getDailyAttendance = async (req, res) => {
     });
     
     // Find employees without attendance marked
-    const markedEmployeeIds = attendance.map(a => a.employeeId._id.toString());
+    const markedEmployeeIds = validAttendance.map(a => a.employeeId._id.toString());
     const uniqueMarkedEmployeeIds = [...new Set(markedEmployeeIds)];
     const unmarkedEmployees = allEmployees.filter(
       emp => !uniqueMarkedEmployeeIds.includes(emp._id.toString())
@@ -145,21 +179,24 @@ export const getDailyAttendance = async (req, res) => {
     
     res.json({
       date: startOfDay,
-      marked: attendance,
+      marked: validAttendance,
       attendanceByEmployee: Object.values(attendanceByEmployee),
       unmarked: unmarkedEmployees,
+      allEmployees,
       summary: {
+        totalDrivers: allDrivers.length,
+        totalLoaders: allLoaders.length,
         total: allEmployees.length,
         markedEmployees: uniqueMarkedEmployeeIds.length,
-        totalShifts: attendance.length,
+        totalShifts: validAttendance.length,
         unmarked: unmarkedEmployees.length,
-        present: attendance.filter(a => a.status === 'Present').length,
-        absent: attendance.filter(a => a.status === 'Absent').length,
-        halfDay: attendance.filter(a => a.status === 'Half-Day').length,
-        leave: attendance.filter(a => a.status === 'Leave').length,
-        holiday: attendance.filter(a => a.status === 'Holiday').length,
-        shift1: attendance.filter(a => a.shift === 'Shift-1').length,
-        shift2: attendance.filter(a => a.shift === 'Shift-2').length
+        present: validAttendance.filter(a => a.status === 'Present').length,
+        absent: validAttendance.filter(a => a.status === 'Absent').length,
+        halfDay: validAttendance.filter(a => a.status === 'Half-Day').length,
+        leave: validAttendance.filter(a => a.status === 'Leave').length,
+        holiday: validAttendance.filter(a => a.status === 'Holiday').length,
+        shift1: validAttendance.filter(a => a.shift === 'Shift-1').length,
+        shift2: validAttendance.filter(a => a.shift === 'Shift-2').length
       }
     });
   } catch (error) {
@@ -169,17 +206,24 @@ export const getDailyAttendance = async (req, res) => {
 };
 
 /**
- * Get employee attendance summary
- * GET /api/attendance/employee/:employeeId?startDate=2025-10-01&endDate=2025-10-31
+ * Get employee attendance summary (supports both Driver and Loader)
+ * GET /api/attendance/employee/:employeeId?startDate=2025-10-01&endDate=2025-10-31&employeeType=Driver
  */
 export const getEmployeeAttendance = async (req, res) => {
   try {
     const { employeeId } = req.params;
-    const { startDate, endDate } = req.query;
+    const { startDate, endDate, employeeType } = req.query;
+    const type = employeeType || 'Driver';
     
-    const employee = await Driver.findById(employeeId).select('name phone role salary');
+    let employee;
+    if (type === 'Loader') {
+      employee = await Loader.findById(employeeId).select('name phone salary shiftCount');
+    } else {
+      employee = await Driver.findById(employeeId).select('name phone role salary');
+    }
+    
     if (!employee) {
-      return res.status(404).json({ error: 'Employee not found' });
+      return res.status(404).json({ error: `${type} not found` });
     }
     
     const { attendance, summary } = await Attendance.getEmployeeSummary(
@@ -189,7 +233,7 @@ export const getEmployeeAttendance = async (req, res) => {
     );
     
     res.json({
-      employee,
+      employee: { ...employee.toObject(), employeeType: type },
       attendance,
       summary,
       dateRange: { startDate, endDate }
@@ -225,7 +269,7 @@ export const getMonthlyReport = async (req, res) => {
 };
 
 /**
- * Update attendance
+ * Update attendance (supports both Driver and Loader)
  * PUT /api/attendance/:id
  */
 export const updateAttendance = async (req, res) => {
@@ -245,13 +289,24 @@ export const updateAttendance = async (req, res) => {
       id,
       updateData,
       { new: true }
-    ).populate('employeeId', 'name phone role');
+    );
     
     if (!attendance) {
       return res.status(404).json({ error: 'Attendance record not found' });
     }
     
-    res.json(attendance);
+    // Manually populate from correct collection
+    let employee;
+    if (attendance.employeeType === 'Loader') {
+      employee = await Loader.findById(attendance.employeeId).select('name phone shiftCount salary');
+    } else {
+      employee = await Driver.findById(attendance.employeeId).select('name phone role salary');
+    }
+    
+    const result = attendance.toObject();
+    result.employeeId = employee || { _id: attendance.employeeId, name: 'Unknown' };
+    
+    res.json(result);
   } catch (error) {
     console.error('Error updating attendance:', error);
     res.status(400).json({ error: error.message });
