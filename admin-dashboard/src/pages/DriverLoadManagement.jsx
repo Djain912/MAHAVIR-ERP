@@ -250,9 +250,9 @@ export default function DriverLoadManagement() {
 
   const getStatusBadge = (status) => {
     const styles = {
-      active: 'bg-gray-900 text-white',
-      completed: 'bg-gray-100 text-black border border-gray-300 rounded',
-      cancelled: 'bg-white text-black border border-gray-300 rounded'
+      active: 'bg-indigo-600 text-white rounded-lg shadow-sm',
+      completed: 'bg-slate-100 text-slate-800 border border-slate-200 rounded-lg',
+      cancelled: 'bg-white text-slate-800 border border-slate-200 rounded-lg'
     };
     
     const labels = {
@@ -305,46 +305,46 @@ export default function DriverLoadManagement() {
   }, [selectedLoad]);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 bg-slate-50 min-h-screen">
       {/* Header */}
-      <div className="bg-gray-900 p-2 flex flex-col md:flex-row md:items-center md:justify-between gap-2">
+      <div className="bg-white p-4 flex flex-col md:flex-row md:items-center md:justify-between gap-2 border-b border-slate-200 rounded-lg shadow-sm">
         <div>
-          <h1 className="text-sm font-bold text-white uppercase tracking-wider">🚛 Driver Load Management</h1>
-          <p className="text-gray-400 text-[10px]">Manage driver loads: Picklist + Manual + Counter Sale Orders</p>
+          <h1 className="text-sm font-bold text-slate-800 uppercase tracking-wider"><span className="text-indigo-600 mr-1.5">■</span>Driver Load Management</h1>
+          <p className="text-slate-500 text-[10px]">Manage driver loads: Picklist + Manual + Counter Sale Orders</p>
         </div>
       </div>
 
       {/* Draft Loads Section - HIGH PRIORITY */}
       <div>
-        <h2 className="text-sm font-bold text-black mb-2 uppercase border-b border-gray-200 pb-1">⚠️ Draft Loads (Action Required)</h2>
+        <h2 className="text-sm font-bold text-slate-800 mb-2 uppercase border-b border-slate-200 pb-1"><span className="text-indigo-600 mr-1.5">■</span>Draft Loads (Action Required)</h2>
         <DraftLoadsManager onLoadFinalized={fetchDriverLoads} onLoadCanceled={fetchDriverLoads} />
       </div>
 
       {/* Stats Cards */}
       {stats && (
         <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-          <Card className="bg-gray-900 text-white border-none">
+          <Card className="bg-indigo-600 text-white border-none rounded-lg shadow-sm">
             <div className="text-center p-2">
               <div className="text-xl font-bold">{stats.activeLoads || 0}</div>
-              <div className="text-[10px] text-gray-300">Active Loads</div>
+              <div className="text-[10px] text-indigo-100">Active Loads</div>
             </div>
           </Card>
-          <Card className="bg-gray-100 border border-gray-200 rounded-lg">
+          <Card className="bg-white border border-slate-200 rounded-lg shadow-sm">
             <div className="text-center p-2">
-              <div className="text-xl font-bold text-black">{stats.completedLoads || 0}</div>
-              <div className="text-[10px] text-gray-600">Completed</div>
+              <div className="text-xl font-bold text-slate-800">{stats.completedLoads || 0}</div>
+              <div className="text-[10px] text-slate-500">Completed</div>
             </div>
           </Card>
-          <Card className="bg-white border border-gray-200 rounded-lg">
+          <Card className="bg-white border border-slate-200 rounded-lg shadow-sm">
             <div className="text-center p-2">
-              <div className="text-xl font-bold text-black">{stats.totalManualProducts || 0}</div>
-              <div className="text-[10px] text-gray-600">Manual Products</div>
+              <div className="text-xl font-bold text-slate-800">{stats.totalManualProducts || 0}</div>
+              <div className="text-[10px] text-slate-500">Manual Products</div>
             </div>
           </Card>
-          <Card className="bg-white border border-gray-200 rounded-lg">
+          <Card className="bg-white border border-slate-200 rounded-lg shadow-sm">
             <div className="text-center p-2">
-              <div className="text-xl font-bold text-black">{stats.totalCounterSales || 0}</div>
-              <div className="text-[10px] text-gray-600">Counter Sale Orders</div>
+              <div className="text-xl font-bold text-slate-800">{stats.totalCounterSales || 0}</div>
+              <div className="text-[10px] text-slate-500">Counter Sale Orders</div>
             </div>
           </Card>
         </div>
@@ -360,8 +360,8 @@ export default function DriverLoadManagement() {
                 onClick={() => setActiveTab(tab)}
                 className={`px-3 py-1 text-[11px] font-bold transition-colors border ${
                   activeTab === tab
-                    ? 'bg-gray-900 text-white border-gray-900'
-                    : 'bg-white text-black border-gray-300 rounded hover:bg-gray-100'
+                    ? 'bg-indigo-600 text-white border-indigo-600 rounded-lg shadow-sm'
+                    : 'text-slate-600 border-slate-200 rounded-lg hover:bg-slate-50'
                 }`}
               >
                 {tab.charAt(0).toUpperCase() + tab.slice(1)}
@@ -391,16 +391,16 @@ export default function DriverLoadManagement() {
           <div className="overflow-x-auto">
             <table className="w-full">
               <thead>
-                <tr className="bg-gray-200 border-b-2 border-gray-200">
-                  <th className="text-left py-2 px-3 font-bold text-black text-[10px] uppercase">Load #</th>
-                  <th className="text-left py-2 px-3 font-bold text-black text-[10px] uppercase">Driver</th>
-                  <th className="text-left py-2 px-3 font-bold text-black text-[10px] uppercase">Date</th>
-                  <th className="text-center py-2 px-3 font-bold text-black text-[10px] uppercase">Picklist</th>
-                  <th className="text-center py-2 px-3 font-bold text-black text-[10px] uppercase">Manual</th>
-                  <th className="text-center py-2 px-3 font-bold text-black text-[10px] uppercase">Counter</th>
-                  <th className="text-right py-2 px-3 font-bold text-black text-[10px] uppercase">Expected Collection</th>
-                  <th className="text-center py-2 px-3 font-bold text-black text-[10px] uppercase">Status</th>
-                  <th className="text-center py-2 px-3 font-bold text-black text-[10px] uppercase">Actions</th>
+                <tr className="bg-gradient-to-r from-slate-50 to-slate-100 border-b-2 border-slate-200">
+                  <th className="text-left py-2 px-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Load #</th>
+                  <th className="text-left py-2 px-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Driver</th>
+                  <th className="text-left py-2 px-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Date</th>
+                  <th className="text-center py-2 px-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Picklist</th>
+                  <th className="text-center py-2 px-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Manual</th>
+                  <th className="text-center py-2 px-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Counter</th>
+                  <th className="text-right py-2 px-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Expected Collection</th>
+                  <th className="text-center py-2 px-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Status</th>
+                  <th className="text-center py-2 px-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -412,43 +412,43 @@ export default function DriverLoadManagement() {
                   const totalExpected = load.grandTotals?.totalExpectedCollection || (picklistValue + manualValue + counterValue);
                   
                   return (
-                  <tr key={load._id} className="border-b border-gray-300 hover:bg-gray-50">
-                    <td className="py-2 px-3 font-bold text-black text-[11px]">{load.loadNumber}</td>
+                  <tr key={load._id} className="border-b border-slate-200 hover:bg-indigo-50/40">
+                    <td className="py-2 px-3 font-bold text-slate-800 text-[11px]">{load.loadNumber}</td>
                     <td className="py-2 px-3 text-[11px]">{load.driverName || load.driverId?.name || '-'}</td>
                     <td className="py-2 px-3 text-[11px]">{formatDate(load.scheduledDate || load.date)}</td>
                     <td className="py-2 px-3 text-center">
                       <div className="flex flex-col items-center">
-                        <span className="px-2 py-0.5 bg-gray-100 border border-gray-300 rounded text-[10px] font-bold">
+                        <span className="px-2 py-0.5 bg-slate-50 border border-slate-200 rounded-lg text-[10px] font-bold">
                           {load.pickListItems?.length || load.picklistItems?.length || 0} items
                         </span>
-                        <span className="text-[10px] text-gray-600">{formatCurrency(picklistValue)}</span>
+                        <span className="text-[10px] text-slate-500">{formatCurrency(picklistValue)}</span>
                       </div>
                     </td>
                     <td className="py-2 px-3 text-center">
                       <div className="flex flex-col items-center">
-                        <span className="px-2 py-0.5 bg-gray-50 border border-gray-300 rounded text-[10px] font-bold">
+                        <span className="px-2 py-0.5 bg-slate-50 border border-slate-200 rounded-lg text-[10px] font-bold">
                           {load.manualProducts?.length || load.manualItems?.length || 0} items
                         </span>
-                        <span className="text-[10px] text-gray-600">{formatCurrency(manualValue)}</span>
+                        <span className="text-[10px] text-slate-500">{formatCurrency(manualValue)}</span>
                       </div>
                     </td>
                     <td className="py-2 px-3 text-center">
                       <div className="flex flex-col items-center">
-                        <span className="px-2 py-0.5 bg-white border border-gray-300 rounded text-[10px] font-bold">
+                        <span className="px-2 py-0.5 bg-white border border-slate-200 rounded-lg text-[10px] font-bold">
                           {load.counterSaleOrders?.length || load.counterSaleItems?.length || 0} orders
                         </span>
-                        <span className="text-[10px] text-gray-600">{formatCurrency(counterValue)}</span>
+                        <span className="text-[10px] text-slate-500">{formatCurrency(counterValue)}</span>
                       </div>
                     </td>
                     <td className="py-2 px-3 text-right">
-                      <span className="font-bold text-black">{formatCurrency(totalExpected)}</span>
+                      <span className="font-bold text-slate-800">{formatCurrency(totalExpected)}</span>
                     </td>
                     <td className="py-2 px-3 text-center">{getStatusBadge(load.status)}</td>
                     <td className="py-2 px-3">
                       <div className="flex items-center justify-center gap-1">
                         <button
                           onClick={() => handleViewDetails(load)}
-                          className="p-1 text-black hover:bg-gray-100 border border-gray-300 rounded transition-colors text-[10px]"
+                          className="p-1 text-slate-600 hover:bg-indigo-50/40 border border-slate-200 rounded-lg transition-colors text-[10px]"
                           title="View Details"
                         >
                           👁️
@@ -457,21 +457,21 @@ export default function DriverLoadManagement() {
                           <>
                             <button
                               onClick={() => openManualProductModal(load)}
-                              className="p-1 text-black hover:bg-gray-100 border border-gray-300 rounded transition-colors text-[10px]"
+                              className="p-1 text-slate-600 hover:bg-indigo-50/40 border border-slate-200 rounded-lg transition-colors text-[10px]"
                               title="Add Manual Products"
                             >
                               ➕
                             </button>
                             <button
                               onClick={() => openCounterSaleModal(load)}
-                              className="p-1 text-black hover:bg-gray-100 border border-gray-300 rounded transition-colors text-[10px] font-bold"
+                              className="p-1 text-slate-600 hover:bg-indigo-50/40 border border-slate-200 rounded-lg transition-colors text-[10px] font-bold"
                               title="Assign Counter Sale Orders"
                             >
                               +CS
                             </button>
                             <button
                               onClick={() => handleCompleteLoad(load)}
-                              className="p-1 text-black hover:bg-gray-100 border border-gray-300 rounded transition-colors text-[10px] font-bold"
+                              className="p-1 text-slate-600 hover:bg-indigo-50/40 border border-slate-200 rounded-lg transition-colors text-[10px] font-bold"
                               title="Mark Complete"
                             >
                               Done
@@ -549,23 +549,23 @@ export default function DriverLoadManagement() {
             {/* Picklist Items */}
             {selectedLoad.picklistItems?.length > 0 && (
               <div className="border rounded-lg overflow-hidden">
-                <div className="bg-slate-800 text-white px-4 py-2 font-semibold text-sm">
+                <div className="bg-gradient-to-r from-indigo-600 to-indigo-700 text-white px-4 py-2 font-semibold text-sm rounded-t-lg">
                   Picklist Items ({selectedLoad.picklistItems.length})
                 </div>
                 <div className="overflow-x-auto max-h-48">
                   <table className="w-full text-sm">
                     <thead>
-                      <tr className="bg-slate-100 border-b">
-                        <th className="text-left py-2 px-3 font-semibold text-slate-600">#</th>
-                        <th className="text-left py-2 px-3 font-semibold text-slate-600">Product</th>
-                        <th className="text-right py-2 px-3 font-semibold text-slate-600">Qty</th>
-                        <th className="text-right py-2 px-3 font-semibold text-slate-600">MRP</th>
-                        <th className="text-center py-2 px-3 font-semibold text-slate-600">RGB</th>
+                      <tr className="bg-gradient-to-r from-slate-50 to-slate-100 border-b-2 border-slate-200">
+                        <th className="text-left py-2 px-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">#</th>
+                        <th className="text-left py-2 px-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Product</th>
+                        <th className="text-right py-2 px-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Qty</th>
+                        <th className="text-right py-2 px-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">MRP</th>
+                        <th className="text-center py-2 px-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">RGB</th>
                       </tr>
                     </thead>
                     <tbody>
                       {selectedLoad.picklistItems.map((item, idx) => (
-                        <tr key={idx} className="border-b border-slate-50 hover:bg-slate-50">
+                        <tr key={idx} className="border-b border-slate-200 hover:bg-indigo-50/40">
                           <td className="py-2 px-3 text-slate-500">{idx + 1}</td>
                           <td className="py-2 px-3">{item.productName || item.itemName}</td>
                           <td className="py-2 px-3 text-right font-medium">{item.quantity}</td>
@@ -590,17 +590,17 @@ export default function DriverLoadManagement() {
                 <div className="overflow-x-auto max-h-48">
                   <table className="w-full text-sm">
                     <thead>
-                      <tr className="bg-amber-50 border-b">
-                        <th className="text-left py-2 px-3 font-semibold text-amber-700">#</th>
-                        <th className="text-left py-2 px-3 font-semibold text-amber-700">Party</th>
-                        <th className="text-left py-2 px-3 font-semibold text-amber-700">Product</th>
-                        <th className="text-right py-2 px-3 font-semibold text-amber-700">Qty</th>
-                        <th className="text-right py-2 px-3 font-semibold text-amber-700">MRP</th>
+                      <tr className="bg-gradient-to-r from-slate-50 to-slate-100 border-b-2 border-slate-200">
+                        <th className="text-left py-2 px-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">#</th>
+                        <th className="text-left py-2 px-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Party</th>
+                        <th className="text-left py-2 px-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Product</th>
+                        <th className="text-right py-2 px-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Qty</th>
+                        <th className="text-right py-2 px-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">MRP</th>
                       </tr>
                     </thead>
                     <tbody>
                       {selectedLoad.manualItems.map((item, idx) => (
-                        <tr key={idx} className="border-b border-amber-50 hover:bg-amber-50">
+                        <tr key={idx} className="border-b border-slate-200 hover:bg-indigo-50/40">
                           <td className="py-2 px-3 text-amber-500">{idx + 1}</td>
                           <td className="py-2 px-3 font-medium">{item.partyName}</td>
                           <td className="py-2 px-3">{item.productName}</td>
@@ -623,17 +623,17 @@ export default function DriverLoadManagement() {
                 <div className="overflow-x-auto max-h-48">
                   <table className="w-full text-sm">
                     <thead>
-                      <tr className="bg-purple-50 border-b">
-                        <th className="text-left py-2 px-3 font-semibold text-purple-700">#</th>
-                        <th className="text-left py-2 px-3 font-semibold text-purple-700">Order #</th>
-                        <th className="text-left py-2 px-3 font-semibold text-purple-700">Customer</th>
-                        <th className="text-center py-2 px-3 font-semibold text-purple-700">Items</th>
-                        <th className="text-right py-2 px-3 font-semibold text-purple-700">Amount</th>
+                      <tr className="bg-gradient-to-r from-slate-50 to-slate-100 border-b-2 border-slate-200">
+                        <th className="text-left py-2 px-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">#</th>
+                        <th className="text-left py-2 px-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Order #</th>
+                        <th className="text-left py-2 px-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Customer</th>
+                        <th className="text-center py-2 px-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Items</th>
+                        <th className="text-right py-2 px-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Amount</th>
                       </tr>
                     </thead>
                     <tbody>
                       {selectedLoad.counterSaleItems.map((item, idx) => (
-                        <tr key={idx} className="border-b border-purple-50 hover:bg-purple-50">
+                        <tr key={idx} className="border-b border-slate-200 hover:bg-indigo-50/40">
                           <td className="py-2 px-3 text-purple-500">{idx + 1}</td>
                           <td className="py-2 px-3 font-medium">{item.orderNumber || item.orderId?.orderNumber}</td>
                           <td className="py-2 px-3">{item.customerName || item.orderId?.customerName}</td>
@@ -714,53 +714,53 @@ export default function DriverLoadManagement() {
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-medium text-slate-600 mb-1">Party Name *</label>
+                    <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Party Name *</label>
                     <input
                       type="text"
                       value={product.partyName}
                       onChange={(e) => updateManualProduct(index, 'partyName', e.target.value)}
                       placeholder="Enter party name"
-                      className="w-full px-2 py-1.5 border rounded text-sm"
+                      className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-slate-600 mb-1">Product Name *</label>
+                    <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Product Name *</label>
                     <input
                       type="text"
                       value={product.productName}
                       onChange={(e) => updateManualProduct(index, 'productName', e.target.value)}
                       placeholder="Enter product name"
-                      className="w-full px-2 py-1.5 border rounded text-sm"
+                      className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-slate-600 mb-1">Product Code</label>
+                    <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Product Code</label>
                     <input
                       type="text"
                       value={product.productCode}
                       onChange={(e) => updateManualProduct(index, 'productCode', e.target.value)}
                       placeholder="Optional"
-                      className="w-full px-2 py-1.5 border rounded text-sm"
+                      className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-slate-600 mb-1">Quantity *</label>
+                    <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Quantity *</label>
                     <input
                       type="number"
                       value={product.quantity}
                       onChange={(e) => updateManualProduct(index, 'quantity', parseInt(e.target.value) || 0)}
                       min="1"
-                      className="w-full px-2 py-1.5 border rounded text-sm"
+                      className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-slate-600 mb-1">MRP</label>
+                    <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">MRP</label>
                     <input
                       type="number"
                       value={product.mrp}
                       onChange={(e) => updateManualProduct(index, 'mrp', parseFloat(e.target.value) || 0)}
                       step="0.01"
-                      className="w-full px-2 py-1.5 border rounded text-sm"
+                      className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                     />
                   </div>
                   <div className="flex items-center pt-5">
@@ -781,7 +781,7 @@ export default function DriverLoadManagement() {
 
           <button
             onClick={addManualProductRow}
-            className="w-full py-2 border-2 border-dashed border-slate-300 rounded-lg text-slate-500 hover:border-blue-500 hover:text-blue-500 text-sm"
+            className="w-full py-2 border-2 border-dashed border-slate-200 rounded-lg text-slate-500 hover:border-indigo-500 hover:text-indigo-500 text-sm"
           >
             + Add Another Product
           </button>

@@ -119,15 +119,15 @@ const RGBReconciliation = () => {
 
   const getStatusBadge = (pickList) => {
     if (pickList.approvalStatus === 'approved') {
-      return <span className="px-1.5 py-0.5 text-[10px] font-bold rounded bg-gray-100 text-gray-800 border border-gray-300">Approved</span>;
+      return <span className="px-1.5 py-0.5 text-[10px] font-bold rounded bg-slate-100 text-slate-800 border border-slate-200">Approved</span>;
     }
     if (pickList.stockReduced) {
-      return <span className="px-1.5 py-0.5 text-[10px] font-bold rounded bg-gray-100 text-gray-800 border border-gray-300">Stock Reduced</span>;
+      return <span className="px-1.5 py-0.5 text-[10px] font-bold rounded bg-slate-100 text-slate-800 border border-slate-200">Stock Reduced</span>;
     }
     if (pickList.rgbProcessed) {
-      return <span className="px-1.5 py-0.5 text-[10px] font-bold rounded bg-gray-200 text-gray-700 border border-gray-300">RGB Done</span>;
+      return <span className="px-1.5 py-0.5 text-[10px] font-bold rounded bg-slate-200 text-slate-700 border border-slate-200">RGB Done</span>;
     }
-    return <span className="px-1.5 py-0.5 text-[10px] font-bold rounded bg-white text-gray-600 border border-gray-400">Pending</span>;
+    return <span className="px-1.5 py-0.5 text-[10px] font-bold rounded bg-white text-slate-600 border border-slate-300">Pending</span>;
   };
 
   // Filtered driver stats
@@ -192,8 +192,8 @@ const RGBReconciliation = () => {
   };
 
   const SortIcon = ({ columnKey }) => {
-    if (sortConfig.key !== columnKey) return <FaSort className="text-gray-400 inline ml-0.5" />;
-    return sortConfig.direction === 'asc' ? <FaSortUp className="text-black inline ml-0.5" /> : <FaSortDown className="text-black inline ml-0.5" />;
+    if (sortConfig.key !== columnKey) return <FaSort className="text-slate-400 inline ml-0.5" />;
+    return sortConfig.direction === 'asc' ? <FaSortUp className="text-slate-800 inline ml-0.5" /> : <FaSortDown className="text-slate-800 inline ml-0.5" />;
   };
 
   const formatCurrency = (amount) => `₹${Math.abs(amount || 0).toLocaleString('en-IN')}`;
@@ -204,30 +204,31 @@ const RGBReconciliation = () => {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-screen bg-white">
+      <div className="flex items-center justify-center min-h-screen bg-slate-50">
         <div className="text-center">
-          <div className="animate-spin rounded-full h-8 w-8 border-4 border-gray-900 border-t-transparent mx-auto"></div>
-          <p className="mt-3 text-gray-600 text-sm">Loading data...</p>
+          <div className="animate-spin rounded-full h-8 w-8 border-4 border-indigo-600 border-t-transparent mx-auto"></div>
+          <p className="mt-3 text-slate-600 text-sm">Loading data...</p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-white p-4">
+    <div className="min-h-screen bg-slate-50 p-4">
       {/* Header */}
-      <div className="flex justify-between items-center mb-3 pb-2 border-b border-gray-400">
-        <h1 className="text-lg font-bold text-gray-900 uppercase flex items-center gap-2">
-          <FaChartBar className="text-black" />
-          RGB RECONCILIATION
+      <div className="flex justify-between items-center mb-3 pb-2 border-b border-slate-200">
+        <h1 className="text-lg font-bold text-slate-800 flex items-center gap-2">
+          <span className="text-indigo-600 mr-1.5">■</span>
+          <FaChartBar className="text-slate-800" />
+          RGB Reconciliation
         </h1>
         <div className="flex items-center gap-2">
           <button
             onClick={() => setActiveView('drivers')}
             className={`px-3 py-1.5 text-xs font-bold border transition-colors ${
               activeView === 'drivers' 
-                ? 'bg-gray-900 text-white border-gray-900' 
-                : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'
+                ? 'bg-indigo-600 text-white border-indigo-600 rounded-lg shadow-sm' 
+                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50 rounded-lg'
             }`}
           >
             Driver-wise
@@ -236,8 +237,8 @@ const RGBReconciliation = () => {
             onClick={() => setActiveView('picklists')}
             className={`px-3 py-1.5 text-xs font-bold border transition-colors ${
               activeView === 'picklists' 
-                ? 'bg-gray-900 text-white border-gray-900' 
-                : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'
+                ? 'bg-indigo-600 text-white border-indigo-600 rounded-lg shadow-sm' 
+                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50 rounded-lg'
             }`}
           >
             Pick Lists
@@ -246,41 +247,41 @@ const RGBReconciliation = () => {
       </div>
 
       {/* Filters */}
-      <div className="border border-gray-300 bg-gray-50 px-4 py-2 mb-3 flex items-center gap-3 flex-wrap">
+      <div className="bg-white border border-slate-200 rounded-lg shadow-sm px-4 py-2 mb-3 flex items-center gap-3 flex-wrap">
         <div className="flex items-center gap-1.5">
-          <FaFilter className="text-gray-500 text-xs" />
-          <span className="text-xs font-bold text-gray-600">Filters:</span>
+          <FaFilter className="text-slate-500 text-xs" />
+          <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Filters:</span>
         </div>
         <div className="flex items-center gap-1">
-          <label className="text-xs text-gray-500">From:</label>
+          <label className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">From:</label>
           <input type="date" value={filters.startDate} onChange={(e) => setFilters(f => ({ ...f, startDate: e.target.value }))}
-            className="px-2 py-1 border border-gray-300 text-xs" />
+            className="px-2 py-1 border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-xs" />
         </div>
         <div className="flex items-center gap-1">
-          <label className="text-xs text-gray-500">To:</label>
+          <label className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">To:</label>
           <input type="date" value={filters.endDate} onChange={(e) => setFilters(f => ({ ...f, endDate: e.target.value }))}
-            className="px-2 py-1 border border-gray-300 text-xs" />
+            className="px-2 py-1 border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-xs" />
         </div>
         <select value={filters.driverId} onChange={(e) => setFilters(f => ({ ...f, driverId: e.target.value }))}
-          className="px-2 py-1 border border-gray-300 text-xs min-w-[130px]">
+          className="px-2 py-1 border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-xs min-w-[130px]">
           <option value="">All Drivers</option>
           {Array.isArray(drivers) && drivers.map(d => (
             <option key={d._id} value={d._id}>{d.name}</option>
           ))}
         </select>
         <div className="relative flex-1 max-w-[180px]">
-          <FaSearch className="absolute left-2 top-1/2 -translate-y-1/2 text-gray-400 text-xs" />
+          <FaSearch className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-400 text-xs" />
           <input type="text" placeholder="Search driver..." value={filters.driverSearch}
             onChange={(e) => setFilters(f => ({ ...f, driverSearch: e.target.value }))}
-            className="w-full pl-7 pr-2 py-1 border border-gray-300 text-xs" />
+            className="w-full pl-7 pr-2 py-1 border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-xs" />
         </div>
         <div className="flex items-center gap-2 ml-auto">
           <button onClick={() => setFilters({ startDate: '', endDate: '', driverId: '', driverSearch: '' })}
-            className="px-2 py-1 text-xs text-gray-600 hover:text-gray-800 flex items-center gap-1">
+            className="px-2 py-1 text-xs text-slate-600 hover:text-slate-800 flex items-center gap-1">
             <FaTimes className="text-xs" /> Clear
           </button>
           <button onClick={() => { fetchPickLists(); fetchDriverRGBStats(); }}
-            className="px-3 py-1 bg-gray-900 text-white text-xs font-bold hover:bg-gray-800 flex items-center gap-1">
+            className="px-3 py-1 bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 rounded-lg shadow-sm flex items-center gap-1">
             <FaSync className="text-xs" /> Refresh
           </button>
         </div>
@@ -292,43 +293,43 @@ const RGBReconciliation = () => {
           {/* Summary Cards */}
           {calculatedTotals && (
             <div className="grid grid-cols-5 gap-3 mb-3">
-              <div className={`border-2 p-3 rounded ${calculatedTotals.totalDayWiseShort > 0 ? 'bg-red-50 border-red-300' : 'bg-green-50 border-green-300'}`}>
-                <div className="text-[10px] font-bold text-gray-600 uppercase">RGB Day Short</div>
+              <div className={`border p-3 rounded-lg shadow-sm ${calculatedTotals.totalDayWiseShort > 0 ? 'bg-red-50 border-red-300' : 'bg-green-50 border-green-300'}`}>
+                <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">RGB Day Short</div>
                 <div className={`text-xl font-bold ${calculatedTotals.totalDayWiseShort > 0 ? 'text-red-700' : 'text-green-700'}`}>
                   {formatQty(calculatedTotals.totalDayWiseShort)}
                 </div>
               </div>
-              <div className={`border-2 p-3 rounded ${calculatedTotals.totalCumulativeShort > 0 ? 'bg-red-50 border-red-300' : 'bg-green-50 border-green-300'}`}>
-                <div className="text-[10px] font-bold text-gray-600 uppercase">RGB Cumulative</div>
+              <div className={`border p-3 rounded-lg shadow-sm ${calculatedTotals.totalCumulativeShort > 0 ? 'bg-red-50 border-red-300' : 'bg-green-50 border-green-300'}`}>
+                <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">RGB Cumulative</div>
                 <div className={`text-xl font-bold ${calculatedTotals.totalCumulativeShort > 0 ? 'text-red-700' : 'text-green-700'}`}>
                   {formatQty(calculatedTotals.totalCumulativeShort)}
                 </div>
               </div>
-              <div className={`border-2 p-3 rounded ${(calculatedTotals.totalCashShortMore || 0) > 0 ? 'bg-red-50 border-red-300' : 'bg-green-50 border-green-300'}`}>
-                <div className="text-[10px] font-bold text-gray-600 uppercase">Cash Short/More</div>
+              <div className={`border p-3 rounded-lg shadow-sm ${(calculatedTotals.totalCashShortMore || 0) > 0 ? 'bg-red-50 border-red-300' : 'bg-green-50 border-green-300'}`}>
+                <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Cash Short/More</div>
                 <div className={`text-xl font-bold ${(calculatedTotals.totalCashShortMore || 0) > 0 ? 'text-red-700' : 'text-green-700'}`}>
                   {formatCurrency(calculatedTotals.totalCashShortMore)}
                   <span className="text-xs ml-1">{(calculatedTotals.totalCashShortMore || 0) > 0 ? 'S' : 'E'}</span>
                 </div>
               </div>
-              <div className="bg-gray-50 border-2 border-gray-300 p-3 rounded">
-                <div className="text-[10px] font-bold text-gray-600 uppercase">Picklist Loaded Qty</div>
-                <div className="text-xl font-bold text-gray-900">{formatQty(calculatedTotals.totalPicklistLoadedQty)}</div>
+              <div className="bg-white border border-slate-200 p-3 rounded-lg shadow-sm">
+                <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Picklist Loaded Qty</div>
+                <div className="text-xl font-bold text-slate-800">{formatQty(calculatedTotals.totalPicklistLoadedQty)}</div>
               </div>
-              <div className="bg-gray-50 border-2 border-gray-300 p-3 rounded">
-                <div className="text-[10px] font-bold text-gray-600 uppercase">Counter Sale Amt</div>
-                <div className="text-xl font-bold text-gray-900">{formatCurrency(calculatedTotals.totalCounterSale)}</div>
+              <div className="bg-white border border-slate-200 p-3 rounded-lg shadow-sm">
+                <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Counter Sale Amt</div>
+                <div className="text-xl font-bold text-slate-800">{formatCurrency(calculatedTotals.totalCounterSale)}</div>
               </div>
             </div>
           )}
           
           {/* Driver Table */}
-          <div className="bg-white border border-gray-300">
-            <div className="bg-gray-100 border-b border-gray-300 px-4 py-2 flex items-center justify-between">
+          <div className="bg-white border border-slate-200 rounded-lg shadow-sm">
+            <div className="bg-gradient-to-r from-slate-50 to-slate-100 border-b-2 border-slate-200 px-4 py-2 flex items-center justify-between rounded-t-lg">
               <div className="flex items-center gap-2">
-                <FaUser className="text-black text-xs" />
-                <span className="text-xs font-bold text-gray-900 uppercase">Driver-wise Reconciliation</span>
-                <span className="text-xs text-gray-500">({filteredDriverStats.length} drivers)</span>
+                <FaUser className="text-slate-800 text-xs" />
+                <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Driver-wise Reconciliation</span>
+                <span className="text-xs text-slate-500">({filteredDriverStats.length} drivers)</span>
               </div>
             </div>
             
@@ -336,86 +337,86 @@ const RGBReconciliation = () => {
               <div className="overflow-x-auto">
                 <table className="min-w-full text-xs border-collapse">
                   <thead>
-                    <tr className="bg-gray-100 border-b border-gray-300">
-                      <th rowSpan="2" className="px-3 py-2 text-left font-bold text-gray-700 border-r border-gray-200 sticky left-0 bg-gray-100 cursor-pointer hover:bg-gray-200 min-w-[140px]"
+                    <tr className="bg-gradient-to-r from-slate-50 to-slate-100 border-b-2 border-slate-200">
+                      <th rowSpan="2" className="px-3 py-2 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200 sticky left-0 bg-gradient-to-r from-slate-50 to-slate-100 cursor-pointer hover:bg-slate-100 min-w-[140px]"
                         onClick={() => handleSort('driverName')}>
                         Driver <SortIcon columnKey="driverName" />
                       </th>
-                      <th colSpan="2" className="px-2 py-1.5 text-center font-bold text-gray-700 border-r border-gray-300 bg-gray-200">
+                      <th colSpan="2" className="px-2 py-1.5 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200 bg-slate-100">
                         RGB Short/More
                       </th>
-                      <th colSpan="2" className="px-2 py-1.5 text-center font-bold text-gray-700 border-r border-gray-300 bg-gray-200">
+                      <th colSpan="2" className="px-2 py-1.5 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200 bg-slate-100">
                         Cash
                       </th>
-                      <th colSpan="5" className="px-2 py-1.5 text-center font-bold text-gray-700 bg-gray-200">
+                      <th colSpan="5" className="px-2 py-1.5 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider bg-slate-100">
                         Sale Details (Qty)
                       </th>
                     </tr>
-                    <tr className="bg-gray-50 border-b border-gray-300">
-                      <th className="px-2 py-1.5 text-right font-bold text-gray-600 border-r border-gray-200 cursor-pointer hover:bg-gray-100 whitespace-nowrap"
+                    <tr className="bg-gradient-to-r from-slate-50 to-slate-100 border-b-2 border-slate-200">
+                      <th className="px-2 py-1.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200 cursor-pointer hover:bg-slate-100 whitespace-nowrap"
                         onClick={() => handleSort('totalDayWiseShort')}>Day <SortIcon columnKey="totalDayWiseShort" /></th>
-                      <th className="px-2 py-1.5 text-right font-bold text-gray-600 border-r border-gray-300 cursor-pointer hover:bg-gray-100 whitespace-nowrap"
+                      <th className="px-2 py-1.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200 cursor-pointer hover:bg-slate-100 whitespace-nowrap"
                         onClick={() => handleSort('latestCumulativeShort')}>Cumul <SortIcon columnKey="latestCumulativeShort" /></th>
-                      <th className="px-2 py-1.5 text-right font-bold text-gray-600 border-r border-gray-200 whitespace-nowrap">Short/More</th>
-                      <th className="px-2 py-1.5 text-right font-bold text-gray-600 border-r border-gray-300 whitespace-nowrap">Counter Sale</th>
-                      <th className="px-2 py-1.5 text-right font-bold text-gray-600 border-r border-gray-200 cursor-pointer hover:bg-gray-100 whitespace-nowrap"
+                      <th className="px-2 py-1.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200 whitespace-nowrap">Short/More</th>
+                      <th className="px-2 py-1.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200 whitespace-nowrap">Counter Sale</th>
+                      <th className="px-2 py-1.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200 cursor-pointer hover:bg-slate-100 whitespace-nowrap"
                         onClick={() => handleSort('totalPicklistLoadedQty')}>Loaded <SortIcon columnKey="totalPicklistLoadedQty" /></th>
-                      <th className="px-2 py-1.5 text-right font-bold text-gray-600 border-r border-gray-200 whitespace-nowrap">Sold</th>
-                      <th className="px-2 py-1.5 text-right font-bold text-gray-600 border-r border-gray-200 whitespace-nowrap">Return</th>
-                      <th className="px-2 py-1.5 text-right font-bold text-gray-600 border-r border-gray-200 whitespace-nowrap">CS Items</th>
-                      <th className="px-2 py-1.5 text-right font-bold text-gray-600 whitespace-nowrap">Cancel</th>
+                      <th className="px-2 py-1.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200 whitespace-nowrap">Sold</th>
+                      <th className="px-2 py-1.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200 whitespace-nowrap">Return</th>
+                      <th className="px-2 py-1.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200 whitespace-nowrap">CS Items</th>
+                      <th className="px-2 py-1.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider whitespace-nowrap">Cancel</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-gray-100">
+                  <tbody className="divide-y divide-slate-100">
                     {filteredDriverStats.map((driver) => {
                       const dayShort = driver.totalDayWiseShort || 0;
                       const cumShort = driver.latestCumulativeShort || 0;
                       const cashSM = driver.totalCashShortMore || 0;
                       return (
-                        <tr key={driver.driverId} className="hover:bg-gray-50">
-                          <td className="px-3 py-2 sticky left-0 bg-white border-r border-gray-200">
-                            <div className="font-bold text-gray-900 text-[11px]">{driver.driverName}</div>
-                            <div className="text-[9px] text-gray-500">{driver.driverPhone}</div>
+                        <tr key={driver.driverId} className="hover:bg-indigo-50/40">
+                          <td className="px-3 py-2 sticky left-0 bg-white border-r border-slate-200">
+                            <div className="font-bold text-slate-800 text-[11px]">{driver.driverName}</div>
+                            <div className="text-[9px] text-slate-500">{driver.driverPhone}</div>
                           </td>
-                          <td className="px-2 py-1.5 text-right border-r border-gray-200">
+                          <td className="px-2 py-1.5 text-right border-r border-slate-200">
                             <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                              dayShort > 0 ? 'bg-red-100 text-red-700' : dayShort < 0 ? 'bg-green-100 text-green-700' : 'text-gray-500'
+                              dayShort > 0 ? 'bg-red-100 text-red-700' : dayShort < 0 ? 'bg-green-100 text-green-700' : 'text-slate-500'
                             }`}>
                               {dayShort !== 0 ? formatQty(dayShort) : '0'}
                             </span>
                           </td>
-                          <td className="px-2 py-1.5 text-right border-r border-gray-300">
+                          <td className="px-2 py-1.5 text-right border-r border-slate-200">
                             <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                              cumShort > 0 ? 'bg-red-100 text-red-700' : cumShort < 0 ? 'bg-green-100 text-green-700' : 'text-gray-500'
+                              cumShort > 0 ? 'bg-red-100 text-red-700' : cumShort < 0 ? 'bg-green-100 text-green-700' : 'text-slate-500'
                             }`}>
                               {cumShort !== 0 ? formatQty(cumShort) : '0'}
                             </span>
                           </td>
-                          <td className="px-2 py-1.5 text-right border-r border-gray-200">
+                          <td className="px-2 py-1.5 text-right border-r border-slate-200">
                             <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                              cashSM > 0 ? 'bg-red-100 text-red-700' : cashSM < 0 ? 'bg-green-100 text-green-700' : 'text-gray-500'
+                              cashSM > 0 ? 'bg-red-100 text-red-700' : cashSM < 0 ? 'bg-green-100 text-green-700' : 'text-slate-500'
                             }`}>
                               {formatCurrency(cashSM)}
                               {cashSM > 0 && <span className="ml-0.5">S</span>}
                               {cashSM < 0 && <span className="ml-0.5">E</span>}
                             </span>
                           </td>
-                          <td className="px-2 py-1.5 text-right font-bold text-gray-900 border-r border-gray-300">
+                          <td className="px-2 py-1.5 text-right font-bold text-slate-800 border-r border-slate-200">
                             ₹{(driver.totalCounterSale || 0).toLocaleString('en-IN')}
                           </td>
-                          <td className="px-2 py-1.5 text-right font-medium text-gray-800 border-r border-gray-200">
+                          <td className="px-2 py-1.5 text-right font-medium text-slate-700 border-r border-slate-200">
                             {formatQty(driver.totalPicklistLoadedQty || 0)}
                           </td>
-                          <td className="px-2 py-1.5 text-right font-medium text-gray-800 border-r border-gray-200">
+                          <td className="px-2 py-1.5 text-right font-medium text-slate-700 border-r border-slate-200">
                             {formatQty(driver.totalPicklistSellQty || 0)}
                           </td>
-                          <td className="px-2 py-1.5 text-right font-medium text-gray-800 border-r border-gray-200">
+                          <td className="px-2 py-1.5 text-right font-medium text-slate-700 border-r border-slate-200">
                             {formatQty(driver.totalPicklistReturnQty || 0)}
                           </td>
-                          <td className="px-2 py-1.5 text-right font-medium text-gray-800 border-r border-gray-200">
+                          <td className="px-2 py-1.5 text-right font-medium text-slate-700 border-r border-slate-200">
                             {driver.totalCounterSaleItems || 0}
                           </td>
-                          <td className="px-2 py-1.5 text-right font-medium text-gray-800">
+                          <td className="px-2 py-1.5 text-right font-medium text-slate-700">
                             {driver.totalBillCancelItems || 0}
                           </td>
                         </tr>
@@ -424,19 +425,19 @@ const RGBReconciliation = () => {
                     
                     {/* Totals Row */}
                     {calculatedTotals && (
-                      <tr className="bg-gray-100 font-bold border-t-2 border-gray-400">
-                        <td className="px-3 py-2 sticky left-0 bg-gray-100 text-gray-900 border-r border-gray-200">TOTAL</td>
-                        <td className="px-2 py-2 text-right border-r border-gray-200">
+                      <tr className="bg-slate-100 font-bold border-t-2 border-slate-300">
+                        <td className="px-3 py-2 sticky left-0 bg-slate-100 text-slate-800 border-r border-slate-200">TOTAL</td>
+                        <td className="px-2 py-2 text-right border-r border-slate-200">
                           <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] ${
                             calculatedTotals.totalDayWiseShort > 0 ? 'bg-red-200 text-red-800' : 'bg-green-200 text-green-800'
                           }`}>{formatQty(calculatedTotals.totalDayWiseShort)}</span>
                         </td>
-                        <td className="px-2 py-2 text-right border-r border-gray-300">
+                        <td className="px-2 py-2 text-right border-r border-slate-200">
                           <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] ${
                             calculatedTotals.totalCumulativeShort > 0 ? 'bg-red-200 text-red-800' : 'bg-green-200 text-green-800'
                           }`}>{formatQty(calculatedTotals.totalCumulativeShort)}</span>
                         </td>
-                        <td className="px-2 py-2 text-right border-r border-gray-200">
+                        <td className="px-2 py-2 text-right border-r border-slate-200">
                           <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] ${
                             calculatedTotals.totalCashShortMore > 0 ? 'bg-red-200 text-red-800' : 'bg-green-200 text-green-800'
                           }`}>
@@ -444,20 +445,20 @@ const RGBReconciliation = () => {
                             {calculatedTotals.totalCashShortMore > 0 ? ' S' : ' E'}
                           </span>
                         </td>
-                        <td className="px-2 py-2 text-right text-gray-900 border-r border-gray-300">₹{(calculatedTotals.totalCounterSale || 0).toLocaleString('en-IN')}</td>
-                        <td className="px-2 py-2 text-right text-gray-900 border-r border-gray-200">{formatQty(calculatedTotals.totalPicklistLoadedQty)}</td>
-                        <td className="px-2 py-2 text-right text-gray-900 border-r border-gray-200">{formatQty(calculatedTotals.totalPicklistSellQty)}</td>
-                        <td className="px-2 py-2 text-right text-gray-900 border-r border-gray-200">{formatQty(calculatedTotals.totalPicklistReturnQty)}</td>
-                        <td className="px-2 py-2 text-right text-gray-900 border-r border-gray-200">{calculatedTotals.totalCounterSaleItems}</td>
-                        <td className="px-2 py-2 text-right text-gray-900">{calculatedTotals.totalBillCancelItems}</td>
+                        <td className="px-2 py-2 text-right text-slate-800 border-r border-slate-200">₹{(calculatedTotals.totalCounterSale || 0).toLocaleString('en-IN')}</td>
+                        <td className="px-2 py-2 text-right text-slate-800 border-r border-slate-200">{formatQty(calculatedTotals.totalPicklistLoadedQty)}</td>
+                        <td className="px-2 py-2 text-right text-slate-800 border-r border-slate-200">{formatQty(calculatedTotals.totalPicklistSellQty)}</td>
+                        <td className="px-2 py-2 text-right text-slate-800 border-r border-slate-200">{formatQty(calculatedTotals.totalPicklistReturnQty)}</td>
+                        <td className="px-2 py-2 text-right text-slate-800 border-r border-slate-200">{calculatedTotals.totalCounterSaleItems}</td>
+                        <td className="px-2 py-2 text-right text-slate-800">{calculatedTotals.totalBillCancelItems}</td>
                       </tr>
                     )}
                   </tbody>
                 </table>
               </div>
             ) : (
-              <div className="text-center py-8 text-gray-500">
-                <FaExclamationTriangle className="mx-auto text-2xl mb-2 text-gray-400" />
+              <div className="text-center py-8 text-slate-500">
+                <FaExclamationTriangle className="mx-auto text-2xl mb-2 text-slate-400" />
                 <p className="font-bold text-sm">No driver data found</p>
                 <p className="text-xs mt-1">Data appears when drivers submit cash collections</p>
               </div>
@@ -470,71 +471,71 @@ const RGBReconciliation = () => {
       {activeView === 'picklists' && (
         <>
           <div className="grid grid-cols-5 gap-3 mb-3">
-            <div className="bg-gray-50 border-2 border-gray-300 p-3 rounded">
-              <div className="text-[10px] font-bold text-gray-600 uppercase">Pick Lists</div>
-              <div className="text-xl font-bold text-gray-900">{stats.totalPickLists}</div>
+            <div className="bg-white border border-slate-200 p-3 rounded-lg shadow-sm">
+              <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Pick Lists</div>
+              <div className="text-xl font-bold text-slate-800">{stats.totalPickLists}</div>
             </div>
-            <div className="bg-gray-50 border-2 border-gray-300 p-3 rounded">
-              <div className="text-[10px] font-bold text-gray-600 uppercase">RGB Items</div>
-              <div className="text-xl font-bold text-gray-900">{stats.totalRgbItems}</div>
+            <div className="bg-white border border-slate-200 p-3 rounded-lg shadow-sm">
+              <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">RGB Items</div>
+              <div className="text-xl font-bold text-slate-800">{stats.totalRgbItems}</div>
             </div>
-            <div className="bg-gray-50 border-2 border-gray-300 p-3 rounded">
-              <div className="text-[10px] font-bold text-gray-600 uppercase">RGB LO Qty</div>
-              <div className="text-xl font-bold text-gray-900">{stats.totalRgbLoQty}</div>
+            <div className="bg-white border border-slate-200 p-3 rounded-lg shadow-sm">
+              <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">RGB LO Qty</div>
+              <div className="text-xl font-bold text-slate-800">{stats.totalRgbLoQty}</div>
             </div>
-            <div className="bg-gray-50 border-2 border-gray-300 p-3 rounded">
-              <div className="text-[10px] font-bold text-gray-600 uppercase">RGB Sell Qty</div>
-              <div className="text-xl font-bold text-gray-900">{stats.totalRgbSellQty}</div>
+            <div className="bg-white border border-slate-200 p-3 rounded-lg shadow-sm">
+              <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">RGB Sell Qty</div>
+              <div className="text-xl font-bold text-slate-800">{stats.totalRgbSellQty}</div>
             </div>
-            <div className="bg-gray-50 border-2 border-gray-300 p-3 rounded">
-              <div className="text-[10px] font-bold text-gray-600 uppercase">RGB LI Qty</div>
-              <div className="text-xl font-bold text-gray-900">{stats.totalRgbLiQty}</div>
+            <div className="bg-white border border-slate-200 p-3 rounded-lg shadow-sm">
+              <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">RGB LI Qty</div>
+              <div className="text-xl font-bold text-slate-800">{stats.totalRgbLiQty}</div>
             </div>
           </div>
 
-          <div className="bg-white border border-gray-300">
-            <div className="bg-gray-100 border-b border-gray-300 px-4 py-2">
-              <span className="text-xs font-bold text-gray-900 uppercase">Approved Pick Lists with RGB Items</span>
-              <span className="text-xs text-gray-500 ml-2">({pickLists.length} records)</span>
+          <div className="bg-white border border-slate-200 rounded-lg shadow-sm">
+            <div className="bg-gradient-to-r from-slate-50 to-slate-100 border-b-2 border-slate-200 px-4 py-2 rounded-t-lg">
+              <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Approved Pick Lists with RGB Items</span>
+              <span className="text-xs text-slate-500 ml-2">({pickLists.length} records)</span>
             </div>
             <div className="overflow-x-auto">
               <table className="min-w-full text-xs border-collapse">
-                <thead className="bg-gray-50 border-b border-gray-300">
+                <thead className="bg-gradient-to-r from-slate-50 to-slate-100 border-b-2 border-slate-200">
                   <tr>
-                    <th className="px-3 py-2 text-left font-bold text-gray-600">Pick List #</th>
-                    <th className="px-3 py-2 text-left font-bold text-gray-600">Vehicle</th>
-                    <th className="px-3 py-2 text-right font-bold text-gray-600">RGB Items</th>
-                    <th className="px-3 py-2 text-right font-bold text-gray-600">RGB Total Qty</th>
-                    <th className="px-3 py-2 text-center font-bold text-gray-600">Status</th>
-                    <th className="px-3 py-2 text-left font-bold text-gray-600">Date</th>
-                    <th className="px-3 py-2 text-center font-bold text-gray-600">Actions</th>
+                    <th className="px-3 py-2 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Pick List #</th>
+                    <th className="px-3 py-2 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Vehicle</th>
+                    <th className="px-3 py-2 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider">RGB Items</th>
+                    <th className="px-3 py-2 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider">RGB Total Qty</th>
+                    <th className="px-3 py-2 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Status</th>
+                    <th className="px-3 py-2 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Date</th>
+                    <th className="px-3 py-2 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-100">
+                <tbody className="divide-y divide-slate-100">
                   {!Array.isArray(pickLists) || pickLists.length === 0 ? (
                     <tr>
-                      <td colSpan="7" className="px-3 py-8 text-center text-gray-500">
+                      <td colSpan="7" className="px-3 py-8 text-center text-slate-500">
                         <p className="font-bold text-sm">No RGB items found</p>
                         <p className="text-xs mt-1">Approved pick lists with RGB products will appear here</p>
                       </td>
                     </tr>
                   ) : (
                     pickLists.map((pickList) => (
-                      <tr key={pickList._id} className="hover:bg-gray-50">
-                        <td className="px-3 py-2 font-bold text-gray-900">{pickList.pickListNumber}</td>
-                        <td className="px-3 py-2 text-gray-700">{pickList.vehicleNumber}</td>
+                      <tr key={pickList._id} className="hover:bg-indigo-50/40">
+                        <td className="px-3 py-2 font-bold text-slate-800">{pickList.pickListNumber}</td>
+                        <td className="px-3 py-2 text-slate-700">{pickList.vehicleNumber}</td>
                         <td className="px-3 py-2 text-right">
-                          <span className="font-bold text-gray-900">{getRgbItemCount(pickList)}</span>
-                          <span className="text-gray-400 ml-1">/ {pickList.items?.length || 0}</span>
+                          <span className="font-bold text-slate-800">{getRgbItemCount(pickList)}</span>
+                          <span className="text-slate-400 ml-1">/ {pickList.items?.length || 0}</span>
                         </td>
-                        <td className="px-3 py-2 text-right font-bold text-gray-900">{getRgbTotalQty(pickList)}</td>
+                        <td className="px-3 py-2 text-right font-bold text-slate-800">{getRgbTotalQty(pickList)}</td>
                         <td className="px-3 py-2 text-center">{getStatusBadge(pickList)}</td>
-                        <td className="px-3 py-2 text-gray-700">
+                        <td className="px-3 py-2 text-slate-700">
                           {new Date(pickList.loadOutDate || pickList.createdAt).toLocaleDateString('en-IN')}
                         </td>
                         <td className="px-3 py-2 text-center">
                           <button onClick={() => handleViewDetails(pickList)}
-                            className="px-2 py-1 bg-gray-900 text-white text-[10px] font-bold hover:bg-gray-800">
+                            className="px-2 py-1 bg-indigo-600 text-white text-[10px] font-bold hover:bg-indigo-700 rounded-lg shadow-sm">
                             View RGB
                           </button>
                         </td>
@@ -551,126 +552,126 @@ const RGBReconciliation = () => {
       {/* ========== DETAILS MODAL ========== */}
       {showDetails && selectedPickList && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white border border-gray-300 max-w-5xl w-full max-h-[90vh] overflow-y-auto">
-            <div className="px-4 py-3 border-b border-gray-300 bg-gray-100 flex items-center justify-between">
-              <h3 className="text-sm font-bold text-gray-900 uppercase">RGB Items: {selectedPickList.pickListNumber}</h3>
-              <button onClick={() => setShowDetails(false)} className="text-gray-500 hover:text-gray-700">
+          <div className="bg-white border border-slate-200 rounded-lg shadow-sm max-w-5xl w-full max-h-[90vh] overflow-y-auto">
+            <div className="px-4 py-3 bg-gradient-to-r from-indigo-600 to-indigo-700 flex items-center justify-between rounded-t-lg">
+              <h3 className="text-sm font-bold text-white">RGB Items: {selectedPickList.pickListNumber}</h3>
+              <button onClick={() => setShowDetails(false)} className="text-white/80 hover:text-white">
                 <FaTimes />
               </button>
             </div>
 
             <div className="p-4 space-y-4">
               <div className="grid grid-cols-4 gap-3">
-                <div className="bg-gray-50 border border-gray-300 p-3 rounded">
-                  <div className="text-[10px] font-bold text-gray-500 uppercase">Vehicle</div>
-                  <div className="text-sm font-bold text-gray-900">{selectedPickList.vehicleNumber}</div>
+                <div className="bg-white border border-slate-200 p-3 rounded-lg shadow-sm">
+                  <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Vehicle</div>
+                  <div className="text-sm font-bold text-slate-800">{selectedPickList.vehicleNumber}</div>
                 </div>
-                <div className="bg-gray-50 border border-gray-300 p-3 rounded">
-                  <div className="text-[10px] font-bold text-gray-500 uppercase">Driver / Salesman</div>
-                  <div className="text-sm font-bold text-gray-900">{selectedPickList.salesMan || '-'}</div>
+                <div className="bg-white border border-slate-200 p-3 rounded-lg shadow-sm">
+                  <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Driver / Salesman</div>
+                  <div className="text-sm font-bold text-slate-800">{selectedPickList.salesMan || '-'}</div>
                 </div>
-                <div className="bg-gray-50 border border-gray-300 p-3 rounded">
-                  <div className="text-[10px] font-bold text-gray-500 uppercase">Load Out Date</div>
-                  <div className="text-sm font-bold text-gray-900">
+                <div className="bg-white border border-slate-200 p-3 rounded-lg shadow-sm">
+                  <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Load Out Date</div>
+                  <div className="text-sm font-bold text-slate-800">
                     {new Date(selectedPickList.loadOutDate || selectedPickList.createdAt).toLocaleDateString('en-IN')}
                   </div>
                 </div>
-                <div className="bg-gray-50 border border-gray-300 p-3 rounded">
-                  <div className="text-[10px] font-bold text-gray-500 uppercase">RGB Items</div>
-                  <div className="text-sm font-bold text-gray-900">{rgbItemsOnly.length}</div>
+                <div className="bg-white border border-slate-200 p-3 rounded-lg shadow-sm">
+                  <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">RGB Items</div>
+                  <div className="text-sm font-bold text-slate-800">{rgbItemsOnly.length}</div>
                 </div>
               </div>
 
               <div className="grid grid-cols-4 gap-3">
-                <div className="bg-gray-50 border-2 border-gray-300 p-3 rounded">
-                  <div className="text-[10px] font-bold text-gray-500 uppercase">Total RGB Items</div>
-                  <div className="text-xl font-bold text-gray-900">{rgbItemsOnly.length}</div>
+                <div className="bg-white border border-slate-200 p-3 rounded-lg shadow-sm">
+                  <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Total RGB Items</div>
+                  <div className="text-xl font-bold text-slate-800">{rgbItemsOnly.length}</div>
                 </div>
-                <div className="bg-gray-50 border-2 border-gray-300 p-3 rounded">
-                  <div className="text-[10px] font-bold text-gray-500 uppercase">RGB LO Qty</div>
-                  <div className="text-xl font-bold text-gray-900">
+                <div className="bg-white border border-slate-200 p-3 rounded-lg shadow-sm">
+                  <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">RGB LO Qty</div>
+                  <div className="text-xl font-bold text-slate-800">
                     {rgbItemsOnly.reduce((sum, item) => sum + (item.loQty || 0), 0)}
                   </div>
                 </div>
-                <div className="bg-gray-50 border-2 border-gray-300 p-3 rounded">
-                  <div className="text-[10px] font-bold text-gray-500 uppercase">RGB Sell Qty</div>
-                  <div className="text-xl font-bold text-gray-900">
+                <div className="bg-white border border-slate-200 p-3 rounded-lg shadow-sm">
+                  <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">RGB Sell Qty</div>
+                  <div className="text-xl font-bold text-slate-800">
                     {rgbItemsOnly.reduce((sum, item) => sum + (item.sellQty || 0), 0)}
                   </div>
                 </div>
-                <div className="bg-gray-50 border-2 border-gray-300 p-3 rounded">
-                  <div className="text-[10px] font-bold text-gray-500 uppercase">RGB LI Qty</div>
-                  <div className="text-xl font-bold text-gray-900">
+                <div className="bg-white border border-slate-200 p-3 rounded-lg shadow-sm">
+                  <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">RGB LI Qty</div>
+                  <div className="text-xl font-bold text-slate-800">
                     {rgbItemsOnly.reduce((sum, item) => sum + (item.liQty || 0), 0)}
                   </div>
                 </div>
               </div>
 
               {loadingRGB ? (
-                <div className="text-center py-4 text-gray-500 text-sm">Loading RGB tracking...</div>
+                <div className="text-center py-4 text-slate-500 text-sm">Loading RGB tracking...</div>
               ) : rgbTracking ? (
-                <div className="border border-gray-300 rounded">
-                  <div className="bg-gray-100 border-b border-gray-300 px-3 py-2">
-                    <span className="text-xs font-bold text-gray-900 uppercase">RGB Tracking Status</span>
+                <div className="border border-slate-200 rounded-lg shadow-sm">
+                  <div className="bg-gradient-to-r from-slate-50 to-slate-100 border-b-2 border-slate-200 px-3 py-2 rounded-t-lg">
+                    <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">RGB Tracking Status</span>
                     <span className={`ml-2 px-1.5 py-0.5 text-[10px] font-bold rounded border ${
                       rgbTracking.status === 'verified' ? 'bg-green-50 text-green-700 border-green-300' :
                       rgbTracking.status === 'disputed' ? 'bg-red-50 text-red-700 border-red-300' :
-                      'bg-gray-50 text-gray-700 border-gray-300'
+                      'bg-slate-50 text-slate-700 border-slate-200'
                     }`}>{rgbTracking.status?.toUpperCase()}</span>
                   </div>
                   <div className="grid grid-cols-4 gap-3 p-3">
                     <div className="text-center">
-                      <div className="text-[10px] font-bold text-gray-500">Loaded Crates</div>
-                      <div className="text-lg font-bold text-gray-900">{rgbTracking.totalLoadedCrates}</div>
+                      <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Loaded Crates</div>
+                      <div className="text-lg font-bold text-slate-800">{rgbTracking.totalLoadedCrates}</div>
                     </div>
                     <div className="text-center">
-                      <div className="text-[10px] font-bold text-gray-500">Sold Crates</div>
-                      <div className="text-lg font-bold text-gray-900">{rgbTracking.totalSoldCrates}</div>
+                      <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Sold Crates</div>
+                      <div className="text-lg font-bold text-slate-800">{rgbTracking.totalSoldCrates}</div>
                     </div>
                     <div className="text-center">
-                      <div className="text-[10px] font-bold text-gray-500">Returned Full</div>
-                      <div className="text-lg font-bold text-gray-900">{rgbTracking.returnedFullCrates}</div>
+                      <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Returned Full</div>
+                      <div className="text-lg font-bold text-slate-800">{rgbTracking.returnedFullCrates}</div>
                     </div>
                     <div className="text-center">
-                      <div className="text-[10px] font-bold text-gray-500">Missing Empty</div>
+                      <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Missing Empty</div>
                       <div className="text-lg font-bold text-red-700">{rgbTracking.missingEmptyCrates}</div>
                     </div>
                   </div>
                 </div>
               ) : null}
 
-              <div className="border border-gray-300 rounded overflow-hidden">
-                <div className="bg-gray-100 border-b border-gray-300 px-3 py-2">
-                  <span className="text-xs font-bold text-gray-900 uppercase">RGB Items ({rgbItemsOnly.length})</span>
+              <div className="border border-slate-200 rounded-lg shadow-sm overflow-hidden">
+                <div className="bg-gradient-to-r from-slate-50 to-slate-100 border-b-2 border-slate-200 px-3 py-2">
+                  <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">RGB Items ({rgbItemsOnly.length})</span>
                 </div>
                 <div className="max-h-96 overflow-y-auto">
                   <table className="min-w-full text-xs border-collapse">
-                    <thead className="bg-gray-50 sticky top-0 border-b border-gray-300">
+                    <thead className="bg-gradient-to-r from-slate-50 to-slate-100 sticky top-0 border-b-2 border-slate-200">
                       <tr>
-                        <th className="px-3 py-2 text-left font-bold text-gray-600">S.No</th>
-                        <th className="px-3 py-2 text-left font-bold text-gray-600">Item Code</th>
-                        <th className="px-3 py-2 text-left font-bold text-gray-600">Item Name</th>
-                        <th className="px-3 py-2 text-right font-bold text-gray-600">MRP</th>
-                        <th className="px-3 py-2 text-right font-bold text-gray-600">LO Qty</th>
-                        <th className="px-3 py-2 text-right font-bold text-gray-600">Sell Qty</th>
-                        <th className="px-3 py-2 text-right font-bold text-gray-600">LI Qty</th>
+                        <th className="px-3 py-2 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">S.No</th>
+                        <th className="px-3 py-2 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Item Code</th>
+                        <th className="px-3 py-2 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Item Name</th>
+                        <th className="px-3 py-2 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider">MRP</th>
+                        <th className="px-3 py-2 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider">LO Qty</th>
+                        <th className="px-3 py-2 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Sell Qty</th>
+                        <th className="px-3 py-2 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider">LI Qty</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-gray-100">
+                    <tbody className="divide-y divide-slate-100">
                       {rgbItemsOnly.length === 0 ? (
                         <tr>
-                          <td colSpan="7" className="px-3 py-6 text-center text-gray-500">No RGB items</td>
+                          <td colSpan="7" className="px-3 py-6 text-center text-slate-500">No RGB items</td>
                         </tr>
                       ) : (
                         rgbItemsOnly.map((item, index) => (
-                          <tr key={index} className="hover:bg-gray-50">
-                            <td className="px-3 py-2 text-gray-600">{index + 1}</td>
-                            <td className="px-3 py-2 font-bold text-gray-900">{item.itemCode}</td>
-                            <td className="px-3 py-2 text-gray-800">{item.itemName}</td>
-                            <td className="px-3 py-2 text-right text-gray-800">₹{item.mrp || 0}</td>
-                            <td className="px-3 py-2 text-right font-bold text-gray-900">{item.loQty || 0}</td>
-                            <td className="px-3 py-2 text-right font-bold text-gray-900">{item.sellQty || 0}</td>
-                            <td className="px-3 py-2 text-right font-bold text-gray-900">{item.liQty || 0}</td>
+                          <tr key={index} className="hover:bg-indigo-50/40">
+                            <td className="px-3 py-2 text-slate-600">{index + 1}</td>
+                            <td className="px-3 py-2 font-bold text-slate-800">{item.itemCode}</td>
+                            <td className="px-3 py-2 text-slate-700">{item.itemName}</td>
+                            <td className="px-3 py-2 text-right text-slate-700">₹{item.mrp || 0}</td>
+                            <td className="px-3 py-2 text-right font-bold text-slate-800">{item.loQty || 0}</td>
+                            <td className="px-3 py-2 text-right font-bold text-slate-800">{item.sellQty || 0}</td>
+                            <td className="px-3 py-2 text-right font-bold text-slate-800">{item.liQty || 0}</td>
                           </tr>
                         ))
                       )}
@@ -680,9 +681,9 @@ const RGBReconciliation = () => {
               </div>
             </div>
 
-            <div className="px-4 py-3 bg-gray-50 border-t border-gray-300 flex justify-end">
+            <div className="px-4 py-3 bg-slate-50 border-t border-slate-200 flex justify-end">
               <button onClick={() => setShowDetails(false)}
-                className="px-4 py-1.5 bg-gray-900 text-white text-xs font-bold hover:bg-gray-800">
+                className="px-4 py-1.5 bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 rounded-lg shadow-sm">
                 Close
               </button>
             </div>

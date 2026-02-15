@@ -525,12 +525,12 @@ export default function CounterSales() {
   if (loading && !sales.length && !orders.length) return <Loading />;
 
   return (
-    <div className="min-h-screen bg-gray-100 p-2 space-y-2">
+    <div className="min-h-screen bg-slate-50 p-2 space-y-2">
       {/* Header */}
-      <div className="bg-gray-900 p-2 flex justify-between items-center">
+      <div className="bg-white border border-slate-200 rounded-lg shadow-sm p-3 flex justify-between items-center">
         <div>
-          <h1 className="text-sm font-bold text-white uppercase tracking-wider">Counter Sales</h1>
-          <p className="text-gray-400 text-[10px]">Manage counter sale orders and direct sales</p>
+          <h1 className="text-sm font-bold text-slate-800 tracking-wide">Counter Sales</h1>
+          <p className="text-slate-400 text-[10px]">Manage counter sale orders and direct sales</p>
         </div>
         {/* <button 
           onClick={() => setShowModal(true)}
@@ -575,13 +575,13 @@ export default function CounterSales() {
       {activeTab === 'orders' && (
         <>
           {/* Order Filters */}
-          <div className="bg-white border border-gray-200 rounded-lg p-2 grid grid-cols-1 md:grid-cols-5 gap-2 items-end">
+          <div className="bg-white border border-slate-200 rounded-lg shadow-sm p-3 grid grid-cols-1 md:grid-cols-5 gap-2 items-end">
             <div>
-              <label className="block text-[10px] font-bold text-black mb-0.5">Status</label>
+              <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Status</label>
               <select
                 value={orderFilter.status}
                 onChange={(e) => setOrderFilter({ ...orderFilter, status: e.target.value })}
-                className="w-full px-1.5 py-1 text-[11px] border border-gray-300 rounded focus:ring-1 focus:ring-gray-400 bg-white"
+                className="w-full px-1.5 py-1 text-[11px] border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-white"
               >
                 <option value="">All Status</option>
                 <option value="Pending">Pending</option>
@@ -590,11 +590,11 @@ export default function CounterSales() {
               </select>
             </div>
             <div>
-              <label className="block text-[10px] font-bold text-black mb-0.5">Payment Status</label>
+              <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Payment Status</label>
               <select
                 value={orderFilter.paymentStatus}
                 onChange={(e) => setOrderFilter({ ...orderFilter, paymentStatus: e.target.value })}
-                className="w-full px-1.5 py-1 text-[11px] border border-gray-300 rounded focus:ring-1 focus:ring-gray-400 bg-white"
+                className="w-full px-1.5 py-1 text-[11px] border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-white"
               >
                 <option value="">All Payments</option>
                 <option value="Credited">Unpaid</option>
@@ -603,11 +603,11 @@ export default function CounterSales() {
               </select>
             </div>
             <div>
-              <label className="block text-[10px] font-bold text-black mb-0.5">Created By</label>
+              <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Created By</label>
               <select
                 value={orderFilter.whoCreated}
                 onChange={(e) => setOrderFilter({ ...orderFilter, whoCreated: e.target.value })}
-                className="w-full px-1.5 py-1 text-[11px] border border-gray-300 rounded focus:ring-1 focus:ring-gray-400 bg-white"
+                className="w-full px-1.5 py-1 text-[11px] border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-white"
               >
                 <option value="">All Creators</option>
                 <option value="VIPUL">VIPUL</option>
@@ -622,7 +622,7 @@ export default function CounterSales() {
             <div>
               <button
                 onClick={() => setOrderFilter({ status: '', paymentStatus: '', whoCreated: '' })}
-                className="px-2 py-1 text-[11px] text-black border border-gray-300 rounded hover:bg-gray-100 transition-colors"
+                className="px-2 py-1 text-[11px] text-slate-600 border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors shadow-sm"
               >
                 Clear Filters
               </button>
@@ -630,7 +630,7 @@ export default function CounterSales() {
             <div>
               <button
                 onClick={() => window.open('http://localhost:3001/admin/dashboard', '_blank')}
-                className="px-3 py-1 text-[11px] font-bold text-white bg-emerald-600 border border-emerald-600 rounded hover:bg-emerald-700 transition-colors"
+                className="px-3 py-1 text-[11px] font-bold text-white bg-indigo-600 border border-indigo-600 rounded-lg shadow-sm hover:bg-indigo-700 transition-colors"
               >
                 + Create Order
               </button>
@@ -638,20 +638,20 @@ export default function CounterSales() {
           </div>
 
           {/* Orders Table */}
-          <div className="border border-gray-200 rounded-lg bg-white">
+          <div className="border border-slate-200 rounded-lg bg-white shadow-sm">
             <div className="overflow-x-auto">
               <table className="min-w-full">
-                <thead className="bg-gray-200 border-b-2 border-gray-200">
+                <thead className="bg-gradient-to-r from-slate-50 to-slate-100 border-b-2 border-slate-200">
                   <tr>
-                    <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Order #</th>
-                    <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Customer</th>
-                    <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Items</th>
-                    <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Amount</th>
-                    <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Status</th>
-                    <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Payment</th>
-                    <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Created By</th>
-                    <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Date</th>
-                    <th className="px-2 py-1.5 text-center text-[10px] font-bold text-black uppercase">View</th>
+                    <th className="px-2 py-1.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Order #</th>
+                    <th className="px-2 py-1.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Customer</th>
+                    <th className="px-2 py-1.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Items</th>
+                    <th className="px-2 py-1.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Amount</th>
+                    <th className="px-2 py-1.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Driver</th>
+                    <th className="px-2 py-1.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Payment</th>
+                    <th className="px-2 py-1.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Created By</th>
+                    <th className="px-2 py-1.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Date</th>
+                    <th className="px-2 py-1.5 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider">View</th>
                   </tr>
                 </thead>
                 <tbody className="bg-white">
@@ -663,7 +663,7 @@ export default function CounterSales() {
                     </tr>
                   ) : (
                     orders.map((order, index) => (
-                      <tr key={order._id} className={`border-b border-gray-300 ${index % 2 === 0 ? 'bg-white' : 'bg-gray-50'} hover:bg-gray-100`}>
+                      <tr key={order._id} className={`border-b border-slate-100 ${index % 2 === 0 ? 'bg-white' : 'bg-slate-50/50'} hover:bg-indigo-50/40`}>
                         <td className="px-2 py-1 whitespace-nowrap text-[11px] font-bold text-black">
                           {order.orderNumber}
                         </td>
@@ -677,10 +677,12 @@ export default function CounterSales() {
                         <td className="px-2 py-1 whitespace-nowrap text-[11px] font-bold text-black">
                           ₹{(order.totalAmount || 0).toFixed(2)}
                         </td>
-                        <td className="px-2 py-1 whitespace-nowrap">
-                          <span className={`px-1.5 py-0.5 text-[10px] font-bold ${getStatusBadge(order.status)}`}>
-                            {order.status}
-                          </span>
+                        <td className="px-2 py-1 whitespace-nowrap text-[10px]">
+                          {order.assignedDriverName ? (
+                            <span className="font-bold text-black">{order.assignedDriverName}</span>
+                          ) : (
+                            <span className="text-gray-400 italic">Not Assigned</span>
+                          )}
                         </td>
                         <td className="px-2 py-1 whitespace-nowrap">
                           <span className={`px-1.5 py-0.5 text-[10px] font-bold ${getPaymentBadge(order.paymentStatus)}`}>
@@ -709,19 +711,19 @@ export default function CounterSales() {
                             </button>
                             {order.status === 'Approved' && (
                               <>
-                                <button
+                                {/* <button
                                   onClick={() => handleDownloadBill(order._id)}
                                   className="p-1.5 text-xs font-medium text-gray-700 hover:text-gray-900 hover:bg-gray-100 rounded-lg transition-colors"
                                   title="Download Bill PDF"
                                 >
                                   <FaFilePdf size={14} />
-                                </button>
+                                </button> */}
                                 <button
                                   onClick={() => handleRegenerateBill(order._id)}
                                   className="p-1.5 text-xs font-medium text-gray-600 hover:text-gray-800 hover:bg-gray-50 rounded-lg transition-colors"
                                   title="Regenerate Bill"
                                 >
-                                  <FaSync size={12} />
+                                  <FaFilePdf size={14} />
                                 </button>
                               </>
                             )}

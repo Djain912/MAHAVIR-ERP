@@ -344,18 +344,18 @@ const ProductManagement = () => {
           <div className="text-xs text-blue-700 font-bold mb-1">Total Products</div>
           <div className="text-xl font-bold text-blue-900">{stats[0].count}</div>
         </div>
-        <div className="bg-emerald-50 border border-emerald-300 rounded p-3">
+        {/* <div className="bg-emerald-50 border border-emerald-300 rounded p-3">
           <div className="text-xs text-emerald-700 font-bold mb-1">Active</div>
           <div className="text-xl font-bold text-emerald-900">{stats[1].count}</div>
-        </div>
+        </div> */}
         <div className="bg-gray-50 border border-gray-400 rounded p-3">
           <div className="text-xs text-gray-700 font-bold mb-1">Brands</div>
           <div className="text-xl font-bold text-gray-900">{stats[2].count}</div>
         </div>
-        <div className="bg-amber-50 border border-amber-300 rounded p-3">
+        {/* <div className="bg-amber-50 border border-amber-300 rounded p-3">
           <div className="text-xs text-amber-700 font-bold mb-1">Avg MRP</div>
           <div className="text-xl font-bold text-amber-900">{stats[3].count}</div>
-        </div>
+        </div> */}
         <div className="bg-blue-50 border border-blue-300 rounded p-3">
           <div className="text-xs text-blue-700 font-bold mb-1">Total Stock Qty</div>
           <div className="text-lg font-bold text-blue-900">{stats[4].count}</div>

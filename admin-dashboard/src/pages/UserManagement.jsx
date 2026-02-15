@@ -234,19 +234,19 @@ const UserManagement = () => {
   ];
 
   return (
-    <div className="min-h-screen bg-white p-4">
+    <div className="min-h-screen bg-slate-50 p-4">
       {/* Header */}
-      <div className="flex justify-between items-center mb-3 pb-2 border-b border-gray-400">
-        <h1 className="text-lg font-bold text-gray-900 uppercase flex items-center gap-2">
-          <span className="text-blue-600">👥</span>
-          USER MANAGEMENT
+      <div className="flex justify-between items-center mb-3 pb-2 border-b border-slate-200">
+        <h1 className="text-lg font-bold text-slate-800 flex items-center gap-2">
+          <span className="text-indigo-600 mr-1.5">■</span>
+          User Management
         </h1>
         <button
           onClick={() => {
             resetForm();
             setShowModal(true);
           }}
-          className="px-3 py-1.5 bg-blue-600 text-white text-xs font-bold rounded hover:bg-blue-700 transition-colors"
+          className="px-3 py-1.5 bg-indigo-600 text-white text-xs font-bold rounded-lg shadow-sm hover:bg-indigo-700 transition-colors"
         >
           + Add New User
         </button>
@@ -254,43 +254,43 @@ const UserManagement = () => {
 
       {/* Statistics Cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-3">
-        <div className="bg-blue-50 border border-blue-300 rounded p-3">
-          <div className="text-xs text-blue-700 font-bold mb-1">Total Users</div>
-          <div className="text-xl font-bold text-blue-900">{stats[0].count}</div>
+        <div className="bg-white border border-slate-200 rounded-lg shadow-sm p-3">
+          <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Total Users</div>
+          <div className="text-xl font-bold text-slate-800">{stats[0].count}</div>
         </div>
-        <div className="bg-rose-50 border border-rose-300 rounded p-3">
-          <div className="text-xs text-rose-700 font-bold mb-1">Admins</div>
-          <div className="text-xl font-bold text-rose-900">{stats[1].count}</div>
+        <div className="bg-white border border-slate-200 rounded-lg shadow-sm p-3">
+          <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Admins</div>
+          <div className="text-xl font-bold text-slate-800">{stats[1].count}</div>
         </div>
-        <div className="bg-gray-50 border border-gray-400 rounded p-3">
-          <div className="text-xs text-gray-700 font-bold mb-1">Supervisors</div>
-          <div className="text-xl font-bold text-gray-900">{stats[2].count}</div>
+        <div className="bg-white border border-slate-200 rounded-lg shadow-sm p-3">
+          <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Supervisors</div>
+          <div className="text-xl font-bold text-slate-800">{stats[2].count}</div>
         </div>
-        <div className="bg-emerald-50 border border-emerald-300 rounded p-3">
-          <div className="text-xs text-emerald-700 font-bold mb-1">Drivers</div>
-          <div className="text-xl font-bold text-emerald-900">{stats[3].count}</div>
+        <div className="bg-white border border-slate-200 rounded-lg shadow-sm p-3">
+          <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Drivers</div>
+          <div className="text-xl font-bold text-slate-800">{stats[3].count}</div>
         </div>
       </div>
 
       {/* Filters */}
-      <div className="bg-gray-50 border border-gray-300 rounded p-3 mb-3">
+      <div className="bg-white border border-slate-200 rounded-lg shadow-sm p-3 mb-3">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs font-bold text-gray-700 mb-1">Search</label>
+            <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Search</label>
             <input
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="Search by name or phone..."
-              className="w-full px-3 py-2 border border-gray-300 rounded text-xs focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
             />
           </div>
           <div>
-            <label className="block text-xs font-bold text-gray-700 mb-1">Filter by Role</label>
+            <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Filter by Role</label>
             <select
               value={roleFilter}
               onChange={(e) => setRoleFilter(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded text-xs focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 bg-white"
+              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-white"
             >
               <option value="">All Roles</option>
               <option value="Admin">Admin</option>
@@ -305,21 +305,21 @@ const UserManagement = () => {
       <Card title="Users List">
         <div className="overflow-x-auto">
           <table className="min-w-full divide-y divide-slate-200">
-            <thead className="bg-slate-50">
+            <thead className="bg-gradient-to-r from-slate-50 to-slate-100 border-b-2 border-slate-200">
               <tr>
-                <th className="px-6 py-3 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">
+                <th className="px-6 py-3 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
                   Name
                 </th>
-                <th className="px-6 py-3 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">
+                <th className="px-6 py-3 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
                   Phone
                 </th>
-                <th className="px-6 py-3 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">
+                <th className="px-6 py-3 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
                   Role
                 </th>
-                {/* <th className="px-6 py-3 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">
+                {/* <th className="px-6 py-3 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
                   Status
                 </th> */}
-                <th className="px-6 py-3 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">
+                <th className="px-6 py-3 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
                   Actions
                 </th>
               </tr>
@@ -341,7 +341,7 @@ const UserManagement = () => {
                 filteredUsers.map((user) => {
                   const RoleIcon = getRoleIcon(user.role);
                   return (
-                    <tr key={user._id} className="hover:bg-slate-50 transition-colors">
+                    <tr key={user._id} className="hover:bg-indigo-50/40 transition-colors">
                       <td className="px-6 py-4 whitespace-nowrap">
                         <div className="flex items-center">
                           <RoleIcon className="h-5 w-5 text-slate-400 mr-2" />

@@ -328,11 +328,36 @@ export const rejectExpense = async (req, res) => {
 /**
  * Get available denominations for expense
  * GET /api/expenses/available-denominations
- * Calculates: Total collected denominations (ALL TIME) - Already used in expenses (ALL TIME)
- * Shows what's actually available in cash drawer
+ * Supports optional query params: ?startDate=YYYY-MM-DD&endDate=YYYY-MM-DD
+ * - Without dates: ALL TIME (total collected - total used)
+ * - With dates: Only collections & expenses within that date range
  */
 export const getAvailableDenominations = async (req, res) => {
   try {
+    const { startDate, endDate } = req.query;
+    
+    // Build date filter if provided
+    let collectionDateFilter = {};
+    let expenseDateFilter = {};
+    
+    if (startDate || endDate) {
+      collectionDateFilter.collectionDate = {};
+      expenseDateFilter.date = {};
+      
+      if (startDate) {
+        const start = new Date(startDate);
+        start.setHours(0, 0, 0, 0);
+        collectionDateFilter.collectionDate.$gte = start;
+        expenseDateFilter.date.$gte = start;
+      }
+      if (endDate) {
+        const end = new Date(endDate);
+        end.setHours(23, 59, 59, 999);
+        collectionDateFilter.collectionDate.$lte = end;
+        expenseDateFilter.date.$lte = end;
+      }
+    }
+    
     // Initialize denomination structure
     const collected = {
       note2000: 0, note500: 0, note200: 0, note100: 0,
@@ -346,10 +371,11 @@ export const getAvailableDenominations = async (req, res) => {
       coin10: 0, coin5: 0, coin2: 0, coin1: 0
     };
     
-    // Get ALL cash collections
-    const collections = await CashCollection.find({}).lean();
+    // Get cash collections (filtered by date if provided)
+    const collections = await CashCollection.find(collectionDateFilter).lean();
     
-    console.log(`📊 Found ${collections.length} total collections for denomination calculation`);
+    console.log(`📊 Found ${collections.length} collections for denomination calculation${startDate || endDate ? ` (filtered: ${startDate || 'any'} to ${endDate || 'any'})` : ' (ALL TIME)'}`);
+    
     
     // Map noteValue to denomination key
     const noteValueToKey = {
@@ -435,12 +461,13 @@ export const getAvailableDenominations = async (req, res) => {
       }
     }
     
-    // Get ALL cash expenses (all time)
+    // Get cash expenses (filtered by date if provided)
     const cashExpenses = await Expense.find({
-      paymentMode: 'Cash'
+      paymentMode: 'Cash',
+      ...expenseDateFilter
     }).select('denominations amount').lean();
     
-    console.log(`💸 Found ${cashExpenses.length} total cash expenses`);
+    console.log(`💸 Found ${cashExpenses.length} cash expenses${startDate || endDate ? ` (filtered: ${startDate || 'any'} to ${endDate || 'any'})` : ' (ALL TIME)'}`);
     
     // Aggregate denominations used in expenses
     let totalCoinsUsed = 0;
@@ -494,17 +521,17 @@ export const getAvailableDenominations = async (req, res) => {
     totalUsedAmount += totalCoinsUsed;
     totalAvailableAmount += totalCoinsAvailable;
     
-    console.log(`📊 Total Denominations Summary:`);
-    console.log(`   Collected (All Time): ₹${totalCollectedAmount}`);
-    console.log(`   Used (All Time): ₹${totalUsedAmount}`);
-    console.log(`   Available Now: ₹${totalAvailableAmount}`);
-    console.log(`   Notes: ${JSON.stringify(available)}`);
-    console.log(`   Coins: Collected=${totalCoinsCollected}, Used=${totalCoinsUsed}, Available=${totalCoinsAvailable}`);
+    const rangeLabel = (startDate || endDate) ? `(${startDate || 'any'} to ${endDate || 'any'})` : '(All Time)';
+    console.log(`📊 Denominations Summary ${rangeLabel}:`);
+    console.log(`   Collected: ₹${totalCollectedAmount}`);
+    console.log(`   Used: ₹${totalUsedAmount}`);
+    console.log(`   Available: ₹${totalAvailableAmount}`);
     
     return successResponse(res, 200, 'Available denominations retrieved successfully', {
       collected: { ...collected, coins: totalCoinsCollected },
       used: { ...used, coinsTotal: totalCoinsUsed },
       available: { ...available, coins: totalCoinsAvailable },
+      expenseCount: cashExpenses.length,
       totals: {
         totalCollected: totalCollectedAmount,
         totalUsed: totalUsedAmount,

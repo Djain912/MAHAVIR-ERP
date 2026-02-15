@@ -330,9 +330,9 @@ export default function ExpenseTracking() {
 
   const getStatusBadge = (status) => {
     const colors = {
-      Pending: 'bg-gray-200 text-black border-gray-300 rounded',
-      Approved: 'bg-white text-black border-gray-300 rounded',
-      Rejected: 'bg-gray-100 text-black border-gray-300 rounded'
+      Pending: 'bg-slate-100 text-slate-700 border-slate-200 rounded-lg',
+      Approved: 'bg-white text-slate-700 border-slate-200 rounded-lg',
+      Rejected: 'bg-slate-50 text-slate-700 border-slate-200 rounded-lg'
     };
     return (
       <span className={`px-1.5 py-0.5 text-[10px] font-bold border ${colors[status]}`}>
@@ -344,13 +344,13 @@ export default function ExpenseTracking() {
   if (loading && !expenses.length) return <Loading />;
 
   return (
-    <div className="min-h-screen bg-gray-100 p-2">
+    <div className="min-h-screen bg-slate-50 p-2">
       {/* Header */}
-      <div className="bg-gray-900 p-2 flex justify-between items-center mb-2">
-        <h1 className="text-sm font-bold text-white uppercase tracking-wider">
-          EXPENSE TRACKING
+      <div className="bg-white border-b border-slate-200 p-2 flex justify-between items-center mb-2 rounded-lg shadow-sm">
+        <h1 className="text-sm font-bold text-slate-800 tracking-wider flex items-center gap-1.5">
+          <span className="text-indigo-600">■</span> Expense Tracking
         </h1>
-        <button onClick={() => setShowModal(true)} className="px-2 py-1 bg-gray-900 border border-gray-300 rounded text-sm font-medium text-white hover:bg-gray-800">
+        <button onClick={() => setShowModal(true)} className="px-2 py-1 bg-indigo-600 hover:bg-indigo-700 rounded-lg shadow-sm text-sm font-medium text-white">
           Add Expense
         </button>
       </div>
@@ -358,35 +358,35 @@ export default function ExpenseTracking() {
       {/* Daily Summary Cards */}
       {dailySummary?.summary && (
         <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mb-2">
-          <div className="bg-white border border-gray-200 rounded-lg p-2">
-            <div className="text-[10px] text-black font-bold mb-0.5">Total Expenses</div>
-            <div className="text-lg font-bold text-black">{dailySummary.summary.totalExpenses}</div>
+          <div className="bg-white border border-slate-200 rounded-lg p-3.5 shadow-sm">
+            <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Total Expenses</div>
+            <div className="text-lg font-bold text-slate-800">{dailySummary.summary.totalExpenses}</div>
           </div>
-          <div className="bg-gray-100 border border-gray-200 rounded-lg p-2">
-            <div className="text-[10px] text-black font-bold mb-0.5">Total Amount</div>
-            <div className="text-lg font-bold text-black">₹{(dailySummary.summary.totalAmount || 0).toLocaleString('en-IN')}</div>
+          <div className="bg-white border border-slate-200 rounded-lg p-3.5 shadow-sm">
+            <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Total Amount</div>
+            <div className="text-lg font-bold text-slate-800">₹{(dailySummary.summary.totalAmount || 0).toLocaleString('en-IN')}</div>
           </div>
-          <div className="bg-white border border-gray-200 rounded-lg p-2">
-            <div className="text-[10px] text-black font-bold mb-0.5">Pending</div>
-            <div className="text-lg font-bold text-black">{dailySummary.summary.byStatus?.Pending || 0}</div>
-          </div>
-          <div className="bg-white border border-gray-200 rounded-lg p-2">
-            <div className="text-[10px] text-black font-bold mb-0.5">Approved</div>
-            <div className="text-lg font-bold text-black">{dailySummary.summary.byStatus?.Approved || 0}</div>
-          </div>
+          {/* <div className="bg-white border border-slate-200 rounded-lg p-3.5 shadow-sm">
+            <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Pending</div>
+            <div className="text-lg font-bold text-slate-800">{dailySummary.summary.byStatus?.Pending || 0}</div>
+          </div> */}
+          {/* <div className="bg-white border border-slate-200 rounded-lg p-3.5 shadow-sm">
+            <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Approved</div>
+            <div className="text-lg font-bold text-slate-800">{dailySummary.summary.byStatus?.Approved || 0}</div>
+          </div> */}
         </div>
       )}
 
       {/* Category Breakdown */}
       {dailySummary?.summary?.byCategory && Object.keys(dailySummary.summary.byCategory).length > 0 && (
-        <div className="border border-gray-200 rounded-lg bg-white p-2 mb-2">
-          <h3 className="text-[11px] font-bold uppercase text-black mb-2 pb-1 border-b border-gray-200">Category Breakdown</h3>
+        <div className="border border-slate-200 rounded-lg bg-white p-2 mb-2 shadow-sm">
+          <h3 className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-2 pb-1 border-b border-slate-200">Category Breakdown</h3>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
             {Object.entries(dailySummary.summary.byCategory).map(([category, data]) => (
-              <div key={category} className="bg-gray-50 border border-gray-300 rounded p-2">
-                <div className="text-[10px] font-bold text-black">{category}</div>
-                <div className="text-[11px] font-bold text-black">₹{(data.amount || 0).toLocaleString('en-IN')}</div>
-                <div className="text-[10px] text-gray-600">{data.count} entries</div>
+              <div key={category} className="bg-white border border-slate-200 rounded-lg p-2 shadow-sm">
+                <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">{category}</div>
+                <div className="text-[11px] font-bold text-slate-800">₹{(data.amount || 0).toLocaleString('en-IN')}</div>
+                <div className="text-[10px] text-slate-500">{data.count} entries</div>
               </div>
             ))}
           </div>
@@ -395,25 +395,25 @@ export default function ExpenseTracking() {
 
       {/* Cash Denominations Used - Compact View */}
       {dailySummary?.denominationsUsed && dailySummary.cashExpenseCount > 0 && (
-        <div className="border border-gray-300 rounded bg-white p-2 mb-2">
+        <div className="border border-slate-200 rounded-lg bg-white p-2 mb-2 shadow-sm">
           <div className="flex items-center justify-between mb-1">
-            <span className="text-[10px] font-bold text-black uppercase">💸 Cash Used ({dailySummary.cashExpenseCount})</span>
-            <span className="text-[10px] font-bold text-black">₹{Object.entries(dailySummary.denominationsUsed).reduce((sum, [key, count]) => {
+            <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">💸 Cash Used ({dailySummary.cashExpenseCount})</span>
+            <span className="text-[10px] font-bold text-slate-800">₹{Object.entries(dailySummary.denominationsUsed).reduce((sum, [key, count]) => {
               const field = DENOMINATION_FIELDS.find(f => f.key === key);
               return sum + (count * (field?.value || 0));
             }, 0).toLocaleString('en-IN')}</span>
           </div>
           <div className="flex flex-wrap gap-1">
             {DENOMINATION_FIELDS.filter(d => d.key.startsWith('note') && (dailySummary.denominationsUsed[d.key] || 0) > 0).map(field => (
-              <div key={field.key} className="bg-gray-100 border border-gray-400 px-2 py-0.5 text-center">
-                <span className="text-[9px] text-gray-700">{field.label.replace(' Notes', '')}</span>
-                <span className="text-[10px] font-bold text-black ml-1">×{dailySummary.denominationsUsed[field.key]}</span>
-                <span className="text-[9px] text-gray-500 ml-1">(₹{((dailySummary.denominationsUsed[field.key] || 0) * field.value).toLocaleString('en-IN')})</span>
+              <div key={field.key} className="bg-white border border-slate-200 rounded-lg px-2 py-0.5 text-center shadow-sm">
+                <span className="text-[9px] text-slate-600">{field.label.replace(' Notes', '')}</span>
+                <span className="text-[10px] font-bold text-slate-800 ml-1">×{dailySummary.denominationsUsed[field.key]}</span>
+                <span className="text-[9px] text-slate-500 ml-1">(₹{((dailySummary.denominationsUsed[field.key] || 0) * field.value).toLocaleString('en-IN')})</span>
               </div>
             ))}
             {DENOMINATION_FIELDS.filter(d => d.key.startsWith('coin') && (dailySummary.denominationsUsed[d.key] || 0) > 0).map(field => (
               <div key={field.key} className="bg-yellow-50 border border-yellow-400 px-2 py-0.5 text-center">
-                <span className="text-[9px] text-gray-700">{field.label.replace(' Coins', '¢')}</span>
+                <span className="text-[9px] text-slate-600">{field.label.replace(' Coins', '¢')}</span>
                 <span className="text-[10px] font-bold text-black ml-1">×{dailySummary.denominationsUsed[field.key]}</span>
               </div>
             ))}
@@ -450,23 +450,23 @@ export default function ExpenseTracking() {
       )} */}
 
       {/* Filters */}
-      <div className="bg-white border border-gray-200 rounded-lg p-2 mb-2">
+      <div className="bg-white border border-slate-200 rounded-lg p-2 mb-2 shadow-sm">
         <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
           <div>
-            <label className="block text-[10px] font-bold text-black mb-0.5">Date</label>
+            <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Date</label>
             <input
               type="date"
               value={selectedDate}
               onChange={(e) => setSelectedDate(e.target.value)}
-              className="w-full border border-gray-300 rounded px-2 py-1 text-[11px] focus:outline-none"
+              className="w-full border border-slate-200 rounded-lg px-2 py-1 text-[11px] focus:outline-none"
             />
           </div>
           <div>
-            <label className="block text-[10px] font-bold text-black mb-0.5">Driver</label>
+            <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Driver</label>
             <select
               value={filterDriver}
               onChange={(e) => setFilterDriver(e.target.value)}
-              className="w-full border border-gray-300 rounded px-2 py-1 text-[11px] focus:outline-none bg-white"
+              className="w-full border border-slate-200 rounded-lg px-2 py-1 text-[11px] focus:outline-none bg-white"
             >
               <option value="All">All Drivers</option>
               {Array.isArray(drivers) && drivers.map(driver => (
@@ -475,11 +475,11 @@ export default function ExpenseTracking() {
             </select>
           </div>
           <div>
-            <label className="block text-[10px] font-bold text-black mb-0.5">Status</label>
+            <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Status</label>
             <select
               value={filterStatus}
               onChange={(e) => setFilterStatus(e.target.value)}
-              className="w-full border border-gray-300 rounded px-2 py-1 text-[11px] focus:outline-none bg-white"
+              className="w-full border border-slate-200 rounded-lg px-2 py-1 text-[11px] focus:outline-none bg-white"
             >
               <option value="All">All Status</option>
               <option value="Pending">Pending</option>
@@ -488,11 +488,11 @@ export default function ExpenseTracking() {
             </select>
           </div>
           <div>
-            <label className="block text-[10px] font-bold text-black mb-0.5">Category</label>
+            <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Category</label>
             <select
               value={filterCategory}
               onChange={(e) => setFilterCategory(e.target.value)}
-              className="w-full border border-gray-300 rounded px-2 py-1 text-[11px] focus:outline-none bg-white"
+              className="w-full border border-slate-200 rounded-lg px-2 py-1 text-[11px] focus:outline-none bg-white"
             >
               <option value="All">All Categories</option>
               {EXPENSE_CATEGORIES.map(cat => (
@@ -504,76 +504,51 @@ export default function ExpenseTracking() {
       </div>
 
       {/* Expenses Table */}
-      <div className="border border-gray-200 rounded-lg bg-white">
+      <div className="border border-slate-200 rounded-lg bg-white shadow-sm">
         <div className="overflow-x-auto">
           <table className="w-full">
-            <thead className="bg-gray-200 border-b-2 border-gray-200">
+            <thead className="bg-gradient-to-r from-slate-50 to-slate-100 border-b-2 border-slate-200">
               <tr>
-                <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Date</th>
-                <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Driver</th>
-                <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Category</th>
-                <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Description</th>
-                <th className="px-2 py-1.5 text-right text-[10px] font-bold text-black uppercase">Amount</th>
-                <th className="px-2 py-1.5 text-center text-[10px] font-bold text-black uppercase">Payment</th>
-                <th className="px-2 py-1.5 text-center text-[10px] font-bold text-black uppercase">Status</th>
-                <th className="px-2 py-1.5 text-center text-[10px] font-bold text-black uppercase">Actions</th>
+                <th className="px-2 py-1.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Date</th>
+                <th className="px-2 py-1.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Driver</th>
+                <th className="px-2 py-1.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Category</th>
+                <th className="px-2 py-1.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Description</th>
+                <th className="px-2 py-1.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Amount</th>
+                <th className="px-2 py-1.5 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Payment</th>
+                {/* <th className="px-2 py-1.5 text-center text-[10px] font-bold text-black uppercase">Status</th> */}
               </tr>
             </thead>
             <tbody className="bg-white">
               {!Array.isArray(expenses) || expenses.length === 0 ? (
                 <tr>
-                  <td colSpan="8" className="px-6 py-4 text-center text-slate-500">
+                  <td colSpan="7" className="px-6 py-4 text-center text-slate-500">
                     No expenses found for selected filters
                   </td>
                 </tr>
               ) : (
                 expenses.map((expense, index) => (
-                  <tr key={expense._id} className={`border-b border-gray-300 ${index % 2 === 0 ? 'bg-white' : 'bg-gray-50'}`}>
-                    <td className="px-2 py-1.5 whitespace-nowrap text-[11px] text-black">
+                  <tr key={expense._id} className={`border-b border-slate-200 hover:bg-indigo-50/40 ${index % 2 === 0 ? 'bg-white' : 'bg-slate-50/50'}`}>
+                    <td className="px-2 py-1.5 whitespace-nowrap text-[11px] text-slate-700">
                       {new Date(expense.date).toLocaleDateString()}
                     </td>
-                    <td className="px-2 py-1.5 whitespace-nowrap text-[11px] text-black font-medium">
+                    <td className="px-2 py-1.5 whitespace-nowrap text-[11px] text-slate-700 font-medium">
                       {expense.createdBy?.name || expense.createdByName || 'Admin'}
                     </td>
                     <td className="px-2 py-1.5 whitespace-nowrap">
-                      <span className="text-[11px] font-bold text-black">{expense.category}</span>
+                      <span className="text-[11px] font-bold text-slate-800">{expense.category}</span>
                     </td>
-                    <td className="px-2 py-1.5 text-[11px] text-gray-600">
+                    <td className="px-2 py-1.5 text-[11px] text-slate-500">
                       {expense.description || '-'}
                     </td>
-                    <td className="px-2 py-1.5 whitespace-nowrap text-[11px] font-bold text-black text-right">
+                    <td className="px-2 py-1.5 whitespace-nowrap text-[11px] font-bold text-slate-800 text-right">
                       ₹{expense.amount?.toFixed(2)}
                     </td>
                     <td className="px-2 py-1.5 whitespace-nowrap text-[11px] text-center">
                       {expense.paymentMode}
                     </td>
-                    <td className="px-2 py-1.5 whitespace-nowrap text-center">
+                    {/* <td className="px-2 py-1.5 whitespace-nowrap text-center">
                       {getStatusBadge(expense.status)}
-                    </td>
-                    <td className="px-2 py-1.5 whitespace-nowrap text-[11px] flex gap-1">
-                      {expense.status === 'Pending' && (
-                        <>
-                          <button
-                            onClick={() => handleApprove(expense._id)}
-                            className="text-black hover:bg-gray-100 px-1 border border-gray-300 rounded"
-                          >
-                            Approve
-                          </button>
-                          <button
-                            onClick={() => handleReject(expense._id)}
-                            className="text-black hover:bg-gray-100 px-1 border border-gray-300 rounded"
-                          >
-                            Reject
-                          </button>
-                        </>
-                      )}
-                      <button
-                        onClick={() => handleDelete(expense._id)}
-                        className="text-black hover:bg-gray-100 px-1 border border-gray-300 rounded"
-                      >
-                        Delete
-                      </button>
-                    </td>
+                    </td> */}
                   </tr>
                 ))
               )}

@@ -214,12 +214,12 @@ const BusinessAnalyticsNew = () => {
   // KPI Card Component
   const KPICard = ({ title, value, subtitle, icon: Icon, trend, alert, color = 'black', onClick }) => (
     <div 
-      className={`bg-white border-2 ${alert ? 'border-red-500' : 'border-gray-300'} p-3 ${onClick ? 'cursor-pointer hover:bg-gray-50' : ''}`}
+      className={`bg-white border ${alert ? 'border-red-500' : 'border-slate-200'} rounded-lg shadow-sm p-3 ${onClick ? 'cursor-pointer hover:bg-slate-50' : ''}`}
       onClick={onClick}
     >
       <div className="flex items-start justify-between mb-1">
-        <div className={`p-1.5 ${alert ? 'bg-red-100' : 'bg-gray-100'}`}>
-          <Icon className={alert ? 'text-red-600' : 'text-black'} size={14} />
+        <div className={`p-1.5 rounded ${alert ? 'bg-red-100' : 'bg-slate-100'}`}>
+          <Icon className={alert ? 'text-red-600' : 'text-slate-800'} size={14} />
         </div>
         {trend !== undefined && trend !== null && (
           <div className={`flex items-center gap-0.5 text-[10px] font-bold ${trend >= 0 ? 'text-green-600' : 'text-red-600'}`}>
@@ -228,11 +228,11 @@ const BusinessAnalyticsNew = () => {
           </div>
         )}
       </div>
-      <p className="text-[10px] font-bold text-gray-600 uppercase tracking-wide mb-0.5">{title}</p>
-      <p className={`text-lg font-bold ${alert ? 'text-red-600' : color === 'green' ? 'text-green-600' : color === 'red' ? 'text-red-600' : 'text-black'}`}>
+      <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">{title}</p>
+      <p className={`text-lg font-bold ${alert ? 'text-red-600' : color === 'green' ? 'text-green-600' : color === 'red' ? 'text-red-600' : 'text-slate-800'}`}>
         {value}
       </p>
-      {subtitle && <p className="text-[10px] text-gray-500">{subtitle}</p>}
+      {subtitle && <p className="text-[10px] text-slate-500">{subtitle}</p>}
     </div>
   );
 
@@ -252,10 +252,10 @@ const BusinessAnalyticsNew = () => {
   // Loading state
   if (loading) {
     return (
-      <div className="min-h-screen bg-gray-100 flex items-center justify-center">
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
         <div className="text-center">
-          <div className="w-12 h-12 border-4 border-gray-200 border-t-gray-900 rounded-full animate-spin mx-auto mb-4"></div>
-          <p className="text-black font-bold">Loading Business Analytics...</p>
+          <div className="w-12 h-12 border-4 border-slate-200 border-t-indigo-600 rounded-full animate-spin mx-auto mb-4"></div>
+          <p className="text-slate-800 font-bold">Loading Business Analytics...</p>
         </div>
       </div>
     );
@@ -275,15 +275,15 @@ const BusinessAnalyticsNew = () => {
   const dailyTrends = data.dailyTrends || [];
 
   return (
-    <div className="min-h-screen bg-gray-100 p-2">
+    <div className="min-h-screen bg-slate-50 p-2">
       <div className="max-w-7xl mx-auto">
         {/* Header */}
-        <div className="bg-gray-900 p-3 mb-2 flex flex-col lg:flex-row justify-between items-start lg:items-center gap-3">
+        <div className="bg-white border border-slate-200 rounded-lg shadow-sm p-3 mb-2 flex flex-col lg:flex-row justify-between items-start lg:items-center gap-3">
           <div>
-            <h1 className="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
-              <FaChartBar /> BUSINESS ANALYTICS DASHBOARD
+            <h1 className="text-sm font-bold text-slate-800 tracking-wider flex items-center gap-2">
+              <span className="text-indigo-600 mr-1.5">■</span> Business Analytics Dashboard
             </h1>
-            <p className="text-[10px] text-gray-400 mt-1">
+            <p className="text-[10px] text-slate-500 mt-1">
               Comprehensive financial & operational insights • {dateRange.startDate} to {dateRange.endDate}
             </p>
           </div>
@@ -293,7 +293,7 @@ const BusinessAnalyticsNew = () => {
             <select
               value={selectedPreset}
               onChange={(e) => applyDatePreset(e.target.value)}
-              className="text-[10px] bg-gray-800 text-white border border-gray-600 px-2 py-1.5 focus:outline-none"
+              className="text-[10px] bg-white text-slate-800 border border-slate-200 rounded-lg px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
             >
               {DATE_PRESETS.map(p => (
                 <option key={p.key} value={p.key}>{p.label}</option>
@@ -302,20 +302,20 @@ const BusinessAnalyticsNew = () => {
             
             {/* Custom Date Range */}
             {selectedPreset === 'custom' && (
-              <div className="flex items-center gap-1 bg-gray-800 border border-gray-600 px-2 py-1">
-                <FaCalendarAlt className="text-gray-400" size={10} />
+              <div className="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-lg px-2 py-1">
+                <FaCalendarAlt className="text-slate-400" size={10} />
                 <input
                   type="date"
                   value={dateRange.startDate}
                   onChange={(e) => setDateRange(prev => ({ ...prev, startDate: e.target.value }))}
-                  className="text-[10px] bg-transparent text-white border-none focus:outline-none"
+                  className="text-[10px] bg-transparent text-slate-800 border-none focus:outline-none"
                 />
-                <span className="text-gray-500">-</span>
+                <span className="text-slate-500">-</span>
                 <input
                   type="date"
                   value={dateRange.endDate}
                   onChange={(e) => setDateRange(prev => ({ ...prev, endDate: e.target.value }))}
-                  className="text-[10px] bg-transparent text-white border-none focus:outline-none"
+                  className="text-[10px] bg-transparent text-slate-800 border-none focus:outline-none"
                 />
               </div>
             )}
@@ -324,7 +324,7 @@ const BusinessAnalyticsNew = () => {
             <button
               onClick={fetchAnalyticsData}
               disabled={loading}
-              className="p-1.5 bg-gray-800 text-white border border-gray-600 hover:bg-gray-700"
+              className="p-1.5 bg-slate-100 text-slate-700 border border-slate-200 rounded-lg hover:bg-slate-200"
               title="Refresh Data"
             >
               <FaSync className={loading ? 'animate-spin' : ''} size={10} />
@@ -335,24 +335,24 @@ const BusinessAnalyticsNew = () => {
               <button
                 onClick={() => setShowExportMenu(!showExportMenu)}
                 disabled={exporting}
-                className="flex items-center gap-1 px-2 py-1.5 bg-green-600 text-white text-[10px] font-bold hover:bg-green-700"
+                className="flex items-center gap-1 px-2 py-1.5 bg-indigo-600 text-white text-[10px] font-bold hover:bg-indigo-700 rounded-lg shadow-sm"
               >
                 <FaFileExcel size={10} />
                 {exporting ? 'Exporting...' : 'Export'}
               </button>
               
               {showExportMenu && (
-                <div className="absolute right-0 mt-1 w-56 bg-white border border-gray-200 rounded-lg shadow-lg z-50">
-                  <div className="p-2 bg-gray-100 border-b border-gray-200">
-                    <p className="text-[10px] font-bold text-black uppercase">Export Reports to Excel</p>
+                <div className="absolute right-0 mt-1 w-56 bg-white border border-slate-200 rounded-lg shadow-lg z-50">
+                  <div className="p-2 bg-gradient-to-r from-slate-50 to-slate-100 border-b border-slate-200">
+                    <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Export Reports to Excel</p>
                   </div>
                   {EXPORT_OPTIONS.map(opt => (
                     <button
                       key={opt.key}
                       onClick={() => handleExport(opt.key)}
-                      className="w-full flex items-center gap-2 px-3 py-2 text-[11px] text-left hover:bg-gray-100 border-b border-gray-200"
+                      className="w-full flex items-center gap-2 px-3 py-2 text-[11px] text-left hover:bg-indigo-50/40 border-b border-slate-200"
                     >
-                      <opt.icon size={12} className="text-gray-600" />
+                      <opt.icon size={12} className="text-slate-600" />
                       {opt.label}
                     </button>
                   ))}
@@ -407,16 +407,16 @@ const BusinessAnalyticsNew = () => {
         </div>
 
         {/* Tabs Navigation */}
-        <div className="bg-white border border-gray-200 rounded-lg mb-2">
+        <div className="bg-white border border-slate-200 rounded-lg shadow-sm mb-2">
           <div className="flex overflow-x-auto">
             {tabs.map(tab => (
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center gap-1 px-3 py-2 text-[10px] font-bold uppercase whitespace-nowrap transition-colors border-b-2 ${
+                className={`flex items-center gap-1 px-3 py-2 text-[10px] font-bold uppercase whitespace-nowrap transition-colors ${
                   activeTab === tab.id
-                    ? 'text-black border-gray-300 rounded bg-gray-100'
-                    : 'text-gray-500 border-transparent hover:text-black hover:bg-gray-50'
+                    ? 'bg-indigo-600 text-white rounded-lg'
+                    : 'text-slate-600 hover:bg-slate-50'
                 }`}
               >
                 <tab.icon size={10} />
@@ -432,9 +432,9 @@ const BusinessAnalyticsNew = () => {
           {activeTab === 'overview' && (
             <div className="space-y-2">
               {/* Daily Trends Chart */}
-              <div className="bg-white border border-gray-200 rounded-lg p-3">
-                <h3 className="text-xs font-bold text-black uppercase mb-2 flex items-center gap-2">
-                  <FaChartLine size={12} /> Daily Collection Trend
+              <div className="bg-white border border-slate-200 rounded-lg shadow-sm p-3">
+                <h3 className="text-xs font-semibold text-slate-800 mb-2 flex items-center gap-2 border-b border-slate-200 pb-2">
+                  <span className="text-indigo-600 mr-1.5">■</span> Daily Collection Trend
                 </h3>
                 <ResponsiveContainer width="100%" height={250}>
                   <ComposedChart data={dailyTrends}>
@@ -455,55 +455,55 @@ const BusinessAnalyticsNew = () => {
 
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-2">
                 {/* Payment Method Distribution */}
-                <div className="bg-white border border-gray-200 rounded-lg p-3">
-                  <h3 className="text-xs font-bold text-black uppercase mb-2 flex items-center gap-2">
-                    <FaChartPie size={12} /> Payment Method Distribution
+                <div className="bg-white border border-slate-200 rounded-lg shadow-sm p-3">
+                  <h3 className="text-xs font-semibold text-slate-800 mb-2 flex items-center gap-2 border-b border-slate-200 pb-2">
+                    <span className="text-indigo-600 mr-1.5">■</span> Payment Method Distribution
                   </h3>
                   <div className="grid grid-cols-3 gap-2 mb-3">
-                    <div className="text-center p-2 bg-green-50 border border-green-200">
-                      <p className="text-[10px] text-gray-500 uppercase">Cash</p>
+                    <div className="text-center p-2 bg-green-50 border border-green-200 rounded-lg">
+                      <p className="text-[10px] text-slate-500 uppercase">Cash</p>
                       <p className="text-sm font-bold text-green-600">{formatCurrency(collections.totalCash, true)}</p>
-                      <p className="text-[9px] text-gray-500">
+                      <p className="text-[9px] text-slate-500">
                         {collections.totalCollected > 0 ? Math.round((collections.totalCash / collections.totalCollected) * 100) : 0}%
                       </p>
                     </div>
-                    <div className="text-center p-2 bg-blue-50 border border-blue-200">
-                      <p className="text-[10px] text-gray-500 uppercase">Cheque</p>
+                    <div className="text-center p-2 bg-blue-50 border border-blue-200 rounded-lg">
+                      <p className="text-[10px] text-slate-500 uppercase">Cheque</p>
                       <p className="text-sm font-bold text-blue-600">{formatCurrency(collections.totalCheque, true)}</p>
-                      <p className="text-[9px] text-gray-500">
+                      <p className="text-[9px] text-slate-500">
                         {collections.totalCollected > 0 ? Math.round((collections.totalCheque / collections.totalCollected) * 100) : 0}%
                       </p>
                     </div>
-                    <div className="text-center p-2 bg-red-50 border border-red-200">
-                      <p className="text-[10px] text-gray-500 uppercase">Credit Given</p>
+                    <div className="text-center p-2 bg-red-50 border border-red-200 rounded-lg">
+                      <p className="text-[10px] text-slate-500 uppercase">Credit Given</p>
                       <p className="text-sm font-bold text-red-600">{formatCurrency(collections.totalCredit, true)}</p>
-                      <p className="text-[9px] text-gray-500">On Credit</p>
+                      <p className="text-[9px] text-slate-500">On Credit</p>
                     </div>
                   </div>
                 </div>
 
                 {/* Quick Stats Grid */}
-                <div className="bg-white border border-gray-200 rounded-lg p-3">
-                  <h3 className="text-xs font-bold text-black uppercase mb-2 flex items-center gap-2">
-                    <FaListAlt size={12} /> Quick Stats
+                <div className="bg-white border border-slate-200 rounded-lg shadow-sm p-3">
+                  <h3 className="text-xs font-semibold text-slate-800 mb-2 flex items-center gap-2 border-b border-slate-200 pb-2">
+                    <span className="text-indigo-600 mr-1.5">■</span> Quick Stats
                   </h3>
                   <div className="grid grid-cols-2 gap-2">
-                    <div className="p-2 bg-gray-50 border border-gray-200">
-                      <p className="text-[9px] text-gray-500 uppercase">Pending Cheques</p>
+                    <div className="p-2 bg-slate-50 border border-slate-200 rounded-lg">
+                      <p className="text-[9px] text-slate-500 uppercase">Pending Cheques</p>
                       <p className="text-sm font-bold">{cheques.pending?.count || 0}</p>
                       <p className="text-[9px] text-yellow-600">{formatCurrency(cheques.pending?.amount, true)}</p>
                     </div>
-                    <div className="p-2 bg-gray-50 border border-gray-200">
-                      <p className="text-[9px] text-gray-500 uppercase">Bounced Cheques</p>
+                    <div className="p-2 bg-slate-50 border border-slate-200 rounded-lg">
+                      <p className="text-[9px] text-slate-500 uppercase">Bounced Cheques</p>
                       <p className="text-sm font-bold text-red-600">{cheques.bounced?.count || 0}</p>
                       <p className="text-[9px] text-red-600">{formatCurrency(cheques.bounced?.amount, true)}</p>
                     </div>
-                    <div className="p-2 bg-gray-50 border border-gray-200">
-                      <p className="text-[9px] text-gray-500 uppercase">Active Drivers</p>
+                    <div className="p-2 bg-slate-50 border border-slate-200 rounded-lg">
+                      <p className="text-[9px] text-slate-500 uppercase">Active Drivers</p>
                       <p className="text-sm font-bold">{drivers.count || 0}</p>
                     </div>
-                    <div className="p-2 bg-gray-50 border border-gray-200">
-                      <p className="text-[9px] text-gray-500 uppercase">Products Sold</p>
+                    <div className="p-2 bg-slate-50 border border-slate-200 rounded-lg">
+                      <p className="text-[9px] text-slate-500 uppercase">Products Sold</p>
                       <p className="text-sm font-bold">{products.count || 0}</p>
                     </div>
                   </div>
@@ -531,18 +531,18 @@ const BusinessAnalyticsNew = () => {
 
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-2">
                 {/* Picklist vs Counter Sales Breakdown */}
-                <div className="bg-white border border-gray-200 rounded-lg p-3">
-                  <h3 className="text-xs font-bold text-black uppercase mb-2">Collection Source Breakdown</h3>
+                <div className="bg-white border border-slate-200 rounded-lg shadow-sm p-3">
+                  <h3 className="text-xs font-semibold text-slate-800 mb-2 flex items-center gap-2 border-b border-slate-200 pb-2"><span className="text-indigo-600 mr-1.5">■</span> Collection Source Breakdown</h3>
                   <div className="space-y-2">
-                    <div className="flex justify-between items-center p-2 bg-blue-50 border border-blue-200">
+                    <div className="flex justify-between items-center p-2 bg-blue-50 border border-blue-200 rounded-lg">
                       <span className="text-[11px] font-bold">Picklist Collections</span>
                       <span className="text-sm font-bold text-blue-600">{formatCurrency(collections.picklistTotal, true)}</span>
                     </div>
-                    <div className="flex justify-between items-center p-2 bg-purple-50 border border-purple-200">
+                    <div className="flex justify-between items-center p-2 bg-purple-50 border border-purple-200 rounded-lg">
                       <span className="text-[11px] font-bold">Counter Sales Collections</span>
                       <span className="text-sm font-bold text-purple-600">{formatCurrency(collections.counterSalesTotal, true)}</span>
                     </div>
-                    <div className="flex justify-between items-center p-2 bg-gray-100 border border-gray-300">
+                    <div className="flex justify-between items-center p-2 bg-slate-100 border border-slate-200 rounded-lg">
                       <span className="text-[11px] font-bold">Bill Cancellations</span>
                       <span className="text-sm font-bold text-red-600">-{formatCurrency(collections.totalBillCancel, true)}</span>
                     </div>
@@ -550,44 +550,44 @@ const BusinessAnalyticsNew = () => {
                 </div>
 
                 {/* Status Breakdown */}
-                <div className="bg-white border border-gray-200 rounded-lg p-3">
-                  <h3 className="text-xs font-bold text-black uppercase mb-2">Collection Status</h3>
+                <div className="bg-white border border-slate-200 rounded-lg shadow-sm p-3">
+                  <h3 className="text-xs font-semibold text-slate-800 mb-2 flex items-center gap-2 border-b border-slate-200 pb-2"><span className="text-indigo-600 mr-1.5">■</span> Collection Status</h3>
                   <div className="grid grid-cols-3 gap-2">
-                    <div className="text-center p-2 bg-yellow-50 border border-yellow-200">
+                    <div className="text-center p-2 bg-yellow-50 border border-yellow-200 rounded-lg">
                       <p className="text-lg font-bold text-yellow-600">{collections.status?.submitted || 0}</p>
-                      <p className="text-[9px] text-gray-600">Submitted</p>
+                      <p className="text-[9px] text-slate-600">Submitted</p>
                     </div>
-                    <div className="text-center p-2 bg-blue-50 border border-blue-200">
+                    <div className="text-center p-2 bg-blue-50 border border-blue-200 rounded-lg">
                       <p className="text-lg font-bold text-blue-600">{collections.status?.verified || 0}</p>
-                      <p className="text-[9px] text-gray-600">Verified</p>
+                      <p className="text-[9px] text-slate-600">Verified</p>
                     </div>
-                    <div className="text-center p-2 bg-green-50 border border-green-200">
+                    <div className="text-center p-2 bg-green-50 border border-green-200 rounded-lg">
                       <p className="text-lg font-bold text-green-600">{collections.status?.reconciled || 0}</p>
-                      <p className="text-[9px] text-gray-600">Reconciled</p>
+                      <p className="text-[9px] text-slate-600">Reconciled</p>
                     </div>
                   </div>
                 </div>
               </div>
 
               {/* Driver-wise Collections Table */}
-              <div className="bg-white border border-gray-200 rounded-lg p-3">
-                <h3 className="text-xs font-bold text-black uppercase mb-2">Driver-wise Collections</h3>
+              <div className="bg-white border border-slate-200 rounded-lg shadow-sm p-3">
+                <h3 className="text-xs font-semibold text-slate-800 mb-2 flex items-center gap-2 border-b border-slate-200 pb-2"><span className="text-indigo-600 mr-1.5">■</span> Driver-wise Collections</h3>
                 <div className="overflow-x-auto max-h-[300px]">
                   <table className="w-full">
-                    <thead className="sticky top-0 bg-gray-100">
+                    <thead className="sticky top-0 bg-gradient-to-r from-slate-50 to-slate-100 border-b-2 border-slate-200">
                       <tr>
-                        <th className="text-left text-[9px] font-bold p-2 border-b">Driver</th>
-                        <th className="text-right text-[9px] font-bold p-2 border-b">Cash</th>
-                        <th className="text-right text-[9px] font-bold p-2 border-b">Cheque</th>
-                        <th className="text-right text-[9px] font-bold p-2 border-b">Credit</th>
-                        <th className="text-right text-[9px] font-bold p-2 border-b">Expected</th>
-                        <th className="text-right text-[9px] font-bold p-2 border-b">Variance</th>
-                        <th className="text-right text-[9px] font-bold p-2 border-b">Count</th>
+                        <th className="text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider p-2 border-b">Driver</th>
+                        <th className="text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider p-2 border-b">Cash</th>
+                        <th className="text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider p-2 border-b">Cheque</th>
+                        <th className="text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider p-2 border-b">Credit</th>
+                        <th className="text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider p-2 border-b">Expected</th>
+                        <th className="text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider p-2 border-b">Variance</th>
+                        <th className="text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider p-2 border-b">Count</th>
                       </tr>
                     </thead>
                     <tbody>
                       {(collections.byDriver || []).map((d, i) => (
-                        <tr key={i} className="border-b border-gray-100 hover:bg-gray-50">
+                        <tr key={i} className="border-b border-slate-200 hover:bg-indigo-50/40">
                           <td className="text-[11px] font-bold p-2">{d.name}</td>
                           <td className="text-[11px] text-right p-2 text-green-600">{formatCurrency(d.cash)}</td>
                           <td className="text-[11px] text-right p-2 text-blue-600">{formatCurrency(d.cheque)}</td>
@@ -618,18 +618,18 @@ const BusinessAnalyticsNew = () => {
               </div>
 
               {/* Dispatch Status Breakdown */}
-              <div className="bg-white border border-gray-200 rounded-lg p-3">
-                <h3 className="text-xs font-bold text-black uppercase mb-2">Dispatch Status Breakdown</h3>
+              <div className="bg-white border border-slate-200 rounded-lg shadow-sm p-3">
+                <h3 className="text-xs font-semibold text-slate-800 mb-2 flex items-center gap-2 border-b border-slate-200 pb-2"><span className="text-indigo-600 mr-1.5">■</span> Dispatch Status Breakdown</h3>
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
                   {Object.entries(dispatches.byStatus || {}).map(([status, count]) => (
-                    <div key={status} className={`text-center p-3 border ${
+                    <div key={status} className={`text-center p-3 rounded-lg border ${
                       status === 'Completed' ? 'bg-green-50 border-green-200' :
                       status === 'Pending' ? 'bg-yellow-50 border-yellow-200' :
                       status === 'Delivered' ? 'bg-blue-50 border-blue-200' :
-                      'bg-gray-50 border-gray-200'
+                      'bg-slate-50 border-slate-200'
                     }`}>
                       <p className="text-lg font-bold">{count}</p>
-                      <p className="text-[10px] text-gray-600">{status}</p>
+                      <p className="text-[10px] text-slate-600">{status}</p>
                     </div>
                   ))}
                 </div>
@@ -649,37 +649,37 @@ const BusinessAnalyticsNew = () => {
               </div>
 
               {/* Payment Breakdown */}
-              <div className="bg-white border border-gray-200 rounded-lg p-3">
-                <h3 className="text-xs font-bold text-black uppercase mb-2">Counter Sales by Payment Method</h3>
+              <div className="bg-white border border-slate-200 rounded-lg shadow-sm p-3">
+                <h3 className="text-xs font-semibold text-slate-800 mb-2 flex items-center gap-2 border-b border-slate-200 pb-2"><span className="text-indigo-600 mr-1.5">■</span> Counter Sales by Payment Method</h3>
                 <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
                   {Object.entries(counterSales.byPayment || {}).map(([method, amount]) => (
-                    <div key={method} className={`text-center p-3 border ${
+                    <div key={method} className={`text-center p-3 rounded-lg border ${
                       method === 'Cash' ? 'bg-green-50 border-green-200' :
                       method === 'Credit' ? 'bg-red-50 border-red-200' :
                       'bg-blue-50 border-blue-200'
                     }`}>
                       <p className="text-lg font-bold">{formatCurrency(amount, true)}</p>
-                      <p className="text-[10px] text-gray-600">{method}</p>
+                      <p className="text-[10px] text-slate-600">{method}</p>
                     </div>
                   ))}
                 </div>
               </div>
 
               {/* Top Counter Sale Products */}
-              <div className="bg-white border border-gray-200 rounded-lg p-3">
-                <h3 className="text-xs font-bold text-black uppercase mb-2">Top Selling Products (Counter Sales)</h3>
+              <div className="bg-white border border-slate-200 rounded-lg shadow-sm p-3">
+                <h3 className="text-xs font-semibold text-slate-800 mb-2 flex items-center gap-2 border-b border-slate-200 pb-2"><span className="text-indigo-600 mr-1.5">■</span> Top Selling Products (Counter Sales)</h3>
                 <div className="overflow-x-auto max-h-[300px]">
                   <table className="w-full">
-                    <thead className="sticky top-0 bg-gray-100">
+                    <thead className="sticky top-0 bg-gradient-to-r from-slate-50 to-slate-100 border-b-2 border-slate-200">
                       <tr>
-                        <th className="text-left text-[9px] font-bold p-2 border-b">Product</th>
-                        <th className="text-right text-[9px] font-bold p-2 border-b">Quantity</th>
-                        <th className="text-right text-[9px] font-bold p-2 border-b">Revenue</th>
+                        <th className="text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider p-2 border-b">Product</th>
+                        <th className="text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider p-2 border-b">Quantity</th>
+                        <th className="text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider p-2 border-b">Revenue</th>
                       </tr>
                     </thead>
                     <tbody>
                       {(counterSales.topProducts || []).slice(0, 20).map((p, i) => (
-                        <tr key={i} className="border-b border-gray-100 hover:bg-gray-50">
+                        <tr key={i} className="border-b border-slate-200 hover:bg-indigo-50/40">
                           <td className="text-[11px] font-bold p-2">{p.name}</td>
                           <td className="text-[11px] text-right p-2">{formatNumber(p.quantity)}</td>
                           <td className="text-[11px] text-right p-2 font-bold">{formatCurrency(p.revenue)}</td>
@@ -704,18 +704,18 @@ const BusinessAnalyticsNew = () => {
 
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-2">
                 {/* Expense by Category */}
-                <div className="bg-white border border-gray-200 rounded-lg p-3">
-                  <h3 className="text-xs font-bold text-black uppercase mb-2">Expenses by Category</h3>
+                <div className="bg-white border border-slate-200 rounded-lg shadow-sm p-3">
+                  <h3 className="text-xs font-semibold text-slate-800 mb-2 flex items-center gap-2 border-b border-slate-200 pb-2"><span className="text-indigo-600 mr-1.5">■</span> Expenses by Category</h3>
                   <div className="space-y-2">
                     {Object.entries(expenses.byCategory || {})
                       .sort((a, b) => b[1] - a[1])
                       .map(([category, amount]) => (
-                        <div key={category} className="flex justify-between items-center py-1 border-b border-gray-100">
+                        <div key={category} className="flex justify-between items-center py-1 border-b border-slate-200">
                           <span className="text-[11px] font-bold">{category}</span>
                           <div className="flex items-center gap-2">
-                            <div className="w-24 h-2 bg-gray-200 rounded">
+                            <div className="w-24 h-2 bg-slate-200 rounded">
                               <div 
-                                className="h-2 bg-gray-900 rounded" 
+                                className="h-2 bg-indigo-600 rounded" 
                                 style={{ width: `${(amount / (expenses.total || 1)) * 100}%` }}
                               ></div>
                             </div>
@@ -727,8 +727,8 @@ const BusinessAnalyticsNew = () => {
                 </div>
 
                 {/* Expense Pie Chart */}
-                <div className="bg-white border border-gray-200 rounded-lg p-3">
-                  <h3 className="text-xs font-bold text-black uppercase mb-2">Expense Distribution</h3>
+                <div className="bg-white border border-slate-200 rounded-lg shadow-sm p-3">
+                  <h3 className="text-xs font-semibold text-slate-800 mb-2 flex items-center gap-2 border-b border-slate-200 pb-2"><span className="text-indigo-600 mr-1.5">■</span> Expense Distribution</h3>
                   <ResponsiveContainer width="100%" height={200}>
                     <PieChart>
                       <Pie
@@ -790,25 +790,25 @@ const BusinessAnalyticsNew = () => {
               </div>
 
               {/* Cheque Status Visual */}
-              <div className="bg-white border border-gray-200 rounded-lg p-3">
-                <h3 className="text-xs font-bold text-black uppercase mb-3">Cheque Status Overview</h3>
+              <div className="bg-white border border-slate-200 rounded-lg shadow-sm p-3">
+                <h3 className="text-xs font-semibold text-slate-800 mb-3 flex items-center gap-2 border-b border-slate-200 pb-2"><span className="text-indigo-600 mr-1.5">■</span> Cheque Status Overview</h3>
                 <div className="grid grid-cols-3 gap-4">
-                  <div className="text-center p-4 border-2 border-yellow-400 bg-yellow-50">
+                  <div className="text-center p-4 border-2 border-yellow-400 bg-yellow-50 rounded-lg">
                     <FaClock className="text-yellow-600 text-2xl mx-auto mb-2" />
                     <p className="text-2xl font-bold text-yellow-600">{cheques.pending?.count || 0}</p>
-                    <p className="text-xs text-gray-600">Pending Cheques</p>
+                    <p className="text-xs text-slate-600">Pending Cheques</p>
                     <p className="text-sm font-bold mt-1">{formatCurrency(cheques.pending?.amount)}</p>
                   </div>
-                  <div className="text-center p-4 border-2 border-green-400 bg-green-50">
+                  <div className="text-center p-4 border-2 border-green-400 bg-green-50 rounded-lg">
                     <FaCheckCircle className="text-green-600 text-2xl mx-auto mb-2" />
                     <p className="text-2xl font-bold text-green-600">{cheques.cleared?.count || 0}</p>
-                    <p className="text-xs text-gray-600">Cleared Cheques</p>
+                    <p className="text-xs text-slate-600">Cleared Cheques</p>
                     <p className="text-sm font-bold mt-1">{formatCurrency(cheques.cleared?.amount)}</p>
                   </div>
-                  <div className="text-center p-4 border-2 border-red-400 bg-red-50">
+                  <div className="text-center p-4 border-2 border-red-400 bg-red-50 rounded-lg">
                     <FaBan className="text-red-600 text-2xl mx-auto mb-2" />
                     <p className="text-2xl font-bold text-red-600">{cheques.bounced?.count || 0}</p>
-                    <p className="text-xs text-gray-600">Bounced Cheques</p>
+                    <p className="text-xs text-slate-600">Bounced Cheques</p>
                     <p className="text-sm font-bold mt-1">{formatCurrency(cheques.bounced?.amount)}</p>
                   </div>
                 </div>
@@ -832,22 +832,22 @@ const BusinessAnalyticsNew = () => {
               </div>
 
               {/* Top Outstanding Accounts */}
-              <div className="bg-white border border-gray-200 rounded-lg p-3">
-                <h3 className="text-xs font-bold text-black uppercase mb-2">Top Outstanding Accounts</h3>
+              <div className="bg-white border border-slate-200 rounded-lg shadow-sm p-3">
+                <h3 className="text-xs font-semibold text-slate-800 mb-2 flex items-center gap-2 border-b border-slate-200 pb-2"><span className="text-indigo-600 mr-1.5">■</span> Top Outstanding Accounts</h3>
                 <div className="overflow-x-auto max-h-[300px]">
                   <table className="w-full">
-                    <thead className="sticky top-0 bg-gray-100">
+                    <thead className="sticky top-0 bg-gradient-to-r from-slate-50 to-slate-100 border-b-2 border-slate-200">
                       <tr>
-                        <th className="text-left text-[9px] font-bold p-2 border-b">Customer</th>
-                        <th className="text-left text-[9px] font-bold p-2 border-b">Type</th>
-                        <th className="text-right text-[9px] font-bold p-2 border-b">Outstanding</th>
+                        <th className="text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider p-2 border-b">Customer</th>
+                        <th className="text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider p-2 border-b">Type</th>
+                        <th className="text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider p-2 border-b">Outstanding</th>
                       </tr>
                     </thead>
                     <tbody>
                       {(credits.topOutstanding || []).slice(0, 20).map((c, i) => (
-                        <tr key={i} className="border-b border-gray-100 hover:bg-gray-50">
+                        <tr key={i} className="border-b border-slate-200 hover:bg-indigo-50/40">
                           <td className="text-[11px] font-bold p-2">{c.name}</td>
-                          <td className="text-[10px] p-2 text-gray-600">{c.type}</td>
+                          <td className="text-[10px] p-2 text-slate-600">{c.type}</td>
                           <td className="text-[11px] text-right p-2 font-bold text-red-600">{formatCurrency(c.amount)}</td>
                         </tr>
                       ))}
@@ -869,8 +869,8 @@ const BusinessAnalyticsNew = () => {
               </div>
 
               {/* Driver Performance Chart */}
-              <div className="bg-white border border-gray-200 rounded-lg p-3">
-                <h3 className="text-xs font-bold text-black uppercase mb-2">Driver Performance Comparison</h3>
+              <div className="bg-white border border-slate-200 rounded-lg shadow-sm p-3">
+                <h3 className="text-xs font-semibold text-slate-800 mb-2 flex items-center gap-2 border-b border-slate-200 pb-2"><span className="text-indigo-600 mr-1.5">■</span> Driver Performance Comparison</h3>
                 <ResponsiveContainer width="100%" height={250}>
                   <BarChart data={(drivers.performance || []).slice(0, 10)}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
@@ -888,22 +888,22 @@ const BusinessAnalyticsNew = () => {
               </div>
 
               {/* Driver Performance Table */}
-              <div className="bg-white border border-gray-200 rounded-lg p-3">
-                <h3 className="text-xs font-bold text-black uppercase mb-2">Driver-wise Performance</h3>
+              <div className="bg-white border border-slate-200 rounded-lg shadow-sm p-3">
+                <h3 className="text-xs font-semibold text-slate-800 mb-2 flex items-center gap-2 border-b border-slate-200 pb-2"><span className="text-indigo-600 mr-1.5">■</span> Driver-wise Performance</h3>
                 <div className="overflow-x-auto max-h-[300px]">
                   <table className="w-full">
-                    <thead className="sticky top-0 bg-gray-100">
+                    <thead className="sticky top-0 bg-gradient-to-r from-slate-50 to-slate-100 border-b-2 border-slate-200">
                       <tr>
-                        <th className="text-left text-[9px] font-bold p-2 border-b">Driver</th>
-                        <th className="text-right text-[9px] font-bold p-2 border-b">Dispatches</th>
-                        <th className="text-right text-[9px] font-bold p-2 border-b">Cash</th>
-                        <th className="text-right text-[9px] font-bold p-2 border-b">Cheque</th>
-                        <th className="text-right text-[9px] font-bold p-2 border-b">Total</th>
+                        <th className="text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider p-2 border-b">Driver</th>
+                        <th className="text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider p-2 border-b">Dispatches</th>
+                        <th className="text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider p-2 border-b">Cash</th>
+                        <th className="text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider p-2 border-b">Cheque</th>
+                        <th className="text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider p-2 border-b">Total</th>
                       </tr>
                     </thead>
                     <tbody>
                       {(drivers.performance || []).map((d, i) => (
-                        <tr key={i} className="border-b border-gray-100 hover:bg-gray-50">
+                        <tr key={i} className="border-b border-slate-200 hover:bg-indigo-50/40">
                           <td className="text-[11px] font-bold p-2">{d.name}</td>
                           <td className="text-[11px] text-right p-2">{d.dispatches}</td>
                           <td className="text-[11px] text-right p-2 text-green-600">{formatCurrency(d.cash)}</td>
@@ -929,8 +929,8 @@ const BusinessAnalyticsNew = () => {
               </div>
 
               {/* Top Products Chart */}
-              <div className="bg-white border border-gray-200 rounded-lg p-3">
-                <h3 className="text-xs font-bold text-black uppercase mb-2">Top Products by Revenue</h3>
+              <div className="bg-white border border-slate-200 rounded-lg shadow-sm p-3">
+                <h3 className="text-xs font-semibold text-slate-800 mb-2 flex items-center gap-2 border-b border-slate-200 pb-2"><span className="text-indigo-600 mr-1.5">■</span> Top Products by Revenue</h3>
                 <ResponsiveContainer width="100%" height={250}>
                   <BarChart data={(products.topProducts || []).slice(0, 10)} layout="vertical">
                     <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
@@ -946,20 +946,20 @@ const BusinessAnalyticsNew = () => {
               </div>
 
               {/* Products Table */}
-              <div className="bg-white border border-gray-200 rounded-lg p-3">
-                <h3 className="text-xs font-bold text-black uppercase mb-2">Product-wise Sales</h3>
+              <div className="bg-white border border-slate-200 rounded-lg shadow-sm p-3">
+                <h3 className="text-xs font-semibold text-slate-800 mb-2 flex items-center gap-2 border-b border-slate-200 pb-2"><span className="text-indigo-600 mr-1.5">■</span> Product-wise Sales</h3>
                 <div className="overflow-x-auto max-h-[300px]">
                   <table className="w-full">
-                    <thead className="sticky top-0 bg-gray-100">
+                    <thead className="sticky top-0 bg-gradient-to-r from-slate-50 to-slate-100 border-b-2 border-slate-200">
                       <tr>
-                        <th className="text-left text-[9px] font-bold p-2 border-b">Product</th>
-                        <th className="text-right text-[9px] font-bold p-2 border-b">Quantity</th>
-                        <th className="text-right text-[9px] font-bold p-2 border-b">Revenue</th>
+                        <th className="text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider p-2 border-b">Product</th>
+                        <th className="text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider p-2 border-b">Quantity</th>
+                        <th className="text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider p-2 border-b">Revenue</th>
                       </tr>
                     </thead>
                     <tbody>
                       {(products.topProducts || []).slice(0, 30).map((p, i) => (
-                        <tr key={i} className="border-b border-gray-100 hover:bg-gray-50">
+                        <tr key={i} className="border-b border-slate-200 hover:bg-indigo-50/40">
                           <td className="text-[11px] font-bold p-2">{p.name}</td>
                           <td className="text-[11px] text-right p-2">{formatNumber(p.quantity)}</td>
                           <td className="text-[11px] text-right p-2 font-bold">{formatCurrency(p.revenue)}</td>
@@ -974,7 +974,7 @@ const BusinessAnalyticsNew = () => {
         </div>
 
         {/* Footer */}
-        <div className="mt-4 text-center text-[10px] text-gray-500">
+        <div className="mt-4 text-center text-[10px] text-slate-500">
           Last updated: {analyticsData?.generatedAt ? new Date(analyticsData.generatedAt).toLocaleString() : 'N/A'}
         </div>
       </div>

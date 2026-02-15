@@ -3007,7 +3007,7 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
             paidTo: updatedCollection.driverId?.name || 'Driver',
             status: 'Pending',
             remarks: `Auto-created from cash collection bifurcation. Collection ID: ${updatedCollection._id}`,
-            createdBy: updatedBy
+            createdBy: updatedCollection.driverId?._id || updatedCollection.driverId || updatedBy
           });
           console.log(`✅ [EXPENSE DEBUG] Expense created with ID:`, createdExpense._id);
           totalCreated++;
@@ -3036,7 +3036,7 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
           paidTo: updatedCollection.driverId?.name || 'Driver',
           status: 'Pending',
           remarks: `Auto-created from cash collection bifurcation. Collection ID: ${updatedCollection._id}`,
-          createdBy: updatedBy
+          createdBy: updatedCollection.driverId?._id || updatedCollection.driverId || updatedBy
         });
         
         console.log(`✅ Daily expense record created successfully (legacy format) with ID:`, createdExpense._id);

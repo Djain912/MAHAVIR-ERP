@@ -113,6 +113,13 @@ export const getAllCheques = async (filters = {}) => {
     query.status = { $ne: 'Bounced' };
   }
 
+  // EXCLUDE CASH ENTRIES: Don't show cash recovery entries as cheques
+  // Cash recoveries have bounceRecoveryMethod: 'Cash' and are not actual cheques
+  // Only exclude when not specifically querying for recovery cheques by source/flag
+  if (!source && !isRecoveryCheque) {
+    query.bounceRecoveryMethod = { $ne: 'Cash' };
+  }
+
   if (startDate || endDate) {
     query.depositDate = {};
     if (startDate) query.depositDate.$gte = new Date(startDate);

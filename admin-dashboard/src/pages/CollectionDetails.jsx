@@ -1850,6 +1850,17 @@ const CollectionDetails = () => {
 
   // Credit Received handlers
   const handleAddCreditReceived = () => {
+    // Strict validation to prevent mismatch
+    if (!useCounterSaleBillSearch && selectedCounterSaleBill) {
+      toast.error('⚠️ You selected "Invoice" mode but have a Counter Sale bill selected. Please click the "Counter Sale Bill" radio button.');
+      return;
+    }
+    
+    if (useCounterSaleBillSearch && selectedInvoice) {
+      toast.error('⚠️ You selected "Counter Sale" mode but have an Invoice selected. Please click the "Invoice" radio button.');
+      return;
+    }
+    
     // For Invoice mode (Retailer/Wholesaler), require selectedInvoice
     if (!useCounterSaleBillSearch && !selectedInvoice) {
       toast.error('Please search and select an invoice');
@@ -1925,10 +1936,44 @@ const CollectionDetails = () => {
       return;
     }
 
-    // Auto-detect bill reference with collectionId for credit recovery tracking
-    const billReference = detectBillReference(creditReceivedForm.shopId, creditReceivedForm.shopName);
-    if (billReference) {
-      billReference.collectionId = collection?._id; // Link to source collection
+    // Build bill reference based on selected mode
+    let billReference = null;
+    
+    if (!useCounterSaleBillSearch && selectedInvoice) {
+      // Invoice mode - use invoice data
+      billReference = {
+        type: selectedInvoice.billType || 'Picklist', // Picklist or Counter based on invoice
+        section: selectedInvoice.billType === 'Counter' ? 'counterSales' : 'picklist',
+        billNumber: selectedInvoice.invoiceNumber,
+        invoiceId: selectedInvoice._id,
+        customerType: selectedInvoice.customerType,
+        collectionId: collection?._id,
+        dispatchId: collection?.dispatchId?._id || collection?.dispatchId
+      };
+      
+      // Override shopType with the one from invoice
+      shopType = selectedInvoice.customerType || shopType;
+      
+    } else if (useCounterSaleBillSearch && selectedCounterSaleBill) {
+      // Counter Sale mode - use counter sale bill data
+      billReference = {
+        type: 'Counter',
+        section: 'counterSales',
+        billNumber: selectedCounterSaleBill.orderNumber,
+        counterSaleOrderId: selectedCounterSaleBill._id,
+        collectionId: collection?._id,
+        dispatchId: collection?.dispatchId?._id || collection?.dispatchId
+      };
+      
+      // Override shopType for counter sales
+      shopType = 'Wholesaler'; // Counter sales are typically wholesalers/others
+      
+    } else {
+      // Fallback to auto-detection (legacy behavior)
+      billReference = detectBillReference(creditReceivedForm.shopId, creditReceivedForm.shopName);
+      if (billReference) {
+        billReference.collectionId = collection?._id;
+      }
     }
 
     const newAllocation = { 
@@ -1939,6 +1984,7 @@ const CollectionDetails = () => {
       totalAmount,
       status: 'Pending',
       billReference: billReference,
+      searchMode: useCounterSaleBillSearch ? 'counterSale' : 'invoice', // Track which mode was used
       id: Date.now() 
     };
     
@@ -2778,7 +2824,7 @@ const CollectionDetails = () => {
   if (!collection) {
     return (
       <div className="flex items-center justify-center h-screen">
-        <div className="text-sm text-gray-600">Loading collection details...</div>
+        <div className="text-sm text-slate-500">Loading collection details...</div>
       </div>
     );
   }
@@ -2812,14 +2858,14 @@ const CollectionDetails = () => {
   };
 
   return (
-    <div className={`min-h-screen bg-white p-3 ${isAlreadySegregated ? 'pt-14' : ''}`}>
+    <div className={`min-h-screen bg-slate-50 p-3 ${isAlreadySegregated ? 'pt-14' : ''}`}>
       {/* ✅ ALREADY SUBMITTED WARNING BANNER */}
       {isAlreadySegregated && (
-        <div className="fixed top-0 left-0 right-0 bg-gray-800 text-white text-center py-2 z-50 shadow-lg">
+        <div className="fixed top-0 left-0 right-0 bg-slate-800 text-white text-center py-2 z-50 shadow-lg">
           <div className="flex items-center justify-center gap-2">
             <FaCheckCircle className="text-lg" />
             <span className="font-bold">This collection has already been submitted and cannot be modified.</span>
-            <span className="text-gray-300 text-sm ml-2">
+            <span className="text-slate-200 text-sm ml-2">
               (Submitted on: {collection.segregatedAt ? new Date(collection.segregatedAt).toLocaleDateString('en-IN') : 'Unknown'})
             </span>
           </div>
@@ -2829,57 +2875,57 @@ const CollectionDetails = () => {
       {/* Keyboard Shortcuts Help Modal */}
       {showKeyboardHelp && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" onClick={() => setShowKeyboardHelp(false)}>
-          <div className="bg-white rounded-lg border-2 border-gray-500 max-w-md w-full mx-4 shadow-xl" onClick={e => e.stopPropagation()}>
-            <div className="bg-gray-800 text-white px-4 py-3 flex items-center justify-between rounded-t-lg">
+          <div className="bg-white rounded-lg border border-slate-200 shadow-xl max-w-md w-full mx-4" onClick={e => e.stopPropagation()}>
+            <div className="bg-slate-800 text-white px-4 py-3 flex items-center justify-between rounded-t-lg">
               <h3 className="text-sm font-bold flex items-center gap-2">
                 <FaKeyboard /> Keyboard Shortcuts
               </h3>
-              <span className="text-xs bg-gray-600 px-2 py-0.5 rounded">Press ESC to close</span>
+              <span className="text-xs bg-slate-600 px-2 py-0.5 rounded">Press ESC to close</span>
             </div>
             <div className="p-4 space-y-3">
               <div className="grid grid-cols-2 gap-2 text-xs">
-                <div className="flex items-center gap-2 p-2 bg-gray-50 rounded">
-                  <kbd className="px-2 py-1 bg-gray-200 rounded font-mono text-xs">F1</kbd>
+                <div className="flex items-center gap-2 p-2 bg-slate-50 rounded">
+                  <kbd className="px-2 py-1 bg-slate-200 rounded font-mono text-xs">F1</kbd>
                   <span>Toggle this help</span>
                 </div>
-                <div className="flex items-center gap-2 p-2 bg-gray-50 rounded">
-                  <kbd className="px-2 py-1 bg-gray-200 rounded font-mono text-xs">Insert</kbd> / <kbd className="px-2 py-1 bg-gray-200 rounded font-mono text-xs">+</kbd>
+                <div className="flex items-center gap-2 p-2 bg-slate-50 rounded">
+                  <kbd className="px-2 py-1 bg-slate-200 rounded font-mono text-xs">Insert</kbd> / <kbd className="px-2 py-1 bg-slate-200 rounded font-mono text-xs">+</kbd>
                   <span>Add new entry</span>
                 </div>
-                <div className="flex items-center gap-2 p-2 bg-gray-50 rounded">
-                  <kbd className="px-2 py-1 bg-gray-200 rounded font-mono text-xs">Enter</kbd>
+                <div className="flex items-center gap-2 p-2 bg-slate-50 rounded">
+                  <kbd className="px-2 py-1 bg-slate-200 rounded font-mono text-xs">Enter</kbd>
                   <span>Confirm entry</span>
                 </div>
-                <div className="flex items-center gap-2 p-2 bg-gray-50 rounded">
-                  <kbd className="px-2 py-1 bg-gray-200 rounded font-mono text-xs">Esc</kbd>
+                <div className="flex items-center gap-2 p-2 bg-slate-50 rounded">
+                  <kbd className="px-2 py-1 bg-slate-200 rounded font-mono text-xs">Esc</kbd>
                   <span>Cancel / Close</span>
                 </div>
-                <div className="flex items-center gap-2 p-2 bg-gray-50 rounded">
-                  <kbd className="px-2 py-1 bg-gray-200 rounded font-mono text-xs">Tab</kbd>
+                <div className="flex items-center gap-2 p-2 bg-slate-50 rounded">
+                  <kbd className="px-2 py-1 bg-slate-200 rounded font-mono text-xs">Tab</kbd>
                   <span>Next field</span>
                 </div>
-                <div className="flex items-center gap-2 p-2 bg-gray-50 rounded">
-                  <kbd className="px-2 py-1 bg-gray-200 rounded font-mono text-xs">Shift+Tab</kbd>
+                <div className="flex items-center gap-2 p-2 bg-slate-50 rounded">
+                  <kbd className="px-2 py-1 bg-slate-200 rounded font-mono text-xs">Shift+Tab</kbd>
                   <span>Previous field</span>
                 </div>
-                <div className="flex items-center gap-2 p-2 bg-gray-50 rounded">
-                  <kbd className="px-2 py-1 bg-gray-200 rounded font-mono text-xs">↑↓</kbd>
+                <div className="flex items-center gap-2 p-2 bg-slate-50 rounded">
+                  <kbd className="px-2 py-1 bg-slate-200 rounded font-mono text-xs">↑↓</kbd>
                   <span>Navigate dropdown</span>
                 </div>
-                <div className="flex items-center gap-2 p-2 bg-gray-50 rounded">
-                  <kbd className="px-2 py-1 bg-gray-200 rounded font-mono text-xs">Ctrl+S</kbd>
+                <div className="flex items-center gap-2 p-2 bg-slate-50 rounded">
+                  <kbd className="px-2 py-1 bg-slate-200 rounded font-mono text-xs">Ctrl+S</kbd>
                   <span>Save & Submit</span>
                 </div>
               </div>
               <div className="border-t pt-3">
-                <p className="text-xs font-bold text-gray-700 mb-2">Tab Switching:</p>
+                <p className="text-xs font-bold text-slate-600 mb-2">Tab Switching:</p>
                 <div className="grid grid-cols-3 gap-1 text-xs">
-                  <div className="p-1.5 bg-gray-100 rounded text-center"><kbd className="font-mono">Ctrl+1</kbd> Cheque</div>
-                  <div className="p-1.5 bg-gray-50 rounded text-center"><kbd className="font-mono">Ctrl+2</kbd> Credit</div>
-                  <div className="p-1.5 bg-gray-100 rounded text-center"><kbd className="font-mono">Ctrl+3</kbd> Credit Recv</div>
-                  <div className="p-1.5 bg-gray-100 rounded text-center"><kbd className="font-mono">Ctrl+4</kbd> Bounce Recv</div>
-                  <div className="p-1.5 bg-gray-100 rounded text-center"><kbd className="font-mono">Ctrl+5</kbd> Expense</div>
-                  <div className="p-1.5 bg-gray-100 rounded text-center"><kbd className="font-mono">Ctrl+6</kbd> RGB</div>
+                  <div className="p-1.5 bg-slate-100 rounded text-center"><kbd className="font-mono">Ctrl+1</kbd> Cheque</div>
+                  <div className="p-1.5 bg-slate-50 rounded text-center"><kbd className="font-mono">Ctrl+2</kbd> Credit</div>
+                  <div className="p-1.5 bg-slate-100 rounded text-center"><kbd className="font-mono">Ctrl+3</kbd> Credit Recv</div>
+                  <div className="p-1.5 bg-slate-100 rounded text-center"><kbd className="font-mono">Ctrl+4</kbd> Bounce Recv</div>
+                  <div className="p-1.5 bg-slate-100 rounded text-center"><kbd className="font-mono">Ctrl+5</kbd> Expense</div>
+                  <div className="p-1.5 bg-slate-100 rounded text-center"><kbd className="font-mono">Ctrl+6</kbd> RGB</div>
                 </div>
               </div>
             </div>
@@ -2888,45 +2934,45 @@ const CollectionDetails = () => {
       )}
 
       {/* Compact Header */}
-      <div className="flex items-center justify-between mb-3 pb-2 border-b border-gray-400">
+      <div className="flex items-center justify-between mb-3 pb-2 border-b border-slate-200">
         <div className="flex items-center gap-2">
           <button
             onClick={() => navigate('/driver-collections')}
-            className="p-1.5 text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded"
+            className="p-1.5 text-slate-500 hover:text-slate-800 hover:bg-indigo-50/40 rounded"
             tabIndex={-1}
           >
             <FaArrowLeft className="text-xs" />
           </button>
           <div>
-            <h1 className="text-base font-bold text-gray-900 flex items-center gap-2">
-              Collection Bifurcation
+            <h1 className="text-base font-bold text-slate-800 flex items-center gap-2">
+              <span className="text-indigo-600 mr-1.5">■</span>Collection Bifurcation
               <button
                 onClick={() => setShowKeyboardHelp(true)}
-                className="text-gray-600 hover:text-gray-800"
+                className="text-slate-500 hover:text-slate-700"
                 title="Keyboard Shortcuts (F1)"
                 tabIndex={-1}
               >
                 <FaKeyboard className="text-sm" />
               </button>
             </h1>
-            <div className="flex items-center gap-2 text-xs text-gray-600">
+            <div className="flex items-center gap-2 text-xs text-slate-500">
               <span className="flex items-center gap-1">
-                <FaTruck className="text-gray-500" />
+                <FaTruck className="text-slate-400" />
                 {collection.driverId?.name || collection.driverName || 'N/A'}
               </span>
-              <span className="text-gray-400">|</span>
+              <span className="text-slate-300">|</span>
               <span className="flex items-center gap-1">
-                <FaCalendarAlt className="text-gray-500" />
+                <FaCalendarAlt className="text-slate-400" />
                 {new Date(collection.collectionDate || collection.date).toLocaleDateString()}
               </span>
-              <span className="text-gray-400">|</span>
-              <span className="text-gray-600 font-medium">Press F1 for shortcuts</span>
+              <span className="text-slate-300">|</span>
+              <span className="text-slate-500 font-medium">Press F1 for shortcuts</span>
             </div>
           </div>
         </div>
         
         {isAlreadySegregated ? (
-          <div className="flex items-center gap-1 px-2 py-1 bg-gray-100 text-gray-700 rounded border border-gray-400">
+          <div className="flex items-center gap-1 px-2 py-1 bg-slate-100 text-slate-600 rounded border border-slate-300">
             <FaCheckCircle className="text-xs" />
             <span className="text-xs font-bold">Submitted</span>
           </div>
@@ -2934,20 +2980,20 @@ const CollectionDetails = () => {
           <div className="flex items-center gap-2">
             {/* Auto-save indicator */}
             {lastAutoSave && !isAlreadySegregated && (
-              <div className="text-[10px] text-gray-500 flex items-center gap-1">
+              <div className="text-[10px] text-slate-400 flex items-center gap-1">
                 <span className="w-1.5 h-1.5 bg-green-500 rounded-full animate-pulse"></span>
                 Auto-saved {Math.floor((Date.now() - lastAutoSave.getTime()) / 1000) < 60 
                   ? 'just now' 
                   : `${Math.floor((Date.now() - lastAutoSave.getTime()) / 60000)}m ago`}
               </div>
             )}
-            <div className="text-xs text-gray-500">
-              <kbd className="px-1.5 py-0.5 bg-gray-100 rounded text-xs font-mono">Ctrl+S</kbd> to save
+            <div className="text-xs text-slate-400">
+              <kbd className="px-1.5 py-0.5 bg-slate-100 rounded text-xs font-mono">Ctrl+S</kbd> to save
             </div>
             <button
               onClick={handleSaveAllAllocations}
               disabled={loading || isAlreadySegregated}
-              className={`flex items-center gap-1 px-3 py-1.5 rounded text-xs font-bold ${!isAlreadySegregated && !loading ? 'bg-gray-900 text-white hover:bg-gray-800' : 'bg-gray-300 text-gray-500 cursor-not-allowed'}`}
+              className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold ${!isAlreadySegregated && !loading ? 'bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm' : 'bg-slate-300 text-slate-400 cursor-not-allowed'}`}
               tabIndex={-1}
             >
               <FaSave /> {loading ? 'Saving...' : 'Save & Submit'}
@@ -2958,60 +3004,60 @@ const CollectionDetails = () => {
 
       {/* Quick Stats */}
       <div className="grid grid-cols-6 gap-1.5 mb-3">
-        <div className="bg-white border border-gray-400 rounded p-2.5">
+        <div className="bg-white border border-slate-200 rounded-lg shadow-sm p-2.5">
           <div className="flex items-center justify-between">
             <div>
-              <div className="text-xs text-gray-500 font-bold mb-0.5">TOTAL</div>
-              <div className="text-sm font-bold text-gray-900">{formatCurrency((collection.grandTotals?.totalCollected || collection.totalCashCollected || 0) + (collection.grandTotals?.totalChequeCollected || collection.totalChequeReceived || 0) + (collection.grandTotals?.totalCreditGiven || collection.totalCreditGiven || 0))}</div>
+              <div className="text-xs text-slate-400 font-bold mb-0.5">TOTAL</div>
+              <div className="text-sm font-bold text-slate-800">{formatCurrency((collection.grandTotals?.totalCollected || collection.totalCashCollected || 0) + (collection.grandTotals?.totalChequeCollected || collection.totalChequeReceived || 0) + (collection.grandTotals?.totalCreditGiven || collection.totalCreditGiven || 0))}</div>
             </div>
-            <FaMoneyBillWave className="text-gray-500 text-sm" />
+            <FaMoneyBillWave className="text-slate-400 text-sm" />
           </div>
         </div>
         
-        <div className={`bg-white border border-gray-400 rounded p-2.5 ${getRemainingCash() === 0 ? 'text-gray-700' : 'text-gray-700'}`}>
+        <div className={`bg-white border border-slate-200 rounded-lg shadow-sm p-2.5 ${getRemainingCash() === 0 ? 'text-slate-600' : 'text-slate-600'}`}>
           <div className="flex items-center justify-between">
             <div>
-              <div className="text-xs text-gray-500 font-bold mb-0.5">CASH</div>
+              <div className="text-xs text-slate-400 font-bold mb-0.5">CASH</div>
               <div className="text-sm font-bold">{formatCurrency(collection.grandTotals?.totalCashCollected || collection.totalCashCollected || 0)}</div>
             </div>
             <FaMoneyBillWave className="text-sm" />
           </div>
         </div>
         
-        <div className={`bg-white border border-gray-400 rounded p-2.5 ${getRemainingCheque() === 0 ? 'text-gray-700' : 'text-gray-700'}`}>
+        <div className={`bg-white border border-slate-200 rounded-lg shadow-sm p-2.5 ${getRemainingCheque() === 0 ? 'text-slate-600' : 'text-slate-600'}`}>
           <div className="flex items-center justify-between">
             <div>
-              <div className="text-xs text-gray-500 font-bold mb-0.5">CHEQUE</div>
+              <div className="text-xs text-slate-400 font-bold mb-0.5">CHEQUE</div>
               <div className="text-sm font-bold">{formatCurrency(collection.grandTotals?.totalChequeCollected || collection.totalChequeReceived || 0)}</div>
             </div>
             <FaFileInvoiceDollar className="text-sm" />
           </div>
         </div>
         
-        <div className={`bg-white border border-gray-400 rounded p-2.5 ${getRemainingCredit() === 0 ? 'text-gray-700' : 'text-gray-700'}`}>
+        <div className={`bg-white border border-slate-200 rounded-lg shadow-sm p-2.5 ${getRemainingCredit() === 0 ? 'text-slate-600' : 'text-slate-600'}`}>
           <div className="flex items-center justify-between">
             <div>
-              <div className="text-xs text-gray-500 font-bold mb-0.5">CREDIT</div>
+              <div className="text-xs text-slate-400 font-bold mb-0.5">CREDIT</div>
               <div className="text-sm font-bold">{formatCurrency(collection.grandTotals?.totalCreditGiven || collection.totalCreditGiven || 0)}</div>
             </div>
             <FaCreditCard className="text-sm" />
           </div>
         </div>
         
-        <div className={`bg-white border border-gray-400 rounded p-2.5 ${getRemainingCreditReceived() === 0 ? 'text-gray-700' : 'text-gray-700'}`}>
+        <div className={`bg-white border border-slate-200 rounded-lg shadow-sm p-2.5 ${getRemainingCreditReceived() === 0 ? 'text-slate-600' : 'text-slate-600'}`}>
           <div className="flex items-center justify-between">
             <div>
-              <div className="text-xs text-gray-500 font-bold mb-0.5">CREDIT RECV</div>
+              <div className="text-xs text-slate-400 font-bold mb-0.5">CREDIT RECV</div>
               <div className="text-sm font-bold">{formatCurrency((collection.creditReceivedCash || 0) + (collection.creditReceivedCheque || 0))}</div>
             </div>
             <FaCoins className="text-sm" />
           </div>
         </div>
         
-        <div className={`bg-white border border-gray-400 rounded p-2.5 ${getRemainingBounceReceived() === 0 ? 'text-gray-700' : 'text-gray-700'}`}>
+        <div className={`bg-white border border-slate-200 rounded-lg shadow-sm p-2.5 ${getRemainingBounceReceived() === 0 ? 'text-slate-600' : 'text-slate-600'}`}>
           <div className="flex items-center justify-between">
             <div>
-              <div className="text-xs text-gray-500 font-bold mb-0.5">BOUNCE RECV</div>
+              <div className="text-xs text-slate-400 font-bold mb-0.5">BOUNCE RECV</div>
               <div className="text-sm font-bold">{formatCurrency((collection.bounceReceivedCash || 0) + (collection.bounceReceivedCheque || 0))}</div>
             </div>
             <FaBan className="text-sm" />
@@ -3025,12 +3071,12 @@ const CollectionDetails = () => {
         const hasDenominations = [2000, 500, 200, 100, 50, 20, 10].some(note => (allDenoms[note] || 0) > 0) || (allDenoms.coins || 0) > 0;
         return hasDenominations;
       })() && (
-        <div className="mb-3 bg-gray-50 border border-gray-300 rounded p-2">
+        <div className="mb-3 bg-slate-50 border border-slate-200 rounded p-2">
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
             {/* SECTION 1 - Total Cash Denominations */}
-            <div className="bg-white border border-gray-300 rounded p-2">
+            <div className="bg-white border border-slate-200 rounded-lg shadow-sm p-2">
               <div className="flex justify-between items-center mb-1">
-                <div className="text-xs font-bold text-gray-700">TOTAL CASH DENOMINATIONS</div>
+                <div className="text-xs font-bold text-slate-600">TOTAL CASH DENOMINATIONS</div>
                 {!isAlreadySegregated && (
                   <button
                     onClick={() => {
@@ -3042,7 +3088,7 @@ const CollectionDetails = () => {
                       // Show source selection modal first
                       setShowDenominationSourceModal(true);
                     }}
-                    className="flex items-center gap-1 px-1.5 py-0.5 bg-gray-900 text-white text-[10px] rounded hover:bg-gray-800"
+                    className="flex items-center gap-1 px-1.5 py-0.5 bg-indigo-600 text-white text-[10px] rounded-lg hover:bg-indigo-700"
                   >
                     <FaEdit className="text-[10px]" /> Edit
                   </button>
@@ -3055,9 +3101,9 @@ const CollectionDetails = () => {
                   const totalCount = allDenoms[noteValue] || 0;
                   if (totalCount === 0) return null;
                   return (
-                    <span key={noteValue} className="text-[10px] bg-gray-100 border border-gray-300 px-1.5 py-0.5 rounded">
-                      <span className="font-bold text-gray-900">₹{noteValue}</span>
-                      <span className="text-gray-600 ml-1">×{totalCount}</span>
+                    <span key={noteValue} className="text-[10px] bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded">
+                      <span className="font-bold text-slate-800">₹{noteValue}</span>
+                      <span className="text-slate-500 ml-1">×{totalCount}</span>
                     </span>
                   );
                 })}
@@ -3067,15 +3113,15 @@ const CollectionDetails = () => {
                   const totalCoins = allDenoms.coins || 0;
                   if (totalCoins <= 0) return null;
                   return (
-                    <span className="text-[10px] bg-gray-100 border border-gray-300 px-1.5 py-0.5 rounded">
-                      <span className="font-bold text-gray-700">Coins</span>
-                      <span className="text-gray-600 ml-1">₹{totalCoins}</span>
+                    <span className="text-[10px] bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded">
+                      <span className="font-bold text-slate-600">Coins</span>
+                      <span className="text-slate-500 ml-1">₹{totalCoins}</span>
                     </span>
                   );
                 })()}
               </div>
               {/* Show calculated total */}
-              <div className="mt-1 text-[10px] text-gray-600 font-bold">
+              <div className="mt-1 text-[10px] text-slate-500 font-bold">
                 Total: ₹{(() => {
                   const allDenoms = getDriverDenominations();
                   const grandTotal = [2000, 500, 200, 100, 50, 20, 10].reduce((sum, note) => sum + (note * (allDenoms[note] || 0)), 0) + (allDenoms.coins || 0);
@@ -3086,8 +3132,8 @@ const CollectionDetails = () => {
             
             {/* SECTION 2 - Picklist */}
             {collection?.picklistCollection?.cashCollection?.denominations?.length > 0 && (
-              <div className="bg-gray-50 border border-gray-300 rounded p-2">
-                <div className="text-xs font-bold text-gray-700 mb-1">📦 PICKLIST</div>
+              <div className="bg-slate-50 border border-slate-200 rounded p-2">
+                <div className="text-xs font-bold text-slate-600 mb-1">📦 PICKLIST</div>
                 <div className="flex flex-wrap gap-1">
                   {[2000, 500, 200, 100, 50, 20, 10].map(noteValue => {
                     const count = collection.picklistCollection.cashCollection.denominations
@@ -3095,18 +3141,18 @@ const CollectionDetails = () => {
                       .reduce((sum, d) => sum + (d.noteCount || 0), 0);
                     if (count === 0) return null;
                     return (
-                      <span key={noteValue} className="text-[10px] bg-white border border-gray-300 px-1.5 py-0.5 rounded">
+                      <span key={noteValue} className="text-[10px] bg-white border border-slate-200 px-1.5 py-0.5 rounded">
                         ₹{noteValue}×{count}
                       </span>
                     );
                   })}
                   {(collection.picklistCollection.cashCollection.coins || 0) > 0 && (
-                    <span className="text-[10px] bg-white border border-gray-300 px-1.5 py-0.5 rounded">
+                    <span className="text-[10px] bg-white border border-slate-200 px-1.5 py-0.5 rounded">
                       Coins ₹{collection.picklistCollection.cashCollection.coins}
                     </span>
                   )}
                 </div>
-                <div className="text-[10px] text-gray-600 font-bold mt-1">
+                <div className="text-[10px] text-slate-500 font-bold mt-1">
                   Total: ₹{(collection.picklistCollection.cashCollection.denominations.reduce((sum, d) => sum + ((d.noteValue || 0) * (d.noteCount || 0)), 0) + (collection.picklistCollection.cashCollection.coins || 0)).toLocaleString()}
                 </div>
               </div>
@@ -3154,27 +3200,27 @@ const CollectionDetails = () => {
               const bounceCash = collection?.commonCollection?.bounceReceivedCash || 0;
               
               return (
-                <div className="bg-gray-50 border border-gray-300 rounded p-2">
-                  <div className="text-xs font-bold text-gray-700 mb-1">💰 COMMON (Credit + Bounce)</div>
+                <div className="bg-slate-50 border border-slate-200 rounded p-2">
+                  <div className="text-xs font-bold text-slate-600 mb-1">💰 COMMON (Credit + Bounce)</div>
                   <div className="flex flex-wrap gap-1">
                     {[2000, 500, 200, 100, 50, 20, 10].map(noteValue => {
                       if (commonDenoms[noteValue] === 0) return null;
                       return (
-                        <span key={noteValue} className="text-[10px] bg-white border border-gray-300 px-1.5 py-0.5 rounded">
+                        <span key={noteValue} className="text-[10px] bg-white border border-slate-200 px-1.5 py-0.5 rounded">
                           ₹{noteValue}×{commonDenoms[noteValue]}
                         </span>
                       );
                     })}
                     {commonCoins > 0 && (
-                      <span className="text-[10px] bg-white border border-gray-300 px-1.5 py-0.5 rounded">
+                      <span className="text-[10px] bg-white border border-slate-200 px-1.5 py-0.5 rounded">
                         Coins ₹{commonCoins}
                       </span>
                     )}
                   </div>
-                  <div className="text-[10px] text-gray-600 font-bold mt-1">
+                  <div className="text-[10px] text-slate-500 font-bold mt-1">
                     Total: ₹{(Object.entries(commonDenoms).reduce((sum, [note, count]) => sum + (parseInt(note) * count), 0) + commonCoins).toLocaleString()}
                   </div>
-                  <div className="text-[10px] text-gray-500 mt-0.5">
+                  <div className="text-[10px] text-slate-400 mt-0.5">
                     Credit: ₹{creditCash.toLocaleString()} | Bounce: ₹{bounceCash.toLocaleString()}
                   </div>
                 </div>
@@ -3187,39 +3233,39 @@ const CollectionDetails = () => {
 
       {/* Bill Cancelled Products */}
       {collection?.billCancelItems && collection.billCancelItems.length > 0 && (
-        <div className="mb-3 bg-white border border-gray-300 rounded overflow-hidden">
-          <div className="bg-gray-800 text-white px-3 py-1.5 text-xs font-bold flex justify-between items-center">
+        <div className="mb-3 bg-white border border-slate-200 rounded-lg shadow-sm overflow-hidden">
+          <div className="bg-slate-800 text-white px-3 py-1.5 text-xs font-bold flex justify-between items-center">
             <span>🚫 BILL CANCELLED PRODUCTS</span>
-            <span className="bg-white text-gray-800 px-2 py-0.5 rounded text-xs font-bold">
+            <span className="bg-white text-slate-700 px-2 py-0.5 rounded text-xs font-bold">
               Total: {formatCurrency(collection?.totalBillCancelAmount || collection.billCancelItems.reduce((sum, item) => sum + ((item.quantity || 0) * (item.price || 0)), 0))}
             </span>
           </div>
           <div className="p-2">
             <table className="w-full text-xs">
               <thead>
-                <tr className="bg-gray-100">
-                  <th className="text-left p-1.5 font-bold text-gray-700">#</th>
-                  <th className="text-left p-1.5 font-bold text-gray-700">Product</th>
-                  <th className="text-right p-1.5 font-bold text-gray-700">Qty</th>
-                  <th className="text-right p-1.5 font-bold text-gray-700">Price</th>
-                  <th className="text-right p-1.5 font-bold text-gray-700">Total</th>
+                <tr className="bg-gradient-to-r from-slate-50 to-slate-100 border-b-2 border-slate-200">
+                  <th className="text-left p-1.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">#</th>
+                  <th className="text-left p-1.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Product</th>
+                  <th className="text-right p-1.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Qty</th>
+                  <th className="text-right p-1.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Price</th>
+                  <th className="text-right p-1.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Total</th>
                 </tr>
               </thead>
               <tbody>
                 {collection.billCancelItems.map((item, index) => (
-                  <tr key={index} className="border-b border-gray-100 hover:bg-gray-50">
-                    <td className="p-1.5 text-gray-600">{index + 1}</td>
-                    <td className="p-1.5 font-medium text-gray-800">{item.productName || 'Unknown Product'}</td>
-                    <td className="p-1.5 text-right text-gray-700">{item.quantity || 0}</td>
-                    <td className="p-1.5 text-right text-gray-700">{formatCurrency(item.price || 0)}</td>
-                    <td className="p-1.5 text-right font-bold text-gray-900">{formatCurrency((item.quantity || 0) * (item.price || 0))}</td>
+                  <tr key={index} className="border-b border-slate-100 hover:bg-slate-50">
+                    <td className="p-1.5 text-slate-500">{index + 1}</td>
+                    <td className="p-1.5 font-medium text-slate-700">{item.productName || 'Unknown Product'}</td>
+                    <td className="p-1.5 text-right text-slate-600">{item.quantity || 0}</td>
+                    <td className="p-1.5 text-right text-slate-600">{formatCurrency(item.price || 0)}</td>
+                    <td className="p-1.5 text-right font-bold text-slate-800">{formatCurrency((item.quantity || 0) * (item.price || 0))}</td>
                   </tr>
                 ))}
               </tbody>
               <tfoot>
-                <tr className="bg-gray-100 font-bold">
-                  <td colSpan="4" className="p-1.5 text-right text-gray-700">Grand Total:</td>
-                  <td className="p-1.5 text-right text-gray-900">
+                <tr className="bg-slate-100 font-bold">
+                  <td colSpan="4" className="p-1.5 text-right text-slate-600">Grand Total:</td>
+                  <td className="p-1.5 text-right text-slate-800">
                     {formatCurrency(collection?.totalBillCancelAmount || collection.billCancelItems.reduce((sum, item) => sum + ((item.quantity || 0) * (item.price || 0)), 0))}
                   </td>
                 </tr>
@@ -3230,12 +3276,12 @@ const CollectionDetails = () => {
       )}
 
       {/* Collection Breakdown & Bifurcation Status - MERGED VIEW */}
-      <div className="mb-3 bg-white border border-gray-300 rounded overflow-hidden">
-        <div className="bg-gray-800 text-white px-3 py-1.5 text-xs font-bold flex justify-between items-center">
+      <div className="mb-3 bg-white border border-slate-200 rounded-lg shadow-sm overflow-hidden">
+        <div className="bg-slate-800 text-white px-3 py-1.5 text-xs font-bold flex justify-between items-center">
           <span>COLLECTION BREAKDOWN & BIFURCATION STATUS</span>
           <button
             onClick={initializeEditSourceForm}
-            className="flex items-center gap-1 px-2 py-0.5 bg-white text-black text-xs rounded hover:bg-gray-200"
+            className="flex items-center gap-1 px-2 py-0.5 bg-white text-slate-800 text-xs rounded hover:bg-slate-100"
             title="Edit source amounts"
           >
             <FaEdit className="text-xs" /> Edit Source
@@ -3244,14 +3290,14 @@ const CollectionDetails = () => {
         <div className="p-2">
           {/* Picklist Section */}
           {collection.picklistCollection && (
-            <div className="mb-3 pb-3 border-b border-gray-200">
+            <div className="mb-3 pb-3 border-b border-slate-200">
               <div className="flex justify-between items-center mb-2">
-                <span className="text-xs font-bold text-gray-800 bg-gray-200 px-2 py-0.5 rounded">📦 PICKLIST</span>
+                <span className="text-xs font-bold text-slate-700 bg-slate-200 px-2 py-0.5 rounded">📦 PICKLIST</span>
                 <div className="flex gap-4 items-center">
-                  <span className="text-xs text-gray-600 font-bold">
+                  <span className="text-xs text-slate-500 font-bold">
                     Cash: {formatCurrency(collection.picklistCollection.cashCollection?.totalCash || 0)}
                   </span>
-                  <span className="text-xs text-gray-600 font-bold">
+                  <span className="text-xs text-slate-500 font-bold">
                     Rest: {formatCurrency((() => {
                       const cheque = collection.picklistCollection.chequeAmount || 0;
                       const credit = collection.picklistCollection.creditAmount || 0;
@@ -3260,35 +3306,35 @@ const CollectionDetails = () => {
                       return cheque + credit + billCancel + totalExpense;
                     })())}
                   </span>
-                  <span className="text-xs text-gray-600 font-bold">Expected: {formatCurrency(collection.picklistCollection.expectedAmount || 0)}</span>
+                  <span className="text-xs text-slate-500 font-bold">Expected: {formatCurrency(collection.picklistCollection.expectedAmount || 0)}</span>
                 </div>
               </div>
               <div className="grid grid-cols-6 gap-2 text-xs mb-2">
-                <div className="bg-gray-50 rounded p-1.5 text-center">
-                  <div className="text-gray-500 text-[10px]">Cash</div>
-                  <div className="font-bold text-gray-800">{formatCurrency(collection.picklistCollection.cashCollection?.totalCash || 0)}</div>
+                <div className="bg-slate-50 rounded p-1.5 text-center">
+                  <div className="text-slate-400 text-[10px]">Cash</div>
+                  <div className="font-bold text-slate-700">{formatCurrency(collection.picklistCollection.cashCollection?.totalCash || 0)}</div>
                 </div>
-                <div className="bg-gray-50 rounded p-1.5 text-center">
-                  <div className="text-gray-500 text-[10px]">Cheque</div>
-                  <div className="font-bold text-gray-800">{formatCurrency(collection.picklistCollection.chequeAmount || 0)}</div>
+                <div className="bg-slate-50 rounded p-1.5 text-center">
+                  <div className="text-slate-400 text-[10px]">Cheque</div>
+                  <div className="font-bold text-slate-700">{formatCurrency(collection.picklistCollection.chequeAmount || 0)}</div>
                   <div className={`text-[10px] ${getSectionRemaining.picklist?.cheque === 0 ? 'text-green-600' : 'text-orange-600'}`}>
                     {getSectionRemaining.picklist?.cheque === 0 ? '✓' : `${formatCurrency(getSectionRemaining.picklist?.cheque || 0)} left`}
                   </div>
                 </div>
-                <div className="bg-gray-50 rounded p-1.5 text-center">
-                  <div className="text-gray-500 text-[10px]">Credit</div>
-                  <div className="font-bold text-gray-800">{formatCurrency(collection.picklistCollection.creditAmount || 0)}</div>
+                <div className="bg-slate-50 rounded p-1.5 text-center">
+                  <div className="text-slate-400 text-[10px]">Credit</div>
+                  <div className="font-bold text-slate-700">{formatCurrency(collection.picklistCollection.creditAmount || 0)}</div>
                   <div className={`text-[10px] ${getSectionRemaining.picklist?.credit === 0 ? 'text-green-600' : 'text-orange-600'}`}>
                     {getSectionRemaining.picklist?.credit === 0 ? '✓' : `${formatCurrency(getSectionRemaining.picklist?.credit || 0)} left`}
                   </div>
                 </div>
-                <div className="bg-gray-50 rounded p-1.5 text-center">
-                  <div className="text-gray-500 text-[10px]">Bill Cancel</div>
-                  <div className="font-bold text-gray-800">{formatCurrency(collection.picklistCollection.totalBillCancelAmount || collection.picklistCollection.billCancelAmount || 0)}</div>
+                <div className="bg-slate-50 rounded p-1.5 text-center">
+                  <div className="text-slate-400 text-[10px]">Bill Cancel</div>
+                  <div className="font-bold text-slate-700">{formatCurrency(collection.picklistCollection.totalBillCancelAmount || collection.picklistCollection.billCancelAmount || 0)}</div>
                 </div>
-                <div className="bg-gray-50 rounded p-1.5 text-center">
-                  <div className="text-gray-500 text-[10px]">Total Expenses</div>
-                  <div className="font-bold text-gray-800">{formatCurrency(collection.commonCollection?.dailyExpenseAmount || collection.dailyExpenseAmount || 0)}</div>
+                <div className="bg-slate-50 rounded p-1.5 text-center">
+                  <div className="text-slate-400 text-[10px]">Total Expenses</div>
+                  <div className="font-bold text-slate-700">{formatCurrency(collection.commonCollection?.dailyExpenseAmount || collection.dailyExpenseAmount || 0)}</div>
                 </div>
                 {/* Picklist Variance = Expected - (BillCancel + Cash + Cheque + Credit + Daily Expenses) */}
                 {(() => {
@@ -3301,7 +3347,7 @@ const CollectionDetails = () => {
                   const calculatedVariance = expected - (billCancel + cash + cheque + credit + dailyExpense);
                   return (
                     <div className={`rounded p-1.5 text-center ${calculatedVariance >= 0 ? 'bg-green-50' : 'bg-red-50'}`}>
-                      <div className="text-gray-500 text-[10px]">Variance</div>
+                      <div className="text-slate-400 text-[10px]">Variance</div>
                       <div className={`font-bold ${calculatedVariance >= 0 ? 'text-green-700' : 'text-red-700'}`}>
                         {calculatedVariance > 0 ? '-' : calculatedVariance < 0 ? '+' : ''}{formatCurrency(Math.abs(calculatedVariance))}
                       </div>
@@ -3314,33 +3360,33 @@ const CollectionDetails = () => {
 
           {/* Counter Sales Section */}
           {collection.counterSalesCollection && (
-            <div className="mb-3 pb-3 border-b border-gray-200">
+            <div className="mb-3 pb-3 border-b border-slate-200">
               <div className="flex justify-between items-center mb-2">
-                <span className="text-xs font-bold text-gray-800 bg-gray-200 px-2 py-0.5 rounded">🛒 COUNTER SALES</span>
-                <span className="text-xs text-gray-600 font-bold">Expected: {formatCurrency(collection.counterSalesCollection.expectedAmount || collection.counterSalesCollection.totalExpected || 0)}</span>
+                <span className="text-xs font-bold text-slate-700 bg-slate-200 px-2 py-0.5 rounded">🛒 COUNTER SALES</span>
+                <span className="text-xs text-slate-500 font-bold">Expected: {formatCurrency(collection.counterSalesCollection.expectedAmount || collection.counterSalesCollection.totalExpected || 0)}</span>
               </div>
               <div className="grid grid-cols-5 gap-2 text-xs mb-2">
-                <div className="bg-gray-50 rounded p-1.5 text-center">
-                  <div className="text-gray-500 text-[10px]">Cash</div>
-                  <div className="font-bold text-gray-800">{formatCurrency(collection.counterSalesCollection.cashCollection?.totalCash || collection.counterSalesCollection.totalCashCollected || 0)}</div>
+                <div className="bg-slate-50 rounded p-1.5 text-center">
+                  <div className="text-slate-400 text-[10px]">Cash</div>
+                  <div className="font-bold text-slate-700">{formatCurrency(collection.counterSalesCollection.cashCollection?.totalCash || collection.counterSalesCollection.totalCashCollected || 0)}</div>
                 </div>
-                <div className="bg-gray-50 rounded p-1.5 text-center">
-                  <div className="text-gray-500 text-[10px]">Cheque</div>
-                  <div className="font-bold text-gray-800">{formatCurrency(collection.counterSalesCollection.chequeAmount || collection.counterSalesCollection.totalChequeCollected || 0)}</div>
+                <div className="bg-slate-50 rounded p-1.5 text-center">
+                  <div className="text-slate-400 text-[10px]">Cheque</div>
+                  <div className="font-bold text-slate-700">{formatCurrency(collection.counterSalesCollection.chequeAmount || collection.counterSalesCollection.totalChequeCollected || 0)}</div>
                   <div className={`text-[10px] ${getSectionRemaining.counterSales?.cheque === 0 ? 'text-green-600' : 'text-orange-600'}`}>
                     {getSectionRemaining.counterSales?.cheque === 0 ? '✓' : `${formatCurrency(getSectionRemaining.counterSales?.cheque || 0)} left`}
                   </div>
                 </div>
-                <div className="bg-gray-50 rounded p-1.5 text-center">
-                  <div className="text-gray-500 text-[10px]">Credit</div>
-                  <div className="font-bold text-gray-800">{formatCurrency(collection.counterSalesCollection.creditAmount || collection.counterSalesCollection.totalCreditGiven || 0)}</div>
+                <div className="bg-slate-50 rounded p-1.5 text-center">
+                  <div className="text-slate-400 text-[10px]">Credit</div>
+                  <div className="font-bold text-slate-700">{formatCurrency(collection.counterSalesCollection.creditAmount || collection.counterSalesCollection.totalCreditGiven || 0)}</div>
                   <div className={`text-[10px] ${getSectionRemaining.counterSales?.credit === 0 ? 'text-green-600' : 'text-orange-600'}`}>
                     {getSectionRemaining.counterSales?.credit === 0 ? '✓' : `${formatCurrency(getSectionRemaining.counterSales?.credit || 0)} left`}
                   </div>
                 </div>
-                <div className="bg-gray-50 rounded p-1.5 text-center">
-                  <div className="text-gray-500 text-[10px]">Bill Cancel</div>
-                  <div className="font-bold text-gray-800">{formatCurrency(collection.counterSalesCollection.totalBillCancelAmount || 0)}</div>
+                <div className="bg-slate-50 rounded p-1.5 text-center">
+                  <div className="text-slate-400 text-[10px]">Bill Cancel</div>
+                  <div className="font-bold text-slate-700">{formatCurrency(collection.counterSalesCollection.totalBillCancelAmount || 0)}</div>
                 </div>
                 {/* Counter Variance = Expected - (BillCancel + Cash + Cheque + Credit) - NO expenses */}
                 {(() => {
@@ -3352,7 +3398,7 @@ const CollectionDetails = () => {
                   const calculatedVariance = expected - (billCancel + cash + cheque + credit);
                   return (
                     <div className={`rounded p-1.5 text-center ${calculatedVariance >= 0 ? 'bg-green-50' : 'bg-red-50'}`}>
-                      <div className="text-gray-500 text-[10px]">Variance</div>
+                      <div className="text-slate-400 text-[10px]">Variance</div>
                       <div className={`font-bold ${calculatedVariance >= 0 ? 'text-green-700' : 'text-red-700'}`}>
                         {calculatedVariance > 0 ? '-' : calculatedVariance < 0 ? '+' : ''}{formatCurrency(Math.abs(calculatedVariance))}
                       </div>
@@ -3366,20 +3412,20 @@ const CollectionDetails = () => {
           {/* Common Section - Credit Received & Bounce Received */}
           {((collection?.creditReceivedCash || 0) + (collection?.creditReceivedCheque || 0) > 0 || 
             (collection?.bounceReceivedCash || 0) + (collection?.bounceReceivedCheque || 0) > 0) && (
-            <div className="mb-3 pb-3 border-b border-gray-200">
+            <div className="mb-3 pb-3 border-b border-slate-200">
               <div className="flex items-center gap-2 mb-2">
-                <span className="text-xs font-bold text-gray-800 bg-gray-200 px-2 py-0.5 rounded">📋 COMMON</span>
+                <span className="text-xs font-bold text-slate-700 bg-slate-200 px-2 py-0.5 rounded">📋 COMMON</span>
               </div>
               <div className="grid grid-cols-2 gap-3">
                 {/* Credit Received */}
                 {(collection?.creditReceivedCash || 0) + (collection?.creditReceivedCheque || 0) > 0 && (
-                  <div className="bg-gray-50 border border-gray-300 rounded p-2">
-                    <div className="text-xs font-bold text-gray-800 mb-1">💳 CREDIT RECEIVED</div>
+                  <div className="bg-slate-50 border border-slate-200 rounded p-2">
+                    <div className="text-xs font-bold text-slate-700 mb-1">💳 CREDIT RECEIVED</div>
                     <div className="grid grid-cols-2 gap-2 text-xs">
                       <div>Cash: <span className="font-bold">{formatCurrency(collection?.creditReceivedCash || 0)}</span></div>
                       <div>Cheque: <span className="font-bold">{formatCurrency(collection?.creditReceivedCheque || 0)}</span></div>
                     </div>
-                    <div className="flex justify-between items-center mt-1 pt-1 border-t border-gray-300">
+                    <div className="flex justify-between items-center mt-1 pt-1 border-t border-slate-200">
                       <span className="text-xs font-bold">Total: {formatCurrency((collection?.creditReceivedCash || 0) + (collection?.creditReceivedCheque || 0))}</span>
                       <span className={`text-xs font-bold ${getRemainingCreditReceived() === 0 ? 'text-green-600' : 'text-orange-600'}`}>
                         {getRemainingCreditReceived() === 0 ? '✓ Done' : `${formatCurrency(getRemainingCreditReceived())} left`}
@@ -3389,13 +3435,13 @@ const CollectionDetails = () => {
                 )}
                 {/* Bounce Received */}
                 {(collection?.bounceReceivedCash || 0) + (collection?.bounceReceivedCheque || 0) > 0 && (
-                  <div className="bg-gray-50 border border-gray-300 rounded p-2">
-                    <div className="text-xs font-bold text-gray-800 mb-1">🔄 BOUNCE RECEIVED</div>
+                  <div className="bg-slate-50 border border-slate-200 rounded p-2">
+                    <div className="text-xs font-bold text-slate-700 mb-1">🔄 BOUNCE RECEIVED</div>
                     <div className="grid grid-cols-2 gap-2 text-xs">
                       <div>Cash: <span className="font-bold">{formatCurrency(collection?.bounceReceivedCash || 0)}</span></div>
                       <div>Cheque: <span className="font-bold">{formatCurrency(collection?.bounceReceivedCheque || 0)}</span></div>
                     </div>
-                    <div className="flex justify-between items-center mt-1 pt-1 border-t border-gray-300">
+                    <div className="flex justify-between items-center mt-1 pt-1 border-t border-slate-200">
                       <span className="text-xs font-bold">Total: {formatCurrency((collection?.bounceReceivedCash || 0) + (collection?.bounceReceivedCheque || 0))}</span>
                       <span className={`text-xs font-bold ${getRemainingBounceReceived() === 0 ? 'text-green-600' : 'text-orange-600'}`}>
                         {getRemainingBounceReceived() === 0 ? '✓ Done' : `${formatCurrency(getRemainingBounceReceived())} left`}
@@ -3408,8 +3454,8 @@ const CollectionDetails = () => {
           )}
 
           {/* Overall Bifurcation Status */}
-          <div className={`text-center py-2 rounded ${isFullyBifurcated() ? 'bg-gray-100' : 'bg-gray-200'}`}>
-            <span className={`text-xs font-bold ${isFullyBifurcated() ? 'text-gray-700' : 'text-gray-800'}`}>
+          <div className={`text-center py-2 rounded ${isFullyBifurcated() ? 'bg-slate-100' : 'bg-slate-200'}`}>
+            <span className={`text-xs font-bold ${isFullyBifurcated() ? 'text-slate-600' : 'text-slate-700'}`}>
               {isFullyBifurcated() ? '✓ All amounts bifurcated - Ready to Submit' : '⚠ Pending bifurcation - Complete all sections'}
             </span>
           </div>
@@ -3419,7 +3465,7 @@ const CollectionDetails = () => {
       
 
       {/* Tab Navigation with Keyboard Shortcuts */}
-      <div className="flex overflow-x-auto border-b border-gray-300 mb-3">
+      <div className="flex overflow-x-auto border-b border-slate-200 mb-3">
         {tabs.map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
@@ -3429,52 +3475,52 @@ const CollectionDetails = () => {
               onClick={() => { setActiveTab(tab.id); setIsAddingNew(false); }}
               className={`flex items-center gap-1.5 px-3 py-2 text-xs font-bold whitespace-nowrap border-b-2 -mb-px ${
                 isActive
-                  ? 'text-gray-900 border-gray-900 bg-gray-100'
-                  : 'text-gray-500 border-transparent hover:text-gray-700 hover:bg-gray-50'
+                  ? 'bg-indigo-600 text-white rounded-lg'
+                  : 'text-slate-600 border-transparent hover:bg-slate-50'
               }`}
               tabIndex={-1}
               title={`Ctrl+${tab.shortcut}`}
             >
-              <Icon className={isActive ? 'text-gray-900' : 'text-gray-400'} />
+              <Icon className={isActive ? 'text-white' : 'text-slate-400'} />
               <span>{tab.label}</span>
-              <kbd className="ml-1 px-1 bg-gray-200 rounded text-[10px] font-mono text-gray-600">{tab.shortcut}</kbd>
+              <kbd className="ml-1 px-1 bg-slate-200 rounded text-[10px] font-mono text-slate-500">{tab.shortcut}</kbd>
             </button>
           );
         })}
       </div>
 
       {/* Tab Content */}
-      <div className="bg-white border border-gray-300 rounded" ref={tableContainerRef}>
+      <div className="bg-white border border-slate-200 rounded-lg shadow-sm" ref={tableContainerRef}>
         {/* Cheque Tab */}
         {activeTab === 'cheque' && (
           <div>
-            <div className="flex justify-between items-center p-2 border-b border-gray-300">
+            <div className="flex justify-between items-center p-2 border-b border-slate-200">
               <div>
-                <div className="text-sm font-bold text-gray-900">Cheque Allocations</div>
-                <div className="text-xs text-gray-500 flex items-center gap-2 flex-wrap">
+                <div className="text-sm font-bold text-slate-800"><span className="text-indigo-600 mr-1.5">&#9632;</span> Cheque Allocations</div>
+                <div className="text-xs text-slate-400 flex items-center gap-2 flex-wrap">
                   <span>Total: {formatCurrency(collection?.totalChequeReceived || 0)}</span>
-                  <span className="text-gray-300">│</span>
+                  <span className="text-slate-200">│</span>
                   {collection?.picklistCollection && (getSectionRemaining.picklist?.cheque || 0) > 0 && (
-                    <span className="px-1.5 py-0.5 rounded bg-gray-200 text-gray-800 font-medium">
+                    <span className="px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 font-medium">
                       Picklist: ₹{(getSectionRemaining.picklist?.cheque || 0).toLocaleString()}
                     </span>
                   )}
                   {collection?.counterSalesCollection && (getSectionRemaining.counterSales?.cheque || 0) > 0 && (
-                    <span className="px-1.5 py-0.5 rounded bg-gray-200 text-gray-800 font-medium">
+                    <span className="px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 font-medium">
                       Counter: ₹{(getSectionRemaining.counterSales?.cheque || 0).toLocaleString()}
                     </span>
                   )}
                   {getRemainingCheque() === 0 && (
                     <span className="px-1.5 py-0.5 rounded bg-green-100 text-green-700 font-bold">✓ Complete</span>
                   )}
-                  <span className="text-gray-300">│</span>
-                  <span className="text-gray-500">Press <kbd className="px-1 bg-gray-200 rounded font-mono text-[10px]">+</kbd> to add</span>
+                  <span className="text-slate-200">│</span>
+                  <span className="text-slate-400">Press <kbd className="px-1 bg-slate-200 rounded font-mono text-[10px]">+</kbd> to add</span>
                 </div>
               </div>
               {!isAlreadySegregated && !isAddingNew && (
                 <button
                   onClick={startAddingNewEntry}
-                  className="flex items-center gap-1 px-2 py-1 bg-gray-900 text-white text-xs font-bold rounded hover:bg-gray-800"
+                  className="flex items-center gap-1 px-2 py-1 bg-indigo-600 text-white text-xs font-bold rounded-lg hover:bg-indigo-700"
                   tabIndex={-1}
                 >
                   <FaPlus /> Add (Insert)
@@ -3484,11 +3530,11 @@ const CollectionDetails = () => {
 
             {/* Inline Add Row for Cheque */}
             {isAddingNew && activeTab === 'cheque' && (
-              <div className="bg-gray-100 border-b-2 border-gray-400 p-2">
+              <div className="bg-slate-50 border-b-2 border-indigo-200 p-2">
                 <div className="flex items-center gap-2 mb-2">
-                  <FaPlus className="text-gray-600" />
-                  <span className="text-xs font-bold text-gray-800">Adding New Cheque</span>
-                  <span className="text-xs text-gray-500 ml-2">Tab to move, Enter to save, Esc to cancel</span>
+                  <FaPlus className="text-slate-500" />
+                  <span className="text-xs font-bold text-slate-700">Adding New Cheque</span>
+                  <span className="text-xs text-slate-400 ml-2">Tab to move, Enter to save, Esc to cancel</span>
                 </div>
                 <div className="grid grid-cols-12 gap-2">
                    {/* Date */}
@@ -3499,7 +3545,7 @@ const CollectionDetails = () => {
                       value={chequeForm.chequeDate}
                       onChange={(e) => setChequeForm({ ...chequeForm, chequeDate: e.target.value })}
                       onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddCheque)}
-                      className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs focus:ring-2 focus:ring-gray-500"
+                      className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                     />
                   </div>
                   {/* Bank */}
@@ -3509,7 +3555,7 @@ const CollectionDetails = () => {
                       value={chequeForm.bankName}
                       onChange={(e) => setChequeForm({ ...chequeForm, bankName: e.target.value })}
                       onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddCheque)}
-                      className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs focus:ring-2 focus:ring-gray-500"
+                      className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                       placeholder="Bank name"
                     />
                   </div>
@@ -3522,7 +3568,7 @@ const CollectionDetails = () => {
                       value={chequeForm.chequeNumber}
                       onChange={(e) => setChequeForm({ ...chequeForm, chequeNumber: e.target.value.replace(/\D/g, '').slice(0, 6) })}
                       onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddCheque)}
-                      className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs focus:ring-2 focus:ring-gray-500"
+                      className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                       placeholder="6-digit cheque #"
                       maxLength={6}
                     />
@@ -3536,7 +3582,7 @@ const CollectionDetails = () => {
                       value={chequeForm.amount}
                       onChange={(e) => setChequeForm({ ...chequeForm, amount: e.target.value })}
                       onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddCheque)}
-                      className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs focus:ring-2 focus:ring-gray-500"
+                      className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                       placeholder="₹"
                     />
                   </div>
@@ -3553,19 +3599,19 @@ const CollectionDetails = () => {
                       }}
                       onFocus={() => shopSearchTerm && setShowShopDropdown(true)}
                       onKeyDown={(e) => handleShopSearchKeyDown(e, 'cheque')}
-                      className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs focus:ring-2 focus:ring-gray-500 focus:border-gray-500"
+                      className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                       placeholder="Shop name (type to search)"
                     />
                     {showShopDropdown && filteredShops.length > 0 && (
-                      <div className="absolute z-20 w-full bg-white border border-gray-400 rounded mt-1 max-h-32 overflow-y-auto shadow-lg">
+                      <div className="absolute z-20 w-full bg-white border border-slate-300 rounded mt-1 max-h-32 overflow-y-auto shadow-lg">
                         {filteredShops.map((shop, idx) => (
                           <div
                             key={shop._id}
                             onClick={() => handleSelectShop(shop, 'cheque')}
-                            className={`px-2 py-1.5 cursor-pointer text-xs border-b border-gray-200 ${idx === selectedShopIndex ? 'bg-gray-100' : 'hover:bg-gray-100'}`}
+                            className={`px-2 py-1.5 cursor-pointer text-xs border-b border-slate-200 ${idx === selectedShopIndex ? 'bg-slate-100' : 'hover:bg-indigo-50/40'}`}
                           >
                             <div className="font-medium">{shop.shopName || shop.name}</div>
-                            <div className="text-gray-500">{shop.phone} • {shop.type}</div>
+                            <div className="text-slate-400">{shop.phone} • {shop.type}</div>
                           </div>
                         ))}
                       </div>
@@ -3576,7 +3622,7 @@ const CollectionDetails = () => {
                     <select
                       value="Picklist"
                       disabled
-                      className="w-full border border-gray-400 rounded px-1 py-1.5 text-xs bg-gray-200 text-gray-600 cursor-not-allowed"
+                      className="w-full border border-slate-200 rounded-lg px-1 py-1.5 text-xs bg-slate-200 text-slate-500 cursor-not-allowed"
                     >
                       <option value="Picklist">Picklist</option>
                     </select>
@@ -3586,7 +3632,7 @@ const CollectionDetails = () => {
                   <div className="col-span-1 flex items-center gap-1">
                     <button
                       onClick={handleAddCheque}
-                      className="p-1.5 bg-gray-900 text-white rounded hover:bg-gray-800"
+                      className="p-1.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700"
                       title="Add (Enter)"
                       tabIndex={-1}
                     >
@@ -3594,7 +3640,7 @@ const CollectionDetails = () => {
                     </button>
                     <button
                       onClick={cancelAddingNewEntry}
-                      className="p-1.5 bg-gray-400 text-white rounded hover:bg-gray-500"
+                      className="p-1.5 bg-slate-400 text-white rounded-lg hover:bg-slate-500"
                       title="Cancel (Esc)"
                       tabIndex={-1}
                     >
@@ -3607,13 +3653,13 @@ const CollectionDetails = () => {
 
             {chequeAllocations.length === 0 && !isAddingNew ? (
               <div className="text-center py-8">
-                <FaFileInvoiceDollar className="text-3xl mx-auto mb-2 text-gray-300" />
-                <p className="text-sm text-gray-500">No cheque allocations</p>
-                <p className="text-xs text-gray-600 mt-1">Press <kbd className="px-1.5 py-0.5 bg-gray-100 rounded">+</kbd> or <kbd className="px-1.5 py-0.5 bg-gray-100 rounded">Insert</kbd> to add</p>
+                <FaFileInvoiceDollar className="text-3xl mx-auto mb-2 text-slate-200" />
+                <p className="text-sm text-slate-400">No cheque allocations</p>
+                <p className="text-xs text-slate-500 mt-1">Press <kbd className="px-1.5 py-0.5 bg-slate-100 rounded">+</kbd> or <kbd className="px-1.5 py-0.5 bg-slate-100 rounded">Insert</kbd> to add</p>
               </div>
             ) : chequeAllocations.length > 0 && (
               <div className="overflow-x-auto">
-                <div className="grid grid-cols-12 gap-1 px-2 py-2 bg-gray-100 border-b border-gray-400 font-bold text-xs text-gray-700">
+                <div className="grid grid-cols-12 gap-1 px-2 py-2 bg-gradient-to-r from-slate-50 to-slate-100 border-b-2 border-slate-200 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
                   <div className="col-span-3">SHOP</div>
                   <div className="col-span-1">SECTION</div>
                   <div className="col-span-2">CHEQUE NO</div>
@@ -3623,31 +3669,31 @@ const CollectionDetails = () => {
                   <div className="col-span-1">ACTION</div>
                 </div>
                 {chequeAllocations.map((item) => (
-                  <div key={item.id} className="grid grid-cols-12 gap-1 px-2 py-1.5 border-b border-gray-300 hover:bg-gray-100">
+                  <div key={item.id} className="grid grid-cols-12 gap-1 px-2 py-1.5 border-b border-slate-200 hover:bg-indigo-50/40">
                     <div className="col-span-3 text-xs">
-                      <div className="font-medium text-gray-900">{item.shopName}</div>
-                      <div className="text-gray-500">{item.shopType || 'N/A'}</div>
+                      <div className="font-medium text-slate-800">{item.shopName}</div>
+                      <div className="text-slate-400">{item.shopType || 'N/A'}</div>
                     </div>
                     <div className="col-span-1">
                       <span className={`text-xs px-1.5 py-0.5 rounded ${
-                        item.billReference?.type === 'Picklist' ? 'bg-gray-100 text-gray-800' :
-                        item.billReference?.type === 'Manual' ? 'bg-gray-100 text-gray-800' :
-                        'bg-gray-100 text-gray-800'
+                        item.billReference?.type === 'Picklist' ? 'bg-slate-100 text-slate-700' :
+                        item.billReference?.type === 'Manual' ? 'bg-slate-100 text-slate-700' :
+                        'bg-slate-100 text-slate-700'
                       }`}>
                         {item.billReference?.type?.charAt(0) || 'N'}
                       </span>
                     </div>
-                    <div className="col-span-2 text-xs font-mono text-gray-900">{item.chequeNumber}</div>
-                    <div className="col-span-2 text-xs text-gray-700">{item.bankName || '-'}</div>
-                    <div className="col-span-2 text-xs text-gray-700">
+                    <div className="col-span-2 text-xs font-mono text-slate-800">{item.chequeNumber}</div>
+                    <div className="col-span-2 text-xs text-slate-600">{item.bankName || '-'}</div>
+                    <div className="col-span-2 text-xs text-slate-600">
                       {item.chequeDate ? new Date(item.chequeDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) : '-'}
                     </div>
-                    <div className="col-span-1 text-xs font-bold text-gray-900">{formatCurrency(item.amount)}</div>
+                    <div className="col-span-1 text-xs font-bold text-slate-800">{formatCurrency(item.amount)}</div>
                     <div className="col-span-1">
                       {!isAlreadySegregated && (
                         <button
                           onClick={() => handleDeleteCheque(item.id)}
-                          className="text-gray-600 hover:text-gray-800 p-1"
+                          className="text-slate-500 hover:text-slate-700 p-1"
                           title="Delete"
                           tabIndex={-1}
                         >
@@ -3665,33 +3711,33 @@ const CollectionDetails = () => {
         {/* Credit Tab */}
         {activeTab === 'credit' && (
           <div>
-            <div className="flex justify-between items-center p-2 border-b border-gray-300">
+            <div className="flex justify-between items-center p-2 border-b border-slate-200">
               <div>
-                <div className="text-sm font-bold text-gray-900">Credit Allocations</div>
-                <div className="text-xs text-gray-500 flex items-center gap-2 flex-wrap">
+                <div className="text-sm font-bold text-slate-800"><span className="text-indigo-600 mr-1.5">&#9632;</span> Credit Allocations</div>
+                <div className="text-xs text-slate-400 flex items-center gap-2 flex-wrap">
                   <span>Total: {formatCurrency(collection?.totalCreditGiven || 0)}</span>
-                  <span className="text-gray-300">│</span>
+                  <span className="text-slate-200">│</span>
                   {collection?.picklistCollection && (getSectionRemaining.picklist?.credit || 0) > 0 && (
-                    <span className="px-1.5 py-0.5 rounded bg-gray-200 text-gray-800 font-medium">
+                    <span className="px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 font-medium">
                       Picklist: ₹{(getSectionRemaining.picklist?.credit || 0).toLocaleString()}
                     </span>
                   )}
                   {collection?.counterSalesCollection && (getSectionRemaining.counterSales?.credit || 0) > 0 && (
-                    <span className="px-1.5 py-0.5 rounded bg-gray-200 text-gray-800 font-medium">
+                    <span className="px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 font-medium">
                       Counter: ₹{(getSectionRemaining.counterSales?.credit || 0).toLocaleString()}
                     </span>
                   )}
                   {getRemainingCredit() === 0 && (
                     <span className="px-1.5 py-0.5 rounded bg-green-100 text-green-700 font-bold">✓ Complete</span>
                   )}
-                  <span className="text-gray-300">│</span>
-                  <span className="text-gray-500">Press <kbd className="px-1 bg-gray-200 rounded font-mono text-[10px]">+</kbd> to add</span>
+                  <span className="text-slate-200">│</span>
+                  <span className="text-slate-400">Press <kbd className="px-1 bg-slate-200 rounded font-mono text-[10px]">+</kbd> to add</span>
                 </div>
               </div>
               {!isAlreadySegregated && !isAddingNew && (
                 <button
                   onClick={startAddingNewEntry}
-                  className="flex items-center gap-1 px-2 py-1 bg-gray-900 text-white text-xs font-bold rounded hover:bg-gray-800"
+                  className="flex items-center gap-1 px-2 py-1 bg-indigo-600 text-white text-xs font-bold rounded-lg hover:bg-indigo-700"
                   tabIndex={-1}
                 >
                   <FaPlus /> Add (Insert)
@@ -3701,23 +3747,23 @@ const CollectionDetails = () => {
 
             {/* Inline Add Row for Credit */}
             {isAddingNew && activeTab === 'credit' && (
-              <div className="bg-gray-100 border-b-2 border-gray-400 p-3">
+              <div className="bg-slate-50 border-b-2 border-indigo-200 p-3">
                 <div className="flex items-center justify-between mb-3">
                   <div className="flex items-center gap-2">
-                    <FaPlus className="text-gray-600" />
-                    <span className="text-sm font-bold text-gray-800">Adding New Credit</span>
+                    <FaPlus className="text-slate-500" />
+                    <span className="text-sm font-bold text-slate-700">Adding New Credit</span>
                   </div>
                   <div className="flex items-center gap-2">
                     <button
                       onClick={handleAddCredit}
-                      className="flex items-center gap-1 px-3 py-1.5 bg-gray-900 text-white rounded hover:bg-gray-800 text-xs font-bold"
+                      className="flex items-center gap-1 px-3 py-1.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 text-xs font-bold"
                       title="Save (Enter)"
                     >
                       <FaCheck /> Save
                     </button>
                     <button
                       onClick={cancelAddingNewEntry}
-                      className="flex items-center gap-1 px-3 py-1.5 bg-gray-400 text-white rounded hover:bg-gray-500 text-xs font-bold"
+                      className="flex items-center gap-1 px-3 py-1.5 bg-slate-400 text-white rounded-lg hover:bg-slate-500 text-xs font-bold"
                       title="Cancel (Esc)"
                     >
                       <FaTimes /> Cancel
@@ -3729,20 +3775,20 @@ const CollectionDetails = () => {
                 <div className="grid grid-cols-12 gap-2 mb-2">
                   {/* Invoice Number */}
                   <div className="col-span-2">
-                    <label className="block text-xs font-bold text-gray-600 mb-1">Invoice # *</label>
+                    <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Invoice # *</label>
                     <input
                       ref={firstInputRef}
                       type="text"
                       value={creditForm.invoiceNumber}
                       onChange={(e) => setCreditForm({ ...creditForm, invoiceNumber: e.target.value })}
                       onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddCredit)}
-                      className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs focus:ring-2 focus:ring-gray-500"
+                      className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                       placeholder="Invoice number"
                     />
                   </div>
                   {/* Shop Name */}
                   <div className="col-span-3 relative">
-                    <label className="block text-xs font-bold text-gray-600 mb-1">Shop Name *</label>
+                    <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Shop Name *</label>
                     <input
                       type="text"
                       value={shopSearchTerm || creditForm.shopName}
@@ -3754,19 +3800,19 @@ const CollectionDetails = () => {
                       }}
                       onFocus={() => shopSearchTerm && setShowShopDropdown(true)}
                       onKeyDown={(e) => handleShopSearchKeyDown(e, 'credit')}
-                      className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs focus:ring-2 focus:ring-gray-500"
+                      className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                       placeholder="Type to search shop..."
                     />
                     {showShopDropdown && filteredShops.length > 0 && (
-                      <div className="absolute z-20 w-full bg-white border border-gray-400 rounded mt-1 max-h-32 overflow-y-auto shadow-lg">
+                      <div className="absolute z-20 w-full bg-white border border-slate-300 rounded mt-1 max-h-32 overflow-y-auto shadow-lg">
                         {filteredShops.map((shop, idx) => (
                           <div
                             key={shop._id}
                             onClick={() => handleSelectShop(shop, 'credit')}
-                            className={`px-2 py-1.5 cursor-pointer text-xs border-b border-gray-200 ${idx === selectedShopIndex ? 'bg-gray-100' : 'hover:bg-gray-100'}`}
+                            className={`px-2 py-1.5 cursor-pointer text-xs border-b border-slate-200 ${idx === selectedShopIndex ? 'bg-slate-100' : 'hover:bg-indigo-50/40'}`}
                           >
                             <div className="font-medium">{shop.shopName || shop.name}</div>
-                            <div className="text-gray-500">{shop.phone} • {shop.type}</div>
+                            <div className="text-slate-400">{shop.phone} • {shop.type}</div>
                           </div>
                         ))}
                       </div>
@@ -3774,23 +3820,23 @@ const CollectionDetails = () => {
                   </div>
                   {/* Credit Amount */}
                   <div className="col-span-2">
-                    <label className="block text-xs font-bold text-gray-600 mb-1">Amount *</label>
+                    <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Amount *</label>
                     <input
                       type="number"
                       value={creditForm.creditAmount}
                       onChange={(e) => setCreditForm({ ...creditForm, creditAmount: e.target.value })}
                       onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddCredit)}
-                      className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs focus:ring-2 focus:ring-gray-500"
+                      className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                       placeholder="Credit ₹"
                     />
                   </div>
                   {/* Bill Type - Only Picklist */}
                   <div className="col-span-2">
-                    <label className="block text-xs font-bold text-gray-600 mb-1">Bill Type</label>
+                    <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Bill Type</label>
                     <select
                       value={creditForm.billType}
                       onChange={(e) => setCreditForm({ ...creditForm, billType: e.target.value })}
-                      className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs focus:ring-2 focus:ring-gray-500"
+                      className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                     >
                       <option value="Picklist">Picklist</option>
                       {/* Counter Sales & Manual excluded */}
@@ -3798,13 +3844,13 @@ const CollectionDetails = () => {
                   </div>
                   {/* Remarks */}
                   <div className="col-span-3">
-                    <label className="block text-xs font-bold text-gray-600 mb-1">Remarks</label>
+                    <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Remarks</label>
                     <input
                       type="text"
                       value={creditForm.remarks}
                       onChange={(e) => setCreditForm({ ...creditForm, remarks: e.target.value })}
                       onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddCredit)}
-                      className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs focus:ring-2 focus:ring-gray-500"
+                      className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                       placeholder="Optional notes"
                     />
                   </div>
@@ -3814,25 +3860,25 @@ const CollectionDetails = () => {
                 <div className="grid grid-cols-12 gap-2">
                   {/* Driver (who submitted collection) */}
                   <div className="col-span-3">
-                    <label className="block text-xs font-bold text-gray-600 mb-1">Driver (Submitter)</label>
+                    <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Driver (Submitter)</label>
                     <input
                       type="text"
                       value={creditForm.driverName || collection?.driverId?.name || collection?.driverName || ''}
                       onChange={(e) => setCreditForm({ ...creditForm, driverName: e.target.value })}
                       onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddCredit)}
-                      className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs focus:ring-2 focus:ring-gray-500 bg-gray-50"
+                      className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-slate-50"
                       placeholder="Driver who submitted"
                     />
                   </div>
                   {/* MGR (Route) */}
                   <div className="col-span-3">
-                    <label className="block text-xs font-bold text-gray-600 mb-1">MGR (Route)</label>
+                    <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">MGR (Route)</label>
                     <input
                       type="text"
                       value={creditForm.mgr || collection?.driverLoadId?.route || collection?.driverLoadId?.pickListId?.route || collection?.picklistCollection?.route || collection?.dispatchId?.routeName || ''}
                       onChange={(e) => setCreditForm({ ...creditForm, mgr: e.target.value })}
                       onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddCredit)}
-                      className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs focus:ring-2 focus:ring-gray-500 bg-gray-50"
+                      className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-slate-50"
                       placeholder="Auto-fetch from picklist"
                     />
                   </div>
@@ -3842,13 +3888,13 @@ const CollectionDetails = () => {
 
             {creditAllocations.length === 0 && !isAddingNew ? (
               <div className="text-center py-8">
-                <FaCreditCard className="text-3xl mx-auto mb-2 text-gray-300" />
-                <p className="text-sm text-gray-500">No credit allocations</p>
-                <p className="text-xs text-gray-600 mt-1">Press <kbd className="px-1.5 py-0.5 bg-gray-100 rounded">+</kbd> or <kbd className="px-1.5 py-0.5 bg-gray-100 rounded">Insert</kbd> to add</p>
+                <FaCreditCard className="text-3xl mx-auto mb-2 text-slate-200" />
+                <p className="text-sm text-slate-400">No credit allocations</p>
+                <p className="text-xs text-slate-500 mt-1">Press <kbd className="px-1.5 py-0.5 bg-slate-100 rounded">+</kbd> or <kbd className="px-1.5 py-0.5 bg-slate-100 rounded">Insert</kbd> to add</p>
               </div>
             ) : creditAllocations.length > 0 && (
               <div className="overflow-x-auto">
-                <div className="grid grid-cols-12 gap-1 px-2 py-2 bg-gray-100 border-b border-gray-400 font-bold text-xs text-gray-700">
+                <div className="grid grid-cols-12 gap-1 px-2 py-2 bg-gradient-to-r from-slate-50 to-slate-100 border-b-2 border-slate-200 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
                   <div className="col-span-4">SHOP</div>
                   <div className="col-span-2">SECTION</div>
                   <div className="col-span-3">CREDIT AMOUNT</div>
@@ -3857,23 +3903,23 @@ const CollectionDetails = () => {
                 </div>
                 {creditAllocations.map((item) => {
                   return (
-                    <div key={item.id} className="grid grid-cols-12 gap-1 px-2 py-1.5 border-b border-gray-300 hover:bg-gray-100">
+                    <div key={item.id} className="grid grid-cols-12 gap-1 px-2 py-1.5 border-b border-slate-200 hover:bg-indigo-50/40">
                       <div className="col-span-4 text-xs">
-                        <div className="font-medium text-gray-900">{item.shopName}</div>
-                        <div className="text-gray-500">{item.shopType || 'N/A'} {item.shopPhone ? `• ${item.shopPhone}` : ''}</div>
+                        <div className="font-medium text-slate-800">{item.shopName}</div>
+                        <div className="text-slate-400">{item.shopType || 'N/A'} {item.shopPhone ? `• ${item.shopPhone}` : ''}</div>
                       </div>
                       <div className="col-span-2">
-                        <span className={`text-xs px-1.5 py-0.5 rounded bg-gray-100 text-gray-800`}>
+                        <span className={`text-xs px-1.5 py-0.5 rounded bg-slate-100 text-slate-700`}>
                           {item.billReference?.type || 'Picklist'}
                         </span>
                       </div>
-                      <div className="col-span-3 text-xs font-bold text-gray-700">{formatCurrency(item.creditAmount)}</div>
-                      <div className="col-span-2 text-xs text-gray-600 truncate">{item.remarks || '-'}</div>
+                      <div className="col-span-3 text-xs font-bold text-slate-600">{formatCurrency(item.creditAmount)}</div>
+                      <div className="col-span-2 text-xs text-slate-500 truncate">{item.remarks || '-'}</div>
                       <div className="col-span-1">
                         {!isAlreadySegregated && (
                           <button
                             onClick={() => handleDeleteCredit(item.id)}
-                            className="text-gray-600 hover:text-gray-800"
+                            className="text-slate-500 hover:text-slate-700"
                             title="Delete"
                           >
                             <FaTrash className="text-xs" />
@@ -3891,27 +3937,27 @@ const CollectionDetails = () => {
         {/* Credit Received Tab */}
         {activeTab === 'creditReceived' && (
           <div>
-            <div className="flex justify-between items-center p-2 border-b border-gray-300">
+            <div className="flex justify-between items-center p-2 border-b border-slate-200">
               <div>
-                <div className="text-sm font-bold text-gray-900">Credit Received</div>
-                <div className="text-xs text-gray-500 flex items-center gap-2">
+                <div className="text-sm font-bold text-slate-800"><span className="text-indigo-600 mr-1.5">&#9632;</span> Credit Received</div>
+                <div className="text-xs text-slate-400 flex items-center gap-2">
                   <span>Total: {formatCurrency(collection?.commonCollection?.totalCreditReceived || 0)}</span>
-                  <span className="text-gray-300">│</span>
+                  <span className="text-slate-200">│</span>
                   {getRemainingCreditReceived() > 0 ? (
-                    <span className="px-1.5 py-0.5 rounded bg-gray-200 text-gray-800 font-medium">
+                    <span className="px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 font-medium">
                       Pending: ₹{getRemainingCreditReceived().toLocaleString()}
                     </span>
                   ) : (
                     <span className="px-1.5 py-0.5 rounded bg-green-100 text-green-700 font-bold">✓ Complete</span>
                   )}
-                  <span className="text-gray-300">│</span>
-                  <span className="text-gray-500">Press <kbd className="px-1 bg-gray-200 rounded font-mono text-[10px]">+</kbd> to add</span>
+                  <span className="text-slate-200">│</span>
+                  <span className="text-slate-400">Press <kbd className="px-1 bg-slate-200 rounded font-mono text-[10px]">+</kbd> to add</span>
                 </div>
               </div>
               {!isAlreadySegregated && (collection?.commonCollection?.totalCreditReceived || 0) > 0 && getRemainingCreditReceived() > 0 && !isAddingNew && (
                 <button
                   onClick={startAddingNewEntry}
-                  className="flex items-center gap-1 px-2 py-1 text-xs font-bold rounded bg-gray-900 text-white hover:bg-gray-800"
+                  className="flex items-center gap-1 px-2 py-1 text-xs font-bold rounded bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm"
                   tabIndex={-1}
                 >
                   <FaPlus /> Add (Insert)
@@ -3921,23 +3967,23 @@ const CollectionDetails = () => {
 
             {/* Expanded Add Form for Credit Received */}
             {isAddingNew && activeTab === 'creditReceived' && (
-              <div className="bg-gray-100 border-b-2 border-gray-400 p-4">
+              <div className="bg-slate-50 border-b-2 border-indigo-200 p-4">
                 <div className="flex items-center justify-between mb-4">
                   <div className="flex items-center gap-2">
-                    <FaPlus className="text-gray-600" />
-                    <span className="text-sm font-bold text-gray-800">Adding Credit Received</span>
+                    <FaPlus className="text-slate-500" />
+                    <span className="text-sm font-bold text-slate-700">Adding Credit Received</span>
                   </div>
                   <div className="flex items-center gap-2">
                     <button
                       onClick={handleAddCreditReceived}
-                      className="flex items-center gap-1 px-3 py-1.5 bg-gray-900 text-white rounded hover:bg-gray-800 text-xs font-bold"
+                      className="flex items-center gap-1 px-3 py-1.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 text-xs font-bold"
                       title="Save (Enter)"
                     >
                       <FaCheck /> Save
                     </button>
                     <button
                       onClick={cancelAddingNewEntry}
-                      className="flex items-center gap-1 px-3 py-1.5 bg-gray-400 text-white rounded hover:bg-gray-500 text-xs font-bold"
+                      className="flex items-center gap-1 px-3 py-1.5 bg-slate-400 text-white rounded-lg hover:bg-slate-500 text-xs font-bold"
                       title="Cancel (Esc)"
                     >
                       <FaTimes /> Cancel
@@ -3947,7 +3993,7 @@ const CollectionDetails = () => {
 
                 {/* Search Type Toggle */}
                 <div className="mb-4">
-                  <label className="block text-xs font-bold text-gray-700 mb-2">Search Type</label>
+                  <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-2">Search Type</label>
                   <div className="flex gap-4">
                     <label className="flex items-center gap-2 cursor-pointer">
                       <input
@@ -3961,7 +4007,7 @@ const CollectionDetails = () => {
                           setInvoiceSearch('');
                           setSelectedInvoice(null);
                         }}
-                        className="text-gray-600"
+                        className="text-slate-500"
                       />
                       <span className="text-sm">Invoice (Retailer/Wholesaler)</span>
                     </label>
@@ -3972,13 +4018,15 @@ const CollectionDetails = () => {
                         checked={useCounterSaleBillSearch}
                         onChange={() => {
                           setUseCounterSaleBillSearch(true);
+                          setSelectedCounterSaleBill(null); // Clear counter sale selection too
+                          setCounterSaleBillSearch('');
                           setShopSearchTerm('');
                           setInvoiceSearch('');
                           setSelectedInvoice(null);
                         }}
-                        className="text-gray-600"
+                        className="text-slate-500"
                       />
-                      <span className="text-sm text-gray-700 font-medium">Counter Sale Bill</span>
+                      <span className="text-sm text-slate-600 font-medium">Counter Sale Bill</span>
                     </label>
                   </div>
                 </div>
@@ -3986,7 +4034,7 @@ const CollectionDetails = () => {
                 {/* Invoice Search - Retailer/Wholesaler */}
                 {!useCounterSaleBillSearch && (
                 <div className="mb-4">
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Search Invoice by Number, Customer Name, or Amount *</label>
+                  <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Search Invoice by Number, Customer Name, or Amount *</label>
                   <div className="relative">
                     <input
                       ref={firstInputRef}
@@ -3995,24 +4043,24 @@ const CollectionDetails = () => {
                       onChange={(e) => handleInvoiceSearch(e.target.value)}
                       onFocus={() => invoiceSearch && invoiceSearchResults.length > 0 && setShowInvoiceDropdown(true)}
                       onKeyDown={handleInvoiceSearchKeyDown}
-                      className="w-full md:w-1/2 border border-gray-400 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-gray-500"
+                      className="w-full md:w-1/2 border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                       placeholder="Type invoice number, customer name, or amount..."
                     />
                     {showInvoiceDropdown && invoiceSearchResults.length > 0 && (
-                      <div className="absolute z-20 w-full md:w-1/2 bg-white border border-gray-400 rounded mt-1 max-h-48 overflow-y-auto shadow-lg">
+                      <div className="absolute z-20 w-full md:w-1/2 bg-white border border-slate-300 rounded mt-1 max-h-48 overflow-y-auto shadow-lg">
                         {invoiceSearchResults.map((invoice, idx) => (
                           <div
                             key={invoice.invoiceNumber}
                             onClick={() => handleSelectInvoice(invoice)}
-                            className={`px-3 py-2 cursor-pointer text-sm border-b border-gray-200 ${idx === selectedInvoiceIndex ? 'bg-gray-200' : 'hover:bg-gray-100'}`}
+                            className={`px-3 py-2 cursor-pointer text-sm border-b border-slate-200 ${idx === selectedInvoiceIndex ? 'bg-slate-200' : 'hover:bg-indigo-50/40'}`}
                           >
                             <div className="flex justify-between items-center">
-                              <span className="font-bold text-gray-800">{invoice.invoiceNumber}</span>
-                              <span className="text-xs px-1.5 py-0.5 bg-gray-200 rounded">{invoice.customerType}</span>
+                              <span className="font-bold text-slate-700">{invoice.invoiceNumber}</span>
+                              <span className="text-xs px-1.5 py-0.5 bg-slate-200 rounded">{invoice.customerType}</span>
                             </div>
-                            <div className="text-gray-700 text-xs mt-0.5">{invoice.customerName}</div>
+                            <div className="text-slate-600 text-xs mt-0.5">{invoice.customerName}</div>
                             <div className="flex justify-between items-center mt-1 text-xs">
-                              <span className="text-gray-500">Invoice: ₹{invoice.invoiceAmount?.toLocaleString()}</span>
+                              <span className="text-slate-400">Invoice: ₹{invoice.invoiceAmount?.toLocaleString()}</span>
                               <span className="font-bold text-red-600">Balance: ₹{invoice.balanceAmount?.toLocaleString()}</span>
                             </div>
                           </div>
@@ -4022,17 +4070,17 @@ const CollectionDetails = () => {
                   </div>
                   {/* Selected Invoice Info */}
                   {selectedInvoice && (
-                    <div className="mt-2 p-3 bg-gray-50 rounded border border-gray-300">
+                    <div className="mt-2 p-3 bg-slate-50 rounded border border-slate-200">
                       <div className="flex justify-between items-start">
                         <div>
-                          <div className="text-sm font-bold text-gray-800">{selectedInvoice.invoiceNumber}</div>
-                          <div className="text-xs text-gray-600">{selectedInvoice.customerName} ({selectedInvoice.customerType})</div>
+                          <div className="text-sm font-bold text-slate-700">{selectedInvoice.invoiceNumber}</div>
+                          <div className="text-xs text-slate-500">{selectedInvoice.customerName} ({selectedInvoice.customerType})</div>
                           {selectedInvoice.driverName && (
-                            <div className="text-xs text-gray-500 mt-1">Salesman: {selectedInvoice.driverName}</div>
+                            <div className="text-xs text-slate-400 mt-1">Salesman: {selectedInvoice.driverName}</div>
                           )}
                         </div>
                         <div className="text-right">
-                          <div className="text-xs text-gray-500">Invoice Amount</div>
+                          <div className="text-xs text-slate-400">Invoice Amount</div>
                           <div className="text-sm font-bold">₹{selectedInvoice.invoiceAmount?.toLocaleString()}</div>
                           <div className="text-xs text-red-600 font-bold">Balance: ₹{selectedInvoice.balanceAmount?.toLocaleString()}</div>
                         </div>
@@ -4045,7 +4093,7 @@ const CollectionDetails = () => {
                 {/* Counter Sale Bill Selection */}
                 {useCounterSaleBillSearch && (
                 <div className="mb-4">
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Counter Sale Bill *</label>
+                  <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Counter Sale Bill *</label>
                   <div className="relative">
                     <input
                       ref={firstInputRef}
@@ -4055,28 +4103,28 @@ const CollectionDetails = () => {
                         setCounterSaleBillSearch(e.target.value);
                         handleCounterSaleBillSearch(e.target.value);
                       }}
-                      className="w-full md:w-1/2 border border-gray-400 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-gray-500"
+                      className="w-full md:w-1/2 border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                       placeholder="Search by bill number or customer name..."
                     />
                     {showCounterSaleBillDropdown && counterSaleBills.length > 0 && (
-                      <div className="absolute z-20 w-full md:w-1/2 bg-white border border-gray-400 rounded mt-1 max-h-40 overflow-y-auto shadow-lg">
+                      <div className="absolute z-20 w-full md:w-1/2 bg-white border border-slate-300 rounded mt-1 max-h-40 overflow-y-auto shadow-lg">
                         {counterSaleBills.map((bill) => (
                           <div
                             key={bill._id}
                             onClick={() => handleSelectCounterSaleBill(bill, 'creditReceived')}
-                            className="px-3 py-2 cursor-pointer text-sm border-b border-gray-200 hover:bg-gray-100"
+                            className="px-3 py-2 cursor-pointer text-sm border-b border-slate-200 hover:bg-indigo-50/40"
                           >
-                            <div className="font-medium text-gray-800">{bill.orderNumber}</div>
-                            <div className="text-gray-500 text-xs">{bill.customerName} • ₹{bill.totalAmount?.toLocaleString()}</div>
+                            <div className="font-medium text-slate-700">{bill.orderNumber}</div>
+                            <div className="text-slate-400 text-xs">{bill.customerName} • ₹{bill.totalAmount?.toLocaleString()}</div>
                           </div>
                         ))}
                       </div>
                     )}
                   </div>
                   {selectedCounterSaleBill && (
-                    <div className="mt-2 p-2 bg-gray-100 rounded border border-gray-300">
-                      <div className="text-sm font-medium text-gray-800">{selectedCounterSaleBill.orderNumber}</div>
-                      <div className="text-xs text-gray-600">{selectedCounterSaleBill.customerName} • ₹{selectedCounterSaleBill.totalAmount?.toLocaleString()}</div>
+                    <div className="mt-2 p-2 bg-slate-100 rounded border border-slate-200">
+                      <div className="text-sm font-medium text-slate-700">{selectedCounterSaleBill.orderNumber}</div>
+                      <div className="text-xs text-slate-500">{selectedCounterSaleBill.customerName} • ₹{selectedCounterSaleBill.totalAmount?.toLocaleString()}</div>
                     </div>
                   )}
                 </div>
@@ -4084,7 +4132,7 @@ const CollectionDetails = () => {
 
                 {/* Payment Type Selection */}
                 <div className="mb-4">
-                  <label className="block text-xs font-bold text-gray-700 mb-2">Payment Type *</label>
+                  <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-2">Payment Type *</label>
                   <div className="flex gap-4">
                     <label className="flex items-center gap-2 cursor-pointer">
                       <input
@@ -4101,9 +4149,9 @@ const CollectionDetails = () => {
                             bankName: ''
                           });
                         }}
-                        className="text-gray-700"
+                        className="text-slate-600"
                       />
-                      <span className="text-sm font-medium text-gray-700">💵 Cash Only</span>
+                      <span className="text-sm font-medium text-slate-600">💵 Cash Only</span>
                     </label>
                     <label className="flex items-center gap-2 cursor-pointer">
                       <input
@@ -4117,22 +4165,22 @@ const CollectionDetails = () => {
                             cashAmount: ''
                           });
                         }}
-                        className="text-gray-700"
+                        className="text-slate-600"
                       />
-                      <span className="text-sm font-medium text-gray-700">🏦 Cheque Only</span>
+                      <span className="text-sm font-medium text-slate-600">🏦 Cheque Only</span>
                     </label>
                   </div>
                 </div>
 
                 {/* Cash or Cheque Section - Conditional */}
                 {creditReceivedForm.paymentType === 'cash' ? (
-                  <div className="bg-gray-50 border border-gray-300 rounded-lg p-4">
-                    <h4 className="text-sm font-bold text-gray-800 mb-3 flex items-center gap-2">
-                      <FaMoneyBillWave className="text-gray-600" /> Cash Payment
+                  <div className="bg-slate-50 border border-slate-200 rounded-lg p-4">
+                    <h4 className="text-sm font-bold text-slate-700 mb-3 flex items-center gap-2">
+                      <FaMoneyBillWave className="text-slate-500" /> Cash Payment
                     </h4>
                     
                     <div className="mb-3">
-                      <label className="block text-xs font-bold text-gray-700 mb-2">Cash Amount *</label>
+                      <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-2">Cash Amount *</label>
                       <input
                         type="number"
                         min="0"
@@ -4146,43 +4194,43 @@ const CollectionDetails = () => {
                           chequeDate: '',
                           bankName: ''
                         })}
-                        className="w-full border border-green-300 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-green-500"
+                        className="w-full border border-green-300 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                         placeholder="Enter cash amount"
                         autoFocus
                       />
                     </div>
 
-                    <div className="bg-gray-100 rounded p-3 flex justify-between items-center">
-                      <span className="text-sm font-bold text-gray-800">Total Amount:</span>
-                      <span className="text-xl font-bold text-gray-900">₹{(parseFloat(creditReceivedForm.cashAmount) || 0).toLocaleString()}</span>
+                    <div className="bg-slate-100 rounded p-3 flex justify-between items-center">
+                      <span className="text-sm font-bold text-slate-700">Total Amount:</span>
+                      <span className="text-xl font-bold text-slate-800">₹{(parseFloat(creditReceivedForm.cashAmount) || 0).toLocaleString()}</span>
                     </div>
                   </div>
                 ) : (
-                  <div className="bg-gray-50 border border-gray-300 rounded-lg p-4">
-                    <h4 className="text-sm font-bold text-gray-800 mb-3 flex items-center gap-2">
-                      <FaFileInvoiceDollar className="text-gray-600" /> Cheque Payment
+                  <div className="bg-slate-50 border border-slate-200 rounded-lg p-4">
+                    <h4 className="text-sm font-bold text-slate-700 mb-3 flex items-center gap-2">
+                      <FaFileInvoiceDollar className="text-slate-500" /> Cheque Payment
                     </h4>
                     
                     <div className="space-y-3">
                       {/* Row 1: Date and Bank Name */}
                       <div className="grid grid-cols-2 gap-3">
                         <div>
-                          <label className="block text-xs font-bold text-gray-700 mb-1">Cheque Date *</label>
+                          <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Cheque Date *</label>
                           <input
                             type="date"
                             value={creditReceivedForm.chequeDate}
                             onChange={(e) => setCreditReceivedForm({ ...creditReceivedForm, chequeDate: e.target.value })}
-                            className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-gray-500"
+                            className="w-full border border-slate-200 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                             autoFocus
                           />
                         </div>
                         <div>
-                          <label className="block text-xs font-bold text-gray-700 mb-1">Bank Name *</label>
+                          <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Bank Name *</label>
                           <input
                             type="text"
                             value={creditReceivedForm.bankName}
                             onChange={(e) => setCreditReceivedForm({ ...creditReceivedForm, bankName: e.target.value })}
-                            className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-gray-500"
+                            className="w-full border border-slate-200 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                             placeholder="Enter bank name"
                           />
                         </div>
@@ -4191,20 +4239,20 @@ const CollectionDetails = () => {
                       {/* Row 2: Cheque Number and Amount */}
                       <div className="grid grid-cols-2 gap-3">
                         <div>
-                          <label className="block text-xs font-bold text-gray-700 mb-1">Cheque Number *</label>
+                          <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Cheque Number *</label>
                           <input
                             type="text"
                             inputMode="numeric"
                             pattern="[0-9]*"
                             value={creditReceivedForm.chequeNumber}
                             onChange={(e) => setCreditReceivedForm({ ...creditReceivedForm, chequeNumber: e.target.value.replace(/\D/g, '').slice(0, 6) })}
-                            className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-gray-500"
+                            className="w-full border border-slate-200 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                             placeholder="6-digit number"
                             maxLength={6}
                           />
                         </div>
                         <div>
-                          <label className="block text-xs font-bold text-gray-700 mb-1">Cheque Amount *</label>
+                          <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Cheque Amount *</label>
                           <input
                             type="number"
                             min="0"
@@ -4215,29 +4263,29 @@ const CollectionDetails = () => {
                               chequeAmount: e.target.value,
                               cashAmount: '' // Clear cash amount
                             })}
-                            className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-gray-500"
+                            className="w-full border border-slate-200 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                             placeholder="Enter cheque amount"
                           />
                         </div>
                       </div>
                     </div>
 
-                    <div className="bg-gray-100 rounded p-3 flex justify-between items-center mt-3">
-                      <span className="text-sm font-bold text-gray-800">Total Amount:</span>
-                      <span className="text-xl font-bold text-gray-900">₹{(parseFloat(creditReceivedForm.chequeAmount) || 0).toLocaleString()}</span>
+                    <div className="bg-slate-100 rounded p-3 flex justify-between items-center mt-3">
+                      <span className="text-sm font-bold text-slate-700">Total Amount:</span>
+                      <span className="text-xl font-bold text-slate-800">₹{(parseFloat(creditReceivedForm.chequeAmount) || 0).toLocaleString()}</span>
                     </div>
                   </div>
                 )}
 
                 {/* Remarks */}
                 <div className="mt-3">
-                  <label className="block text-xs font-bold text-gray-600 mb-1">Remarks (Optional)</label>
+                  <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Remarks (Optional)</label>
                   <input
                     type="text"
                     value={creditReceivedForm.remarks}
                     onChange={(e) => setCreditReceivedForm({ ...creditReceivedForm, remarks: e.target.value })}
                     onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddCreditReceived)}
-                    className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-gray-500"
+                    className="w-full border border-slate-200 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                     placeholder="Any additional notes..."
                   />
                 </div>
@@ -4246,13 +4294,13 @@ const CollectionDetails = () => {
 
             {creditReceivedAllocations.length === 0 && !isAddingNew ? (
               <div className="text-center py-8">
-                <FaCoins className="text-3xl mx-auto mb-2 text-gray-300" />
-                <p className="text-sm text-gray-500">No credit received allocations</p>
-                <p className="text-xs text-gray-600 mt-1">Press <kbd className="px-1.5 py-0.5 bg-gray-100 rounded">+</kbd> to add</p>
+                <FaCoins className="text-3xl mx-auto mb-2 text-slate-200" />
+                <p className="text-sm text-slate-400">No credit received allocations</p>
+                <p className="text-xs text-slate-500 mt-1">Press <kbd className="px-1.5 py-0.5 bg-slate-100 rounded">+</kbd> to add</p>
               </div>
             ) : creditReceivedAllocations.length > 0 && (
               <div className="overflow-x-auto">
-                <div className="grid grid-cols-12 gap-1 px-2 py-2 bg-gray-100 border-b border-gray-400 font-bold text-xs text-gray-700">
+                <div className="grid grid-cols-12 gap-1 px-2 py-2 bg-gradient-to-r from-slate-50 to-slate-100 border-b-2 border-slate-200 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
                   <div className="col-span-2">SHOP</div>
                   <div className="col-span-2">CASH</div>
                   <div className="col-span-2">CHEQUE</div>
@@ -4262,35 +4310,35 @@ const CollectionDetails = () => {
                   <div className="col-span-1">ACTION</div>
                 </div>
                 {creditReceivedAllocations.map((item) => (
-                  <div key={item.id} className="grid grid-cols-12 gap-1 px-2 py-1.5 border-b border-gray-300 hover:bg-gray-100">
+                  <div key={item.id} className="grid grid-cols-12 gap-1 px-2 py-1.5 border-b border-slate-200 hover:bg-indigo-50/40">
                     <div className="col-span-2 text-xs">
-                      <div className="font-medium text-gray-900 truncate">{item.shopName}</div>
-                      <div className="text-gray-500">{item.shopType || 'N/A'}</div>
+                      <div className="font-medium text-slate-800 truncate">{item.shopName}</div>
+                      <div className="text-slate-400">{item.shopType || 'N/A'}</div>
                     </div>
                     <div className="col-span-2 text-xs">
-                      <div className="font-bold text-gray-700">{item.cashAmount > 0 ? formatCurrency(item.cashAmount) : '-'}</div>
+                      <div className="font-bold text-slate-600">{item.cashAmount > 0 ? formatCurrency(item.cashAmount) : '-'}</div>
                       {item.denominations && Object.values(item.denominations).some(v => v > 0) && (
-                        <div className="text-gray-400 text-[10px]">w/ denom</div>
+                        <div className="text-slate-300 text-[10px]">w/ denom</div>
                       )}
                     </div>
-                    <div className="col-span-2 text-xs font-bold text-gray-700">
+                    <div className="col-span-2 text-xs font-bold text-slate-600">
                       {item.chequeAmount > 0 ? formatCurrency(item.chequeAmount) : '-'}
                     </div>
-                    <div className="col-span-2 text-xs font-mono text-gray-900">
+                    <div className="col-span-2 text-xs font-mono text-slate-800">
                       {item.chequeNumber || '-'}
                     </div>
-                    <div className="col-span-2 text-xs text-gray-600">
+                    <div className="col-span-2 text-xs text-slate-500">
                       <div>{item.bankName || '-'}</div>
-                      <div className="text-gray-400">{item.chequeDate ? new Date(item.chequeDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) : ''}</div>
+                      <div className="text-slate-300">{item.chequeDate ? new Date(item.chequeDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) : ''}</div>
                     </div>
-                    <div className="col-span-1 text-xs font-bold text-gray-900">
+                    <div className="col-span-1 text-xs font-bold text-slate-800">
                       {formatCurrency(item.totalAmount || 0)}
                     </div>
                     <div className="col-span-1">
                       {!isAlreadySegregated && (
                         <button
                           onClick={() => handleDeleteCreditReceived(item.id)}
-                          className="text-gray-600 hover:text-gray-800"
+                          className="text-slate-500 hover:text-slate-700"
                           title="Delete"
                         >
                           <FaTrash className="text-xs" />
@@ -4307,27 +4355,27 @@ const CollectionDetails = () => {
         {/* Bounce Received Tab - Bounced Cheque Recovery */}
         {activeTab === 'bounceReceived' && (
           <div>
-            <div className="flex justify-between items-center p-2 border-b border-gray-300">
+            <div className="flex justify-between items-center p-2 border-b border-slate-200">
               <div>
-                <div className="text-sm font-bold text-gray-900">Bounce Recovery</div>
-                <div className="text-xs text-gray-500 flex items-center gap-2">
+                <div className="text-sm font-bold text-slate-800"><span className="text-indigo-600 mr-1.5">&#9632;</span> Bounce Recovery</div>
+                <div className="text-xs text-slate-400 flex items-center gap-2">
                   <span>Total: {formatCurrency(collection?.commonCollection?.totalBounceReceived || 0)}</span>
-                  <span className="text-gray-300">│</span>
+                  <span className="text-slate-200">│</span>
                   {getRemainingBounceReceived() > 0 ? (
-                    <span className="px-1.5 py-0.5 rounded bg-gray-200 text-gray-800 font-medium">
+                    <span className="px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 font-medium">
                       Pending: ₹{getRemainingBounceReceived().toLocaleString()}
                     </span>
                   ) : (
                     <span className="px-1.5 py-0.5 rounded bg-green-100 text-green-700 font-bold">✓ Complete</span>
                   )}
-                  <span className="text-gray-300">│</span>
-                  <span className="text-gray-500">Press <kbd className="px-1 bg-gray-200 rounded font-mono text-[10px]">+</kbd> to add</span>
+                  <span className="text-slate-200">│</span>
+                  <span className="text-slate-400">Press <kbd className="px-1 bg-slate-200 rounded font-mono text-[10px]">+</kbd> to add</span>
                 </div>
               </div>
               {!isAlreadySegregated && (collection?.commonCollection?.totalBounceReceived || 0) > 0 && getRemainingBounceReceived() > 0 && !isAddingNew && (
                 <button
                   onClick={startAddingNewEntry}
-                  className="flex items-center gap-1 px-2 py-1 text-xs font-bold rounded bg-gray-900 text-white hover:bg-gray-800"
+                  className="flex items-center gap-1 px-2 py-1 text-xs font-bold rounded bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm"
                   tabIndex={-1}
                 >
                   <FaPlus /> Add (Insert)
@@ -4337,23 +4385,23 @@ const CollectionDetails = () => {
 
             {/* Expanded Add Form for Bounce Recovery */}
             {isAddingNew && activeTab === 'bounceReceived' && (
-              <div className="bg-gray-100 border-b-2 border-gray-400 p-4">
+              <div className="bg-slate-50 border-b-2 border-indigo-200 p-4">
                 <div className="flex items-center justify-between mb-4">
                   <div className="flex items-center gap-2">
-                    <FaBan className="text-gray-600" />
-                    <span className="text-sm font-bold text-gray-800">Record Bounce Recovery</span>
+                    <FaBan className="text-slate-500" />
+                    <span className="text-sm font-bold text-slate-700">Record Bounce Recovery</span>
                   </div>
                   <div className="flex items-center gap-2">
                     <button
                       onClick={handleAddBounceReceived}
-                      className="flex items-center gap-1 px-3 py-1.5 bg-gray-900 text-white rounded hover:bg-gray-800 text-xs font-bold"
+                      className="flex items-center gap-1 px-3 py-1.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 text-xs font-bold"
                       title="Save (Enter)"
                     >
                       <FaCheck /> Save
                     </button>
                     <button
                       onClick={cancelAddingNewEntry}
-                      className="flex items-center gap-1 px-3 py-1.5 bg-gray-400 text-white rounded hover:bg-gray-500 text-xs font-bold"
+                      className="flex items-center gap-1 px-3 py-1.5 bg-slate-400 text-white rounded-lg hover:bg-slate-500 text-xs font-bold"
                       title="Cancel (Esc)"
                     >
                       <FaTimes /> Cancel
@@ -4363,7 +4411,7 @@ const CollectionDetails = () => {
 
                 {/* Step 1: Search Bounced Cheque */}
                 <div className="mb-4">
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Search Bounced Cheque *</label>
+                  <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Search Bounced Cheque *</label>
                   <div className="relative">
                     <input
                       ref={firstInputRef}
@@ -4393,16 +4441,16 @@ const CollectionDetails = () => {
                           setShowBouncedChequeDropdown(false);
                         }
                       }}
-                      className="w-full md:w-2/3 border border-gray-400 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-gray-500"
+                      className="w-full md:w-2/3 border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                       placeholder="Search by cheque number, customer name, bank name, or amount..."
                     />
                     {searchingBouncedCheques && (
-                      <div className="absolute right-3 top-2.5 text-gray-400">
+                      <div className="absolute right-3 top-2.5 text-slate-300">
                         <FaSpinner className="animate-spin" />
                       </div>
                     )}
                     {showBouncedChequeDropdown && bouncedChequeResults.length > 0 && (
-                      <div className="absolute z-20 w-full md:w-2/3 bg-white border border-gray-400 rounded mt-1 max-h-60 overflow-y-auto shadow-lg">
+                      <div className="absolute z-20 w-full md:w-2/3 bg-white border border-slate-300 rounded mt-1 max-h-60 overflow-y-auto shadow-lg">
                         {bouncedChequeResults.map((cheque) => (
                           <div
                             key={cheque._id}
@@ -4420,17 +4468,17 @@ const CollectionDetails = () => {
                                 bankName: cheque.bankName
                               }));
                             }}
-                            className="px-3 py-2 cursor-pointer text-sm border-b border-gray-200 hover:bg-gray-100"
+                            className="px-3 py-2 cursor-pointer text-sm border-b border-slate-200 hover:bg-indigo-50/40"
                           >
                             <div className="flex justify-between items-start">
                               <div>
-                                <div className="font-medium text-gray-900">Cheque #{cheque.chequeNumber}</div>
-                                <div className="text-gray-600 text-xs">{cheque.retailerName || cheque.distributorName || 'Unknown'}</div>
-                                <div className="text-gray-500 text-xs">{cheque.bankName}</div>
+                                <div className="font-medium text-slate-800">Cheque #{cheque.chequeNumber}</div>
+                                <div className="text-slate-500 text-xs">{cheque.retailerName || cheque.distributorName || 'Unknown'}</div>
+                                <div className="text-slate-400 text-xs">{cheque.bankName}</div>
                               </div>
                               <div className="text-right">
-                                <div className="font-bold text-gray-800">₹{(cheque.amount || 0).toLocaleString()}</div>
-                                <div className="text-xs text-gray-600">
+                                <div className="font-bold text-slate-700">₹{(cheque.amount || 0).toLocaleString()}</div>
+                                <div className="text-xs text-slate-500">
                                   Outstanding: ₹{(cheque.outstandingAmount || cheque.amount || 0).toLocaleString()}
                                 </div>
                               </div>
@@ -4444,25 +4492,25 @@ const CollectionDetails = () => {
 
                 {/* Selected Bounced Cheque Details */}
                 {selectedBouncedCheque && (
-                  <div className="mb-4 p-3 bg-gray-100 border border-gray-300 rounded-lg">
+                  <div className="mb-4 p-3 bg-slate-100 border border-slate-200 rounded-lg">
                     <div className="flex justify-between items-start">
                       <div>
-                        <h4 className="text-sm font-bold text-gray-800 mb-1">Selected Bounced Cheque</h4>
+                        <h4 className="text-sm font-bold text-slate-700 mb-1">Selected Bounced Cheque</h4>
                         <div className="grid grid-cols-2 gap-x-6 gap-y-1 text-xs">
-                          <div><span className="text-gray-500">Cheque #:</span> <span className="font-mono font-bold">{selectedBouncedCheque.chequeNumber}</span></div>
-                          <div><span className="text-gray-500">Bank:</span> <span className="font-medium">{selectedBouncedCheque.bankName}</span></div>
-                          <div><span className="text-gray-500">Customer:</span> <span className="font-medium">{selectedBouncedCheque.retailerName || selectedBouncedCheque.distributorName || 'Unknown'}</span></div>
-                          <div><span className="text-gray-500">Cheque Date:</span> <span className="font-medium">{selectedBouncedCheque.chequeDate ? new Date(selectedBouncedCheque.chequeDate).toLocaleDateString('en-IN') : '-'}</span></div>
+                          <div><span className="text-slate-400">Cheque #:</span> <span className="font-mono font-bold">{selectedBouncedCheque.chequeNumber}</span></div>
+                          <div><span className="text-slate-400">Bank:</span> <span className="font-medium">{selectedBouncedCheque.bankName}</span></div>
+                          <div><span className="text-slate-400">Customer:</span> <span className="font-medium">{selectedBouncedCheque.retailerName || selectedBouncedCheque.distributorName || 'Unknown'}</span></div>
+                          <div><span className="text-slate-400">Cheque Date:</span> <span className="font-medium">{selectedBouncedCheque.chequeDate ? new Date(selectedBouncedCheque.chequeDate).toLocaleDateString('en-IN') : '-'}</span></div>
                         </div>
                       </div>
                       <div className="text-right">
-                        <div className="text-xs text-gray-500">Original Amount</div>
-                        <div className="text-lg font-bold text-gray-800">₹{(selectedBouncedCheque.amount || 0).toLocaleString()}</div>
-                        <div className="text-xs text-gray-600 mt-1">
-                          Outstanding: <span className="font-bold text-gray-700">₹{(selectedBouncedCheque.outstandingAmount || selectedBouncedCheque.amount || 0).toLocaleString()}</span>
+                        <div className="text-xs text-slate-400">Original Amount</div>
+                        <div className="text-lg font-bold text-slate-700">₹{(selectedBouncedCheque.amount || 0).toLocaleString()}</div>
+                        <div className="text-xs text-slate-500 mt-1">
+                          Outstanding: <span className="font-bold text-slate-600">₹{(selectedBouncedCheque.outstandingAmount || selectedBouncedCheque.amount || 0).toLocaleString()}</span>
                         </div>
                         {selectedBouncedCheque.totalRecovered > 0 && (
-                          <div className="text-xs text-gray-500">Already Recovered: ₹{(selectedBouncedCheque.totalRecovered || 0).toLocaleString()}</div>
+                          <div className="text-xs text-slate-400">Already Recovered: ₹{(selectedBouncedCheque.totalRecovered || 0).toLocaleString()}</div>
                         )}
                       </div>
                     </div>
@@ -4480,7 +4528,7 @@ const CollectionDetails = () => {
                           bankName: ''
                         }));
                       }}
-                      className="mt-2 text-xs text-gray-600 hover:text-gray-800 flex items-center gap-1"
+                      className="mt-2 text-xs text-slate-500 hover:text-slate-700 flex items-center gap-1"
                     >
                       <FaTimes /> Change Selection
                     </button>
@@ -4491,7 +4539,7 @@ const CollectionDetails = () => {
                 {selectedBouncedCheque && (
                   <>
                     <div className="mb-4">
-                      <label className="block text-xs font-bold text-gray-700 mb-2">Recovery Method *</label>
+                      <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-2">Recovery Method *</label>
                       <div className="flex gap-4">
                         <label className="flex items-center gap-2 cursor-pointer">
                           <input
@@ -4506,9 +4554,9 @@ const CollectionDetails = () => {
                               chequeDate: '',
                               recoveryBankName: ''
                             }))}
-                            className="text-gray-600"
+                            className="text-slate-500"
                           />
-                          <span className="text-sm flex items-center gap-1"><FaMoneyBillWave className="text-gray-600" /> Cash</span>
+                          <span className="text-sm flex items-center gap-1"><FaMoneyBillWave className="text-slate-500" /> Cash</span>
                         </label>
                         <label className="flex items-center gap-2 cursor-pointer">
                           <input
@@ -4520,68 +4568,68 @@ const CollectionDetails = () => {
                               recoveryMethod: 'Cheque',
                               cashAmount: ''
                             }))}
-                            className="text-gray-600"
+                            className="text-slate-500"
                           />
-                          <span className="text-sm flex items-center gap-1"><FaFileInvoiceDollar className="text-gray-600" /> Cheque</span>
+                          <span className="text-sm flex items-center gap-1"><FaFileInvoiceDollar className="text-slate-500" /> Cheque</span>
                         </label>
                       </div>
                     </div>
 
                     {/* Cash Recovery Section */}
                     {bounceReceivedForm.recoveryMethod === 'Cash' && (
-                      <div className="bg-gray-100 border border-gray-300 rounded-lg p-4 mb-4">
-                        <h4 className="text-sm font-bold text-gray-800 mb-3 flex items-center gap-2">
-                          <FaMoneyBillWave className="text-gray-600" /> Cash Recovery Details
+                      <div className="bg-slate-100 border border-slate-200 rounded-lg p-4 mb-4">
+                        <h4 className="text-sm font-bold text-slate-700 mb-3 flex items-center gap-2">
+                          <FaMoneyBillWave className="text-slate-500" /> Cash Recovery Details
                         </h4>
                         
                         {/* Cash Amount Input */}
                         <div className="mb-3">
-                          <label className="block text-xs font-bold text-gray-600 mb-2">Cash Amount</label>
+                          <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-2">Cash Amount</label>
                           <input
                             type="number"
                             min="0"
                             value={bounceReceivedForm.cashAmount || ''}
                             onChange={(e) => setBounceReceivedForm({ ...bounceReceivedForm, cashAmount: parseFloat(e.target.value) || 0 })}
-                            className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-gray-500"
+                            className="w-full border border-slate-200 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                             placeholder="Enter cash amount"
                             max={selectedBouncedCheque?.outstandingAmount || selectedBouncedCheque?.amount || 999999999}
                           />
                         </div>
 
                         {/* Cash Total */}
-                        <div className="bg-gray-200 rounded p-2 flex justify-between items-center">
-                          <span className="text-xs font-bold text-gray-800">Cash Recovery Amount:</span>
-                          <span className="text-lg font-bold text-gray-700">₹{(bounceReceivedForm.cashAmount || 0).toLocaleString()}</span>
+                        <div className="bg-slate-200 rounded p-2 flex justify-between items-center">
+                          <span className="text-xs font-bold text-slate-700">Cash Recovery Amount:</span>
+                          <span className="text-lg font-bold text-slate-600">₹{(bounceReceivedForm.cashAmount || 0).toLocaleString()}</span>
                         </div>
                       </div>
                     )}
 
                     {/* Cheque Recovery Section */}
                     {bounceReceivedForm.recoveryMethod === 'Cheque' && (
-                      <div className="bg-gray-100 border border-gray-300 rounded-lg p-4 mb-4">
-                        <h4 className="text-sm font-bold text-gray-800 mb-3 flex items-center gap-2">
-                          <FaFileInvoiceDollar className="text-gray-600" /> Recovery Cheque Details
+                      <div className="bg-slate-100 border border-slate-200 rounded-lg p-4 mb-4">
+                        <h4 className="text-sm font-bold text-slate-700 mb-3 flex items-center gap-2">
+                          <FaFileInvoiceDollar className="text-slate-500" /> Recovery Cheque Details
                         </h4>
                         
                         <div className="space-y-3">
                           {/* Row 1: Date and Bank Name */}
                           <div className="grid grid-cols-2 gap-3">
                             <div>
-                              <label className="block text-xs font-bold text-gray-600 mb-1">Cheque Date</label>
+                              <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Cheque Date</label>
                               <input
                                 type="date"
                                 value={bounceReceivedForm.chequeDate}
                                 onChange={(e) => setBounceReceivedForm({ ...bounceReceivedForm, chequeDate: e.target.value })}
-                                className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-gray-500"
+                                className="w-full border border-slate-200 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                               />
                             </div>
                             <div>
-                              <label className="block text-xs font-bold text-gray-600 mb-1">Bank Name *</label>
+                              <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Bank Name *</label>
                               <input
                                 type="text"
                                 value={bounceReceivedForm.recoveryBankName}
                                 onChange={(e) => setBounceReceivedForm({ ...bounceReceivedForm, recoveryBankName: e.target.value })}
-                                className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-gray-500"
+                                className="w-full border border-slate-200 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                                 placeholder="Enter bank name for recovery cheque"
                               />
                             </div>
@@ -4590,25 +4638,25 @@ const CollectionDetails = () => {
                           {/* Row 2: Cheque Number and Amount */}
                           <div className="grid grid-cols-2 gap-3">
                             <div>
-                              <label className="block text-xs font-bold text-gray-600 mb-1">Cheque Number *</label>
+                              <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Cheque Number *</label>
                               <input
                                 type="text"
                                 inputMode="numeric"
                                 pattern="[0-9]*"
                                 value={bounceReceivedForm.chequeNumber}
                                 onChange={(e) => setBounceReceivedForm({ ...bounceReceivedForm, chequeNumber: e.target.value.replace(/\D/g, '').slice(0, 6) })}
-                                className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-gray-500"
+                                className="w-full border border-slate-200 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                                 placeholder="6-digit number"
                                 maxLength={6}
                               />
                             </div>
                             <div>
-                              <label className="block text-xs font-bold text-gray-600 mb-1">Recovery Cheque Amount *</label>
+                              <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Recovery Cheque Amount *</label>
                               <input
                                 type="number"
                                 value={bounceReceivedForm.chequeAmount}
                                 onChange={(e) => setBounceReceivedForm({ ...bounceReceivedForm, chequeAmount: e.target.value })}
-                                className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-gray-500"
+                                className="w-full border border-slate-200 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                                 placeholder="Enter cheque amount"
                                 max={selectedBouncedCheque?.outstandingAmount || selectedBouncedCheque?.amount || 999999999}
                               />
@@ -4617,22 +4665,22 @@ const CollectionDetails = () => {
                         </div>
 
                         {/* Cheque Total */}
-                        <div className="bg-gray-100 rounded p-2 flex justify-between items-center mt-3">
-                          <span className="text-xs font-bold text-gray-800">Recovery Cheque Amount:</span>
-                          <span className="text-lg font-bold text-gray-700">₹{bounceReceivedForm.chequeAmount || 0}</span>
+                        <div className="bg-slate-100 rounded p-2 flex justify-between items-center mt-3">
+                          <span className="text-xs font-bold text-slate-700">Recovery Cheque Amount:</span>
+                          <span className="text-lg font-bold text-slate-600">₹{bounceReceivedForm.chequeAmount || 0}</span>
                         </div>
                       </div>
                     )}
 
                     {/* Recovery Summary */}
-                    <div className="bg-gray-100 border border-gray-400 rounded-lg p-3 flex justify-between items-center">
+                    <div className="bg-slate-100 border border-slate-300 rounded-lg p-3 flex justify-between items-center">
                       <div>
-                        <span className="text-sm font-bold text-gray-800">Recovery Amount:</span>
-                        <div className="text-xs text-gray-500">
+                        <span className="text-sm font-bold text-slate-700">Recovery Amount:</span>
+                        <div className="text-xs text-slate-400">
                           Against Cheque #{selectedBouncedCheque.chequeNumber} | Outstanding: ₹{(selectedBouncedCheque.outstandingAmount || selectedBouncedCheque.amount || 0).toLocaleString()}
                         </div>
                       </div>
-                      <span className="text-xl font-bold text-gray-700">
+                      <span className="text-xl font-bold text-slate-600">
                         ₹{bounceReceivedForm.recoveryMethod === 'Cash' 
                           ? (parseFloat(bounceReceivedForm.cashAmount) || 0) 
                           : (parseFloat(bounceReceivedForm.chequeAmount) || 0)}
@@ -4641,13 +4689,13 @@ const CollectionDetails = () => {
 
                     {/* Remarks */}
                     <div className="mt-3">
-                      <label className="block text-xs font-bold text-gray-600 mb-1">Remarks (Optional)</label>
+                      <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Remarks (Optional)</label>
                       <input
                         type="text"
                         value={bounceReceivedForm.remarks}
                         onChange={(e) => setBounceReceivedForm({ ...bounceReceivedForm, remarks: e.target.value })}
                         onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddBounceReceived)}
-                        className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-gray-500"
+                        className="w-full border border-slate-200 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                         placeholder="Any additional notes..."
                       />
                     </div>
@@ -4658,13 +4706,13 @@ const CollectionDetails = () => {
 
             {bounceReceivedAllocations.length === 0 && !isAddingNew ? (
               <div className="text-center py-8">
-                <FaBan className="text-3xl mx-auto mb-2 text-gray-300" />
-                <p className="text-sm text-gray-500">No bounce recovery allocations</p>
-                <p className="text-xs text-gray-600 mt-1">Press <kbd className="px-1.5 py-0.5 bg-gray-100 rounded">+</kbd> to add</p>
+                <FaBan className="text-3xl mx-auto mb-2 text-slate-200" />
+                <p className="text-sm text-slate-400">No bounce recovery allocations</p>
+                <p className="text-xs text-slate-500 mt-1">Press <kbd className="px-1.5 py-0.5 bg-slate-100 rounded">+</kbd> to add</p>
               </div>
             ) : bounceReceivedAllocations.length > 0 && (
               <div className="overflow-x-auto">
-                <div className="grid grid-cols-12 gap-1 px-2 py-2 bg-gray-100 border-b border-gray-400 font-bold text-xs text-gray-700">
+                <div className="grid grid-cols-12 gap-1 px-2 py-2 bg-gradient-to-r from-slate-50 to-slate-100 border-b-2 border-slate-200 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
                   <div className="col-span-2">BOUNCED CHQ</div>
                   <div className="col-span-2">CUSTOMER</div>
                   <div className="col-span-1">METHOD</div>
@@ -4674,32 +4722,32 @@ const CollectionDetails = () => {
                   <div className="col-span-1">ACTION</div>
                 </div>
                 {bounceReceivedAllocations.map((item) => (
-                  <div key={item.id} className="grid grid-cols-12 gap-1 px-2 py-1.5 border-b border-gray-300 hover:bg-gray-100">
+                  <div key={item.id} className="grid grid-cols-12 gap-1 px-2 py-1.5 border-b border-slate-200 hover:bg-indigo-50/40">
                     <div className="col-span-2 text-xs">
-                      <div className="font-mono font-bold text-gray-900">{item.bouncedChequeNumber || item.chequeNumber || '-'}</div>
-                      <div className="text-gray-500">{item.originalBankName || item.bankName || '-'}</div>
+                      <div className="font-mono font-bold text-slate-800">{item.bouncedChequeNumber || item.chequeNumber || '-'}</div>
+                      <div className="text-slate-400">{item.originalBankName || item.bankName || '-'}</div>
                     </div>
                     <div className="col-span-2 text-xs">
-                      <div className="font-medium text-gray-900 truncate">{item.customerName || item.shopName || '-'}</div>
-                      <div className="text-gray-500">Orig: ₹{(item.originalAmount || item.bouncedChequeAmount || 0).toLocaleString()}</div>
+                      <div className="font-medium text-slate-800 truncate">{item.customerName || item.shopName || '-'}</div>
+                      <div className="text-slate-400">Orig: ₹{(item.originalAmount || item.bouncedChequeAmount || 0).toLocaleString()}</div>
                     </div>
                     <div className="col-span-1 text-xs">
-                      <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${item.recoveryMethod === 'Cash' ? 'bg-gray-200 text-gray-700' : 'bg-gray-200 text-gray-700'}`}>
+                      <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${item.recoveryMethod === 'Cash' ? 'bg-slate-200 text-slate-600' : 'bg-slate-200 text-slate-600'}`}>
                         {item.recoveryMethod || (item.cashAmount > 0 && item.chequeAmount > 0 ? 'Both' : item.cashAmount > 0 ? 'Cash' : 'Cheque')}
                       </span>
                     </div>
                     <div className="col-span-2 text-xs">
-                      <div className="font-bold text-gray-700">₹{(item.totalAmount || 0).toLocaleString()}</div>
+                      <div className="font-bold text-slate-600">₹{(item.totalAmount || 0).toLocaleString()}</div>
                       {item.recoveryMethod === 'Cheque' && item.chequeNumber && (
-                        <div className="text-gray-500 text-[10px]">Chq: {item.chequeNumber}</div>
+                        <div className="text-slate-400 text-[10px]">Chq: {item.chequeNumber}</div>
                       )}
                     </div>
                     <div className="col-span-2 text-xs">
-                      <div className="text-gray-600">Before: ₹{(item.outstandingBefore || item.outstandingAmount || 0).toLocaleString()}</div>
-                      <div className="text-gray-700 font-medium">After: ₹{(item.outstandingAfter !== undefined ? item.outstandingAfter : (item.outstandingAmount - item.totalAmount) || 0).toLocaleString()}</div>
+                      <div className="text-slate-500">Before: ₹{(item.outstandingBefore || item.outstandingAmount || 0).toLocaleString()}</div>
+                      <div className="text-slate-600 font-medium">After: ₹{(item.outstandingAfter !== undefined ? item.outstandingAfter : (item.outstandingAmount - item.totalAmount) || 0).toLocaleString()}</div>
                     </div>
                     <div className="col-span-2 text-xs">
-                      <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${item.status === 'Cleared' ? 'bg-gray-200 text-gray-700' : 'bg-gray-200 text-gray-600'}`}>
+                      <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${item.status === 'Cleared' ? 'bg-slate-200 text-slate-600' : 'bg-slate-200 text-slate-500'}`}>
                         {item.status || 'Recorded'}
                       </span>
                     </div>
@@ -4707,7 +4755,7 @@ const CollectionDetails = () => {
                       {!isAlreadySegregated && (
                         <button
                           onClick={() => handleDeleteBounceReceived(item.id)}
-                          className="text-gray-600 hover:text-gray-800"
+                          className="text-slate-500 hover:text-slate-700"
                           title="Delete"
                         >
                           <FaTrash className="text-xs" />
@@ -4724,16 +4772,16 @@ const CollectionDetails = () => {
         {/* Bill Cancelled Tab - For Counter Sales */}
         {activeTab === 'billCancelled' && (
           <div>
-            <div className="flex justify-between items-center p-2 border-b border-gray-300">
+            <div className="flex justify-between items-center p-2 border-b border-slate-200">
               <div>
-                <div className="text-sm font-bold text-gray-900">Bill Cancelled (Counter Sales)</div>
-                <div className="text-xs text-gray-500">
+                <div className="text-sm font-bold text-slate-800"><span className="text-indigo-600 mr-1.5">&#9632;</span> Bill Cancelled (Counter Sales)</div>
+                <div className="text-xs text-slate-400">
                   Total Cancelled: {formatCurrency(getTotalBillCancelled())} / Available: {formatCurrency((() => {
                     const itemsTotal = (collection?.counterSalesCollection?.billCancelItems || [])
                       .reduce((sum, item) => sum + ((item.quantity || 0) * (item.price || 0)), 0);
                     return itemsTotal || collection?.counterSalesCollection?.totalBillCancelAmount || 0;
                   })())}
-                  <span className="ml-2 text-gray-600">Press <kbd className="px-1 bg-gray-100 rounded font-mono">+</kbd> to add</span>
+                  <span className="ml-2 text-slate-500">Press <kbd className="px-1 bg-slate-100 rounded font-mono">+</kbd> to add</span>
                 </div>
               </div>
               {!isAlreadySegregated && (() => {
@@ -4744,7 +4792,7 @@ const CollectionDetails = () => {
               })() && (
                 <button
                   onClick={startAddingNewEntry}
-                  className="flex items-center gap-1 px-2 py-1 text-xs font-bold rounded bg-gray-900 text-white hover:bg-gray-800"
+                  className="flex items-center gap-1 px-2 py-1 text-xs font-bold rounded bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm"
                   tabIndex={-1}
                 >
                   <FaPlus /> Add (Insert)
@@ -4754,23 +4802,23 @@ const CollectionDetails = () => {
 
             {/* Inline Add Form for Bill Cancelled */}
             {isAddingNew && activeTab === 'billCancelled' && (
-              <div className="bg-gray-100 border-b-2 border-gray-400 p-4">
+              <div className="bg-slate-50 border-b-2 border-indigo-200 p-4">
                 <div className="flex items-center justify-between mb-4">
                   <div className="flex items-center gap-2">
-                    <FaPlus className="text-gray-600" />
-                    <span className="text-sm font-bold text-gray-800">Allocate Bill Cancellation</span>
+                    <FaPlus className="text-slate-500" />
+                    <span className="text-sm font-bold text-slate-700">Allocate Bill Cancellation</span>
                   </div>
                   <div className="flex items-center gap-2">
                     <button
                       onClick={handleAddBillCancelled}
-                      className="flex items-center gap-1 px-3 py-1.5 bg-gray-900 text-white rounded hover:bg-gray-800 text-xs font-bold"
+                      className="flex items-center gap-1 px-3 py-1.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 text-xs font-bold"
                       title="Save (Enter)"
                     >
                       <FaCheck /> Save
                     </button>
                     <button
                       onClick={cancelAddingNewEntry}
-                      className="flex items-center gap-1 px-3 py-1.5 bg-gray-400 text-white rounded hover:bg-gray-500 text-xs font-bold"
+                      className="flex items-center gap-1 px-3 py-1.5 bg-slate-400 text-white rounded-lg hover:bg-slate-500 text-xs font-bold"
                       title="Cancel (Esc)"
                     >
                       <FaTimes /> Cancel
@@ -4780,7 +4828,7 @@ const CollectionDetails = () => {
 
                 {/* Counter Sales Bill Search */}
                 <div className="mb-4">
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Search Counter Sales Bill *</label>
+                  <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Search Counter Sales Bill *</label>
                   <div className="relative">
                     <input
                       ref={firstInputRef}
@@ -4791,22 +4839,22 @@ const CollectionDetails = () => {
                         handleCounterSaleBillSearch(e.target.value);
                       }}
                       onFocus={() => counterSaleBillSearch && setShowCounterSaleBillDropdown(true)}
-                      className="w-full md:w-1/2 border border-gray-400 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-gray-500"
+                      className="w-full md:w-1/2 border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                       placeholder="Search by Bill Number or Customer Name..."
                     />
                     {showCounterSaleBillDropdown && counterSaleBills.length > 0 && (
-                      <div className="absolute z-20 w-full md:w-1/2 bg-white border border-gray-400 rounded mt-1 max-h-48 overflow-y-auto shadow-lg">
+                      <div className="absolute z-20 w-full md:w-1/2 bg-white border border-slate-300 rounded mt-1 max-h-48 overflow-y-auto shadow-lg">
                         {counterSaleBills.map((bill) => (
                           <div
                             key={bill._id}
                             onClick={() => handleSelectCounterSaleBill(bill, 'billCancelled')}
-                            className="px-3 py-2 cursor-pointer text-sm border-b border-gray-200 hover:bg-gray-100"
+                            className="px-3 py-2 cursor-pointer text-sm border-b border-slate-200 hover:bg-indigo-50/40"
                           >
                             <div className="flex justify-between items-center">
                               <span className="font-medium">{bill.orderNumber}</span>
-                              <span className="text-xs text-gray-600 font-bold">{formatCurrency(bill.totalAmount)}</span>
+                              <span className="text-xs text-slate-500 font-bold">{formatCurrency(bill.totalAmount)}</span>
                             </div>
-                            <div className="text-gray-500 text-xs">{bill.customerName} • {bill.customerPhone}</div>
+                            <div className="text-slate-400 text-xs">{bill.customerName} • {bill.customerPhone}</div>
                           </div>
                         ))}
                       </div>
@@ -4816,15 +4864,15 @@ const CollectionDetails = () => {
 
                 {/* Selected Bill Info */}
                 {selectedCounterSaleBill && (
-                  <div className="mb-4 bg-white border border-gray-300 rounded p-3">
+                  <div className="mb-4 bg-white border border-slate-200 rounded-lg shadow-sm p-3">
                     <div className="flex justify-between items-start">
                       <div>
-                        <div className="text-sm font-bold text-gray-900">{selectedCounterSaleBill.orderNumber}</div>
-                        <div className="text-xs text-gray-600">{selectedCounterSaleBill.customerName} • {selectedCounterSaleBill.customerPhone}</div>
+                        <div className="text-sm font-bold text-slate-800">{selectedCounterSaleBill.orderNumber}</div>
+                        <div className="text-xs text-slate-500">{selectedCounterSaleBill.customerName} • {selectedCounterSaleBill.customerPhone}</div>
                       </div>
                       <div className="text-right">
-                        <div className="text-xs text-gray-500">Bill Amount</div>
-                        <div className="text-sm font-bold text-gray-600">{formatCurrency(selectedCounterSaleBill.totalAmount)}</div>
+                        <div className="text-xs text-slate-400">Bill Amount</div>
+                        <div className="text-sm font-bold text-slate-500">{formatCurrency(selectedCounterSaleBill.totalAmount)}</div>
                       </div>
                     </div>
                   </div>
@@ -4833,28 +4881,28 @@ const CollectionDetails = () => {
                 {/* Cancelled Amount Input */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-bold text-gray-600 mb-1">Cancelled Amount *</label>
+                    <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Cancelled Amount *</label>
                     <input
                       type="number"
                       value={billCancelledForm.cancelledAmount}
                       onChange={(e) => setBillCancelledForm({ ...billCancelledForm, cancelledAmount: e.target.value })}
                       onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddBillCancelled)}
-                      className="w-full border border-gray-400 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-gray-500"
+                      className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                       placeholder="Enter cancelled amount"
                       min="0"
                     />
-                    <div className="text-xs text-gray-500 mt-1">
+                    <div className="text-xs text-slate-400 mt-1">
                       Only enter the amount to be cancelled (partial cancellation allowed)
                     </div>
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-gray-600 mb-1">Remarks</label>
+                    <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Remarks</label>
                     <input
                       type="text"
                       value={billCancelledForm.remarks}
                       onChange={(e) => setBillCancelledForm({ ...billCancelledForm, remarks: e.target.value })}
                       onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddBillCancelled)}
-                      className="w-full border border-gray-400 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-gray-500"
+                      className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                       placeholder="Optional remarks"
                     />
                   </div>
@@ -4864,13 +4912,13 @@ const CollectionDetails = () => {
 
             {/* Bill Cancelled List */}
             {billCancelledAllocations.length === 0 && !isAddingNew ? (
-              <div className="p-4 text-center text-gray-500 text-sm">
-                No bill cancellations allocated yet. Press <kbd className="px-1 bg-gray-200 rounded font-mono">+</kbd> to add.
+              <div className="p-4 text-center text-slate-400 text-sm">
+                No bill cancellations allocated yet. Press <kbd className="px-1 bg-slate-200 rounded font-mono">+</kbd> to add.
               </div>
             ) : (
-              <div className="divide-y divide-gray-200">
+              <div className="divide-y divide-slate-200">
                 {/* Header */}
-                <div className="grid grid-cols-12 gap-2 p-2 bg-gray-100 text-xs font-bold text-gray-600 sticky top-0">
+                <div className="grid grid-cols-12 gap-2 p-2 bg-gradient-to-r from-slate-50 to-slate-100 text-[11px] font-semibold text-slate-500 uppercase tracking-wider sticky top-0">
                   <div className="col-span-2">Bill Number</div>
                   <div className="col-span-3">Customer</div>
                   <div className="col-span-2">Bill Amount</div>
@@ -4880,26 +4928,26 @@ const CollectionDetails = () => {
                 </div>
                 {/* Rows */}
                 {billCancelledAllocations.map((item, index) => (
-                  <div key={item.id || index} className="grid grid-cols-12 gap-2 p-2 hover:bg-gray-100 items-center">
-                    <div className="col-span-2 text-xs font-mono text-gray-900">{item.orderNumber || '-'}</div>
+                  <div key={item.id || index} className="grid grid-cols-12 gap-2 p-2 hover:bg-indigo-50/40 items-center">
+                    <div className="col-span-2 text-xs font-mono text-slate-800">{item.orderNumber || '-'}</div>
                     <div className="col-span-3 text-xs">
-                      <div className="font-medium text-gray-900">{item.customerName || '-'}</div>
-                      <div className="text-gray-500">{item.customerPhone || ''}</div>
+                      <div className="font-medium text-slate-800">{item.customerName || '-'}</div>
+                      <div className="text-slate-400">{item.customerPhone || ''}</div>
                     </div>
-                    <div className="col-span-2 text-xs font-bold text-gray-700">
+                    <div className="col-span-2 text-xs font-bold text-slate-600">
                       {formatCurrency(item.originalAmount || 0)}
                     </div>
-                    <div className="col-span-2 text-xs font-bold text-gray-600">
+                    <div className="col-span-2 text-xs font-bold text-slate-500">
                       {formatCurrency(item.cancelledAmount || 0)}
                     </div>
-                    <div className="col-span-2 text-xs text-gray-600 truncate" title={item.remarks || ''}>
+                    <div className="col-span-2 text-xs text-slate-500 truncate" title={item.remarks || ''}>
                       {item.remarks || '-'}
                     </div>
                     <div className="col-span-1">
                       {!isAlreadySegregated && (
                         <button
                           onClick={() => handleDeleteBillCancelled(item.id)}
-                          className="text-gray-600 hover:text-gray-800"
+                          className="text-slate-500 hover:text-slate-700"
                           title="Delete"
                         >
                           <FaTrash className="text-xs" />
@@ -4916,24 +4964,24 @@ const CollectionDetails = () => {
         {/* Expense Tab */}
         {activeTab === 'expense' && (
           <div className="p-3">
-            <div className="text-sm font-bold text-gray-900 mb-2">Daily Expense</div>
+            <div className="text-sm font-bold text-slate-800 mb-2"><span className="text-indigo-600 mr-1.5">&#9632;</span> Daily Expense</div>
             
             {/* Driver Submitted Expenses - New Multiple Expense Format */}
             {collection?.commonCollection?.expenses && collection.commonCollection.expenses.length > 0 ? (
               <div className="space-y-3">
                 {/* Total Summary Card */}
-                <div className="bg-gray-50 border border-gray-300 rounded p-3">
+                <div className="bg-slate-50 border border-slate-200 rounded p-3">
                   <div className="flex items-center justify-between mb-2">
                     <div className="flex items-center gap-2">
-                      <FaMoneyBill className="text-gray-700" />
-                      <span className="text-xs font-bold text-gray-800">Driver Expenses</span>
+                      <FaMoneyBill className="text-slate-600" />
+                      <span className="text-xs font-bold text-slate-700">Driver Expenses</span>
                     </div>
-                    <div className="text-lg font-bold text-gray-900">
+                    <div className="text-lg font-bold text-slate-800">
                       {formatCurrency(collection.commonCollection.totalExpenseAmount || 
                         collection.commonCollection.expenses.reduce((sum, exp) => sum + (exp.amount || 0), 0))}
                     </div>
                   </div>
-                  <div className="text-xs text-gray-600">
+                  <div className="text-xs text-slate-500">
                     {collection.commonCollection.expenses.length} expense{collection.commonCollection.expenses.length !== 1 ? 's' : ''} submitted by driver
                   </div>
                 </div>
@@ -4941,7 +4989,7 @@ const CollectionDetails = () => {
                 {/* Individual Expense Items */}
                 <div className="space-y-2">
                   {collection.commonCollection.expenses.map((expense, index) => (
-                    <div key={index} className="bg-white border border-gray-200 rounded p-2 flex items-center justify-between">
+                    <div key={index} className="bg-white border border-slate-200 rounded-lg shadow-sm p-2 flex items-center justify-between">
                       <div className="flex items-center gap-2">
                         <div className={`w-2 h-2 rounded-full ${
                           expense.category === 'COIN' ? 'bg-yellow-500' :
@@ -4951,67 +4999,67 @@ const CollectionDetails = () => {
                           expense.category === '10 LODER' ? 'bg-purple-500' :
                           expense.category === 'Office Supplies' ? 'bg-blue-500' :
                           expense.category === 'Transport' ? 'bg-green-500' :
-                          expense.category === 'Maintenance' ? 'bg-gray-500' :
+                          expense.category === 'Maintenance' ? 'bg-slate-500' :
                           expense.category === 'Utilities' ? 'bg-cyan-500' :
                           expense.category === 'Salary Advance' ? 'bg-pink-500' :
                           expense.category === 'Petty Cash' ? 'bg-indigo-500' :
-                          'bg-gray-400'
+                          'bg-slate-400'
                         }`}></div>
                         <div>
-                          <div className="text-xs font-medium text-gray-800">{expense.category}</div>
+                          <div className="text-xs font-medium text-slate-700">{expense.category}</div>
                           {expense.description && (
-                            <div className="text-xs text-gray-500">{expense.description}</div>
+                            <div className="text-xs text-slate-400">{expense.description}</div>
                           )}
                         </div>
                       </div>
-                      <div className="text-sm font-bold text-gray-700">{formatCurrency(expense.amount)}</div>
+                      <div className="text-sm font-bold text-slate-600">{formatCurrency(expense.amount)}</div>
                     </div>
                   ))}
                 </div>
 
                 {/* Expense Created Status */}
                 {expenseCreated && expenseData && (
-                  <div className="bg-gray-100 border border-gray-300 rounded p-2 flex items-center gap-2">
-                    <FaCheckCircle className="text-gray-600" />
-                    <span className="text-xs text-gray-700">Expense record created in system</span>
+                  <div className="bg-slate-100 border border-slate-200 rounded p-2 flex items-center gap-2">
+                    <FaCheckCircle className="text-slate-500" />
+                    <span className="text-xs text-slate-600">Expense record created in system</span>
                   </div>
                 )}
               </div>
             ) : expenseCreated && expenseData ? (
-              <div className="bg-gray-100 border border-gray-300 rounded p-3">
+              <div className="bg-slate-100 border border-slate-200 rounded p-3">
                 <div className="flex items-center gap-2 mb-2">
-                  <FaCheckCircle className="text-gray-600" />
-                  <span className="text-xs font-bold text-gray-800">Expense Created</span>
+                  <FaCheckCircle className="text-slate-500" />
+                  <span className="text-xs font-bold text-slate-700">Expense Created</span>
                 </div>
                 <div className="grid grid-cols-2 gap-2 text-xs">
                   <div>
-                    <div className="text-gray-500">Amount</div>
-                    <div className="font-bold text-gray-700">{formatCurrency(expenseData.amount)}</div>
+                    <div className="text-slate-400">Amount</div>
+                    <div className="font-bold text-slate-600">{formatCurrency(expenseData.amount)}</div>
                   </div>
                   <div>
-                    <div className="text-gray-500">Category</div>
-                    <div className="font-bold text-gray-900">{expenseData.category}</div>
+                    <div className="text-slate-400">Category</div>
+                    <div className="font-bold text-slate-800">{expenseData.category}</div>
                   </div>
                 </div>
               </div>
             ) : (collection?.commonCollection?.dailyExpenseAmount || 0) > 0 ? (
-              <div className="bg-gray-100 border border-gray-300 rounded p-3">
+              <div className="bg-slate-100 border border-slate-200 rounded p-3">
                 <div className="flex items-center gap-2 mb-2">
-                  <FaMoneyBill className="text-gray-600" />
-                  <span className="text-xs font-bold text-gray-800">Pending Expense (Legacy)</span>
+                  <FaMoneyBill className="text-slate-500" />
+                  <span className="text-xs font-bold text-slate-700">Pending Expense (Legacy)</span>
                 </div>
                 <div className="text-xs">
-                  <div className="font-bold text-gray-900 mb-1">{formatCurrency(collection?.commonCollection?.dailyExpenseAmount || 0)}</div>
-                  <div className="text-gray-600">Will be created when saving bifurcation</div>
+                  <div className="font-bold text-slate-800 mb-1">{formatCurrency(collection?.commonCollection?.dailyExpenseAmount || 0)}</div>
+                  <div className="text-slate-500">Will be created when saving bifurcation</div>
                 </div>
               </div>
             ) : (
-              <div className="bg-gray-50 border border-gray-200 rounded p-3">
+              <div className="bg-slate-50 border border-slate-200 rounded p-3">
                 <div className="flex items-center gap-2 mb-2">
-                  <FaMoneyBill className="text-gray-400" />
-                  <span className="text-xs font-bold text-gray-500">No Expenses</span>
+                  <FaMoneyBill className="text-slate-300" />
+                  <span className="text-xs font-bold text-slate-400">No Expenses</span>
                 </div>
-                <div className="text-xs text-gray-500">
+                <div className="text-xs text-slate-400">
                   No expenses submitted by driver for this collection
                 </div>
               </div>
@@ -5022,7 +5070,7 @@ const CollectionDetails = () => {
         {/* RGB Tab */}
         {activeTab === 'rgb' && (
           <div className="p-3">
-            <div className="text-sm font-bold text-gray-900 mb-2">RGB - Bottle Reconciliation</div>
+            <div className="text-sm font-bold text-slate-800 mb-2"><span className="text-indigo-600 mr-1.5">&#9632;</span> RGB - Bottle Reconciliation</div>
             
             {/* Calculate RGB values with fallback from items if stored value is 0 */}
             {/* ALL arithmetic done in PCS format (boxes.pieces, pack size 24) */}
@@ -5071,90 +5119,90 @@ const CollectionDetails = () => {
             {collection?.rgbCalculation && isAlreadySegregated ? (
               <div className="space-y-3">
                 {/* RGB Summary Card */}
-                <div className="bg-gray-100 border border-gray-300 rounded p-3">
+                <div className="bg-slate-100 border border-slate-200 rounded p-3">
                   <div className="flex items-center gap-2 mb-3">
-                    <FaCheckCircle className="text-gray-600" />
-                    <span className="text-xs font-bold text-gray-800">RGB Calculation Complete</span>
+                    <FaCheckCircle className="text-slate-500" />
+                    <span className="text-xs font-bold text-slate-700">RGB Calculation Complete</span>
                     {sellQty !== (collection?.rgbCalculation?.sellQty || 0) && (
-                      <span className="text-xs text-gray-600 ml-2">(Recalculated from items)</span>
+                      <span className="text-xs text-slate-500 ml-2">(Recalculated from items)</span>
                     )}
                   </div>
                   
                   {/* Main Metrics Grid — all values shown in pcs format */}
                   <div className="grid grid-cols-4 gap-2 text-xs mb-3">
-                    <div className="text-center bg-white rounded p-2 border border-gray-200">
-                      <div className="text-gray-500">RGB Load</div>
-                      <div className="font-bold text-gray-700 text-lg">{formatPcs(rgbLoaded)}</div>
+                    <div className="text-center bg-white rounded p-2 border border-slate-200">
+                      <div className="text-slate-400">RGB Load</div>
+                      <div className="font-bold text-slate-600 text-lg">{formatPcs(rgbLoaded)}</div>
                     </div>
-                    <div className="text-center bg-white rounded p-2 border border-gray-200">
-                      <div className="text-gray-500">Sell Qty</div>
-                      <div className="font-bold text-gray-700 text-lg">{formatPcs(sellQty)}</div>
+                    <div className="text-center bg-white rounded p-2 border border-slate-200">
+                      <div className="text-slate-400">Sell Qty</div>
+                      <div className="font-bold text-slate-600 text-lg">{formatPcs(sellQty)}</div>
                     </div>
-                    <div className="text-center bg-white rounded p-2 border border-gray-200">
-                      <div className="text-gray-500">Actual Return</div>
-                      <div className="font-bold text-gray-700 text-lg">{formatPcs(actualReturn)}</div>
+                    <div className="text-center bg-white rounded p-2 border border-slate-200">
+                      <div className="text-slate-400">Actual Return</div>
+                      <div className="font-bold text-slate-600 text-lg">{formatPcs(actualReturn)}</div>
                     </div>
-                    <div className="text-center bg-white rounded p-2 border border-gray-200">
-                      <div className="text-gray-500">Empty Field</div>
-                      <div className="font-bold text-gray-700 text-lg">{formatPcs(collection.rgbCalculation.emptyField || 0)}</div>
+                    <div className="text-center bg-white rounded p-2 border border-slate-200">
+                      <div className="text-slate-400">Empty Field</div>
+                      <div className="font-bold text-slate-600 text-lg">{formatPcs(collection.rgbCalculation.emptyField || 0)}</div>
                     </div>
                   </div>
                   
                   {/* Day-Wise and Cumulative */}
                   <div className="grid grid-cols-2 gap-3">
-                    <div className={`text-center rounded p-3 border ${dayWiseShort > 0 ? 'bg-gray-100 border-gray-300' : 'bg-gray-100 border-gray-300'}`}>
-                      <div className="text-gray-600 text-xs font-medium">Day-Wise Short/More</div>
-                      <div className={`font-bold text-xl ${dayWiseShort > 0 ? 'text-gray-700' : 'text-gray-700'}`}>
+                    <div className={`text-center rounded p-3 border ${dayWiseShort > 0 ? 'bg-slate-100 border-slate-200' : 'bg-slate-100 border-slate-200'}`}>
+                      <div className="text-slate-500 text-xs font-medium">Day-Wise Short/More</div>
+                      <div className={`font-bold text-xl ${dayWiseShort > 0 ? 'text-slate-600' : 'text-slate-600'}`}>
                         {dayWiseShort > 0 ? '-' : dayWiseShort < 0 ? '+' : ''}{formatPcs(Math.abs(dayWiseShort))}
                       </div>
-                      <div className="text-xs text-gray-500 mt-1">
+                      <div className="text-xs text-slate-400 mt-1">
                         {dayWiseShort > 0 ? 'Short (Missing)' : dayWiseShort < 0 ? 'More (Excess)' : 'Balanced'}
                       </div>
                     </div>
-                    <div className={`text-center rounded p-3 border ${cumulativeShort > 0 ? 'bg-gray-100 border-gray-300' : 'bg-gray-100 border-gray-300'}`}>
-                      <div className="text-gray-600 text-xs font-medium">Cumulative Short/More</div>
-                      <div className={`font-bold text-xl ${cumulativeShort > 0 ? 'text-gray-700' : 'text-gray-700'}`}>
+                    <div className={`text-center rounded p-3 border ${cumulativeShort > 0 ? 'bg-slate-100 border-slate-200' : 'bg-slate-100 border-slate-200'}`}>
+                      <div className="text-slate-500 text-xs font-medium">Cumulative Short/More</div>
+                      <div className={`font-bold text-xl ${cumulativeShort > 0 ? 'text-slate-600' : 'text-slate-600'}`}>
                         {cumulativeShort > 0 ? '-' : cumulativeShort < 0 ? '+' : ''}{formatPcs(Math.abs(cumulativeShort))}
                       </div>
-                      <div className="text-xs text-gray-500 mt-1">
+                      <div className="text-xs text-slate-400 mt-1">
                         {cumulativeShort > 0 ? 'Total Pending Recovery' : cumulativeShort < 0 ? 'Excess with Driver' : 'All Clear'}
                       </div>
                     </div>
                   </div>
                   
                   {/* Formula Display - PCS FORMAT */}
-                  <div className="mt-3 pt-2 border-t border-gray-200">
-                    <div className="text-xs text-gray-600 font-medium">Calculation (Boxes.Pcs, Pack=24):</div>
-                    <div className="text-xs text-gray-500 mt-1">
+                  <div className="mt-3 pt-2 border-t border-slate-200">
+                    <div className="text-xs text-slate-500 font-medium">Calculation (Boxes.Pcs, Pack=24):</div>
+                    <div className="text-xs text-slate-400 mt-1">
                       Day Short/More = Sell Qty − Actual Return = {formatPcs(sellQty)} − {formatPcs(actualReturn)} = {formatPcs(Math.abs(dayWiseShort))}
                     </div>
-                    <div className="text-xs text-gray-400 mt-0.5">
+                    <div className="text-xs text-slate-300 mt-0.5">
                       ({pcsToTotalPieces(sellQty)} pcs − {pcsToTotalPieces(actualReturn)} pcs = {Math.abs(pcsToTotalPieces(sellQty) - pcsToTotalPieces(actualReturn))} pcs)
                     </div>
-                    <div className="text-xs text-gray-400 italic">
+                    <div className="text-xs text-slate-300 italic">
                       Positive = Short (driver owes), Negative = More (excess returned)
                     </div>
                   </div>
                 </div>
               </div>
             ) : rgbData.calculated ? (
-              <div className="bg-gray-100 border border-gray-300 rounded p-3">
+              <div className="bg-slate-100 border border-slate-200 rounded p-3">
                 <div className="flex items-center gap-2 mb-3">
-                  <FaCheckCircle className="text-gray-600" />
-                  <span className="text-xs font-bold text-gray-800">Bottles Calculated</span>
+                  <FaCheckCircle className="text-slate-500" />
+                  <span className="text-xs font-bold text-slate-700">Bottles Calculated</span>
                 </div>
                 <div className="grid grid-cols-3 gap-2 text-xs">
                   <div className="text-center">
-                    <div className="text-gray-500">Received</div>
-                    <div className="font-bold text-gray-700 text-sm">{formatPcs(rgbData.emptyBottlesReceived)}</div>
+                    <div className="text-slate-400">Received</div>
+                    <div className="font-bold text-slate-600 text-sm">{formatPcs(rgbData.emptyBottlesReceived)}</div>
                   </div>
                   <div className="text-center">
-                    <div className="text-gray-500">Returned</div>
-                    <div className="font-bold text-gray-700 text-sm">{formatPcs(rgbData.emptyBottlesReturned)}</div>
+                    <div className="text-slate-400">Returned</div>
+                    <div className="font-bold text-slate-600 text-sm">{formatPcs(rgbData.emptyBottlesReturned)}</div>
                   </div>
                   <div className="text-center">
-                    <div className="text-gray-500">Net</div>
-                    <div className={`font-bold text-sm ${rgbData.netBottles >= 0 ? 'text-gray-700' : 'text-gray-700'}`}>
+                    <div className="text-slate-400">Net</div>
+                    <div className={`font-bold text-sm ${rgbData.netBottles >= 0 ? 'text-slate-600' : 'text-slate-600'}`}>
                       {rgbData.netBottles >= 0 ? '+' : ''}{formatPcs(Math.abs(rgbData.netBottles))}
                     </div>
                   </div>
@@ -5201,62 +5249,62 @@ const CollectionDetails = () => {
                 return (
                   <div className="space-y-3">
                     {/* Preview Header */}
-                    <div className="bg-gray-50 border border-gray-300 rounded p-3">
+                    <div className="bg-slate-50 border border-slate-200 rounded p-3">
                       <div className="flex items-center gap-2 mb-3">
-                        <FaWineBottle className="text-gray-700" />
-                        <span className="text-xs font-bold text-gray-800">RGB Preview (Before Save)</span>
-                        <span className="text-xs text-gray-600 bg-gray-200 px-2 py-0.5 rounded ml-auto">Effects run after saving</span>
+                        <FaWineBottle className="text-slate-600" />
+                        <span className="text-xs font-bold text-slate-700">RGB Preview (Before Save)</span>
+                        <span className="text-xs text-slate-500 bg-slate-200 px-2 py-0.5 rounded ml-auto">Effects run after saving</span>
                       </div>
                       
                       {previewSellQty > 0 ? (
                         <>
                           {/* Main Metrics Grid - Preview */}
                           <div className="grid grid-cols-3 gap-2 text-xs mb-3">
-                            <div className="text-center bg-white rounded p-2 border border-gray-300">
-                              <div className="text-gray-500">RGB Load</div>
-                              <div className="font-bold text-gray-700 text-lg">{formatPcs(previewRgbLoaded)}</div>
+                            <div className="text-center bg-white rounded p-2 border border-slate-200">
+                              <div className="text-slate-400">RGB Load</div>
+                              <div className="font-bold text-slate-600 text-lg">{formatPcs(previewRgbLoaded)}</div>
                             </div>
-                            <div className="text-center bg-white rounded p-2 border border-gray-300">
-                              <div className="text-gray-500">Sell Qty</div>
-                              <div className="font-bold text-gray-700 text-lg">{formatPcs(previewSellQty)}</div>
+                            <div className="text-center bg-white rounded p-2 border border-slate-200">
+                              <div className="text-slate-400">Sell Qty</div>
+                              <div className="font-bold text-slate-600 text-lg">{formatPcs(previewSellQty)}</div>
                             </div>
-                            <div className="text-center bg-white rounded p-2 border border-gray-300">
-                              <div className="text-gray-500">Empty Received</div>
-                              <div className="font-bold text-gray-700 text-lg">{formatPcs(previewEmptyReceived)}</div>
+                            <div className="text-center bg-white rounded p-2 border border-slate-200">
+                              <div className="text-slate-400">Empty Received</div>
+                              <div className="font-bold text-slate-600 text-lg">{formatPcs(previewEmptyReceived)}</div>
                             </div>
                           </div>
                           
                           {/* Preview Day-Wise Short */}
-                          <div className={`text-center rounded p-3 border ${previewDayWiseShort > 0 ? 'bg-red-50 border-red-300' : previewDayWiseShort < 0 ? 'bg-green-50 border-green-300' : 'bg-gray-100 border-gray-300'}`}>
-                            <div className="text-gray-600 text-xs font-medium">Day-Wise Short/More (Preview)</div>
-                            <div className={`font-bold text-xl ${previewDayWiseShort > 0 ? 'text-red-600' : previewDayWiseShort < 0 ? 'text-green-600' : 'text-gray-700'}`}>
+                          <div className={`text-center rounded p-3 border ${previewDayWiseShort > 0 ? 'bg-red-50 border-red-300' : previewDayWiseShort < 0 ? 'bg-green-50 border-green-300' : 'bg-slate-100 border-slate-200'}`}>
+                            <div className="text-slate-500 text-xs font-medium">Day-Wise Short/More (Preview)</div>
+                            <div className={`font-bold text-xl ${previewDayWiseShort > 0 ? 'text-red-600' : previewDayWiseShort < 0 ? 'text-green-600' : 'text-slate-600'}`}>
                               {previewDayWiseShort > 0 ? '-' : previewDayWiseShort < 0 ? '+' : ''}{formatPcs(Math.abs(previewDayWiseShort))}
                             </div>
-                            <div className="text-xs text-gray-500 mt-1">
+                            <div className="text-xs text-slate-400 mt-1">
                               {previewDayWiseShort > 0 ? 'Short (Driver owes bottles)' : previewDayWiseShort < 0 ? 'More (Excess returned)' : 'Balanced'}
                             </div>
                           </div>
                           
                           {/* Formula Display — PCS format */}
-                          <div className="mt-3 pt-2 border-t border-gray-300">
-                            <div className="text-xs text-gray-700 font-medium">Calculation (Boxes.Pcs, Pack=24):</div>
-                            <div className="text-xs text-gray-600 mt-1">
+                          <div className="mt-3 pt-2 border-t border-slate-200">
+                            <div className="text-xs text-slate-600 font-medium">Calculation (Boxes.Pcs, Pack=24):</div>
+                            <div className="text-xs text-slate-500 mt-1">
                               Day Short/More = Sell Qty − Empty Received = {formatPcs(previewSellQty)} − {formatPcs(previewEmptyReceived)} = {formatPcs(Math.abs(previewDayWiseShort))}
                             </div>
-                            <div className="text-xs text-gray-400 mt-0.5">
+                            <div className="text-xs text-slate-300 mt-0.5">
                               ({pcsToTotalPieces(previewSellQty)} pcs − {pcsToTotalPieces(previewEmptyReceived)} pcs = {Math.abs(pcsToTotalPieces(previewSellQty) - pcsToTotalPieces(previewEmptyReceived))} pcs)
                             </div>
                           </div>
                           
                           {/* Info Note */}
-                          <div className="mt-3 pt-2 border-t border-gray-300">
-                            <div className="text-xs text-gray-600 italic">
+                          <div className="mt-3 pt-2 border-t border-slate-200">
+                            <div className="text-xs text-slate-500 italic">
                               ⓘ This is a preview. Cumulative tracking & ledger effects will be applied after saving.
                             </div>
                           </div>
                         </>
                       ) : (
-                        <div className="text-xs text-gray-600">
+                        <div className="text-xs text-slate-500">
                           No RGB items found in this load. RGB calculation not applicable.
                         </div>
                       )}
@@ -5274,7 +5322,7 @@ const CollectionDetails = () => {
 
       {/* ========== STICKY BIFURCATION STATUS BAR - COMPACT ========== */}
       {!isAlreadySegregated && collection && (
-        <div className="sticky bottom-0 bg-gray-800 text-white shadow-lg z-30 border-t border-gray-600 -mx-3 mt-3">
+        <div className="sticky bottom-0 bg-slate-800 text-white shadow-lg z-30 border-t border-slate-600 -mx-3 mt-3">
           <div className="px-3 py-1.5">
             <div className="flex items-center justify-between gap-2 text-[11px]">
               
@@ -5291,7 +5339,7 @@ const CollectionDetails = () => {
                 </div>
               )}
 
-              <div className="h-4 w-px bg-gray-600"></div>
+              <div className="h-4 w-px bg-slate-600"></div>
 
               {/* COUNTER */}
               {collection.counterSalesCollection && (
@@ -5305,7 +5353,7 @@ const CollectionDetails = () => {
                   </span>
                   {/* Bill Cancel status - driver app handles this now, show as info only */}
                   {((collection?.counterSalesCollection?.billCancelItems || []).length > 0) && (
-                    <span className="px-1.5 py-0.5 rounded bg-gray-600 text-gray-200 text-xs">
+                    <span className="px-1.5 py-0.5 rounded bg-slate-600 text-slate-200 text-xs">
                       Cancel: ₹{(collection?.counterSalesCollection?.billCancelItems || [])
                         .reduce((sum, item) => sum + ((item.quantity || 0) * (item.price || 0)), 0).toLocaleString()} (Driver)
                     </span>
@@ -5313,7 +5361,7 @@ const CollectionDetails = () => {
                 </div>
               )}
 
-              <div className="h-4 w-px bg-gray-600"></div>
+              <div className="h-4 w-px bg-slate-600"></div>
 
               {/* COMMON */}
               {((collection?.commonCollection?.totalCreditReceived || 0) > 0 || (collection?.commonCollection?.totalBounceReceived || 0) > 0) && (
@@ -5333,7 +5381,7 @@ const CollectionDetails = () => {
               )}
 
               {/* STATUS */}
-              <div className={`ml-auto px-3 py-1 rounded font-bold ${isFullyBifurcated() ? 'bg-green-600' : 'bg-yellow-500 text-black'}`}>
+              <div className={`ml-auto px-3 py-1 rounded font-bold ${isFullyBifurcated() ? 'bg-green-600' : 'bg-yellow-500 text-slate-800'}`}>
                 {isFullyBifurcated() ? '✅ Ready to Submit' : '⏳ Pending'}
               </div>
             </div>
@@ -5344,8 +5392,8 @@ const CollectionDetails = () => {
       {/* Add Cheque Modal - Compact */}
       {showAddChequeModal && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-3">
-          <div className="bg-white rounded border border-gray-400 max-w-md w-full">
-            <div className="bg-gray-800 text-white px-3 py-2 flex items-center justify-between">
+          <div className="bg-white rounded-lg border border-slate-200 shadow-lg max-w-md w-full">
+            <div className="bg-slate-800 text-white px-3 py-2 flex items-center justify-between">
               <h3 className="text-sm font-bold">Add Cheque</h3>
               <button onClick={() => {
                 setShowAddChequeModal(false);
@@ -5356,9 +5404,9 @@ const CollectionDetails = () => {
             <div className="p-3 space-y-3">
               {/* Customer Selection */}
               <div>
-                <label className="block text-xs font-bold text-gray-700 mb-1">Shop</label>
+                <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Shop</label>
                 <div className="relative" ref={shopDropdownRef}>
-                  <FaSearch className="absolute left-2 top-2 text-gray-400 text-xs" />
+                  <FaSearch className="absolute left-2 top-2 text-slate-300 text-xs" />
                   <input
                     type="text"
                     value={shopSearchTerm || chequeForm.shopName}
@@ -5368,34 +5416,34 @@ const CollectionDetails = () => {
                       setChequeForm({ ...chequeForm, shopName: value });
                     }}
                     onFocus={() => shopSearchTerm && setShowShopDropdown(true)}
-                    className="w-full border border-gray-400 rounded pl-8 pr-2 py-1.5 text-xs"
+                    className="w-full border border-slate-200 rounded-lg pl-8 pr-2 py-1.5 text-xs"
                     placeholder="Search or type customer name..."
                   />
                   {showShopDropdown && filteredShops.length > 0 && (
-                    <div className="absolute z-10 w-full bg-white border border-gray-400 rounded mt-1 max-h-40 overflow-y-auto">
+                    <div className="absolute z-10 w-full bg-white border border-slate-300 rounded mt-1 max-h-40 overflow-y-auto">
                       {filteredShops.map(shop => (
                         <div
                           key={shop._id}
                           onClick={() => handleSelectShop(shop, 'cheque')}
-                          className="px-2 py-1.5 hover:bg-gray-100 cursor-pointer text-xs border-b border-gray-200"
+                          className="px-2 py-1.5 hover:bg-indigo-50/40 cursor-pointer text-xs border-b border-slate-200"
                         >
                           <div className="font-medium">{shop.shopName || shop.name}</div>
-                          <div className="text-gray-500">{shop.phone} • {shop.type}</div>
+                          <div className="text-slate-400">{shop.phone} • {shop.type}</div>
                         </div>
                       ))}
                     </div>
                   )}
                 </div>
-                <p className="text-xs text-gray-500 mt-0.5">If customer not found, it will be auto-created on save</p>
+                <p className="text-xs text-slate-400 mt-0.5">If customer not found, it will be auto-created on save</p>
               </div>
 
               {/* Bill Type Selection with Remaining Info */}
               <div>
-                <label className="block text-xs font-bold text-gray-700 mb-1">Bill Type</label>
+                <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Bill Type</label>
                 <select
                   value={chequeForm.billType}
                   onChange={(e) => setChequeForm({ ...chequeForm, billType: e.target.value })}
-                  className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs"
+                  className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs"
                 >
                   <option value="Picklist">Picklist</option>
                   <option value="Counter">Counter Sales</option>
@@ -5403,8 +5451,8 @@ const CollectionDetails = () => {
                 {/* Show remaining amount for selected bill type */}
                 <div className={`mt-1 px-2 py-1 rounded text-xs font-bold ${
                   (chequeForm.billType === 'Picklist' ? getSectionRemaining.picklist?.cheque : getSectionRemaining.counterSales?.cheque) === 0 
-                    ? 'bg-gray-100 text-gray-600' 
-                    : 'bg-gray-200 text-gray-800'
+                    ? 'bg-slate-100 text-slate-500' 
+                    : 'bg-slate-200 text-slate-700'
                 }`}>
                   💡 {chequeForm.billType} Cheque Remaining: ₹{(
                     chequeForm.billType === 'Picklist' 
@@ -5417,30 +5465,30 @@ const CollectionDetails = () => {
               {/* Cheque Details */}
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Cheque # (6 digits)</label>
+                  <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Cheque # (6 digits)</label>
                   <input
                     type="text"
                     inputMode="numeric"
                     pattern="[0-9]*"
                     value={chequeForm.chequeNumber}
                     onChange={(e) => setChequeForm({ ...chequeForm, chequeNumber: e.target.value.replace(/\D/g, '').slice(0, 6) })}
-                    className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs"
+                    className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs"
                     placeholder="123456"
                     maxLength={6}
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Amount</label>
+                  <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Amount</label>
                   <input
                     type="number"
                     value={chequeForm.amount}
                     onChange={(e) => setChequeForm({ ...chequeForm, amount: e.target.value })}
-                    className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs"
+                    className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs"
                     placeholder="0.00"
                   />
                   {/* Show remaining after this entry */}
                   {chequeForm.amount && (
-                    <div className="text-[10px] text-gray-500 mt-0.5">
+                    <div className="text-[10px] text-slate-400 mt-0.5">
                       After this: ₹{Math.max(0, (
                         chequeForm.billType === 'Picklist' 
                           ? (getSectionRemaining.picklist?.cheque || 0) 
@@ -5452,41 +5500,41 @@ const CollectionDetails = () => {
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Bank</label>
+                  <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Bank</label>
                   <input
                     type="text"
                     value={chequeForm.bankName}
                     onChange={(e) => setChequeForm({ ...chequeForm, bankName: e.target.value })}
-                    className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs"
+                    className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs"
                     placeholder="Bank name"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Cheque Date</label>
+                  <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Cheque Date</label>
                   <input
                     type="date"
                     value={chequeForm.chequeDate}
                     onChange={(e) => setChequeForm({ ...chequeForm, chequeDate: e.target.value })}
-                    className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs"
+                    className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs"
                   />
                 </div>
               </div>
 
               {/* Remarks */}
               <div>
-                <label className="block text-xs font-bold text-gray-700 mb-1">Remarks</label>
+                <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Remarks</label>
                 <input
                   type="text"
                   value={chequeForm.remarks}
                   onChange={(e) => setChequeForm({ ...chequeForm, remarks: e.target.value })}
-                  className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs"
+                  className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs"
                   placeholder="Optional notes..."
                 />
               </div>
 
               {/* Info Message */}
-              <div className="bg-gray-100 border border-gray-200 rounded p-2">
-                <p className="text-xs text-gray-800">
+              <div className="bg-slate-100 border border-slate-200 rounded p-2">
+                <p className="text-xs text-slate-700">
                   <span className="font-bold">Note:</span> Cheque will be stored in Cheque Management and Credit Ledger will be auto-updated for the selected party on save.
                 </p>
               </div>
@@ -5497,13 +5545,13 @@ const CollectionDetails = () => {
                   onClick={() => {
                     setShowAddChequeModal(false);
                   }}
-                  className="flex-1 px-3 py-1.5 border border-gray-400 rounded text-xs font-bold text-gray-700 hover:bg-gray-50"
+                  className="flex-1 px-3 py-1.5 border border-slate-300 rounded text-xs font-bold text-slate-600 hover:bg-slate-50"
                 >
                   Cancel
                 </button>
                 <button
                   onClick={handleAddCheque}
-                  className="flex-1 px-3 py-1.5 bg-gray-900 text-white rounded text-xs font-bold hover:bg-gray-800"
+                  className="flex-1 px-3 py-1.5 bg-indigo-600 text-white rounded-lg text-xs font-bold hover:bg-indigo-700"
                 >
                   Add Cheque
                 </button>
@@ -5516,8 +5564,8 @@ const CollectionDetails = () => {
       {/* Add Credit Modal - Compact */}
       {showAddCreditModal && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-3">
-          <div className="bg-white rounded border border-gray-400 max-w-lg w-full max-h-[90vh] overflow-y-auto">
-            <div className="bg-gray-800 text-white px-3 py-2 flex items-center justify-between sticky top-0 z-10">
+          <div className="bg-white rounded-lg border border-slate-200 shadow-lg max-w-lg w-full max-h-[90vh] overflow-y-auto">
+            <div className="bg-slate-800 text-white px-3 py-2 flex items-center justify-between sticky top-0 z-10">
               <h3 className="text-sm font-bold">Add Credit</h3>
               <button onClick={() => setShowAddCreditModal(false)} className="text-white/80 hover:text-white">
                 <FaTimes className="text-xs" />
@@ -5527,22 +5575,22 @@ const CollectionDetails = () => {
               {/* Date (Auto Today) */}
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Date</label>
+                  <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Date</label>
                   <input
                     type="date"
                     value={creditForm.creditDate || new Date().toISOString().split('T')[0]}
                     onChange={(e) => setCreditForm({ ...creditForm, creditDate: e.target.value })}
-                    className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs bg-gray-100"
+                    className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs bg-slate-100"
                     readOnly
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Invoice Number</label>
+                  <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Invoice Number</label>
                   <input
                     type="text"
                     value={creditForm.invoiceNumber}
                     onChange={(e) => setCreditForm({ ...creditForm, invoiceNumber: e.target.value })}
-                    className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs"
+                    className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs"
                     placeholder="Enter invoice #"
                   />
                 </div>
@@ -5550,9 +5598,9 @@ const CollectionDetails = () => {
 
               {/* Outlet Name */}
               <div>
-                <label className="block text-xs font-bold text-gray-700 mb-1">Outlet Name</label>
+                <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Outlet Name</label>
                 <div className="relative" ref={shopDropdownRef}>
-                  <FaSearch className="absolute left-2 top-2 text-gray-400 text-xs" />
+                  <FaSearch className="absolute left-2 top-2 text-slate-300 text-xs" />
                   <input
                     type="text"
                     value={shopSearchTerm || creditForm.shopName}
@@ -5562,34 +5610,34 @@ const CollectionDetails = () => {
                       setCreditForm({ ...creditForm, shopName: value });
                     }}
                     onFocus={() => shopSearchTerm && setShowShopDropdown(true)}
-                    className="w-full border border-gray-400 rounded pl-8 pr-2 py-1.5 text-xs"
+                    className="w-full border border-slate-200 rounded-lg pl-8 pr-2 py-1.5 text-xs"
                     placeholder="Search or type outlet name..."
                   />
                   {showShopDropdown && filteredShops.length > 0 && (
-                    <div className="absolute z-10 w-full bg-white border border-gray-400 rounded mt-1 max-h-40 overflow-y-auto">
+                    <div className="absolute z-10 w-full bg-white border border-slate-300 rounded mt-1 max-h-40 overflow-y-auto">
                       {filteredShops.map(shop => (
                         <div
                           key={shop._id}
                           onClick={() => handleSelectShop(shop, 'credit')}
-                          className="px-2 py-1.5 hover:bg-gray-100 cursor-pointer text-xs border-b border-gray-200"
+                          className="px-2 py-1.5 hover:bg-indigo-50/40 cursor-pointer text-xs border-b border-slate-200"
                         >
                           <div className="font-medium">{shop.shopName || shop.name}</div>
-                          <div className="text-gray-500">{shop.phone} • {shop.type}</div>
+                          <div className="text-slate-400">{shop.phone} • {shop.type}</div>
                         </div>
                       ))}
                     </div>
                   )}
                 </div>
-                <p className="text-xs text-gray-500 mt-0.5">If outlet not found, it will be auto-created on save</p>
+                <p className="text-xs text-slate-400 mt-0.5">If outlet not found, it will be auto-created on save</p>
               </div>
 
               {/* Bill Type */}
               <div>
-                <label className="block text-xs font-bold text-gray-700 mb-1">Bill Type</label>
+                <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Bill Type</label>
                 <select
                   value={creditForm.billType}
                   onChange={(e) => setCreditForm({ ...creditForm, billType: e.target.value })}
-                  className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs"
+                  className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs"
                 >
                   <option value="Picklist">Picklist</option>
                   <option value="Counter">Counter Sales</option>
@@ -5597,8 +5645,8 @@ const CollectionDetails = () => {
                 {/* Show remaining amount for selected bill type */}
                 <div className={`mt-1 px-2 py-1 rounded text-xs font-bold ${
                   (creditForm.billType === 'Picklist' ? getSectionRemaining.picklist?.credit : getSectionRemaining.counterSales?.credit) === 0 
-                    ? 'bg-gray-100 text-gray-600' 
-                    : 'bg-gray-200 text-gray-800'
+                    ? 'bg-slate-100 text-slate-500' 
+                    : 'bg-slate-200 text-slate-700'
                 }`}>
                   💡 {creditForm.billType} Credit Remaining: ₹{(
                     creditForm.billType === 'Picklist' 
@@ -5611,17 +5659,17 @@ const CollectionDetails = () => {
               {/* Amount Fields */}
               <div>
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Credit Amount *</label>
+                  <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Credit Amount *</label>
                   <input
                     type="number"
                     value={creditForm.creditAmount}
                     onChange={(e) => setCreditForm({ ...creditForm, creditAmount: e.target.value })}
-                    className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs"
+                    className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs"
                     placeholder="0.00"
                   />
                   {/* Show remaining after this entry */}
                   {creditForm.creditAmount && (
-                    <div className="text-[10px] text-gray-500 mt-0.5">
+                    <div className="text-[10px] text-slate-400 mt-0.5">
                       After this: ₹{Math.max(0, (
                         creditForm.billType === 'Picklist' 
                           ? (getSectionRemaining.picklist?.credit || 0) 
@@ -5635,22 +5683,22 @@ const CollectionDetails = () => {
               {/* Driver and MGR */}
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Driver (Submitter)</label>
+                  <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Driver (Submitter)</label>
                   <input
                     type="text"
                     value={creditForm.driverName || collection?.driverId?.name || collection?.driverName || ''}
                     onChange={(e) => setCreditForm({ ...creditForm, driverName: e.target.value })}
-                    className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs bg-gray-50"
+                    className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs bg-slate-50"
                     placeholder="Driver/Salesman name"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">MGR (Route)</label>
+                  <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">MGR (Route)</label>
                   <input
                     type="text"
                     value={creditForm.mgr || collection?.driverLoadId?.route || collection?.driverLoadId?.pickListId?.route || collection?.picklistCollection?.route || collection?.dispatchId?.routeName || ''}
                     onChange={(e) => setCreditForm({ ...creditForm, mgr: e.target.value })}
-                    className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs bg-gray-50"
+                    className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs bg-slate-50"
                     placeholder="MGR/Route"
                   />
                 </div>
@@ -5658,12 +5706,12 @@ const CollectionDetails = () => {
 
               {/* Remarks */}
               <div>
-                <label className="block text-xs font-bold text-gray-700 mb-1">Remarks</label>
+                <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Remarks</label>
                 <input
                   type="text"
                   value={creditForm.remarks}
                   onChange={(e) => setCreditForm({ ...creditForm, remarks: e.target.value })}
-                  className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs"
+                  className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs"
                   placeholder="Optional notes..."
                 />
               </div>
@@ -5671,13 +5719,13 @@ const CollectionDetails = () => {
               <div className="flex gap-2 pt-2">
                 <button
                   onClick={() => setShowAddCreditModal(false)}
-                  className="flex-1 px-3 py-1.5 border border-gray-400 rounded text-xs font-bold text-gray-700 hover:bg-gray-50"
+                  className="flex-1 px-3 py-1.5 border border-slate-300 rounded text-xs font-bold text-slate-600 hover:bg-slate-50"
                 >
                   Cancel
                 </button>
                 <button
                   onClick={handleAddCredit}
-                  className="flex-1 px-3 py-1.5 bg-gray-900 text-white rounded text-xs font-bold hover:bg-gray-800"
+                  className="flex-1 px-3 py-1.5 bg-indigo-600 text-white rounded-lg text-xs font-bold hover:bg-indigo-700"
                 >
                   Add Credit
                 </button>
@@ -5690,8 +5738,8 @@ const CollectionDetails = () => {
       {/* Add Credit Received Modal */}
       {showAddCreditReceivedModal && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-3">
-          <div className="bg-white rounded border border-gray-400 max-w-lg w-full max-h-[90vh] overflow-y-auto">
-            <div className="bg-gray-800 text-white px-3 py-2 flex items-center justify-between sticky top-0 z-10">
+          <div className="bg-white rounded-lg border border-slate-200 shadow-lg max-w-lg w-full max-h-[90vh] overflow-y-auto">
+            <div className="bg-slate-800 text-white px-3 py-2 flex items-center justify-between sticky top-0 z-10">
               <h3 className="text-sm font-bold">Add Credit Received</h3>
               <button onClick={() => setShowAddCreditReceivedModal(false)} className="text-white/80 hover:text-white">
                 <FaTimes className="text-xs" />
@@ -5700,9 +5748,9 @@ const CollectionDetails = () => {
             <div className="p-3 space-y-2">
               {/* Shop Selection */}
               <div>
-                <label className="block text-xs font-bold text-gray-700 mb-1">Shop</label>
+                <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Shop</label>
                 <div className="relative" ref={shopDropdownRef}>
-                  <FaSearch className="absolute left-2 top-2 text-gray-400 text-xs" />
+                  <FaSearch className="absolute left-2 top-2 text-slate-300 text-xs" />
                   <input
                     type="text"
                     value={shopSearchTerm || creditReceivedForm.shopName}
@@ -5712,19 +5760,19 @@ const CollectionDetails = () => {
                       setCreditReceivedForm({ ...creditReceivedForm, shopName: value });
                     }}
                     onFocus={() => shopSearchTerm && setShowShopDropdown(true)}
-                    className="w-full border border-gray-400 rounded pl-8 pr-2 py-1.5 text-xs"
+                    className="w-full border border-slate-200 rounded-lg pl-8 pr-2 py-1.5 text-xs"
                     placeholder="Search shop..."
                   />
                   {showShopDropdown && filteredShops.length > 0 && (
-                    <div className="absolute z-10 w-full bg-white border border-gray-400 rounded mt-1 max-h-40 overflow-y-auto">
+                    <div className="absolute z-10 w-full bg-white border border-slate-300 rounded mt-1 max-h-40 overflow-y-auto">
                       {filteredShops.map(shop => (
                         <div
                           key={shop._id}
                           onClick={() => handleSelectShop(shop, 'creditReceived')}
-                          className="px-2 py-1.5 hover:bg-gray-100 cursor-pointer text-xs border-b border-gray-200"
+                          className="px-2 py-1.5 hover:bg-indigo-50/40 cursor-pointer text-xs border-b border-slate-200"
                         >
                           <div className="font-medium">{shop.shopName || shop.name}</div>
-                          <div className="text-gray-500">{shop.phone} • {shop.type}</div>
+                          <div className="text-slate-400">{shop.phone} • {shop.type}</div>
                         </div>
                       ))}
                     </div>
@@ -5735,22 +5783,22 @@ const CollectionDetails = () => {
               {/* Amount Fields */}
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Cash Amount</label>
+                  <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Cash Amount</label>
                   <input
                     type="number"
                     value={creditReceivedForm.cashAmount}
                     onChange={(e) => setCreditReceivedForm({ ...creditReceivedForm, cashAmount: e.target.value })}
-                    className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs"
+                    className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs"
                     placeholder="0.00"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Cheque Amount</label>
+                  <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Cheque Amount</label>
                   <input
                     type="number"
                     value={creditReceivedForm.chequeAmount}
                     onChange={(e) => setCreditReceivedForm({ ...creditReceivedForm, chequeAmount: e.target.value })}
-                    className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs"
+                    className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs"
                     placeholder="0.00"
                   />
                 </div>
@@ -5758,38 +5806,38 @@ const CollectionDetails = () => {
 
               {/* Cheque Details (if cheque amount > 0) */}
               {parseFloat(creditReceivedForm.chequeAmount) > 0 && (
-                <div className="border border-gray-200 rounded p-2 bg-gray-100/50">
+                <div className="border border-slate-200 rounded p-2 bg-slate-100/50">
                   <div className="grid grid-cols-3 gap-2">
                     <div>
-                      <label className="block text-xs font-bold text-gray-700 mb-1">Cheque #</label>
+                      <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Cheque #</label>
                       <input
                         type="text"
                         inputMode="numeric"
                         pattern="[0-9]*"
                         value={creditReceivedForm.chequeNumber}
                         onChange={(e) => setCreditReceivedForm({ ...creditReceivedForm, chequeNumber: e.target.value.replace(/\D/g, '').slice(0, 6) })}
-                        className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs"
+                        className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs"
                         placeholder="123456"
                         maxLength={6}
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-bold text-gray-700 mb-1">Bank</label>
+                      <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Bank</label>
                       <input
                         type="text"
                         value={creditReceivedForm.bankName}
                         onChange={(e) => setCreditReceivedForm({ ...creditReceivedForm, bankName: e.target.value })}
-                        className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs"
+                        className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs"
                         placeholder="Bank name"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-bold text-gray-700 mb-1">Date</label>
+                      <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Date</label>
                       <input
                         type="date"
                         value={creditReceivedForm.chequeDate}
                         onChange={(e) => setCreditReceivedForm({ ...creditReceivedForm, chequeDate: e.target.value })}
-                        className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs"
+                        className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs"
                       />
                     </div>
                   </div>
@@ -5799,21 +5847,21 @@ const CollectionDetails = () => {
               {/* Date and Invoice Number */}
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Date</label>
+                  <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Date</label>
                   <input
                     type="date"
                     value={creditReceivedForm.creditDate || new Date().toISOString().split('T')[0]}
                     onChange={(e) => setCreditReceivedForm({ ...creditReceivedForm, creditDate: e.target.value })}
-                    className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs"
+                    className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Invoice Number</label>
+                  <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Invoice Number</label>
                   <input
                     type="text"
                     value={creditReceivedForm.invoiceNumber || ''}
                     onChange={(e) => setCreditReceivedForm({ ...creditReceivedForm, invoiceNumber: e.target.value })}
-                    className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs"
+                    className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs"
                     placeholder="Invoice #"
                   />
                 </div>
@@ -5822,22 +5870,22 @@ const CollectionDetails = () => {
               {/* Driver and MGR */}
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Driver (Salesman)</label>
+                  <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Driver (Salesman)</label>
                   <input
                     type="text"
                     value={creditReceivedForm.driverName || collection?.driverId?.name || collection?.driverName || ''}
                     onChange={(e) => setCreditReceivedForm({ ...creditReceivedForm, driverName: e.target.value })}
-                    className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs bg-gray-50"
+                    className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs bg-slate-50"
                     placeholder="Driver/Salesman name"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">MGR (Route)</label>
+                  <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">MGR (Route)</label>
                   <input
                     type="text"
                     value={creditReceivedForm.mgr || collection?.driverLoadId?.route || collection?.driverLoadId?.pickListId?.route || collection?.picklistCollection?.route || collection?.dispatchId?.routeName || ''}
                     onChange={(e) => setCreditReceivedForm({ ...creditReceivedForm, mgr: e.target.value })}
-                    className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs bg-gray-50"
+                    className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs bg-slate-50"
                     placeholder="MGR/Route"
                   />
                 </div>
@@ -5845,12 +5893,12 @@ const CollectionDetails = () => {
 
               {/* Remarks */}
               <div>
-                <label className="block text-xs font-bold text-gray-700 mb-1">Remarks</label>
+                <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Remarks</label>
                 <input
                   type="text"
                   value={creditReceivedForm.remarks}
                   onChange={(e) => setCreditReceivedForm({ ...creditReceivedForm, remarks: e.target.value })}
-                  className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs"
+                  className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs"
                   placeholder="Optional notes..."
                 />
               </div>
@@ -5858,13 +5906,13 @@ const CollectionDetails = () => {
               <div className="flex gap-2 pt-2">
                 <button
                   onClick={() => setShowAddCreditReceivedModal(false)}
-                  className="flex-1 px-3 py-1.5 border border-gray-400 rounded text-xs font-bold text-gray-700 hover:bg-gray-50"
+                  className="flex-1 px-3 py-1.5 border border-slate-300 rounded text-xs font-bold text-slate-600 hover:bg-slate-50"
                 >
                   Cancel
                 </button>
                 <button
                   onClick={handleAddCreditReceived}
-                  className="flex-1 px-3 py-1.5 bg-gray-900 text-white rounded text-xs font-bold hover:bg-gray-800"
+                  className="flex-1 px-3 py-1.5 bg-indigo-600 text-white rounded-lg text-xs font-bold hover:bg-indigo-700"
                 >
                   Add
                 </button>
@@ -5877,8 +5925,8 @@ const CollectionDetails = () => {
       {/* Add Bounce Received Modal */}
       {showAddBounceReceivedModal && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-3">
-          <div className="bg-white rounded border border-gray-400 max-w-lg w-full max-h-[90vh] overflow-y-auto">
-            <div className="bg-gray-800 text-white px-3 py-2 flex items-center justify-between sticky top-0 z-10">
+          <div className="bg-white rounded-lg border border-slate-200 shadow-lg max-w-lg w-full max-h-[90vh] overflow-y-auto">
+            <div className="bg-slate-800 text-white px-3 py-2 flex items-center justify-between sticky top-0 z-10">
               <h3 className="text-sm font-bold">Add Bounce Received</h3>
               <button onClick={() => setShowAddBounceReceivedModal(false)} className="text-white/80 hover:text-white">
                 <FaTimes className="text-xs" />
@@ -5887,9 +5935,9 @@ const CollectionDetails = () => {
             <div className="p-3 space-y-2">
               {/* Shop Selection */}
               <div>
-                <label className="block text-xs font-bold text-gray-700 mb-1">Shop</label>
+                <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Shop</label>
                 <div className="relative" ref={shopDropdownRef}>
-                  <FaSearch className="absolute left-2 top-2 text-gray-400 text-xs" />
+                  <FaSearch className="absolute left-2 top-2 text-slate-300 text-xs" />
                   <input
                     type="text"
                     value={shopSearchTerm || bounceReceivedForm.shopName}
@@ -5899,19 +5947,19 @@ const CollectionDetails = () => {
                       setBounceReceivedForm({ ...bounceReceivedForm, shopName: value });
                     }}
                     onFocus={() => shopSearchTerm && setShowShopDropdown(true)}
-                    className="w-full border border-gray-400 rounded pl-8 pr-2 py-1.5 text-xs"
+                    className="w-full border border-slate-200 rounded-lg pl-8 pr-2 py-1.5 text-xs"
                     placeholder="Search shop..."
                   />
                   {showShopDropdown && filteredShops.length > 0 && (
-                    <div className="absolute z-10 w-full bg-white border border-gray-400 rounded mt-1 max-h-40 overflow-y-auto">
+                    <div className="absolute z-10 w-full bg-white border border-slate-300 rounded mt-1 max-h-40 overflow-y-auto">
                       {filteredShops.map(shop => (
                         <div
                           key={shop._id}
                           onClick={() => handleSelectShop(shop, 'bounceReceived')}
-                          className="px-2 py-1.5 hover:bg-gray-100 cursor-pointer text-xs border-b border-gray-200"
+                          className="px-2 py-1.5 hover:bg-indigo-50/40 cursor-pointer text-xs border-b border-slate-200"
                         >
                           <div className="font-medium">{shop.shopName || shop.name}</div>
-                          <div className="text-gray-500">{shop.phone} • {shop.type}</div>
+                          <div className="text-slate-400">{shop.phone} • {shop.type}</div>
                         </div>
                       ))}
                     </div>
@@ -5922,22 +5970,22 @@ const CollectionDetails = () => {
               {/* Amount Fields */}
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Cash Amount</label>
+                  <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Cash Amount</label>
                   <input
                     type="number"
                     value={bounceReceivedForm.cashAmount}
                     onChange={(e) => setBounceReceivedForm({ ...bounceReceivedForm, cashAmount: e.target.value })}
-                    className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs"
+                    className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs"
                     placeholder="0.00"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Cheque Amount</label>
+                  <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Cheque Amount</label>
                   <input
                     type="number"
                     value={bounceReceivedForm.chequeAmount}
                     onChange={(e) => setBounceReceivedForm({ ...bounceReceivedForm, chequeAmount: e.target.value })}
-                    className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs"
+                    className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs"
                     placeholder="0.00"
                   />
                 </div>
@@ -5945,42 +5993,42 @@ const CollectionDetails = () => {
 
               {/* Cheque Details (if cheque amount > 0) */}
               {parseFloat(bounceReceivedForm.chequeAmount) > 0 && (
-                <div className="border border-gray-200 rounded p-2 bg-gray-100/50">
+                <div className="border border-slate-200 rounded p-2 bg-slate-100/50">
                   <div className="grid grid-cols-3 gap-2">
                     <div>
-                      <label className="block text-xs font-bold text-gray-700 mb-1">Cheque #</label>
+                      <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Cheque #</label>
                       <input
                         type="text"
                         inputMode="numeric"
                         pattern="[0-9]*"
                         value={bounceReceivedForm.chequeNumber}
                         onChange={(e) => setBounceReceivedForm({ ...bounceReceivedForm, chequeNumber: e.target.value.replace(/\D/g, '').slice(0, 6) })}
-                        className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs"
+                        className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs"
                         placeholder="123456"
                         maxLength={6}
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-bold text-gray-700 mb-1">Bank</label>
+                      <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Bank</label>
                       <input
                         type="text"
                         value={bounceReceivedForm.bankName}
                         onChange={(e) => setBounceReceivedForm({ ...bounceReceivedForm, bankName: e.target.value })}
-                        className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs"
+                        className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs"
                         placeholder="Bank name"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-bold text-gray-700 mb-1">Date</label>
+                      <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Date</label>
                       <input
                         type="date"
                         value={bounceReceivedForm.chequeDate}
                         onChange={(e) => setBounceReceivedForm({ ...bounceReceivedForm, chequeDate: e.target.value })}
-                        className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs"
+                        className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs"
                       />
                     </div>
                   </div>
-                  <p className="text-xs text-gray-700 mt-1">
+                  <p className="text-xs text-slate-600 mt-1">
                     <span className="font-bold">Note:</span> This cheque will be stored as a regular cheque (not bounce cheque).
                   </p>
                 </div>
@@ -5988,12 +6036,12 @@ const CollectionDetails = () => {
 
               {/* Remarks */}
               <div>
-                <label className="block text-xs font-bold text-gray-700 mb-1">Remarks</label>
+                <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Remarks</label>
                 <input
                   type="text"
                   value={bounceReceivedForm.remarks}
                   onChange={(e) => setBounceReceivedForm({ ...bounceReceivedForm, remarks: e.target.value })}
-                  className="w-full border border-gray-400 rounded px-2 py-1.5 text-xs"
+                  className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs"
                   placeholder="Optional notes..."
                 />
               </div>
@@ -6001,13 +6049,13 @@ const CollectionDetails = () => {
               <div className="flex gap-2 pt-2">
                 <button
                   onClick={() => setShowAddBounceReceivedModal(false)}
-                  className="flex-1 px-3 py-1.5 border border-gray-400 rounded text-xs font-bold text-gray-700 hover:bg-gray-50"
+                  className="flex-1 px-3 py-1.5 border border-slate-300 rounded text-xs font-bold text-slate-600 hover:bg-slate-50"
                 >
                   Cancel
                 </button>
                 <button
                   onClick={handleAddBounceReceived}
-                  className="flex-1 px-3 py-1.5 bg-gray-900 text-white rounded text-xs font-bold hover:bg-gray-800"
+                  className="flex-1 px-3 py-1.5 bg-indigo-600 text-white rounded-lg text-xs font-bold hover:bg-indigo-700"
                 >
                   Add
                 </button>
@@ -6021,17 +6069,17 @@ const CollectionDetails = () => {
       {showDenominationSourceModal && (
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50">
           <div className="bg-white rounded-lg shadow-2xl w-[400px]">
-            <div className="bg-gray-900 text-white px-4 py-3 flex justify-between items-center">
+            <div className="bg-indigo-600 text-white px-4 py-3 flex justify-between items-center">
               <h2 className="text-sm font-bold">Select Denomination Source to Edit</h2>
               <button 
                 onClick={() => setShowDenominationSourceModal(false)} 
-                className="text-white hover:text-gray-300"
+                className="text-white hover:text-slate-300"
               >
                 <FaTimes className="text-sm" />
               </button>
             </div>
             <div className="p-6 space-y-4">
-              <p className="text-xs text-gray-600 mb-4">Choose which denomination source you want to edit. This is important as it affects cash reconciliation.</p>
+              <p className="text-xs text-slate-500 mb-4">Choose which denomination source you want to edit. This is important as it affects cash reconciliation.</p>
               
               {/* Picklist Option */}
               <button
@@ -6051,16 +6099,16 @@ const CollectionDetails = () => {
                   setEditDenominations(picklistDenoms);
                   setShowEditDenominationModal(true);
                 }}
-                className="w-full p-4 border-2 border-gray-300 rounded-lg hover:border-gray-700 hover:bg-gray-50 transition text-left"
+                className="w-full p-4 border-2 border-slate-200 rounded-lg hover:border-indigo-500 hover:bg-indigo-50/40 transition text-left"
               >
                 <div className="flex items-start gap-3">
                   <div className="text-2xl">📦</div>
                   <div>
-                    <div className="font-bold text-gray-900 text-sm">PICKLIST Denominations</div>
-                    <div className="text-xs text-gray-600 mt-1">
+                    <div className="font-bold text-slate-800 text-sm">PICKLIST Denominations</div>
+                    <div className="text-xs text-slate-500 mt-1">
                       Edit cash denominations collected from Picklist collection
                     </div>
-                    <div className="text-[10px] text-gray-500 mt-2 font-mono">
+                    <div className="text-[10px] text-slate-400 mt-2 font-mono">
                       Current: ₹{(() => {
                         if (!collection?.picklistCollection?.cashCollection?.denominations) return '0';
                         const total = collection.picklistCollection.cashCollection.denominations.reduce((sum, d) => sum + ((d.noteValue || 0) * (d.noteCount || 0)), 0) + (collection.picklistCollection.cashCollection.coins || 0);
@@ -6107,16 +6155,16 @@ const CollectionDetails = () => {
                   setEditDenominations(commonDenoms);
                   setShowEditDenominationModal(true);
                 }}
-                className="w-full p-4 border-2 border-gray-300 rounded-lg hover:border-gray-700 hover:bg-gray-50 transition text-left"
+                className="w-full p-4 border-2 border-slate-200 rounded-lg hover:border-indigo-500 hover:bg-indigo-50/40 transition text-left"
               >
                 <div className="flex items-start gap-3">
                   <div className="text-2xl">💰</div>
                   <div>
-                    <div className="font-bold text-gray-900 text-sm">COMMON Denominations</div>
-                    <div className="text-xs text-gray-600 mt-1">
+                    <div className="font-bold text-slate-800 text-sm">COMMON Denominations</div>
+                    <div className="text-xs text-slate-500 mt-1">
                       Edit cash denominations from Credit Received + Bounce Received
                     </div>
-                    <div className="text-[10px] text-gray-500 mt-2 font-mono">
+                    <div className="text-[10px] text-slate-400 mt-2 font-mono">
                       Current: ₹{(() => {
                         let total = 0;
                         if (collection?.commonCollection?.combinedCashDenominations?.length > 0) {
@@ -6136,10 +6184,10 @@ const CollectionDetails = () => {
                 </div>
               </button>
 
-              <div className="pt-2 border-t border-gray-200">
+              <div className="pt-2 border-t border-slate-200">
                 <button
                   onClick={() => setShowDenominationSourceModal(false)}
-                  className="w-full px-3 py-2 bg-gray-100 border border-gray-300 rounded text-xs font-bold text-gray-700 hover:bg-gray-200"
+                  className="w-full px-3 py-2 bg-slate-100 border border-slate-200 rounded text-xs font-bold text-slate-600 hover:bg-slate-100"
                 >
                   Cancel
                 </button>
@@ -6153,11 +6201,11 @@ const CollectionDetails = () => {
       {showEditDenominationModal && (
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50">
           <div className="bg-white rounded-lg shadow-2xl w-[450px] max-h-[90vh] overflow-y-auto">
-            <div className="bg-gray-900 text-white px-4 py-2.5 flex justify-between items-center sticky top-0">
+            <div className="bg-indigo-600 text-white px-4 py-2.5 flex justify-between items-center sticky top-0">
               <h2 className="text-sm font-bold">Edit Cash Denominations - {denominationSource === 'picklist' ? '📦 PICKLIST' : '💰 COMMON'}</h2>
               <button 
                 onClick={() => setShowEditDenominationModal(false)} 
-                className="text-white hover:text-gray-300"
+                className="text-white hover:text-slate-300"
               >
                 <FaTimes className="text-sm" />
               </button>
@@ -6165,10 +6213,10 @@ const CollectionDetails = () => {
             <div className="p-4 space-y-4">
               <div className="grid grid-cols-2 gap-3">
                 {[2000, 500, 200, 100, 50, 20, 10].map(noteValue => (
-                  <div key={noteValue} className="flex items-center justify-between border border-gray-300 rounded p-2 bg-gray-50">
-                    <span className="text-sm font-bold text-gray-700">₹{noteValue}</span>
+                  <div key={noteValue} className="flex items-center justify-between border border-slate-200 rounded p-2 bg-slate-50">
+                    <span className="text-sm font-bold text-slate-600">₹{noteValue}</span>
                     <div className="flex items-center gap-2">
-                      <span className="text-xs text-gray-500">×</span>
+                      <span className="text-xs text-slate-400">×</span>
                       <input
                         type="number"
                         min="0"
@@ -6177,18 +6225,18 @@ const CollectionDetails = () => {
                           ...editDenominations,
                           [noteValue]: parseInt(e.target.value) || 0
                         })}
-                        className="w-16 border border-gray-400 rounded px-2 py-1 text-sm text-center font-medium"
+                        className="w-16 border border-slate-200 rounded-lg px-2 py-1 text-sm text-center font-medium"
                       />
-                      <span className="text-xs text-gray-700 font-medium w-16 text-right">
+                      <span className="text-xs text-slate-600 font-medium w-16 text-right">
                         ₹{((editDenominations[noteValue] || 0) * noteValue).toLocaleString()}
                       </span>
                     </div>
                   </div>
                 ))}
-                <div className="flex items-center justify-between border border-gray-300 rounded p-2 bg-gray-50">
-                  <span className="text-sm font-bold text-gray-700">Coins</span>
+                <div className="flex items-center justify-between border border-slate-200 rounded p-2 bg-slate-50">
+                  <span className="text-sm font-bold text-slate-600">Coins</span>
                   <div className="flex items-center gap-2">
-                    <span className="text-xs text-gray-500">₹</span>
+                    <span className="text-xs text-slate-400">₹</span>
                     <input
                       type="number"
                       min="0"
@@ -6197,9 +6245,9 @@ const CollectionDetails = () => {
                         ...editDenominations,
                         coins: parseInt(e.target.value) || 0
                       })}
-                      className="w-16 border border-gray-400 rounded px-2 py-1 text-sm text-center font-medium"
+                      className="w-16 border border-slate-200 rounded-lg px-2 py-1 text-sm text-center font-medium"
                     />
-                    <span className="text-xs text-gray-700 font-medium w-16 text-right">
+                    <span className="text-xs text-slate-600 font-medium w-16 text-right">
                       ₹{(editDenominations.coins || 0).toLocaleString()}
                     </span>
                   </div>
@@ -6207,10 +6255,10 @@ const CollectionDetails = () => {
               </div>
 
               {/* Total Display */}
-              <div className="bg-gray-100 border border-gray-300 rounded p-3">
+              <div className="bg-slate-100 border border-slate-200 rounded p-3">
                 <div className="flex justify-between items-center">
-                  <span className="text-sm font-bold text-gray-800">TOTAL CASH</span>
-                  <span className="text-lg font-bold text-gray-700">
+                  <span className="text-sm font-bold text-slate-700">TOTAL CASH</span>
+                  <span className="text-lg font-bold text-slate-600">
                     ₹{(
                       [2000, 500, 200, 100, 50, 20, 10].reduce((sum, nv) => 
                         sum + ((editDenominations[nv] || 0) * nv), 0
@@ -6223,13 +6271,13 @@ const CollectionDetails = () => {
               <div className="flex gap-2 pt-2">
                 <button
                   onClick={() => setShowEditDenominationModal(false)}
-                  className="flex-1 px-3 py-2 border border-gray-400 rounded text-sm font-bold text-gray-700 hover:bg-gray-50"
+                  className="flex-1 px-3 py-2 border border-slate-300 rounded text-sm font-bold text-slate-600 hover:bg-slate-50"
                 >
                   Cancel
                 </button>
                 <button
                   onClick={handleSaveDenominations}
-                  className="flex-1 px-3 py-2 bg-gray-900 text-white rounded text-sm font-bold hover:bg-gray-800"
+                  className="flex-1 px-3 py-2 bg-indigo-600 text-white rounded-lg text-sm font-bold hover:bg-indigo-700"
                 >
                   <FaSave className="inline mr-1" /> Save Changes
                 </button>
@@ -6243,11 +6291,11 @@ const CollectionDetails = () => {
       {isEditingSourceData && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
           <div className="bg-white rounded-lg shadow-xl max-w-4xl w-full max-h-[90vh] overflow-y-auto m-4">
-            <div className="bg-gray-800 text-white px-4 py-3 flex justify-between items-center rounded-t-lg">
+            <div className="bg-slate-800 text-white px-4 py-3 flex justify-between items-center rounded-t-lg">
               <h3 className="text-sm font-bold">Edit Collection Source Data</h3>
               <button
                 onClick={() => setIsEditingSourceData(false)}
-                className="text-white hover:text-gray-300"
+                className="text-white hover:text-slate-300"
               >
                 <FaTimes />
               </button>
@@ -6266,13 +6314,13 @@ const CollectionDetails = () => {
               </div>
 
               {/* Picklist Collection Section */}
-              <div className="border border-gray-300 rounded p-3 bg-gray-50">
-                <h4 className="text-xs font-bold text-gray-800 mb-2 flex items-center gap-2">
-                  <FaFileInvoiceDollar className="text-gray-700" /> PICKLIST COLLECTION
+              <div className="border border-slate-200 rounded p-3 bg-slate-50">
+                <h4 className="text-xs font-bold text-slate-700 mb-2 flex items-center gap-2">
+                  <FaFileInvoiceDollar className="text-slate-600" /> PICKLIST COLLECTION
                 </h4>
                 <div className="grid grid-cols-5 gap-3">
                   <div>
-                    <label className="block text-xs text-gray-600 mb-1">Expected</label>
+                    <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Expected</label>
                     <input
                       type="number"
                       value={editSourceForm.picklistExpected}
@@ -6280,12 +6328,12 @@ const CollectionDetails = () => {
                         ...editSourceForm,
                         picklistExpected: e.target.value
                       })}
-                      className="w-full border border-gray-500 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-gray-500 bg-gray-200 font-bold"
+                      className="w-full border border-slate-300 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-slate-200 font-bold"
                       min="0"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs text-gray-600 mb-1">Cash</label>
+                    <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Cash</label>
                     <input
                       type="number"
                       value={editSourceForm.picklistCash}
@@ -6293,12 +6341,12 @@ const CollectionDetails = () => {
                         ...editSourceForm,
                         picklistCash: e.target.value
                       })}
-                      className="w-full border border-gray-400 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-gray-500"
+                      className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                       min="0"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs text-gray-600 mb-1">Cheque</label>
+                    <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Cheque</label>
                     <input
                       type="number"
                       value={editSourceForm.picklistCheque}
@@ -6306,12 +6354,12 @@ const CollectionDetails = () => {
                         ...editSourceForm,
                         picklistCheque: e.target.value
                       })}
-                      className="w-full border border-gray-400 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-gray-500"
+                      className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                       min="0"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs text-gray-600 mb-1">Credit</label>
+                    <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Credit</label>
                     <input
                       type="number"
                       value={editSourceForm.picklistCredit}
@@ -6319,12 +6367,12 @@ const CollectionDetails = () => {
                         ...editSourceForm,
                         picklistCredit: e.target.value
                       })}
-                      className="w-full border border-gray-400 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-gray-500"
+                      className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                       min="0"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs text-gray-600 mb-1">Bill Cancel</label>
+                    <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Bill Cancel</label>
                     <input
                       type="number"
                       value={editSourceForm.picklistBillCancel}
@@ -6332,12 +6380,12 @@ const CollectionDetails = () => {
                         ...editSourceForm,
                         picklistBillCancel: e.target.value
                       })}
-                      className="w-full border border-gray-400 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-gray-500"
+                      className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                       min="0"
                     />
                   </div>
                 </div>
-                <div className="mt-2 text-xs text-gray-700 flex justify-between">
+                <div className="mt-2 text-xs text-slate-600 flex justify-between">
                   <span>Accounted: <span className="font-bold">₹{((parseFloat(editSourceForm.picklistCash) || 0) + (parseFloat(editSourceForm.picklistCheque) || 0) + (parseFloat(editSourceForm.picklistCredit) || 0) + (parseFloat(editSourceForm.picklistBillCancel) || 0) + (parseFloat(editSourceForm.dailyExpenseAmount) || 0)).toLocaleString()}</span></span>
                   {(() => {
                     const variance = (parseFloat(editSourceForm.picklistExpected) || 0) - 
@@ -6353,9 +6401,9 @@ const CollectionDetails = () => {
                 </div>
 
                 {/* Picklist Bill Cancel Items Editor */}
-                <div className="mt-3 border-t border-gray-300 pt-2">
+                <div className="mt-3 border-t border-slate-200 pt-2">
                   <div className="flex justify-between items-center mb-1">
-                    <div className="text-xs text-gray-800 font-medium">📦 Picklist Bill Cancel Items</div>
+                    <div className="text-xs text-slate-700 font-medium">📦 Picklist Bill Cancel Items</div>
                   </div>
                   
                   {/* Add New Product Search */}
@@ -6370,11 +6418,11 @@ const CollectionDetails = () => {
                         }}
                         onFocus={() => setShowProductDropdown('picklist')}
                         placeholder="🔍 Search product to add..."
-                        className="flex-1 border border-gray-400 rounded px-2 py-1 text-xs focus:ring-2 focus:ring-gray-500"
+                        className="flex-1 border border-slate-200 rounded-lg px-2 py-1 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                       />
                     </div>
                     {showProductDropdown === 'picklist' && filteredProducts.length > 0 && (
-                      <div className="absolute z-10 w-full bg-white border border-gray-300 rounded shadow-lg max-h-40 overflow-y-auto mt-1">
+                      <div className="absolute z-10 w-full bg-white border border-slate-200 rounded shadow-lg max-h-40 overflow-y-auto mt-1">
                         {filteredProducts.map((product) => (
                           <div
                             key={product._id}
@@ -6393,10 +6441,10 @@ const CollectionDetails = () => {
                               setProductSearchTerm('');
                               setShowProductDropdown(null);
                             }}
-                            className="px-3 py-2 hover:bg-gray-100 cursor-pointer text-xs border-b border-gray-200"
+                            className="px-3 py-2 hover:bg-indigo-50/40 cursor-pointer text-xs border-b border-slate-200"
                           >
                             <span className="font-bold">{product.code}</span> - {product.name}
-                            <span className="text-gray-500 ml-2">₹{product.price}</span>
+                            <span className="text-slate-400 ml-2">₹{product.price}</span>
                           </div>
                         ))}
                       </div>
@@ -6404,21 +6452,21 @@ const CollectionDetails = () => {
                   </div>
                   
                   {editSourceForm.picklistBillCancelItems && editSourceForm.picklistBillCancelItems.length > 0 && (
-                    <table className="w-full text-xs border border-gray-300">
-                      <thead className="bg-gray-200">
+                    <table className="w-full text-xs border border-slate-200">
+                      <thead className="bg-gradient-to-r from-slate-50 to-slate-100">
                         <tr>
-                          <th className="border border-gray-300 px-2 py-1 text-left">Product</th>
-                          <th className="border border-gray-300 px-2 py-1 text-right w-20">Qty</th>
-                          <th className="border border-gray-300 px-2 py-1 text-right w-24">Price</th>
-                          <th className="border border-gray-300 px-2 py-1 text-right w-24">Total</th>
-                          <th className="border border-gray-300 px-2 py-1 w-12">×</th>
+                          <th className="border border-slate-200 px-2 py-1 text-left">Product</th>
+                          <th className="border border-slate-200 px-2 py-1 text-right w-20">Qty</th>
+                          <th className="border border-slate-200 px-2 py-1 text-right w-24">Price</th>
+                          <th className="border border-slate-200 px-2 py-1 text-right w-24">Total</th>
+                          <th className="border border-slate-200 px-2 py-1 w-12">×</th>
                         </tr>
                       </thead>
                       <tbody>
                         {editSourceForm.picklistBillCancelItems.map((item, idx) => (
                           <tr key={idx}>
-                            <td className="border border-gray-300 px-2 py-1">{item.productName || item.productCode || 'Unknown'}</td>
-                            <td className="border border-gray-300 px-1 py-1">
+                            <td className="border border-slate-200 px-2 py-1">{item.productName || item.productCode || 'Unknown'}</td>
+                            <td className="border border-slate-200 px-1 py-1">
                               <input
                                 type="number"
                                 value={item.quantity}
@@ -6433,7 +6481,7 @@ const CollectionDetails = () => {
                                 min="0"
                               />
                             </td>
-                            <td className="border border-gray-300 px-1 py-1">
+                            <td className="border border-slate-200 px-1 py-1">
                               <input
                                 type="number"
                                 value={item.price}
@@ -6448,10 +6496,10 @@ const CollectionDetails = () => {
                                 min="0"
                               />
                             </td>
-                            <td className="border border-gray-300 px-2 py-1 text-right font-bold">
+                            <td className="border border-slate-200 px-2 py-1 text-right font-bold">
                               ₹{((item.quantity || 0) * (item.price || 0)).toLocaleString()}
                             </td>
-                            <td className="border border-gray-300 px-1 py-1 text-center">
+                            <td className="border border-slate-200 px-1 py-1 text-center">
                               <button
                                 onClick={() => {
                                   const newItems = editSourceForm.picklistBillCancelItems.filter((_, i) => i !== idx);
@@ -6466,31 +6514,31 @@ const CollectionDetails = () => {
                           </tr>
                         ))}
                       </tbody>
-                      <tfoot className="bg-gray-200">
+                      <tfoot className="bg-slate-200">
                         <tr>
-                          <td colSpan="3" className="border border-gray-300 px-2 py-1 font-bold text-right">Total:</td>
-                          <td className="border border-gray-300 px-2 py-1 text-right font-bold">
+                          <td colSpan="3" className="border border-slate-200 px-2 py-1 font-bold text-right">Total:</td>
+                          <td className="border border-slate-200 px-2 py-1 text-right font-bold">
                             ₹{editSourceForm.picklistBillCancelItems.reduce((sum, i) => sum + ((i.quantity || 0) * (i.price || 0)), 0).toLocaleString()}
                           </td>
-                          <td className="border border-gray-300"></td>
+                          <td className="border border-slate-200"></td>
                         </tr>
                       </tfoot>
                     </table>
                   )}
                   {(!editSourceForm.picklistBillCancelItems || editSourceForm.picklistBillCancelItems.length === 0) && (
-                    <div className="text-xs text-gray-500 italic">No bill cancel items. Use search above to add products.</div>
+                    <div className="text-xs text-slate-400 italic">No bill cancel items. Use search above to add products.</div>
                   )}
                 </div>
               </div>
 
               {/* Counter Sales Collection Section */}
-              <div className="border border-gray-300 rounded p-3 bg-gray-50">
-                <h4 className="text-xs font-bold text-gray-800 mb-2 flex items-center gap-2">
-                  <FaStore className="text-gray-700" /> COUNTER SALES COLLECTION
+              <div className="border border-slate-200 rounded p-3 bg-slate-50">
+                <h4 className="text-xs font-bold text-slate-700 mb-2 flex items-center gap-2">
+                  <FaStore className="text-slate-600" /> COUNTER SALES COLLECTION
                 </h4>
                 {/* <div className="grid grid-cols-5 gap-3">
                   <div>
-                    <label className="block text-xs text-gray-600 mb-1">Expected</label>
+                    <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Expected</label>
                     <input
                       type="number"
                       value={editSourceForm.counterSalesExpected}
@@ -6498,12 +6546,12 @@ const CollectionDetails = () => {
                         ...editSourceForm,
                         counterSalesExpected: e.target.value
                       })}
-                      className="w-full border border-gray-500 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-gray-500 bg-gray-200 font-bold"
+                      className="w-full border border-slate-300 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-slate-200 font-bold"
                       min="0"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs text-gray-600 mb-1">Cash</label>
+                    <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Cash</label>
                     <input
                       type="number"
                       value={editSourceForm.counterSalesCash}
@@ -6511,12 +6559,12 @@ const CollectionDetails = () => {
                         ...editSourceForm,
                         counterSalesCash: e.target.value
                       })}
-                      className="w-full border border-gray-400 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-gray-500"
+                      className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                       min="0"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs text-gray-600 mb-1">Cheque</label>
+                    <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Cheque</label>
                     <input
                       type="number"
                       value={editSourceForm.counterSalesCheque}
@@ -6524,12 +6572,12 @@ const CollectionDetails = () => {
                         ...editSourceForm,
                         counterSalesCheque: e.target.value
                       })}
-                      className="w-full border border-gray-400 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-gray-500"
+                      className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                       min="0"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs text-gray-600 mb-1">Credit</label>
+                    <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Credit</label>
                     <input
                       type="number"
                       value={editSourceForm.counterSalesCredit}
@@ -6537,12 +6585,12 @@ const CollectionDetails = () => {
                         ...editSourceForm,
                         counterSalesCredit: e.target.value
                       })}
-                      className="w-full border border-gray-400 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-gray-500"
+                      className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                       min="0"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs text-gray-600 mb-1">Bill Cancel</label>
+                    <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Bill Cancel</label>
                     <input
                       type="number"
                       value={editSourceForm.counterSalesBillCancel}
@@ -6550,12 +6598,12 @@ const CollectionDetails = () => {
                         ...editSourceForm,
                         counterSalesBillCancel: e.target.value
                       })}
-                      className="w-full border border-gray-400 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-gray-500"
+                      className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                       min="0"
                     />
                   </div>
                 </div> */}
-                <div className="mt-2 text-xs text-gray-700 flex justify-between">
+                <div className="mt-2 text-xs text-slate-600 flex justify-between">
                   <span>Accounted: <span className="font-bold">₹{((parseFloat(editSourceForm.counterSalesCash) || 0) + (parseFloat(editSourceForm.counterSalesCheque) || 0) + (parseFloat(editSourceForm.counterSalesCredit) || 0) + (parseFloat(editSourceForm.counterSalesBillCancel) || 0)).toLocaleString()}</span></span>
                   {(() => {
                     const variance = (parseFloat(editSourceForm.counterSalesExpected) || 0) - 
@@ -6570,9 +6618,9 @@ const CollectionDetails = () => {
                 </div>
 
                 {/* Counter Bill Cancel Items Editor */}
-                <div className="mt-3 border-t border-gray-300 pt-2">
+                <div className="mt-3 border-t border-slate-200 pt-2">
                   <div className="flex justify-between items-center mb-1">
-                    <div className="text-xs text-gray-800 font-medium">🛒 Counter Bill Cancel Items</div>
+                    <div className="text-xs text-slate-700 font-medium">🛒 Counter Bill Cancel Items</div>
                   </div>
                   
                   {/* Add New Product Search */}
@@ -6587,11 +6635,11 @@ const CollectionDetails = () => {
                         }}
                         onFocus={() => setShowProductDropdown('counter')}
                         placeholder="🔍 Search product to add..."
-                        className="flex-1 border border-gray-400 rounded px-2 py-1 text-xs focus:ring-2 focus:ring-gray-500"
+                        className="flex-1 border border-slate-200 rounded-lg px-2 py-1 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                       />
                     </div>
                     {showProductDropdown === 'counter' && filteredProducts.length > 0 && (
-                      <div className="absolute z-10 w-full bg-white border border-gray-300 rounded shadow-lg max-h-40 overflow-y-auto mt-1">
+                      <div className="absolute z-10 w-full bg-white border border-slate-200 rounded shadow-lg max-h-40 overflow-y-auto mt-1">
                         {filteredProducts.map((product) => (
                           <div
                             key={product._id}
@@ -6610,10 +6658,10 @@ const CollectionDetails = () => {
                               setProductSearchTerm('');
                               setShowProductDropdown(null);
                             }}
-                            className="px-3 py-2 hover:bg-gray-100 cursor-pointer text-xs border-b border-gray-200"
+                            className="px-3 py-2 hover:bg-indigo-50/40 cursor-pointer text-xs border-b border-slate-200"
                           >
                             <span className="font-bold">{product.code}</span> - {product.name}
-                            <span className="text-gray-500 ml-2">₹{product.price}</span>
+                            <span className="text-slate-400 ml-2">₹{product.price}</span>
                           </div>
                         ))}
                       </div>
@@ -6621,21 +6669,21 @@ const CollectionDetails = () => {
                   </div>
                   
                   {editSourceForm.counterBillCancelItems && editSourceForm.counterBillCancelItems.length > 0 && (
-                    <table className="w-full text-xs border border-gray-300">
-                      <thead className="bg-gray-200">
+                    <table className="w-full text-xs border border-slate-200">
+                      <thead className="bg-gradient-to-r from-slate-50 to-slate-100">
                         <tr>
-                          <th className="border border-gray-300 px-2 py-1 text-left">Product</th>
-                          <th className="border border-gray-300 px-2 py-1 text-right w-20">Qty</th>
-                          <th className="border border-gray-300 px-2 py-1 text-right w-24">Price</th>
-                          <th className="border border-gray-300 px-2 py-1 text-right w-24">Total</th>
-                          <th className="border border-gray-300 px-2 py-1 w-12">×</th>
+                          <th className="border border-slate-200 px-2 py-1 text-left">Product</th>
+                          <th className="border border-slate-200 px-2 py-1 text-right w-20">Qty</th>
+                          <th className="border border-slate-200 px-2 py-1 text-right w-24">Price</th>
+                          <th className="border border-slate-200 px-2 py-1 text-right w-24">Total</th>
+                          <th className="border border-slate-200 px-2 py-1 w-12">×</th>
                         </tr>
                       </thead>
                       <tbody>
                         {editSourceForm.counterBillCancelItems.map((item, idx) => (
                           <tr key={idx}>
-                            <td className="border border-gray-300 px-2 py-1">{item.productName || item.productCode || 'Unknown'}</td>
-                            <td className="border border-gray-300 px-1 py-1">
+                            <td className="border border-slate-200 px-2 py-1">{item.productName || item.productCode || 'Unknown'}</td>
+                            <td className="border border-slate-200 px-1 py-1">
                               <input
                                 type="number"
                                 value={item.quantity}
@@ -6650,7 +6698,7 @@ const CollectionDetails = () => {
                                 min="0"
                               />
                             </td>
-                            <td className="border border-gray-300 px-1 py-1">
+                            <td className="border border-slate-200 px-1 py-1">
                               <input
                                 type="number"
                                 value={item.price}
@@ -6665,10 +6713,10 @@ const CollectionDetails = () => {
                                 min="0"
                               />
                             </td>
-                            <td className="border border-gray-300 px-2 py-1 text-right font-bold">
+                            <td className="border border-slate-200 px-2 py-1 text-right font-bold">
                               ₹{((item.quantity || 0) * (item.price || 0)).toLocaleString()}
                             </td>
-                            <td className="border border-gray-300 px-1 py-1 text-center">
+                            <td className="border border-slate-200 px-1 py-1 text-center">
                               <button
                                 onClick={() => {
                                   const newItems = editSourceForm.counterBillCancelItems.filter((_, i) => i !== idx);
@@ -6683,31 +6731,31 @@ const CollectionDetails = () => {
                           </tr>
                         ))}
                       </tbody>
-                      <tfoot className="bg-gray-200">
+                      <tfoot className="bg-slate-200">
                         <tr>
-                          <td colSpan="3" className="border border-gray-300 px-2 py-1 font-bold text-right">Total:</td>
-                          <td className="border border-gray-300 px-2 py-1 text-right font-bold">
+                          <td colSpan="3" className="border border-slate-200 px-2 py-1 font-bold text-right">Total:</td>
+                          <td className="border border-slate-200 px-2 py-1 text-right font-bold">
                             ₹{editSourceForm.counterBillCancelItems.reduce((sum, i) => sum + ((i.quantity || 0) * (i.price || 0)), 0).toLocaleString()}
                           </td>
-                          <td className="border border-gray-300"></td>
+                          <td className="border border-slate-200"></td>
                         </tr>
                       </tfoot>
                     </table>
                   )}
                   {(!editSourceForm.counterBillCancelItems || editSourceForm.counterBillCancelItems.length === 0) && (
-                    <div className="text-xs text-gray-500 italic">No bill cancel items. Use search above to add products.</div>
+                    <div className="text-xs text-slate-400 italic">No bill cancel items. Use search above to add products.</div>
                   )}
                 </div>
               </div>
 
               {/* Credit Received Section */}
-              <div className="border border-gray-300 rounded p-3 bg-gray-50">
-                <h4 className="text-xs font-bold text-gray-800 mb-2 flex items-center gap-2">
-                  <FaCoins className="text-gray-700" /> CREDIT RECEIVED (Previous Credit Recovery)
+              <div className="border border-slate-200 rounded p-3 bg-slate-50">
+                <h4 className="text-xs font-bold text-slate-700 mb-2 flex items-center gap-2">
+                  <FaCoins className="text-slate-600" /> CREDIT RECEIVED (Previous Credit Recovery)
                 </h4>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs text-gray-600 mb-1">Cash Amount</label>
+                    <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Cash Amount</label>
                     <input
                       type="number"
                       value={editSourceForm.creditReceivedCash}
@@ -6715,12 +6763,12 @@ const CollectionDetails = () => {
                         ...editSourceForm,
                         creditReceivedCash: e.target.value
                       })}
-                      className="w-full border border-gray-400 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-gray-500"
+                      className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                       min="0"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs text-gray-600 mb-1">Cheque Amount</label>
+                    <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Cheque Amount</label>
                     <input
                       type="number"
                       value={editSourceForm.creditReceivedCheque}
@@ -6728,24 +6776,24 @@ const CollectionDetails = () => {
                         ...editSourceForm,
                         creditReceivedCheque: e.target.value
                       })}
-                      className="w-full border border-gray-400 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-gray-500"
+                      className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                       min="0"
                     />
                   </div>
                 </div>
-                <div className="mt-2 text-xs text-gray-700">
+                <div className="mt-2 text-xs text-slate-600">
                   Total Credit Received: <span className="font-bold">₹{((parseFloat(editSourceForm.creditReceivedCash) || 0) + (parseFloat(editSourceForm.creditReceivedCheque) || 0)).toLocaleString()}</span>
                 </div>
               </div>
 
               {/* Bounce Received Section */}
-              <div className="border border-gray-300 rounded p-3 bg-gray-50">
-                <h4 className="text-xs font-bold text-gray-800 mb-2 flex items-center gap-2">
-                  <FaBan className="text-gray-700" /> BOUNCE RECEIVED (Bounce Recovery)
+              <div className="border border-slate-200 rounded p-3 bg-slate-50">
+                <h4 className="text-xs font-bold text-slate-700 mb-2 flex items-center gap-2">
+                  <FaBan className="text-slate-600" /> BOUNCE RECEIVED (Bounce Recovery)
                 </h4>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs text-gray-600 mb-1">Cash Amount</label>
+                    <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Cash Amount</label>
                     <input
                       type="number"
                       value={editSourceForm.bounceReceivedCash}
@@ -6753,12 +6801,12 @@ const CollectionDetails = () => {
                         ...editSourceForm,
                         bounceReceivedCash: e.target.value
                       })}
-                      className="w-full border border-gray-400 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-gray-500"
+                      className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                       min="0"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs text-gray-600 mb-1">Cheque Amount</label>
+                    <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Cheque Amount</label>
                     <input
                       type="number"
                       value={editSourceForm.bounceReceivedCheque}
@@ -6766,39 +6814,39 @@ const CollectionDetails = () => {
                         ...editSourceForm,
                         bounceReceivedCheque: e.target.value
                       })}
-                      className="w-full border border-gray-400 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-gray-500"
+                      className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                       min="0"
                     />
                   </div>
                 </div>
-                <div className="mt-2 text-xs text-gray-700">
+                <div className="mt-2 text-xs text-slate-600">
                   Total Bounce Received: <span className="font-bold">₹{((parseFloat(editSourceForm.bounceReceivedCash) || 0) + (parseFloat(editSourceForm.bounceReceivedCheque) || 0)).toLocaleString()}</span>
                 </div>
               </div>
 
               {/* Daily Expense & Empty Bottles Section */}
-              <div className="border border-gray-300 rounded p-3 bg-gray-50">
-                <h4 className="text-xs font-bold text-gray-800 mb-2 flex items-center gap-2">
-                  <FaMoneyBill className="text-gray-700" /> EXPENSES & BOTTLES
+              <div className="border border-slate-200 rounded p-3 bg-slate-50">
+                <h4 className="text-xs font-bold text-slate-700 mb-2 flex items-center gap-2">
+                  <FaMoneyBill className="text-slate-600" /> EXPENSES & BOTTLES
                 </h4>
                 
                 {/* Multiple Expenses Editor */}
                 {editSourceForm.expenses && editSourceForm.expenses.length > 0 ? (
                   <div className="mb-3">
-                    <div className="text-xs text-gray-600 mb-1 font-medium">Expenses (Multiple)</div>
-                    <table className="w-full text-xs border border-gray-300">
-                      <thead className="bg-gray-100">
+                    <div className="text-xs text-slate-500 mb-1 font-medium">Expenses (Multiple)</div>
+                    <table className="w-full text-xs border border-slate-200">
+                      <thead className="bg-gradient-to-r from-slate-50 to-slate-100">
                         <tr>
-                          <th className="border border-gray-300 px-2 py-1 text-left">Category</th>
-                          <th className="border border-gray-300 px-2 py-1 text-right">Amount</th>
-                          <th className="border border-gray-300 px-2 py-1 text-left">Description</th>
-                          <th className="border border-gray-300 px-2 py-1 w-16">Action</th>
+                          <th className="border border-slate-200 px-2 py-1 text-left">Category</th>
+                          <th className="border border-slate-200 px-2 py-1 text-right">Amount</th>
+                          <th className="border border-slate-200 px-2 py-1 text-left">Description</th>
+                          <th className="border border-slate-200 px-2 py-1 w-16">Action</th>
                         </tr>
                       </thead>
                       <tbody>
                         {editSourceForm.expenses.map((expense, idx) => (
                           <tr key={idx}>
-                            <td className="border border-gray-300 px-1 py-1">
+                            <td className="border border-slate-200 px-1 py-1">
                               <select
                                 value={expense.category}
                                 onChange={(e) => {
@@ -6814,7 +6862,7 @@ const CollectionDetails = () => {
                                 ))}
                               </select>
                             </td>
-                            <td className="border border-gray-300 px-1 py-1">
+                            <td className="border border-slate-200 px-1 py-1">
                               <input
                                 type="number"
                                 value={expense.amount}
@@ -6829,7 +6877,7 @@ const CollectionDetails = () => {
                                 min="0"
                               />
                             </td>
-                            <td className="border border-gray-300 px-1 py-1">
+                            <td className="border border-slate-200 px-1 py-1">
                               <input
                                 type="text"
                                 value={expense.description || ''}
@@ -6842,7 +6890,7 @@ const CollectionDetails = () => {
                                 placeholder="Description"
                               />
                             </td>
-                            <td className="border border-gray-300 px-1 py-1 text-center">
+                            <td className="border border-slate-200 px-1 py-1 text-center">
                               <button
                                 onClick={() => {
                                   const newExpenses = editSourceForm.expenses.filter((_, i) => i !== idx);
@@ -6858,19 +6906,19 @@ const CollectionDetails = () => {
                           </tr>
                         ))}
                       </tbody>
-                      <tfoot className="bg-gray-100">
+                      <tfoot className="bg-slate-100">
                         <tr>
-                          <td className="border border-gray-300 px-2 py-1 font-bold">Total</td>
-                          <td className="border border-gray-300 px-2 py-1 text-right font-bold">
+                          <td className="border border-slate-200 px-2 py-1 font-bold">Total</td>
+                          <td className="border border-slate-200 px-2 py-1 text-right font-bold">
                             ₹{editSourceForm.expenses.reduce((sum, exp) => sum + (parseFloat(exp.amount) || 0), 0).toLocaleString()}
                           </td>
-                          <td className="border border-gray-300 px-2 py-1" colSpan="2">
+                          <td className="border border-slate-200 px-2 py-1" colSpan="2">
                             <button
                               onClick={() => {
                                 const newExpenses = [...editSourceForm.expenses, { category: '', amount: 0, description: '', addedAt: new Date().toISOString() }];
                                 setEditSourceForm({ ...editSourceForm, expenses: newExpenses });
                               }}
-                              className="text-xs text-gray-600 hover:text-gray-800 flex items-center gap-1"
+                              className="text-xs text-slate-500 hover:text-slate-700 flex items-center gap-1"
                             >
                               <FaPlus className="text-[10px]" /> Add Expense
                             </button>
@@ -6883,7 +6931,7 @@ const CollectionDetails = () => {
                   <div className="mb-3">
                     <div className="flex items-center gap-2 mb-2">
                       <div className="flex-1">
-                        <label className="block text-xs text-gray-600 mb-1">Daily Expense Amount (Legacy)</label>
+                        <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Daily Expense Amount (Legacy)</label>
                         <input
                           type="number"
                           value={editSourceForm.dailyExpenseAmount}
@@ -6891,7 +6939,7 @@ const CollectionDetails = () => {
                             ...editSourceForm,
                             dailyExpenseAmount: e.target.value
                           })}
-                          className="w-full border border-gray-400 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-gray-500"
+                          className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                           min="0"
                         />
                       </div>
@@ -6904,7 +6952,7 @@ const CollectionDetails = () => {
                             : [{ category: '', amount: 0, description: '', addedAt: new Date().toISOString() }];
                           setEditSourceForm({ ...editSourceForm, expenses: newExpenses });
                         }}
-                        className="mt-5 text-xs text-gray-600 hover:text-gray-800 flex items-center gap-1"
+                        className="mt-5 text-xs text-slate-500 hover:text-slate-700 flex items-center gap-1"
                       >
                         <FaPlus className="text-[10px]" /> Add Multiple
                       </button>
@@ -6914,7 +6962,7 @@ const CollectionDetails = () => {
                 
                 {/* Empty Bottles */}
                 <div>
-                  <label className="block text-xs text-gray-600 mb-1">Empty Bottles Received</label>
+                  <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Empty Bottles Received</label>
                   <input
                     type="number"
                     value={editSourceForm.emptyBottlesReceived}
@@ -6922,42 +6970,42 @@ const CollectionDetails = () => {
                       ...editSourceForm,
                       emptyBottlesReceived: e.target.value
                     })}
-                    className="w-full border border-gray-400 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-gray-500"
+                    className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                     min="0"
                   />
                 </div>
               </div>
 
               {/* Live Calculated Summary */}
-              <div className="border border-gray-400 rounded p-3 bg-gray-100">
-                <h4 className="text-xs font-bold text-gray-800 mb-2">CALCULATED TOTALS (Live Preview)</h4>
+              <div className="border border-slate-300 rounded p-3 bg-slate-100">
+                <h4 className="text-xs font-bold text-slate-700 mb-2">CALCULATED TOTALS (Live Preview)</h4>
                 <div className="grid grid-cols-3 gap-2 text-xs">
                   <div className="bg-white p-2 rounded border">
-                    <span className="text-gray-500">Total Cash:</span>
+                    <span className="text-slate-400">Total Cash:</span>
                     <span className="font-bold ml-1">₹{((parseFloat(editSourceForm.picklistCash) || 0) + (parseFloat(editSourceForm.counterSalesCash) || 0)).toLocaleString()}</span>
                   </div>
                   <div className="bg-white p-2 rounded border">
-                    <span className="text-gray-500">Total Cheque:</span>
+                    <span className="text-slate-400">Total Cheque:</span>
                     <span className="font-bold ml-1">₹{((parseFloat(editSourceForm.picklistCheque) || 0) + (parseFloat(editSourceForm.counterSalesCheque) || 0)).toLocaleString()}</span>
                   </div>
                   <div className="bg-white p-2 rounded border">
-                    <span className="text-gray-500">Total Credit:</span>
+                    <span className="text-slate-400">Total Credit:</span>
                     <span className="font-bold ml-1">₹{((parseFloat(editSourceForm.picklistCredit) || 0) + (parseFloat(editSourceForm.counterSalesCredit) || 0)).toLocaleString()}</span>
                   </div>
                   <div className="bg-white p-2 rounded border">
-                    <span className="text-gray-500">Bill Cancel:</span>
+                    <span className="text-slate-400">Bill Cancel:</span>
                     <span className="font-bold ml-1">₹{((parseFloat(editSourceForm.picklistBillCancel) || 0) + (parseFloat(editSourceForm.counterSalesBillCancel) || 0)).toLocaleString()}</span>
                   </div>
                   <div className="bg-white p-2 rounded border">
-                    <span className="text-gray-500">Credit Recv:</span>
+                    <span className="text-slate-400">Credit Recv:</span>
                     <span className="font-bold ml-1">₹{((parseFloat(editSourceForm.creditReceivedCash) || 0) + (parseFloat(editSourceForm.creditReceivedCheque) || 0)).toLocaleString()}</span>
                   </div>
                   <div className="bg-white p-2 rounded border">
-                    <span className="text-gray-500">Bounce Recv:</span>
+                    <span className="text-slate-400">Bounce Recv:</span>
                     <span className="font-bold ml-1">₹{((parseFloat(editSourceForm.bounceReceivedCash) || 0) + (parseFloat(editSourceForm.bounceReceivedCheque) || 0)).toLocaleString()}</span>
                   </div>
                 </div>
-                <div className="mt-2 pt-2 border-t border-gray-300">
+                <div className="mt-2 pt-2 border-t border-slate-200">
                   {(() => {
                     const expectedTotal = (parseFloat(editSourceForm.picklistExpected) || 0) + (parseFloat(editSourceForm.counterSalesExpected) || 0);
                     const accountedFor = (parseFloat(editSourceForm.picklistCash) || 0) + (parseFloat(editSourceForm.counterSalesCash) || 0) +
@@ -6985,7 +7033,7 @@ const CollectionDetails = () => {
                        (parseFloat(editSourceForm.dailyExpenseAmount) || 0));
                     return (
                       <div className={`p-2 rounded border ${picklistVar >= 0 ? 'bg-red-50 border-red-300' : 'bg-green-50 border-green-300'}`}>
-                        <span className="text-gray-600">Picklist Variance:</span>
+                        <span className="text-slate-500">Picklist Variance:</span>
                         <span className={`font-bold ml-1 ${picklistVar >= 0 ? 'text-red-600' : 'text-green-600'}`}>₹{picklistVar.toLocaleString()}</span>
                       </div>
                     );
@@ -6996,7 +7044,7 @@ const CollectionDetails = () => {
                        (parseFloat(editSourceForm.counterSalesCheque) || 0) + (parseFloat(editSourceForm.counterSalesCredit) || 0));
                     return (
                       <div className={`p-2 rounded border ${counterVar >= 0 ? 'bg-red-50 border-red-300' : 'bg-green-50 border-green-300'}`}>
-                        <span className="text-gray-600">Counter Variance:</span>
+                        <span className="text-slate-500">Counter Variance:</span>
                         <span className={`font-bold ml-1 ${counterVar >= 0 ? 'text-red-600' : 'text-green-600'}`}>₹{counterVar.toLocaleString()}</span>
                       </div>
                     );
@@ -7005,17 +7053,17 @@ const CollectionDetails = () => {
               </div>
 
               {/* Action Buttons */}
-              <div className="flex gap-2 pt-2 border-t border-gray-200">
+              <div className="flex gap-2 pt-2 border-t border-slate-200">
                 <button
                   onClick={() => setIsEditingSourceData(false)}
-                  className="flex-1 px-3 py-2 border border-gray-400 rounded text-sm font-bold text-gray-700 hover:bg-gray-50"
+                  className="flex-1 px-3 py-2 border border-slate-300 rounded text-sm font-bold text-slate-600 hover:bg-slate-50"
                   disabled={loading}
                 >
                   Cancel
                 </button>
                 <button
                   onClick={handleSaveSourceData}
-                  className="flex-1 px-3 py-2 bg-gray-900 text-white rounded text-sm font-bold hover:bg-gray-800 flex items-center justify-center gap-2"
+                  className="flex-1 px-3 py-2 bg-indigo-600 text-white rounded-lg text-sm font-bold hover:bg-indigo-700 flex items-center justify-center gap-2"
                   disabled={loading}
                 >
                   {loading ? (

@@ -110,19 +110,19 @@ const CashReconciliation = () => {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 bg-slate-50 min-h-screen">
         {/* Header */}
-        <div className="flex justify-between items-center">
-          <h1 className="text-2xl font-bold text-slate-800">Cash Reconciliation</h1>
+        <div className="flex justify-between items-center border-b border-slate-200 pb-4">
+          <h1 className="text-2xl font-bold text-slate-800"><span className="text-indigo-600 mr-1.5">■</span>Cash Reconciliation</h1>
         </div>
 
         {/* Filters */}
         <div className="mb-6">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
             <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Driver</label>
+              <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Driver</label>
               <select
-                className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500 bg-white"
+                className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-white"
                 value={filter.driverId}
                 onChange={(e) => setFilter({ ...filter, driverId: e.target.value })}
               >
@@ -134,9 +134,9 @@ const CashReconciliation = () => {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Status</label>
+              <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Status</label>
               <select
-                className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500 bg-white"
+                className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-white"
                 value={filter.status}
                 onChange={(e) => setFilter({ ...filter, status: e.target.value })}
               >
@@ -148,10 +148,10 @@ const CashReconciliation = () => {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1 invisible">Action</label>
+              <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1 invisible">Action</label>
               <button
                 onClick={fetchData}
-                className="w-full px-3 py-2 bg-slate-800 text-white rounded-lg text-sm hover:bg-slate-700"
+                className="w-full px-3 py-2 bg-indigo-600 text-white rounded-lg text-sm hover:bg-indigo-700 shadow-sm"
               >
                 Refresh
               </button>
@@ -163,34 +163,34 @@ const CashReconciliation = () => {
         <Card>
           <div className="overflow-x-auto">
             <table className="min-w-full divide-y divide-slate-200">
-              <thead className="bg-slate-50">
+              <thead className="bg-gradient-to-r from-slate-50 to-slate-100 border-b-2 border-slate-200">
                 <tr>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+                  <th className="px-6 py-3 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
                     Date
                   </th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+                  <th className="px-6 py-3 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
                     Driver
                   </th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+                  <th className="px-6 py-3 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
                     Expected Cash
                   </th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+                  <th className="px-6 py-3 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
                     Collected Cash
                   </th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+                  <th className="px-6 py-3 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
                     Variance
                   </th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+                  <th className="px-6 py-3 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
                     Status
                   </th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+                  <th className="px-6 py-3 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
                     Actions
                   </th>
                 </tr>
               </thead>
               <tbody className="bg-white divide-y divide-slate-200">
                 {collections.map((collection) => (
-                  <tr key={collection._id} className="hover:bg-slate-50">
+                  <tr key={collection._id} className="hover:bg-indigo-50/40">
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-800">
                       {new Date(collection.collectionDate).toLocaleDateString()}
                     </td>
@@ -219,7 +219,7 @@ const CashReconciliation = () => {
                     <td className="px-6 py-4 whitespace-nowrap text-sm flex gap-2">
                       <button
                         onClick={() => handleViewDetails(collection)}
-                        className="text-slate-600 hover:text-slate-900"
+                        className="text-indigo-600 hover:text-indigo-700 font-medium"
                       >
                         View
                       </button>
@@ -330,15 +330,15 @@ const CashReconciliation = () => {
                 <h3 className="font-semibold text-slate-800 mb-3">Cash Denominations</h3>
                 <div className="overflow-x-auto">
                   <table className="min-w-full divide-y divide-slate-200">
-                    <thead className="bg-slate-50">
+                    <thead className="bg-gradient-to-r from-slate-50 to-slate-100 border-b-2 border-slate-200">
                       <tr>
-                        <th className="px-4 py-2 text-left text-xs font-medium text-slate-500 uppercase">
+                        <th className="px-4 py-2 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
                           Denomination
                         </th>
-                        <th className="px-4 py-2 text-center text-xs font-medium text-slate-500 uppercase">
+                        <th className="px-4 py-2 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
                           Count
                         </th>
-                        <th className="px-4 py-2 text-right text-xs font-medium text-slate-500 uppercase">
+                        <th className="px-4 py-2 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
                           Total
                         </th>
                       </tr>
@@ -361,7 +361,7 @@ const CashReconciliation = () => {
                           </tr>
                         ))}
                     </tbody>
-                    <tfoot className="bg-slate-50">
+                    <tfoot className="bg-gradient-to-r from-slate-50 to-slate-100">
                       <tr>
                         <td colSpan="2" className="px-4 py-2 text-sm font-bold text-slate-800">
                           Total Cash Collected

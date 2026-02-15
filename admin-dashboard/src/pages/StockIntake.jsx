@@ -504,24 +504,24 @@ const StockIntake = () => {
   };
 
   return (
-    <div className="min-h-screen bg-white p-4">
+    <div className="min-h-screen bg-slate-50 p-4">
       {/* Header */}
-      <div className="flex justify-between items-center mb-3 pb-2 border-b border-gray-400">
-        <h1 className="text-lg font-bold text-gray-900 uppercase flex items-center gap-2">
-          <span className="text-blue-600">📦</span>
-          BILL-WISE STOCK INTAKE
+      <div className="flex justify-between items-center mb-3 pb-2 border-b border-slate-200">
+        <h1 className="text-lg font-bold text-slate-800 flex items-center gap-2">
+          <span className="text-indigo-600 mr-1.5">■</span>
+          Bill-Wise Stock Intake
         </h1>
         <div className="flex items-center gap-2">
           <button
             onClick={() => setShowStandaloneReturn(true)}
-            className="px-3 py-1.5 bg-amber-500 text-white text-xs font-bold rounded hover:bg-amber-600 transition-colors flex items-center gap-1"
+            className="px-3 py-1.5 bg-amber-500 text-white text-xs font-bold rounded-lg shadow-sm hover:bg-amber-600 transition-colors flex items-center gap-1"
           >
             <FaUndo size={10} />
             Return Product
           </button>
           <button
             onClick={() => setShowBillForm(!showBillForm)}
-            className="px-3 py-1.5 bg-blue-600 text-white text-xs font-bold rounded hover:bg-blue-700 transition-colors flex items-center gap-1"
+            className="px-3 py-1.5 bg-indigo-600 text-white text-xs font-bold rounded-lg shadow-sm hover:bg-indigo-700 transition-colors flex items-center gap-1"
           >
             <FaPlus size={10} />
             {showBillForm ? 'Hide Form' : 'New Purchase Bill'}
@@ -531,94 +531,94 @@ const StockIntake = () => {
 
       {/* Statistics Cards */}
       <div className="grid grid-cols-3 gap-3 mb-3">
-        <div className="bg-blue-50 border border-blue-300 rounded p-3">
-          <div className="text-xs text-blue-700 font-bold mb-1">Total Bills</div>
-          <div className="text-xl font-bold text-blue-900">{stats.totalBills || 0}</div>
+        <div className="bg-white border border-slate-200 rounded-lg shadow-sm p-3">
+          <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Total Bills</div>
+          <div className="text-xl font-bold text-slate-800">{stats.totalBills || 0}</div>
         </div>
-        <div className="bg-emerald-50 border border-emerald-300 rounded p-3">
-          <div className="text-xs text-emerald-700 font-bold mb-1">Total Items</div>
-          <div className="text-xl font-bold text-emerald-900">{stats.totalItems || 0}</div>
+        {/* <div className="bg-white border border-slate-200 rounded-lg shadow-sm p-3">
+          <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Total Items</div>
+          <div className="text-xl font-bold text-emerald-700">{stats.totalItems || 0}</div>
         </div>
-        <div className="bg-amber-50 border border-amber-300 rounded p-3">
-          <div className="text-xs text-amber-700 font-bold mb-1">Total Value</div>
-          <div className="text-xl font-bold text-amber-900">{formatCurrency(stats.totalValue || 0)}</div>
-        </div>
+        <div className="bg-white border border-slate-200 rounded-lg shadow-sm p-3">
+          <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Total Value</div>
+          <div className="text-xl font-bold text-amber-700">{formatCurrency(stats.totalValue || 0)}</div>
+        </div> */}
       </div>
 
       {/* New Bill Form */}
       {showBillForm && (
-        <div className="bg-gray-50 border border-gray-300 rounded p-4 mb-3">
-          <h2 className="text-sm font-bold text-gray-900 mb-3 pb-2 border-b border-gray-300">
-            📝 Create New Purchase Bill
+        <div className="bg-white border border-slate-200 rounded-lg shadow-sm p-4 mb-3">
+          <h2 className="text-sm font-bold text-slate-800 mb-3 pb-2 border-b border-slate-200 flex items-center gap-2">
+            <span className="text-indigo-600 mr-1.5">■</span> Create New Purchase Bill
           </h2>
 
           {/* Bill Header Fields */}
           <div className="grid grid-cols-1 md:grid-cols-4 gap-3 mb-3">
             <div>
-              <label className="block text-xs font-bold text-gray-700 mb-1">Invoice Number *</label>
+              <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Invoice Number *</label>
               <input
                 type="text"
                 value={billForm.invoiceNumber}
                 onChange={(e) => setBillForm({ ...billForm, invoiceNumber: e.target.value })}
                 placeholder="Invoice No"
-                className="w-full px-3 py-2 border border-gray-300 rounded text-xs focus:outline-none focus:ring-1 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-gray-700 mb-1">LR Number</label>
+              <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">LR Number</label>
               <input
                 type="text"
                 value={billForm.lrNumber}
                 onChange={(e) => setBillForm({ ...billForm, lrNumber: e.target.value })}
                 placeholder="LR No"
-                className="w-full px-3 py-2 border border-gray-300 rounded text-xs focus:outline-none focus:ring-1 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-gray-700 mb-1">Vehicle Number</label>
+              <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Vehicle Number</label>
               <input
                 type="text"
                 value={billForm.vehicleNumber}
                 onChange={(e) => setBillForm({ ...billForm, vehicleNumber: e.target.value })}
                 placeholder="Vehicle No"
-                className="w-full px-3 py-2 border border-gray-300 rounded text-xs focus:outline-none focus:ring-1 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-gray-700 mb-1">Bill Date</label>
+              <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Bill Date</label>
               <input
                 type="date"
                 value={billForm.billDate}
                 onChange={(e) => setBillForm({ ...billForm, billDate: e.target.value })}
-                className="w-full px-3 py-2 border border-gray-300 rounded text-xs focus:outline-none focus:ring-1 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
               />
             </div>
           </div>
 
           {/* Add Products to Bill */}
-          <div className="bg-white border border-gray-300 rounded p-3 mb-3">
-            <h3 className="text-xs font-bold text-gray-900 mb-2">Add Products</h3>
+          <div className="bg-white border border-slate-200 rounded-lg p-3 mb-3">
+            <h3 className="text-xs font-bold text-slate-800 mb-2">Add Products</h3>
             <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
               <div className="relative" ref={dropdownRef}>
-                <label className="block text-xs font-bold text-gray-700 mb-1">Search Product *</label>
+                <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Search Product *</label>
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => handleProductSearch(e.target.value)}
                   onFocus={() => searchQuery && setShowProductDropdown(true)}
                   placeholder="Search by name or code..."
-                  className="w-full px-3 py-2 border border-gray-300 rounded text-xs focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                 />
                 {showProductDropdown && filteredProducts.length > 0 && (
-                  <div className="absolute z-50 w-full mt-1 bg-white border border-gray-300 rounded shadow-lg max-h-60 overflow-y-auto">
+                  <div className="absolute z-50 w-full mt-1 bg-white border border-slate-200 rounded-lg shadow-lg max-h-60 overflow-y-auto">
                     {filteredProducts.map((product) => (
                       <div
                         key={product._id}
                         onClick={() => handleSelectProduct(product)}
-                        className="px-3 py-2 hover:bg-blue-50 cursor-pointer border-b border-gray-100 last:border-0"
+                        className="px-3 py-2 hover:bg-indigo-50/40 cursor-pointer border-b border-slate-100 last:border-0"
                       >
-                        <div className="text-xs font-bold text-gray-900">{product.brandFullName || product.name}</div>
-                        <div className="text-[10px] text-gray-600">
+                        <div className="text-xs font-bold text-slate-800">{product.brandFullName || product.name}</div>
+                        <div className="text-[10px] text-slate-500">
                           {product.code} | {product.packSize || 'N/A'} | Stock: {typeof product.quantity === 'number' ? product.quantity.toFixed(2) : (product.quantity || 0)}
                         </div>
                       </div>
@@ -627,7 +627,7 @@ const StockIntake = () => {
                 )}
               </div>
               <div>
-                <label className="block text-xs font-bold text-gray-700 mb-1">Quantity (Boxes) *</label>
+                <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Quantity (Boxes) *</label>
                 <input
                   type="number"
                   value={addQuantity}
@@ -635,11 +635,11 @@ const StockIntake = () => {
                   placeholder="Boxes"
                   min="0"
                   step="1"
-                  className="w-full px-3 py-2 border border-gray-300 rounded text-xs focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold text-gray-700 mb-1">Purchase Rate (₹) *</label>
+                <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Purchase Rate (₹) *</label>
                 <input
                   type="number"
                   value={addRate}
@@ -647,14 +647,14 @@ const StockIntake = () => {
                   placeholder="Rate per box"
                   min="0"
                   step="0.01"
-                  className="w-full px-3 py-2 border border-gray-300 rounded text-xs focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                 />
               </div>
               <div>
                 <button
                   onClick={handleAddToBill}
                   disabled={!selectedProduct}
-                  className="w-full px-3 py-2 bg-emerald-600 text-white text-xs font-bold rounded hover:bg-emerald-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="w-full px-3 py-2 bg-emerald-600 text-white text-xs font-bold rounded-lg shadow-sm hover:bg-emerald-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   + Add to Bill
                 </button>
@@ -671,28 +671,28 @@ const StockIntake = () => {
 
           {/* Bill Items Table */}
           {billItems.length > 0 && (
-            <div className="bg-white border border-gray-300 rounded p-3 mb-3">
-              <h3 className="text-xs font-bold text-gray-900 mb-2">Bill Items ({billItems.length})</h3>
+            <div className="bg-white border border-slate-200 rounded-lg p-3 mb-3">
+              <h3 className="text-xs font-bold text-slate-800 mb-2">Bill Items ({billItems.length})</h3>
               <div className="overflow-x-auto">
                 <table className="w-full text-xs">
-                  <thead className="bg-gray-100 border-b border-gray-300">
+                  <thead className="bg-gradient-to-r from-slate-50 to-slate-100 border-b-2 border-slate-200">
                     <tr>
-                      <th className="px-2 py-1.5 text-left font-bold">#</th>
-                      <th className="px-2 py-1.5 text-left font-bold">Product</th>
-                      <th className="px-2 py-1.5 text-left font-bold">Pack Size</th>
-                      <th className="px-2 py-1.5 text-right font-bold">Qty (Boxes)</th>
-                      <th className="px-2 py-1.5 text-right font-bold">Rate (₹)</th>
-                      <th className="px-2 py-1.5 text-right font-bold">Amount (₹)</th>
-                      <th className="px-2 py-1.5 text-center font-bold">Action</th>
+                      <th className="px-2 py-1.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">#</th>
+                      <th className="px-2 py-1.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Product</th>
+                      <th className="px-2 py-1.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Pack Size</th>
+                      <th className="px-2 py-1.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Qty (Boxes)</th>
+                      <th className="px-2 py-1.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Rate (₹)</th>
+                      <th className="px-2 py-1.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Amount (₹)</th>
+                      <th className="px-2 py-1.5 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Action</th>
                     </tr>
                   </thead>
                   <tbody>
                     {billItems.map((item, index) => (
-                      <tr key={index} className="border-b border-gray-200 hover:bg-gray-50">
+                      <tr key={index} className="border-b border-slate-200 hover:bg-indigo-50/40">
                         <td className="px-2 py-1.5">{index + 1}</td>
                         <td className="px-2 py-1.5">
                           <div className="font-bold">{item.product.brandFullName || item.product.name}</div>
-                          <div className="text-[10px] text-gray-600">{item.product.code}</div>
+                          <div className="text-[10px] text-slate-500">{item.product.code}</div>
                         </td>
                         <td className="px-2 py-1.5">{item.product.packSize || `Pack of ${item.packSize}`}</td>
                         <td className="px-2 py-1.5 text-right">{item.quantityBoxes}</td>
@@ -709,7 +709,7 @@ const StockIntake = () => {
                       </tr>
                     ))}
                   </tbody>
-                  <tfoot className="bg-gray-100 border-t-2 border-gray-400">
+                  <tfoot className="bg-gradient-to-r from-slate-50 to-slate-100 border-t-2 border-slate-200">
                     <tr>
                       <td colSpan="5" className="px-2 py-2 text-right font-bold">Total Amount:</td>
                       <td colSpan="2" className="px-2 py-2 text-right font-bold text-emerald-700 text-sm">
@@ -724,13 +724,13 @@ const StockIntake = () => {
 
           {/* Notes */}
           <div className="mb-3">
-            <label className="block text-xs font-bold text-gray-700 mb-1">Notes (Optional)</label>
+            <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Notes (Optional)</label>
             <textarea
               value={billForm.notes}
               onChange={(e) => setBillForm({ ...billForm, notes: e.target.value })}
               placeholder="Any additional notes..."
               rows="2"
-              className="w-full px-3 py-2 border border-gray-300 rounded text-xs focus:outline-none focus:ring-1 focus:ring-blue-500"
+              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
             />
           </div>
 
@@ -741,14 +741,14 @@ const StockIntake = () => {
                 setShowBillForm(false);
                 setBillItems([]);
               }}
-              className="px-4 py-2 bg-gray-200 text-gray-700 text-xs font-bold rounded hover:bg-gray-300"
+              className="px-4 py-2 bg-slate-100 text-slate-600 text-xs font-bold rounded-lg hover:bg-slate-200"
             >
               Cancel
             </button>
             <button
               onClick={handleSubmitBill}
               disabled={billItems.length === 0}
-              className="px-4 py-2 bg-blue-600 text-white text-xs font-bold rounded hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              className="px-4 py-2 bg-indigo-600 text-white text-xs font-bold rounded-lg shadow-sm hover:bg-indigo-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
               ✓ Create Purchase Bill
             </button>
@@ -757,11 +757,11 @@ const StockIntake = () => {
       )}
 
       {/* Purchase Bills List */}
-      <div className="bg-white border border-gray-300 rounded p-3">
+      <div className="bg-white border border-slate-200 rounded-lg shadow-sm p-3">
         <div className="flex justify-between items-center mb-3">
-          <h2 className="text-sm font-bold text-gray-900">📋 Purchase Bills History</h2>
+          <h2 className="text-sm font-bold text-slate-800 flex items-center gap-2"><span className="text-indigo-600 mr-1.5">■</span> Purchase Bills History</h2>
           <div className="flex items-center gap-2">
-            <label className="text-xs font-bold text-gray-700">Filter Date:</label>
+            <label className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Filter Date:</label>
             <input
               type="date"
               value={dateFilter}
@@ -769,12 +769,12 @@ const StockIntake = () => {
                 setDateFilter(e.target.value);
                 setCurrentPage(1);
               }}
-              className="px-2 py-1 border border-gray-300 rounded text-xs focus:outline-none focus:ring-1 focus:ring-blue-500"
+              className="px-2 py-1 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
             />
             {dateFilter && (
               <button
                 onClick={() => setDateFilter('')}
-                className="px-2 py-1 bg-gray-200 text-gray-700 text-xs rounded hover:bg-gray-300"
+                className="px-2 py-1 bg-slate-100 text-slate-600 text-xs rounded-lg hover:bg-slate-200"
               >
                 Clear
               </button>
@@ -783,25 +783,25 @@ const StockIntake = () => {
         </div>
 
         {loading ? (
-          <div className="text-center py-8 text-gray-500">Loading bills...</div>
+          <div className="text-center py-8 text-slate-500">Loading bills...</div>
         ) : purchaseBills.length === 0 ? (
-          <div className="text-center py-8 text-gray-500 bg-gray-50 rounded">No purchase bills found</div>
+          <div className="text-center py-8 text-slate-500 bg-slate-50 rounded-lg">No purchase bills found</div>
         ) : (
           <div className="space-y-2">
             {purchaseBills.map((bill) => (
-              <div key={bill._id} className="border border-gray-300 rounded overflow-hidden">
+              <div key={bill._id} className="border border-slate-200 rounded-lg overflow-hidden">
                 <div
                   onClick={() => toggleBillExpand(bill._id)}
-                  className="bg-gray-50 px-3 py-2 cursor-pointer hover:bg-gray-100 transition-colors flex justify-between items-center"
+                  className="bg-slate-50 px-3 py-2 cursor-pointer hover:bg-indigo-50/40 transition-colors flex justify-between items-center"
                 >
                   <div className="flex items-center gap-4">
-                    <span className="text-xs font-bold text-gray-900">📄 {bill.invoiceNumber}</span>
-                    <span className="text-[10px] text-gray-600">{formatDate(bill.billDate)}</span>
-                    {bill.lrNumber && <span className="text-[10px] text-gray-600">LR: {bill.lrNumber}</span>}
-                    {bill.vehicleNumber && <span className="text-[10px] text-gray-600">🚛 {bill.vehicleNumber}</span>}
+                    <span className="text-xs font-bold text-slate-800">📄 {bill.invoiceNumber}</span>
+                    <span className="text-[10px] text-slate-500">{formatDate(bill.billDate)}</span>
+                    {bill.lrNumber && <span className="text-[10px] text-slate-500">LR: {bill.lrNumber}</span>}
+                    {bill.vehicleNumber && <span className="text-[10px] text-slate-500">🚛 {bill.vehicleNumber}</span>}
                   </div>
                   <div className="flex items-center gap-3">
-                    <span className="text-[10px] bg-blue-100 text-blue-700 px-2 py-0.5 rounded">
+                    <span className="text-[10px] bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded-lg">
                       {bill.items.length} items
                     </span>
                     <span className="text-xs font-bold text-emerald-700">{formatCurrency(bill.totalAmount)}</span>
@@ -810,23 +810,23 @@ const StockIntake = () => {
                 </div>
 
                 {expandedBillId === bill._id && (
-                  <div className="bg-white p-3 border-t border-gray-200">
+                  <div className="bg-white p-3 border-t border-slate-200">
                     <div className="overflow-x-auto">
                       <table className="w-full text-xs">
-                        <thead className="bg-gray-100 border-b border-gray-300">
+                        <thead className="bg-gradient-to-r from-slate-50 to-slate-100 border-b-2 border-slate-200">
                           <tr>
-                            <th className="px-2 py-1.5 text-left font-bold">Product</th>
-                            <th className="px-2 py-1.5 text-left font-bold">Pack</th>
-                            <th className="px-2 py-1.5 text-right font-bold">Received</th>
-                            <th className="px-2 py-1.5 text-right font-bold">Returned</th>
-                            <th className="px-2 py-1.5 text-right font-bold">Remaining</th>
-                            <th className="px-2 py-1.5 text-right font-bold">Rate</th>
-                            <th className="px-2 py-1.5 text-center font-bold">Action</th>
+                            <th className="px-2 py-1.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Product</th>
+                            <th className="px-2 py-1.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Pack</th>
+                            <th className="px-2 py-1.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Received</th>
+                            <th className="px-2 py-1.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Returned</th>
+                            <th className="px-2 py-1.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Remaining</th>
+                            <th className="px-2 py-1.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Rate</th>
+                            <th className="px-2 py-1.5 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Action</th>
                           </tr>
                         </thead>
                         <tbody>
                           {bill.items.map((item, idx) => (
-                            <tr key={idx} className="border-b border-gray-200 hover:bg-gray-50">
+                            <tr key={idx} className="border-b border-slate-200 hover:bg-indigo-50/40">
                               <td className="px-2 py-1.5">
                                 <div className="font-bold">{item.productId?.brandFullName || item.productId?.name || 'Unknown'}</div>
                               </td>
@@ -839,7 +839,7 @@ const StockIntake = () => {
                               </td>
                               <td className="px-2 py-1.5 text-right">
                                 <div className="font-bold text-emerald-700">{item.remainingDisplay}</div>
-                                <div className="text-[10px] text-gray-600">
+                                <div className="text-[10px] text-slate-500">
                                   ({item.remainingDisplay.split('.')[0]} boxes + {item.remainingDisplay.split('.')[1] || 0} pcs)
                                 </div>
                               </td>
@@ -860,7 +860,7 @@ const StockIntake = () => {
                     </div>
 
                     {bill.notes && (
-                      <div className="mt-2 p-2 bg-blue-50 border border-blue-200 rounded text-xs">
+                      <div className="mt-2 p-2 bg-indigo-50/40 border border-indigo-200 rounded-lg text-xs">
                         <strong>Notes:</strong> {bill.notes}
                       </div>
                     )}
@@ -888,19 +888,19 @@ const StockIntake = () => {
 
         {/* Pagination */}
         {totalPages > 1 && (
-          <div className="flex justify-center items-center gap-3 mt-4 pt-3 border-t border-gray-300">
+          <div className="flex justify-center items-center gap-3 mt-4 pt-3 border-t border-slate-200">
             <button
               onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
               disabled={currentPage === 1}
-              className="px-3 py-1 bg-gray-200 text-gray-700 text-xs font-bold rounded hover:bg-gray-300 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="px-3 py-1 bg-slate-100 text-slate-600 text-xs font-bold rounded-lg hover:bg-slate-200 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               ← Previous
             </button>
-            <span className="text-xs text-gray-700">Page {currentPage} of {totalPages}</span>
+            <span className="text-xs text-slate-600">Page {currentPage} of {totalPages}</span>
             <button
               onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
               disabled={currentPage === totalPages}
-              className="px-3 py-1 bg-gray-200 text-gray-700 text-xs font-bold rounded hover:bg-gray-300 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="px-3 py-1 bg-slate-100 text-slate-600 text-xs font-bold rounded-lg hover:bg-slate-200 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               Next →
             </button>
@@ -920,12 +920,13 @@ const StockIntake = () => {
 
         return (
           <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-            <div className="bg-white rounded-lg shadow-xl max-w-lg w-full p-5">
-              <h3 className="text-sm font-bold text-gray-900 mb-3 pb-2 border-b border-gray-300">
-                ↩ Return from Bill
-              </h3>
+            <div className="bg-white rounded-lg shadow-xl max-w-lg w-full overflow-hidden">
+              <div className="bg-gradient-to-r from-indigo-600 to-indigo-700 text-white px-5 py-3 rounded-t-lg">
+                <h3 className="text-sm font-bold">↩ Return from Bill</h3>
+              </div>
+              <div className="p-5">
 
-              <div className="bg-blue-50 border border-blue-200 rounded p-3 mb-3 text-xs space-y-1">
+              <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 mb-3 text-xs space-y-1">
                 <div><strong>Bill:</strong> {returnBill.invoiceNumber}</div>
                 <div><strong>Product:</strong> {item?.product?.brandFullName || item?.productName}</div>
                 <div><strong>Pack Size:</strong> {packSize} pcs/box</div>
@@ -935,22 +936,22 @@ const StockIntake = () => {
               </div>
 
               <div className="mb-4">
-                <label className="block text-xs font-bold text-gray-700 mb-2">Enter Return Quantity (Boxes.Pcs):</label>
+                <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-2">Enter Return Quantity (Boxes.Pcs):</label>
                 <div className="flex items-center gap-2">
                   <div className="flex-1">
-                    <label className="block text-[10px] text-gray-500 mb-0.5">BOXES</label>
+                    <label className="block text-[10px] text-slate-500 mb-0.5">BOXES</label>
                     <input
                       type="number"
                       value={returnBoxes}
                       onChange={(e) => setReturnBoxes(e.target.value)}
                       placeholder="0"
                       min="0"
-                      className="w-full px-3 py-2 border border-gray-300 rounded text-sm font-bold text-center focus:outline-none focus:ring-1 focus:ring-blue-500"
+                      className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm font-bold text-center focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                     />
                   </div>
-                  <span className="text-xl font-bold text-gray-400 mt-4">.</span>
+                  <span className="text-xl font-bold text-slate-400 mt-4">.</span>
                   <div className="flex-1">
-                    <label className="block text-[10px] text-gray-500 mb-0.5">PCS (0-{packSize - 1})</label>
+                    <label className="block text-[10px] text-slate-500 mb-0.5">PCS (0-{packSize - 1})</label>
                     <input
                       type="number"
                       value={returnPcs}
@@ -961,7 +962,7 @@ const StockIntake = () => {
                       placeholder="0"
                       min="0"
                       max={packSize - 1}
-                      className="w-full px-3 py-2 border border-gray-300 rounded text-sm font-bold text-center focus:outline-none focus:ring-1 focus:ring-blue-500"
+                      className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm font-bold text-center focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                     />
                   </div>
                 </div>
@@ -975,17 +976,18 @@ const StockIntake = () => {
               <div className="flex justify-end gap-2">
                 <button
                   onClick={() => setShowReturnModal(false)}
-                  className="px-4 py-2 bg-gray-200 text-gray-700 text-xs font-bold rounded hover:bg-gray-300"
+                  className="px-4 py-2 bg-slate-100 text-slate-600 text-xs font-bold rounded-lg hover:bg-slate-200"
                 >
                   Cancel
                 </button>
                 <button
                   onClick={handleProcessReturn}
                   disabled={totalReturnPieces <= 0}
-                  className="px-4 py-2 bg-blue-600 text-white text-xs font-bold rounded hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="px-4 py-2 bg-indigo-600 text-white text-xs font-bold rounded-lg shadow-sm hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Confirm Return ({previewBoxes}.{previewPcs})
                 </button>
+              </div>
               </div>
             </div>
           </div>
@@ -995,16 +997,17 @@ const StockIntake = () => {
       {/* Standalone Return Modal - Any Product */}
       {showStandaloneReturn && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-lg shadow-xl max-w-lg w-full p-5">
-            <h3 className="text-sm font-bold text-gray-900 mb-3 pb-2 border-b border-gray-300 flex items-center gap-2">
-              <FaUndo className="text-amber-600" /> Return Any Product
-            </h3>
+          <div className="bg-white rounded-lg shadow-xl max-w-lg w-full overflow-hidden">
+            <div className="bg-gradient-to-r from-indigo-600 to-indigo-700 text-white px-5 py-3 rounded-t-lg">
+              <h3 className="text-sm font-bold flex items-center gap-2"><FaUndo /> Return Any Product</h3>
+            </div>
+            <div className="p-5">
 
             {/* Product Search */}
             <div className="mb-3 relative" ref={standaloneDropdownRef}>
-              <label className="block text-xs font-bold text-gray-700 mb-1">Search Product:</label>
+              <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Search Product:</label>
               <div className="relative">
-                <FaSearch className="absolute left-2 top-2.5 text-gray-400" size={10} />
+                <FaSearch className="absolute left-2 top-2.5 text-slate-400" size={10} />
                 <input
                   type="text"
                   value={standaloneSearch}
@@ -1016,21 +1019,21 @@ const StockIntake = () => {
                     }
                   }}
                   placeholder="Type product name or code..."
-                  className="w-full pl-7 pr-3 py-2 border border-gray-300 rounded text-xs focus:outline-none focus:ring-1 focus:ring-amber-500"
+                  className="w-full pl-7 pr-3 py-2 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                 />
               </div>
               {showStandaloneDropdown && standaloneFilteredProducts.length > 0 && (
-                <div className="absolute z-10 w-full mt-1 bg-white border border-gray-300 rounded shadow-lg max-h-48 overflow-y-auto">
+                <div className="absolute z-10 w-full mt-1 bg-white border border-slate-200 rounded-lg shadow-lg max-h-48 overflow-y-auto">
                   {standaloneFilteredProducts.map(p => {
                     const ps = extractPackSize(p.packSize);
                     return (
                       <div
                         key={p._id}
                         onClick={() => handleSelectStandaloneProduct(p)}
-                        className="px-3 py-2 hover:bg-amber-50 cursor-pointer text-xs border-b border-gray-100 last:border-0"
+                        className="px-3 py-2 hover:bg-indigo-50/40 cursor-pointer text-xs border-b border-slate-100 last:border-0"
                       >
                         <div className="font-bold">{p.brandFullName || p.name}</div>
-                        <div className="text-[10px] text-gray-500">
+                        <div className="text-[10px] text-slate-500">
                           Pack of {ps} | Stock: {p.quantity?.toFixed(2) || 0} boxes | {p.code}
                         </div>
                       </div>
@@ -1042,7 +1045,7 @@ const StockIntake = () => {
 
             {/* Selected product info */}
             {standaloneProduct && (
-              <div className="bg-blue-50 border border-blue-200 rounded p-3 mb-3 text-xs space-y-1">
+              <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 mb-3 text-xs space-y-1">
                 <div><strong>Product:</strong> {standaloneProduct.brandFullName || standaloneProduct.name}</div>
                 <div><strong>Pack Size:</strong> {extractPackSize(standaloneProduct.packSize)} pcs/box</div>
                 <div><strong>Current Stock:</strong> {standaloneProduct.quantity?.toFixed(2) || 0} boxes</div>
@@ -1059,22 +1062,22 @@ const StockIntake = () => {
               return (
                 <>
                   <div className="mb-3">
-                    <label className="block text-xs font-bold text-gray-700 mb-2">Return Quantity (Boxes.Pcs):</label>
+                    <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-2">Return Quantity (Boxes.Pcs):</label>
                     <div className="flex items-center gap-2">
                       <div className="flex-1">
-                        <label className="block text-[10px] text-gray-500 mb-0.5">BOXES</label>
+                        <label className="block text-[10px] text-slate-500 mb-0.5">BOXES</label>
                         <input
                           type="number"
                           value={standaloneBoxes}
                           onChange={(e) => setStandaloneBoxes(e.target.value)}
                           placeholder="0"
                           min="0"
-                          className="w-full px-3 py-2 border border-gray-300 rounded text-sm font-bold text-center focus:outline-none focus:ring-1 focus:ring-amber-500"
+                          className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm font-bold text-center focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                         />
                       </div>
-                      <span className="text-xl font-bold text-gray-400 mt-4">.</span>
+                      <span className="text-xl font-bold text-slate-400 mt-4">.</span>
                       <div className="flex-1">
-                        <label className="block text-[10px] text-gray-500 mb-0.5">PCS (0-{packSize - 1})</label>
+                        <label className="block text-[10px] text-slate-500 mb-0.5">PCS (0-{packSize - 1})</label>
                         <input
                           type="number"
                           value={standalonePcs}
@@ -1085,7 +1088,7 @@ const StockIntake = () => {
                           placeholder="0"
                           min="0"
                           max={packSize - 1}
-                          className="w-full px-3 py-2 border border-gray-300 rounded text-sm font-bold text-center focus:outline-none focus:ring-1 focus:ring-amber-500"
+                          className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm font-bold text-center focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                         />
                       </div>
                     </div>
@@ -1097,13 +1100,13 @@ const StockIntake = () => {
                   </div>
 
                   <div className="mb-4">
-                    <label className="block text-xs font-bold text-gray-700 mb-1">Reason (optional):</label>
+                    <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Reason (optional):</label>
                     <input
                       type="text"
                       value={standaloneReason}
                       onChange={(e) => setStandaloneReason(e.target.value)}
                       placeholder="Damaged, Expired, Company Return..."
-                      className="w-full px-3 py-2 border border-gray-300 rounded text-xs focus:outline-none focus:ring-1 focus:ring-amber-500"
+                      className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                     />
                   </div>
                 </>
@@ -1117,17 +1120,18 @@ const StockIntake = () => {
                   setStandaloneProduct(null);
                   setStandaloneSearch('');
                 }}
-                className="px-4 py-2 bg-gray-200 text-gray-700 text-xs font-bold rounded hover:bg-gray-300"
+                className="px-4 py-2 bg-slate-100 text-slate-600 text-xs font-bold rounded-lg hover:bg-slate-200"
               >
                 Cancel
               </button>
               <button
                 onClick={handleStandaloneReturn}
                 disabled={!standaloneProduct || ((parseInt(standaloneBoxes) || 0) === 0 && (parseInt(standalonePcs) || 0) === 0)}
-                className="px-4 py-2 bg-amber-600 text-white text-xs font-bold rounded hover:bg-amber-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                className="px-4 py-2 bg-indigo-600 text-white text-xs font-bold rounded-lg shadow-sm hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Confirm Return
               </button>
+            </div>
             </div>
           </div>
         </div>
@@ -1136,16 +1140,17 @@ const StockIntake = () => {
       {/* In-Bill Return Modal - Return any product within a specific bill */}
       {showInBillReturn && inBillReturnBill && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-lg shadow-xl max-w-lg w-full p-5">
-            <h3 className="text-sm font-bold text-gray-900 mb-3 pb-2 border-b border-gray-300 flex items-center gap-2">
-              <FaUndo className="text-amber-600" /> Return Product in Bill: {inBillReturnBill.invoiceNumber}
-            </h3>
+          <div className="bg-white rounded-lg shadow-xl max-w-lg w-full overflow-hidden">
+            <div className="bg-gradient-to-r from-indigo-600 to-indigo-700 text-white px-5 py-3 rounded-t-lg">
+              <h3 className="text-sm font-bold flex items-center gap-2"><FaUndo /> Return Product in Bill: {inBillReturnBill.invoiceNumber}</h3>
+            </div>
+            <div className="p-5">
 
             {/* Product Search */}
             <div className="mb-3 relative" ref={inBillDropdownRef}>
-              <label className="block text-xs font-bold text-gray-700 mb-1">Search Product:</label>
+              <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Search Product:</label>
               <div className="relative">
-                <FaSearch className="absolute left-2 top-2.5 text-gray-400" size={10} />
+                <FaSearch className="absolute left-2 top-2.5 text-slate-400" size={10} />
                 <input
                   type="text"
                   value={inBillSearch}
@@ -1157,11 +1162,11 @@ const StockIntake = () => {
                     }
                   }}
                   placeholder="Type product name or code..."
-                  className="w-full pl-7 pr-3 py-2 border border-gray-300 rounded text-xs focus:outline-none focus:ring-1 focus:ring-amber-500"
+                  className="w-full pl-7 pr-3 py-2 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                 />
               </div>
               {showInBillDropdown && inBillFilteredProducts.length > 0 && (
-                <div className="absolute z-10 w-full mt-1 bg-white border border-gray-300 rounded shadow-lg max-h-48 overflow-y-auto">
+                <div className="absolute z-10 w-full mt-1 bg-white border border-slate-200 rounded-lg shadow-lg max-h-48 overflow-y-auto">
                   {inBillFilteredProducts.map(p => {
                     const ps = extractPackSize(p.packSize);
                     const inBill = inBillReturnBill.items.some(i => 
@@ -1171,13 +1176,13 @@ const StockIntake = () => {
                       <div
                         key={p._id}
                         onClick={() => handleSelectInBillProduct(p)}
-                        className={`px-3 py-2 hover:bg-amber-50 cursor-pointer text-xs border-b border-gray-100 last:border-0 ${inBill ? 'bg-blue-50' : ''}`}
+                        className={`px-3 py-2 hover:bg-indigo-50/40 cursor-pointer text-xs border-b border-slate-100 last:border-0 ${inBill ? 'bg-indigo-50/40' : ''}`}
                       >
                         <div className="font-bold flex items-center gap-1">
                           {p.brandFullName || p.name}
-                          {inBill && <span className="text-[9px] bg-blue-200 text-blue-700 px-1 rounded">IN BILL</span>}
+                          {inBill && <span className="text-[9px] bg-indigo-200 text-indigo-700 px-1 rounded">IN BILL</span>}
                         </div>
-                        <div className="text-[10px] text-gray-500">
+                        <div className="text-[10px] text-slate-500">
                           Pack of {ps} | Stock: {p.quantity?.toFixed(2) || 0} boxes | {p.code}
                         </div>
                       </div>
@@ -1189,7 +1194,7 @@ const StockIntake = () => {
 
             {/* Selected product info */}
             {inBillProduct && (
-              <div className="bg-blue-50 border border-blue-200 rounded p-3 mb-3 text-xs space-y-1">
+              <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 mb-3 text-xs space-y-1">
                 <div><strong>Product:</strong> {inBillProduct.brandFullName || inBillProduct.name}</div>
                 <div><strong>Pack Size:</strong> {extractPackSize(inBillProduct.packSize)} pcs/box</div>
                 <div><strong>Current Stock:</strong> {inBillProduct.quantity?.toFixed(2) || 0} boxes</div>
@@ -1206,22 +1211,22 @@ const StockIntake = () => {
               return (
                 <>
                   <div className="mb-3">
-                    <label className="block text-xs font-bold text-gray-700 mb-2">Return Quantity (Boxes.Pcs):</label>
+                    <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-2">Return Quantity (Boxes.Pcs):</label>
                     <div className="flex items-center gap-2">
                       <div className="flex-1">
-                        <label className="block text-[10px] text-gray-500 mb-0.5">BOXES</label>
+                        <label className="block text-[10px] text-slate-500 mb-0.5">BOXES</label>
                         <input
                           type="number"
                           value={inBillBoxes}
                           onChange={(e) => setInBillBoxes(e.target.value)}
                           placeholder="0"
                           min="0"
-                          className="w-full px-3 py-2 border border-gray-300 rounded text-sm font-bold text-center focus:outline-none focus:ring-1 focus:ring-amber-500"
+                          className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm font-bold text-center focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                         />
                       </div>
-                      <span className="text-xl font-bold text-gray-400 mt-4">.</span>
+                      <span className="text-xl font-bold text-slate-400 mt-4">.</span>
                       <div className="flex-1">
-                        <label className="block text-[10px] text-gray-500 mb-0.5">PCS (0-{packSize - 1})</label>
+                        <label className="block text-[10px] text-slate-500 mb-0.5">PCS (0-{packSize - 1})</label>
                         <input
                           type="number"
                           value={inBillPcs}
@@ -1232,7 +1237,7 @@ const StockIntake = () => {
                           placeholder="0"
                           min="0"
                           max={packSize - 1}
-                          className="w-full px-3 py-2 border border-gray-300 rounded text-sm font-bold text-center focus:outline-none focus:ring-1 focus:ring-amber-500"
+                          className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm font-bold text-center focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                         />
                       </div>
                     </div>
@@ -1244,13 +1249,13 @@ const StockIntake = () => {
                   </div>
 
                   <div className="mb-4">
-                    <label className="block text-xs font-bold text-gray-700 mb-1">Reason (optional):</label>
+                    <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Reason (optional):</label>
                     <input
                       type="text"
                       value={inBillReason}
                       onChange={(e) => setInBillReason(e.target.value)}
                       placeholder="Damaged, Expired, Company Return..."
-                      className="w-full px-3 py-2 border border-gray-300 rounded text-xs focus:outline-none focus:ring-1 focus:ring-amber-500"
+                      className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                     />
                   </div>
                 </>
@@ -1264,17 +1269,18 @@ const StockIntake = () => {
                   setInBillProduct(null);
                   setInBillSearch('');
                 }}
-                className="px-4 py-2 bg-gray-200 text-gray-700 text-xs font-bold rounded hover:bg-gray-300"
+                className="px-4 py-2 bg-slate-100 text-slate-600 text-xs font-bold rounded-lg hover:bg-slate-200"
               >
                 Cancel
               </button>
               <button
                 onClick={handleInBillReturn}
                 disabled={!inBillProduct || ((parseInt(inBillBoxes) || 0) === 0 && (parseInt(inBillPcs) || 0) === 0)}
-                className="px-4 py-2 bg-amber-600 text-white text-xs font-bold rounded hover:bg-amber-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                className="px-4 py-2 bg-indigo-600 text-white text-xs font-bold rounded-lg shadow-sm hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Confirm Return to Bill
               </button>
+            </div>
             </div>
           </div>
         </div>

@@ -275,11 +275,11 @@ const WholesalerManagement = () => {
   }
 
   return (
-    <div className="space-y-3">
+    <div className="min-h-screen bg-slate-50 space-y-3 p-4">
         {/* Header */}
-        <div className="flex justify-between items-center mb-3 pb-3 border-b-2 border-gray-800">
-          <h1 className="text-xl font-bold text-gray-900 uppercase">WHOLESALER MANAGEMENT</h1>
-          <div className="text-sm text-gray-600">{new Date().toLocaleDateString('en-IN')}</div>
+        <div className="flex justify-between items-center mb-3 pb-3 border-b border-slate-200">
+          <h1 className="text-xl font-bold text-slate-800"><span className="text-indigo-600 mr-1.5">■</span>Wholesaler Management</h1>
+          <div className="text-sm text-slate-500">{new Date().toLocaleDateString('en-IN')}</div>
         </div>
         
         {/* Tab Navigation */}
@@ -320,7 +320,7 @@ const WholesalerManagement = () => {
                   resetForm();
                   setShowModal(true);
                 }}
-                className="px-3 py-1.5 bg-blue-600 text-white text-xs font-bold uppercase border border-gray-400"
+                className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold uppercase rounded-lg shadow-sm"
               >
                 ADD WHOLESALER
               </button>
@@ -328,17 +328,17 @@ const WholesalerManagement = () => {
 
             {/* Filters */}
             <div className="mb-3">
-              <div className="bg-gray-100 border border-gray-400 px-3 py-2">
-                <div className="text-xs font-bold text-gray-900 uppercase mb-2">FILTERS</div>
+              <div className="bg-white border border-slate-200 rounded-lg shadow-sm px-3 py-2">
+                <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-2">Filters</div>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                   <div>
-                    <label className="block text-xs font-bold text-gray-700 mb-1 uppercase">Search</label>
+                    <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Search</label>
                     <input
                       type="text"
                       placeholder="Search..."
                       value={searchTerm}
                       onChange={(e) => setSearchTerm(e.target.value)}
-                      className="w-full px-2 py-1 border border-gray-400 text-xs"
+                      className="w-full px-2 py-1 border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-xs"
                     />
                   </div>
                   
@@ -367,18 +367,18 @@ const WholesalerManagement = () => {
             {/* Wholesalers Table */}
             <div className="overflow-x-auto">
               <table className="min-w-full divide-y divide-slate-200">
-              <thead className="bg-slate-50">
+              <thead className="bg-gradient-to-r from-slate-50 to-slate-100 border-b-2 border-slate-200">
                 <tr>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+                  <th className="px-6 py-3 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
                     Business Name
                   </th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+                  <th className="px-6 py-3 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
                     Contact Person
                   </th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+                  <th className="px-6 py-3 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
                     Phone
                   </th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+                  <th className="px-6 py-3 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
                     Location
                   </th>
                   {/* <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
@@ -390,14 +390,14 @@ const WholesalerManagement = () => {
                   <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
                     Status
                   </th> */}
-                  <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+                  <th className="px-6 py-3 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
                     Actions
                   </th>
                 </tr>
               </thead>
               <tbody className="bg-white divide-y divide-slate-200">
                 {wholesalers.map((wholesaler) => (
-                  <tr key={wholesaler._id} className="hover:bg-slate-50">
+                  <tr key={wholesaler._id} className="hover:bg-indigo-50/40">
                     <td className="px-6 py-4 whitespace-nowrap">
                       <div className="text-sm font-medium text-slate-800">{wholesaler.businessName}</div>
                       {wholesaler.gstNumber && (
@@ -563,9 +563,9 @@ const WholesalerManagement = () => {
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full">
-                    <thead className="bg-slate-50">
+                    <thead className="bg-gradient-to-r from-slate-50 to-slate-100 border-b-2 border-slate-200">
                       <tr>
-                        <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">
+                        <th className="px-4 py-3 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
                           <input
                             type="checkbox"
                             onChange={(e) => {
@@ -578,16 +578,16 @@ const WholesalerManagement = () => {
                             checked={selectedDispatches.length === billData.dispatches?.length}
                           />
                         </th>
-                        <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Date</th>
-                        <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Driver</th>
-                        <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Vehicle</th>
-                        <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Items</th>
-                        <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Amount</th>
+                        <th className="px-4 py-3 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Date</th>
+                        <th className="px-4 py-3 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Driver</th>
+                        <th className="px-4 py-3 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Vehicle</th>
+                        <th className="px-4 py-3 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Items</th>
+                        <th className="px-4 py-3 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Amount</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200">
                       {billData.dispatches?.map((dispatch) => (
-                        <tr key={dispatch._id} className="hover:bg-slate-50">
+                        <tr key={dispatch._id} className="hover:bg-indigo-50/40">
                           <td className="px-4 py-3">
                             <input
                               type="checkbox"
@@ -719,13 +719,13 @@ const WholesalerManagement = () => {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Notes</label>
+              <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Notes</label>
               <textarea
                 name="notes"
                 value={formData.notes}
                 onChange={handleChange}
                 rows={3}
-                className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-slate-500"
+                className="w-full px-3 py-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                 maxLength={500}
               />
             </div>
@@ -736,7 +736,7 @@ const WholesalerManagement = () => {
                 name="active"
                 checked={formData.active}
                 onChange={handleChange}
-                className="h-4 w-4 text-slate-600 rounded focus:ring-slate-500"
+                className="h-4 w-4 text-indigo-600 rounded focus:ring-indigo-500"
               />
               <label className="ml-2 text-sm text-slate-700">Active</label>
             </div>

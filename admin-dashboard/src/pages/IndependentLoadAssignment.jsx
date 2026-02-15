@@ -149,23 +149,23 @@ export default function IndependentLoadAssignment() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="min-h-screen bg-slate-50 space-y-6 p-6">
       {/* Header */}
-      <div>
-        <h1 className="text-2xl font-bold text-slate-800">Independent Load Assignment</h1>
+      <div className="border-b border-slate-200 pb-4">
+        <h1 className="text-2xl font-bold text-slate-800 flex items-center"><span className="text-indigo-600 mr-1.5">■</span>Independent Load Assignment</h1>
         <p className="text-slate-500 mt-1">Assign Counter Sales or Manual Products without a picklist</p>
       </div>
 
       {/* Driver and Date Selection */}
-      <Card>
+      <Card className="bg-white border border-slate-200 rounded-lg shadow-sm">
         <div className="p-6">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">Select Driver *</label>
+              <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-2">Select Driver *</label>
               <select
                 value={selectedDriverId}
                 onChange={(e) => setSelectedDriverId(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
               >
                 <option value="">-- Choose Driver --</option>
                 {drivers.map(driver => (
@@ -177,13 +177,13 @@ export default function IndependentLoadAssignment() {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">Scheduled Date *</label>
+              <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-2">Scheduled Date *</label>
               <input
                 type="date"
                 value={scheduledDate}
                 onChange={(e) => setScheduledDate(e.target.value)}
                 min={new Date().toISOString().split('T')[0]}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
               />
             </div>
           </div>
@@ -196,7 +196,7 @@ export default function IndependentLoadAssignment() {
           onClick={() => setActiveTab('counter-sales')}
           className={`px-6 py-3 font-medium transition-colors ${
             activeTab === 'counter-sales'
-              ? 'text-blue-600 border-b-2 border-blue-600'
+              ? 'text-indigo-600 border-b-2 border-indigo-600'
               : 'text-slate-500 hover:text-slate-700'
           }`}
         >
@@ -206,7 +206,7 @@ export default function IndependentLoadAssignment() {
           onClick={() => setActiveTab('manual-products')}
           className={`px-6 py-3 font-medium transition-colors ${
             activeTab === 'manual-products'
-              ? 'text-blue-600 border-b-2 border-blue-600'
+              ? 'text-indigo-600 border-b-2 border-indigo-600'
               : 'text-slate-500 hover:text-slate-700'
           }`}
         >
@@ -216,9 +216,9 @@ export default function IndependentLoadAssignment() {
 
       {/* Counter Sales Tab */}
       {activeTab === 'counter-sales' && (
-        <Card>
+        <Card className="bg-white border border-slate-200 rounded-lg shadow-sm">
           <div className="p-6">
-            <h3 className="text-lg font-semibold mb-4">Available Counter Sale Orders</h3>
+            <h3 className="text-lg font-semibold text-slate-800 mb-4 flex items-center"><span className="text-indigo-600 mr-1.5">■</span>Available Counter Sale Orders</h3>
 
             {loadingCounterSales ? (
               <p className="text-center text-slate-500 py-8">Loading...</p>
@@ -229,13 +229,13 @@ export default function IndependentLoadAssignment() {
                 {availableCounterSales.map(order => (
                   <label
                     key={order._id}
-                    className="flex items-center p-4 border border-slate-200 rounded-lg hover:bg-slate-50 cursor-pointer"
+                    className="flex items-center p-4 border border-slate-200 rounded-lg hover:bg-indigo-50/40 cursor-pointer"
                   >
                     <input
                       type="checkbox"
                       checked={selectedCounterSales.includes(order._id)}
                       onChange={() => handleCounterSaleToggle(order._id)}
-                      className="w-4 h-4 text-blue-600 rounded"
+                      className="w-4 h-4 text-indigo-600 rounded"
                     />
                     <div className="ml-3 flex-1">
                       <div className="font-medium">{order.orderNumber}</div>
@@ -261,9 +261,9 @@ export default function IndependentLoadAssignment() {
 
       {/* Manual Products Tab */}
       {activeTab === 'manual-products' && (
-        <Card>
+        <Card className="bg-white border border-slate-200 rounded-lg shadow-sm">
           <div className="p-6">
-            <h3 className="text-lg font-semibold mb-4">Add Manual Products</h3>
+            <h3 className="text-lg font-semibold text-slate-800 mb-4 flex items-center"><span className="text-indigo-600 mr-1.5">■</span>Add Manual Products</h3>
 
             {/* Add Product Form */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-4 p-4 bg-slate-50 rounded-lg">
@@ -272,13 +272,13 @@ export default function IndependentLoadAssignment() {
                 placeholder="Party Name *"
                 value={newProduct.partyName}
                 onChange={(e) => setNewProduct({ ...newProduct, partyName: e.target.value })}
-                className="px-3 py-2 border border-slate-300 rounded-lg"
+                className="px-3 py-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
               />
 
               <select
                 value={newProduct.partyType}
                 onChange={(e) => setNewProduct({ ...newProduct, partyType: e.target.value })}
-                className="px-3 py-2 border border-slate-300 rounded-lg"
+                className="px-3 py-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
               >
                 <option value="Retailer">Retailer</option>
                 <option value="Wholesaler">Wholesaler</option>
@@ -289,7 +289,7 @@ export default function IndependentLoadAssignment() {
                 placeholder="Product Name *"
                 value={newProduct.productName}
                 onChange={(e) => setNewProduct({ ...newProduct, productName: e.target.value })}
-                className="px-3 py-2 border border-slate-300 rounded-lg"
+                className="px-3 py-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
               />
 
               <input
@@ -297,7 +297,7 @@ export default function IndependentLoadAssignment() {
                 placeholder="Product Code"
                 value={newProduct.productCode}
                 onChange={(e) => setNewProduct({ ...newProduct, productCode: e.target.value })}
-                className="px-3 py-2 border border-slate-300 rounded-lg"
+                className="px-3 py-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
               />
 
               <input
@@ -306,7 +306,7 @@ export default function IndependentLoadAssignment() {
                 value={newProduct.quantity}
                 onChange={(e) => setNewProduct({ ...newProduct, quantity: parseInt(e.target.value) || 1 })}
                 min="1"
-                className="px-3 py-2 border border-slate-300 rounded-lg"
+                className="px-3 py-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
               />
 
               <input
@@ -316,22 +316,22 @@ export default function IndependentLoadAssignment() {
                 onChange={(e) => setNewProduct({ ...newProduct, mrp: parseFloat(e.target.value) || 0 })}
                 min="0"
                 step="0.01"
-                className="px-3 py-2 border border-slate-300 rounded-lg"
+                className="px-3 py-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
               />
 
-              <label className="flex items-center px-3 py-2 border border-slate-300 rounded-lg bg-white">
+              <label className="flex items-center px-3 py-2 border border-slate-200 rounded-lg bg-white">
                 <input
                   type="checkbox"
                   checked={newProduct.isRgb}
                   onChange={(e) => setNewProduct({ ...newProduct, isRgb: e.target.checked })}
-                  className="w-4 h-4 text-blue-600 rounded"
+                  className="w-4 h-4 text-indigo-600 rounded"
                 />
                 <span className="ml-2 text-sm">RGB Item</span>
               </label>
 
               <button
                 onClick={handleAddManualProduct}
-                className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+                className="px-4 py-2 bg-indigo-600 text-white rounded-lg shadow-sm hover:bg-indigo-700"
               >
                 + Add Product
               </button>
@@ -340,9 +340,9 @@ export default function IndependentLoadAssignment() {
             {/* Products List */}
             {manualProducts.length > 0 && (
               <div className="space-y-2 mb-6">
-                <h4 className="font-medium text-slate-700 mb-2">Products to Assign ({manualProducts.length})</h4>
+                <h4 className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-2">Products to Assign ({manualProducts.length})</h4>
                 {manualProducts.map(product => (
-                  <div key={product.id} className="flex items-center justify-between p-3 border border-slate-200 rounded-lg">
+                  <div key={product.id} className="flex items-center justify-between p-3 border border-slate-200 rounded-lg hover:bg-indigo-50/40">
                     <div>
                       <div className="font-medium">{product.productName}</div>
                       <div className="text-sm text-slate-500">

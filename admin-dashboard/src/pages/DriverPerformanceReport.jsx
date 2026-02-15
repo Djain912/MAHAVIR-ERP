@@ -126,41 +126,41 @@ const DriverPerformanceReport = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gray-100 p-2">
+    <div className="min-h-screen bg-slate-50 p-2">
       {/* Header */}
-      <div className="bg-gray-900 border border-gray-200 rounded-lg p-2 mb-0">
-        <h1 className="text-center text-sm font-bold uppercase text-white tracking-wider">
-          DRIVER PERFORMANCE REPORT
+      <div className="bg-white border-b border-slate-200 rounded-lg p-2 mb-0">
+        <h1 className="text-center text-sm font-bold text-slate-800 tracking-wider">
+          <span className="text-indigo-600 mr-1.5">■</span>Driver Performance Report
         </h1>
       </div>
 
       {/* Filters */}
-      <div className="bg-white border-x border-gray-200 p-2 mb-0">
+      <div className="bg-white border border-slate-200 rounded-lg shadow-sm p-2 mb-0">
         <div className="grid grid-cols-6 gap-2">
           <div>
-            <label className="block text-[10px] font-bold text-black mb-0.5">Start Date</label>
+            <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Start Date</label>
             <input
               type="date"
               value={filters.startDate}
               onChange={(e) => handleFilterChange('startDate', e.target.value)}
-              className="w-full border border-gray-300 rounded px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-gray-400"
+              className="w-full border border-slate-200 rounded-lg px-1.5 py-1 text-[11px] focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
             />
           </div>
           <div>
-            <label className="block text-[10px] font-bold text-black mb-0.5">End Date</label>
+            <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">End Date</label>
             <input
               type="date"
               value={filters.endDate}
               onChange={(e) => handleFilterChange('endDate', e.target.value)}
-              className="w-full border border-gray-300 rounded px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-gray-400"
+              className="w-full border border-slate-200 rounded-lg px-1.5 py-1 text-[11px] focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
             />
           </div>
           <div>
-            <label className="block text-[10px] font-bold text-black mb-0.5">Salesman</label>
+            <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Salesman</label>
             <select
               value={filters.driverId}
               onChange={(e) => handleFilterChange('driverId', e.target.value)}
-              className="w-full border border-gray-300 rounded px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-gray-400"
+              className="w-full border border-slate-200 rounded-lg px-1.5 py-1 text-[11px] focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
             >
               <option value="">All Salesmen</option>
               {drivers.map(driver => (
@@ -169,11 +169,11 @@ const DriverPerformanceReport = () => {
             </select>
           </div>
           <div>
-            <label className="block text-[10px] font-bold text-black mb-0.5">Manager</label>
+            <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Manager</label>
             <select
               value={filters.managerId}
               onChange={(e) => handleFilterChange('managerId', e.target.value)}
-              className="w-full border border-gray-300 rounded px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-gray-400"
+              className="w-full border border-slate-200 rounded-lg px-1.5 py-1 text-[11px] focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
             >
               <option value="">All Managers</option>
               {managers.map(manager => (
@@ -184,19 +184,19 @@ const DriverPerformanceReport = () => {
             </select>
           </div>
           <div>
-            <label className="block text-[10px] font-bold text-black mb-0.5">&nbsp;</label>
+            <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">&nbsp;</label>
             <button
               onClick={handleApplyFilters}
-              className="w-full px-2 py-1 bg-rose-600 border border-gray-300 rounded text-[11px] font-bold text-white hover:bg-rose-700 transition-colors"
+              className="w-full px-2 py-1 bg-indigo-600 border border-indigo-600 rounded-lg shadow-sm text-[11px] font-bold text-white hover:bg-indigo-700 transition-colors"
             >
               Apply
             </button>
           </div>
           <div>
-            <label className="block text-[10px] font-bold text-black mb-0.5">&nbsp;</label>
+            <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">&nbsp;</label>
             <button
               onClick={handleClearFilters}
-              className="w-full px-2 py-1 bg-white border border-gray-300 rounded text-[11px] font-bold text-black hover:bg-gray-100 transition-colors"
+              className="w-full px-2 py-1 bg-white border border-slate-200 rounded-lg text-[11px] font-bold text-slate-800 hover:bg-slate-100 transition-colors"
             >
               Clear
             </button>
@@ -205,27 +205,27 @@ const DriverPerformanceReport = () => {
       </div>
 
       {/* Report Table */}
-      <div className="border border-gray-200 rounded-lg border-t-0 overflow-hidden">
+      <div className="bg-white border border-slate-200 rounded-lg shadow-sm overflow-hidden">
         {loading ? (
           <div className="p-6 text-center bg-white">
-            <div className="animate-spin rounded-full h-10 w-10 border-b-4 border-rose-600 mx-auto"></div>
-            <p className="mt-3 text-gray-600 text-[11px] font-bold">Loading performance report...</p>
+            <div className="animate-spin rounded-full h-10 w-10 border-b-4 border-indigo-600 mx-auto"></div>
+            <p className="mt-3 text-slate-600 text-[11px] font-bold">Loading performance report...</p>
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full border-collapse">
               {/* Header */}
-              <thead className="bg-gray-200">
-                <tr className="border-b-2 border-gray-200">
-                  <th className="border-r border-gray-200 px-2 py-1.5 text-[10px] font-bold text-black text-center">SR NO</th>
-                  <th className="border-r border-gray-200 px-2 py-1.5 text-[10px] font-bold text-black text-center">LoadOut Date</th>
-                  <th className="border-r border-gray-200 px-2 py-1.5 text-[10px] font-bold text-black text-center">MGR Names</th>
-                  <th className="border-r border-gray-200 px-2 py-1.5 text-[10px] font-bold text-black text-center">Salesmen Name</th>
-                  <th className="border-r border-gray-200 px-2 py-1.5 text-[10px] font-bold text-black text-center">Load QTY</th>
-                  <th className="border-r border-gray-200 px-2 py-1.5 text-[10px] font-bold text-black text-center">Check in</th>
-                  <th className="border-r border-gray-200 px-2 py-1.5 text-[10px] font-bold text-black text-center">Sale</th>
-                  <th className="border-r border-gray-200 px-2 py-1.5 text-[10px] font-bold text-black text-center">Fill Ra %</th>
-                  <th className="px-2 py-1.5 text-[10px] font-bold text-black text-center">SALE VALUE</th>
+              <thead className="bg-gradient-to-r from-slate-50 to-slate-100">
+                <tr className="border-b-2 border-slate-200">
+                  <th className="border-r border-slate-200 px-2 py-1.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-center">SR NO</th>
+                  <th className="border-r border-slate-200 px-2 py-1.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-center">LoadOut Date</th>
+                  <th className="border-r border-slate-200 px-2 py-1.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-center">MGR Names</th>
+                  <th className="border-r border-slate-200 px-2 py-1.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-center">Salesmen Name</th>
+                  <th className="border-r border-slate-200 px-2 py-1.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-center">Load QTY</th>
+                  <th className="border-r border-slate-200 px-2 py-1.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-center">Check in</th>
+                  <th className="border-r border-slate-200 px-2 py-1.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-center">Sale</th>
+                  <th className="border-r border-slate-200 px-2 py-1.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-center">Fill Ra %</th>
+                  <th className="px-2 py-1.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-center">SALE VALUE</th>
                 </tr>
               </thead>
 
@@ -233,7 +233,7 @@ const DriverPerformanceReport = () => {
               <tbody>
                 {reportData?.performance?.length === 0 ? (
                   <tr className="bg-white">
-                    <td colSpan="9" className="px-2 py-6 text-center text-gray-600 text-[11px] font-medium">
+                    <td colSpan="9" className="px-2 py-6 text-center text-slate-600 text-[11px] font-medium">
                       No performance data found
                     </td>
                   </tr>
@@ -241,20 +241,20 @@ const DriverPerformanceReport = () => {
                   reportData?.performance?.map((row, index) => (
                     <tr 
                       key={index} 
-                      className={`border-b border-gray-300 ${index % 2 === 0 ? 'bg-white' : 'bg-gray-50'} hover:bg-rose-100 cursor-pointer transition-colors`}
+                      className={`border-b border-slate-200 ${index % 2 === 0 ? 'bg-white' : 'bg-slate-50'} hover:bg-indigo-50/40 cursor-pointer transition-colors`}
                       onClick={() => handleRowClick(row.pickListId)}
                       title="Click to view item details"
                     >
-                      <td className="border-r border-gray-300 px-2 py-1 text-[10px] text-center font-medium">{index + 1}</td>
-                      <td className="border-r border-gray-300 px-2 py-1 text-[10px] text-center">
+                      <td className="border-r border-slate-200 px-2 py-1 text-[10px] text-center font-medium">{index + 1}</td>
+                      <td className="border-r border-slate-200 px-2 py-1 text-[10px] text-center">
                         {new Date(row.loadoutDate).toLocaleDateString('en-GB')}
                       </td>
-                      <td className="border-r border-gray-300 px-2 py-1 text-[10px] font-medium">{row.managerName}</td>
-                      <td className="border-r border-gray-300 px-2 py-1 text-[10px] font-medium">{row.salesmanName}</td>
-                      <td className="border-r border-gray-300 px-2 py-1 text-[10px] text-right font-medium">{row.loadQty}</td>
-                      <td className="border-r border-gray-300 px-2 py-1 text-[10px] text-right font-medium">{row.checkIn}</td>
-                      <td className="border-r border-gray-300 px-2 py-1 text-[10px] text-right font-medium">{row.sale}</td>
-                      <td className="border-r border-gray-300 px-2 py-1 text-[10px] text-center font-bold">{row.fillRate}%</td>
+                      <td className="border-r border-slate-200 px-2 py-1 text-[10px] font-medium">{row.managerName}</td>
+                      <td className="border-r border-slate-200 px-2 py-1 text-[10px] font-medium">{row.salesmanName}</td>
+                      <td className="border-r border-slate-200 px-2 py-1 text-[10px] text-right font-medium">{row.loadQty}</td>
+                      <td className="border-r border-slate-200 px-2 py-1 text-[10px] text-right font-medium">{row.checkIn}</td>
+                      <td className="border-r border-slate-200 px-2 py-1 text-[10px] text-right font-medium">{row.sale}</td>
+                      <td className="border-r border-slate-200 px-2 py-1 text-[10px] text-center font-bold">{row.fillRate}%</td>
                       <td className="px-2 py-1 text-[10px] text-right font-bold">{parseFloat(row.saleValue).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                     </tr>
                   ))
@@ -264,14 +264,14 @@ const DriverPerformanceReport = () => {
               {/* Total Row */}
               {reportData?.summary && reportData?.performance?.length > 0 && (
                 <tfoot>
-                  <tr className="bg-gray-900 border-t-2 border-gray-200">
-                    <td colSpan="2" className="border-r border-gray-600 px-2 py-1.5 text-[10px] font-bold text-white text-center">Total</td>
-                    <td colSpan="2" className="border-r border-gray-600 px-2 py-1.5 text-[10px] font-bold text-white text-center">Total</td>
-                    <td className="border-r border-gray-600 px-2 py-1.5 text-[10px] text-right font-bold text-white">{reportData.summary.totalLoadQty}</td>
-                    <td className="border-r border-gray-600 px-2 py-1.5 text-[10px] text-right font-bold text-white">{reportData.summary.totalCheckIn}</td>
-                    <td className="border-r border-gray-600 px-2 py-1.5 text-[10px] text-right font-bold text-white">{reportData.summary.totalSale}</td>
-                    <td className="border-r border-gray-600 px-2 py-1.5 text-[10px] text-center font-bold text-rose-400">{reportData.summary.avgFillRate}%</td>
-                    <td className="px-2 py-1.5 text-right font-bold text-rose-400 text-sm">
+                  <tr className="bg-indigo-600 border-t-2 border-slate-200">
+                    <td colSpan="2" className="border-r border-indigo-500 px-2 py-1.5 text-[10px] font-bold text-white text-center">Total</td>
+                    <td colSpan="2" className="border-r border-indigo-500 px-2 py-1.5 text-[10px] font-bold text-white text-center">Total</td>
+                    <td className="border-r border-indigo-500 px-2 py-1.5 text-[10px] text-right font-bold text-white">{reportData.summary.totalLoadQty}</td>
+                    <td className="border-r border-indigo-500 px-2 py-1.5 text-[10px] text-right font-bold text-white">{reportData.summary.totalCheckIn}</td>
+                    <td className="border-r border-indigo-500 px-2 py-1.5 text-[10px] text-right font-bold text-white">{reportData.summary.totalSale}</td>
+                    <td className="border-r border-indigo-500 px-2 py-1.5 text-[10px] text-center font-bold text-indigo-200">{reportData.summary.avgFillRate}%</td>
+                    <td className="px-2 py-1.5 text-right font-bold text-indigo-200 text-sm">
                       {parseFloat(reportData.summary.totalSaleValue).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
                     </td>
                   </tr>
@@ -287,13 +287,13 @@ const DriverPerformanceReport = () => {
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-lg shadow-2xl w-full max-w-5xl max-h-[90vh] flex flex-col">
             {/* Modal Header */}
-            <div className="bg-gray-900 text-white p-3 flex items-center justify-between rounded-t-lg">
+            <div className="bg-indigo-600 text-white p-3 flex items-center justify-between rounded-t-lg">
               <div className="flex items-center gap-3">
-                <FaBoxOpen className="text-rose-400" />
+                <FaBoxOpen className="text-indigo-200" />
                 <div>
-                  <h2 className="text-sm font-bold">PICKLIST DETAILS</h2>
+                  <h2 className="text-sm font-bold">Picklist Details</h2>
                   {picklistDetail && (
-                    <p className="text-[10px] text-gray-300">
+                    <p className="text-[10px] text-indigo-200">
                       {picklistDetail.picklistId} | {picklistDetail.salesmanName} | {new Date(picklistDetail.loadoutDate).toLocaleDateString('en-GB')}
                     </p>
                   )}
@@ -301,7 +301,7 @@ const DriverPerformanceReport = () => {
               </div>
               <button
                 onClick={() => setShowDetailModal(false)}
-                className="p-1.5 hover:bg-gray-700 rounded transition-colors"
+                className="p-1.5 hover:bg-indigo-700 rounded transition-colors"
               >
                 <FaTimes />
               </button>
@@ -311,8 +311,8 @@ const DriverPerformanceReport = () => {
             <div className="flex-1 overflow-auto p-3">
               {detailLoading ? (
                 <div className="flex items-center justify-center py-10">
-                  <div className="animate-spin rounded-full h-10 w-10 border-b-4 border-rose-600"></div>
-                  <p className="ml-3 text-gray-600 text-sm">Loading picklist details...</p>
+                  <div className="animate-spin rounded-full h-10 w-10 border-b-4 border-indigo-600"></div>
+                  <p className="ml-3 text-slate-600 text-sm">Loading picklist details...</p>
                 </div>
               ) : picklistDetail ? (
                 <>
@@ -322,9 +322,9 @@ const DriverPerformanceReport = () => {
                       <div className="text-[10px] text-blue-700 font-bold">Categories</div>
                       <div className="text-lg font-bold text-blue-800">{picklistDetail.summary.totalCategories}</div>
                     </div>
-                    <div className="bg-gray-100 border border-gray-300 rounded p-2 text-center">
-                      <div className="text-[10px] text-gray-600 font-bold">Total Items</div>
-                      <div className="text-lg font-bold text-gray-800">{picklistDetail.summary.totalItems}</div>
+                    <div className="bg-slate-50 border border-slate-200 rounded-lg p-2 text-center">
+                      <div className="text-[10px] text-slate-600 font-bold">Total Items</div>
+                      <div className="text-lg font-bold text-slate-800">{picklistDetail.summary.totalItems}</div>
                     </div>
                     <div className="bg-amber-50 border border-amber-300 rounded p-2 text-center">
                       <div className="text-[10px] text-amber-700 font-bold">Load Qty</div>
@@ -347,16 +347,16 @@ const DriverPerformanceReport = () => {
                   {/* Category-wise Breakdown */}
                   <div className="space-y-2">
                     {picklistDetail.categories.map((category) => (
-                      <div key={category.category} className="border border-gray-300 rounded overflow-hidden">
+                      <div key={category.category} className="border border-slate-200 rounded-lg overflow-hidden">
                         {/* Category Header */}
                         <div 
-                          className="bg-gray-100 px-3 py-2 flex items-center justify-between cursor-pointer hover:bg-gray-200 transition-colors"
+                          className="bg-slate-50 px-3 py-2 flex items-center justify-between cursor-pointer hover:bg-slate-100 transition-colors"
                           onClick={() => toggleCategory(category.category)}
                         >
                           <div className="flex items-center gap-3">
-                            {expandedCategories[category.category] ? <FaChevronUp className="text-gray-500 text-xs" /> : <FaChevronDown className="text-gray-500 text-xs" />}
-                            <span className="font-bold text-[11px] text-black">{category.category}</span>
-                            <span className="text-[10px] text-gray-500">({category.items.length} items)</span>
+                            {expandedCategories[category.category] ? <FaChevronUp className="text-slate-500 text-xs" /> : <FaChevronDown className="text-slate-500 text-xs" />}
+                            <span className="font-bold text-[11px] text-slate-800">{category.category}</span>
+                            <span className="text-[10px] text-slate-500">({category.items.length} items)</span>
                           </div>
                           <div className="flex gap-4 text-[10px]">
                             <span className="text-amber-700">Load: <b>{category.totalLoad.toFixed(2)}</b></span>
@@ -369,21 +369,21 @@ const DriverPerformanceReport = () => {
                         {/* Category Items Table */}
                         {expandedCategories[category.category] && (
                           <table className="w-full">
-                            <thead className="bg-gray-50">
-                              <tr className="border-t border-gray-200">
-                                <th className="px-2 py-1 text-[9px] font-bold text-gray-600 text-left">Item Code</th>
-                                <th className="px-2 py-1 text-[9px] font-bold text-gray-600 text-left">Item Name</th>
-                                <th className="px-2 py-1 text-[9px] font-bold text-gray-600 text-right">MRP</th>
-                                <th className="px-2 py-1 text-[9px] font-bold text-gray-600 text-right">Load</th>
-                                <th className="px-2 py-1 text-[9px] font-bold text-gray-600 text-right">Sell</th>
-                                <th className="px-2 py-1 text-[9px] font-bold text-gray-600 text-right">Return</th>
-                                <th className="px-2 py-1 text-[9px] font-bold text-gray-600 text-right">Value</th>
+                            <thead className="bg-gradient-to-r from-slate-50 to-slate-100">
+                              <tr className="border-t border-slate-200">
+                                <th className="px-2 py-1 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left">Item Code</th>
+                                <th className="px-2 py-1 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left">Item Name</th>
+                                <th className="px-2 py-1 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-right">MRP</th>
+                                <th className="px-2 py-1 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-right">Load</th>
+                                <th className="px-2 py-1 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-right">Sell</th>
+                                <th className="px-2 py-1 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-right">Return</th>
+                                <th className="px-2 py-1 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-right">Value</th>
                               </tr>
                             </thead>
                             <tbody>
                               {category.items.map((item, idx) => (
-                                <tr key={idx} className={`border-t border-gray-100 ${idx % 2 === 0 ? 'bg-white' : 'bg-gray-50'}`}>
-                                  <td className="px-2 py-1 text-[10px] text-gray-600">{item.itemCode}</td>
+                                <tr key={idx} className={`border-t border-slate-100 ${idx % 2 === 0 ? 'bg-white' : 'bg-slate-50'} hover:bg-indigo-50/40`}>
+                                  <td className="px-2 py-1 text-[10px] text-slate-600">{item.itemCode}</td>
                                   <td className="px-2 py-1 text-[10px] font-medium">{item.itemName}</td>
                                   <td className="px-2 py-1 text-[10px] text-right">₹{item.mrp.toFixed(2)}</td>
                                   <td className="px-2 py-1 text-[10px] text-right font-medium text-amber-700">{item.loadQty}</td>
@@ -400,16 +400,16 @@ const DriverPerformanceReport = () => {
                   </div>
                 </>
               ) : (
-                <div className="text-center py-10 text-gray-500">
+                <div className="text-center py-10 text-slate-500">
                   No picklist data available
                 </div>
               )}
             </div>
 
             {/* Modal Footer */}
-            <div className="border-t border-gray-200 p-3 bg-gray-50 rounded-b-lg flex justify-between items-center">
+            <div className="border-t border-slate-200 p-3 bg-slate-50 rounded-b-lg flex justify-between items-center">
               {picklistDetail && (
-                <div className="text-[11px] text-gray-600">
+                <div className="text-[11px] text-slate-600">
                   <span className="font-bold">Route:</span> {picklistDetail.route} | 
                   <span className="font-bold ml-2">Vehicle:</span> {picklistDetail.vehicleNo} |
                   <span className="font-bold ml-2">Total Value:</span> {formatCurrency(picklistDetail.summary.totalValue)}
@@ -417,7 +417,7 @@ const DriverPerformanceReport = () => {
               )}
               <button
                 onClick={() => setShowDetailModal(false)}
-                className="px-4 py-1.5 bg-gray-900 text-white text-[11px] font-bold rounded hover:bg-gray-800 transition-colors"
+                className="px-4 py-1.5 bg-indigo-600 text-white text-[11px] font-bold rounded-lg shadow-sm hover:bg-indigo-700 transition-colors"
               >
                 Close
               </button>

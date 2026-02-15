@@ -144,12 +144,12 @@ const CustomerPricing = () => {
 
   // ── Render ──────────────────────────────────────
   return (
-    <div style={{ padding: '20px', maxWidth: '1400px', margin: '0 auto' }}>
+    <div style={{ padding: '20px', maxWidth: '1400px', margin: '0 auto', background: '#f8fafc', minHeight: '100vh' }}>
       {/* Header */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', paddingBottom: '16px', borderBottom: '1px solid #e2e8f0' }}>
         <div>
           <h1 style={{ fontSize: '24px', fontWeight: '700', color: '#1e293b', margin: 0 }}>
-            <FaRupeeSign style={{ marginRight: '8px', color: '#7c3aed' }} />
+            <span style={{ color: '#4f46e5', marginRight: '6px' }}>■</span>
             Customer Pricing
           </h1>
           <p style={{ color: '#64748b', fontSize: '14px', marginTop: '4px' }}>
@@ -161,7 +161,7 @@ const CustomerPricing = () => {
             <Button onClick={() => setEditedPrices({})} style={{ background: '#64748b' }}>
               <FaTimes /> Discard
             </Button>
-            <Button onClick={handleSaveAll} disabled={saving} style={{ background: '#7c3aed' }}>
+            <Button onClick={handleSaveAll} disabled={saving} style={{ background: '#4f46e5', borderRadius: '8px', boxShadow: '0 1px 2px rgba(0,0,0,0.05)' }}>
               <FaSave /> {saving ? 'Saving...' : `Save ${Object.keys(editedPrices).length} Change(s)`}
             </Button>
           </div>
@@ -221,8 +221,8 @@ const CustomerPricing = () => {
                     padding: '14px 16px',
                     cursor: 'pointer',
                     borderBottom: '1px solid #f1f5f9',
-                    background: selectedCustomer?._id === customer._id ? '#f5f3ff' : 'white',
-                    borderLeft: selectedCustomer?._id === customer._id ? '3px solid #7c3aed' : '3px solid transparent',
+                    background: selectedCustomer?._id === customer._id ? '#eef2ff' : 'white',
+                    borderLeft: selectedCustomer?._id === customer._id ? '3px solid #4f46e5' : '3px solid transparent',
                     transition: 'all 0.15s'
                   }}
                   onMouseEnter={(e) => {
@@ -248,8 +248,8 @@ const CustomerPricing = () => {
                     </div>
                     {customer.customPriceCount > 0 && (
                       <span style={{
-                        background: '#f5f3ff',
-                        color: '#7c3aed',
+                        background: '#eef2ff',
+                        color: '#4f46e5',
                         fontSize: '11px',
                         fontWeight: '600',
                         padding: '4px 8px',
@@ -301,8 +301,8 @@ const CustomerPricing = () => {
                   </div>
                   <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
                     <span style={{ 
-                      fontSize: '12px', color: '#7c3aed', fontWeight: '600',
-                      background: '#f5f3ff', padding: '4px 10px', borderRadius: '12px'
+                      fontSize: '12px', color: '#4f46e5', fontWeight: '600',
+                      background: '#eef2ff', padding: '4px 10px', borderRadius: '12px'
                     }}>
                       {customCount} custom rate(s)
                     </span>
@@ -339,9 +339,9 @@ const CustomerPricing = () => {
                           fontSize: '12px',
                           fontWeight: '500',
                           borderRadius: '6px',
-                          border: filter === f ? '1px solid #7c3aed' : '1px solid #e2e8f0',
-                          background: filter === f ? '#f5f3ff' : 'white',
-                          color: filter === f ? '#7c3aed' : '#64748b',
+                          border: filter === f ? '1px solid #4f46e5' : '1px solid #e2e8f0',
+                          background: filter === f ? '#eef2ff' : 'white',
+                          color: filter === f ? '#4f46e5' : '#64748b',
                           cursor: 'pointer'
                         }}
                       >
@@ -359,14 +359,14 @@ const CustomerPricing = () => {
                 ) : (
                   <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
                     <thead>
-                      <tr style={{ background: '#f8fafc', position: 'sticky', top: 0, zIndex: 2 }}>
+                      <tr style={{ background: 'linear-gradient(to right, #f8fafc, #f1f5f9)', position: 'sticky', top: 0, zIndex: 2 }}>
                         <th style={thStyle}>#</th>
                         <th style={{ ...thStyle, textAlign: 'left' }}>Product</th>
                         <th style={thStyle}>Code</th>
                         <th style={thStyle}>Pack Size</th>
                         <th style={thStyle}>MRP</th>
                         <th style={thStyle}>Default Rate</th>
-                        <th style={{ ...thStyle, background: '#f5f3ff', minWidth: '120px' }}>Custom Rate (₹)</th>
+                        <th style={{ ...thStyle, background: '#eef2ff', minWidth: '120px' }}>Custom Rate (₹)</th>
                         <th style={thStyle}>Status</th>
                         <th style={thStyle}>Action</th>
                       </tr>
@@ -391,7 +391,7 @@ const CustomerPricing = () => {
                               key={product._id}
                               style={{
                                 borderBottom: '1px solid #f1f5f9',
-                                background: isEdited ? '#fffbeb' : hasCustom ? '#faf5ff' : 'white'
+                                background: isEdited ? '#fffbeb' : hasCustom ? '#eef2ff' : 'white'
                               }}
                             >
                               <td style={{ ...tdStyle, color: '#94a3b8', textAlign: 'center' }}>{idx + 1}</td>
@@ -411,7 +411,7 @@ const CustomerPricing = () => {
                               <td style={{ ...tdStyle, textAlign: 'center', fontWeight: '500' }}>
                                 ₹{product.defaultRate?.toFixed(2) || '0.00'}
                               </td>
-                              <td style={{ ...tdStyle, textAlign: 'center', background: '#faf5ff' }}>
+                              <td style={{ ...tdStyle, textAlign: 'center', background: '#eef2ff' }}>
                                 <input
                                   type="number"
                                   min="0"
@@ -422,12 +422,12 @@ const CustomerPricing = () => {
                                   style={{
                                     width: '100px',
                                     padding: '6px 8px',
-                                    border: isEdited ? '2px solid #f59e0b' : hasCustom ? '1px solid #7c3aed' : '1px solid #e2e8f0',
+                                    border: isEdited ? '2px solid #f59e0b' : hasCustom ? '1px solid #4f46e5' : '1px solid #e2e8f0',
                                     borderRadius: '6px',
                                     fontSize: '13px',
                                     textAlign: 'center',
                                     fontWeight: '600',
-                                    color: hasCustom || isEdited ? '#7c3aed' : '#64748b',
+                                    color: hasCustom || isEdited ? '#4f46e5' : '#64748b',
                                     background: isEdited ? '#fffbeb' : 'white',
                                     outline: 'none'
                                   }}
@@ -437,7 +437,7 @@ const CustomerPricing = () => {
                                 {isEdited ? (
                                   <span style={{ color: '#f59e0b', fontWeight: '600', fontSize: '11px' }}>● Unsaved</span>
                                 ) : hasCustom ? (
-                                  <span style={{ color: '#7c3aed', fontWeight: '600', fontSize: '11px' }}>
+                                  <span style={{ color: '#4f46e5', fontWeight: '600', fontSize: '11px' }}>
                                     <FaCheckCircle style={{ marginRight: '3px' }} />Custom
                                   </span>
                                 ) : (
@@ -500,13 +500,13 @@ const CustomerPricing = () => {
               {hasUnsavedChanges && (
                 <div style={{
                   padding: '12px 20px',
-                  borderTop: '2px solid #7c3aed',
-                  background: '#f5f3ff',
+                  borderTop: '2px solid #4f46e5',
+                  background: '#eef2ff',
                   display: 'flex',
                   justifyContent: 'space-between',
                   alignItems: 'center'
                 }}>
-                  <span style={{ fontSize: '13px', color: '#7c3aed', fontWeight: '500' }}>
+                  <span style={{ fontSize: '13px', color: '#4f46e5', fontWeight: '500' }}>
                     {Object.keys(editedPrices).length} unsaved change(s)
                   </span>
                   <div style={{ display: 'flex', gap: '10px' }}>
@@ -532,7 +532,7 @@ const CustomerPricing = () => {
                         padding: '8px 20px',
                         border: 'none',
                         borderRadius: '8px',
-                        background: '#7c3aed',
+                        background: '#4f46e5',
                         color: 'white',
                         cursor: saving ? 'not-allowed' : 'pointer',
                         fontSize: '13px',

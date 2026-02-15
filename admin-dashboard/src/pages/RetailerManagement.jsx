@@ -188,22 +188,22 @@ const RetailerManagement = () => {
       label: 'Total Retailers',
       count: retailers.length,
       icon: FaStore,
-      bgColor: 'bg-white border border-gray-200 rounded-lg',
-      textColor: 'text-black'
+      bgColor: 'bg-white border border-slate-200 rounded-lg shadow-sm',
+      textColor: 'text-slate-800'
     },
     {
       label: 'Active Retailers',
       count: retailers.filter(r => r.active).length,
       icon: FaStore,
-      bgColor: 'bg-white border border-gray-200 rounded-lg',
-      textColor: 'text-black'
+      bgColor: 'bg-white border border-slate-200 rounded-lg shadow-sm',
+      textColor: 'text-slate-800'
     },
     {
       label: 'Total Routes',
       count: routes.length,
       icon: FaRoute,
-      bgColor: 'bg-white border border-gray-200 rounded-lg',
-      textColor: 'text-black'
+      bgColor: 'bg-white border border-slate-200 rounded-lg shadow-sm',
+      textColor: 'text-slate-800'
     },
     {
       label: 'Inactive Retailers',
@@ -215,16 +215,16 @@ const RetailerManagement = () => {
   ];
 
   return (
-    <div className="min-h-screen bg-gray-100 p-2 space-y-2">
+    <div className="min-h-screen bg-slate-50 p-2 space-y-2">
       {/* Header */}
-      <div className="bg-gray-900 p-2 flex justify-between items-center">
-        <h1 className="text-sm font-bold text-white uppercase tracking-wider">Retailer Management</h1>
+      <div className="bg-white border-b border-slate-200 p-2 flex justify-between items-center">
+        <h1 className="text-sm font-bold text-slate-800 uppercase tracking-wider"><span className="text-indigo-600 mr-1.5">■</span>Retailer Management</h1>
         <button
           onClick={() => {
             resetForm();
             setShowModal(true);
           }}
-          className="px-2 py-1 bg-rose-600 border border-gray-300 rounded text-[11px] font-bold text-white hover:bg-rose-700 flex items-center gap-1"
+          className="px-2 py-1 bg-indigo-600 rounded-lg shadow-sm text-[11px] font-bold text-white hover:bg-indigo-700 flex items-center gap-1"
         >
           <FaPlus size={10} /> Add Retailer
         </button>
@@ -241,8 +241,8 @@ const RetailerManagement = () => {
                   <Icon className={`h-4 w-4 ${stat.textColor}`} />
                 </div>
                 <div className="ml-2">
-                  <p className="text-[10px] font-bold text-black">{stat.label}</p>
-                  <p className="text-lg font-bold text-black">{stat.count}</p>
+                  <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">{stat.label}</p>
+                  <p className="text-lg font-bold text-slate-800">{stat.count}</p>
                 </div>
               </div>
             </div>
@@ -252,23 +252,23 @@ const RetailerManagement = () => {
 
       {/* Filters */}
       <div className="mb-2">
-        <div className="bg-white border border-gray-200 rounded-lg p-2 grid grid-cols-1 md:grid-cols-3 gap-2 items-end">
+        <div className="bg-white border border-slate-200 rounded-lg shadow-sm p-2 grid grid-cols-1 md:grid-cols-3 gap-2 items-end">
           <div>
-            <label className="block text-[10px] font-bold text-black mb-0.5">Search</label>
+            <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Search</label>
             <input
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="Search by name, manager, phone..."
-              className="w-full px-1.5 py-1 border border-gray-300 rounded text-[11px] focus:ring-1 focus:ring-gray-400"
+              className="w-full px-1.5 py-1 border border-slate-200 rounded-lg text-[11px] focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
             />
           </div>
           <div>
-            <label className="block text-[10px] font-bold text-black mb-0.5">Filter by Manager</label>
+            <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Filter by Manager</label>
             <select
               value={managerFilter}
               onChange={(e) => setManagerFilter(e.target.value)}
-              className="w-full px-1.5 py-1 border border-gray-300 rounded text-[11px] focus:ring-1 focus:ring-gray-400 bg-white"
+              className="w-full px-1.5 py-1 border border-slate-200 rounded-lg text-[11px] focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-white"
             >
               <option value="">All Managers</option>
               {managers.map(manager => (
@@ -277,11 +277,11 @@ const RetailerManagement = () => {
             </select>
           </div>
           <div>
-            <label className="block text-[10px] font-bold text-black mb-0.5">Filter by Route</label>
+            <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Filter by Route</label>
             <select
               value={routeFilter}
               onChange={(e) => setRouteFilter(e.target.value)}
-              className="w-full px-1.5 py-1 border border-gray-300 rounded text-[11px] focus:ring-1 focus:ring-gray-400 bg-white"
+              className="w-full px-1.5 py-1 border border-slate-200 rounded-lg text-[11px] focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-white"
             >
               <option value="">All Routes</option>
               {Array.isArray(routes) && routes.map(route => (
@@ -293,30 +293,30 @@ const RetailerManagement = () => {
       </div>
 
       {/* Retailers Table */}
-      <div className="border border-gray-200 rounded-lg bg-white">
-        <div className="bg-gray-200 border-b-2 border-gray-200 px-2 py-1">
-          <h2 className="text-[11px] font-bold text-black uppercase">Retailers List ({filteredRetailers.length})</h2>
+      <div className="border border-slate-200 rounded-lg shadow-sm bg-white">
+        <div className="bg-gradient-to-r from-slate-50 to-slate-100 border-b-2 border-slate-200 px-2 py-1">
+          <h2 className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Retailers List ({filteredRetailers.length})</h2>
         </div>
         <div className="overflow-x-auto">
           <table className="min-w-full">
-            <thead className="bg-gray-200 border-b-2 border-gray-200">
+            <thead className="bg-gradient-to-r from-slate-50 to-slate-100 border-b-2 border-slate-200">
               <tr>
-                <th className="px-2 py-1 text-left text-[10px] font-bold text-black uppercase">
+                <th className="px-2 py-1 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
                   Outlet Name
                 </th>
-                <th className="px-2 py-1 text-left text-[10px] font-bold text-black uppercase">
+                <th className="px-2 py-1 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
                   Manager
                 </th>
-                <th className="px-2 py-1 text-left text-[10px] font-bold text-black uppercase">
+                <th className="px-2 py-1 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
                   Route
                 </th>
-                <th className="px-2 py-1 text-left text-[10px] font-bold text-black uppercase">
+                <th className="px-2 py-1 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
                   Phone
                 </th>
-                {/* <th className="px-2 py-1 text-left text-[10px] font-bold text-black uppercase">
+                {/* <th className="px-2 py-1 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
                   Status
                 </th> */}
-                <th className="px-2 py-1 text-left text-[10px] font-bold text-black uppercase">
+                <th className="px-2 py-1 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
                   Actions
                 </th>
               </tr>
@@ -324,23 +324,23 @@ const RetailerManagement = () => {
             <tbody className="bg-white">
               {loading ? (
                 <tr>
-                  <td colSpan="6" className="px-2 py-4 text-center text-gray-500 text-[11px]">
+                  <td colSpan="6" className="px-2 py-4 text-center text-slate-500 text-[11px]">
                     Loading retailers...
                   </td>
                 </tr>
               ) : filteredRetailers.length === 0 ? (
                 <tr>
-                  <td colSpan="6" className="px-2 py-4 text-center text-gray-500 text-[11px]">
+                  <td colSpan="6" className="px-2 py-4 text-center text-slate-500 text-[11px]">
                     No retailers found
                   </td>
                 </tr>
               ) : (
                 filteredRetailers.map((retailer, index) => (
-                  <tr key={retailer._id} className={`border-b border-gray-300 ${index % 2 === 0 ? 'bg-white' : 'bg-gray-50'} hover:bg-rose-50`}>
+                  <tr key={retailer._id} className={`border-b border-slate-200 ${index % 2 === 0 ? 'bg-white' : 'bg-slate-50'} hover:bg-indigo-50/40`}>
                     <td className="px-2 py-1 whitespace-nowrap">
                       <div className="flex items-center">
-                        <FaStore className="h-3 w-3 text-gray-500 mr-1" />
-                        <div className="text-[11px] font-bold text-black">{retailer.name}</div>
+                        <FaStore className="h-3 w-3 text-slate-500 mr-1" />
+                        <div className="text-[11px] font-bold text-slate-800">{retailer.name}</div>
                       </div>
                     </td>
                     <td className="px-2 py-1 whitespace-nowrap">
@@ -351,16 +351,16 @@ const RetailerManagement = () => {
                     </td>
                     <td className="px-2 py-1 whitespace-nowrap">
                       <div className="flex items-center">
-                        <FaRoute className="h-3 w-3 text-gray-500 mr-1" />
-                        <span className="px-1 text-[10px] font-bold border border-gray-300 rounded">
+                        <FaRoute className="h-3 w-3 text-slate-500 mr-1" />
+                        <span className="px-1 text-[10px] font-bold border border-slate-200 rounded">
                           {retailer.route}
                         </span>
                       </div>
                     </td>
                     <td className="px-2 py-1 whitespace-nowrap">
                       <div className="flex items-center">
-                        <FaPhone className="h-3 w-3 text-gray-500 mr-1" />
-                        <div className="text-[11px] text-black">{retailer.phone || '-'}</div>
+                        <FaPhone className="h-3 w-3 text-slate-500 mr-1" />
+                        <div className="text-[11px] text-slate-800">{retailer.phone || '-'}</div>
                       </div>
                     </td>
                     {/* <td className="px-2 py-1 whitespace-nowrap">
@@ -379,7 +379,7 @@ const RetailerManagement = () => {
                       <div className="flex gap-1">
                         <button
                           onClick={() => handleEdit(retailer)}
-                          className="p-1 text-black border border-gray-300 rounded hover:bg-gray-100"
+                          className="p-1 text-slate-800 border border-slate-200 rounded-lg hover:bg-slate-100"
                           title="Edit retailer"
                         >
                           <FaEdit size={10} />
@@ -451,7 +451,7 @@ const RetailerManagement = () => {
               onChange={handleInputChange}
               placeholder="Enter complete address"
               rows="2"
-              className="w-full px-3 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-slate-500 border-slate-300"
+              className="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
             />
           </div>
           

@@ -204,9 +204,9 @@ const Reports = () => {
       <div className="max-w-7xl mx-auto">
         
         {/* Header */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6 pb-4 border-b border-slate-200">
           <div>
-            <h1 className="text-2xl font-bold text-slate-800">Reports & Analytics</h1>
+            <h1 className="text-2xl font-bold text-slate-800 flex items-center"><span className="text-indigo-600 mr-1.5">■</span>Reports & Analytics</h1>
             <p className="text-slate-500 text-sm">Business insights and performance metrics</p>
           </div>
           
@@ -239,7 +239,7 @@ const Reports = () => {
             
             <button
               onClick={handleExport}
-              className="flex items-center gap-2 px-4 py-2 bg-slate-800 text-white rounded-lg hover:bg-slate-700 transition-colors"
+              className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-lg shadow-sm hover:bg-indigo-700 transition-colors"
             >
               <FaFileDownload />
               Export
@@ -249,13 +249,13 @@ const Reports = () => {
 
         {/* Summary Cards */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-          <div className="bg-gradient-to-br from-slate-800 to-slate-900 rounded-xl p-4 text-white">
-            <p className="text-slate-300 text-xs font-medium mb-1">TOTAL COLLECTION</p>
+          <div className="bg-gradient-to-br from-indigo-600 to-indigo-700 rounded-lg p-4 text-white">
+            <p className="text-indigo-100 text-[11px] font-semibold mb-1 uppercase tracking-wider">TOTAL COLLECTION</p>
             <p className="text-2xl font-bold">{formatCurrency(data.summary.totalCollection)}</p>
-            <p className="text-slate-400 text-xs mt-1">{data.summary.collectionCount} submissions</p>
+            <p className="text-indigo-200 text-xs mt-1">{data.summary.collectionCount} submissions</p>
           </div>
           
-          <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4">
+          <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-4">
             <div className="flex items-center gap-2 mb-1">
               <FaMoneyBillWave className="text-emerald-600" size={12} />
               <p className="text-emerald-700 text-xs font-medium">CASH</p>
@@ -263,7 +263,7 @@ const Reports = () => {
             <p className="text-xl font-bold text-emerald-800">{formatCurrency(data.summary.totalCash)}</p>
           </div>
           
-          <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
+          <div className="bg-amber-50 border border-amber-200 rounded-lg p-4">
             <div className="flex items-center gap-2 mb-1">
               <FaCreditCard className="text-amber-600" size={12} />
               <p className="text-amber-700 text-xs font-medium">CREDIT</p>
@@ -271,7 +271,7 @@ const Reports = () => {
             <p className="text-xl font-bold text-amber-800">{formatCurrency(data.summary.totalCredit)}</p>
           </div>
           
-          <div className="bg-blue-50 border border-blue-200 rounded-xl p-4">
+          <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
             <div className="flex items-center gap-2 mb-1">
               <FaMoneyCheck className="text-blue-600" size={12} />
               <p className="text-blue-700 text-xs font-medium">CHEQUE</p>
@@ -281,16 +281,16 @@ const Reports = () => {
         </div>
 
         {/* Tabs */}
-        <div className="bg-white rounded-xl shadow-sm border border-slate-200 mb-6">
-          <div className="flex border-b border-slate-200 overflow-x-auto">
+        <div className="bg-white rounded-lg shadow-sm border border-slate-200 mb-6">
+          <div className="flex gap-1 p-2 border-b border-slate-200 overflow-x-auto">
             {tabs.map(tab => (
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center gap-2 px-6 py-4 text-sm font-medium whitespace-nowrap transition-colors ${
+                className={`flex items-center gap-2 px-6 py-3 text-sm font-medium whitespace-nowrap transition-colors ${
                   activeTab === tab.id 
-                    ? 'text-slate-800 border-b-2 border-slate-800 bg-slate-50' 
-                    : 'text-slate-500 hover:text-slate-700'
+                    ? 'bg-indigo-600 text-white rounded-lg' 
+                    : 'text-slate-600 hover:bg-slate-50 rounded-lg'
                 }`}
               >
                 <tab.icon size={14} />
@@ -302,7 +302,7 @@ const Reports = () => {
           <div className="p-6">
             {loading ? (
               <div className="flex items-center justify-center py-12">
-                <div className="w-8 h-8 border-4 border-slate-800 border-t-transparent rounded-full animate-spin"></div>
+                <div className="w-8 h-8 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin"></div>
               </div>
             ) : (
               <>
@@ -384,19 +384,19 @@ const Reports = () => {
                       <div className="overflow-x-auto">
                         <table className="w-full">
                           <thead>
-                            <tr className="bg-slate-50 border-y border-slate-200">
-                              <th className="text-left px-4 py-3 text-xs font-bold text-slate-600">#</th>
-                              <th className="text-left px-4 py-3 text-xs font-bold text-slate-600">DRIVER</th>
-                              <th className="text-right px-4 py-3 text-xs font-bold text-slate-600">CASH</th>
-                              <th className="text-right px-4 py-3 text-xs font-bold text-slate-600">CREDIT</th>
-                              <th className="text-right px-4 py-3 text-xs font-bold text-slate-600">CHEQUE</th>
-                              <th className="text-right px-4 py-3 text-xs font-bold text-slate-600">TOTAL</th>
-                              <th className="text-center px-4 py-3 text-xs font-bold text-slate-600">SUBMISSIONS</th>
+                            <tr className="bg-gradient-to-r from-slate-50 to-slate-100 border-b-2 border-slate-200">
+                              <th className="text-left px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">#</th>
+                              <th className="text-left px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">DRIVER</th>
+                              <th className="text-right px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">CASH</th>
+                              <th className="text-right px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">CREDIT</th>
+                              <th className="text-right px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">CHEQUE</th>
+                              <th className="text-right px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">TOTAL</th>
+                              <th className="text-center px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">SUBMISSIONS</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-100">
                             {data.driverStats.map((driver, idx) => (
-                              <tr key={driver.driverId} className="hover:bg-slate-50">
+                              <tr key={driver.driverId} className="hover:bg-indigo-50/40">
                                 <td className="px-4 py-3 text-sm text-slate-500">{idx + 1}</td>
                                 <td className="px-4 py-3 text-sm font-semibold text-slate-800">{driver.driverName}</td>
                                 <td className="px-4 py-3 text-sm text-right text-emerald-700 font-medium">{formatCurrency(driver.totalCash)}</td>
@@ -412,7 +412,7 @@ const Reports = () => {
                             ))}
                           </tbody>
                           <tfoot>
-                            <tr className="bg-slate-800 text-white">
+                            <tr className="bg-indigo-600 text-white">
                               <td colSpan="2" className="px-4 py-3 text-sm font-bold">TOTAL</td>
                               <td className="px-4 py-3 text-sm text-right font-bold">{formatCurrency(data.driverStats.reduce((s, d) => s + d.totalCash, 0))}</td>
                               <td className="px-4 py-3 text-sm text-right font-bold">{formatCurrency(data.driverStats.reduce((s, d) => s + d.totalCredit, 0))}</td>
@@ -454,16 +454,16 @@ const Reports = () => {
                         <div className="overflow-x-auto">
                           <table className="w-full">
                             <thead>
-                              <tr className="bg-slate-50 border-y border-slate-200">
-                                <th className="text-left px-4 py-3 text-xs font-bold text-slate-600">#</th>
-                                <th className="text-left px-4 py-3 text-xs font-bold text-slate-600">PRODUCT</th>
-                                <th className="text-right px-4 py-3 text-xs font-bold text-slate-600">QUANTITY</th>
-                                <th className="text-right px-4 py-3 text-xs font-bold text-slate-600">VALUE</th>
+                              <tr className="bg-gradient-to-r from-slate-50 to-slate-100 border-b-2 border-slate-200">
+                                <th className="text-left px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">#</th>
+                                <th className="text-left px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">PRODUCT</th>
+                                <th className="text-right px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">QUANTITY</th>
+                                <th className="text-right px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">VALUE</th>
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100">
                               {data.topProducts.map((product, idx) => (
-                                <tr key={idx} className="hover:bg-slate-50">
+                                <tr key={idx} className="hover:bg-indigo-50/40">
                                   <td className="px-4 py-3 text-sm text-slate-500">{idx + 1}</td>
                                   <td className="px-4 py-3 text-sm font-semibold text-slate-800">{product.name}</td>
                                   <td className="px-4 py-3 text-sm text-right font-medium text-slate-600">{product.totalQty}</td>
@@ -499,17 +499,17 @@ const Reports = () => {
                         <div className="overflow-x-auto">
                           <table className="w-full">
                             <thead>
-                              <tr className="bg-slate-50 border-y border-slate-200">
-                                <th className="text-left px-4 py-3 text-xs font-bold text-slate-600">#</th>
-                                <th className="text-left px-4 py-3 text-xs font-bold text-slate-600">CUSTOMER</th>
-                                <th className="text-left px-4 py-3 text-xs font-bold text-slate-600">DRIVER</th>
-                                <th className="text-left px-4 py-3 text-xs font-bold text-slate-600">DATE</th>
-                                <th className="text-right px-4 py-3 text-xs font-bold text-slate-600">AMOUNT</th>
+                              <tr className="bg-gradient-to-r from-slate-50 to-slate-100 border-b-2 border-slate-200">
+                                <th className="text-left px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">#</th>
+                                <th className="text-left px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">CUSTOMER</th>
+                                <th className="text-left px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">DRIVER</th>
+                                <th className="text-left px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">DATE</th>
+                                <th className="text-right px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">AMOUNT</th>
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100">
                               {data.pendingCredits.slice(0, 50).map((credit, idx) => (
-                                <tr key={credit._id || idx} className="hover:bg-slate-50">
+                                <tr key={credit._id || idx} className="hover:bg-indigo-50/40">
                                   <td className="px-4 py-3 text-sm text-slate-500">{idx + 1}</td>
                                   <td className="px-4 py-3 text-sm font-semibold text-slate-800">{credit.customerName || 'Unknown'}</td>
                                   <td className="px-4 py-3 text-sm text-slate-600">{credit.driverId?.name || credit.driverName || 'Unknown'}</td>

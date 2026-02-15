@@ -139,39 +139,46 @@ const Layout = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 flex">
+    <div className="min-h-screen bg-slate-50 flex">
       {/* Sidebar */}
       <aside
-        className={`border-r border-gray-200 flex-shrink-0 ${
+        className={`flex-shrink-0 ${
           sidebarOpen ? 'w-56' : 'w-14'
-        } fixed h-screen z-20 bg-white transition-all duration-150`}
+        } fixed h-screen z-20 transition-all duration-200`}
+        style={{
+          background: 'linear-gradient(180deg, #1e1b4b 0%, #312e81 50%, #3730a3 100%)',
+          boxShadow: '2px 0 12px rgba(0,0,0,0.1)'
+        }}
       >
         <div className="h-full flex flex-col">
           {/* Header */}
-          <div className={`flex items-center ${sidebarOpen ? 'justify-between px-4' : 'flex-col gap-2 px-2'} py-3 border-b border-gray-200 bg-gray-900`}>
+          <div className={`flex items-center ${sidebarOpen ? 'justify-between px-4' : 'flex-col gap-2 px-2'} py-4 border-b border-indigo-700/50`}>
             {sidebarOpen ? (
               <>
                 <div className="flex items-center gap-3">
-                  <div className="w-7 h-7 bg-white rounded flex items-center justify-center">
-                    <span className="text-gray-900 font-bold text-xs">ME</span>
+                  <div className="w-8 h-8 bg-white rounded-lg flex items-center justify-center shadow-sm">
+                    <span className="text-indigo-700 font-bold text-sm">M</span>
                   </div>
-                  <span className="text-sm font-semibold text-white tracking-wide">Mahavir ERP</span>
+                  <div className="flex flex-col">
+                    <span className="text-sm font-bold text-white tracking-wide">Mahavir ERP</span>
+                    <span className="text-[10px] text-indigo-300/80 font-medium">Business Suite</span>
+                  </div>
                 </div>
                 <button
                   onClick={() => setSidebarOpen(false)}
-                  className="text-gray-400 hover:text-white p-1 transition-colors"
+                  className="text-indigo-300/70 hover:text-white p-1 transition-colors"
                 >
                   <FaTimes size={12} />
                 </button>
               </>
             ) : (
               <>
-                <div className="w-7 h-7 bg-white rounded flex items-center justify-center">
-                  <span className="text-gray-900 font-bold text-xs">ME</span>
+                <div className="w-8 h-8 bg-white rounded-lg flex items-center justify-center shadow-sm">
+                  <span className="text-indigo-700 font-bold text-sm">M</span>
                 </div>
                 <button
                   onClick={() => setSidebarOpen(true)}
-                  className="text-gray-400 hover:text-white p-1 transition-colors"
+                  className="text-indigo-300/70 hover:text-white p-1 transition-colors"
                   title="Expand"
                 >
                   <FaBars size={12} />
@@ -181,7 +188,7 @@ const Layout = () => {
           </div>
 
           {/* Navigation */}
-          <nav className="flex-1 overflow-y-auto py-2">
+          <nav className="flex-1 overflow-y-auto py-3 px-1.5">
             {menuItems.map((item) => {
               // Handle grouped menu items
               if (item.type === 'group') {
@@ -194,15 +201,15 @@ const Layout = () => {
                     {/* Group Header */}
                     <button
                       onClick={() => toggleMenu(item.key)}
-                      className={`w-full relative group flex items-center ${sidebarOpen ? 'gap-3 px-3 mx-2' : 'justify-center'} py-2 rounded ${
+                      className={`w-full relative group flex items-center ${sidebarOpen ? 'gap-3 px-3' : 'justify-center'} py-2 rounded-lg ${
                         hasActiveChild
-                          ? 'bg-gray-900 text-white font-medium'
-                          : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'
-                      } transition-colors`}
+                          ? 'bg-white/15 text-white font-medium'
+                          : 'text-indigo-200/70 hover:bg-white/10 hover:text-white'
+                      } transition-all duration-150`}
                       title={!sidebarOpen ? item.label : ''}
                     >
                       <Icon 
-                        className={`flex-shrink-0 ${hasActiveChild ? 'text-white' : 'text-gray-400'}`}
+                        className={`flex-shrink-0 ${hasActiveChild ? 'text-white' : 'text-indigo-300/60'}`}
                         size={14} 
                       />
                       {sidebarOpen && (
@@ -214,7 +221,7 @@ const Layout = () => {
                       
                       {/* Tooltip for collapsed sidebar */}
                       {!sidebarOpen && (
-                        <div className="absolute left-full ml-2 px-2 py-1 bg-gray-900 text-white text-xs rounded opacity-0 invisible group-hover:opacity-100 group-hover:visible whitespace-nowrap z-50 shadow-lg">
+                        <div className="absolute left-full ml-2 px-2.5 py-1.5 bg-slate-800 text-white text-xs rounded-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible whitespace-nowrap z-50" style={{boxShadow: '0 4px 12px rgba(0,0,0,0.2)'}}>
                           {item.label}
                         </div>
                       )}
@@ -230,28 +237,28 @@ const Layout = () => {
                             <Link
                               key={child.path}
                               to={child.path}
-                              className={`relative group flex items-center ${sidebarOpen ? 'gap-3 px-3 pl-9 mx-2' : 'justify-center'} py-1.5 rounded ${
+                              className={`relative group flex items-center ${sidebarOpen ? 'gap-3 px-3 pl-9' : 'justify-center'} py-1.5 rounded-lg ${
                                 isActive
-                                  ? 'bg-gray-900 text-white font-medium'
-                                  : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'
-                              } transition-colors`}
+                                  ? 'bg-white/15 text-white font-medium'
+                                  : 'text-indigo-200/70 hover:bg-white/10 hover:text-white'
+                              } transition-all duration-150`}
                               title={!sidebarOpen ? `${child.label} (Alt+${child.shortcut})` : `Alt+${child.shortcut}`}
                             >
                               <ChildIcon 
-                                className={`flex-shrink-0 ${isActive ? 'text-white' : 'text-gray-400'}`}
+                                className={`flex-shrink-0 ${isActive ? 'text-white' : 'text-indigo-300/60'}`}
                                 size={12} 
                               />
                               {sidebarOpen && (
                                 <>
                                   <span className="text-[13px] truncate flex-1">{child.label}</span>
-                                  <kbd className="text-[10px] px-1.5 py-0.5 bg-gray-100 text-gray-400 font-mono rounded">{child.shortcut}</kbd>
+                                  <kbd className="text-[10px] px-1.5 py-0.5 bg-white/10 text-indigo-300/80 font-mono rounded">{child.shortcut}</kbd>
                                 </>
                               )}
                               
                               {/* Tooltip */}
                               {!sidebarOpen && (
-                                <div className="absolute left-full ml-2 px-2 py-1 bg-gray-900 text-white text-xs rounded opacity-0 invisible group-hover:opacity-100 group-hover:visible whitespace-nowrap z-50 shadow-lg">
-                                  {child.label} <kbd className="ml-1 px-1 bg-gray-700 text-[10px] rounded">Alt+{child.shortcut}</kbd>
+                                <div className="absolute left-full ml-2 px-2.5 py-1.5 bg-slate-800 text-white text-xs rounded-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible whitespace-nowrap z-50" style={{boxShadow: '0 4px 12px rgba(0,0,0,0.2)'}}>
+                                  {child.label} <kbd className="ml-1 px-1 bg-slate-600 text-[10px] rounded">Alt+{child.shortcut}</kbd>
                                 </div>
                               )}
                             </Link>
@@ -270,28 +277,28 @@ const Layout = () => {
                 <Link
                   key={item.path}
                   to={item.path}
-                  className={`relative group flex items-center ${sidebarOpen ? 'gap-3 px-3 mx-2' : 'justify-center'} py-2 rounded ${
+                  className={`relative group flex items-center ${sidebarOpen ? 'gap-3 px-3' : 'justify-center'} py-2 rounded-lg ${
                     isActive
-                      ? 'bg-gray-900 text-white font-medium'
-                      : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'
-                  } transition-colors`}
+                      ? 'bg-white/15 text-white font-medium shadow-sm'
+                      : 'text-indigo-200/70 hover:bg-white/10 hover:text-white'
+                  } transition-all duration-150`}
                   title={!sidebarOpen ? `${item.label} (Alt+${item.shortcut})` : `Alt+${item.shortcut}`}
                 >
                   <Icon 
-                    className={`flex-shrink-0 ${isActive ? 'text-white' : 'text-gray-400'}`}
+                    className={`flex-shrink-0 ${isActive ? 'text-white' : 'text-indigo-300/60'}`}
                     size={14} 
                   />
                   {sidebarOpen && (
                     <>
                       <span className="text-[13px] truncate flex-1">{item.label}</span>
-                      {item.shortcut && <kbd className="text-[10px] px-1.5 py-0.5 bg-gray-100 text-gray-400 font-mono rounded">{item.shortcut}</kbd>}
+                      {item.shortcut && <kbd className="text-[10px] px-1.5 py-0.5 bg-white/10 text-indigo-300/80 font-mono rounded">{item.shortcut}</kbd>}
                     </>
                   )}
                   
                   {/* Tooltip */}
                   {!sidebarOpen && (
-                    <div className="absolute left-full ml-2 px-2 py-1 bg-gray-900 text-white text-xs rounded opacity-0 invisible group-hover:opacity-100 group-hover:visible whitespace-nowrap z-50 shadow-lg">
-                      {item.label} {item.shortcut && <kbd className="ml-1 px-1 bg-gray-700 text-[10px] rounded">Alt+{item.shortcut}</kbd>}
+                    <div className="absolute left-full ml-2 px-2.5 py-1.5 bg-slate-800 text-white text-xs rounded-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible whitespace-nowrap z-50" style={{boxShadow: '0 4px 12px rgba(0,0,0,0.2)'}}>
+                      {item.label} {item.shortcut && <kbd className="ml-1 px-1 bg-slate-600 text-[10px] rounded">Alt+{item.shortcut}</kbd>}
                     </div>
                   )}
                 </Link>
@@ -300,21 +307,21 @@ const Layout = () => {
           </nav>
 
           {/* User & Logout */}
-          <div className={`${sidebarOpen ? 'px-3 py-3 border-t border-gray-200' : 'px-2 py-3 border-t border-gray-200'} bg-white`}>
+          <div className={`${sidebarOpen ? 'px-3 py-3 border-t border-indigo-700/40' : 'px-2 py-3 border-t border-indigo-700/40'}`}>
             {sidebarOpen ? (
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <div className="w-7 h-7 bg-gray-900 rounded-full flex items-center justify-center text-white font-bold text-xs">
+                  <div className="w-8 h-8 bg-gradient-to-br from-indigo-400 to-violet-500 rounded-full flex items-center justify-center text-white font-bold text-xs shadow-md">
                     {user?.name?.charAt(0)?.toUpperCase() || 'A'}
                   </div>
                   <div className="flex flex-col min-w-0">
-                    <span className="text-sm font-medium text-gray-900 truncate">{user?.name || 'Admin'}</span>
-                    <span className="text-xs text-gray-500 truncate">{user?.role || 'Admin'}</span>
+                    <span className="text-sm font-medium text-white truncate">{user?.name || 'Admin'}</span>
+                    <span className="text-[11px] text-indigo-300/70 truncate">{user?.role || 'Admin'}</span>
                   </div>
                 </div>
                 <button
                   onClick={handleLogout}
-                  className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded transition-colors"
+                  className="p-1.5 text-indigo-300/60 hover:text-red-400 hover:bg-white/10 rounded-lg transition-colors"
                   title="Logout (Alt+L)"
                 >
                   <FaSignOutAlt size={12} />
@@ -322,16 +329,16 @@ const Layout = () => {
               </div>
             ) : (
               <div className="flex flex-col items-center gap-2">
-                <div className="w-7 h-7 bg-gray-900 rounded-full flex items-center justify-center text-white font-bold text-xs">
+                <div className="w-8 h-8 bg-gradient-to-br from-indigo-400 to-violet-500 rounded-full flex items-center justify-center text-white font-bold text-xs shadow-md">
                   {user?.name?.charAt(0)?.toUpperCase() || 'A'}
                 </div>
                 <button
                   onClick={handleLogout}
-                  className="relative group p-1 text-gray-400 hover:text-red-600 transition-colors"
+                  className="relative group p-1 text-indigo-300/60 hover:text-red-400 transition-colors"
                   title="Logout"
                 >
                   <FaSignOutAlt size={12} />
-                  <div className="absolute left-full ml-2 px-2 py-1 bg-gray-900 text-white text-xs rounded opacity-0 invisible group-hover:opacity-100 group-hover:visible whitespace-nowrap z-50 shadow-lg">
+                  <div className="absolute left-full ml-2 px-2.5 py-1.5 bg-slate-800 text-white text-xs rounded-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible whitespace-nowrap z-50" style={{boxShadow: '0 4px 12px rgba(0,0,0,0.2)'}}>
                     Logout
                   </div>
                 </button>
@@ -342,79 +349,79 @@ const Layout = () => {
       </aside>
 
       {/* Main Content */}
-      <div className={`flex-1 flex flex-col min-h-screen min-w-0 ${sidebarOpen ? 'ml-56' : 'ml-14'} transition-all duration-150`}>
+      <div className={`flex-1 flex flex-col min-h-screen min-w-0 ${sidebarOpen ? 'ml-56' : 'ml-14'} transition-all duration-200`}>
         {/* Content Area */}
-        <main className="flex-1 p-5 overflow-x-auto bg-gray-50">
+        <main className="flex-1 p-5 overflow-x-auto bg-slate-50">
           <Outlet />
         </main>
         
         {/* Status Bar */}
-        <div className="h-7 bg-white border-t border-gray-200 flex items-center justify-between px-4 text-xs text-gray-400">
-          <span>Ready</span>
-          <span>Mahavir ERP v1.0 | {new Date().toLocaleDateString('en-IN')}</span>
+        <div className="h-7 bg-white border-t border-slate-200 flex items-center justify-between px-4 text-xs text-slate-400">
+          <span className="flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> Ready</span>
+          <span className="font-medium">Mahavir ERP v1.0 | {new Date().toLocaleDateString('en-IN')}</span>
         </div>
       </div>
 
       {/* Mobile Overlay */}
       {sidebarOpen && (
         <div
-          className="fixed inset-0 bg-black/40 z-10 lg:hidden"
+          className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-10 lg:hidden"
           onClick={() => setSidebarOpen(false)}
         />
       )}
 
       {/* Keyboard Shortcuts Help Modal */}
       {showShortcutsHelp && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" onClick={() => setShowShortcutsHelp(false)}>
-          <div className="bg-white rounded-lg border border-gray-200 shadow-xl max-w-2xl w-full mx-4 max-h-[80vh] overflow-hidden" onClick={e => e.stopPropagation()}>
-            <div className="bg-gray-50 border-b border-gray-200 px-5 py-3.5 flex items-center justify-between">
-              <h3 className="text-sm font-semibold flex items-center gap-2 text-gray-900">
-                <FaKeyboard className="text-gray-400" /> Keyboard Shortcuts
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center z-50" onClick={() => setShowShortcutsHelp(false)}>
+          <div className="bg-white rounded-xl border border-slate-200 max-w-2xl w-full mx-4 max-h-[80vh] overflow-hidden" style={{boxShadow: '0 25px 50px -12px rgba(0,0,0,0.15)'}} onClick={e => e.stopPropagation()}>
+            <div className="bg-gradient-to-r from-indigo-50 to-slate-50 border-b border-slate-200 px-5 py-4 flex items-center justify-between">
+              <h3 className="text-sm font-bold flex items-center gap-2 text-slate-800">
+                <FaKeyboard className="text-indigo-500" /> Keyboard Shortcuts
               </h3>
-              <button onClick={() => setShowShortcutsHelp(false)} className="text-gray-400 hover:text-gray-600 transition-colors">
+              <button onClick={() => setShowShortcutsHelp(false)} className="text-slate-400 hover:text-slate-600 transition-colors p-1 hover:bg-slate-100 rounded-lg">
                 <FaTimes size={14} />
               </button>
             </div>
             <div className="p-5 overflow-y-auto max-h-[60vh]">
               {/* Global Shortcuts */}
               <div className="mb-5">
-                <h4 className="text-xs font-semibold text-gray-500 mb-2 pb-1 uppercase tracking-wider">Global Shortcuts</h4>
+                <h4 className="text-xs font-bold text-slate-500 mb-2.5 pb-1 uppercase tracking-wider">Global Shortcuts</h4>
                 <div className="grid grid-cols-2 gap-2 text-xs">
-                  <div className="flex items-center justify-between bg-gray-50 px-3 py-2 rounded border border-gray-100">
-                    <span className="text-gray-700">Toggle Sidebar</span>
-                    <kbd className="px-2 py-0.5 bg-gray-900 text-white font-mono text-[10px] rounded">Alt+S</kbd>
+                  <div className="flex items-center justify-between bg-slate-50 px-3 py-2.5 rounded-lg border border-slate-100">
+                    <span className="text-slate-700">Toggle Sidebar</span>
+                    <kbd className="px-2 py-0.5 bg-indigo-600 text-white font-mono text-[10px] rounded-md">Alt+S</kbd>
                   </div>
-                  <div className="flex items-center justify-between bg-gray-50 px-3 py-2 rounded border border-gray-100">
-                    <span className="text-gray-700">Show This Help</span>
-                    <kbd className="px-2 py-0.5 bg-gray-900 text-white font-mono text-[10px] rounded">F1</kbd>
+                  <div className="flex items-center justify-between bg-slate-50 px-3 py-2.5 rounded-lg border border-slate-100">
+                    <span className="text-slate-700">Show This Help</span>
+                    <kbd className="px-2 py-0.5 bg-indigo-600 text-white font-mono text-[10px] rounded-md">F1</kbd>
                   </div>
-                  <div className="flex items-center justify-between bg-gray-50 px-3 py-2 rounded border border-gray-100">
-                    <span className="text-gray-700">Logout</span>
-                    <kbd className="px-2 py-0.5 bg-gray-900 text-white font-mono text-[10px] rounded">Alt+L</kbd>
+                  <div className="flex items-center justify-between bg-slate-50 px-3 py-2.5 rounded-lg border border-slate-100">
+                    <span className="text-slate-700">Logout</span>
+                    <kbd className="px-2 py-0.5 bg-indigo-600 text-white font-mono text-[10px] rounded-md">Alt+L</kbd>
                   </div>
-                  <div className="flex items-center justify-between bg-gray-50 px-3 py-2 rounded border border-gray-100">
-                    <span className="text-gray-700">Close Modal/Cancel</span>
-                    <kbd className="px-2 py-0.5 bg-gray-900 text-white font-mono text-[10px] rounded">Esc</kbd>
+                  <div className="flex items-center justify-between bg-slate-50 px-3 py-2.5 rounded-lg border border-slate-100">
+                    <span className="text-slate-700">Close Modal/Cancel</span>
+                    <kbd className="px-2 py-0.5 bg-indigo-600 text-white font-mono text-[10px] rounded-md">Esc</kbd>
                   </div>
                 </div>
               </div>
               
               {/* Navigation Shortcuts */}
               <div>
-                <h4 className="text-xs font-semibold text-gray-500 mb-2 pb-1 uppercase tracking-wider">Navigation (Alt + Key)</h4>
+                <h4 className="text-xs font-bold text-slate-500 mb-2.5 pb-1 uppercase tracking-wider">Navigation (Alt + Key)</h4>
                 <div className="grid grid-cols-2 gap-2 text-xs">
                   {menuItems.map(item => (
-                    <div key={item.path} className={`flex items-center justify-between px-3 py-2 rounded border ${
+                    <div key={item.path} className={`flex items-center justify-between px-3 py-2.5 rounded-lg border ${
                       location.pathname === item.path 
-                        ? 'bg-gray-900 text-white border-gray-900' 
-                        : 'bg-gray-50 border-gray-100 text-gray-700'
+                        ? 'bg-indigo-600 text-white border-indigo-600' 
+                        : 'bg-slate-50 border-slate-100 text-slate-700'
                     }`}>
                       <span className="flex items-center gap-2">
-                        <item.icon size={10} className={location.pathname === item.path ? 'text-white' : 'text-gray-400'} />
+                        <item.icon size={10} className={location.pathname === item.path ? 'text-white' : 'text-slate-400'} />
                         {item.label}
                       </span>
-                      <kbd className={`px-2 py-0.5 font-mono text-[10px] rounded ${
-                        location.pathname === item.path ? 'bg-white text-gray-900' : 'bg-gray-900 text-white'
+                      <kbd className={`px-2 py-0.5 font-mono text-[10px] rounded-md ${
+                        location.pathname === item.path ? 'bg-white/20 text-white' : 'bg-indigo-600 text-white'
                       }`}>Alt+{item.shortcut}</kbd>
                     </div>
                   ))}
@@ -422,12 +429,12 @@ const Layout = () => {
               </div>
               
               {/* Page-specific shortcuts hint */}
-              <div className="mt-4 p-3 bg-gray-50 rounded border border-gray-100 text-xs text-gray-600">
-                <strong>Tip:</strong> Some pages have additional shortcuts. Look for <kbd className="px-1 bg-gray-900 text-white text-[10px] rounded">+</kbd> or <kbd className="px-1 bg-gray-900 text-white text-[10px] rounded">Insert</kbd> to add new entries, and <kbd className="px-1 bg-gray-900 text-white text-[10px] rounded">Ctrl+S</kbd> to save.
+              <div className="mt-4 p-3.5 bg-indigo-50 rounded-lg border border-indigo-100 text-xs text-indigo-700">
+                <strong>Tip:</strong> Some pages have additional shortcuts. Look for <kbd className="px-1.5 bg-indigo-600 text-white text-[10px] rounded-md">+</kbd> or <kbd className="px-1.5 bg-indigo-600 text-white text-[10px] rounded-md">Insert</kbd> to add new entries, and <kbd className="px-1.5 bg-indigo-600 text-white text-[10px] rounded-md">Ctrl+S</kbd> to save.
               </div>
             </div>
-            <div className="bg-gray-50 px-4 py-2 border-t border-gray-200 text-center">
-              <span className="text-xs text-gray-500">Press <kbd className="px-1 bg-gray-900 text-white text-[10px] rounded">Esc</kbd> or click outside to close</span>
+            <div className="bg-slate-50 px-4 py-2.5 border-t border-slate-200 text-center">
+              <span className="text-xs text-slate-500">Press <kbd className="px-1.5 bg-indigo-600 text-white text-[10px] rounded-md">Esc</kbd> or click outside to close</span>
             </div>
           </div>
         </div>

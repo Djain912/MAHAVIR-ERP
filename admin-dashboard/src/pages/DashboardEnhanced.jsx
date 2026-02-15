@@ -398,32 +398,32 @@ const DashboardEnhanced = () => {
 
   // Stat Card Component
   const StatCard = ({ title, value, subtitle, icon: Icon, trend, trendLabel, color = 'black', alert }) => (
-    <div className={`bg-white border-2 ${alert ? 'border-red-500' : 'border-gray-300'} p-3`}>
+    <div className={`bg-white border ${alert ? 'border-red-500' : 'border-slate-200'} rounded-lg shadow-sm p-3`}>
       <div className="flex items-start justify-between mb-1">
-        <div className={`p-1.5 ${alert ? 'bg-red-100' : 'bg-gray-100'}`}>
-          <Icon className={alert ? 'text-red-600' : 'text-black'} size={14} />
+        <div className={`p-1.5 rounded-md ${alert ? 'bg-red-100' : 'bg-slate-100'}`}>
+          <Icon className={alert ? 'text-red-600' : 'text-slate-700'} size={14} />
         </div>
         {trend !== undefined && (
           <div className={`flex items-center gap-0.5 text-[10px] font-bold ${trend >= 0 ? 'text-green-600' : 'text-red-600'}`}>
             {trend >= 0 ? <FaArrowUp size={8} /> : <FaArrowDown size={8} />}
             {Math.abs(trend)}%
-            {trendLabel && <span className="text-gray-500 font-normal ml-0.5">{trendLabel}</span>}
+            {trendLabel && <span className="text-slate-400 font-normal ml-0.5">{trendLabel}</span>}
           </div>
         )}
       </div>
-      <p className="text-[10px] font-bold text-gray-600 uppercase tracking-wide mb-0.5">{title}</p>
-      <p className={`text-lg font-bold ${alert ? 'text-red-600' : 'text-black'}`}>{value}</p>
-      {subtitle && <p className="text-[10px] text-gray-500">{subtitle}</p>}
+      <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">{title}</p>
+      <p className={`text-lg font-bold ${alert ? 'text-red-600' : 'text-slate-800'}`}>{value}</p>
+      {subtitle && <p className="text-[10px] text-slate-500">{subtitle}</p>}
     </div>
   );
 
   // Mini Stat Card for compact display
   const MiniStatCard = ({ label, value, icon: Icon, color = 'black' }) => (
-    <div className="flex items-center gap-2 p-2 bg-gray-50 border border-gray-200">
-      <Icon className="text-gray-600" size={12} />
+    <div className="flex items-center gap-2 p-2 bg-slate-50 border border-slate-200 rounded-lg">
+      <Icon className="text-slate-500" size={12} />
       <div>
-        <p className="text-[9px] text-gray-500 uppercase">{label}</p>
-        <p className="text-xs font-bold text-black">{value}</p>
+        <p className="text-[9px] text-slate-500 uppercase tracking-wider">{label}</p>
+        <p className="text-xs font-bold text-slate-800">{value}</p>
       </div>
     </div>
   );
@@ -431,15 +431,15 @@ const DashboardEnhanced = () => {
   if (loading) return <Loading message="Loading business analytics..." />;
 
   return (
-    <div className="min-h-screen bg-gray-100 p-2">
+    <div className="min-h-screen bg-slate-50 p-2">
       <div className="max-w-7xl mx-auto">
         {/* Header */}
-        <div className="bg-gray-900 p-2 mb-2 flex justify-between items-center">
+        <div className="bg-white border-b border-slate-200 p-2 mb-2 flex justify-between items-center rounded-lg shadow-sm">
           <div>
-            <h1 className="text-sm font-bold text-white uppercase tracking-wider">
-              BUSINESS DASHBOARD
+            <h1 className="text-sm font-bold text-slate-800 tracking-wider">
+              <span className="text-indigo-600 mr-1">■</span>Business Dashboard
             </h1>
-            <p className="text-[10px] text-gray-400">
+            <p className="text-[10px] text-slate-500">
               Last updated: {lastUpdated.toLocaleTimeString('en-IN')}
             </p>
           </div>
@@ -449,12 +449,12 @@ const DashboardEnhanced = () => {
               variant="secondary"
               onClick={fetchDashboardData}
               disabled={refreshing}
-              className="!py-1 !px-2 !text-[10px] bg-gray-800 border-gray-600 text-white hover:bg-gray-700"
+              className="!py-1 !px-2 !text-[10px] bg-indigo-600 border-indigo-600 text-white hover:bg-indigo-700 rounded-lg shadow-sm"
             >
               <FaSync className={`mr-1 ${refreshing ? 'animate-spin' : ''}`} size={10} />
               Refresh
             </Button>
-            <div className="text-[10px] text-white bg-gray-800 px-2 py-0.5 border border-gray-600">
+            <div className="text-[10px] text-slate-700 bg-slate-100 px-2 py-0.5 border border-slate-200 rounded-lg">
               {new Date().toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}
             </div>
           </div>
@@ -544,11 +544,11 @@ const DashboardEnhanced = () => {
         </div>
 
         {/* CHEQUE STATUS BAR */}
-        <div className="bg-white border border-gray-200 rounded-lg p-2 mb-2">
+        <div className="bg-white border border-slate-200 rounded-lg shadow-sm p-2 mb-2">
           <div className="flex items-center justify-between flex-wrap gap-2">
             <div className="flex items-center gap-1">
-              <FaMoneyCheck className="text-black" />
-              <span className="text-xs font-bold uppercase">Cheque Status:</span>
+              <FaMoneyCheck className="text-indigo-600" />
+              <span className="text-xs font-semibold text-slate-700 uppercase tracking-wider">Cheque Status:</span>
             </div>
             <div className="flex items-center gap-4">
               <MiniStatCard label="Pending" value={`${metrics.pendingCheques} (${formatCurrency(metrics.chequeAmount)})`} icon={FaClock} />
@@ -561,7 +561,7 @@ const DashboardEnhanced = () => {
         {/* CHARTS ROW 1 */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-2 mb-2">
           {/* Cash Flow Trend */}
-          <Card title="7-Day Cash Flow Trend" className="border border-gray-200 rounded-lg bg-white">
+          <Card title="7-Day Cash Flow Trend" className="border border-slate-200 rounded-lg shadow-sm bg-white">
             <ResponsiveContainer width="100%" height={200}>
               <AreaChart data={chartsData.cashFlow}>
                 <defs>
@@ -586,7 +586,7 @@ const DashboardEnhanced = () => {
           </Card>
 
           {/* Top Products by Stock */}
-          <Card title="Top Products (Stock Value)" className="border border-gray-200 rounded-lg bg-white">
+          <Card title="Top Products (Stock Value)" className="border border-slate-200 rounded-lg shadow-sm bg-white">
             <ResponsiveContainer width="100%" height={200}>
               <BarChart data={chartsData.topProducts} layout="vertical">
                 <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
@@ -605,7 +605,7 @@ const DashboardEnhanced = () => {
         {/* CHARTS ROW 2 */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-2 mb-2">
           {/* Dispatch Status */}
-          <Card title="Dispatch Status" className="border border-gray-200 rounded-lg bg-white">
+          <Card title="Dispatch Status" className="border border-slate-200 rounded-lg shadow-sm bg-white">
             <ResponsiveContainer width="100%" height={160}>
               <PieChart>
                 <Pie
@@ -628,7 +628,7 @@ const DashboardEnhanced = () => {
           </Card>
 
           {/* Credit Ageing */}
-          <Card title="Credit Ageing" className="border border-gray-200 rounded-lg bg-white">
+          <Card title="Credit Ageing" className="border border-slate-200 rounded-lg shadow-sm bg-white">
             <ResponsiveContainer width="100%" height={160}>
               <PieChart>
                 <Pie
@@ -651,7 +651,7 @@ const DashboardEnhanced = () => {
           </Card>
 
           {/* Expense Breakdown */}
-          <Card title="Expense Breakdown" className="border border-gray-200 rounded-lg bg-white">
+          <Card title="Expense Breakdown" className="border border-slate-200 rounded-lg shadow-sm bg-white">
             <ResponsiveContainer width="100%" height={160}>
               <PieChart>
                 <Pie
@@ -677,29 +677,29 @@ const DashboardEnhanced = () => {
         {/* DETAILED TABLES */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-2 mb-2">
           {/* Top Creditors */}
-          <Card title="Top Outstanding Credits" className="border border-gray-200 rounded-lg bg-white">
+          <Card title="Top Outstanding Credits" className="border border-slate-200 rounded-lg shadow-sm bg-white">
             <div className="overflow-x-auto">
               <table className="min-w-full">
-                <thead className="bg-gray-200 border-b-2 border-gray-200">
+                <thead className="bg-gradient-to-r from-slate-50 to-slate-100 border-b-2 border-slate-200">
                   <tr>
-                    <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Customer</th>
-                    <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Type</th>
-                    <th className="px-2 py-1.5 text-right text-[10px] font-bold text-black uppercase">Outstanding</th>
+                    <th className="px-2 py-1.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Customer</th>
+                    <th className="px-2 py-1.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Type</th>
+                    <th className="px-2 py-1.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Outstanding</th>
                   </tr>
                 </thead>
                 <tbody>
                   {detailedData.topCreditors.length > 0 ? (
                     detailedData.topCreditors.map((creditor, idx) => (
-                      <tr key={idx} className={`border-b ${idx % 2 === 0 ? 'bg-white' : 'bg-gray-50'}`}>
-                        <td className="px-2 py-1.5 text-[11px] font-bold text-black">{creditor.name}</td>
-                        <td className="px-2 py-1.5 text-[10px] text-gray-600">{creditor.type}</td>
+                      <tr key={idx} className={`border-b border-slate-200 hover:bg-indigo-50/40 ${idx % 2 === 0 ? 'bg-white' : 'bg-slate-50'}`}>
+                        <td className="px-2 py-1.5 text-[11px] font-bold text-slate-800">{creditor.name}</td>
+                        <td className="px-2 py-1.5 text-[10px] text-slate-500">{creditor.type}</td>
                         <td className="px-2 py-1.5 text-[11px] font-bold text-right text-red-600">
                           {formatCurrency(creditor.credit)}
                         </td>
                       </tr>
                     ))
                   ) : (
-                    <tr><td colSpan="3" className="px-2 py-4 text-center text-gray-500 text-[11px]">No outstanding credits</td></tr>
+                    <tr><td colSpan="3" className="px-2 py-4 text-center text-slate-500 text-[11px]">No outstanding credits</td></tr>
                   )}
                 </tbody>
               </table>
@@ -707,23 +707,23 @@ const DashboardEnhanced = () => {
           </Card>
 
           {/* Low Stock Items */}
-          <Card title="Low Stock Alerts" className="border border-gray-200 rounded-lg bg-white">
+          <Card title="Low Stock Alerts" className="border border-slate-200 rounded-lg shadow-sm bg-white">
             <div className="overflow-x-auto">
               <table className="min-w-full">
-                <thead className="bg-gray-200 border-b-2 border-gray-200">
+                <thead className="bg-gradient-to-r from-slate-50 to-slate-100 border-b-2 border-slate-200">
                   <tr>
-                    <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Product</th>
-                    <th className="px-2 py-1.5 text-right text-[10px] font-bold text-black uppercase">Qty</th>
-                    <th className="px-2 py-1.5 text-right text-[10px] font-bold text-black uppercase">Value</th>
+                    <th className="px-2 py-1.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Product</th>
+                    <th className="px-2 py-1.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Qty</th>
+                    <th className="px-2 py-1.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Value</th>
                   </tr>
                 </thead>
                 <tbody>
                   {detailedData.lowStockItems.length > 0 ? (
                     detailedData.lowStockItems.map((item, idx) => (
-                      <tr key={idx} className={`border-b ${idx % 2 === 0 ? 'bg-white' : 'bg-gray-50'}`}>
-                        <td className="px-2 py-1.5 text-[11px] font-bold text-black">{item.productName}</td>
+                      <tr key={idx} className={`border-b border-slate-200 hover:bg-indigo-50/40 ${idx % 2 === 0 ? 'bg-white' : 'bg-slate-50'}`}>
+                        <td className="px-2 py-1.5 text-[11px] font-bold text-slate-800">{item.productName}</td>
                         <td className="px-2 py-1.5 text-[11px] font-bold text-right text-red-600">{item.totalQuantity}</td>
-                        <td className="px-2 py-1.5 text-[11px] text-right text-black">{formatCurrency(item.totalValue || 0)}</td>
+                        <td className="px-2 py-1.5 text-[11px] text-right text-slate-800">{formatCurrency(item.totalValue || 0)}</td>
                       </tr>
                     ))
                   ) : (
@@ -736,35 +736,35 @@ const DashboardEnhanced = () => {
         </div>
 
         {/* PENDING CHEQUES */}
-        <Card title="Pending Cheques" className="border border-gray-200 rounded-lg bg-white mb-2">
+        <Card title="Pending Cheques" className="border border-slate-200 rounded-lg shadow-sm bg-white mb-2">
           <div className="overflow-x-auto">
             <table className="min-w-full">
-              <thead className="bg-gray-200 border-b-2 border-gray-200">
+              <thead className="bg-gradient-to-r from-slate-50 to-slate-100 border-b-2 border-slate-200">
                 <tr>
-                  <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Cheque No</th>
-                  <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Party</th>
-                  <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Bank</th>
-                  <th className="px-2 py-1.5 text-left text-[10px] font-bold text-black uppercase">Date</th>
-                  <th className="px-2 py-1.5 text-right text-[10px] font-bold text-black uppercase">Amount</th>
+                  <th className="px-2 py-1.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Cheque No</th>
+                  <th className="px-2 py-1.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Party</th>
+                  <th className="px-2 py-1.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Bank</th>
+                  <th className="px-2 py-1.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Date</th>
+                  <th className="px-2 py-1.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Amount</th>
                 </tr>
               </thead>
               <tbody>
                 {detailedData.pendingCheques.length > 0 ? (
                   detailedData.pendingCheques.map((cheque, idx) => (
-                    <tr key={idx} className={`border-b ${idx % 2 === 0 ? 'bg-white' : 'bg-gray-50'}`}>
-                      <td className="px-2 py-1.5 text-[11px] font-bold text-black">{cheque.chequeNumber}</td>
-                      <td className="px-2 py-1.5 text-[11px] text-black">{cheque.partyName}</td>
-                      <td className="px-2 py-1.5 text-[10px] text-gray-600">{cheque.bankName}</td>
-                      <td className="px-2 py-1.5 text-[10px] text-gray-600">
+                    <tr key={idx} className={`border-b border-slate-200 hover:bg-indigo-50/40 ${idx % 2 === 0 ? 'bg-white' : 'bg-slate-50'}`}>
+                      <td className="px-2 py-1.5 text-[11px] font-bold text-slate-800">{cheque.chequeNumber}</td>
+                      <td className="px-2 py-1.5 text-[11px] text-slate-800">{cheque.partyName}</td>
+                      <td className="px-2 py-1.5 text-[10px] text-slate-500">{cheque.bankName}</td>
+                      <td className="px-2 py-1.5 text-[10px] text-slate-500">
                         {cheque.chequeDate ? new Date(cheque.chequeDate).toLocaleDateString('en-IN') : '-'}
                       </td>
-                      <td className="px-2 py-1.5 text-[11px] font-bold text-right text-black">
+                      <td className="px-2 py-1.5 text-[11px] font-bold text-right text-slate-800">
                         {formatCurrency(cheque.amount || 0)}
                       </td>
                     </tr>
                   ))
                 ) : (
-                  <tr><td colSpan="5" className="px-2 py-4 text-center text-gray-500 text-[11px]">No pending cheques</td></tr>
+                  <tr><td colSpan="5" className="px-2 py-4 text-center text-slate-500 text-[11px]">No pending cheques</td></tr>
                 )}
               </tbody>
             </table>
@@ -772,31 +772,31 @@ const DashboardEnhanced = () => {
         </Card>
 
         {/* QUICK ACTIONS */}
-        <Card title="Quick Actions" className="border border-gray-200 rounded-lg">
+        <Card title="Quick Actions" className="border border-slate-200 rounded-lg shadow-sm">
           <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-2">
-            <a href="/cash-collections" className="flex flex-col items-center justify-center gap-1 p-3 border-2 border-gray-300 hover:border-gray-400 hover:bg-gray-50 transition-all">
-              <FaCashRegister className="text-black" size={20} />
-              <span className="text-[10px] font-bold text-black">Collections</span>
+            <a href="/cash-collections" className="flex flex-col items-center justify-center gap-1 p-3 border border-slate-200 hover:border-indigo-400 hover:bg-indigo-50/40 rounded-lg shadow-sm transition-all">
+              <FaCashRegister className="text-indigo-600" size={20} />
+              <span className="text-[10px] font-bold text-slate-700">Collections</span>
             </a>
-            <a href="/credit-management" className="flex flex-col items-center justify-center gap-1 p-3 border-2 border-gray-300 hover:border-gray-400 hover:bg-gray-50 transition-all">
-              <FaCreditCard className="text-black" size={20} />
-              <span className="text-[10px] font-bold text-black">Credits</span>
+            <a href="/credit-management" className="flex flex-col items-center justify-center gap-1 p-3 border border-slate-200 hover:border-indigo-400 hover:bg-indigo-50/40 rounded-lg shadow-sm transition-all">
+              <FaCreditCard className="text-indigo-600" size={20} />
+              <span className="text-[10px] font-bold text-slate-700">Credits</span>
             </a>
-            <a href="/cheque-management" className="flex flex-col items-center justify-center gap-1 p-3 border-2 border-gray-300 hover:border-gray-400 hover:bg-gray-50 transition-all">
-              <FaMoneyCheck className="text-black" size={20} />
-              <span className="text-[10px] font-bold text-black">Cheques</span>
+            <a href="/cheque-management" className="flex flex-col items-center justify-center gap-1 p-3 border border-slate-200 hover:border-indigo-400 hover:bg-indigo-50/40 rounded-lg shadow-sm transition-all">
+              <FaMoneyCheck className="text-indigo-600" size={20} />
+              <span className="text-[10px] font-bold text-slate-700">Cheques</span>
             </a>
-            <a href="/expenses" className="flex flex-col items-center justify-center gap-1 p-3 border-2 border-gray-300 hover:border-gray-400 hover:bg-gray-50 transition-all">
-              <FaReceipt className="text-black" size={20} />
-              <span className="text-[10px] font-bold text-black">Expenses</span>
+            <a href="/expenses" className="flex flex-col items-center justify-center gap-1 p-3 border border-slate-200 hover:border-indigo-400 hover:bg-indigo-50/40 rounded-lg shadow-sm transition-all">
+              <FaReceipt className="text-indigo-600" size={20} />
+              <span className="text-[10px] font-bold text-slate-700">Expenses</span>
             </a>
-            <a href="/driver-load" className="flex flex-col items-center justify-center gap-1 p-3 border-2 border-gray-300 hover:border-gray-400 hover:bg-gray-50 transition-all">
-              <FaTruck className="text-black" size={20} />
-              <span className="text-[10px] font-bold text-black">Dispatch</span>
+            <a href="/driver-load" className="flex flex-col items-center justify-center gap-1 p-3 border border-slate-200 hover:border-indigo-400 hover:bg-indigo-50/40 rounded-lg shadow-sm transition-all">
+              <FaTruck className="text-indigo-600" size={20} />
+              <span className="text-[10px] font-bold text-slate-700">Dispatch</span>
             </a>
-            <a href="/reports" className="flex flex-col items-center justify-center gap-1 p-3 border-2 border-gray-300 hover:border-gray-400 hover:bg-gray-50 transition-all">
-              <FaChartLine className="text-black" size={20} />
-              <span className="text-[10px] font-bold text-black">Reports</span>
+            <a href="/reports" className="flex flex-col items-center justify-center gap-1 p-3 border border-slate-200 hover:border-indigo-400 hover:bg-indigo-50/40 rounded-lg shadow-sm transition-all">
+              <FaChartLine className="text-indigo-600" size={20} />
+              <span className="text-[10px] font-bold text-slate-700">Reports</span>
             </a>
           </div>
         </Card>
