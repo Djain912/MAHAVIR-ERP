@@ -22,13 +22,42 @@ import mongoose from 'mongoose';
  * @returns {Object|null} - Matched product or null
  */
 const findProductByCodeWithMrp = async (code, itemMrp = null, session = null) => {
-  // Step 1: Try exact code match first
+  // Step 1: Check if there are multiple products with exact same code
+  const productCount = await Product.countDocuments({ code: code });
+  
+  if (productCount > 1 && itemMrp != null && itemMrp !== 0) {
+    // Multiple products with same code - use MRP to disambiguate
+    console.log(`🔍 Stock: Multiple products (${productCount}) found for code "${code}" - using MRP`);
+    
+    const mrpNum = parseFloat(String(itemMrp).replace(/[^\d.]/g, ''));
+    if (mrpNum > 0) {
+      let allProductsQuery = Product.find({ code: code });
+      if (session) allProductsQuery = allProductsQuery.session(session);
+      const allProducts = await allProductsQuery;
+      
+      const mrpMatch = allProducts.find(p => {
+        const productMrpString = String(p.mrp || '').replace(/[^\d.]/g, '');
+        const productMrp = parseFloat(productMrpString) || 0;
+        return Math.abs(productMrp - mrpNum) < 0.01;
+      });
+      
+      if (mrpMatch) {
+        console.log(`✅ Stock matched by CODE + MRP: ${code} + ₹${mrpNum} → ${mrpMatch.brand}`);
+        return mrpMatch;
+      } else {
+        console.warn(`⚠️ Stock: No product for code "${code}" with MRP ₹${mrpNum}, using first match`);
+        return allProducts[0];
+      }
+    }
+  }
+  
+  // Step 2: Try exact code match
   let query = Product.findOne({ code: code });
   if (session) query = query.session(session);
   const exactMatch = await query;
 
-  // If no MRP provided for disambiguation, return exact match (or try regex fallback)
-  if (itemMrp == null || itemMrp === 0) {
+  // If no MRP provided or single match found, return it
+  if (itemMrp == null || itemMrp === 0 || productCount <= 1) {
     if (exactMatch) return exactMatch;
     // Fallback: try regex patterns for codes with slashes (e.g., "ABC/XYZ")
     let fallbackQuery = Product.findOne({
@@ -41,22 +70,21 @@ const findProductByCodeWithMrp = async (code, itemMrp = null, session = null) =>
     return await fallbackQuery;
   }
 
-  // Step 2: We have MRP — verify exact match's MRP
+  // Step 3: Verify exact match's MRP
   const mrpNum = parseFloat(itemMrp);
   if (exactMatch) {
     const productMrp = parseFloat(exactMatch.mrp) || 0;
-    if (productMrp === mrpNum) {
+    if (Math.abs(productMrp - mrpNum) < 0.01) {
       return exactMatch; // Perfect match: code + MRP both match
     }
-    // MRP mismatch! Try to find the correct product by a different code with matching MRP
-    console.log(`⚠️ MRP mismatch for code "${code}": Product MRP=₹${productMrp}, Picklist MRP=₹${mrpNum}. Searching alternatives...`);
+    console.log(`⚠️ MRP mismatch for code "${code}": Product MRP=₹${productMrp}, Picklist MRP=₹${mrpNum}`);
   }
 
-  // Step 3: Find all products whose code starts with or contains this code, then filter by MRP
+  // Step 4: Find products with similar codes, then filter by MRP
   let altQuery = Product.find({
     $or: [
       { code: code },
-      { code: { $regex: `^${code}`, $options: 'i' } },  // e.g., KNW115 matches KNW115NF
+      { code: { $regex: `^${code}`, $options: 'i' } },
       { code: { $regex: `^${code}/`, $options: 'i' } },
       { code: { $regex: `/${code}$`, $options: 'i' } }
     ]
@@ -65,19 +93,17 @@ const findProductByCodeWithMrp = async (code, itemMrp = null, session = null) =>
   const candidates = await altQuery;
 
   if (candidates.length <= 1) {
-    // Only one candidate (or none) — return it even if MRP doesn't match
     return exactMatch || (candidates.length === 1 ? candidates[0] : null);
   }
 
   // Multiple candidates found — use MRP to disambiguate
-  const mrpMatch = candidates.find(p => parseFloat(p.mrp) === mrpNum);
+  const mrpMatch = candidates.find(p => Math.abs(parseFloat(p.mrp) - mrpNum) < 0.01);
   if (mrpMatch) {
-    console.log(`✅ MRP disambiguation: Code "${code}" + MRP ₹${mrpNum} → matched "${mrpMatch.code}" (${mrpMatch.brandFullName})`);
+    console.log(`✅ MRP disambiguation: Code "${code}" + MRP ₹${mrpNum} → "${mrpMatch.code}" (${mrpMatch.brandFullName})`);
     return mrpMatch;
   }
 
-  // No MRP match among candidates — return exact match if exists, else first candidate
-  console.log(`⚠️ No MRP match found among ${candidates.length} candidates for code "${code}" MRP ₹${mrpNum}. Using exact match.`);
+  console.log(`⚠️ No MRP match found among ${candidates.length} candidates for code "${code}" MRP ₹${mrpNum}`);
   return exactMatch || candidates[0];
 };
 

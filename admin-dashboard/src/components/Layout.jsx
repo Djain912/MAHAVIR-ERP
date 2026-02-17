@@ -6,7 +6,7 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
-import { FaHome, FaBox, FaTruck, FaUsers, FaStore, FaCubes, FaChartBar, FaBars, FaTimes, FaSignOutAlt, FaMoneyBillWave, FaWarehouse, FaFilePdf, FaMoneyCheck, FaCreditCard, FaCalendarCheck, FaFileInvoiceDollar, FaReceipt, FaCashRegister, FaClipboardList, FaRecycle, FaShippingFast, FaKeyboard, FaChevronDown, FaChevronRight, FaUsersCog, FaRupeeSign } from 'react-icons/fa';
+import { FaHome, FaBox, FaTruck, FaUsers, FaStore, FaCubes, FaChartBar, FaBars, FaTimes, FaSignOutAlt, FaMoneyBillWave, FaWarehouse, FaFilePdf, FaMoneyCheck, FaCreditCard, FaCalendarCheck, FaFileInvoiceDollar, FaReceipt, FaCashRegister, FaClipboardList, FaRecycle, FaShippingFast, FaKeyboard, FaChevronDown, FaChevronRight, FaUsersCog, FaRupeeSign, FaIdCardAlt } from 'react-icons/fa';
 import { logout, getStoredUser } from '../services/authService';
 import { toast } from 'react-toastify';
 
@@ -63,6 +63,7 @@ const Layout = () => {
         { path: '/wholesalers', label: 'Wholesalers', icon: FaWarehouse, shortcut: '7' },
         { path: '/users', label: 'User Management', icon: FaUsers, shortcut: '5' },
     { path: '/customer-pricing', label: 'Customer Pricing', icon: FaRupeeSign, shortcut: 'R' },
+    { path: '/employees', label: 'Employee Mgmt', icon: FaIdCardAlt, shortcut: 'M' },
 
       ]
     },

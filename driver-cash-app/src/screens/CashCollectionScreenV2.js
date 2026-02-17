@@ -933,19 +933,33 @@ export default function CashCollectionScreenV2({ route, navigation }) {
           billDetails: section.billDetails,
           
           // Bill Cancelled Items - Include new fields for counter sale bill tracking
-          billCancelItems: section.billCancelItems.filter(item => item.productId && item.quantity).map(item => ({
-            productId: item.productId,
-            productCode: item.productCode || '',
-            productName: item.productName,
-            quantity: parseFloat(item.quantity) || 0,
-            maxQuantity: parseFloat(item.maxQuantity) || 0,
-            price: parseFloat(item.price) || 0,
-            total: (parseFloat(item.quantity) || 0) * (parseFloat(item.price) || 0),
-            // Counter sale bill reference (for bill-based cancellation)
-            orderId: item.orderId || null,
-            orderNumber: item.orderNumber || '',
-            customerName: item.customerName || '',
-          })),
+          // ✅ FIX: For picklist items, driver enters total directly (no price field).
+          // Use item.total if available, otherwise compute from qty × price.
+          // Derive price from total/qty when price is missing.
+          billCancelItems: section.billCancelItems.filter(item => item.productId && item.quantity).map(item => {
+            const qty = parseFloat(item.quantity) || 0;
+            const hasDirectTotal = item.total !== undefined && item.total !== '' && parseFloat(item.total) > 0;
+            const hasPrice = item.price !== undefined && item.price !== '' && parseFloat(item.price) > 0;
+            const itemTotal = hasDirectTotal
+              ? parseFloat(item.total)
+              : qty * (parseFloat(item.price) || 0);
+            const itemPrice = hasPrice
+              ? parseFloat(item.price)
+              : (qty > 0 && itemTotal > 0 ? itemTotal / qty : 0);
+            return {
+              productId: item.productId,
+              productCode: item.productCode || '',
+              productName: item.productName,
+              quantity: qty,
+              maxQuantity: parseFloat(item.maxQuantity) || 0,
+              price: itemPrice,
+              total: itemTotal,
+              // Counter sale bill reference (for bill-based cancellation)
+              orderId: item.orderId || null,
+              orderNumber: item.orderNumber || '',
+              customerName: item.customerName || '',
+            };
+          }),
           totalBillCancelAmount: sectionTotals.cancelTotal,
           
           // ✅ FIXED: Cash Collection Structure - matches schema expectation
@@ -1163,16 +1177,28 @@ export default function CashCollectionScreenV2({ route, navigation }) {
         creditReceivedCheque: parseFloat(creditReceivedCheque) || 0,
         bounceReceivedCash: parseFloat(bounceReceivedCash) || 0,
         bounceReceivedCheque: parseFloat(bounceReceivedCheque) || 0,
+        // ✅ FIX: Same logic as formatSection - use driver-entered total for picklist items
         billCancelItems: [
           ...picklistCollection.billCancelItems,
           ...counterSalesCollection.billCancelItems,
-        ].filter(item => item.productId && item.quantity).map(item => ({
-          productId: item.productId,
-          productName: item.productName,
-          quantity: parseFloat(item.quantity) || 0,
-          price: parseFloat(item.price) || 0,
-          total: (parseFloat(item.quantity) || 0) * (parseFloat(item.price) || 0),
-        })),
+        ].filter(item => item.productId && item.quantity).map(item => {
+          const qty = parseFloat(item.quantity) || 0;
+          const hasDirectTotal = item.total !== undefined && item.total !== '' && parseFloat(item.total) > 0;
+          const hasPrice = item.price !== undefined && item.price !== '' && parseFloat(item.price) > 0;
+          const itemTotal = hasDirectTotal
+            ? parseFloat(item.total)
+            : qty * (parseFloat(item.price) || 0);
+          const itemPrice = hasPrice
+            ? parseFloat(item.price)
+            : (qty > 0 && itemTotal > 0 ? itemTotal / qty : 0);
+          return {
+            productId: item.productId,
+            productName: item.productName,
+            quantity: qty,
+            price: itemPrice,
+            total: itemTotal,
+          };
+        }),
         totalBillCancelAmount: grandTotals.totalCancelled,
         dailyExpenseAmount: getTotalExpenseAmount() || parseFloat(dailyExpenseAmount) || 0,
         expenseNotes: expenses.map(exp => `${exp.category}: ₹${exp.amount}${exp.description ? ` (${exp.description})` : ''}`).join('; ') || expenseNotes.trim(),
@@ -1665,7 +1691,7 @@ export default function CashCollectionScreenV2({ route, navigation }) {
               <Text style={[styles.varianceValue, { 
                 color: (section.expectedAmount - (sectionTotals.cancelTotal + sectionTotals.totalCollected + sectionTotals.creditTotal + (activeTab === 'Picklist' ? (parseFloat(dailyExpenseAmount) || 0) : 0))) <= 0 ? '#16A34A' : '#DC2626' 
               }]}>
-                {(section.expectedAmount - (sectionTotals.cancelTotal + sectionTotals.totalCollected + sectionTotals.creditTotal + (activeTab === 'Picklist' ? (parseFloat(dailyExpenseAmount) || 0) : 0))) <= 0 ? '' : '+'}
+                {(section.expectedAmount - (sectionTotals.cancelTotal + sectionTotals.totalCollected + sectionTotals.creditTotal + (activeTab === 'Picklist' ? (parseFloat(dailyExpenseAmount) || 0) : 0))) > 0 && '+'}
                 ₹{formatCurrency(Math.abs(section.expectedAmount - (sectionTotals.cancelTotal + sectionTotals.totalCollected + sectionTotals.creditTotal + (activeTab === 'Picklist' ? (parseFloat(dailyExpenseAmount) || 0) : 0))))}
               </Text>
             </View>

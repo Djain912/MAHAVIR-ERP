@@ -437,9 +437,9 @@ const AttendanceMarking = () => {
                 <th className="px-3 py-2 text-center text-xs font-bold text-gray-700 uppercase">Type</th>
                 <th className="px-3 py-2 text-right text-xs font-bold text-gray-700 uppercase">Salary</th>
                 <th className="px-2 py-2 text-center text-xs font-bold text-blue-700 bg-blue-50">S1 Status</th>
-                <th className="px-2 py-2 text-center text-xs font-bold text-blue-700 bg-blue-50">S1 Remarks</th>
+                {/* <th className="px-2 py-2 text-center text-xs font-bold text-blue-700 bg-blue-50">S1 Remarks</th> */}
                 <th className="px-2 py-2 text-center text-xs font-bold text-emerald-700 bg-emerald-50">S2 Status</th>
-                <th className="px-2 py-2 text-center text-xs font-bold text-emerald-700 bg-emerald-50">S2 Remarks</th>
+                {/* <th className="px-2 py-2 text-center text-xs font-bold text-emerald-700 bg-emerald-50">S2 Remarks</th> */}
               </tr>
             </thead>
             <tbody className="bg-white divide-y divide-gray-200">
@@ -487,7 +487,7 @@ const AttendanceMarking = () => {
                     </td>
                     
                     {/* Shift-1 Remarks */}
-                    <td className="px-2 py-2 bg-blue-50 border-r border-blue-200">
+                    {/* <td className="px-2 py-2 bg-blue-50 border-r border-blue-200">
                       <input
                         type="text"
                         value={empData.shift1?.remarks || ''}
@@ -495,7 +495,7 @@ const AttendanceMarking = () => {
                         placeholder="Remarks..."
                         className="px-2 py-1 text-xs border border-gray-300 rounded w-full focus:outline-none focus:ring-1 focus:ring-blue-500"
                       />
-                    </td>
+                    </td> */}
                     
                     {/* Shift-2 N/A for drivers */}
                     <td className="px-2 py-2 bg-gray-100 text-center border-l border-gray-200" colSpan="2">
@@ -506,14 +506,21 @@ const AttendanceMarking = () => {
               })}
 
               {/* Render Loaders section */}
-              {employees.filter(e => e.employeeType === 'Loader').length > 0 && typeFilter !== 'drivers' && (
-                <tr className="bg-violet-50">
-                  <td colSpan="8" className="px-3 py-1.5 text-xs font-bold text-violet-800 uppercase flex items-center gap-1">
-                    <FaBoxes /> Loaders ({employees.filter(e => e.employeeType === 'Loader').length})
-                  </td>
-                </tr>
-              )}
-              {employees.filter(e => e.employeeType === 'Loader').map((employee, index) => {
+              {(() => {
+                const isSundaySelected = new Date(selectedDate).getDay() === 0;
+                const filteredLoaders = employees.filter(e => 
+                  e.employeeType === 'Loader' && (!isSundaySelected || e.sundayWorking === true)
+                );
+                return (
+                  <>
+                    {filteredLoaders.length > 0 && typeFilter !== 'drivers' && (
+                      <tr className="bg-violet-50">
+                        <td colSpan="8" className="px-3 py-1.5 text-xs font-bold text-violet-800 uppercase flex items-center gap-1">
+                          <FaBoxes /> Loaders ({filteredLoaders.length})
+                        </td>
+                      </tr>
+                    )}
+                    {filteredLoaders.map((employee, index) => {
                 const empData = attendanceData[employee._id] || {};
                 const has2Shifts = employee.shiftCount >= 2;
                 return (
@@ -521,6 +528,20 @@ const AttendanceMarking = () => {
                     <td className="px-3 py-2 text-xs">{index + 1}</td>
                     <td className="px-3 py-2">
                       <div className="font-bold text-xs text-gray-900">{employee.name}</div>
+                      <label className="flex items-center gap-1 cursor-pointer mt-0.5">
+                        <input
+                          type="checkbox"
+                          checked={employee.sundayWorking || false}
+                          onChange={async (e) => {
+                            try {
+                              await loaderService.updateLoader(employee._id, { sundayWorking: e.target.checked });
+                              setEmployees(prev => prev.map(emp => emp._id === employee._id ? { ...emp, sundayWorking: e.target.checked } : emp));
+                            } catch (err) { console.error(err); }
+                          }}
+                          className="w-3 h-3 text-violet-600 rounded"
+                        />
+                        <span className="text-[9px] text-gray-500">Sun Work</span>
+                      </label>
                     </td>
                     <td className="px-3 py-2 text-center">
                       <span className="px-2 py-0.5 text-[10px] rounded bg-violet-100 text-violet-800 border border-violet-300 font-bold">
@@ -554,7 +575,7 @@ const AttendanceMarking = () => {
                     </td>
                     
                     {/* Shift-1 Remarks */}
-                    <td className="px-2 py-2 bg-blue-50 border-r border-blue-200">
+                    {/* <td className="px-2 py-2 bg-blue-50 border-r border-blue-200">
                       <input
                         type="text"
                         value={empData.shift1?.remarks || ''}
@@ -562,7 +583,7 @@ const AttendanceMarking = () => {
                         placeholder="Remarks..."
                         className="px-2 py-1 text-xs border border-gray-300 rounded w-full focus:outline-none focus:ring-1 focus:ring-blue-500"
                       />
-                    </td>
+                    </td> */}
                     
                     {/* Shift-2 - conditional based on shiftCount */}
                     {has2Shifts ? (
@@ -580,7 +601,7 @@ const AttendanceMarking = () => {
                             <option value="Holiday">Holiday</option>
                           </select>
                         </td>
-                        <td className="px-2 py-2 bg-emerald-50 border-r border-emerald-200">
+                        {/* <td className="px-2 py-2 bg-emerald-50 border-r border-emerald-200">
                           <input
                             type="text"
                             value={empData.shift2?.remarks || ''}
@@ -588,7 +609,7 @@ const AttendanceMarking = () => {
                             placeholder="Remarks..."
                             className="px-2 py-1 text-xs border rounded w-full"
                           />
-                        </td>
+                        </td> */}
                       </>
                     ) : (
                       <td className="px-2 py-2 bg-gray-100 text-center border-l border-gray-200" colSpan="2">
@@ -598,6 +619,9 @@ const AttendanceMarking = () => {
                   </tr>
                 );
               })}
+                  </>
+                );
+              })()}
             </tbody>
           </table>
         </div>

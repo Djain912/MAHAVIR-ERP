@@ -43,6 +43,7 @@ import DriverPerformanceReport from './pages/DriverPerformanceReport';
 import BusinessAnalytics from './pages/BusinessAnalyticsNew';
 import BusinessAnalyticsOld from './pages/BusinessAnalytics';
 import CustomerPricing from './pages/CustomerPricing';
+import EmployeeManagement from './pages/EmployeeManagement';
 
 // Layout
 import Layout from './components/Layout';
@@ -88,8 +89,8 @@ function App() {
           <Route path="credit-collections" element={<CreditCollections />} />
           <Route path="cash-collections" element={<CashCollections />} />
           <Route path="attendance" element={<AttendanceMarking />} />
-          <Route path="salary" element={<SalaryManagement />} />
-          <Route path="salary-new" element={<SalaryManagementNew />} />
+          <Route path="salary" element={<SalaryManagementNew />} />
+          <Route path="salary-new" element={<SalaryManagement />} />
           <Route path="expenses" element={<ExpenseTracking />} />
           <Route path="counter-sales" element={<CounterSales />} />
           <Route path="customer-pricing" element={<CustomerPricing />} />
@@ -99,6 +100,7 @@ function App() {
           <Route path="reports" element={<Reports />} />
           <Route path="analytics" element={<BusinessAnalytics />} />
           <Route path="analytics-old" element={<BusinessAnalyticsOld />} />
+          <Route path="employees" element={<EmployeeManagement />} />
           <Route path="collections/:collectionId" element={<CollectionDetails />} />
         
         </Route>

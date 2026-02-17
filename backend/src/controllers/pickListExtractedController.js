@@ -186,19 +186,33 @@ export const validateStockForPickList = async (req, res, next) => {
       
       const actualCode = item.itemName || item.itemCode.split('.').pop();
       
-      // Find product (with MRP disambiguation for similar codes like KNW115 / KNW115NF)
+      // Find product by code (may have duplicates)
       let product = await Product.findOne({ code: actualCode });
       
-      // MRP disambiguation: if MRP doesn't match, find correct product
-      if (product && item.mrp) {
-        const productMrp = parseFloat(product.mrp) || 0;
-        const itemMrp = parseFloat(item.mrp) || 0;
-        if (itemMrp > 0 && productMrp !== itemMrp) {
-          const candidates = await Product.find({ code: { $regex: `^${actualCode}`, $options: 'i' } });
-          const mrpMatch = candidates.find(p => parseFloat(p.mrp) === itemMrp);
-          if (mrpMatch) {
-            console.log(`✅ Validation MRP disambiguation: "${actualCode}" MRP ₹${itemMrp} → "${mrpMatch.code}"`);
-            product = mrpMatch;
+      // Check if there are multiple products with same code (e.g., KNW115)
+      const productCount = await Product.countDocuments({ code: actualCode });
+      
+      if (productCount > 1 && item.mrp) {
+        // Multiple products with same code - use MRP to disambiguate
+        console.log(`🔍 Validation: Multiple products found for code "${actualCode}" - using MRP`);
+        
+        const itemMrpString = String(item.mrp).replace(/[^\d.]/g, '');
+        const itemMrp = parseFloat(itemMrpString) || 0;
+        
+        if (itemMrp > 0) {
+          const allProducts = await Product.find({ code: actualCode });
+          
+          product = allProducts.find(p => {
+            const productMrpString = String(p.mrp || '').replace(/[^\d.]/g, '');
+            const productMrp = parseFloat(productMrpString) || 0;
+            return Math.abs(productMrp - itemMrp) < 0.01;
+          });
+          
+          if (product) {
+            console.log(`✅ Validation matched by CODE + MRP: ${actualCode} + ₹${itemMrp} → ${product.brand}`);
+          } else {
+            console.warn(`⚠️  Validation: No product for code "${actualCode}" with MRP ₹${itemMrp}`);
+            product = allProducts[0]; // Fallback to first
           }
         }
       }
@@ -722,28 +736,42 @@ async function enrichItemsWithRGBStatus(items) {
     
     // Check if already marked as RGB
     if (!isRgb && item.itemCode) {
-      // Try to find product in database (exact match first, then MRP disambiguation)
+      // Find product by code (may have duplicates)
       let product = await Product.findOne({ code: item.itemCode });
       
-      // If exact match found but MRP doesn't match, try MRP disambiguation
-      if (product && item.mrp) {
-        const productMrp = parseFloat(product.mrp) || 0;
-        const itemMrp = parseFloat(item.mrp) || 0;
-        if (itemMrp > 0 && productMrp !== itemMrp) {
-          // MRP mismatch — find alternatives with matching code prefix + MRP
-          const candidates = await Product.find({
-            code: { $regex: `^${item.itemCode}`, $options: 'i' }
+      // Check if there are multiple products with same code (e.g., KNW115)
+      const productCount = await Product.countDocuments({ code: item.itemCode });
+      
+      if (productCount > 1 && item.mrp) {
+        // Multiple products with same code - use MRP to disambiguate
+        console.log(`🔍 Multiple products found for code "${item.itemCode}" - using MRP for disambiguation`);
+        
+        // Parse MRP from item (could be "RS. 18" or "18" or "₹18")
+        const itemMrpString = String(item.mrp).replace(/[^\d.]/g, '');
+        const itemMrp = parseFloat(itemMrpString) || 0;
+        
+        if (itemMrp > 0) {
+          // Find product by exact code AND matching MRP
+          const allProducts = await Product.find({ code: item.itemCode });
+          
+          product = allProducts.find(p => {
+            const productMrpString = String(p.mrp || '').replace(/[^\d.]/g, '');
+            const productMrp = parseFloat(productMrpString) || 0;
+            return Math.abs(productMrp - itemMrp) < 0.01; // Allow small floating point difference
           });
-          const mrpMatch = candidates.find(p => parseFloat(p.mrp) === itemMrp);
-          if (mrpMatch) {
-            console.log(`✅ RGB enrichment MRP disambiguation: "${item.itemCode}" MRP ₹${itemMrp} → "${mrpMatch.code}"`);
-            product = mrpMatch;
+          
+          if (product) {
+            console.log(`✅ Matched by CODE + MRP: ${item.itemCode} + ₹${itemMrp} → ${product.brand}`);
+          } else {
+            console.warn(`⚠️  No product found matching code "${item.itemCode}" with MRP ₹${itemMrp}`);
+            // Fall back to first product found
+            product = allProducts[0];
           }
         }
       }
       
       if (!product) {
-        // Fallback: anchored regex match (exact code, case-insensitive)
+        // Fallback: case-insensitive exact match
         product = await Product.findOne({
           code: new RegExp(`^${item.itemCode}$`, 'i')
         });

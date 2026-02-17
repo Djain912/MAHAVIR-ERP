@@ -130,7 +130,7 @@ export const getDailyAttendance = async (req, res) => {
     // Manually populate from correct collection
     for (const record of attendance) {
       if (record.employeeType === 'Loader') {
-        record.employeeId = await Loader.findById(record.employeeId).select('name phone salary shiftCount active').lean();
+        record.employeeId = await Loader.findById(record.employeeId).select('name phone salary shiftCount sundayWorking active').lean();
       } else {
         record.employeeId = await Driver.findById(record.employeeId).select('name phone role salary active').lean();
       }
@@ -141,7 +141,7 @@ export const getDailyAttendance = async (req, res) => {
     
     // Get all active employees
     const allDrivers = (type !== 'loaders') ? await Driver.find({ active: true }).select('name phone role salary dailyWage commissionPerUnit').lean() : [];
-    const allLoaders = (type !== 'drivers') ? await Loader.find({ active: true }).select('name phone salary salaryType monthlySalary dailyWage shiftCount').lean() : [];
+    const allLoaders = (type !== 'drivers') ? await Loader.find({ active: true }).select('name phone salary salaryType monthlySalary dailyWage shiftCount sundayWorking').lean() : [];
     
     // Add employeeType tag for frontend
     const taggedDrivers = allDrivers.map(d => ({ ...d, employeeType: 'Driver', shiftCount: 1 }));

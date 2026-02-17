@@ -140,6 +140,7 @@ const RGBReconciliation = () => {
         (d.totalLoaded || 0) !== 0 || (d.totalSold || 0) !== 0 || (d.totalReturned || 0) !== 0 ||
         (d.totalPicklistLoadedQty || 0) !== 0 || (d.totalPicklistSellQty || 0) !== 0 ||
         (d.totalCounterSaleItems || 0) !== 0 || (d.totalBillCancelItems || 0) !== 0 ||
+        (d.picklistBillCancelItems || 0) !== 0 || (d.csBillCancelItems || 0) !== 0 ||
         (d.totalDayWiseShort || 0) !== 0 || (d.latestCumulativeShort || 0) !== 0;
       return hasActivity;
     });
@@ -178,6 +179,8 @@ const RGBReconciliation = () => {
       totalPicklistReturnQty: filteredDriverStats.reduce((s, d) => s + (d.totalPicklistReturnQty || 0), 0),
       totalCounterSaleItems: filteredDriverStats.reduce((s, d) => s + (d.totalCounterSaleItems || 0), 0),
       totalBillCancelItems: filteredDriverStats.reduce((s, d) => s + (d.totalBillCancelItems || 0), 0),
+      picklistBillCancelItems: filteredDriverStats.reduce((s, d) => s + (d.picklistBillCancelItems || 0), 0),
+      csBillCancelItems: filteredDriverStats.reduce((s, d) => s + (d.csBillCancelItems || 0), 0),
       totalLoaded: filteredDriverStats.reduce((s, d) => s + (d.totalLoaded || 0), 0),
       totalSold: filteredDriverStats.reduce((s, d) => s + (d.totalSold || 0), 0),
       totalReturned: filteredDriverStats.reduce((s, d) => s + (d.totalReturned || 0), 0),
@@ -196,10 +199,11 @@ const RGBReconciliation = () => {
     return sortConfig.direction === 'asc' ? <FaSortUp className="text-slate-800 inline ml-0.5" /> : <FaSortDown className="text-slate-800 inline ml-0.5" />;
   };
 
-  const formatCurrency = (amount) => `₹${Math.abs(amount || 0).toLocaleString('en-IN')}`;
+  const formatCurrency = (amount) => `₹${Math.abs(amount || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
   const formatQty = (qty) => {
-    if (qty === 0 || !qty) return '0';
-    return Number.isInteger(qty) ? qty.toString() : qty.toFixed(2);
+    if (qty === 0 || qty === null || qty === undefined) return '0';
+    const n = Number(qty) || 0;
+    return n.toLocaleString('en-IN', { maximumFractionDigits: 2 });
   };
 
   if (loading) {
@@ -348,7 +352,7 @@ const RGBReconciliation = () => {
                       <th colSpan="2" className="px-2 py-1.5 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200 bg-slate-100">
                         Cash
                       </th>
-                      <th colSpan="5" className="px-2 py-1.5 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider bg-slate-100">
+                      <th colSpan="7" className="px-2 py-1.5 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider bg-slate-100">
                         Sale Details (Qty)
                       </th>
                     </tr>
@@ -364,7 +368,9 @@ const RGBReconciliation = () => {
                       <th className="px-2 py-1.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200 whitespace-nowrap">Sold</th>
                       <th className="px-2 py-1.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200 whitespace-nowrap">Return</th>
                       <th className="px-2 py-1.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200 whitespace-nowrap">CS Items</th>
-                      <th className="px-2 py-1.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider whitespace-nowrap">Cancel</th>
+                      <th className="px-2 py-1.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200 whitespace-nowrap">BC (PL)</th>
+                      <th className="px-2 py-1.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200 whitespace-nowrap">BC (CS)</th>
+                      <th className="px-2 py-1.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider whitespace-nowrap">Sale</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -402,7 +408,7 @@ const RGBReconciliation = () => {
                             </span>
                           </td>
                           <td className="px-2 py-1.5 text-right font-bold text-slate-800 border-r border-slate-200">
-                            ₹{(driver.totalCounterSale || 0).toLocaleString('en-IN')}
+                            {formatCurrency(driver.totalCounterSale || 0)}
                           </td>
                           <td className="px-2 py-1.5 text-right font-medium text-slate-700 border-r border-slate-200">
                             {formatQty(driver.totalPicklistLoadedQty || 0)}
@@ -414,10 +420,16 @@ const RGBReconciliation = () => {
                             {formatQty(driver.totalPicklistReturnQty || 0)}
                           </td>
                           <td className="px-2 py-1.5 text-right font-medium text-slate-700 border-r border-slate-200">
-                            {driver.totalCounterSaleItems || 0}
+                            {formatQty(driver.totalCounterSaleItems || 0)}
                           </td>
-                          <td className="px-2 py-1.5 text-right font-medium text-slate-700">
-                            {driver.totalBillCancelItems || 0}
+                          <td className="px-2 py-1.5 text-right font-medium text-slate-700 border-r border-slate-200">
+                            {formatQty(driver.picklistBillCancelItems || 0)}
+                          </td>
+                          <td className="px-2 py-1.5 text-right font-medium text-slate-700 border-r border-slate-200">
+                            {formatQty(driver.csBillCancelItems || 0)}
+                          </td>
+                          <td className="px-2 py-1.5 text-right font-bold text-indigo-700">
+                            {formatQty(Math.floor(driver.totalPicklistSellQty || 0) - Math.floor(driver.picklistBillCancelItems || 0) + Math.floor(driver.totalCounterSaleItems || 0) - Math.floor(driver.csBillCancelItems || 0))}
                           </td>
                         </tr>
                       );
@@ -445,12 +457,14 @@ const RGBReconciliation = () => {
                             {calculatedTotals.totalCashShortMore > 0 ? ' S' : ' E'}
                           </span>
                         </td>
-                        <td className="px-2 py-2 text-right text-slate-800 border-r border-slate-200">₹{(calculatedTotals.totalCounterSale || 0).toLocaleString('en-IN')}</td>
+                        <td className="px-2 py-2 text-right text-slate-800 border-r border-slate-200">{formatCurrency(calculatedTotals.totalCounterSale || 0)}</td>
                         <td className="px-2 py-2 text-right text-slate-800 border-r border-slate-200">{formatQty(calculatedTotals.totalPicklistLoadedQty)}</td>
                         <td className="px-2 py-2 text-right text-slate-800 border-r border-slate-200">{formatQty(calculatedTotals.totalPicklistSellQty)}</td>
                         <td className="px-2 py-2 text-right text-slate-800 border-r border-slate-200">{formatQty(calculatedTotals.totalPicklistReturnQty)}</td>
-                        <td className="px-2 py-2 text-right text-slate-800 border-r border-slate-200">{calculatedTotals.totalCounterSaleItems}</td>
-                        <td className="px-2 py-2 text-right text-slate-800">{calculatedTotals.totalBillCancelItems}</td>
+                        <td className="px-2 py-2 text-right text-slate-800 border-r border-slate-200">{formatQty(calculatedTotals.totalCounterSaleItems)}</td>
+                        <td className="px-2 py-2 text-right text-slate-800 border-r border-slate-200">{formatQty(calculatedTotals.picklistBillCancelItems)}</td>
+                        <td className="px-2 py-2 text-right text-slate-800 border-r border-slate-200">{formatQty(calculatedTotals.csBillCancelItems)}</td>
+                        <td className="px-2 py-2 text-right font-bold text-indigo-700">{formatQty(Math.floor(calculatedTotals.totalPicklistSellQty || 0) - Math.floor(calculatedTotals.picklistBillCancelItems || 0) + Math.floor(calculatedTotals.totalCounterSaleItems || 0) - Math.floor(calculatedTotals.csBillCancelItems || 0))}</td>
                       </tr>
                     )}
                   </tbody>

@@ -55,6 +55,11 @@ const loaderSchema = new mongoose.Schema({
     default: 8000,
     min: [0, 'Salary cannot be negative']
   },
+  // Whether this loader works on Sundays (affects salary calculation)
+  sundayWorking: {
+    type: Boolean,
+    default: true
+  },
   active: {
     type: Boolean,
     default: true

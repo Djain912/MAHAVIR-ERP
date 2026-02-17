@@ -1,534 +1,655 @@
 /**
- * Salary Management Page
- * Generate and manage salary slips
+ * Salary Management — Redesigned
+ * Auto-calculates ALL employee salaries, admin only marks paid/unpaid
+ * Tabs: Salary Overview | Advance Payments
  */
 
-import React, { useState, useEffect } from 'react';
-import Card from '../components/Card';
-import Button from '../components/Button';
-import Input from '../components/Input';
-import Select from '../components/Select';
-import Loading from '../components/Loading';
-import Modal from '../components/Modal';
-import * as salarySlipService from '../services/salarySlipService';
-import * as driverService from '../services/driverService';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import {
+  FaMoneyBillWave, FaUsers, FaUser, FaTruck, FaBoxes, FaCalendarAlt,
+  FaSearch, FaSync, FaCheck, FaTimes, FaPlus, FaChevronDown, FaChevronUp,
+  FaFilter, FaRupeeSign, FaExclamationTriangle, FaHandHoldingUsd,
+  FaInfoCircle, FaSort, FaSortUp, FaSortDown
+} from 'react-icons/fa';
+import { calculateAllSalaries, markSalaryPaid, createAdvance, getAllAdvances, approveAdvance, rejectAdvance, deleteAdvance } from '../services/salaryService';
 
 const SalaryManagement = () => {
-  const [loading, setLoading] = useState(true);
-  const [salarySlips, setSalarySlips] = useState([]);
-  const [summary, setSummary] = useState(null);
-  const [employees, setEmployees] = useState([]);
-  
-  const [filters, setFilters] = useState({
-    month: new Date().getMonth() + 1,
-    year: new Date().getFullYear(),
-    status: '',
-    paymentStatus: ''
-  });
+  const now = new Date();
+  const [activeTab, setActiveTab] = useState('salary');
+  const [month, setMonth] = useState(now.getMonth() + 1);
+  const [year, setYear] = useState(now.getFullYear());
+  const [loading, setLoading] = useState(false);
+  const [salaryData, setSalaryData] = useState(null);
+  const [searchText, setSearchText] = useState('');
+  const [typeFilter, setTypeFilter] = useState('all');
+  const [expandedRow, setExpandedRow] = useState(null);
+  const [sortConfig, setSortConfig] = useState({ key: null, direction: 'asc' });
 
-  // Modals
-  const [showGenerateModal, setShowGenerateModal] = useState(false);
+  // Advance state
+  const [advances, setAdvances] = useState([]);
+  const [advLoading, setAdvLoading] = useState(false);
+  const [showAdvanceForm, setShowAdvanceForm] = useState(false);
+  const [advanceForm, setAdvanceForm] = useState({ employeeId: '', employeeType: 'Driver', amount: '', reason: '', paymentMethod: 'Cash' });
+
+  // Pay modal
+  const [payModal, setPayModal] = useState(null);
+  const [payForm, setPayForm] = useState({ paymentMode: 'Cash', paymentReference: '', deductAdvance: false });
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [showSlipModal, setShowSlipModal] = useState(false);
-  const [selectedSlip, setSelectedSlip] = useState(null);
+  // Toast
+  const [toast, setToast] = useState(null);
+  const showToast = (msg, type = 'success') => { setToast({ msg, type }); setTimeout(() => setToast(null), 3000); };
 
-  // Generate form
-  const [generateForm, setGenerateForm] = useState({
-    employeeId: '',
-    month: new Date().getMonth() + 1,
-    year: new Date().getFullYear(),
-    commission: 0
-  });
-
-  // Payment form
-  const [paymentForm, setPaymentForm] = useState({
-    paymentMode: 'Cash',
-    paymentReference: '',
-    paidAmount: 0
-  });
-
-  useEffect(() => {
-    loadEmployees();
-  }, []);
-
-  useEffect(() => {
-    loadSalarySlips();
-  }, [filters]);
-
-  const loadEmployees = async () => {
+  // Load salary data
+  const loadSalaries = useCallback(async () => {
+    setLoading(true);
     try {
-      const data = await driverService.getAllDrivers();
-      setEmployees(Array.isArray(data) ? data.filter(d => d.active) : []);
-    } catch (error) {
-      console.error('Error loading employees:', error);
-    }
-  };
-
-  const loadSalarySlips = async () => {
-    try {
-      setLoading(true);
-      const data = await salarySlipService.getAllSalarySlips(filters);
-      setSalarySlips(data.salarySlips || []);
-      setSummary(data.summary || null);
-    } catch (error) {
-      console.error('Error loading salary slips:', error);
+      const data = await calculateAllSalaries(month, year);
+      setSalaryData(data);
+    } catch (err) {
+      console.error(err);
+      showToast('Failed to load salary data', 'error');
     } finally {
       setLoading(false);
     }
+  }, [month, year]);
+
+  // Load advances
+  const loadAdvances = useCallback(async () => {
+    setAdvLoading(true);
+    try {
+      const data = await getAllAdvances({ month, year });
+      setAdvances(Array.isArray(data) ? data : data?.advances || []);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setAdvLoading(false);
+    }
+  }, [month, year]);
+
+  useEffect(() => {
+    if (activeTab === 'salary') loadSalaries();
+    else loadAdvances();
+  }, [activeTab, month, year]);
+
+  // Filter and sort employees
+  const filteredEmployees = useMemo(() => {
+    if (!salaryData?.employees) return [];
+    let list = salaryData.employees;
+    if (typeFilter !== 'all') list = list.filter(e => e.employeeType === typeFilter);
+    if (searchText) {
+      const s = searchText.toLowerCase();
+      list = list.filter(e => e.employeeName?.toLowerCase().includes(s) || e.employeePhone?.includes(s));
+    }
+    if (sortConfig.key) {
+      list = [...list].sort((a, b) => {
+        let av = a[sortConfig.key] ?? a.attendance?.[sortConfig.key] ?? 0;
+        let bv = b[sortConfig.key] ?? b.attendance?.[sortConfig.key] ?? 0;
+        if (typeof av === 'string') return sortConfig.direction === 'asc' ? av.localeCompare(bv) : bv.localeCompare(av);
+        return sortConfig.direction === 'asc' ? av - bv : bv - av;
+      });
+    }
+    return list;
+  }, [salaryData, typeFilter, searchText, sortConfig]);
+
+  const handleSort = (key) => {
+    setSortConfig(prev => ({ key, direction: prev.key === key && prev.direction === 'asc' ? 'desc' : 'asc' }));
   };
 
-  const handleGenerateSlip = async () => {
+  const SortIcon = ({ col }) => {
+    if (sortConfig.key !== col) return <FaSort className="text-slate-400 inline ml-0.5 text-[8px]" />;
+    return sortConfig.direction === 'asc' ? <FaSortUp className="text-indigo-600 inline ml-0.5 text-[8px]" /> : <FaSortDown className="text-indigo-600 inline ml-0.5 text-[8px]" />;
+  };
+
+  const fmt = (v) => `₹${Math.abs(v || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
+  const fmtQty = (v) => {
+    if (!v && v !== 0) return '0';
+    return Number(v).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+  };
+
+  // Mark as paid
+  const handleMarkPaid = async (emp) => {
     try {
-      await salarySlipService.generateSalarySlip(generateForm);
-      alert('Salary slip generated successfully!');
-      setShowGenerateModal(false);
-      loadSalarySlips();
-    } catch (error) {
-      alert('Error: ' + (error.message || 'Failed to generate salary slip'));
+      const netAfterAdvance = payForm.deductAdvance && emp.pendingAdvance
+        ? emp.netSalary - emp.pendingAdvance.remainingAmount
+        : emp.netSalary;
+
+      await markSalaryPaid({
+        employeeId: emp.employeeId,
+        employeeType: emp.employeeType,
+        month, year,
+        paymentMode: payForm.paymentMode,
+        paymentReference: payForm.paymentReference,
+        paidAmount: netAfterAdvance,
+        deductAdvance: payForm.deductAdvance,
+        advanceId: payForm.deductAdvance ? emp.pendingAdvance?._id : undefined
+      });
+      showToast(`${emp.employeeName} salary marked as paid`);
+      setPayModal(null);
+      setPayForm({ paymentMode: 'Cash', paymentReference: '', deductAdvance: false });
+      loadSalaries();
+    } catch (err) {
+      showToast(err.message || 'Failed to mark as paid', 'error');
     }
   };
 
-  const handleBulkGenerate = async () => {
+  // Create advance
+  const handleCreateAdvance = async () => {
     try {
-      if (!confirm(`Generate salary slips for all employees for ${getMonthName(filters.month)} ${filters.year}?`)) {
+      if (!advanceForm.employeeId || !advanceForm.amount || !advanceForm.reason) {
+        showToast('Fill all required fields', 'error');
         return;
       }
-
-      await salarySlipService.bulkGenerateSalarySlips({
-        month: filters.month,
-        year: filters.year,
-        commissions: {} // Can be enhanced to take commission input
+      await createAdvance({
+        employeeId: advanceForm.employeeId,
+        employeeType: advanceForm.employeeType,
+        amount: parseFloat(advanceForm.amount),
+        reason: advanceForm.reason,
+        paymentMethod: advanceForm.paymentMethod,
+        advanceDate: new Date()
       });
-
-      alert('Salary slips generated for all employees!');
-      loadSalarySlips();
-    } catch (error) {
-      alert('Error: ' + (error.message || 'Failed to bulk generate'));
+      showToast('Advance created');
+      setShowAdvanceForm(false);
+      setAdvanceForm({ employeeId: '', employeeType: 'Driver', amount: '', reason: '', paymentMethod: 'Cash' });
+      loadAdvances();
+    } catch (err) {
+      showToast(err.message || 'Failed to create advance', 'error');
     }
   };
 
-  const handleApproveSlip = async (slipId) => {
-    try {
-      await salarySlipService.approveSalarySlip(slipId);
-      alert('Salary slip approved!');
-      loadSalarySlips();
-    } catch (error) {
-      alert('Error: ' + (error.message || 'Failed to approve'));
-    }
-  };
+  const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-  const handleMarkAsPaid = async () => {
-    try {
-      await salarySlipService.markAsPaid(selectedSlip._id, paymentForm);
-      alert('Payment recorded successfully!');
-      setShowPaymentModal(false);
-      loadSalarySlips();
-    } catch (error) {
-      alert('Error: ' + (error.message || 'Failed to record payment'));
-    }
-  };
-
-  const handleViewSlip = (slip) => {
-    setSelectedSlip(slip);
-    setShowSlipModal(true);
-  };
-
-  const handlePaymentClick = (slip) => {
-    setSelectedSlip(slip);
-    setPaymentForm({
-      paymentMode: 'Cash',
-      paymentReference: '',
-      paidAmount: slip.netSalary - (slip.paidAmount || 0)
-    });
-    setShowPaymentModal(true);
-  };
-
-  const getMonthName = (month) => {
-    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    return months[month - 1];
-  };
-
-  const getStatusColor = (status) => {
-    switch (status) {
-      case 'Draft': return 'bg-slate-100 text-slate-800';
-      case 'Approved': return 'bg-slate-200 text-slate-800';
-      case 'Paid': return 'bg-emerald-100 text-emerald-800';
-      case 'Cancelled': return 'bg-rose-100 text-rose-800';
-      default: return 'bg-slate-100 text-slate-800';
-    }
-  };
-
-  const getPaymentStatusColor = (status) => {
-    switch (status) {
-      case 'Pending': return 'bg-amber-100 text-amber-800';
-      case 'Partially-Paid': return 'bg-orange-100 text-orange-800';
-      case 'Paid': return 'bg-emerald-100 text-emerald-800';
-      default: return 'bg-slate-100 text-slate-800';
-    }
-  };
-
-  if (loading) return <Loading />;
+  // ============ RENDER ============
+  if (loading && !salaryData) {
+    return (
+      <div className="flex items-center justify-center min-h-screen bg-slate-50">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-8 w-8 border-4 border-indigo-600 border-t-transparent mx-auto" />
+          <p className="mt-3 text-slate-600 text-sm">Calculating salaries...</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <div className="space-y-6">
-      <div className="flex justify-between items-center">
-        <h1 className="text-2xl font-bold text-slate-800">Salary Management</h1>
-        <div className="flex gap-2">
-          <Button onClick={() => setShowGenerateModal(true)} variant="secondary">
-            Generate Single
-          </Button>
-          <Button onClick={handleBulkGenerate}>
-            Generate for All
-          </Button>
+    <div className="min-h-screen bg-slate-50 p-4">
+      {/* Toast */}
+      {toast && (
+        <div className={`fixed top-4 right-4 z-50 px-4 py-2 rounded-lg shadow-lg text-sm font-bold ${toast.type === 'error' ? 'bg-red-600 text-white' : 'bg-green-600 text-white'}`}>
+          {toast.msg}
+        </div>
+      )}
+
+      {/* Header */}
+      <div className="flex justify-between items-center mb-3 pb-2 border-b border-slate-200">
+        <h1 className="text-lg font-bold text-slate-800 flex items-center gap-2">
+          <FaMoneyBillWave className="text-indigo-600" />
+          Salary Management
+        </h1>
+        <div className="flex items-center gap-2">
+          <button onClick={() => setActiveTab('salary')}
+            className={`px-3 py-1.5 text-xs font-bold border transition-colors rounded-lg ${activeTab === 'salary' ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'}`}>
+            <FaRupeeSign className="inline mr-1" /> Salary
+          </button>
+          <button onClick={() => setActiveTab('advances')}
+            className={`px-3 py-1.5 text-xs font-bold border transition-colors rounded-lg ${activeTab === 'advances' ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'}`}>
+            <FaHandHoldingUsd className="inline mr-1" /> Advances
+          </button>
         </div>
       </div>
 
-      {/* Summary */}
-      {summary && (
-        <Card className="p-4">
-          <h3 className="font-semibold mb-3 text-slate-800">Summary</h3>
-          <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-            <div>
-              <div className="text-sm text-slate-600">Total Slips</div>
-              <div className="text-2xl font-bold text-slate-800">{summary.totalSlips}</div>
-            </div>
-            <div>
-              <div className="text-sm text-slate-600">Gross Salary</div>
-              <div className="text-2xl font-bold text-emerald-600">₹{summary.totalGross.toLocaleString()}</div>
-            </div>
-            <div>
-              <div className="text-sm text-slate-600">Deductions</div>
-              <div className="text-2xl font-bold text-rose-600">₹{summary.totalDeductions.toLocaleString()}</div>
-            </div>
-            <div>
-              <div className="text-sm text-slate-600">Net Salary</div>
-              <div className="text-2xl font-bold text-slate-700">₹{summary.totalNet.toLocaleString()}</div>
-            </div>
-            <div>
-              <div className="text-sm text-slate-600">Pending</div>
-              <div className="text-2xl font-bold text-amber-500">₹{summary.totalPending.toLocaleString()}</div>
-            </div>
-          </div>
-        </Card>
-      )}
-
-      {/* Filters */}
-      <div className="mb-6">
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
-          <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Month</label>
-            <select
-              value={filters.month}
-              onChange={(e) => setFilters({ ...filters, month: parseInt(e.target.value) })}
-              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500 bg-white"
-            >
-              <option value="1">January</option>
-              <option value="2">February</option>
-              <option value="3">March</option>
-              <option value="4">April</option>
-              <option value="5">May</option>
-              <option value="6">June</option>
-              <option value="7">July</option>
-              <option value="8">August</option>
-              <option value="9">September</option>
-              <option value="10">October</option>
-              <option value="11">November</option>
-              <option value="12">December</option>
+      {/* Month/Year + Filters */}
+      <div className="bg-white border border-slate-200 rounded-lg shadow-sm px-4 py-2 mb-3 flex items-center gap-3 flex-wrap">
+        <div className="flex items-center gap-1.5">
+          <FaCalendarAlt className="text-slate-500 text-xs" />
+          <select value={month} onChange={e => setMonth(parseInt(e.target.value))}
+            className="px-2 py-1 border border-slate-200 rounded-lg text-xs font-bold">
+            {monthNames.map((mn, i) => <option key={i} value={i + 1}>{mn}</option>)}
+          </select>
+          <select value={year} onChange={e => setYear(parseInt(e.target.value))}
+            className="px-2 py-1 border border-slate-200 rounded-lg text-xs font-bold">
+            {[2024, 2025, 2026, 2027].map(y => <option key={y} value={y}>{y}</option>)}
+          </select>
+        </div>
+        {activeTab === 'salary' && (
+          <>
+            <select value={typeFilter} onChange={e => setTypeFilter(e.target.value)}
+              className="px-2 py-1 border border-slate-200 rounded-lg text-xs min-w-[100px]">
+              <option value="all">All Employees</option>
+              <option value="Driver">Drivers</option>
+              <option value="Loader">Loaders</option>
             </select>
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Year</label>
-            <input
-              type="number"
-              value={filters.year}
-              onChange={(e) => setFilters({ ...filters, year: parseInt(e.target.value) })}
-              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Status</label>
-            <select
-              value={filters.status}
-              onChange={(e) => setFilters({ ...filters, status: e.target.value })}
-              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500 bg-white"
-            >
-              <option value="">All Status</option>
-              <option value="Draft">Draft</option>
-              <option value="Approved">Approved</option>
-              <option value="Paid">Paid</option>
-            </select>
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Payment Status</label>
-            <select
-              value={filters.paymentStatus}
-              onChange={(e) => setFilters({ ...filters, paymentStatus: e.target.value })}
-              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500 bg-white"
-            >
-              <option value="">All Payments</option>
-              <option value="Pending">Pending</option>
-              <option value="Partially-Paid">Partially Paid</option>
-              <option value="Paid">Paid</option>
-            </select>
-          </div>
+            <div className="relative flex-1 max-w-[180px]">
+              <FaSearch className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-400 text-xs" />
+              <input type="text" placeholder="Search..." value={searchText} onChange={e => setSearchText(e.target.value)}
+                className="w-full pl-7 pr-2 py-1 border border-slate-200 rounded-lg text-xs" />
+            </div>
+          </>
+        )}
+        <div className="ml-auto">
+          <button onClick={() => activeTab === 'salary' ? loadSalaries() : loadAdvances()}
+            className="px-3 py-1 bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 rounded-lg shadow-sm flex items-center gap-1">
+            <FaSync className={`text-xs ${loading || advLoading ? 'animate-spin' : ''}`} /> Refresh
+          </button>
         </div>
       </div>
 
-      {/* Salary Slips Table */}
-      <Card className="overflow-hidden rounded-xl">
-        <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-slate-200">
-            <thead className="bg-slate-50">
-              <tr>
-                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Employee</th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Period</th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Working Days</th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Gross</th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Deductions</th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Net Salary</th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Status</th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Payment</th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="bg-white divide-y divide-slate-200">
-              {salarySlips.map(slip => (
-                <tr key={slip._id} className="hover:bg-slate-50">
-                  <td className="px-4 py-3">
-                    <div className="font-medium text-slate-800">{slip.employeeId?.name}</div>
-                    <div className="text-xs text-slate-600">{slip.employeeId?.role}</div>
-                  </td>
-                  <td className="px-4 py-3 text-sm">
-                    {getMonthName(slip.month)} {slip.year}
-                  </td>
-                  <td className="px-4 py-3 text-sm">
-                    {slip.attendance.workingDays} / {slip.attendance.totalDays}
-                  </td>
-                  <td className="px-4 py-3 text-sm font-medium text-emerald-600">
-                    ₹{slip.grossSalary.toLocaleString()}
-                  </td>
-                  <td className="px-4 py-3 text-sm font-medium text-rose-600">
-                    ₹{slip.totalDeductions.toLocaleString()}
-                  </td>
-                  <td className="px-4 py-3 text-sm font-bold text-slate-700">
-                    ₹{slip.netSalary.toLocaleString()}
-                  </td>
-                  <td className="px-4 py-3">
-                    <span className={`px-2 py-1 text-xs rounded-full ${getStatusColor(slip.status)}`}>
-                      {slip.status}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3">
-                    <span className={`px-2 py-1 text-xs rounded-full ${getPaymentStatusColor(slip.paymentStatus)}`}>
-                      {slip.paymentStatus}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex gap-2">
-                      <button
-                        onClick={() => handleViewSlip(slip)}
-                        className="text-slate-600 hover:text-slate-800 text-sm"
-                      >
-                        View
-                      </button>
-                      {slip.status === 'Draft' && (
-                        <button
-                          onClick={() => handleApproveSlip(slip._id)}
-                          className="text-emerald-600 hover:text-emerald-800 text-sm"
-                        >
-                          Approve
-                        </button>
-                      )}
-                      {slip.paymentStatus !== 'Paid' && (
-                        <button
-                          onClick={() => handlePaymentClick(slip)}
-                          className="text-purple-600 hover:text-purple-800 text-sm"
-                        >
-                          Pay
-                        </button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </Card>
+      {/* ========== SALARY TAB ========== */}
+      {activeTab === 'salary' && (
+        <>
+          {/* Summary Cards */}
+          {salaryData?.summary && (
+            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3 mb-3">
+              <div className="bg-white border border-slate-200 p-3 rounded-lg shadow-sm">
+                <div className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Employees</div>
+                <div className="text-xl font-bold text-slate-800">{salaryData.summary.totalEmployees}</div>
+                <div className="text-[9px] text-slate-500">{salaryData.summary.totalDrivers}D / {salaryData.summary.totalLoaders}L</div>
+              </div>
+              <div className="bg-white border border-slate-200 p-3 rounded-lg shadow-sm">
+                <div className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Total Gross</div>
+                <div className="text-xl font-bold text-slate-800">{fmt(salaryData.summary.totalGrossSalary)}</div>
+              </div>
+              <div className="bg-white border border-slate-200 p-3 rounded-lg shadow-sm">
+                <div className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Deductions</div>
+                <div className="text-xl font-bold text-red-600">{fmt(salaryData.summary.totalDeductions)}</div>
+              </div>
+              <div className="bg-indigo-50 border border-indigo-200 p-3 rounded-lg shadow-sm">
+                <div className="text-[10px] font-semibold text-indigo-600 uppercase tracking-wider">Net Payable</div>
+                <div className="text-xl font-bold text-indigo-700">{fmt(salaryData.summary.totalNetSalary)}</div>
+              </div>
+              <div className="bg-green-50 border border-green-200 p-3 rounded-lg shadow-sm">
+                <div className="text-[10px] font-semibold text-green-600 uppercase tracking-wider">Paid</div>
+                <div className="text-xl font-bold text-green-700">{fmt(salaryData.summary.totalPaid)}</div>
+              </div>
+              <div className="bg-amber-50 border border-amber-200 p-3 rounded-lg shadow-sm">
+                <div className="text-[10px] font-semibold text-amber-600 uppercase tracking-wider">Pending</div>
+                <div className="text-xl font-bold text-amber-700">{fmt(salaryData.summary.totalPending)}</div>
+              </div>
+            </div>
+          )}
 
-      {/* Generate Modal */}
-      {showGenerateModal && (
-        <Modal onClose={() => setShowGenerateModal(false)} title="Generate Salary Slip">
-          <div className="space-y-4">
-            <Select
-              label="Employee"
-              value={generateForm.employeeId}
-              onChange={(e) => setGenerateForm({ ...generateForm, employeeId: e.target.value })}
-              options={[
-                { value: '', label: 'Select Employee' },
-                ...employees.map(emp => ({ value: emp._id, label: `${emp.name} (${emp.role})` }))
-              ]}
-            />
-            <div className="grid grid-cols-2 gap-4">
-              <Select
-                label="Month"
-                value={generateForm.month}
-                onChange={(e) => setGenerateForm({ ...generateForm, month: parseInt(e.target.value) })}
-                options={[
-                  { value: 1, label: 'January' },
-                  { value: 2, label: 'February' },
-                  { value: 3, label: 'March' },
-                  { value: 4, label: 'April' },
-                  { value: 5, label: 'May' },
-                  { value: 6, label: 'June' },
-                  { value: 7, label: 'July' },
-                  { value: 8, label: 'August' },
-                  { value: 9, label: 'September' },
-                  { value: 10, label: 'October' },
-                  { value: 11, label: 'November' },
-                  { value: 12, label: 'December' }
-                ]}
-              />
-              <Input
-                label="Year"
-                type="number"
-                value={generateForm.year}
-                onChange={(e) => setGenerateForm({ ...generateForm, year: parseInt(e.target.value) })}
-              />
+          {/* Salary Table */}
+          <div className="bg-white border border-slate-200 rounded-lg shadow-sm">
+            <div className="bg-gradient-to-r from-slate-50 to-slate-100 border-b-2 border-slate-200 px-4 py-2 flex items-center justify-between rounded-t-lg">
+              <div className="flex items-center gap-2">
+                <FaUsers className="text-slate-700 text-xs" />
+                <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                  {monthNames[month - 1]} {year} — Salary Sheet
+                </span>
+                <span className="text-xs text-slate-500">({filteredEmployees.length} employees)</span>
+              </div>
             </div>
-            <Input
-              label="Commission (₹)"
-              type="number"
-              value={generateForm.commission}
-              onChange={(e) => setGenerateForm({ ...generateForm, commission: parseFloat(e.target.value) || 0 })}
-            />
-            <div className="flex justify-end gap-2">
-              <Button onClick={() => setShowGenerateModal(false)} variant="secondary">
-                Cancel
-              </Button>
-              <Button onClick={handleGenerateSlip} disabled={!generateForm.employeeId}>
-                Generate
-              </Button>
-            </div>
-          </div>
-        </Modal>
-      )}
 
-      {/* Payment Modal */}
-      {showPaymentModal && selectedSlip && (
-        <Modal onClose={() => setShowPaymentModal(false)} title="Record Payment">
-          <div className="space-y-4">
-            <div>
-              <div className="text-sm text-slate-600">Employee</div>
-              <div className="font-medium text-slate-800">{selectedSlip.employeeId?.name}</div>
-            </div>
-            <div>
-              <div className="text-sm text-slate-600">Net Salary</div>
-              <div className="text-lg font-bold text-slate-700">₹{selectedSlip.netSalary.toLocaleString()}</div>
-            </div>
-            {selectedSlip.paidAmount > 0 && (
-              <div>
-                <div className="text-sm text-slate-600">Already Paid</div>
-                <div className="font-medium text-emerald-600">₹{selectedSlip.paidAmount.toLocaleString()}</div>
+            {filteredEmployees.length > 0 ? (
+              <div className="overflow-x-auto">
+                <table className="min-w-full text-xs border-collapse">
+                  <thead>
+                    <tr className="bg-gradient-to-r from-slate-50 to-slate-100 border-b-2 border-slate-200">
+                      <th className="px-3 py-2 text-left text-[10px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200 sticky left-0 bg-gradient-to-r from-slate-50 to-slate-100 cursor-pointer min-w-[140px]"
+                        onClick={() => handleSort('employeeName')}>Employee <SortIcon col="employeeName" /></th>
+                      <th className="px-2 py-2 text-center text-[10px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200 whitespace-nowrap">Type</th>
+                      <th className="px-2 py-2 text-right text-[10px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200 whitespace-nowrap cursor-pointer"
+                        onClick={() => handleSort('workingDays')}>Work Days <SortIcon col="workingDays" /></th>
+                      <th className="px-2 py-2 text-right text-[10px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200 whitespace-nowrap">Present</th>
+                      <th className="px-2 py-2 text-right text-[10px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200 whitespace-nowrap">Absent</th>
+                      <th className="px-2 py-2 text-right text-[10px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200 whitespace-nowrap">Leave</th>
+                      <th className="px-2 py-2 text-right text-[10px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200 whitespace-nowrap">Rate/Day</th>
+                      <th className="px-2 py-2 text-right text-[10px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200 whitespace-nowrap cursor-pointer"
+                        onClick={() => handleSort('grossSalary')}>Gross <SortIcon col="grossSalary" /></th>
+                      <th className="px-2 py-2 text-right text-[10px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200 whitespace-nowrap">Deduct</th>
+                      <th className="px-2 py-2 text-right text-[10px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200 whitespace-nowrap">Advance</th>
+                      <th className="px-2 py-2 text-right text-[10px] font-semibold text-indigo-600 uppercase tracking-wider border-r border-slate-200 whitespace-nowrap cursor-pointer"
+                        onClick={() => handleSort('netSalary')}>Net <SortIcon col="netSalary" /></th>
+                      <th className="px-2 py-2 text-center text-[10px] font-semibold text-slate-500 uppercase tracking-wider whitespace-nowrap min-w-[90px]">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {filteredEmployees.map((emp) => {
+                      const isExpanded = expandedRow === emp.employeeId;
+                      const isPaid = emp.paymentStatus === 'Paid';
+                      return (
+                        <React.Fragment key={emp.employeeId}>
+                          <tr className={`hover:bg-indigo-50/40 cursor-pointer ${isPaid ? 'bg-green-50/30' : ''}`}
+                            onClick={() => setExpandedRow(isExpanded ? null : emp.employeeId)}>
+                            <td className="px-3 py-2 sticky left-0 bg-white border-r border-slate-200">
+                              <div className="flex items-center gap-1.5">
+                                {emp.employeeType === 'Driver' ? <FaTruck className="text-blue-500 text-[10px]" /> : <FaBoxes className="text-amber-500 text-[10px]" />}
+                                <div>
+                                  <div className="font-bold text-slate-800 text-[11px]">{emp.employeeName}</div>
+                                  <div className="text-[9px] text-slate-500">{emp.employeePhone}</div>
+                                </div>
+                                {isExpanded ? <FaChevronUp className="text-slate-400 text-[8px] ml-auto" /> : <FaChevronDown className="text-slate-400 text-[8px] ml-auto" />}
+                              </div>
+                            </td>
+                            <td className="px-2 py-1.5 text-center border-r border-slate-200">
+                              <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${emp.employeeType === 'Driver' ? 'bg-blue-100 text-blue-700' : 'bg-amber-100 text-amber-700'}`}>
+                                {emp.employeeType === 'Driver' ? 'DRV' : emp.salaryCalcType === 'daily' ? 'LDR-D' : 'LDR-M'}
+                              </span>
+                            </td>
+                            <td className="px-2 py-1.5 text-right font-bold text-slate-800 border-r border-slate-200">{fmtQty(emp.attendance.workingDays)}</td>
+                            <td className="px-2 py-1.5 text-right text-green-700 font-medium border-r border-slate-200">{emp.attendance.presentDays}</td>
+                            <td className="px-2 py-1.5 text-right text-red-600 font-medium border-r border-slate-200">{emp.attendance.absentDays}</td>
+                            <td className="px-2 py-1.5 text-right text-amber-600 font-medium border-r border-slate-200">{emp.attendance.leaveDays}</td>
+                            <td className="px-2 py-1.5 text-right text-slate-700 border-r border-slate-200">{fmt(emp.dailyWage)}</td>
+                            <td className="px-2 py-1.5 text-right font-bold text-slate-800 border-r border-slate-200">{fmt(emp.grossSalary)}</td>
+                            <td className="px-2 py-1.5 text-right text-red-600 font-medium border-r border-slate-200">{emp.totalDeductions > 0 ? `-${fmt(emp.totalDeductions)}` : '—'}</td>
+                            <td className="px-2 py-1.5 text-right border-r border-slate-200">
+                              {emp.pendingAdvance ? (
+                                <span className="text-orange-600 font-bold text-[10px]">{fmt(emp.pendingAdvance.remainingAmount)}</span>
+                              ) : <span className="text-slate-400">—</span>}
+                            </td>
+                            <td className="px-2 py-1.5 text-right font-bold text-indigo-700 border-r border-slate-200">{fmt(emp.netSalary)}</td>
+                            <td className="px-2 py-1.5 text-center">
+                              {isPaid ? (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-green-100 text-green-700 text-[10px] font-bold">
+                                  <FaCheck className="text-[8px]" /> Paid
+                                </span>
+                              ) : (
+                                <button
+                                  onClick={(e) => { e.stopPropagation(); setPayModal(emp); setPayForm({ paymentMode: 'Cash', paymentReference: '', deductAdvance: false }); }}
+                                  className="px-2 py-1 bg-indigo-600 text-white text-[10px] font-bold rounded-lg hover:bg-indigo-700 shadow-sm">
+                                  Mark Paid
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+
+                          {/* Expanded Detail Row */}
+                          {isExpanded && (
+                            <tr className="bg-slate-50">
+                              <td colSpan="12" className="p-3">
+                                <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-[10px]">
+                                  {/* Attendance */}
+                                  <div className="bg-white rounded-lg border border-slate-200 p-2">
+                                    <div className="font-bold text-slate-600 uppercase text-[9px] mb-1 border-b pb-1">Attendance</div>
+                                    <div className="space-y-0.5">
+                                      <div className="flex justify-between"><span className="text-slate-500">Days in Month:</span><span className="font-bold">{emp.attendance.totalDays}</span></div>
+                                      <div className="flex justify-between"><span className="text-slate-500">Present:</span><span className="font-bold text-green-700">{emp.attendance.presentDays}</span></div>
+                                      <div className="flex justify-between"><span className="text-slate-500">Half Days:</span><span className="font-bold">{emp.attendance.halfDays}</span></div>
+                                      <div className="flex justify-between"><span className="text-slate-500">Absent:</span><span className="font-bold text-red-600">{emp.attendance.absentDays}</span></div>
+                                      <div className="flex justify-between"><span className="text-slate-500">Leaves:</span><span className="font-bold text-amber-600">{emp.attendance.leaveDays}</span></div>
+                                      <div className="flex justify-between"><span className="text-slate-500">Paid Leaves:</span><span className="font-bold">{emp.attendance.paidLeaveDays}</span></div>
+                                      <div className="flex justify-between border-t pt-0.5"><span className="text-slate-700 font-bold">Working Days:</span><span className="font-bold text-indigo-600">{fmtQty(emp.attendance.workingDays)}</span></div>
+                                    </div>
+                                  </div>
+
+                                  {/* Earnings */}
+                                  <div className="bg-white rounded-lg border border-slate-200 p-2">
+                                    <div className="font-bold text-slate-600 uppercase text-[9px] mb-1 border-b pb-1">Earnings</div>
+                                    <div className="space-y-0.5">
+                                      <div className="flex justify-between"><span className="text-slate-500">Calc Type:</span><span className="font-bold">{emp.salaryCalcType}</span></div>
+                                      {emp.salaryCalcType === 'monthly' && (
+                                        <div className="flex justify-between"><span className="text-slate-500">Monthly Salary:</span><span className="font-bold">{fmt(emp.monthlySalary)}</span></div>
+                                      )}
+                                      <div className="flex justify-between"><span className="text-slate-500">Daily Rate:</span><span className="font-bold">{fmt(emp.dailyWage)}</span></div>
+                                      <div className="flex justify-between"><span className="text-slate-500">Basic Amount:</span><span className="font-bold">{fmt(emp.earnings.basicAmount)}</span></div>
+                                      {emp.employeeType === 'Driver' && (
+                                        <>
+                                          <div className="flex justify-between"><span className="text-slate-500">Sale Qty:</span><span className="font-bold">{fmtQty(emp.saleQty)}</span></div>
+                                          <div className="flex justify-between"><span className="text-slate-500">Commission/Unit:</span><span className="font-bold">{fmt(emp.commissionPerUnit)}</span></div>
+                                          <div className="flex justify-between"><span className="text-slate-500">Commission:</span><span className="font-bold text-green-700">{fmt(emp.earnings.commission)}</span></div>
+                                        </>
+                                      )}
+                                      {emp.employeeType === 'Loader' && emp.sundayWorking !== undefined && (
+                                        <div className="flex justify-between"><span className="text-slate-500">Sunday Working:</span><span className="font-bold">{emp.sundayWorking ? 'Yes' : 'No'}</span></div>
+                                      )}
+                                      <div className="flex justify-between border-t pt-0.5"><span className="text-slate-700 font-bold">Gross:</span><span className="font-bold text-slate-800">{fmt(emp.grossSalary)}</span></div>
+                                    </div>
+                                  </div>
+
+                                  {/* Deductions */}
+                                  <div className="bg-white rounded-lg border border-slate-200 p-2">
+                                    <div className="font-bold text-slate-600 uppercase text-[9px] mb-1 border-b pb-1">Deductions</div>
+                                    <div className="space-y-0.5">
+                                      <div className="flex justify-between"><span className="text-slate-500">Unpaid Leave:</span><span className="font-bold text-red-600">{fmt(emp.deductions.unpaidLeaveDeduction)}</span></div>
+                                      <div className="flex justify-between"><span className="text-slate-500">Advance Deduct:</span><span className="font-bold text-orange-600">{fmt(emp.deductions.advanceDeduction)}</span></div>
+                                      <div className="flex justify-between border-t pt-0.5"><span className="text-slate-700 font-bold">Total Deductions:</span><span className="font-bold text-red-600">{fmt(emp.totalDeductions)}</span></div>
+                                    </div>
+                                  </div>
+
+                                  {/* Advance & Net */}
+                                  <div className="bg-white rounded-lg border border-slate-200 p-2">
+                                    <div className="font-bold text-slate-600 uppercase text-[9px] mb-1 border-b pb-1">Pending Advance</div>
+                                    {emp.pendingAdvance ? (
+                                      <div className="space-y-0.5">
+                                        <div className="flex justify-between"><span className="text-slate-500">Amount:</span><span className="font-bold">{fmt(emp.pendingAdvance.amount)}</span></div>
+                                        <div className="flex justify-between"><span className="text-slate-500">Remaining:</span><span className="font-bold text-orange-600">{fmt(emp.pendingAdvance.remainingAmount)}</span></div>
+                                        <div className="flex justify-between"><span className="text-slate-500">Reason:</span><span className="font-bold text-[9px]">{emp.pendingAdvance.reason}</span></div>
+                                        <div className="flex justify-between"><span className="text-slate-500">Date:</span><span className="font-bold">{new Date(emp.pendingAdvance.advanceDate).toLocaleDateString('en-IN')}</span></div>
+                                      </div>
+                                    ) : (
+                                      <div className="text-slate-400 text-[10px] py-2">No pending advance</div>
+                                    )}
+                                    <div className="flex justify-between border-t pt-1 mt-1">
+                                      <span className="text-indigo-700 font-bold">NET SALARY:</span>
+                                      <span className="font-bold text-indigo-700 text-sm">{fmt(emp.netSalary)}</span>
+                                    </div>
+                                  </div>
+                                </div>
+                              </td>
+                            </tr>
+                          )}
+                        </React.Fragment>
+                      );
+                    })}
+
+                    {/* Totals Row */}
+                    <tr className="bg-slate-100 font-bold border-t-2 border-slate-300">
+                      <td className="px-3 py-2 sticky left-0 bg-slate-100 text-slate-800 border-r border-slate-200">TOTAL ({filteredEmployees.length})</td>
+                      <td className="border-r border-slate-200" />
+                      <td className="px-2 py-2 text-right border-r border-slate-200">{fmtQty(filteredEmployees.reduce((s, e) => s + (e.attendance?.workingDays || 0), 0))}</td>
+                      <td className="px-2 py-2 text-right text-green-700 border-r border-slate-200">{filteredEmployees.reduce((s, e) => s + (e.attendance?.presentDays || 0), 0)}</td>
+                      <td className="px-2 py-2 text-right text-red-600 border-r border-slate-200">{filteredEmployees.reduce((s, e) => s + (e.attendance?.absentDays || 0), 0)}</td>
+                      <td className="px-2 py-2 text-right text-amber-600 border-r border-slate-200">{filteredEmployees.reduce((s, e) => s + (e.attendance?.leaveDays || 0), 0)}</td>
+                      <td className="border-r border-slate-200" />
+                      <td className="px-2 py-2 text-right border-r border-slate-200">{fmt(filteredEmployees.reduce((s, e) => s + (e.grossSalary || 0), 0))}</td>
+                      <td className="px-2 py-2 text-right text-red-600 border-r border-slate-200">{fmt(filteredEmployees.reduce((s, e) => s + (e.totalDeductions || 0), 0))}</td>
+                      <td className="px-2 py-2 text-right text-orange-600 border-r border-slate-200">
+                        {fmt(filteredEmployees.reduce((s, e) => s + (e.pendingAdvance?.remainingAmount || 0), 0))}
+                      </td>
+                      <td className="px-2 py-2 text-right text-indigo-700 border-r border-slate-200">{fmt(filteredEmployees.reduce((s, e) => s + (e.netSalary || 0), 0))}</td>
+                      <td className="px-2 py-2 text-center">
+                        <span className="text-green-700 text-[10px]">{filteredEmployees.filter(e => e.paymentStatus === 'Paid').length} Paid</span>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="text-center py-8 text-slate-500">
+                <FaExclamationTriangle className="mx-auto text-2xl mb-2 text-slate-400" />
+                <p className="font-bold text-sm">No salary data</p>
+                <p className="text-xs mt-1">Select a month/year and ensure attendance is marked</p>
               </div>
             )}
-            <Select
-              label="Payment Mode"
-              value={paymentForm.paymentMode}
-              onChange={(e) => setPaymentForm({ ...paymentForm, paymentMode: e.target.value })}
-              options={[
-                { value: 'Cash', label: 'Cash' },
-                { value: 'Bank Transfer', label: 'Bank Transfer' },
-                { value: 'Cheque', label: 'Cheque' },
-                { value: 'UPI', label: 'UPI' }
-              ]}
-            />
-            <Input
-              label="Payment Reference"
-              value={paymentForm.paymentReference}
-              onChange={(e) => setPaymentForm({ ...paymentForm, paymentReference: e.target.value })}
-              placeholder="Transaction ID / Cheque No."
-            />
-            <Input
-              label="Amount (₹)"
-              type="number"
-              value={paymentForm.paidAmount}
-              onChange={(e) => setPaymentForm({ ...paymentForm, paidAmount: parseFloat(e.target.value) || 0 })}
-            />
-            <div className="flex justify-end gap-2">
-              <Button onClick={() => setShowPaymentModal(false)} variant="secondary">
-                Cancel
-              </Button>
-              <Button onClick={handleMarkAsPaid}>
-                Record Payment
-              </Button>
-            </div>
           </div>
-        </Modal>
+        </>
       )}
 
-      {/* View Slip Modal */}
-      {showSlipModal && selectedSlip && (
-        <Modal onClose={() => setShowSlipModal(false)} title="Salary Slip Details">
-          <div className="space-y-4">
-            <div className="bg-slate-50 p-4 rounded-xl">
-              <h3 className="font-bold text-lg mb-2 text-slate-800">{selectedSlip.employeeId?.name}</h3>
-              <div className="text-sm text-slate-600">{selectedSlip.employeeId?.role} | {selectedSlip.employeeId?.phone}</div>
-              <div className="text-sm font-medium mt-1 text-slate-700">{getMonthName(selectedSlip.month)} {selectedSlip.year}</div>
+      {/* ========== ADVANCES TAB ========== */}
+      {activeTab === 'advances' && (
+        <div className="bg-white border border-slate-200 rounded-lg shadow-sm">
+          <div className="bg-gradient-to-r from-slate-50 to-slate-100 border-b-2 border-slate-200 px-4 py-2 flex items-center justify-between rounded-t-lg">
+            <div className="flex items-center gap-2">
+              <FaHandHoldingUsd className="text-slate-700 text-xs" />
+              <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Advance Payments</span>
             </div>
+            <button onClick={() => setShowAdvanceForm(!showAdvanceForm)}
+              className="px-3 py-1 bg-indigo-600 text-white text-xs font-bold rounded-lg hover:bg-indigo-700 flex items-center gap-1">
+              <FaPlus className="text-[8px]" /> Give Advance
+            </button>
+          </div>
 
-            <div>
-              <h4 className="font-semibold mb-2 text-slate-800">Attendance</h4>
-              <div className="grid grid-cols-3 gap-2 text-sm">
-                <div><span className="text-slate-600">Total Days:</span> {selectedSlip.attendance.totalDays}</div>
-                <div><span className="text-slate-600">Present:</span> {selectedSlip.attendance.presentDays}</div>
-                <div><span className="text-slate-600">Absent:</span> {selectedSlip.attendance.absentDays}</div>
-                <div><span className="text-slate-600">Half Days:</span> {selectedSlip.attendance.halfDays}</div>
-                <div><span className="text-slate-600">Leave:</span> {selectedSlip.attendance.leaveDays}</div>
-                <div><span className="text-slate-600">Working:</span> <strong>{selectedSlip.attendance.workingDays}</strong></div>
+          {/* Advance Form */}
+          {showAdvanceForm && (
+            <div className="p-4 bg-indigo-50 border-b border-indigo-200">
+              <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+                <div>
+                  <label className="text-[10px] font-bold text-slate-600 uppercase block mb-1">Employee Type</label>
+                  <select value={advanceForm.employeeType} onChange={e => setAdvanceForm(f => ({ ...f, employeeType: e.target.value }))}
+                    className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs">
+                    <option value="Driver">Driver</option>
+                    <option value="Loader">Loader</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-[10px] font-bold text-slate-600 uppercase block mb-1">Employee</label>
+                  <select value={advanceForm.employeeId} onChange={e => setAdvanceForm(f => ({ ...f, employeeId: e.target.value }))}
+                    className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs">
+                    <option value="">Select...</option>
+                    {salaryData?.employees?.filter(e => e.employeeType === advanceForm.employeeType).map(e => (
+                      <option key={e.employeeId} value={e.employeeId}>{e.employeeName}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-[10px] font-bold text-slate-600 uppercase block mb-1">Amount (₹)</label>
+                  <input type="number" value={advanceForm.amount} onChange={e => setAdvanceForm(f => ({ ...f, amount: e.target.value }))}
+                    className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs" placeholder="Amount" />
+                </div>
+                <div>
+                  <label className="text-[10px] font-bold text-slate-600 uppercase block mb-1">Reason</label>
+                  <input type="text" value={advanceForm.reason} onChange={e => setAdvanceForm(f => ({ ...f, reason: e.target.value }))}
+                    className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs" placeholder="Reason" />
+                </div>
+                <div className="flex items-end gap-2">
+                  <button onClick={handleCreateAdvance}
+                    className="px-4 py-1.5 bg-indigo-600 text-white text-xs font-bold rounded-lg hover:bg-indigo-700">Save</button>
+                  <button onClick={() => setShowAdvanceForm(false)}
+                    className="px-4 py-1.5 bg-slate-200 text-slate-700 text-xs font-bold rounded-lg hover:bg-slate-300">Cancel</button>
+                </div>
               </div>
             </div>
+          )}
 
-            <div>
-              <h4 className="font-semibold mb-2 text-slate-800">Earnings</h4>
-              <div className="space-y-1 text-sm">
-                <div className="flex justify-between">
-                  <span className="text-slate-600">Basic Salary:</span>
-                  <span>₹{selectedSlip.earnings.basicAmount.toLocaleString()}</span>
+          {/* Advances List */}
+          {advLoading ? (
+            <div className="p-8 text-center text-slate-500">
+              <div className="animate-spin rounded-full h-6 w-6 border-4 border-indigo-600 border-t-transparent mx-auto mb-2" />
+              Loading advances...
+            </div>
+          ) : advances.length > 0 ? (
+            <div className="overflow-x-auto">
+              <table className="min-w-full text-xs border-collapse">
+                <thead>
+                  <tr className="bg-gradient-to-r from-slate-50 to-slate-100 border-b-2 border-slate-200">
+                    <th className="px-3 py-2 text-left text-[10px] font-semibold text-slate-500 uppercase">Employee</th>
+                    <th className="px-2 py-2 text-right text-[10px] font-semibold text-slate-500 uppercase">Amount</th>
+                    <th className="px-2 py-2 text-right text-[10px] font-semibold text-slate-500 uppercase">Remaining</th>
+                    <th className="px-2 py-2 text-left text-[10px] font-semibold text-slate-500 uppercase">Reason</th>
+                    <th className="px-2 py-2 text-left text-[10px] font-semibold text-slate-500 uppercase">Date</th>
+                    <th className="px-2 py-2 text-center text-[10px] font-semibold text-slate-500 uppercase">Status</th>
+                    <th className="px-2 py-2 text-center text-[10px] font-semibold text-slate-500 uppercase">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {advances.map(adv => (
+                    <tr key={adv._id} className="hover:bg-indigo-50/40">
+                      <td className="px-3 py-2 font-bold text-slate-800">{adv.employeeId?.name || 'Unknown'}</td>
+                      <td className="px-2 py-2 text-right font-bold">{fmt(adv.amount)}</td>
+                      <td className="px-2 py-2 text-right font-bold text-orange-600">{fmt(adv.recovery?.remainingAmount ?? adv.amount)}</td>
+                      <td className="px-2 py-2 text-slate-600 max-w-[200px] truncate">{adv.reason}</td>
+                      <td className="px-2 py-2 text-slate-600">{new Date(adv.advanceDate).toLocaleDateString('en-IN')}</td>
+                      <td className="px-2 py-2 text-center">
+                        <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
+                          adv.status === 'Recovered' ? 'bg-green-100 text-green-700' :
+                          adv.status === 'Approved' || adv.status === 'Recovering' ? 'bg-blue-100 text-blue-700' :
+                          adv.status === 'Pending' ? 'bg-amber-100 text-amber-700' :
+                          'bg-red-100 text-red-700'
+                        }`}>{adv.status}</span>
+                      </td>
+                      <td className="px-2 py-2 text-center">
+                        {adv.status === 'Pending' && (
+                          <div className="flex items-center justify-center gap-1">
+                            <button onClick={async () => { try { await approveAdvance(adv._id); showToast('Advance approved'); loadAdvances(); } catch (e) { showToast('Failed', 'error'); } }}
+                              className="px-2 py-0.5 bg-green-600 text-white text-[9px] font-bold rounded hover:bg-green-700">Approve</button>
+                            <button onClick={async () => { try { await rejectAdvance(adv._id, { reason: 'Rejected by admin' }); showToast('Advance rejected'); loadAdvances(); } catch (e) { showToast('Failed', 'error'); } }}
+                              className="px-2 py-0.5 bg-red-600 text-white text-[9px] font-bold rounded hover:bg-red-700">Reject</button>
+                          </div>
+                        )}
+                        {(adv.status === 'Pending' || adv.status === 'Rejected') && (
+                          <button onClick={async () => { try { await deleteAdvance(adv._id); showToast('Advance deleted'); loadAdvances(); } catch (e) { showToast('Failed', 'error'); } }}
+                            className="px-2 py-0.5 bg-slate-200 text-slate-700 text-[9px] font-bold rounded hover:bg-slate-300 mt-1">Delete</button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="text-center py-8 text-slate-500">
+              <FaHandHoldingUsd className="mx-auto text-2xl mb-2 text-slate-400" />
+              <p className="font-bold text-sm">No advances found</p>
+              <p className="text-xs mt-1">Click "Give Advance" to create one</p>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ========== PAY MODAL ========== */}
+      {payModal && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" onClick={() => setPayModal(null)}>
+          <div className="bg-white rounded-xl shadow-2xl w-full max-w-md mx-4" onClick={e => e.stopPropagation()}>
+            <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
+              <h3 className="font-bold text-slate-800 text-sm">Mark Salary Paid</h3>
+              <button onClick={() => setPayModal(null)} className="text-slate-400 hover:text-slate-600"><FaTimes /></button>
+            </div>
+            <div className="p-4 space-y-3">
+              <div className="bg-slate-50 rounded-lg p-3 text-xs space-y-1">
+                <div className="flex justify-between"><span className="text-slate-500">Employee:</span><span className="font-bold">{payModal.employeeName}</span></div>
+                <div className="flex justify-between"><span className="text-slate-500">Type:</span><span className="font-bold">{payModal.employeeType}</span></div>
+                <div className="flex justify-between"><span className="text-slate-500">Gross Salary:</span><span className="font-bold">{fmt(payModal.grossSalary)}</span></div>
+                <div className="flex justify-between"><span className="text-slate-500">Deductions:</span><span className="font-bold text-red-600">{fmt(payModal.totalDeductions)}</span></div>
+                <div className="flex justify-between border-t pt-1"><span className="text-indigo-700 font-bold">Net Salary:</span><span className="font-bold text-indigo-700">{fmt(payModal.netSalary)}</span></div>
+              </div>
+
+              {/* Advance Checkbox */}
+              {payModal.pendingAdvance && (
+                <div className="bg-orange-50 border border-orange-200 rounded-lg p-3">
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input type="checkbox" checked={payForm.deductAdvance}
+                      onChange={e => setPayForm(f => ({ ...f, deductAdvance: e.target.checked }))}
+                      className="w-4 h-4 text-indigo-600 rounded" />
+                    <div>
+                      <div className="text-xs font-bold text-orange-700">Deduct Advance ({fmt(payModal.pendingAdvance.remainingAmount)})</div>
+                      <div className="text-[9px] text-orange-600">{payModal.pendingAdvance.reason} — {new Date(payModal.pendingAdvance.advanceDate).toLocaleDateString('en-IN')}</div>
+                    </div>
+                  </label>
+                  {payForm.deductAdvance && (
+                    <div className="mt-2 text-xs font-bold text-orange-800 bg-orange-100 rounded p-1.5 text-center">
+                      Final Pay: {fmt(payModal.netSalary - payModal.pendingAdvance.remainingAmount)}
+                    </div>
+                  )}
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-600">Commission:</span>
-                  <span>₹{selectedSlip.earnings.commission.toLocaleString()}</span>
-                </div>
-                <div className="flex justify-between font-bold text-emerald-600 border-t pt-1">
-                  <span>Gross Salary:</span>
-                  <span>₹{selectedSlip.grossSalary.toLocaleString()}</span>
-                </div>
+              )}
+
+              <div>
+                <label className="text-[10px] font-bold text-slate-600 uppercase block mb-1">Payment Mode</label>
+                <select value={payForm.paymentMode} onChange={e => setPayForm(f => ({ ...f, paymentMode: e.target.value }))}
+                  className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs">
+                  <option value="Cash">Cash</option>
+                  <option value="Bank Transfer">Bank Transfer</option>
+                  <option value="UPI">UPI</option>
+                  <option value="Cheque">Cheque</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-[10px] font-bold text-slate-600 uppercase block mb-1">Reference (Optional)</label>
+                <input type="text" value={payForm.paymentReference} onChange={e => setPayForm(f => ({ ...f, paymentReference: e.target.value }))}
+                  className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs" placeholder="Transaction ID / Reference" />
               </div>
             </div>
-
-            <div>
-              <h4 className="font-semibold mb-2 text-slate-800">Deductions</h4>
-              <div className="space-y-1 text-sm">
-                <div className="flex justify-between">
-                  <span className="text-slate-600">Absent Deduction:</span>
-                  <span>₹{selectedSlip.deductions.absentDeduction.toLocaleString()}</span>
-                </div>
-                <div className="flex justify-between font-bold text-rose-600 border-t pt-1">
-                  <span>Total Deductions:</span>
-                  <span>₹{selectedSlip.totalDeductions.toLocaleString()}</span>
-                </div>
-              </div>
-            </div>
-
-            <div className="bg-slate-100 p-4 rounded-xl">
-              <div className="flex justify-between items-center">
-                <span className="font-bold text-lg text-slate-800">Net Salary:</span>
-                <span className="font-bold text-2xl text-slate-700">₹{selectedSlip.netSalary.toLocaleString()}</span>
-              </div>
+            <div className="px-4 py-3 border-t border-slate-200 flex justify-end gap-2">
+              <button onClick={() => setPayModal(null)}
+                className="px-4 py-1.5 bg-slate-200 text-slate-700 text-xs font-bold rounded-lg">Cancel</button>
+              <button onClick={() => handleMarkPaid(payModal)}
+                className="px-4 py-1.5 bg-green-600 text-white text-xs font-bold rounded-lg hover:bg-green-700 flex items-center gap-1">
+                <FaCheck className="text-[8px]" /> Confirm Payment
+              </button>
             </div>
           </div>
-        </Modal>
+        </div>
       )}
     </div>
   );

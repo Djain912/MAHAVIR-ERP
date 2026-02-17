@@ -198,6 +198,9 @@ const CollectionDetails = () => {
     cancelledAmount: '',
     remarks: ''
   });
+
+  // Expanded counter sales bills state
+  const [expandedCounterBills, setExpandedCounterBills] = useState({});
   // Counter Sales bill search for Credit Received / Bounce Received / Bill Cancelled
   const [counterSaleBillSearch, setCounterSaleBillSearch] = useState('');
   const [counterSaleBills, setCounterSaleBills] = useState([]);
@@ -3231,49 +3234,89 @@ const CollectionDetails = () => {
         </div>
       )}
 
-      {/* Bill Cancelled Products */}
-      {collection?.billCancelItems && collection.billCancelItems.length > 0 && (
-        <div className="mb-3 bg-white border border-slate-200 rounded-lg shadow-sm overflow-hidden">
-          <div className="bg-slate-800 text-white px-3 py-1.5 text-xs font-bold flex justify-between items-center">
-            <span>🚫 BILL CANCELLED PRODUCTS</span>
-            <span className="bg-white text-slate-700 px-2 py-0.5 rounded text-xs font-bold">
-              Total: {formatCurrency(collection?.totalBillCancelAmount || collection.billCancelItems.reduce((sum, item) => sum + ((item.quantity || 0) * (item.price || 0)), 0))}
-            </span>
-          </div>
-          <div className="p-2">
-            <table className="w-full text-xs">
-              <thead>
-                <tr className="bg-gradient-to-r from-slate-50 to-slate-100 border-b-2 border-slate-200">
-                  <th className="text-left p-1.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">#</th>
-                  <th className="text-left p-1.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Product</th>
-                  <th className="text-right p-1.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Qty</th>
-                  <th className="text-right p-1.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Price</th>
-                  <th className="text-right p-1.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Total</th>
-                </tr>
-              </thead>
-              <tbody>
-                {collection.billCancelItems.map((item, index) => (
-                  <tr key={index} className="border-b border-slate-100 hover:bg-slate-50">
-                    <td className="p-1.5 text-slate-500">{index + 1}</td>
-                    <td className="p-1.5 font-medium text-slate-700">{item.productName || 'Unknown Product'}</td>
-                    <td className="p-1.5 text-right text-slate-600">{item.quantity || 0}</td>
-                    <td className="p-1.5 text-right text-slate-600">{formatCurrency(item.price || 0)}</td>
-                    <td className="p-1.5 text-right font-bold text-slate-800">{formatCurrency((item.quantity || 0) * (item.price || 0))}</td>
+      {/* Bill Cancelled Products - Combined from all sources */}
+      {(() => {
+        // Gather bill cancel items from detailed sources (these have orderNumber)
+        const picklistItems = (collection?.picklistCollection?.billCancelItems || []);
+        // Per-order items are the most detailed (have orderNumber from parent order)
+        const counterOrderItems = (collection?.counterSalesCollection?.orders || []).flatMap(order => 
+          (order.billCancelItems || []).map(item => ({
+            ...item,
+            orderNumber: item.orderNumber || order.orderNumber,
+            customerName: item.customerName || order.customerName,
+          }))
+        );
+        // Only use section-level counter items if NO per-order items exist (they duplicate each other)
+        const counterSectionItems = counterOrderItems.length > 0 
+          ? [] 
+          : (collection?.counterSalesCollection?.billCancelItems || []);
+        
+        const detailedItems = [...picklistItems, ...counterSectionItems, ...counterOrderItems];
+        
+        // Only use legacy top-level billCancelItems if NO detailed sources have data
+        // (legacy items are the same data but without orderNumber, causing duplicates)
+        const legacyItems = detailedItems.length > 0 ? [] : (collection?.billCancelItems || []);
+        
+        const allBillCancelItems = [...legacyItems, ...detailedItems];
+        
+        // Deduplicate by productId+orderId+quantity+price as final safety net
+        const seen = new Set();
+        const uniqueItems = allBillCancelItems.filter(item => {
+          const key = `${item.productId}-${item.orderId || ''}-${item.quantity}-${item.price || 0}`;
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        });
+        
+        if (uniqueItems.length === 0) return null;
+        
+        const totalAmount = uniqueItems.reduce((sum, item) => sum + (item.total || (item.quantity || 0) * (item.price || 0)), 0);
+        
+        return (
+          <div className="mb-3 bg-white border border-slate-200 rounded-lg shadow-sm overflow-hidden">
+            <div className="bg-slate-800 text-white px-3 py-1.5 text-xs font-bold flex justify-between items-center">
+              <span>🚫 BILL CANCELLED PRODUCTS</span>
+              <span className="bg-white text-slate-700 px-2 py-0.5 rounded text-xs font-bold">
+                Total: {formatCurrency(collection?.totalBillCancelAmount || totalAmount)}
+              </span>
+            </div>
+            <div className="p-2">
+              <table className="w-full text-xs">
+                <thead>
+                  <tr className="bg-gradient-to-r from-slate-50 to-slate-100 border-b-2 border-slate-200">
+                    <th className="text-left p-1.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">#</th>
+                    <th className="text-left p-1.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Bill Number</th>
+                    <th className="text-left p-1.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Product</th>
+                    <th className="text-right p-1.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Qty</th>
+                    <th className="text-right p-1.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Price</th>
+                    <th className="text-right p-1.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Total</th>
                   </tr>
-                ))}
-              </tbody>
-              <tfoot>
-                <tr className="bg-slate-100 font-bold">
-                  <td colSpan="4" className="p-1.5 text-right text-slate-600">Grand Total:</td>
-                  <td className="p-1.5 text-right text-slate-800">
-                    {formatCurrency(collection?.totalBillCancelAmount || collection.billCancelItems.reduce((sum, item) => sum + ((item.quantity || 0) * (item.price || 0)), 0))}
-                  </td>
-                </tr>
-              </tfoot>
-            </table>
+                </thead>
+                <tbody>
+                  {uniqueItems.map((item, index) => (
+                    <tr key={index} className="border-b border-slate-100 hover:bg-slate-50">
+                      <td className="p-1.5 text-slate-500">{index + 1}</td>
+                      <td className="p-1.5 font-mono text-xs text-blue-600 font-semibold">{item.orderNumber || item.billNumber || '-'}</td>
+                      <td className="p-1.5 font-medium text-slate-700">{item.productName || 'Unknown Product'}</td>
+                      <td className="p-1.5 text-right text-slate-600">{item.quantity || 0}</td>
+                      <td className="p-1.5 text-right text-slate-600">{formatCurrency(item.price || ((item.total && item.quantity) ? item.total / item.quantity : 0))}</td>
+                      <td className="p-1.5 text-right font-bold text-slate-800">{formatCurrency(item.total || (item.quantity || 0) * (item.price || 0))}</td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr className="bg-slate-100 font-bold">
+                    <td colSpan="5" className="p-1.5 text-right text-slate-600">Grand Total:</td>
+                    <td className="p-1.5 text-right text-slate-800">
+                      {formatCurrency(collection?.totalBillCancelAmount || totalAmount)}
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Collection Breakdown & Bifurcation Status - MERGED VIEW */}
       <div className="mb-3 bg-white border border-slate-200 rounded-lg shadow-sm overflow-hidden">
@@ -3363,49 +3406,85 @@ const CollectionDetails = () => {
             <div className="mb-3 pb-3 border-b border-slate-200">
               <div className="flex justify-between items-center mb-2">
                 <span className="text-xs font-bold text-slate-700 bg-slate-200 px-2 py-0.5 rounded">🛒 COUNTER SALES</span>
-                <span className="text-xs text-slate-500 font-bold">Expected: {formatCurrency(collection.counterSalesCollection.expectedAmount || collection.counterSalesCollection.totalExpected || 0)}</span>
+                <span className="text-xs text-slate-500 font-bold">
+                  Total: {formatCurrency(collection.counterSalesCollection.expectedAmount || collection.counterSalesCollection.totalExpected || 0)}
+                </span>
               </div>
-              <div className="grid grid-cols-5 gap-2 text-xs mb-2">
-                <div className="bg-slate-50 rounded p-1.5 text-center">
-                  <div className="text-slate-400 text-[10px]">Cash</div>
-                  <div className="font-bold text-slate-700">{formatCurrency(collection.counterSalesCollection.cashCollection?.totalCash || collection.counterSalesCollection.totalCashCollected || 0)}</div>
-                </div>
-                <div className="bg-slate-50 rounded p-1.5 text-center">
-                  <div className="text-slate-400 text-[10px]">Cheque</div>
-                  <div className="font-bold text-slate-700">{formatCurrency(collection.counterSalesCollection.chequeAmount || collection.counterSalesCollection.totalChequeCollected || 0)}</div>
-                  <div className={`text-[10px] ${getSectionRemaining.counterSales?.cheque === 0 ? 'text-green-600' : 'text-orange-600'}`}>
-                    {getSectionRemaining.counterSales?.cheque === 0 ? '✓' : `${formatCurrency(getSectionRemaining.counterSales?.cheque || 0)} left`}
-                  </div>
-                </div>
-                <div className="bg-slate-50 rounded p-1.5 text-center">
-                  <div className="text-slate-400 text-[10px]">Credit</div>
-                  <div className="font-bold text-slate-700">{formatCurrency(collection.counterSalesCollection.creditAmount || collection.counterSalesCollection.totalCreditGiven || 0)}</div>
-                  <div className={`text-[10px] ${getSectionRemaining.counterSales?.credit === 0 ? 'text-green-600' : 'text-orange-600'}`}>
-                    {getSectionRemaining.counterSales?.credit === 0 ? '✓' : `${formatCurrency(getSectionRemaining.counterSales?.credit || 0)} left`}
-                  </div>
-                </div>
-                <div className="bg-slate-50 rounded p-1.5 text-center">
-                  <div className="text-slate-400 text-[10px]">Bill Cancel</div>
-                  <div className="font-bold text-slate-700">{formatCurrency(collection.counterSalesCollection.totalBillCancelAmount || 0)}</div>
-                </div>
-                {/* Counter Variance = Expected - (BillCancel + Cash + Cheque + Credit) - NO expenses */}
-                {(() => {
-                  const expected = collection.counterSalesCollection.expectedAmount || collection.counterSalesCollection.totalExpected || 0;
-                  const cash = collection.counterSalesCollection.cashCollection?.totalCash || collection.counterSalesCollection.totalCashCollected || 0;
-                  const cheque = collection.counterSalesCollection.chequeAmount || collection.counterSalesCollection.totalChequeCollected || 0;
-                  const credit = collection.counterSalesCollection.creditAmount || collection.counterSalesCollection.totalCreditGiven || 0;
-                  const billCancel = collection.counterSalesCollection.totalBillCancelAmount || 0;
-                  const calculatedVariance = expected - (billCancel + cash + cheque + credit);
-                  return (
-                    <div className={`rounded p-1.5 text-center ${calculatedVariance >= 0 ? 'bg-green-50' : 'bg-red-50'}`}>
-                      <div className="text-slate-400 text-[10px]">Variance</div>
-                      <div className={`font-bold ${calculatedVariance >= 0 ? 'text-green-700' : 'text-red-700'}`}>
-                        {calculatedVariance > 0 ? '-' : calculatedVariance < 0 ? '+' : ''}{formatCurrency(Math.abs(calculatedVariance))}
+              
+              {/* Counter Sales Bills List */}
+              {collection.counterSalesCollection.orders && collection.counterSalesCollection.orders.length > 0 ? (
+                <div className="space-y-1">
+                  {collection.counterSalesCollection.orders.map((order, idx) => {
+                    const isExpanded = expandedCounterBills[order._id || idx];
+                    const orderTotal = order.expectedAmount || order.totalAmount || (order.items || []).reduce((sum, item) => sum + ((item.quantity || 0) * (item.pricePerUnit || item.price || 0)), 0);
+                    
+                    return (
+                      <div key={order._id || idx} className="border border-slate-200 rounded overflow-hidden">
+                        {/* Bill Header - Clickable */}
+                        <div 
+                          onClick={() => setExpandedCounterBills(prev => ({ ...prev, [order._id || idx]: !prev[order._id || idx] }))}
+                          className="flex items-center justify-between p-2 bg-slate-50 hover:bg-slate-100 cursor-pointer"
+                        >
+                          <div className="flex items-center gap-2">
+                            <span className="text-slate-400">
+                              {isExpanded ? '▼' : '▶'}
+                            </span>
+                            <span className="font-mono text-xs font-bold text-blue-600">{order.orderNumber || '-'}</span>
+                            <span className="text-xs text-slate-600">{order.customerName || ''}</span>
+                          </div>
+                          <div className="flex items-center gap-3 text-xs">
+                            <span className="font-bold text-slate-700">{formatCurrency(orderTotal)}</span>
+                            <span className="text-[10px] text-slate-400">{order.items?.length || 0} items</span>
+                          </div>
+                        </div>
+                        
+                        {/* Bill Items - Expandable */}
+                        {isExpanded && (
+                          <div className="bg-white">
+                            {order.items && order.items.length > 0 ? (
+                              <table className="w-full text-xs">
+                                <thead>
+                                  <tr className="bg-slate-100 border-b border-slate-200">
+                                    <th className="text-left p-1.5 text-[10px] font-semibold text-slate-500 uppercase">#</th>
+                                    <th className="text-left p-1.5 text-[10px] font-semibold text-slate-500 uppercase">Product</th>
+                                    <th className="text-right p-1.5 text-[10px] font-semibold text-slate-500 uppercase">Qty</th>
+                                    <th className="text-right p-1.5 text-[10px] font-semibold text-slate-500 uppercase">Price</th>
+                                    <th className="text-right p-1.5 text-[10px] font-semibold text-slate-500 uppercase">Total</th>
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  {order.items.map((item, itemIdx) => (
+                                    <tr key={itemIdx} className="border-b border-slate-100">
+                                      <td className="p-1.5 text-slate-400">{itemIdx + 1}</td>
+                                      <td className="p-1.5 text-slate-700">{item.productName || item.name || '-'}</td>
+                                      <td className="p-1.5 text-right text-slate-600">{item.quantity || 0}</td>
+                                      <td className="p-1.5 text-right text-slate-600">{formatCurrency(item.pricePerUnit || item.price || 0)}</td>
+                                      <td className="p-1.5 text-right font-bold text-slate-700">{formatCurrency((item.quantity || 0) * (item.pricePerUnit || item.price || 0))}</td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                                <tfoot>
+                                  <tr className="bg-slate-50 font-bold">
+                                    <td colSpan="4" className="p-1.5 text-right text-slate-600 text-[11px]">Bill Total:</td>
+                                    <td className="p-1.5 text-right text-slate-800">{formatCurrency(orderTotal)}</td>
+                                  </tr>
+                                </tfoot>
+                              </table>
+                            ) : (
+                              <div className="p-3 text-center">
+                                <div className="text-xs text-slate-400">Bill Amount: {formatCurrency(orderTotal)}</div>
+                                <div className="text-[10px] text-slate-300 mt-1">Item details not available for this bill</div>
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </div>
-                    </div>
-                  );
-                })()}
-              </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="text-xs text-slate-400 text-center py-2">No counter sales bills found</div>
+              )}
             </div>
           )}
 
@@ -5185,29 +5264,6 @@ const CollectionDetails = () => {
                   </div>
                 </div>
               </div>
-            ) : rgbData.calculated ? (
-              <div className="bg-slate-100 border border-slate-200 rounded p-3">
-                <div className="flex items-center gap-2 mb-3">
-                  <FaCheckCircle className="text-slate-500" />
-                  <span className="text-xs font-bold text-slate-700">Bottles Calculated</span>
-                </div>
-                <div className="grid grid-cols-3 gap-2 text-xs">
-                  <div className="text-center">
-                    <div className="text-slate-400">Received</div>
-                    <div className="font-bold text-slate-600 text-sm">{formatPcs(rgbData.emptyBottlesReceived)}</div>
-                  </div>
-                  <div className="text-center">
-                    <div className="text-slate-400">Returned</div>
-                    <div className="font-bold text-slate-600 text-sm">{formatPcs(rgbData.emptyBottlesReturned)}</div>
-                  </div>
-                  <div className="text-center">
-                    <div className="text-slate-400">Net</div>
-                    <div className={`font-bold text-sm ${rgbData.netBottles >= 0 ? 'text-slate-600' : 'text-slate-600'}`}>
-                      {rgbData.netBottles >= 0 ? '+' : ''}{formatPcs(Math.abs(rgbData.netBottles))}
-                    </div>
-                  </div>
-                </div>
-              </div>
             ) : (
               // PREVIEW: Show calculated RGB details BEFORE saving (effects run AFTER saving)
               (() => {
@@ -5256,10 +5312,8 @@ const CollectionDetails = () => {
                         <span className="text-xs text-slate-500 bg-slate-200 px-2 py-0.5 rounded ml-auto">Effects run after saving</span>
                       </div>
                       
-                      {previewSellQty > 0 ? (
-                        <>
-                          {/* Main Metrics Grid - Preview */}
-                          <div className="grid grid-cols-3 gap-2 text-xs mb-3">
+                      {/* Main Metrics Grid - Preview */}
+                      <div className="grid grid-cols-3 gap-2 text-xs mb-3">
                             <div className="text-center bg-white rounded p-2 border border-slate-200">
                               <div className="text-slate-400">RGB Load</div>
                               <div className="font-bold text-slate-600 text-lg">{formatPcs(previewRgbLoaded)}</div>
@@ -5302,12 +5356,6 @@ const CollectionDetails = () => {
                               ⓘ This is a preview. Cumulative tracking & ledger effects will be applied after saving.
                             </div>
                           </div>
-                        </>
-                      ) : (
-                        <div className="text-xs text-slate-500">
-                          No RGB items found in this load. RGB calculation not applicable.
-                        </div>
-                      )}
                     </div>
                   </div>
                 );

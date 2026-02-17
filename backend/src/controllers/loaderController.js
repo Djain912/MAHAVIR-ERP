@@ -89,9 +89,10 @@ export const createLoader = async (req, res) => {
  */
 export const updateLoader = async (req, res) => {
   try {
-    const { name, phone, shiftCount, salary, salaryType, monthlySalary, dailyWage, active, address, emergencyContact, remarks } = req.body;
+    const { name, phone, shiftCount, salary, salaryType, monthlySalary, dailyWage, sundayWorking, active, address, emergencyContact, remarks } = req.body;
     
     const updateData = { name, phone, shiftCount, active, address, emergencyContact, remarks };
+    if (sundayWorking !== undefined) updateData.sundayWorking = sundayWorking;
     if (salaryType) updateData.salaryType = salaryType;
     if (monthlySalary !== undefined) {
       updateData.monthlySalary = monthlySalary;

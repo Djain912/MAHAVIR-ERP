@@ -8,6 +8,8 @@ import SalaryAdvance from '../models/SalaryAdvance.js';
 import Leave from '../models/Leave.js';
 import Driver from '../models/Driver.js';
 import Loader from '../models/Loader.js';
+import Attendance from '../models/Attendance.js';
+import CashCollection from '../models/CashCollection.js';
 
 // ============= SALARY SLIP OPERATIONS =============
 
@@ -1042,5 +1044,392 @@ export const getEmployeeSalarySummary = async (req, res) => {
       success: false,
       message: 'Failed to fetch employee salary summary'
     });
+  }
+};
+
+// ============= AUTO-CALCULATE ALL SALARIES (NO SAVE) =============
+
+/**
+ * Calculate salary for ALL active employees for a given month/year
+ * Returns calculated data without saving — admin just marks paid/unpaid
+ * GET /api/salary/calculate-all?month=2&year=2026
+ */
+export const calculateAllSalaries = async (req, res) => {
+  try {
+    const { month, year } = req.query;
+    if (!month || !year) {
+      return res.status(400).json({ success: false, message: 'Month and year are required' });
+    }
+    const m = parseInt(month);
+    const y = parseInt(year);
+    const startDate = new Date(y, m - 1, 1);
+    const endDate = new Date(y, m, 0, 23, 59, 59, 999);
+    const daysInMonth = endDate.getDate();
+
+    // Get all active employees
+    const [drivers, loaders] = await Promise.all([
+      Driver.find({ active: true, role: 'Driver' }).lean(),
+      Loader.find({ active: true }).lean()
+    ]);
+
+    // Get all attendance records for the month
+    const allAttendance = await Attendance.find({
+      date: { $gte: startDate, $lte: endDate }
+    }).lean();
+
+    // Get all approved leaves for the month
+    const allLeaves = await Leave.find({
+      status: 'Approved',
+      $or: [
+        { fromDate: { $gte: startDate, $lte: endDate } },
+        { toDate: { $gte: startDate, $lte: endDate } },
+        { fromDate: { $lte: startDate }, toDate: { $gte: endDate } }
+      ]
+    }).lean();
+
+    // Get all pending advances
+    const allAdvances = await SalaryAdvance.find({
+      status: { $in: ['Approved', 'Recovering'] },
+      'recovery.remainingAmount': { $gt: 0 }
+    }).sort({ advanceDate: -1 }).lean();
+
+    // Get existing salary slips for this month (to check paid status)
+    const existingSlips = await SalarySlip.find({ month: m, year: y }).lean();
+    const slipMap = {};
+    existingSlips.forEach(s => { slipMap[s.employeeId.toString()] = s; });
+
+    // Get driver RGB sale quantities from CashCollections for the month
+    // Uses same formula as RGB Reconciliation: totalPicklistSellQty - picklistBillCancelItems + totalCounterSaleItems - csBillCancelItems
+    const cashCollections = await CashCollection.find({
+      collectionDate: { $gte: startDate, $lte: endDate }
+    }).populate('driverLoadId', 'pickListTotals counterSalesTotals').lean();
+
+    const driverSaleQtyMap = {};
+    cashCollections.forEach(cc => {
+      const dId = cc.driverId?.toString();
+      if (!dId) return;
+
+      // Picklist Sell Qty
+      const picklistSellQty = cc.driverLoadId?.pickListTotals?.totalSellQty || 0;
+      // Counter Sale Items count
+      const counterSaleItemCount = cc.driverLoadId?.counterSalesTotals?.totalItems ||
+        cc.counterSalesCollection?.orders?.reduce((sum, o) => sum + (o.items?.length || 0), 0) || 0;
+      // Bill Cancel Items - split by picklist vs counter sale
+      const plBCItems = cc.picklistCollection?.billCancelItems || [];
+      const csBCItems = cc.counterSalesCollection?.billCancelItems || [];
+      const topLevelBCItems = cc.billCancelItems || [];
+      let picklistBillCancelQty, csBillCancelQty;
+      if (plBCItems.length > 0 || csBCItems.length > 0) {
+        picklistBillCancelQty = plBCItems.reduce((sum, item) => sum + (item.quantity || 0), 0);
+        csBillCancelQty = csBCItems.reduce((sum, item) => sum + (item.quantity || 0), 0);
+      } else {
+        picklistBillCancelQty = topLevelBCItems.reduce((sum, item) => sum + (item.quantity || 0), 0);
+        csBillCancelQty = 0;
+      }
+
+      // RGB Reconciliation "Sale" formula: totalPicklistSellQty - picklistBillCancelItems + totalCounterSaleItems - csBillCancelItems
+      const saleQty = Math.floor(picklistSellQty) - Math.floor(picklistBillCancelQty) + Math.floor(counterSaleItemCount) - Math.floor(csBillCancelQty);
+
+      if (!driverSaleQtyMap[dId]) driverSaleQtyMap[dId] = 0;
+      driverSaleQtyMap[dId] += saleQty;
+    });
+
+    // Build attendance map: { employeeId: { present, absent, halfDay, leave, holiday } }
+    const buildAttendanceSummary = (empId, empType, sundayWorking = true) => {
+      const empAttendance = allAttendance.filter(a =>
+        a.employeeId.toString() === empId.toString() && a.employeeType === empType
+      );
+
+      let present = 0, absent = 0, halfDay = 0, leave = 0, holiday = 0;
+      // Group by date to count unique days
+      const dateMap = {};
+      empAttendance.forEach(a => {
+        const dateKey = new Date(a.date).toISOString().split('T')[0];
+        if (!dateMap[dateKey]) dateMap[dateKey] = [];
+        dateMap[dateKey].push(a);
+      });
+
+      // Count statuses (best status of shifts for that day)
+      Object.entries(dateMap).forEach(([dateStr, shifts]) => {
+        // Check if this is a Sunday
+        const d = new Date(dateStr);
+        const isSunday = d.getDay() === 0;
+        
+        // If Sunday and this employee doesn't work Sundays, skip counting
+        if (isSunday && !sundayWorking) return;
+
+        const statuses = shifts.map(s => s.status);
+        if (statuses.includes('Present')) present++;
+        else if (statuses.includes('Half-Day')) halfDay++;
+        else if (statuses.includes('Leave')) leave++;
+        else if (statuses.includes('Holiday')) holiday++;
+        else if (statuses.includes('Absent')) absent++;
+      });
+
+      return { present, absent, halfDay, leave, holiday };
+    };
+
+    // Calculate leave details for an employee
+    const getLeaveDetails = (empId) => {
+      const empLeaves = allLeaves.filter(l => l.employeeId.toString() === empId.toString());
+      const details = { sickLeave: 0, casualLeave: 0, paidLeave: 0, unpaidLeave: 0, halfDays: 0 };
+      let unpaidDays = 0;
+      empLeaves.forEach(leave => {
+        switch (leave.leaveType) {
+          case 'Sick Leave': details.sickLeave += leave.numberOfDays; break;
+          case 'Casual Leave': details.casualLeave += leave.numberOfDays; break;
+          case 'Paid Leave': details.paidLeave += leave.numberOfDays; break;
+          case 'Unpaid Leave': details.unpaidLeave += leave.numberOfDays; unpaidDays += leave.numberOfDays; break;
+          case 'Half Day': details.halfDays += leave.numberOfDays; break;
+        }
+      });
+      return { details, unpaidDays };
+    };
+
+    // Get most recent unused advance for an employee
+    const getLatestAdvance = (empId) => {
+      const empAdvances = allAdvances.filter(a => a.employeeId.toString() === empId.toString());
+      return empAdvances.length > 0 ? empAdvances[0] : null; // Already sorted by advanceDate desc
+    };
+
+    const results = [];
+
+    // Process DRIVERS
+    for (const driver of drivers) {
+      const empId = driver._id.toString();
+      const summary = buildAttendanceSummary(empId, 'Driver', true); // Drivers always work Sundays
+      const { details: leaveDetails, unpaidDays } = getLeaveDetails(empId);
+      const paidLeaveDays = leaveDetails.sickLeave + leaveDetails.casualLeave + leaveDetails.paidLeave;
+      const workingDays = summary.present + (summary.halfDay * 0.5) + paidLeaveDays;
+
+      const dailyWageRate = driver.dailyWage || 0;
+      const commissionPerUnit = driver.commissionPerUnit || 0;
+      const saleQty = driverSaleQtyMap[empId] || 0;
+      const basicAmount = Math.round(dailyWageRate * workingDays);
+      const commission = Math.round(commissionPerUnit * saleQty);
+      const grossSalary = basicAmount + commission;
+      const unpaidLeaveDeduction = Math.round(dailyWageRate * unpaidDays);
+
+      const latestAdvance = getLatestAdvance(empId);
+      const existingSlip = slipMap[empId];
+
+      results.push({
+        employeeId: empId,
+        employeeName: driver.name,
+        employeePhone: driver.phone,
+        employeeType: 'Driver',
+        salaryCalcType: 'daily+commission',
+        dailyWage: dailyWageRate,
+        commissionPerUnit,
+        saleQty: Math.round(saleQty * 100) / 100,
+        attendance: {
+          totalDays: daysInMonth,
+          presentDays: summary.present,
+          absentDays: summary.absent,
+          halfDays: summary.halfDay,
+          leaveDays: summary.leave,
+          paidLeaveDays,
+          workingDays: Math.round(workingDays * 100) / 100,
+          holidayDays: summary.holiday
+        },
+        leaveDetails,
+        earnings: { basicAmount, commission, bonus: 0, allowances: 0, overtime: 0 },
+        deductions: { unpaidLeaveDeduction, advanceDeduction: 0 },
+        grossSalary,
+        totalDeductions: unpaidLeaveDeduction,
+        netSalary: grossSalary - unpaidLeaveDeduction,
+        pendingAdvance: latestAdvance ? {
+          _id: latestAdvance._id,
+          amount: latestAdvance.amount,
+          remainingAmount: latestAdvance.recovery?.remainingAmount || latestAdvance.amount,
+          advanceDate: latestAdvance.advanceDate,
+          reason: latestAdvance.reason
+        } : null,
+        paymentStatus: existingSlip?.paymentStatus || 'Pending',
+        paidAmount: existingSlip?.paidAmount || 0,
+        paymentDate: existingSlip?.paymentDate || null,
+        slipId: existingSlip?._id || null
+      });
+    }
+
+    // Process LOADERS
+    for (const loader of loaders) {
+      const empId = loader._id.toString();
+      const sundayWorking = loader.sundayWorking || false;
+      const summary = buildAttendanceSummary(empId, 'Loader', sundayWorking);
+      const { details: leaveDetails, unpaidDays } = getLeaveDetails(empId);
+      const paidLeaveDays = leaveDetails.sickLeave + leaveDetails.casualLeave + leaveDetails.paidLeave;
+      const workingDays = summary.present + (summary.halfDay * 0.5) + paidLeaveDays;
+
+      let salaryCalcType, dailyWageRate, basicAmount, perDaySalary;
+      if (loader.salaryType === 'daily') {
+        salaryCalcType = 'daily';
+        dailyWageRate = loader.dailyWage || 0;
+        perDaySalary = dailyWageRate;
+        basicAmount = Math.round(dailyWageRate * workingDays);
+      } else {
+        salaryCalcType = 'monthly';
+        const monthlySalary = loader.monthlySalary || loader.salary || 8000;
+        // Count actual working days in month (excluding Sundays if loader doesn't work Sundays)
+        let totalWorkableDays = daysInMonth;
+        if (!sundayWorking) {
+          let sundaysInMonth = 0;
+          for (let d = 1; d <= daysInMonth; d++) {
+            if (new Date(y, m - 1, d).getDay() === 0) sundaysInMonth++;
+          }
+          totalWorkableDays = daysInMonth - sundaysInMonth;
+        }
+        perDaySalary = monthlySalary / totalWorkableDays;
+        dailyWageRate = perDaySalary;
+        basicAmount = Math.round(perDaySalary * workingDays);
+      }
+
+      const grossSalary = basicAmount;
+      const unpaidLeaveDeduction = Math.round(perDaySalary * unpaidDays);
+      const latestAdvance = getLatestAdvance(empId);
+      const existingSlip = slipMap[empId];
+
+      results.push({
+        employeeId: empId,
+        employeeName: loader.name,
+        employeePhone: loader.phone,
+        employeeType: 'Loader',
+        salaryCalcType,
+        dailyWage: Math.round(dailyWageRate * 100) / 100,
+        monthlySalary: loader.monthlySalary || loader.salary || 0,
+        sundayWorking,
+        shiftCount: loader.shiftCount || 2,
+        attendance: {
+          totalDays: daysInMonth,
+          presentDays: summary.present,
+          absentDays: summary.absent,
+          halfDays: summary.halfDay,
+          leaveDays: summary.leave,
+          paidLeaveDays,
+          workingDays: Math.round(workingDays * 100) / 100,
+          holidayDays: summary.holiday
+        },
+        leaveDetails,
+        earnings: { basicAmount, commission: 0, bonus: 0, allowances: 0, overtime: 0 },
+        deductions: { unpaidLeaveDeduction, advanceDeduction: 0 },
+        grossSalary,
+        totalDeductions: unpaidLeaveDeduction,
+        netSalary: grossSalary - unpaidLeaveDeduction,
+        pendingAdvance: latestAdvance ? {
+          _id: latestAdvance._id,
+          amount: latestAdvance.amount,
+          remainingAmount: latestAdvance.recovery?.remainingAmount || latestAdvance.amount,
+          advanceDate: latestAdvance.advanceDate,
+          reason: latestAdvance.reason
+        } : null,
+        paymentStatus: existingSlip?.paymentStatus || 'Pending',
+        paidAmount: existingSlip?.paidAmount || 0,
+        paymentDate: existingSlip?.paymentDate || null,
+        slipId: existingSlip?._id || null
+      });
+    }
+
+    // Sort: Drivers first, then Loaders, alphabetically
+    results.sort((a, b) => {
+      if (a.employeeType !== b.employeeType) return a.employeeType === 'Driver' ? -1 : 1;
+      return a.employeeName.localeCompare(b.employeeName);
+    });
+
+    // Summary
+    const totalGross = results.reduce((s, r) => s + r.grossSalary, 0);
+    const totalDeductions = results.reduce((s, r) => s + r.totalDeductions, 0);
+    const totalNet = results.reduce((s, r) => s + r.netSalary, 0);
+    const totalPaid = results.reduce((s, r) => s + r.paidAmount, 0);
+
+    res.status(200).json({
+      success: true,
+      data: {
+        month: m,
+        year: y,
+        daysInMonth,
+        employees: results,
+        summary: {
+          totalEmployees: results.length,
+          totalDrivers: drivers.length,
+          totalLoaders: loaders.length,
+          totalGrossSalary: totalGross,
+          totalDeductions,
+          totalNetSalary: totalNet,
+          totalPaid,
+          totalPending: totalNet - totalPaid
+        }
+      }
+    });
+  } catch (error) {
+    console.error('Error calculating salaries:', error);
+    res.status(500).json({ success: false, message: error.message || 'Failed to calculate salaries' });
+  }
+};
+
+/**
+ * Mark salary as paid for an employee — saves/updates salary slip and optionally deducts advance
+ * POST /api/salary/mark-paid
+ */
+export const markSalaryPaid = async (req, res) => {
+  try {
+    const { employeeId, employeeType, month, year, paymentMode, paymentReference, paidAmount, deductAdvance, advanceId } = req.body;
+
+    if (!employeeId || !month || !year) {
+      return res.status(400).json({ success: false, message: 'employeeId, month, year required' });
+    }
+
+    const m = parseInt(month);
+    const y = parseInt(year);
+
+    // Re-calculate salary for this employee to get accurate numbers
+    const empType = employeeType || 'Driver';
+    let employee;
+    if (empType === 'Loader') {
+      employee = await Loader.findById(employeeId);
+    } else {
+      employee = await Driver.findById(employeeId);
+    }
+    if (!employee) return res.status(404).json({ success: false, message: 'Employee not found' });
+
+    // Generate/update the salary slip using existing model method
+    const salarySlip = await SalarySlip.generateSlip(
+      employeeId, m, y, 0, req.user._id, empType, 0
+    );
+
+    // Handle advance deduction if requested
+    let advanceDeducted = null;
+    if (deductAdvance && advanceId) {
+      const advance = await SalaryAdvance.findById(advanceId);
+      if (advance && advance.recovery.remainingAmount > 0) {
+        const deductionAmount = advance.recovery.remainingAmount; // Deduct full remaining
+        await advance.recordRecovery(m, y, deductionAmount, salarySlip._id);
+        advanceDeducted = { advanceId: advance._id, amount: deductionAmount };
+
+        // Update the slip's advance deduction
+        const slip = await SalarySlip.findById(salarySlip._id);
+        slip.deductions.advanceDeduction = deductionAmount;
+        slip.advancePayments = [{
+          advanceId: advance._id,
+          amount: deductionAmount,
+          recoveryMonth: m,
+          recoveryYear: y
+        }];
+        await slip.save();
+      }
+    }
+
+    // Mark as paid
+    const slip = await SalarySlip.findById(salarySlip._id);
+    const amount = parseFloat(paidAmount) || slip.netSalary;
+    await slip.markAsPaid(paymentMode || 'Cash', paymentReference || '', amount);
+
+    res.status(200).json({
+      success: true,
+      message: 'Salary marked as paid',
+      data: { slip, advanceDeducted }
+    });
+  } catch (error) {
+    console.error('Error marking salary paid:', error);
+    res.status(500).json({ success: false, message: error.message || 'Failed to mark salary as paid' });
   }
 };

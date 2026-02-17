@@ -395,7 +395,9 @@ const AdminCreateOrder = ({ admin }) => {
           customerId: selectedCustomer._id,
           name: selectedCustomer.name,
           phone: selectedCustomer.phone,
-          customerType: selectedCustomer.customerType
+          customerType: selectedCustomer.customerType,
+          source: selectedCustomer.source || 'CounterSale',
+          originalCustomerId: selectedCustomer.originalCustomerId || selectedCustomer._id
         } : {
           name: newCustomerForm.name,
           phone: newCustomerForm.phone,
@@ -519,8 +521,21 @@ const AdminCreateOrder = ({ admin }) => {
                             onClick={() => handleSelectCustomer(customer)}
                             className="w-full px-3 py-2.5 text-left hover:bg-gray-50 border-b border-gray-100 last:border-0"
                           >
-                            <div className="font-medium text-gray-900 text-sm">{customer.name}</div>
-                            <div className="text-xs text-gray-500">{customer.phone} • {customer.customerType}</div>
+                            <div className="flex items-center justify-between">
+                              <span className="font-medium text-gray-900 text-sm">{customer.name}</span>
+                              <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${
+                                customer.customerType === 'Retailer' ? 'bg-blue-100 text-blue-700' :
+                                customer.customerType === 'Wholesaler' ? 'bg-purple-100 text-purple-700' :
+                                'bg-gray-100 text-gray-600'
+                              }`}>
+                                {customer.customerType}
+                              </span>
+                            </div>
+                            <div className="text-xs text-gray-500 mt-0.5">
+                              {customer.phone}
+                              {customer.retailerCode && ` • ${customer.retailerCode}`}
+                              {customer.wholesalerCode && ` • ${customer.wholesalerCode}`}
+                            </div>
                           </button>
                         ))}
                       </div>
@@ -591,8 +606,21 @@ const AdminCreateOrder = ({ admin }) => {
               {selectedCustomer && (
                 <div className="flex items-center justify-between bg-emerald-50 p-3 rounded-lg">
                   <div>
-                    <div className="font-medium text-emerald-900 text-sm">{selectedCustomer.name}</div>
-                    <div className="text-xs text-emerald-700">{selectedCustomer.phone} • {selectedCustomer.customerType}</div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-medium text-emerald-900 text-sm">{selectedCustomer.name}</span>
+                      <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${
+                        selectedCustomer.customerType === 'Retailer' ? 'bg-blue-100 text-blue-700' :
+                        selectedCustomer.customerType === 'Wholesaler' ? 'bg-purple-100 text-purple-700' :
+                        'bg-emerald-100 text-emerald-700'
+                      }`}>
+                        {selectedCustomer.customerType}
+                      </span>
+                    </div>
+                    <div className="text-xs text-emerald-700 mt-0.5">
+                      {selectedCustomer.phone}
+                      {selectedCustomer.retailerCode && ` • ${selectedCustomer.retailerCode}`}
+                      {selectedCustomer.wholesalerCode && ` • ${selectedCustomer.wholesalerCode}`}
+                    </div>
                   </div>
                   <button
                     onClick={() => {

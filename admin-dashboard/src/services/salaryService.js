@@ -216,3 +216,21 @@ export const getEmployeeSalarySummary = async (employeeId, year) => {
   });
   return response.data.data || response.data;
 };
+
+// ============= AUTO-CALCULATE & MARK PAID =============
+
+/**
+ * Calculate all salaries for a month (no save)
+ */
+export const calculateAllSalaries = async (month, year) => {
+  const response = await api.get('/salary/calculate-all', { params: { month, year } });
+  return response.data.data || response.data;
+};
+
+/**
+ * Mark salary as paid for an employee
+ */
+export const markSalaryPaid = async (data) => {
+  const response = await api.post('/salary/mark-paid', data);
+  return response.data.data || response.data;
+};

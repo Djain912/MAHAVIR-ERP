@@ -346,7 +346,7 @@ export const submitCashCollection = async (collectionData) => {
     const picklistCash = parseFloat(picklistCollection.cashCollection?.totalCashCollected || 0);
     const picklistCheque = parseFloat(picklistCollection.chequeCollection?.totalChequeReceived || 0);
     const picklistCredit = parseFloat(picklistCollection.creditCollection?.totalCreditGiven || 0);
-    const picklistBillCancel = parseFloat(totalBillCancelAmount || 0);
+    const picklistBillCancel = parseFloat(picklistCollection.totalBillCancelAmount || totalBillCancelAmount || 0);
     const picklistExpense = parseFloat(picklistCollection.emptyBottlesCollection?.dailyExpenseAmount || 0);
     
     const picklistNetExpected = picklistExpected + picklistBillCancel;
@@ -867,6 +867,29 @@ export const getCashCollectionById = async (collectionId) => {
 
   if (!collection) {
     throw new Error('Cash collection not found');
+  }
+
+  // Populate counter sale order items if not already stored in the collection
+  if (collection.counterSalesCollection?.orders?.length > 0) {
+    const CounterSaleOrder = (await import('../models/CounterSaleOrder.js')).default;
+    for (const order of collection.counterSalesCollection.orders) {
+      if (!order.items || order.items.length === 0) {
+        try {
+          const originalOrder = await CounterSaleOrder.findById(order.counterSaleOrderId)
+            .select('items orderNumber')
+            .lean();
+          if (originalOrder?.items) {
+            order.items = originalOrder.items;
+          }
+          // Also backfill orderNumber if missing
+          if (!order.orderNumber && originalOrder?.orderNumber) {
+            order.orderNumber = originalOrder.orderNumber;
+          }
+        } catch (err) {
+          console.warn(`Could not populate items for order ${order.counterSaleOrderId}:`, err.message);
+        }
+      }
+    }
   }
   
   // DEBUG: Log the commonCollection denominations when fetching
@@ -4088,9 +4111,21 @@ export const getDriverWiseRGBStats = async (startDate, endDate) => {
     // Counter Sale Items count
     const counterSaleItemCount = collection.driverLoadId?.counterSalesTotals?.totalItems || 
                                   collection.counterSalesCollection?.orders?.reduce((sum, o) => sum + (o.items?.length || 0), 0) || 0;
-    // Bill Cancel Items count
-    const billCancelItemCount = (collection.billCancelItems?.length || 0) + 
-                                 (collection.combinedCollection?.billCancelItems?.length || 0);
+    // Bill Cancel Items qty - SPLIT by picklist vs counter sale
+    const plBCItems = collection.picklistCollection?.billCancelItems || [];
+    const csBCItems = collection.counterSalesCollection?.billCancelItems || [];
+    const topLevelBCItems = collection.billCancelItems || [];
+    let picklistBillCancelQty, csBillCancelQty;
+    if (plBCItems.length > 0 || csBCItems.length > 0) {
+      // New schema: separate PL and CS bill cancel items
+      picklistBillCancelQty = plBCItems.reduce((sum, item) => sum + (item.quantity || 0), 0);
+      csBillCancelQty = csBCItems.reduce((sum, item) => sum + (item.quantity || 0), 0);
+    } else {
+      // Legacy: only top-level, attribute all to PL
+      picklistBillCancelQty = topLevelBCItems.reduce((sum, item) => sum + (item.quantity || 0), 0);
+      csBillCancelQty = 0;
+    }
+    const billCancelItemCount = picklistBillCancelQty + csBillCancelQty;
     
     // Net Sales (after bill cancel)
     const netPicklistSale = picklistSale - billCancelAmount;
@@ -4099,20 +4134,19 @@ export const getDriverWiseRGBStats = async (startDate, endDate) => {
     const netTotalSale = totalSaleAmount - billCancelAmount;
     
     // ========== CASH SHORT/MORE CALCULATION ==========
-    // Expected = Total Sale Amount
-    const expectedCash = totalSaleAmount;
+    // Use picklistCollection.variance (same as settlement page)
+    // picklistCollection.variance: negative = short, positive = extra
+    // We negate so positive = short, negative = extra (matches display convention)
+    const cashShortMore = -(collection.picklistCollection?.variance || 0);
     
-    // Collected amounts
+    // Keep these for other calculations
+    const expectedCash = totalSaleAmount;
     const cashCollected = collection.grandTotals?.totalCashCollected || 
                           collection.totalCashCollected || 0;
     const chequeCollected = collection.grandTotals?.totalChequeCollected || 
                             collection.totalChequeReceived || 0;
     const creditGiven = collection.grandTotals?.totalCreditGiven || 
                         collection.totalCreditGiven || 0;
-    
-    // Cash Short/More = Expected - (Cash + Cheque + Credit + BillCancel)
-    const totalAccountedFor = cashCollected + chequeCollected + creditGiven + billCancelAmount;
-    const cashShortMore = expectedCash - totalAccountedFor;
     
     // Initialize driver stats if not exists
     if (!driverStatsMap.has(driverId)) {
@@ -4147,6 +4181,8 @@ export const getDriverWiseRGBStats = async (startDate, endDate) => {
         totalPicklistReturnQty: 0,
         totalCounterSaleItems: 0,
         totalBillCancelItems: 0,
+        picklistBillCancelItems: 0,
+        csBillCancelItems: 0,
         // Meta
         collectionsCount: 0,
         latestCollectionDate: null
@@ -4185,6 +4221,8 @@ export const getDriverWiseRGBStats = async (startDate, endDate) => {
     stats.totalPicklistReturnQty += picklistReturnQty;
     stats.totalCounterSaleItems += counterSaleItemCount;
     stats.totalBillCancelItems += billCancelItemCount;
+    stats.picklistBillCancelItems += picklistBillCancelQty;
+    stats.csBillCancelItems += csBillCancelQty;
     
     stats.collectionsCount++;
     
@@ -4227,12 +4265,15 @@ export const getDriverWiseRGBStats = async (startDate, endDate) => {
     totalPicklistSellQty: acc.totalPicklistSellQty + driver.totalPicklistSellQty,
     totalPicklistReturnQty: acc.totalPicklistReturnQty + driver.totalPicklistReturnQty,
     totalCounterSaleItems: acc.totalCounterSaleItems + driver.totalCounterSaleItems,
-    totalBillCancelItems: acc.totalBillCancelItems + driver.totalBillCancelItems
+    totalBillCancelItems: acc.totalBillCancelItems + driver.totalBillCancelItems,
+    picklistBillCancelItems: acc.picklistBillCancelItems + driver.picklistBillCancelItems,
+    csBillCancelItems: acc.csBillCancelItems + driver.csBillCancelItems
   }), { 
     totalLoaded: 0, totalSold: 0, totalReturned: 0, totalDayWiseShort: 0, totalCumulativeShort: 0,
     totalExpectedCash: 0, totalCashCollected: 0, totalChequeCollected: 0, totalCreditGiven: 0, totalBillCancel: 0, totalCashShortMore: 0,
     totalPicklistSale: 0, totalCounterSale: 0, netPicklistSale: 0, netCounterSale: 0, totalSaleAmount: 0, netTotalSale: 0,
-    totalPicklistLoadedQty: 0, totalPicklistSellQty: 0, totalPicklistReturnQty: 0, totalCounterSaleItems: 0, totalBillCancelItems: 0
+    totalPicklistLoadedQty: 0, totalPicklistSellQty: 0, totalPicklistReturnQty: 0, totalCounterSaleItems: 0, totalBillCancelItems: 0,
+    picklistBillCancelItems: 0, csBillCancelItems: 0
   });
   
   return {

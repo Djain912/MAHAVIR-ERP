@@ -36,7 +36,11 @@ import {
   deleteLeave,
   
   // Employee Summary
-  getEmployeeSalarySummary
+  getEmployeeSalarySummary,
+  
+  // Auto-calculate & mark paid
+  calculateAllSalaries,
+  markSalaryPaid
 } from '../controllers/salaryController.js';
 
 import { authenticate } from '../middlewares/auth.js';
@@ -47,6 +51,8 @@ const router = express.Router();
 router.use(authenticate);
 
 // ============= SALARY SLIP ROUTES =============
+router.get('/calculate-all', calculateAllSalaries);
+router.post('/mark-paid', markSalaryPaid);
 router.post('/generate', generateSalarySlip);
 router.post('/generate-all', generateAllSalarySlips);
 router.get('/slips', getAllSalarySlips);

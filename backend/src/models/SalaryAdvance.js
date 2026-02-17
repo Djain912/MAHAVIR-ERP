@@ -7,11 +7,16 @@
 import mongoose from 'mongoose';
 
 const salaryAdvanceSchema = new mongoose.Schema({
-  // Employee reference
+  // Employee reference (polymorphic - Driver or Loader)
   employeeId: {
     type: mongoose.Schema.Types.ObjectId,
-    ref: 'Driver',
+    refPath: 'employeeType',
     required: true
+  },
+  employeeType: {
+    type: String,
+    enum: ['Driver', 'Loader'],
+    default: 'Driver'
   },
   
   // Advance amount

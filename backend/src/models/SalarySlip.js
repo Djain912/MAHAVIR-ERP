@@ -363,6 +363,10 @@ salarySlipSchema.statics.generateSlip = async function(employeeId, month, year, 
         lateFine: 0,
         other: 0
       },
+      // Calculate totals (since pre-save middleware doesn't run with findOneAndUpdate)
+      grossSalary: Math.round(basicAmount) + Math.round(calculatedCommission),
+      totalDeductions: Math.round(absentDeduction) + Math.round(unpaidLeaveDeduction) + Math.round(totalAdvanceDeduction),
+      netSalary: (Math.round(basicAmount) + Math.round(calculatedCommission)) - (Math.round(absentDeduction) + Math.round(unpaidLeaveDeduction) + Math.round(totalAdvanceDeduction)),
       advancePayments,
       generatedBy,
       status: 'Draft'

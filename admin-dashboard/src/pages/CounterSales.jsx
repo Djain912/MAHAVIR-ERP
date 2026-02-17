@@ -1612,19 +1612,19 @@ export default function CounterSales() {
               )}
               {selectedOrder.status === 'Approved' && (
                 <>
-                  <Button 
+                  {/* <Button 
                     variant="success"
                     onClick={() => handleDownloadBill(selectedOrder._id)}
                   >
                     <FaFilePdf className="mr-2" size={12} />
                     Download Bill
-                  </Button>
+                  </Button> */}
                   <Button 
-                    variant="secondary"
+                    variant="success"
                     onClick={() => handleRegenerateBill(selectedOrder._id)}
                   >
-                    <FaSync className="mr-2" size={12} />
-                    Regenerate Bill
+                    <FaFilePdf className="mr-2" size={12} />
+                    Download Bill
                   </Button>
                   {selectedOrder.paymentStatus !== 'Paid' && (
                     <Button 

@@ -228,6 +228,15 @@ const counterSaleCollectionSchema = new mongoose.Schema({
     enum: ['Retailer', 'Wholesaler']
   },
   
+  // Original order items (stored for display in admin dashboard)
+  items: [{
+    productId: { type: mongoose.Schema.Types.ObjectId, ref: 'Product' },
+    productCode: String,
+    productName: String,
+    quantity: { type: Number, default: 0 },
+    pricePerUnit: { type: Number, default: 0 }
+  }],
+  
   // Expected from this order
   expectedAmount: {
     type: Number,

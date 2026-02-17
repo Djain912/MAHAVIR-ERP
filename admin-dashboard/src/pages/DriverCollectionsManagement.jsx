@@ -489,7 +489,7 @@ export default function DriverCollectionsManagement() {
                               {collection.picklistCollection?.billCancelItems?.map((item, idx) => (
                                 <div key={idx} className="text-[11px] text-slate-700 mb-1.5 border-b border-slate-100 pb-1.5">
                                   <div className="font-medium">{item.productName}</div>
-                                  <div className="text-slate-500">Qty: {item.quantity} × ₹{item.price} = ₹{item.total}</div>
+                                  <div className="text-slate-500">Qty: {item.quantity} × ₹{item.price || ((item.total && item.quantity) ? (item.total / item.quantity).toFixed(2) : 0)} = ₹{item.total || (item.quantity || 0) * (item.price || 0)}</div>
                                 </div>
                               ))}
                             </div>

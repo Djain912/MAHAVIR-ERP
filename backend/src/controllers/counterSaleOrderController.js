@@ -1699,13 +1699,55 @@ export const adminCreateOrder = async (req, res) => {
       });
       console.log(`✅ New customer created: ${customerRecord.name} (${customerRecord.phone})`);
     } else {
-      // Use existing customer
-      customerRecord = await CounterSaleCustomer.findById(customer.customerId);
-      if (!customerRecord) {
-        return res.status(404).json({
-          success: false,
-          message: 'Customer not found'
-        });
+      // Use existing customer - look up from correct collection based on source
+      const source = customer.source || 'CounterSale';
+      
+      if (source === 'Retailer') {
+        const retailer = await Retailer.findById(customer.customerId).lean();
+        if (!retailer) {
+          return res.status(404).json({ success: false, message: 'Retailer not found' });
+        }
+        // Check if a CounterSaleCustomer already exists linked to this retailer
+        let existingCSC = await CounterSaleCustomer.findOne({ originalCustomerId: retailer._id });
+        if (existingCSC) {
+          // Use the existing linked CounterSaleCustomer to keep credit unified
+          customerRecord = existingCSC;
+        } else {
+          // Create a linked CounterSaleCustomer so credit is tracked in one place
+          customerRecord = await CounterSaleCustomer.create({
+            name: retailer.retailerName,
+            phone: retailer.phone,
+            customerType: 'Retailer',
+            originalCustomerId: retailer._id,
+            isActive: true
+          });
+          console.log(`✅ Auto-linked Retailer "${retailer.retailerName}" as CounterSaleCustomer`);
+        }
+      } else if (source === 'Wholesaler') {
+        const wholesaler = await Wholesaler.findById(customer.customerId).lean();
+        if (!wholesaler) {
+          return res.status(404).json({ success: false, message: 'Wholesaler not found' });
+        }
+        // Check if a CounterSaleCustomer already exists linked to this wholesaler
+        let existingCSC = await CounterSaleCustomer.findOne({ originalCustomerId: wholesaler._id });
+        if (existingCSC) {
+          customerRecord = existingCSC;
+        } else {
+          customerRecord = await CounterSaleCustomer.create({
+            name: wholesaler.name,
+            phone: wholesaler.phone,
+            customerType: 'Wholesaler',
+            originalCustomerId: wholesaler._id,
+            isActive: true
+          });
+          console.log(`✅ Auto-linked Wholesaler "${wholesaler.name}" as CounterSaleCustomer`);
+        }
+      } else {
+        // Default: Counter Sale Customer
+        customerRecord = await CounterSaleCustomer.findById(customer.customerId);
+        if (!customerRecord) {
+          return res.status(404).json({ success: false, message: 'Customer not found' });
+        }
       }
     }
 
@@ -1950,17 +1992,85 @@ export const adminCreateOrder = async (req, res) => {
 /**
  * ADMIN: Get all customers for admin dropdown
  * GET /api/counter-sale/admin/customers
+ * Now includes Counter Sale Customers, Retailers, and Wholesalers
  */
 export const getAllCustomers = async (req, res) => {
   try {
-    const customers = await CounterSaleCustomer.find({ isActive: { $ne: false } })
+    // Fetch Counter Sale Customers
+    const counterSaleCustomers = await CounterSaleCustomer.find({ isActive: { $ne: false } })
       .sort({ name: 1 })
       .select('name phone customerType originalCustomerId')
       .lean();
 
+    // Fetch Retailers
+    const retailers = await Retailer.find({ isActive: { $ne: false } })
+      .sort({ retailerName: 1 })
+      .select('retailerName phone retailerCode')
+      .lean();
+
+    // Fetch Wholesalers
+    const wholesalers = await Wholesaler.find({ isActive: { $ne: false } })
+      .sort({ name: 1 })
+      .select('name phone code')
+      .lean();
+
+    // Build a set of originalCustomerIds already linked in CounterSaleCustomer
+    // to avoid showing duplicate entries
+    const linkedOriginalIds = new Set(
+      counterSaleCustomers
+        .filter(c => c.originalCustomerId)
+        .map(c => c.originalCustomerId.toString())
+    );
+
+    // Normalize all customers to same format
+    const allCustomers = [
+      // Counter sale customers (always include)
+      ...counterSaleCustomers.map(c => ({
+        _id: c._id,
+        name: c.name,
+        phone: c.phone,
+        customerType: c.customerType || 'Counter Sale',
+        originalCustomerId: c.originalCustomerId,
+        source: 'CounterSale'
+      })),
+      // Retailers - only if NOT already linked as a CounterSaleCustomer
+      ...retailers
+        .filter(r => !linkedOriginalIds.has(r._id.toString()))
+        .map(r => ({
+          _id: r._id,
+          name: r.retailerName,
+          phone: r.phone,
+          customerType: 'Retailer',
+          originalCustomerId: r._id,
+          retailerCode: r.retailerCode,
+          source: 'Retailer'
+        })),
+      // Wholesalers - only if NOT already linked as a CounterSaleCustomer
+      ...wholesalers
+        .filter(w => !linkedOriginalIds.has(w._id.toString()))
+        .map(w => ({
+          _id: w._id,
+          name: w.name,
+          phone: w.phone,
+          customerType: 'Wholesaler',
+          originalCustomerId: w._id,
+          wholesalerCode: w.code,
+          source: 'Wholesaler'
+        }))
+    ];
+
+    // Sort alphabetically by name
+    allCustomers.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+
     res.json({
       success: true,
-      customers
+      customers: allCustomers,
+      counts: {
+        counterSale: counterSaleCustomers.length,
+        retailers: retailers.length,
+        wholesalers: wholesalers.length,
+        total: allCustomers.length
+      }
     });
   } catch (error) {
     console.error('Get all customers error:', error);
