@@ -629,7 +629,7 @@ export default function CounterSales() {
             </div>
             <div>
               <button
-                onClick={() => window.open('http://localhost:3001/admin/dashboard', '_blank')}
+                onClick={() => window.open('https://countererp.netlify.app/admin/dashboard', '_blank')}
                 className="px-3 py-1 text-[11px] font-bold text-white bg-indigo-600 border border-indigo-600 rounded-lg shadow-sm hover:bg-indigo-700 transition-colors"
               >
                 + Create Order
