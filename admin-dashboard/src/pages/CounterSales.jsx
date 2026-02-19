@@ -11,6 +11,7 @@ import {
   getAvailableProducts,
   deleteCounterSale,
   getCounterSaleOrders,
+  getCounterSaleOrderById,
   approveCounterSaleOrder,
   markOrderPaid,
   downloadOrderBillPdf,
@@ -375,11 +376,20 @@ export default function CounterSales() {
     }
   };
 
-  const handleOpenPayment = (order) => {
+  const handleOpenPayment = async (order) => {
+    // Fetch fresh order data to get totalBillCancelAmount (not returned by list API)
+    try {
+      const freshData = await getCounterSaleOrderById(order._id);
+      if (freshData?.order) order = freshData.order;
+    } catch (e) {
+      // Fallback to existing order data if fetch fails
+      console.warn('Could not fetch fresh order data for payment modal:', e.message);
+    }
     setSelectedOrder(order);
-    // Calculate already paid amount
+    // Calculate already paid amount (paymentDetails) + bill cancellations
     const paidAmount = (order.paymentDetails || []).reduce((sum, p) => sum + (p.amount || 0), 0);
-    const pendingAmount = (order.totalAmount || 0) - paidAmount;
+    const billCancelAmt = parseFloat(order.totalBillCancelAmount || 0);
+    const pendingAmount = (order.totalAmount || 0) - paidAmount - billCancelAmt;
     
     setPaymentData({
       paymentType: 'Cash',
@@ -406,11 +416,12 @@ export default function CounterSales() {
     return (order?.paymentDetails || []).reduce((sum, p) => sum + (p.amount || 0), 0);
   };
 
-  // Helper function to calculate pending amount
+  // Helper function to calculate pending amount (deducts payments AND bill cancellations)
   const calculatePendingAmount = (order) => {
     const total = order?.totalAmount || 0;
     const paid = calculatePaidAmount(order);
-    return total - paid;
+    const billCancel = parseFloat(order?.totalBillCancelAmount || 0);
+    return Math.max(0, total - paid - billCancel);
   };
 
   // Helper function to calculate denomination total for payment (notes + coins)
@@ -1247,6 +1258,13 @@ export default function CounterSales() {
                   <div className="text-xs text-gray-600">Pending</div>
                 </div>
               </div>
+              {/* Bill Cancel deduction line — only show if there are bill cancellations */}
+              {(selectedOrder.totalBillCancelAmount || 0) > 0 && (
+                <div className="mt-2 px-2 py-1.5 bg-red-50 border border-red-200 rounded text-xs flex justify-between items-center">
+                  <span className="text-red-700 font-medium">🚫 Bill Cancelled (deducted)</span>
+                  <span className="text-red-700 font-bold">- ₹{(selectedOrder.totalBillCancelAmount || 0).toFixed(2)}</span>
+                </div>
+              )}
             </div>
 
             {/* Payment History */}

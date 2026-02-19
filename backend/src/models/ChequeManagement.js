@@ -9,7 +9,16 @@ const chequeManagementSchema = new mongoose.Schema({
   chequeNumber: {
     type: String,
     required: [true, 'Cheque number is required'],
-    trim: true
+    trim: true,
+    minlength: [1, 'Cheque number cannot be empty'],
+    validate: {
+      validator: function(v) {
+        // Reject all-zero cheque numbers like "0", "00", "000000"
+        if (!v || /^0+$/.test(v.trim())) return false;
+        return true;
+      },
+      message: 'Cheque number cannot be all zeros'
+    }
   },
   amount: {
     type: Number,

@@ -222,6 +222,8 @@ export const getBankWiseSummary = async (startDate, endDate) => {
  * Update single cheque status
  */
 export const updateChequeStatus = async (chequeId, status, userId, remarks = '') => {
+  const creditWarnings = []; // Collect non-fatal credit/ledger update warnings
+
   const cheque = await ChequeManagement.findById(chequeId);
   
   if (!cheque) {
@@ -392,6 +394,7 @@ export const updateChequeStatus = async (chequeId, status, userId, remarks = '')
         }
       } catch (error) {
         console.error(`❌ Error updating credit for cheque ${cheque.chequeNumber}:`, error);
+        creditWarnings.push(`Credit update failed for cleared cheque ${cheque.chequeNumber}: ${error.message}`);
       }
     }
   }
@@ -460,6 +463,7 @@ export const updateChequeStatus = async (chequeId, status, userId, remarks = '')
         }
       } catch (error) {
         console.error(`❌ Error reversing credit for bounced cheque ${cheque.chequeNumber}:`, error);
+        creditWarnings.push(`Credit reversal failed for bounced cheque ${cheque.chequeNumber}: ${error.message}`);
       }
     }
   }
@@ -529,7 +533,7 @@ export const updateChequeStatus = async (chequeId, status, userId, remarks = '')
         console.log(`✅ Cheque ${cheque.chequeNumber} (${cheque.source || cheque.createdFrom}) cleared - Outstanding credit reduced for ${partyType}`);
       } catch (error) {
         console.error(`❌ Error updating credit for cheque ${cheque.chequeNumber}:`, error);
-        // Continue with status update even if credit update fails
+        creditWarnings.push(`Credit update failed for cleared cheque ${cheque.chequeNumber}: ${error.message}`);
       }
     } else {
       console.log(`⚠️ Cheque ${cheque.chequeNumber} cleared but no partyType/partyId - Skipping credit update`);
@@ -585,6 +589,7 @@ export const updateChequeStatus = async (chequeId, status, userId, remarks = '')
         console.log(`⚠️ Cheque ${cheque.chequeNumber} (${cheque.source || cheque.createdFrom}) bounced - Credit payment reversed for ${partyType}`);
       } catch (error) {
         console.error(`❌ Error reversing credit for bounced cheque ${cheque.chequeNumber}:`, error);
+        creditWarnings.push(`Credit reversal failed for bounced cheque ${cheque.chequeNumber}: ${error.message}`);
       }
     }
   }
@@ -610,7 +615,14 @@ export const updateChequeStatus = async (chequeId, status, userId, remarks = '')
   }
 
   await cheque.save();
-  return cheque;
+
+  // Attach warnings to result so controllers can relay them
+  const result = cheque.toObject();
+  if (creditWarnings.length > 0) {
+    console.warn(`⚠️ Cheque ${cheque.chequeNumber} status updated to ${status} with ${creditWarnings.length} credit warning(s):`, creditWarnings);
+    result._creditWarnings = creditWarnings;
+  }
+  return result;
 };
 
 /**
@@ -641,7 +653,8 @@ export const bulkUpdateChequeStatus = async (chequeIds, status, userId, remarks 
     const results = {
       success: 0,
       failed: 0,
-      errors: []
+      errors: [],
+      warnings: []
     };
 
     console.log(`🔄 Processing ${chequeIds.length} cheques for bulk update...`);
@@ -649,8 +662,12 @@ export const bulkUpdateChequeStatus = async (chequeIds, status, userId, remarks 
     for (const chequeId of chequeIds) {
       try {
         console.log(`  Processing cheque: ${chequeId}`);
-        await updateChequeStatus(chequeId, status, userId, remarks);
+        const result = await updateChequeStatus(chequeId, status, userId, remarks);
         results.success++;
+        // Collect any credit warnings from individual updates
+        if (result._creditWarnings && result._creditWarnings.length > 0) {
+          results.warnings.push(...result._creditWarnings);
+        }
         console.log(`  ✅ Success`);
       } catch (error) {
         results.failed++;
@@ -677,6 +694,32 @@ export const bulkUpdateChequeStatus = async (chequeIds, status, userId, remarks 
  * Create new cheque entry
  */
 export const createCheque = async (chequeData) => {
+  // Validate cheque number
+  const chequeNum = String(chequeData.chequeNumber || '').trim();
+  if (!chequeNum || /^0+$/.test(chequeNum)) {
+    throw new Error('Invalid cheque number: cannot be empty or all zeros');
+  }
+  chequeData.chequeNumber = chequeNum;
+
+  // Validate bankName
+  if (!chequeData.bankName || !String(chequeData.bankName).trim()) {
+    throw new Error('Bank name is required for cheque creation');
+  }
+  chequeData.bankName = String(chequeData.bankName).trim();
+
+  // Validate amount > 0
+  if (!chequeData.amount || chequeData.amount <= 0) {
+    throw new Error('Cheque amount must be greater than 0');
+  }
+
+  // Validate depositDate
+  if (chequeData.depositDate) {
+    const parsed = new Date(chequeData.depositDate);
+    if (isNaN(parsed.getTime())) {
+      chequeData.depositDate = new Date();
+    }
+  }
+
   // Verify sale exists if saleId provided
   if (chequeData.saleId) {
     const sale = await Sale.findById(chequeData.saleId);

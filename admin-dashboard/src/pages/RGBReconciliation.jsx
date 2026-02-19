@@ -202,7 +202,7 @@ const RGBReconciliation = () => {
   const formatCurrency = (amount) => `₹${Math.abs(amount || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
   const formatQty = (qty) => {
     if (qty === 0 || qty === null || qty === undefined) return '0';
-    const n = Number(qty) || 0;
+    const n = Math.abs(Number(qty) || 0);
     return n.toLocaleString('en-IN', { maximumFractionDigits: 2 });
   };
 
@@ -237,7 +237,7 @@ const RGBReconciliation = () => {
           >
             Driver-wise
           </button>
-          <button
+          {/* <button
             onClick={() => setActiveView('picklists')}
             className={`px-3 py-1.5 text-xs font-bold border transition-colors ${
               activeView === 'picklists' 
@@ -246,7 +246,7 @@ const RGBReconciliation = () => {
             }`}
           >
             Pick Lists
-          </button>
+          </button> */}
         </div>
       </div>
 
@@ -313,7 +313,6 @@ const RGBReconciliation = () => {
                 <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Cash Short/More</div>
                 <div className={`text-xl font-bold ${(calculatedTotals.totalCashShortMore || 0) > 0 ? 'text-red-700' : 'text-green-700'}`}>
                   {formatCurrency(calculatedTotals.totalCashShortMore)}
-                  <span className="text-xs ml-1">{(calculatedTotals.totalCashShortMore || 0) > 0 ? 'S' : 'E'}</span>
                 </div>
               </div>
               <div className="bg-white border border-slate-200 p-3 rounded-lg shadow-sm">
@@ -403,8 +402,6 @@ const RGBReconciliation = () => {
                               cashSM > 0 ? 'bg-red-100 text-red-700' : cashSM < 0 ? 'bg-green-100 text-green-700' : 'text-slate-500'
                             }`}>
                               {formatCurrency(cashSM)}
-                              {cashSM > 0 && <span className="ml-0.5">S</span>}
-                              {cashSM < 0 && <span className="ml-0.5">E</span>}
                             </span>
                           </td>
                           <td className="px-2 py-1.5 text-right font-bold text-slate-800 border-r border-slate-200">
@@ -454,7 +451,6 @@ const RGBReconciliation = () => {
                             calculatedTotals.totalCashShortMore > 0 ? 'bg-red-200 text-red-800' : 'bg-green-200 text-green-800'
                           }`}>
                             {formatCurrency(calculatedTotals.totalCashShortMore)}
-                            {calculatedTotals.totalCashShortMore > 0 ? ' S' : ' E'}
                           </span>
                         </td>
                         <td className="px-2 py-2 text-right text-slate-800 border-r border-slate-200">{formatCurrency(calculatedTotals.totalCounterSale || 0)}</td>

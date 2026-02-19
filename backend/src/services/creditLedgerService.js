@@ -8,6 +8,7 @@ import Retailer from '../models/Retailer.js';
 import Wholesaler from '../models/Wholesaler.js';
 import ChequeManagement from '../models/ChequeManagement.js';
 import CounterSaleOrder from '../models/CounterSaleOrder.js';
+import CounterSaleCustomer from '../models/CounterSaleCustomer.js';
 import CreditManagement from '../models/CreditManagement.js';
 import CashCollection from '../models/CashCollection.js';
 import Driver from '../models/Driver.js';
@@ -145,6 +146,82 @@ export const createLedgerEntry = async (data) => {
 };
 
 /**
+ * Resolve all linked customer IDs (CounterSaleCustomer ↔ Retailer/Wholesaler)
+ * Returns array of ObjectIds that all refer to the same physical customer
+ */
+const resolveAllLinkedCustomerIds = async (customerId) => {
+  let objectIdCustomerId;
+  try {
+    objectIdCustomerId = new mongoose.Types.ObjectId(customerId);
+  } catch (e) {
+    return [customerId];
+  }
+
+  const allIds = [objectIdCustomerId];
+  const addedIdSet = new Set([objectIdCustomerId.toString()]);
+
+  try {
+    // Check if this is a CounterSaleCustomer → get originalCustomerId
+    const csCustomer = await CounterSaleCustomer.findById(objectIdCustomerId).lean();
+    if (csCustomer && csCustomer.originalCustomerId) {
+      const origId = csCustomer.originalCustomerId.toString();
+      if (!addedIdSet.has(origId)) {
+        allIds.push(new mongoose.Types.ObjectId(origId));
+        addedIdSet.add(origId);
+      }
+    }
+    
+    // Check if this is a Retailer → get linked CounterSaleCustomer
+    const retailer = await Retailer.findById(objectIdCustomerId).lean();
+    if (retailer) {
+      if (retailer.counterSaleCustomerId && !addedIdSet.has(retailer.counterSaleCustomerId.toString())) {
+        allIds.push(new mongoose.Types.ObjectId(retailer.counterSaleCustomerId));
+        addedIdSet.add(retailer.counterSaleCustomerId.toString());
+      } else if (!retailer.counterSaleCustomerId && retailer.phone) {
+        const csbyPhone = await CounterSaleCustomer.findOne({ phone: retailer.phone }).lean();
+        if (csbyPhone && !addedIdSet.has(csbyPhone._id.toString())) {
+          allIds.push(csbyPhone._id);
+          addedIdSet.add(csbyPhone._id.toString());
+        }
+      }
+    }
+    
+    // Check if this is a Wholesaler → get linked CounterSaleCustomer
+    const wholesaler = await Wholesaler.findById(objectIdCustomerId).lean();
+    if (wholesaler) {
+      if (wholesaler.counterSaleCustomerId && !addedIdSet.has(wholesaler.counterSaleCustomerId.toString())) {
+        allIds.push(new mongoose.Types.ObjectId(wholesaler.counterSaleCustomerId));
+        addedIdSet.add(wholesaler.counterSaleCustomerId.toString());
+      } else if (!wholesaler.counterSaleCustomerId && wholesaler.phone) {
+        const csbyPhone = await CounterSaleCustomer.findOne({ phone: wholesaler.phone }).lean();
+        if (csbyPhone && !addedIdSet.has(csbyPhone._id.toString())) {
+          allIds.push(csbyPhone._id);
+          addedIdSet.add(csbyPhone._id.toString());
+        }
+      }
+    }
+    
+    // If this is a CounterSaleCustomer but originalCustomerId wasn't set, find by phone
+    if (csCustomer && !csCustomer.originalCustomerId && csCustomer.phone) {
+      const retByPhone = await Retailer.findOne({ phone: csCustomer.phone }).lean();
+      if (retByPhone && !addedIdSet.has(retByPhone._id.toString())) {
+        allIds.push(retByPhone._id);
+        addedIdSet.add(retByPhone._id.toString());
+      }
+      const whlByPhone = await Wholesaler.findOne({ phone: csCustomer.phone }).lean();
+      if (whlByPhone && !addedIdSet.has(whlByPhone._id.toString())) {
+        allIds.push(whlByPhone._id);
+        addedIdSet.add(whlByPhone._id.toString());
+      }
+    }
+  } catch (err) {
+    console.warn('[resolveAllLinkedCustomerIds] Error:', err.message);
+  }
+
+  return allIds;
+};
+
+/**
  * Get customer's ledger with filters
  */
 export const getCustomerLedger = async (customerId, filters = {}) => {
@@ -157,7 +234,15 @@ export const getCustomerLedger = async (customerId, filters = {}) => {
     objectIdCustomerId = null;
   }
 
-  const query = objectIdCustomerId ? { customerId: objectIdCustomerId } : { customerId };
+  // Build list of all linked IDs for this customer
+  // A Retailer/Wholesaler may have a linked CounterSaleCustomer and vice versa
+  const allCustomerIds = await resolveAllLinkedCustomerIds(customerId);
+  
+  console.log(`[getCustomerLedger] Querying with ${allCustomerIds.length} customer ID(s):`, allCustomerIds.map(id => id.toString()));
+
+  const query = allCustomerIds.length > 1
+    ? { customerId: { $in: allCustomerIds } }
+    : (objectIdCustomerId ? { customerId: objectIdCustomerId } : { customerId });
 
   // Apply filters
   if (filters.startDate || filters.endDate) {
@@ -197,8 +282,10 @@ export const getCustomerLedger = async (customerId, filters = {}) => {
   // This covers credit given through dispatch/collection flow which only writes to CreditManagement
   let cmTransactions = [];
   try {
-    // Try both the ObjectId and string version for partyId lookup
-    const cmQuery = objectIdCustomerId ? { partyId: objectIdCustomerId } : { partyId: customerId };
+    // Search by all linked customer IDs to capture CreditManagement records
+    const cmQuery = allCustomerIds.length > 1
+      ? { partyId: { $in: allCustomerIds } }
+      : (objectIdCustomerId ? { partyId: objectIdCustomerId } : { partyId: customerId });
     const creditMgmtRecord = await CreditManagement.findOne(cmQuery)
       .populate('transactions.createdBy', 'name')
       .lean();
@@ -530,15 +617,21 @@ export const getOutstandingInvoices = async (filters = {}) => {
   const query = {};
 
   if (filters.customerId) {
-    // Must cast to ObjectId for aggregate pipeline
-    try {
-      query.customerId = new mongoose.Types.ObjectId(filters.customerId);
-    } catch (e) {
-      query.customerId = filters.customerId;
+    // Resolve all linked IDs (Counter Sale ↔ Retailer/Wholesaler)
+    const allIds = await resolveAllLinkedCustomerIds(filters.customerId);
+    if (allIds.length > 1) {
+      query.customerId = { $in: allIds };
+    } else {
+      try {
+        query.customerId = new mongoose.Types.ObjectId(filters.customerId);
+      } catch (e) {
+        query.customerId = filters.customerId;
+      }
     }
   }
 
-  if (filters.customerType) {
+  if (filters.customerType && !query.customerId?.$in) {
+    // Only filter by type if we're not already querying across linked IDs
     query.customerType = filters.customerType;
   }
 
@@ -566,15 +659,20 @@ export const getPaidInvoices = async (filters = {}) => {
   const query = {};
 
   if (filters.customerId) {
-    // Must cast to ObjectId for aggregate pipeline
-    try {
-      query.customerId = new mongoose.Types.ObjectId(filters.customerId);
-    } catch (e) {
-      query.customerId = filters.customerId;
+    // Resolve all linked IDs (Counter Sale ↔ Retailer/Wholesaler)
+    const allIds = await resolveAllLinkedCustomerIds(filters.customerId);
+    if (allIds.length > 1) {
+      query.customerId = { $in: allIds };
+    } else {
+      try {
+        query.customerId = new mongoose.Types.ObjectId(filters.customerId);
+      } catch (e) {
+        query.customerId = filters.customerId;
+      }
     }
   }
 
-  if (filters.customerType) {
+  if (filters.customerType && !query.customerId?.$in) {
     query.customerType = filters.customerType;
   }
 

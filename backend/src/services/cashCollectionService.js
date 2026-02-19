@@ -664,7 +664,9 @@ const autoCreateChequesFromAllocations = async (collection, allocations, source)
         continue;
       }
 
-      if (!allocation.chequeNumber || allocation.chequeNumber.trim() === '') {
+      const chequeNum = String(allocation.chequeNumber || '').trim();
+      if (!chequeNum || chequeNum === '' || /^0+$/.test(chequeNum)) {
+        console.log(`⏭️ Skipping invalid cheque number: "${allocation.chequeNumber}"`);
         continue;
       }
 
@@ -672,26 +674,37 @@ const autoCreateChequesFromAllocations = async (collection, allocations, source)
       // Recovery cheques are created properly from Cheque Management → Record Recovery modal
       // with correct parentChequeId, retailer info, etc. Auto-creating here causes duplicates.
       if (source === 'Bounce Recovery') {
-        console.log(`⏭️ Skipping auto-create for Bounce Recovery cheque ${allocation.chequeNumber} - handled by Cheque Management`);
+        console.log(`⏭️ Skipping auto-create for Bounce Recovery cheque ${chequeNum} - handled by Cheque Management`);
         continue;
       }
 
-      // Check for duplicates by cheque number
+      // Check for duplicates scoped to this collection + cheque number
+      // (Different customers can legitimately have cheques with the same number)
       const existingCheque = await ChequeManagement.findOne({
-        chequeNumber: allocation.chequeNumber
+        collectionId: collection._id,
+        chequeNumber: chequeNum
       });
 
       if (existingCheque) {
-        console.log(`⚠️ Cheque ${allocation.chequeNumber} already exists, skipping...`);
+        console.log(`⚠️ Cheque ${chequeNum} already exists for collection ${collection._id}, skipping...`);
         continue;
+      }
+
+      // Validate depositDate — guard against invalid date strings
+      let depositDate = collection.collectionDate || new Date();
+      if (allocation.chequeDate) {
+        const parsed = new Date(allocation.chequeDate);
+        if (!isNaN(parsed.getTime())) {
+          depositDate = parsed;
+        }
       }
 
       // Prepare cheque data
       const chequeData = {
-        chequeNumber: allocation.chequeNumber,
+        chequeNumber: chequeNum,
         amount: allocation.chequeAmount,
-        depositDate: allocation.chequeDate || collection.collectionDate || new Date(),
-        bankName: allocation.bankName || 'Unknown Bank',
+        depositDate: depositDate,
+        bankName: (allocation.bankName && allocation.bankName.trim()) ? allocation.bankName.trim() : 'Unknown Bank',
         
         // References
         driverId: collection.driverId,
@@ -747,14 +760,18 @@ const autoCreateChequesFromAllocations = async (collection, allocations, source)
       console.log(`🎉 Auto-created ${createdCheques.length} cheques successfully`);
       return createdCheques.length;
     } catch (error) {
-      // Handle duplicate key errors gracefully
+      // Handle bulk insert errors (validation, duplicate key, etc.)
+      if (error.insertedDocs && error.insertedDocs.length > 0) {
+        console.log(`⚠️ Partial insert: ${error.insertedDocs.length} of ${chequesToCreate.length} cheques created`);
+        return error.insertedDocs.length;
+      }
       if (error.code === 11000) {
         const successCount = chequesToCreate.length - (error.writeErrors?.length || 0);
         console.log(`⚠️ Some cheques already existed. Created: ${successCount}`);
-        return successCount;
+        return Math.max(successCount, 0);
       }
       console.error('❌ Error bulk creating cheques:', error.message);
-      return 0;
+      throw new Error(`Failed to create ${chequesToCreate.length} cheques: ${error.message}`);
     }
   }
 
@@ -1715,6 +1732,9 @@ export const getDriverCashStats = async (driverId, startDate, endDate) => {
  * Update collection details (cheque, credit, bounce)
  */
 export const updateCollectionDetails = async (collectionId, details, updatedBy) => {
+  // Warnings array — collects non-fatal issues to relay to the user
+  const warnings = [];
+
   console.log('🔵 [updateCollectionDetails] CALLED with:', {
     collectionId,
     updatedBy,
@@ -2127,7 +2147,7 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
     }
   } catch (error) {
     console.error('❌ Error auto-creating cheques:', error.message);
-    // Don't fail the entire update if cheque creation fails
+    warnings.push(`⚠️ Cheque creation failed: ${error.message}. Please check Cheque Management.`);
   }
 
   // Log final segregation status
@@ -2212,6 +2232,7 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
     }
   } catch (error) {
     console.error('❌ Error auto-creating cash entries:', error.message);
+    warnings.push(`⚠️ Cash management entry creation failed: ${error.message}`);
   }
 
   // ============================
@@ -2373,6 +2394,7 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
     
   } catch (error) {
     console.error('❌ Error processing bill cancel stock restoration:', error.message);
+    warnings.push(`⚠️ Bill cancel stock restoration failed: ${error.message}`);
   }
 
   // ============================
@@ -2819,6 +2841,7 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
     }
   } catch (error) {
     console.error('❌ Error auto-creating credit transactions:', error.message);
+    warnings.push(`⚠️ Credit management transaction creation failed: ${error.message}`);
   }
 
   // ============================
@@ -3072,6 +3095,16 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
   } catch (error) {
     console.error('❌ Error auto-creating daily expense:', error.message);
     console.error('❌ Error stack:', error.stack);
+    warnings.push(`⚠️ Daily expense creation failed: ${error.message}`);
+  }
+
+  // Attach warnings to the returned object so controller can relay them
+  if (warnings.length > 0) {
+    console.warn(`⚠️ Settlement saved with ${warnings.length} warning(s):`, warnings);
+    // Convert to plain object so we can attach warnings (Mongoose doc → POJO)
+    const result = updatedCollection.toObject ? updatedCollection.toObject() : { ...updatedCollection };
+    result._warnings = warnings;
+    return result;
   }
 
   return updatedCollection;
@@ -3888,13 +3921,26 @@ export const getCashAllocations = async (filters = {}) => {
       }
     }
     
+    // ===== COMMON TAB: Get combined denominations (driver enters one set for all Common tab cash) =====
+    // Combined covers both Credit Received Cash + Bounce Received Cash together.
+    // To avoid double-counting in totals, assign combined to Credit entry first;
+    // if no Credit entry, assign to Bounce entry.
+    const combinedDenoms = collection.commonCollection?.combinedCashDenominations || [];
+    const combinedCoins = collection.commonCollection?.combinedCashCoins || 0;
+    let combinedDenomsUsed = false; // Track to avoid double-counting
+    
     // ===== SOURCE 4: CREDIT RECEIVED CASH =====
     const creditReceivedCash = collection.commonCollection?.creditReceivedCash || collection.creditReceivedCash || 0;
-    const creditReceivedDenoms = collection.commonCollection?.creditReceivedCashDenominations || [];
-    const creditReceivedCoins = collection.commonCollection?.creditReceivedCashCoins || 0;
+    // Fall back to combined denominations if individual ones are empty (driver app sends combined)
+    const creditReceivedIndividualDenoms = collection.commonCollection?.creditReceivedCashDenominations || [];
+    const useCombinedForCredit = creditReceivedIndividualDenoms.length === 0 && combinedDenoms.length > 0;
+    const creditReceivedDenoms = creditReceivedIndividualDenoms.length > 0 ? creditReceivedIndividualDenoms : combinedDenoms;
+    const creditReceivedIndividualCoins = collection.commonCollection?.creditReceivedCashCoins || 0;
+    const creditReceivedCoins = creditReceivedIndividualCoins > 0 ? creditReceivedIndividualCoins : combinedCoins;
     
     if (creditReceivedCash > 0) {
-      console.log(`   [Credit Received] Collection ${collectionId}: ₹${creditReceivedCash}, denoms=${JSON.stringify(creditReceivedDenoms)}`);
+      if (useCombinedForCredit) combinedDenomsUsed = true;
+      console.log(`   [Credit Received] Collection ${collectionId}: ₹${creditReceivedCash}, denoms=${JSON.stringify(creditReceivedDenoms)}, usedCombined=${useCombinedForCredit}`);
       allCashItems.push({
         id: `credit-received-${collectionId}`,
         collectionId,
@@ -3908,6 +3954,7 @@ export const getCashAllocations = async (filters = {}) => {
         amount: creditReceivedCash,
         denominations: normalizeDenominations(creditReceivedDenoms),
         coins: creditReceivedCoins,
+        isCombinedDenominations: useCombinedForCredit, // Flag so frontend can label it
         billNumber: '',
         pickListNumber: '',
         loadNumber: loadNum || '',
@@ -3923,11 +3970,20 @@ export const getCashAllocations = async (filters = {}) => {
     
     // ===== SOURCE 5: BOUNCE RECEIVED CASH =====
     const bounceReceivedCash = collection.commonCollection?.bounceReceivedCash || collection.bounceReceivedCash || 0;
-    const bounceReceivedDenoms = collection.commonCollection?.bounceReceivedCashDenominations || [];
-    const bounceReceivedCoins = collection.commonCollection?.bounceReceivedCashCoins || 0;
+    // Fall back to combined denominations ONLY if Credit didn't already use them (avoid double-counting)
+    const bounceReceivedIndividualDenoms = collection.commonCollection?.bounceReceivedCashDenominations || [];
+    const useCombinedForBounce = bounceReceivedIndividualDenoms.length === 0 && combinedDenoms.length > 0 && !combinedDenomsUsed;
+    const bounceReceivedDenoms = bounceReceivedIndividualDenoms.length > 0 
+      ? bounceReceivedIndividualDenoms 
+      : (!combinedDenomsUsed ? combinedDenoms : []);
+    const bounceReceivedIndividualCoins = collection.commonCollection?.bounceReceivedCashCoins || 0;
+    const bounceReceivedCoins = bounceReceivedIndividualCoins > 0 
+      ? bounceReceivedIndividualCoins 
+      : (!combinedDenomsUsed ? combinedCoins : 0);
     
     if (bounceReceivedCash > 0) {
-      console.log(`   [Bounce Received] Collection ${collectionId}: ₹${bounceReceivedCash}, denoms=${JSON.stringify(bounceReceivedDenoms)}`);
+      if (useCombinedForBounce) combinedDenomsUsed = true;
+      console.log(`   [Bounce Received] Collection ${collectionId}: ₹${bounceReceivedCash}, denoms=${JSON.stringify(bounceReceivedDenoms)}, usedCombined=${useCombinedForBounce}`);
       allCashItems.push({
         id: `bounce-received-${collectionId}`,
         collectionId,
@@ -3941,6 +3997,7 @@ export const getCashAllocations = async (filters = {}) => {
         amount: bounceReceivedCash,
         denominations: normalizeDenominations(bounceReceivedDenoms),
         coins: bounceReceivedCoins,
+        isCombinedDenominations: useCombinedForBounce, // Flag so frontend can label it
         billNumber: '',
         pickListNumber: '',
         loadNumber: loadNum || '',
@@ -4134,10 +4191,16 @@ export const getDriverWiseRGBStats = async (startDate, endDate) => {
     const netTotalSale = totalSaleAmount - billCancelAmount;
     
     // ========== CASH SHORT/MORE CALCULATION ==========
-    // Use picklistCollection.variance (same as settlement page)
-    // picklistCollection.variance: negative = short, positive = extra
-    // We negate so positive = short, negative = extra (matches display convention)
-    const cashShortMore = -(collection.picklistCollection?.variance || 0);
+    // Same formula as CollectionDetails Variance:
+    // Variance = Expected - (BillCancel + Cash + Cheque + Credit + DailyExpense)
+    // Positive = Short (driver owes), Negative = More (excess)
+    const plExpected = collection.picklistCollection?.expectedAmount || 0;
+    const plCash = collection.picklistCollection?.cashCollection?.totalCash || 0;
+    const plCheque = collection.picklistCollection?.chequeAmount || 0;
+    const plCredit = collection.picklistCollection?.creditAmount || 0;
+    const plBillCancelAmt = collection.picklistCollection?.totalBillCancelAmount || collection.picklistCollection?.billCancelAmount || 0;
+    const plDailyExpense = collection.commonCollection?.dailyExpenseAmount || collection.dailyExpenseAmount || 0;
+    const cashShortMore = plExpected - (plBillCancelAmt + plCash + plCheque + plCredit + plDailyExpense);
     
     // Keep these for other calculations
     const expectedCash = totalSaleAmount;

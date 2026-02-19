@@ -321,7 +321,7 @@ const CashCollections = () => {
             </div>
             <div className="col-span-2">BILL / LOAD</div>
             <div className="col-span-2">TYPE</div>
-            <div className="col-span-2">SOURCE</div>
+            {/* <div className="col-span-2">SOURCE</div> */}
             <div className="col-span-1">DENOMS</div>
             <div className="col-span-1 flex items-center gap-1 justify-end">
               <span>AMOUNT</span>
@@ -367,10 +367,15 @@ const CashCollections = () => {
                     'bg-slate-50 text-slate-600 border border-slate-200'
                   }`}>{cash.customerType || cash.source || '-'}</span>
                 </div>
-                <div className="col-span-2 text-slate-600">{getStatusBadge(cash)}</div>
+                {/* <div className="col-span-2 text-slate-600">{getStatusBadge(cash)}</div> */}
                 <div className="col-span-1 text-[10px] text-slate-500">
                   {cash.denominations && cash.denominations.length > 0 || cash.coins > 0 ? (
-                    getDenominationBreakdown(cash.denominations, cash.coins)
+                    <>
+                      {getDenominationBreakdown(cash.denominations, cash.coins)}
+                      {cash.isCombinedDenominations && (
+                        <span className="ml-1 text-[8px] text-amber-500 font-medium">(Combined)</span>
+                      )}
+                    </>
                   ) : (
                     '-'
                   )}

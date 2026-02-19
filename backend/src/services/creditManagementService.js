@@ -7,6 +7,7 @@ import CreditManagement from '../models/CreditManagement.js';
 import CreditLedger from '../models/CreditLedger.js';
 import Retailer from '../models/Retailer.js';
 import Wholesaler from '../models/Wholesaler.js';
+import CounterSaleCustomer from '../models/CounterSaleCustomer.js';
 import mongoose from 'mongoose';
 
 /**
@@ -269,9 +270,95 @@ export const getAllCreditRecords = async (filters = {}) => {
     
     console.log(`[CreditMgmt] Found ${counterSaleRecords.length} Counter Sale records from CreditLedger`);
     
-    // Add counter sale records to the mix
-    allRecords = [...allRecords, ...counterSaleRecords];
-    totalCount += counterSaleRecords.length;
+    // MERGE counter sale records into their original Retailer/Wholesaler records
+    // instead of showing them as separate "Counter Sale" entries
+    const counterCustomerIds = counterSaleRecords.map(r => r.partyId).filter(Boolean);
+    let counterToOriginalMap = {};
+    
+    if (counterCustomerIds.length > 0) {
+      const counterCustomers = await CounterSaleCustomer.find(
+        { _id: { $in: counterCustomerIds } }
+      ).lean();
+      
+      for (const cc of counterCustomers) {
+        if (cc.originalCustomerId) {
+          counterToOriginalMap[cc._id.toString()] = {
+            originalId: cc.originalCustomerId.toString(),
+            originalType: cc.originalCustomerType || cc.customerType,
+            originalName: cc.name
+          };
+        } else if (cc.phone) {
+          // Fallback: find original Retailer/Wholesaler by phone number
+          const retByPhone = await Retailer.findOne({ phone: cc.phone }).lean();
+          if (retByPhone) {
+            counterToOriginalMap[cc._id.toString()] = {
+              originalId: retByPhone._id.toString(),
+              originalType: 'Retailer',
+              originalName: cc.name
+            };
+            // Also fix the backlink for future lookups
+            await CounterSaleCustomer.findByIdAndUpdate(cc._id, { 
+              originalCustomerId: retByPhone._id, 
+              originalCustomerType: 'Retailer' 
+            });
+            await Retailer.findByIdAndUpdate(retByPhone._id, { counterSaleCustomerId: cc._id });
+            console.log(`[CreditMgmt] Phone fallback: linked ${cc.name} → Retailer ${retByPhone._id}`);
+            continue;
+          }
+          const whlByPhone = await Wholesaler.findOne({ phone: cc.phone }).lean();
+          if (whlByPhone) {
+            counterToOriginalMap[cc._id.toString()] = {
+              originalId: whlByPhone._id.toString(),
+              originalType: 'Wholesaler',
+              originalName: cc.name
+            };
+            // Also fix the backlink for future lookups
+            await CounterSaleCustomer.findByIdAndUpdate(cc._id, { 
+              originalCustomerId: whlByPhone._id, 
+              originalCustomerType: 'Wholesaler' 
+            });
+            await Wholesaler.findByIdAndUpdate(whlByPhone._id, { counterSaleCustomerId: cc._id });
+            console.log(`[CreditMgmt] Phone fallback: linked ${cc.name} → Wholesaler ${whlByPhone._id}`);
+          }
+        }
+      }
+      console.log(`[CreditMgmt] Found ${Object.keys(counterToOriginalMap).length} counter-sale → original customer mappings`);
+    }
+    
+    for (const csRecord of counterSaleRecords) {
+      const counterIdStr = csRecord.partyId?.toString();
+      const mapping = counterToOriginalMap[counterIdStr];
+      
+      if (mapping) {
+        // Find if the original Retailer/Wholesaler already exists in allRecords
+        const existingIdx = allRecords.findIndex(r => {
+          const existingPartyId = r.partyId?._id?.toString() || r.partyId?.toString();
+          return existingPartyId === mapping.originalId;
+        });
+        
+        if (existingIdx >= 0) {
+          // MERGE: Add counter sale amounts into existing Retailer/Wholesaler record
+          allRecords[existingIdx].totalCreditGiven = (allRecords[existingIdx].totalCreditGiven || 0) + (csRecord.totalCreditGiven || 0);
+          allRecords[existingIdx].totalPaymentReceived = (allRecords[existingIdx].totalPaymentReceived || 0) + (csRecord.totalPaymentReceived || 0);
+          allRecords[existingIdx].outstandingBalance = allRecords[existingIdx].totalCreditGiven - allRecords[existingIdx].totalPaymentReceived;
+          // Update credit status
+          allRecords[existingIdx].creditStatus = allRecords[existingIdx].outstandingBalance > 0 ? 'Active' : 'Clear';
+          console.log(`[CreditMgmt] Merged Counter Sale amounts into ${mapping.originalType} "${mapping.originalName}"`);
+          // Don't add as separate entry, don't increment totalCount
+        } else {
+          // Original customer doesn't have a CreditManagement record yet
+          // Show under original type (Retailer/Wholesaler) instead of "Counter Sale"
+          csRecord.partyType = mapping.originalType;
+          csRecord.partyId = mapping.originalId;
+          allRecords.push(csRecord);
+          totalCount++;
+        }
+      } else {
+        // No mapping found (orphan counter sale customer) — add as-is
+        allRecords.push(csRecord);
+        totalCount++;
+      }
+    }
   }
   
   // ALSO check CreditLedger for Retailers/Wholesalers not in CreditManagement model
@@ -291,6 +378,17 @@ export const getAllCreditRecords = async (filters = {}) => {
     const existingPartyIds = allRecords
       .filter(r => r.partyId)
       .map(r => r.partyId._id?.toString() || r.partyId.toString());
+    
+    // ALSO collect CounterSaleCustomer IDs linked to existing parties
+    // This handles CreditLedger entries that have customerId=CounterSaleCustomerID but customerType='Wholesaler'/'Retailer'
+    const allCounterSaleLinks = await CounterSaleCustomer.find({
+      originalCustomerId: { $in: existingPartyIds.map(id => {
+        try { return new mongoose.Types.ObjectId(id); } catch(e) { return id; }
+      }) }
+    }).lean();
+    const linkedCounterSaleIds = allCounterSaleLinks.map(cc => cc._id.toString());
+    // Merge: existingPartyIds now contains both original IDs and their linked CounterSaleCustomer IDs
+    const allExistingIds = new Set([...existingPartyIds, ...linkedCounterSaleIds]);
     
     // Aggregate from CreditLedger for parties not in CreditManagement
     const ledgerRecords = await CreditLedger.aggregate([
@@ -367,11 +465,75 @@ export const getAllCreditRecords = async (filters = {}) => {
       ...(filters.minOutstanding ? [{ $match: { outstandingBalance: { $gte: parseFloat(filters.minOutstanding) } } }] : []),
     ]);
     
-    // Filter out parties already in CreditManagement to avoid duplicates
-    const newLedgerRecords = ledgerRecords.filter(r => {
+    // Filter out parties already in allRecords, and merge any that resolve to existing parties via CounterSaleCustomer link
+    const newLedgerRecords = [];
+    for (const r of ledgerRecords) {
       const partyIdStr = r.partyId?.toString();
-      return !partyIdStr || !existingPartyIds.includes(partyIdStr);
-    });
+      
+      if (!partyIdStr) {
+        newLedgerRecords.push(r);
+        continue;
+      }
+      
+      // Direct match — already exists
+      if (allExistingIds.has(partyIdStr)) {
+        // This partyId is either a known original ID or a known CounterSaleCustomer ID
+        // Find the existing record and MERGE amounts into it
+        let mergeIdx = -1;
+        
+        // Check if partyId is a CounterSaleCustomer ID — resolve to original
+        const csLink = allCounterSaleLinks.find(cc => cc._id.toString() === partyIdStr);
+        if (csLink && csLink.originalCustomerId) {
+          const origIdStr = csLink.originalCustomerId.toString();
+          mergeIdx = allRecords.findIndex(rec => {
+            const recId = rec.partyId?._id?.toString() || rec.partyId?.toString();
+            return recId === origIdStr;
+          });
+        }
+        
+        // If not found via CS link, try direct match
+        if (mergeIdx < 0) {
+          mergeIdx = allRecords.findIndex(rec => {
+            const recId = rec.partyId?._id?.toString() || rec.partyId?.toString();
+            return recId === partyIdStr;
+          });
+        }
+        
+        if (mergeIdx >= 0) {
+          // Merge amounts
+          allRecords[mergeIdx].totalCreditGiven = (allRecords[mergeIdx].totalCreditGiven || 0) + (r.totalCreditGiven || 0);
+          allRecords[mergeIdx].totalPaymentReceived = (allRecords[mergeIdx].totalPaymentReceived || 0) + (r.totalPaymentReceived || 0);
+          allRecords[mergeIdx].outstandingBalance = allRecords[mergeIdx].totalCreditGiven - allRecords[mergeIdx].totalPaymentReceived;
+          allRecords[mergeIdx].creditStatus = allRecords[mergeIdx].outstandingBalance > 0 ? 'Active' : 'Clear';
+          console.log(`[CreditMgmt] Merged CreditLedger overflow into existing "${allRecords[mergeIdx].partyName}" record`);
+        }
+        // Either merged or skip — don't add as separate
+        continue;
+      }
+      
+      // Not a known ID — check if it's a CounterSaleCustomer by lookup
+      try {
+        const csCustomer = await CounterSaleCustomer.findById(partyIdStr).lean();
+        if (csCustomer && csCustomer.originalCustomerId) {
+          const origIdStr = csCustomer.originalCustomerId.toString();
+          const mergeIdx = allRecords.findIndex(rec => {
+            const recId = rec.partyId?._id?.toString() || rec.partyId?.toString();
+            return recId === origIdStr;
+          });
+          if (mergeIdx >= 0) {
+            allRecords[mergeIdx].totalCreditGiven = (allRecords[mergeIdx].totalCreditGiven || 0) + (r.totalCreditGiven || 0);
+            allRecords[mergeIdx].totalPaymentReceived = (allRecords[mergeIdx].totalPaymentReceived || 0) + (r.totalPaymentReceived || 0);
+            allRecords[mergeIdx].outstandingBalance = allRecords[mergeIdx].totalCreditGiven - allRecords[mergeIdx].totalPaymentReceived;
+            allRecords[mergeIdx].creditStatus = allRecords[mergeIdx].outstandingBalance > 0 ? 'Active' : 'Clear';
+            console.log(`[CreditMgmt] Merged CreditLedger overflow (CS lookup) into existing "${allRecords[mergeIdx].partyName}"`);
+            continue;
+          }
+        }
+      } catch (e) { /* Not a valid ObjectId or not found — that's fine */ }
+      
+      // Truly new record
+      newLedgerRecords.push(r);
+    }
     
     console.log(`[CreditMgmt] Found ${newLedgerRecords.length} additional Retailer/Wholesaler records from CreditLedger`);
     
@@ -379,6 +541,69 @@ export const getAllCreditRecords = async (filters = {}) => {
     totalCount += newLedgerRecords.length;
   }
   
+  // ============ FINAL DEDUPLICATION PASS ============
+  // Merge any remaining duplicate entries by resolving CounterSaleCustomer backlinks
+  // This catches edge cases where the same party (e.g. "Alvi") appears in both sections
+  const deduped = [];
+  const seenOriginalIds = new Map(); // originalId -> index in deduped
+
+  for (const rec of allRecords) {
+    const recPartyIdStr = rec.partyId?._id?.toString() || rec.partyId?.toString();
+    if (!recPartyIdStr) {
+      deduped.push(rec);
+      continue;
+    }
+
+    // Check if this is a CounterSaleCustomer ID that maps to an already-added record
+    let resolvedOriginalId = recPartyIdStr;
+    try {
+      const csLink = await CounterSaleCustomer.findById(recPartyIdStr).lean();
+      if (csLink && csLink.originalCustomerId) {
+        resolvedOriginalId = csLink.originalCustomerId.toString();
+      }
+    } catch (e) { /* ignore invalid ObjectId */ }
+
+    if (seenOriginalIds.has(resolvedOriginalId)) {
+      // Merge into existing
+      const existingIdx = seenOriginalIds.get(resolvedOriginalId);
+      deduped[existingIdx].totalCreditGiven = (deduped[existingIdx].totalCreditGiven || 0) + (rec.totalCreditGiven || 0);
+      deduped[existingIdx].totalPaymentReceived = (deduped[existingIdx].totalPaymentReceived || 0) + (rec.totalPaymentReceived || 0);
+      deduped[existingIdx].outstandingBalance = deduped[existingIdx].totalCreditGiven - deduped[existingIdx].totalPaymentReceived;
+      deduped[existingIdx].creditStatus = deduped[existingIdx].outstandingBalance > 0 ? 'Active' : 'Clear';
+      console.log(`[CreditMgmt] Final dedup merged "${rec.partyName}" (${rec.partyType}) into "${deduped[existingIdx].partyName}" (${deduped[existingIdx].partyType})`);
+    } else {
+      // Also try to match by name + same party type (catches orphan counter sale records with matching names)
+      const nameMatch = deduped.findIndex(d =>
+        d.partyName && rec.partyName &&
+        d.partyName.trim().toLowerCase() === rec.partyName.trim().toLowerCase() &&
+        (d.partyType === rec.partyType || d.partyType === 'Counter Sale' || rec.partyType === 'Counter Sale')
+      );
+      if (nameMatch >= 0) {
+        const ni = nameMatch;
+        deduped[ni].totalCreditGiven = (deduped[ni].totalCreditGiven || 0) + (rec.totalCreditGiven || 0);
+        deduped[ni].totalPaymentReceived = (deduped[ni].totalPaymentReceived || 0) + (rec.totalPaymentReceived || 0);
+        deduped[ni].outstandingBalance = deduped[ni].totalCreditGiven - deduped[ni].totalPaymentReceived;
+        deduped[ni].creditStatus = deduped[ni].outstandingBalance > 0 ? 'Active' : 'Clear';
+        // Prefer the non-Counter Sale type label
+        if (deduped[ni].partyType === 'Counter Sale' && rec.partyType !== 'Counter Sale') {
+          deduped[ni].partyType = rec.partyType;
+        }
+        console.log(`[CreditMgmt] Final dedup (name match) merged "${rec.partyName}" into existing record`);
+        // Map the resolved original ID to this slot
+        seenOriginalIds.set(resolvedOriginalId, ni);
+        seenOriginalIds.set(recPartyIdStr, ni);
+      } else {
+        seenOriginalIds.set(resolvedOriginalId, deduped.length);
+        if (resolvedOriginalId !== recPartyIdStr) seenOriginalIds.set(recPartyIdStr, deduped.length);
+        deduped.push(rec);
+      }
+    }
+  }
+
+  allRecords = deduped;
+  totalCount = allRecords.length;
+  console.log(`[CreditMgmt] After final dedup: ${allRecords.length} records`);
+
   // Sort combined records
   if (sortBy === 'outstandingBalance') {
     allRecords.sort((a, b) => sortOrder * (b.outstandingBalance - a.outstandingBalance));

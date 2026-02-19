@@ -511,6 +511,13 @@ const CollectionDetails = () => {
         chequeDate: '', bankName: '', remarks: '',
         driverName: '', mgr: '', invoiceNumber: '', creditDate: ''
       });
+      // Always default to Invoice search mode when opening add form
+      setUseCounterSaleBillSearch(false);
+      setInvoiceSearch('');
+      setSelectedInvoice(null);
+      setInvoiceSearchResults([]);
+      setCounterSaleBillSearch('');
+      setSelectedCounterSaleBill(null);
     } else if (activeTab === 'bounceReceived') {
       setBounceReceivedForm({
         bouncedChequeId: '',
@@ -1367,9 +1374,19 @@ const CollectionDetails = () => {
       return;
     }
 
-    // Validate cheque number (6 digits)
+    // Validate cheque number (6 digits, not all zeros)
     if (!/^\d{6}$/.test(chequeForm.chequeNumber)) {
       toast.error('Cheque number must be exactly 6 digits');
+      return;
+    }
+    if (/^0+$/.test(chequeForm.chequeNumber)) {
+      toast.error('Cheque number cannot be all zeros');
+      return;
+    }
+
+    // Validate bank name is provided
+    if (!chequeForm.bankName || !chequeForm.bankName.trim()) {
+      toast.error('Please enter the bank name');
       return;
     }
 
@@ -1910,9 +1927,19 @@ const CollectionDetails = () => {
       return;
     }
 
-    // Validate cheque number is exactly 6 digits
+    // Validate cheque number is exactly 6 digits and not all zeros
     if (chequeAmount > 0 && !/^\d{6}$/.test(creditReceivedForm.chequeNumber)) {
       toast.error('Cheque number must be exactly 6 digits');
+      return;
+    }
+    if (chequeAmount > 0 && /^0+$/.test(creditReceivedForm.chequeNumber)) {
+      toast.error('Cheque number cannot be all zeros');
+      return;
+    }
+
+    // Validate bank name when cheque is used
+    if (chequeAmount > 0 && (!creditReceivedForm.bankName || !creditReceivedForm.bankName.trim())) {
+      toast.error('Please enter bank name for the cheque');
       return;
     }
 
@@ -2621,6 +2648,18 @@ const CollectionDetails = () => {
       
       if (response.success) {
         // ============================================
+        // SHOW BACKEND WARNINGS (cheque creation failures, etc.)
+        // ============================================
+        if (response.warnings && response.warnings.length > 0) {
+          response.warnings.forEach((warning, idx) => {
+            setTimeout(() => {
+              toast.error(warning, { duration: 8000, icon: '⚠️' });
+            }, idx * 500);
+          });
+          console.warn('[Save] Backend returned warnings:', response.warnings);
+        }
+
+        // ============================================
         // STEP 1: Record Bounce Recovery entries to ChequeManagement
         // ============================================
         if (bounceReceivedAllocations.length > 0) {
@@ -2638,7 +2677,7 @@ const CollectionDetails = () => {
                 console.log(`[BounceRecovery] Recorded recovery for cheque ${allocation.bouncedChequeNumber}:`, result);
               } catch (recoveryError) {
                 console.error(`[BounceRecovery] Failed to record recovery for cheque ${allocation.bouncedChequeNumber}:`, recoveryError);
-                // Continue with other recoveries, don't fail the whole save
+                toast.error(`⚠️ Bounce recovery failed for cheque ${allocation.bouncedChequeNumber}: ${recoveryError.message || 'Unknown error'}`, { duration: 8000 });
               }
             }
           }
@@ -2729,46 +2768,12 @@ const CollectionDetails = () => {
         console.log('  - Bounce Received Cheques: 0 (handled by recordBounceRecovery)');
         console.log('[Cheque] All Cheques Details:', JSON.stringify(allCheques, null, 2));
         
-        // Create all cheques in Cheque Management
+        // Cheque creation is now handled ENTIRELY by the backend's autoCreateChequesFromAllocations
+        // which runs inside updateCollectionDetails. This prevents the dual-creation duplicate bug
+        // where both frontend and backend tried to create the same cheques.
         if (allCheques.length > 0) {
-          try {
-            console.log('[Cheque] Creating cheques in Cheque Management...');
-            
-            const chequeResults = [];
-            for (const cheque of allCheques) {
-              try {
-                const result = await createCheque(cheque);
-                chequeResults.push({ success: true, chequeNumber: cheque.chequeNumber, result });
-                console.log(`[OK] Created cheque ${cheque.chequeNumber}`);
-              } catch (chequeError) {
-                chequeResults.push({ success: false, chequeNumber: cheque.chequeNumber, error: chequeError.message });
-                console.error(`[ERR] Failed to create cheque ${cheque.chequeNumber}:`, chequeError.message);
-              }
-            }
-            
-            const successCount = chequeResults.filter(r => r.success).length;
-            const failCount = chequeResults.filter(r => !r.success).length;
-            
-            console.log(`[Summary] Cheque Creation: ${successCount} succeeded, ${failCount} failed`);
-            
-            if (failCount > 0) {
-              const failedCheques = chequeResults.filter(r => !r.success);
-              console.error('[ERR] Failed cheques:', failedCheques);
-              
-              const duplicates = failedCheques.filter(f => f.error && (f.error.includes('duplicate') || f.error.includes('E11000')));
-              if (duplicates.length > 0) {
-                toast.warning(`Allocations saved! ${successCount} new cheques added. ${duplicates.length} cheque(s) already exist in system.`);
-              } else {
-                toast.warning(`Allocations saved! ${successCount} cheques added, ${failCount} failed. Check console for details.`);
-              }
-            } else {
-              console.log('[OK] All cheques created in Cheque Management');
-              toast.success(`All allocations saved successfully! ${successCount} cheques added to Cheque Management.`);
-            }
-          } catch (chequeError) {
-            console.error('[ERR] Error creating cheques:', chequeError);
-            toast.warning('Allocations saved but some cheques could not be added to Cheque Management');
-          }
+          console.log(`[Cheque] ${allCheques.length} cheques will be auto-created by backend (no frontend creation needed)`);
+          toast.success(`All allocations saved successfully! ${allCheques.length} cheque(s) auto-synced to Cheque Management.`);
         } else {
           toast.success('All allocations saved successfully!');
         }
@@ -3392,7 +3397,7 @@ const CollectionDetails = () => {
                     <div className={`rounded p-1.5 text-center ${calculatedVariance >= 0 ? 'bg-green-50' : 'bg-red-50'}`}>
                       <div className="text-slate-400 text-[10px]">Variance</div>
                       <div className={`font-bold ${calculatedVariance >= 0 ? 'text-green-700' : 'text-red-700'}`}>
-                        {calculatedVariance > 0 ? '-' : calculatedVariance < 0 ? '+' : ''}{formatCurrency(Math.abs(calculatedVariance))}
+                        {formatCurrency(Math.abs(calculatedVariance))}
                       </div>
                     </div>
                   );
@@ -5232,7 +5237,7 @@ const CollectionDetails = () => {
                     <div className={`text-center rounded p-3 border ${dayWiseShort > 0 ? 'bg-slate-100 border-slate-200' : 'bg-slate-100 border-slate-200'}`}>
                       <div className="text-slate-500 text-xs font-medium">Day-Wise Short/More</div>
                       <div className={`font-bold text-xl ${dayWiseShort > 0 ? 'text-slate-600' : 'text-slate-600'}`}>
-                        {dayWiseShort > 0 ? '-' : dayWiseShort < 0 ? '+' : ''}{formatPcs(Math.abs(dayWiseShort))}
+                        {formatPcs(Math.abs(dayWiseShort))}
                       </div>
                       <div className="text-xs text-slate-400 mt-1">
                         {dayWiseShort > 0 ? 'Short (Missing)' : dayWiseShort < 0 ? 'More (Excess)' : 'Balanced'}
@@ -5241,7 +5246,7 @@ const CollectionDetails = () => {
                     <div className={`text-center rounded p-3 border ${cumulativeShort > 0 ? 'bg-slate-100 border-slate-200' : 'bg-slate-100 border-slate-200'}`}>
                       <div className="text-slate-500 text-xs font-medium">Cumulative Short/More</div>
                       <div className={`font-bold text-xl ${cumulativeShort > 0 ? 'text-slate-600' : 'text-slate-600'}`}>
-                        {cumulativeShort > 0 ? '-' : cumulativeShort < 0 ? '+' : ''}{formatPcs(Math.abs(cumulativeShort))}
+                        {formatPcs(Math.abs(cumulativeShort))}
                       </div>
                       <div className="text-xs text-slate-400 mt-1">
                         {cumulativeShort > 0 ? 'Total Pending Recovery' : cumulativeShort < 0 ? 'Excess with Driver' : 'All Clear'}
@@ -5332,7 +5337,7 @@ const CollectionDetails = () => {
                           <div className={`text-center rounded p-3 border ${previewDayWiseShort > 0 ? 'bg-red-50 border-red-300' : previewDayWiseShort < 0 ? 'bg-green-50 border-green-300' : 'bg-slate-100 border-slate-200'}`}>
                             <div className="text-slate-500 text-xs font-medium">Day-Wise Short/More (Preview)</div>
                             <div className={`font-bold text-xl ${previewDayWiseShort > 0 ? 'text-red-600' : previewDayWiseShort < 0 ? 'text-green-600' : 'text-slate-600'}`}>
-                              {previewDayWiseShort > 0 ? '-' : previewDayWiseShort < 0 ? '+' : ''}{formatPcs(Math.abs(previewDayWiseShort))}
+                              {formatPcs(Math.abs(previewDayWiseShort))}
                             </div>
                             <div className="text-xs text-slate-400 mt-1">
                               {previewDayWiseShort > 0 ? 'Short (Driver owes bottles)' : previewDayWiseShort < 0 ? 'More (Excess returned)' : 'Balanced'}

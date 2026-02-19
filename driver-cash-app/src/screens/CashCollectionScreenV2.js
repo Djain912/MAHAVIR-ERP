@@ -2021,9 +2021,9 @@ export default function CashCollectionScreenV2({ route, navigation }) {
                   style={styles.productItem}
                   onPress={() => addBillCancelItem(product)}
                 >
-                  <Text style={styles.productName}>{product.brandFullName || product.brand || product.name}</Text>
-                  {product.code && <Text style={styles.productCode}>Code: {product.code}</Text>}
-                  {product.purchaseRate && <Text style={styles.productPrice}>₹{product.purchaseRate}</Text>}
+                  <Text style={styles.productName}>{product.brandFullName || product.brand || product.name || ''}</Text>
+                  {!!product.code && <Text style={styles.productCode}>Code: {product.code}</Text>}
+                  {product.purchaseRate != null && <Text style={styles.productPrice}>₹{product.purchaseRate}</Text>}
                 </TouchableOpacity>
               ))}
             </ScrollView>

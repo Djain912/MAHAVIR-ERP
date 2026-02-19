@@ -9,6 +9,7 @@ import Product from '../models/Product.js';
 import CashManagement from '../models/CashManagement.js';
 import ChequeManagement from '../models/ChequeManagement.js';
 import CreditManagement from '../models/CreditManagement.js';
+import CashCollection from '../models/CashCollection.js';
 import Retailer from '../models/Retailer.js';
 import Wholesaler from '../models/Wholesaler.js';
 import Driver from '../models/Driver.js';
@@ -49,19 +50,15 @@ const generateCounterSaleBillPDF = async (order, customer) => {
         return reject(new Error('Customer data is required'));
       }
 
-      const itemCount = order.items.length;
-      const isCompact = itemCount <= 8; // Compact mode for 8 or fewer items
-      
-      // Calculate page height based on items (compact for small bills)
-      // Minimum ~420pt (about 50% of A4 841pt), max full A4
-      const baseHeight = 280; // Header + footer space
-      const itemHeight = 16; // Height per item row
-      const calculatedHeight = baseHeight + (itemCount * itemHeight) + 80; // +80 for summary
-      const pageHeight = isCompact ? Math.min(Math.max(calculatedHeight, 420), 600) : 841;
-      
+      // Collect bill-cancelled items
+      const cancelledItems = order.billCancelItems || order.picklistCollection?.billCancelItems || [];
+      const hasCancellations = cancelledItems.length > 0;
+
+      // Full A4 portrait (595 x 841 pt), start content from top
       const doc = new PDFDocument({ 
-        margin: 30, 
-        size: [595, pageHeight], // A4 width, dynamic height
+        margin: 0,
+        size: 'A4',
+        layout: 'portrait',
         info: {
           Title: `Counter Sale Bill - ${order.orderNumber}`,
           Author: 'Mahavir Enterprise',
@@ -75,156 +72,189 @@ const generateCounterSaleBillPDF = async (order, customer) => {
 
       doc.pipe(writeStream);
 
-      let y = 25;
-      const leftMargin = 30;
-      const rightEdge = 565;
-      const contentWidth = rightEdge - leftMargin;
+      // Layout constants
+      const LM = 30;          // left margin
+      const RM = 565;         // right edge
+      const CW = RM - LM;    // content width = 535
+      let y = 20;             // start from very top of page
 
-      // ============ HEADER SECTION ============
-      // Company Name Box
-      doc.rect(leftMargin, y, contentWidth, 45).stroke('#000');
-      doc.fontSize(16).font('Helvetica-Bold').fillColor('#000').text('MAHAVIR ENTERPRISE', leftMargin, y + 8, { align: 'center', width: contentWidth });
-      doc.fontSize(9).font('Helvetica').text('Coca-Cola Authorized Distributor | Contact: 0504233283', leftMargin, y + 28, { align: 'center', width: contentWidth });
-      y += 50;
+      // Helper: draw currency without rupee symbol (Helvetica can't render it)
+      const fmtAmt = (n) => `Rs.${Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
 
-      // Invoice Title Bar
-      doc.rect(leftMargin, y, contentWidth, 20).fill('#1e293b');
-      doc.fontSize(11).font('Helvetica-Bold').fillColor('#fff').text('COUNTER SALE INVOICE', leftMargin, y + 5, { align: 'center', width: contentWidth });
-      y += 25;
+      // ============ HEADER ============
+      doc.rect(LM, y, CW, 44).stroke('#000');
+      doc.fontSize(16).font('Helvetica-Bold').fillColor('#000')
+        .text('MAHAVIR ENTERPRISE', LM, y + 7, { align: 'center', width: CW });
+      doc.fontSize(8.5).font('Helvetica')
+        .text('Coca-Cola Authorized Distributor  |  Contact: 0504233283', LM, y + 28, { align: 'center', width: CW });
+      y += 49;
 
-      // Invoice Details Row
-      doc.fontSize(8).font('Helvetica-Bold').fillColor('#000');
-      const col1 = leftMargin, col2 = leftMargin + 130, col3 = leftMargin + 280, col4 = leftMargin + 400;
-      
-      doc.text('Invoice No:', col1, y);
-      doc.text('Date:', col2, y);
-      doc.text('Time:', col3, y);
-      doc.text('Status:', col4, y);
-      
-      doc.font('Helvetica').fontSize(8);
-      doc.text(order.orderNumber, col1, y + 10);
-      doc.text(new Date(order.approvedAt || order.createdAt).toLocaleDateString('en-IN'), col2, y + 10);
-      doc.text(new Date(order.approvedAt || order.createdAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }), col3, y + 10);
-      
-      // Status badge
+      // Invoice title bar
+      doc.rect(LM, y, CW, 18).fill('#1e293b');
+      doc.fontSize(10).font('Helvetica-Bold').fillColor('#fff')
+        .text('COUNTER SALE INVOICE', LM, y + 4, { align: 'center', width: CW });
+      doc.fillColor('#000');
+      y += 22;
+
+      // Invoice details row  — 4 columns: Invoice No | Date+Time | Status | Type
+      const c1 = LM, c2 = LM + 135, c3 = LM + 310, c4 = LM + 415;
+      doc.fontSize(7.5).font('Helvetica-Bold').fillColor('#374151');
+      doc.text('Invoice No:', c1, y);
+      doc.text('Date & Time:', c2, y);
+      doc.text('Status:', c3, y);
+      doc.text('Type:', c4, y);
+
+      const orderDt = new Date(order.approvedAt || order.createdAt);
+      const dateStr = orderDt.toLocaleDateString('en-IN');
+      const timeStr = orderDt.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+
+      doc.font('Helvetica').fontSize(7.5).fillColor('#111');
+      doc.text(order.orderNumber, c1, y + 10);
+      doc.text(`${dateStr}  ${timeStr}`, c2, y + 10);
+
       const status = order.paymentStatus || 'Unpaid';
       const statusColor = status === 'Paid' ? '#059669' : status === 'Partial' ? '#d97706' : '#dc2626';
-      doc.fontSize(8).font('Helvetica-Bold').fillColor(statusColor).text(status.toUpperCase(), col4, y + 10);
-      
-      y += 25;
+      doc.fontSize(7.5).font('Helvetica-Bold').fillColor(statusColor).text(status.toUpperCase(), c3, y + 10);
 
-      // Customer Details Box
-      doc.rect(leftMargin, y, contentWidth, 35).fill('#f8fafc').stroke('#e2e8f0');
-      doc.fontSize(8).font('Helvetica-Bold').fillColor('#1e293b').text('BILL TO:', leftMargin + 5, y + 5);
-      doc.font('Helvetica').fontSize(8).fillColor('#374151');
-      doc.text(`${customer.name || order.customerName || 'Walk-in Customer'}`, leftMargin + 50, y + 5);
-      doc.text(`Phone: ${customer.phone || order.customerPhone || 'N/A'}`, leftMargin + 5, y + 18);
-      doc.text(`Type: ${customer.customerType || order.customerType || 'Customer'}`, leftMargin + 150, y + 18);
-      if (customer.address) {
-        doc.text(`Address: ${customer.address.substring(0, 50)}`, leftMargin + 280, y + 18);
-      }
-      y += 40;
+      const custType = customer.customerType || order.customerType || 'Customer';
+      doc.fontSize(7.5).font('Helvetica-Bold').fillColor('#1e293b').text(custType, c4, y + 10);
+      y += 26;
+
+      // Customer box — Phone extreme left, BILL TO name bold+bigger extreme right
+      doc.rect(LM, y, CW, 32).fill('#f8fafc').stroke('#e2e8f0');
+      // Phone on the far left
+      doc.fontSize(7.5).font('Helvetica-Bold').fillColor('#374151').text('Phone:', LM + 5, y + 11);
+      doc.font('Helvetica').fillColor('#374151').text(`${customer.phone || order.customerPhone || 'N/A'}`, LM + 42, y + 11);
+      // BILL TO label + name bold and slightly bigger on the far right
+      const billToName = `${customer.name || order.customerName || 'Walk-in Customer'}`;
+      doc.fontSize(7.5).font('Helvetica-Bold').fillColor('#1e293b').text('BILL TO:', LM + CW - 240, y + 5, { width: 235, align: 'right' });
+      doc.fontSize(9).font('Helvetica-Bold').fillColor('#1e293b').text(billToName, LM + CW - 240, y + 16, { width: 235, align: 'right' });
+      y += 37;
 
       // ============ ITEMS TABLE ============
-      // Table Header
-      const tableCol = {
-        sno: leftMargin,
-        code: leftMargin + 25,
-        name: leftMargin + 85,
-        qty: leftMargin + 280,
-        price: leftMargin + 330,
-        amount: leftMargin + 410
+      const tc = {
+        sno:    LM,
+        code:   LM + 28,
+        name:   LM + 95,
+        qty:    LM + 330,
+        price:  LM + 375,
+        amount: LM + 445
       };
 
-      doc.rect(leftMargin, y, contentWidth, 16).fill('#1e293b');
-      doc.fontSize(7).font('Helvetica-Bold').fillColor('#fff');
-      doc.text('#', tableCol.sno + 3, y + 4);
-      doc.text('Code', tableCol.code, y + 4);
-      doc.text('Product Name', tableCol.name, y + 4);
-      doc.text('Qty', tableCol.qty, y + 4);
-      doc.text('Price', tableCol.price, y + 4);
-      doc.text('Amount', tableCol.amount, y + 4);
-      y += 16;
+      // Table header
+      doc.rect(LM, y, CW, 15).fill('#1e293b');
+      doc.fontSize(7.5).font('Helvetica-Bold').fillColor('#fff');
+      doc.text('#',            tc.sno + 3,  y + 4);
+      doc.text('Code',         tc.code,     y + 4);
+      doc.text('Product Name', tc.name,     y + 4);
+      doc.text('Qty',          tc.qty,      y + 4);
+      doc.text('Price',        tc.price,    y + 4);
+      doc.text('Amount',       tc.amount,   y + 4);
+      y += 15;
 
-      // Table Rows
       let totalQty = 0;
-      doc.font('Helvetica').fontSize(7).fillColor('#374151');
-      
-      order.items.forEach((item, index) => {
-        const qty = item.quantity || 0;
-        const price = item.pricePerUnit || 0;
+      let rowIdx = 0;
+
+      // Regular items
+      order.items.forEach((item) => {
+        const qty    = item.quantity || 0;
+        const price  = item.pricePerUnit || 0;
         const amount = qty * price;
         totalQty += qty;
 
-        // Alternate row background
-        if (index % 2 === 0) {
-          doc.rect(leftMargin, y, contentWidth, 14).fill('#f9fafb');
-        }
-
-        doc.fillColor('#374151');
-        doc.text((index + 1).toString(), tableCol.sno + 3, y + 3);
-        doc.text((item.productCode || '-').substring(0, 12), tableCol.code, y + 3);
-        doc.text((item.productName || '-').substring(0, 35), tableCol.name, y + 3);
-        doc.text(qty.toString(), tableCol.qty, y + 3);
-        doc.text(`₹${price.toFixed(0)}`, tableCol.price, y + 3);
-        doc.font('Helvetica-Bold').text(`₹${amount.toFixed(0)}`, tableCol.amount, y + 3);
+        if (rowIdx % 2 === 0) doc.rect(LM, y, CW, 14).fill('#f9fafb');
+        doc.fontSize(8).font('Helvetica').fillColor('#374151');
+        doc.text((rowIdx + 1).toString(),                       tc.sno + 3,  y + 3);
+        doc.text((item.productCode || '-').substring(0, 14),    tc.code,     y + 3);
+        doc.text((item.productName || '-').substring(0, 38),    tc.name,     y + 3);
+        doc.text(qty.toString(),                                 tc.qty,      y + 3);
+        doc.text(fmtAmt(price),                                  tc.price,    y + 3);
+        doc.font('Helvetica-Bold').text(fmtAmt(amount),         tc.amount,   y + 3);
         doc.font('Helvetica');
-
         y += 14;
+        rowIdx++;
       });
 
-      // Table bottom border
-      doc.moveTo(leftMargin, y).lineTo(rightEdge, y).stroke('#e2e8f0');
-      y += 5;
+      // Bill-cancelled items section
+      if (hasCancellations) {
+        // Section divider
+        doc.moveTo(LM, y).lineTo(RM, y).stroke('#e2e8f0');
+        y += 3;
+        doc.rect(LM, y, CW, 13).fill('#fef2f2');
+        doc.fontSize(7.5).font('Helvetica-Bold').fillColor('#dc2626')
+          .text('BILL CANCELLED ITEMS', LM + 3, y + 3, { width: CW });
+        y += 13;
 
-      // ============ SUMMARY SECTION ============
-      // Items & Quantity Summary
-      doc.fontSize(8).font('Helvetica').fillColor('#6b7280');
-      doc.text(`Total Items: ${order.items.length}`, leftMargin, y);
-      doc.text(`Total Qty: ${totalQty}`, leftMargin + 100, y);
-      y += 15;
+        cancelledItems.forEach((item) => {
+          const qty    = item.quantity || 0;
+          const price  = item.pricePerUnit || item.price || 0;
+          const amount = qty * price;
 
-      // Grand Total Box
-      doc.rect(leftMargin + 300, y, 235, 28).fill('#1e293b');
-      doc.fontSize(12).font('Helvetica-Bold').fillColor('#fff');
-      doc.text('GRAND TOTAL:', leftMargin + 310, y + 8);
-      doc.fontSize(14).text(`₹${(order.totalAmount || 0).toLocaleString('en-IN')}`, leftMargin + 430, y + 7);
-      y += 35;
-
-      // Payment Status Section
-      if (order.paymentStatus === 'Paid') {
-        doc.rect(leftMargin, y, 100, 18).fill('#dcfce7').stroke('#22c55e');
-        doc.fontSize(9).font('Helvetica-Bold').fillColor('#166534').text('✓ PAID', leftMargin + 30, y + 4);
-      } else if (order.paymentStatus === 'Partial') {
-        const paidAmount = (order.paymentDetails || []).reduce((sum, p) => sum + (p.amount || 0), 0);
-        const balance = order.totalAmount - paidAmount;
-        doc.fontSize(8).font('Helvetica').fillColor('#d97706');
-        doc.text(`Paid: ₹${paidAmount.toLocaleString('en-IN')} | Balance Due: ₹${balance.toLocaleString('en-IN')}`, leftMargin, y + 2);
-      } else {
-        doc.rect(leftMargin, y, 120, 18).fill('#fef2f2').stroke('#ef4444');
-        doc.fontSize(9).font('Helvetica-Bold').fillColor('#dc2626').text('CREDIT - UNPAID', leftMargin + 15, y + 4);
+          if (rowIdx % 2 === 0) doc.rect(LM, y, CW, 14).fill('#fff5f5');
+          doc.fontSize(8).font('Helvetica').fillColor('#9b2222');
+          doc.text((rowIdx + 1).toString(),                             tc.sno + 3,  y + 3);
+          doc.text((item.productCode || item.itemCode || '-').substring(0, 14), tc.code, y + 3);
+          doc.text((item.productName || item.itemName || '-').substring(0, 38), tc.name, y + 3);
+          doc.text(`(${qty})`,                                          tc.qty,      y + 3);
+          doc.text(fmtAmt(price),                                       tc.price,    y + 3);
+          doc.font('Helvetica-Bold').fillColor('#dc2626')
+            .text(`-${fmtAmt(amount)}`,                                tc.amount,   y + 3);
+          doc.font('Helvetica').fillColor('#9b2222');
+          y += 14;
+          rowIdx++;
+        });
       }
-      y += 25;
 
-      // ============ FOOTER SECTION ============
-      doc.moveTo(leftMargin, y).lineTo(rightEdge, y).stroke('#e2e8f0');
-      y += 8;
-      
+      // Table bottom line
+      doc.moveTo(LM, y).lineTo(RM, y).stroke('#e2e8f0');
+      y += 6;
+
+      // ============ SUMMARY ============
+      doc.fontSize(7.5).font('Helvetica').fillColor('#6b7280');
+      doc.text(`Total Items: ${order.items.length}`, LM, y);
+      doc.text(`Total Qty: ${totalQty}`, LM + 110, y);
+      if (hasCancellations) {
+        const cancelQty = cancelledItems.reduce((s, i) => s + (i.quantity || 0), 0);
+        const cancelAmt = cancelledItems.reduce((s, i) => s + ((i.quantity || 0) * (i.pricePerUnit || i.price || 0)), 0);
+        doc.fillColor('#dc2626').text(`Cancelled: ${cancelQty} items  -${fmtAmt(cancelAmt)}`, LM + 260, y);
+        doc.fillColor('#6b7280');
+      }
+      y += 14;
+
+      // Grand total box
+      doc.rect(LM + 290, y, 245, 26).fill('#1e293b');
+      doc.fontSize(11).font('Helvetica-Bold').fillColor('#fff');
+      doc.text('GRAND TOTAL:', LM + 300, y + 7);
+      doc.fontSize(13).text(fmtAmt(order.totalAmount || 0), LM + 415, y + 6);
+      y += 32;
+
+      // Payment status
+      if (order.paymentStatus === 'Paid') {
+        doc.rect(LM, y, 100, 16).fill('#dcfce7').stroke('#22c55e');
+        doc.fontSize(8).font('Helvetica-Bold').fillColor('#166534').text('  PAID', LM + 20, y + 3);
+      } else if (order.paymentStatus === 'Partial') {
+        const paidAmt = (order.paymentDetails || []).reduce((s, p) => s + (p.amount || 0), 0);
+        doc.fontSize(7.5).font('Helvetica').fillColor('#d97706');
+        doc.text(`Paid: ${fmtAmt(paidAmt)}  |  Balance: ${fmtAmt((order.totalAmount || 0) - paidAmt)}`, LM, y + 3);
+      } else {
+        doc.rect(LM, y, 130, 16).fill('#fef2f2').stroke('#ef4444');
+        doc.fontSize(8).font('Helvetica-Bold').fillColor('#dc2626').text('  CREDIT - UNPAID', LM + 12, y + 3);
+      }
+      y += 22;
+
+      // ============ FOOTER ============
+      doc.moveTo(LM, y).lineTo(RM, y).stroke('#e2e8f0');
+      y += 7;
       doc.fontSize(7).font('Helvetica').fillColor('#6b7280');
-      doc.text('Thank you for your business!', leftMargin, y, { align: 'center', width: contentWidth });
-      doc.text('MAHAVIR ENTERPRISE - Your Trusted Coca-Cola Distributor', leftMargin, y + 10, { align: 'center', width: contentWidth });
-      doc.fontSize(6).text(`Generated: ${new Date().toLocaleString('en-IN')}`, leftMargin, y + 22, { align: 'center', width: contentWidth });
+      doc.text('Thank you for your business!', LM, y, { align: 'center', width: CW });
+      doc.text('MAHAVIR ENTERPRISE - Your Trusted Coca-Cola Distributor', LM, y + 10, { align: 'center', width: CW });
+      doc.fontSize(6).text(`Generated: ${new Date().toLocaleString('en-IN')}`, LM, y + 20, { align: 'center', width: CW });
 
       doc.end();
 
       writeStream.on('finish', () => {
-        resolve({
-          fileName,
-          filePath,
-          relativePath: `/uploads/counter-sale-bills/${fileName}`
-        });
+        resolve({ fileName, filePath, relativePath: `/uploads/counter-sale-bills/${fileName}` });
       });
-
       writeStream.on('error', (err) => {
         reject(new Error(`Failed to write PDF file: ${err.message}`));
       });
@@ -1026,7 +1056,30 @@ export const markOrderPaid = async (req, res) => {
 
     // Calculate already paid amount from paymentDetails
     const alreadyPaid = (order.paymentDetails || []).reduce((sum, p) => sum + (p.amount || 0), 0);
-    const remainingToPay = order.totalAmount - alreadyPaid;
+
+    // Fetch total bill-cancelled amount for this order — these reduce what's owed
+    let totalBillCancelAmount = 0;
+    try {
+      const cashCollections = await CashCollection.find({
+        $or: [
+          { 'billCancelledAllocations.counterSaleOrderId': order._id.toString() },
+          { 'billCancelledAllocations.orderNumber': order.orderNumber }
+        ]
+      }).lean();
+      for (const cc of cashCollections) {
+        for (const alloc of (cc.billCancelledAllocations || [])) {
+          const matchId = alloc.counterSaleOrderId === order._id.toString();
+          const matchNum = alloc.orderNumber === order.orderNumber;
+          if (matchId || matchNum) {
+            totalBillCancelAmount += parseFloat(alloc.cancelledAmount || 0);
+          }
+        }
+      }
+    } catch (bcErr) {
+      console.warn('Could not fetch bill cancel amount in markOrderPaid:', bcErr.message);
+    }
+
+    const remainingToPay = order.totalAmount - alreadyPaid - totalBillCancelAmount;
     
     // Get the credit management record (may not exist for orders approved before credit integration)
     let creditRecord = null;
@@ -1514,6 +1567,31 @@ export const getOrderById = async (req, res) => {
     order.customerPhone = order.customerId?.phone || 'N/A';
     order.customerType = order.customerId?.customerType || 'N/A';
 
+    // Fetch total bill-cancelled amount for this order from CashCollection
+    try {
+      const cashCollections = await CashCollection.find({
+        $or: [
+          { 'billCancelledAllocations.counterSaleOrderId': order._id.toString() },
+          { 'billCancelledAllocations.orderNumber': order.orderNumber }
+        ]
+      }).lean();
+
+      let totalBillCancelAmount = 0;
+      for (const cc of cashCollections) {
+        for (const alloc of (cc.billCancelledAllocations || [])) {
+          const matchId = alloc.counterSaleOrderId === order._id.toString();
+          const matchNum = alloc.orderNumber === order.orderNumber;
+          if (matchId || matchNum) {
+            totalBillCancelAmount += parseFloat(alloc.cancelledAmount || 0);
+          }
+        }
+      }
+      order.totalBillCancelAmount = totalBillCancelAmount;
+    } catch (bcErr) {
+      console.warn('Could not fetch bill cancel amount for order:', bcErr.message);
+      order.totalBillCancelAmount = 0;
+    }
+
     res.json({
       success: true,
       order
@@ -1615,6 +1693,62 @@ export const regenerateBillPdf = async (req, res) => {
         }
       }
     }
+
+    // Fetch bill cancel items from CashCollection for this specific order
+    let billCancelItems = [];
+    let totalBillCancelAmount = 0;
+    try {
+      const cashCollections = await CashCollection.find({
+        $or: [
+          { 'counterSalesCollection.billCancelItems.orderId': order._id },
+          { 'counterSalesCollection.billCancelItems.orderNumber': order.orderNumber },
+          { 'billCancelledAllocations.counterSaleOrderId': order._id.toString() },
+          { 'billCancelledAllocations.orderNumber': order.orderNumber }
+        ]
+      }).lean();
+
+      for (const cc of cashCollections) {
+        // From counterSalesCollection.billCancelItems
+        const csBillCancels = (cc.counterSalesCollection?.billCancelItems || []).filter(item => {
+          const itemOrderId = item.orderId?.toString();
+          const itemOrderNum = item.orderNumber;
+          return itemOrderId === order._id.toString() || itemOrderNum === order.orderNumber;
+        });
+        billCancelItems.push(...csBillCancels);
+
+        // From billCancelledAllocations (aggregate level)
+        const bcAllocs = (cc.billCancelledAllocations || []).filter(a => {
+          return a.counterSaleOrderId === order._id.toString() || a.orderNumber === order.orderNumber;
+        });
+        for (const alloc of bcAllocs) {
+          if (alloc.cancelledAmount && billCancelItems.length === 0) {
+            // If no item-level detail, add a summary entry
+            billCancelItems.push({
+              productName: 'Bill Cancelled',
+              productCode: '-',
+              quantity: 1,
+              price: alloc.cancelledAmount,
+              total: alloc.cancelledAmount,
+              reason: alloc.remarks || 'Bill Cancelled'
+            });
+          }
+          totalBillCancelAmount += alloc.cancelledAmount || 0;
+        }
+      }
+
+      // Calculate total from item-level data if available
+      if (billCancelItems.length > 0 && totalBillCancelAmount === 0) {
+        totalBillCancelAmount = billCancelItems.reduce((sum, item) => sum + (item.total || (item.quantity || 0) * (item.price || 0)), 0);
+      }
+
+      console.log(`📋 Found ${billCancelItems.length} bill cancel items for order ${order.orderNumber}, total: ${totalBillCancelAmount}`);
+    } catch (bcErr) {
+      console.warn('Could not fetch bill cancel items:', bcErr.message);
+    }
+
+    // Attach bill cancel items to the order object for PDF generation
+    order.billCancelItems = billCancelItems;
+    order.totalBillCancelAmount = totalBillCancelAmount;
 
     // Generate new PDF
     const customer = order.customerId;

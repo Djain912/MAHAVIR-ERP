@@ -17,7 +17,8 @@ import {
   downloadBillPdf,
   regenerateBillPdf,
   adminCreateOrder,
-  getAllCustomers
+  getAllCustomers,
+  deleteOrder
 } from '../controllers/counterSaleOrderController.js';
 import { authenticate, authorize } from '../middlewares/auth.js';
 
@@ -48,5 +49,8 @@ router.get('/admin/customers', authenticate, authorize('Admin', 'Supervisor'), g
 // Bill PDF routes
 router.get('/admin/orders/:id/bill', authenticate, authorize('Admin', 'Supervisor'), downloadBillPdf);
 router.post('/admin/orders/:id/regenerate-bill', authenticate, authorize('Admin', 'Supervisor'), regenerateBillPdf);
+
+// Delete order (soft-delete with credit reversal + stock restore)
+router.delete('/admin/orders/:id/delete', authenticate, authorize('Admin', 'Supervisor'), deleteOrder);
 
 export default router;

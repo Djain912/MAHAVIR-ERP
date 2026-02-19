@@ -308,8 +308,13 @@ const ChequeManagement = () => {
       
       const success = result?.success || 0;
       const failed = result?.failed || 0;
+      const warnings = result?.warnings || [];
       
-      alert(`Updated ${success} cheques successfully${failed > 0 ? `, ${failed} failed` : ''}`);
+      let msg = `Updated ${success} cheques successfully${failed > 0 ? `, ${failed} failed` : ''}`;
+      if (warnings.length > 0) {
+        msg += `\n\n⚠️ Warnings:\n${warnings.join('\n')}`;
+      }
+      alert(msg);
       
       setShowBulkModal(false);
       setBulkRemarks('');
@@ -359,7 +364,12 @@ const ChequeManagement = () => {
       console.log('[Bounce] Result:', result);
       
       if (result.success) {
-        alert('Cheque marked as bounced successfully!');
+        const warnings = result.warnings || [];
+        if (warnings.length > 0) {
+          alert(`Cheque marked as bounced!\n\n⚠️ Warnings:\n${warnings.join('\n')}`);
+        } else {
+          alert('Cheque marked as bounced successfully!');
+        }
         setShowBounceModal(false);
         setSelectedChequeForBounce(null);
         loadCheques();

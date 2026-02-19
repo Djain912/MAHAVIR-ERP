@@ -174,10 +174,18 @@ export const updateCollectionDetails = async (req, res, next) => {
       req.user._id
     );
 
+    // Extract warnings if any (set by service layer for non-fatal issues)
+    const warnings = collection._warnings || [];
+    const responseData = { ...collection };
+    delete responseData._warnings;
+
     res.status(200).json({
       success: true,
-      message: 'Collection details updated successfully',
-      data: collection
+      message: warnings.length > 0
+        ? `Collection saved with ${warnings.length} warning(s)`
+        : 'Collection details updated successfully',
+      warnings: warnings.length > 0 ? warnings : undefined,
+      data: responseData
     });
   } catch (error) {
     next(error);

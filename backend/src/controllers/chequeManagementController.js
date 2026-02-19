@@ -84,10 +84,18 @@ export const updateChequeStatus = async (req, res) => {
       remarks
     );
     
+    // Extract credit warnings if any
+    const creditWarnings = cheque._creditWarnings || [];
+    const chequeData = { ...cheque };
+    delete chequeData._creditWarnings;
+    
     res.json({
       success: true,
-      message: `Cheque status updated to ${status}`,
-      cheque
+      message: creditWarnings.length > 0
+        ? `Cheque status updated to ${status} with ${creditWarnings.length} warning(s)`
+        : `Cheque status updated to ${status}`,
+      warnings: creditWarnings.length > 0 ? creditWarnings : undefined,
+      cheque: chequeData
     });
   } catch (error) {
     console.error('Error updating cheque status:', error);
