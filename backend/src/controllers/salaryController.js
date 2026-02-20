@@ -1104,7 +1104,10 @@ export const calculateAllSalaries = async (req, res) => {
       collectionDate: { $gte: startDate, $lte: endDate }
     }).populate('driverLoadId', 'pickListTotals counterSalesTotals').lean();
 
-    const driverSaleQtyMap = {};
+    // Track picklist and counter sale quantities separately per driver
+    // so per-driver commissionSaleSource ('both'|'picklist'|'counter') can pick the right qty
+    const driverPicklistQtyMap = {};
+    const driverCounterQtyMap = {};
     cashCollections.forEach(cc => {
       const dId = cc.driverId?.toString();
       if (!dId) return;
@@ -1127,11 +1130,14 @@ export const calculateAllSalaries = async (req, res) => {
         csBillCancelQty = 0;
       }
 
-      // RGB Reconciliation "Sale" formula: totalPicklistSellQty - picklistBillCancelItems + totalCounterSaleItems - csBillCancelItems
-      const saleQty = Math.floor(picklistSellQty) - Math.floor(picklistBillCancelQty) + Math.floor(counterSaleItemCount) - Math.floor(csBillCancelQty);
+      // Net quantities per sale type (same RGB formula, split)
+      const netPicklistQty = Math.floor(picklistSellQty) - Math.floor(picklistBillCancelQty);
+      const netCounterQty = Math.floor(counterSaleItemCount) - Math.floor(csBillCancelQty);
 
-      if (!driverSaleQtyMap[dId]) driverSaleQtyMap[dId] = 0;
-      driverSaleQtyMap[dId] += saleQty;
+      if (!driverPicklistQtyMap[dId]) driverPicklistQtyMap[dId] = 0;
+      if (!driverCounterQtyMap[dId]) driverCounterQtyMap[dId] = 0;
+      driverPicklistQtyMap[dId] += netPicklistQty;
+      driverCounterQtyMap[dId] += netCounterQty;
     });
 
     // Build attendance map: { employeeId: { present, absent, halfDay, leave, holiday } }
@@ -1204,7 +1210,13 @@ export const calculateAllSalaries = async (req, res) => {
 
       const dailyWageRate = driver.dailyWage || 0;
       const commissionPerUnit = driver.commissionPerUnit || 0;
-      const saleQty = driverSaleQtyMap[empId] || 0;
+      // Pick correct qty based on driver's commissionSaleSource setting
+      const commissionSaleSource = driver.commissionSaleSource || 'both';
+      const picklistQty = driverPicklistQtyMap[empId] || 0;
+      const counterQty = driverCounterQtyMap[empId] || 0;
+      const saleQty = commissionSaleSource === 'picklist' ? picklistQty
+                    : commissionSaleSource === 'counter'  ? counterQty
+                    : picklistQty + counterQty; // 'both'
       const basicAmount = Math.round(dailyWageRate * workingDays);
       const commission = Math.round(commissionPerUnit * saleQty);
       const grossSalary = basicAmount + commission;
@@ -1221,7 +1233,10 @@ export const calculateAllSalaries = async (req, res) => {
         salaryCalcType: 'daily+commission',
         dailyWage: dailyWageRate,
         commissionPerUnit,
+        commissionSaleSource,
         saleQty: Math.round(saleQty * 100) / 100,
+        picklistSaleQty: Math.round(picklistQty * 100) / 100,
+        counterSaleQty: Math.round(counterQty * 100) / 100,
         attendance: {
           totalDays: daysInMonth,
           presentDays: summary.present,

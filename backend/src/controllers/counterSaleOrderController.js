@@ -16,7 +16,8 @@ import Driver from '../models/Driver.js';
 import * as creditService from '../services/creditManagementService.js';
 import { createLedgerEntry } from '../services/creditLedgerService.js';
 import { recordCounterSaleCashPayment } from '../services/cashCollectionService.js';
-import { subtractBoxesPieces, extractPackSize, boxesPiecesToTotalPieces, totalPiecesToBoxesPieces } from '../services/stockService.js';
+import { subtractBoxesPieces, extractPackSize, boxesPiecesToTotalPieces, totalPiecesToBoxesPieces, restoreStockForItems } from '../services/stockService.js';
+import DriverLoad from '../models/DriverLoad.js';
 import jwt from 'jsonwebtoken';
 import PDFDocument from 'pdfkit';
 import fs from 'fs';
@@ -1798,7 +1799,7 @@ export const adminCreateOrder = async (req, res) => {
 
     // Validate all items have prices
     for (const item of items) {
-      if (!item.pricePerUnit || item.pricePerUnit <= 0) {
+      if (item.pricePerUnit === null || item.pricePerUnit === undefined || item.pricePerUnit < 0) {
         return res.status(400).json({
           success: false,
           message: `Price is required for ${item.productName || item.productCode}`
@@ -2212,5 +2213,113 @@ export const getAllCustomers = async (req, res) => {
       success: false,
       message: error.message
     });
+  }
+};
+
+/**
+ * ADMIN: Delete Counter Sale Order (soft-delete)
+ * DELETE /api/counter-sale/admin/orders/:id/delete
+ */
+export const deleteOrder = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { reason } = req.body;
+
+    const order = await CounterSaleOrder.findById(id).populate('customerId');
+    if (!order) {
+      return res.status(404).json({ success: false, message: 'Order not found' });
+    }
+
+    if (order.status === 'Deleted') {
+      return res.status(400).json({ success: false, message: 'Order is already deleted' });
+    }
+
+    const totalPaid = (order.paymentDetails || []).reduce((s, p) => s + (p.amount || 0), 0);
+    if (totalPaid > 0 || (order.paidAmount || 0) > 0) {
+      return res.status(400).json({ success: false, message: `Cannot delete this bill — payment already recorded (₹${Math.max(totalPaid, order.paidAmount || 0)})` });
+    }
+
+    if (order.driverLoadId || order.assignedDriver || (order.deliveryStatus && order.deliveryStatus !== 'NotAssigned')) {
+      return res.status(400).json({ success: false, message: 'Cannot delete this bill — it is assigned to a driver. Remove from dispatch first.' });
+    }
+
+    const warnings = [];
+
+    // Reverse credit entries if order was approved
+    if (order.status === 'Approved' && order.totalAmount > 0) {
+      const customer = order.customerId;
+      const partyId = customer?.originalCustomerId || customer?._id;
+      const partyType = customer?.customerType;
+      if (partyId && partyType) {
+        try {
+          await creditService.addCreditTransaction(partyType, partyId, {
+            transactionType: 'bill_cancelled',
+            amount: order.totalAmount,
+            remarks: `Bill Deleted - ${order.orderNumber}${reason ? ': ' + reason : ''}`,
+            referenceType: 'CounterSaleOrder',
+            referenceId: order._id
+          }, req.user._id);
+        } catch (err) {
+          console.error('Credit reversal failed:', err);
+          warnings.push(`Credit reversal failed: ${err.message}`);
+        }
+
+        try {
+          await createLedgerEntry({
+            customerId: partyId,
+            customerName: customer.name || order.customerName,
+            customerType: partyType,
+            transactionType: 'BILL_CANCELLED',
+            amount: -order.totalAmount,
+            invoiceNumber: order.orderNumber,
+            invoiceDate: order.approvedAt || order.createdAt,
+            paymentMode: null,
+            source: 'COUNTER_SALE_BILL_CANCEL',
+            description: `Bill Deleted - ${order.orderNumber}`,
+            createdBy: req.user._id
+          });
+        } catch (err) {
+          console.error('Ledger entry creation failed:', err);
+          warnings.push(`Ledger entry creation failed: ${err.message}`);
+        }
+      } else {
+        warnings.push('Customer info missing; credit reversal skipped');
+      }
+    }
+
+    // Restore stock if deducted
+    if (order.stockDeducted) {
+      try {
+        const stockItems = (order.items || []).filter(i => i.productCode && parseFloat(i.quantity) > 0).map(i => ({ itemCode: i.productCode, itemName: i.productName, sellQty: parseFloat(i.quantity) }));
+        if (stockItems.length > 0) {
+          const restoreResult = await restoreStockForItems(stockItems);
+          if (restoreResult.errors && restoreResult.errors.length > 0) warnings.push(`Stock restore had ${restoreResult.errors.length} errors`);
+        }
+      } catch (err) {
+        console.error('Stock restore failed:', err);
+        warnings.push(`Stock restore failed: ${err.message}`);
+      }
+    }
+
+    // Delete bill PDF
+    if (order.billPdfPath) {
+      try {
+        const pdfFull = path.join(process.cwd(), order.billPdfPath);
+        if (fs.existsSync(pdfFull)) fs.unlinkSync(pdfFull);
+      } catch (err) {
+        console.warn('Could not delete PDF:', err.message);
+      }
+    }
+
+    order.status = 'Deleted';
+    order.deletedAt = new Date();
+    order.deletedBy = req.user._id;
+    order.deleteReason = reason || 'Deleted by admin';
+    await order.save();
+
+    res.json({ success: true, message: `Order ${order.orderNumber} deleted`, warnings: warnings.length ? warnings : undefined });
+  } catch (error) {
+    console.error('Delete order error:', error);
+    res.status(500).json({ success: false, message: error.message });
   }
 };

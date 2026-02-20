@@ -1665,12 +1665,17 @@ const CollectionDetails = () => {
       
       console.log('[BillCancel Debug] API returned orders:', allOrders.length);
       
-      // Filter by search term
+      // Filter by search term — order number, customer name, or amount
+      const numericTerm = parseFloat(searchTerm);
+      const isAmountSearch = !isNaN(numericTerm) && numericTerm > 0 && /^\d+(\.\d+)?$/.test(searchTerm.trim());
       const filtered = allOrders.filter(order => {
         const orderNum = order.orderNumber || '';
         const custName = order.customerName || '';
-        return orderNum.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        const orderAmt = parseFloat(order.totalAmount || order.grandTotal || 0);
+        const matchesText = orderNum.toLowerCase().includes(searchTerm.toLowerCase()) ||
                custName.toLowerCase().includes(searchTerm.toLowerCase());
+        const matchesAmount = isAmountSearch && Math.abs(orderAmt - numericTerm) < 0.5;
+        return matchesText || matchesAmount;
       }).map(order => {
         console.log('[BillCancel Debug] Mapping order:', {
           _id: order._id,
@@ -4049,329 +4054,191 @@ const CollectionDetails = () => {
               )}
             </div>
 
-            {/* Expanded Add Form for Credit Received */}
+            {/* Compact Add Form for Credit Received */}
             {isAddingNew && activeTab === 'creditReceived' && (
-              <div className="bg-slate-50 border-b-2 border-indigo-200 p-4">
-                <div className="flex items-center justify-between mb-4">
-                  <div className="flex items-center gap-2">
-                    <FaPlus className="text-slate-500" />
-                    <span className="text-sm font-bold text-slate-700">Adding Credit Received</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={handleAddCreditReceived}
-                      className="flex items-center gap-1 px-3 py-1.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 text-xs font-bold"
-                      title="Save (Enter)"
-                    >
-                      <FaCheck /> Save
-                    </button>
-                    <button
-                      onClick={cancelAddingNewEntry}
-                      className="flex items-center gap-1 px-3 py-1.5 bg-slate-400 text-white rounded-lg hover:bg-slate-500 text-xs font-bold"
-                      title="Cancel (Esc)"
-                    >
-                      <FaTimes /> Cancel
-                    </button>
-                  </div>
+              <div className="bg-slate-50 border-b-2 border-indigo-200 p-3">
+                <div className="flex items-center gap-2 mb-2">
+                  <FaPlus className="text-slate-500" />
+                  <span className="text-xs font-bold text-slate-700">Adding Credit Received</span>
+                  <span className="text-xs text-slate-400 ml-1">Tab to move · Enter to save · Esc to cancel</span>
                 </div>
 
-                {/* Search Type Toggle */}
-                <div className="mb-4">
-                  <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-2">Search Type</label>
-                  <div className="flex gap-4">
-                    <label className="flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="radio"
-                        name="creditReceivedSearchType"
-                        checked={!useCounterSaleBillSearch}
-                        onChange={() => {
-                          setUseCounterSaleBillSearch(false);
-                          setSelectedCounterSaleBill(null);
-                          setCounterSaleBillSearch('');
-                          setInvoiceSearch('');
-                          setSelectedInvoice(null);
-                        }}
-                        className="text-slate-500"
-                      />
-                      <span className="text-sm">Invoice (Retailer/Wholesaler)</span>
-                    </label>
-                    <label className="flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="radio"
-                        name="creditReceivedSearchType"
-                        checked={useCounterSaleBillSearch}
-                        onChange={() => {
-                          setUseCounterSaleBillSearch(true);
-                          setSelectedCounterSaleBill(null); // Clear counter sale selection too
-                          setCounterSaleBillSearch('');
-                          setShopSearchTerm('');
-                          setInvoiceSearch('');
-                          setSelectedInvoice(null);
-                        }}
-                        className="text-slate-500"
-                      />
-                      <span className="text-sm text-slate-600 font-medium">Counter Sale Bill</span>
-                    </label>
+                {/* Row 1: Search type + search input + save/cancel */}
+                <div className="grid grid-cols-12 gap-2 mb-2 items-end">
+                  <div className="col-span-2">
+                    <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Search Type</label>
+                    <div className="flex flex-col gap-1">
+                      <label className="flex items-center gap-1 cursor-pointer">
+                        <input type="radio" name="creditReceivedSearchType" checked={!useCounterSaleBillSearch}
+                          onChange={() => { setUseCounterSaleBillSearch(false); setSelectedCounterSaleBill(null); setCounterSaleBillSearch(''); setInvoiceSearch(''); setSelectedInvoice(null); }} />
+                        <span className="text-xs">Invoice</span>
+                      </label>
+                      <label className="flex items-center gap-1 cursor-pointer">
+                        <input type="radio" name="creditReceivedSearchType" checked={useCounterSaleBillSearch}
+                          onChange={() => { setUseCounterSaleBillSearch(true); setSelectedCounterSaleBill(null); setCounterSaleBillSearch(''); setShopSearchTerm(''); setInvoiceSearch(''); setSelectedInvoice(null); }} />
+                        <span className="text-xs">Counter Bill</span>
+                      </label>
+                    </div>
                   </div>
-                </div>
 
-                {/* Invoice Search - Retailer/Wholesaler */}
-                {!useCounterSaleBillSearch && (
-                <div className="mb-4">
-                  <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Search Invoice by Number, Customer Name, or Amount *</label>
-                  <div className="relative">
-                    <input
-                      ref={firstInputRef}
-                      type="text"
-                      value={invoiceSearch}
-                      onChange={(e) => handleInvoiceSearch(e.target.value)}
-                      onFocus={() => invoiceSearch && invoiceSearchResults.length > 0 && setShowInvoiceDropdown(true)}
-                      onKeyDown={handleInvoiceSearchKeyDown}
-                      className="w-full md:w-1/2 border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
-                      placeholder="Type invoice number, customer name, or amount..."
-                    />
-                    {showInvoiceDropdown && invoiceSearchResults.length > 0 && (
-                      <div className="absolute z-20 w-full md:w-1/2 bg-white border border-slate-300 rounded mt-1 max-h-48 overflow-y-auto shadow-lg">
-                        {invoiceSearchResults.map((invoice, idx) => (
-                          <div
-                            key={invoice.invoiceNumber}
-                            onClick={() => handleSelectInvoice(invoice)}
-                            className={`px-3 py-2 cursor-pointer text-sm border-b border-slate-200 ${idx === selectedInvoiceIndex ? 'bg-slate-200' : 'hover:bg-indigo-50/40'}`}
-                          >
-                            <div className="flex justify-between items-center">
-                              <span className="font-bold text-slate-700">{invoice.invoiceNumber}</span>
-                              <span className="text-xs px-1.5 py-0.5 bg-slate-200 rounded">{invoice.customerType}</span>
-                            </div>
-                            <div className="text-slate-600 text-xs mt-0.5">{invoice.customerName}</div>
-                            <div className="flex justify-between items-center mt-1 text-xs">
-                              <span className="text-slate-400">Invoice: ₹{invoice.invoiceAmount?.toLocaleString()}</span>
-                              <span className="font-bold text-red-600">Balance: ₹{invoice.balanceAmount?.toLocaleString()}</span>
-                            </div>
+                  <div className="col-span-8 relative">
+                    <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">
+                      {!useCounterSaleBillSearch ? 'Invoice # / Customer / Amount *' : 'Counter Sale Bill *'}
+                    </label>
+                    {!useCounterSaleBillSearch ? (
+                      <>
+                        <input ref={firstInputRef} type="text" value={invoiceSearch}
+                          onChange={(e) => handleInvoiceSearch(e.target.value)}
+                          onFocus={() => invoiceSearch && invoiceSearchResults.length > 0 && setShowInvoiceDropdown(true)}
+                          onKeyDown={handleInvoiceSearchKeyDown}
+                          className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                          placeholder="Invoice number, customer name, or amount..." />
+                        {showInvoiceDropdown && invoiceSearchResults.length > 0 && (
+                          <div className="absolute z-20 w-full bg-white border border-slate-300 rounded mt-1 max-h-40 overflow-y-auto shadow-lg">
+                            {invoiceSearchResults.map((invoice, idx) => (
+                              <div key={invoice.invoiceNumber} onClick={() => handleSelectInvoice(invoice)}
+                                className={`px-3 py-2 cursor-pointer text-xs border-b border-slate-200 ${idx === selectedInvoiceIndex ? 'bg-slate-200' : 'hover:bg-indigo-50/40'}`}>
+                                <div className="flex justify-between"><span className="font-bold">{invoice.invoiceNumber}</span><span className="text-[10px] px-1 bg-slate-100 rounded">{invoice.customerType}</span></div>
+                                <div className="text-slate-500">{invoice.customerName} · Bal: <span className="font-bold text-red-600">₹{invoice.balanceAmount?.toLocaleString()}</span></div>
+                              </div>
+                            ))}
                           </div>
-                        ))}
-                      </div>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        <input ref={firstInputRef} type="text" value={counterSaleBillSearch}
+                          onChange={(e) => { setCounterSaleBillSearch(e.target.value); handleCounterSaleBillSearch(e.target.value); }}
+                          className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                          placeholder="Bill number, customer name, or amount..." />
+                        {showCounterSaleBillDropdown && counterSaleBills.length > 0 && (
+                          <div className="absolute z-20 w-full bg-white border border-slate-300 rounded mt-1 max-h-40 overflow-y-auto shadow-lg">
+                            {counterSaleBills.map((bill) => (
+                              <div key={bill._id} onClick={() => handleSelectCounterSaleBill(bill, 'creditReceived')}
+                                className="px-3 py-2 cursor-pointer text-xs border-b border-slate-200 hover:bg-indigo-50/40">
+                                <div className="font-medium">{bill.orderNumber}</div>
+                                <div className="text-slate-400">{bill.customerName} · ₹{bill.totalAmount?.toLocaleString()}</div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </>
                     )}
                   </div>
-                  {/* Selected Invoice Info */}
-                  {selectedInvoice && (
-                    <div className="mt-2 p-3 bg-slate-50 rounded border border-slate-200">
-                      <div className="flex justify-between items-start">
-                        <div>
-                          <div className="text-sm font-bold text-slate-700">{selectedInvoice.invoiceNumber}</div>
-                          <div className="text-xs text-slate-500">{selectedInvoice.customerName} ({selectedInvoice.customerType})</div>
-                          {selectedInvoice.driverName && (
-                            <div className="text-xs text-slate-400 mt-1">Salesman: {selectedInvoice.driverName}</div>
-                          )}
-                        </div>
-                        <div className="text-right">
-                          <div className="text-xs text-slate-400">Invoice Amount</div>
-                          <div className="text-sm font-bold">₹{selectedInvoice.invoiceAmount?.toLocaleString()}</div>
-                          <div className="text-xs text-red-600 font-bold">Balance: ₹{selectedInvoice.balanceAmount?.toLocaleString()}</div>
+
+                  <div className="col-span-2 flex items-end gap-1 pb-0.5">
+                    <button onClick={handleAddCreditReceived} className="flex-1 flex items-center justify-center gap-1 px-2 py-1.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 text-xs font-bold" title="Save (Enter)"><FaCheck /> Save</button>
+                    <button onClick={cancelAddingNewEntry} className="p-1.5 bg-slate-400 text-white rounded-lg hover:bg-slate-500" title="Cancel (Esc)" tabIndex={-1}><FaTimes className="text-xs" /></button>
+                  </div>
+                </div>
+
+                {/* Compact selected summary */}
+                {selectedInvoice && !useCounterSaleBillSearch && (
+                  <div className="mb-2 px-2 py-1.5 bg-indigo-50 border border-indigo-200 rounded-lg flex gap-4 items-center text-xs">
+                    <span className="font-bold text-indigo-700">{selectedInvoice.invoiceNumber}</span>
+                    <span className="text-slate-600">{selectedInvoice.customerName} ({selectedInvoice.customerType})</span>
+                    <span className="text-slate-400">Inv: ₹{selectedInvoice.invoiceAmount?.toLocaleString()}</span>
+                    <span className="font-bold text-red-600">Bal: ₹{selectedInvoice.balanceAmount?.toLocaleString()}</span>
+                  </div>
+                )}
+                {selectedCounterSaleBill && useCounterSaleBillSearch && (
+                  <div className="mb-2 px-2 py-1.5 bg-indigo-50 border border-indigo-200 rounded-lg flex gap-4 items-center text-xs">
+                    <span className="font-bold text-indigo-700">{selectedCounterSaleBill.orderNumber}</span>
+                    <span className="text-slate-600">{selectedCounterSaleBill.customerName}</span>
+                    <span className="text-slate-400">₹{selectedCounterSaleBill.totalAmount?.toLocaleString()}</span>
+                  </div>
+                )}
+
+                {/* Row 2: Payment type + amount fields + remarks */}
+                <div className="grid grid-cols-12 gap-2 items-end">
+                  <div className="col-span-2">
+                    <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Payment *</label>
+                    <div className="flex flex-col gap-1">
+                      <label className="flex items-center gap-1 cursor-pointer">
+                        <input type="radio" name="creditReceivedPaymentType" checked={creditReceivedForm.paymentType === 'cash'}
+                          onChange={() => setCreditReceivedForm({ ...creditReceivedForm, paymentType: 'cash', chequeAmount: '', chequeNumber: '', chequeDate: '', bankName: '' })} />
+                        <span className="text-xs">💵 Cash</span>
+                      </label>
+                      <label className="flex items-center gap-1 cursor-pointer">
+                        <input type="radio" name="creditReceivedPaymentType" checked={creditReceivedForm.paymentType === 'cheque'}
+                          onChange={() => setCreditReceivedForm({ ...creditReceivedForm, paymentType: 'cheque', cashAmount: '' })} />
+                        <span className="text-xs">🏦 Cheque</span>
+                      </label>
+                    </div>
+                  </div>
+
+                  {creditReceivedForm.paymentType === 'cash' && (
+                    <>
+                      <div className="col-span-2">
+                        <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Cash Amount *</label>
+                        <input type="number" min="0" step="0.01"
+                          value={creditReceivedForm.cashAmount || ''}
+                          onChange={(e) => setCreditReceivedForm({ ...creditReceivedForm, cashAmount: e.target.value, chequeAmount: '', chequeNumber: '', chequeDate: '', bankName: '' })}
+                          onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddCreditReceived)}
+                          className="w-full border border-green-300 rounded-lg px-2 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                          placeholder="₹ Amount" autoFocus />
+                      </div>
+                      <div className="col-span-5">
+                        <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Remarks</label>
+                        <input type="text" value={creditReceivedForm.remarks}
+                          onChange={(e) => setCreditReceivedForm({ ...creditReceivedForm, remarks: e.target.value })}
+                          onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddCreditReceived)}
+                          className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                          placeholder="Optional notes" />
+                      </div>
+                      <div className="col-span-3 flex items-end">
+                        <div className="px-3 py-1.5 bg-slate-100 rounded-lg text-xs font-bold text-slate-700 w-full text-right">
+                          Total: ₹{(parseFloat(creditReceivedForm.cashAmount) || 0).toLocaleString()}
                         </div>
                       </div>
-                    </div>
+                    </>
                   )}
-                </div>
-                )}
 
-                {/* Counter Sale Bill Selection */}
-                {useCounterSaleBillSearch && (
-                <div className="mb-4">
-                  <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Counter Sale Bill *</label>
-                  <div className="relative">
-                    <input
-                      ref={firstInputRef}
-                      type="text"
-                      value={counterSaleBillSearch}
-                      onChange={(e) => {
-                        setCounterSaleBillSearch(e.target.value);
-                        handleCounterSaleBillSearch(e.target.value);
-                      }}
-                      className="w-full md:w-1/2 border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
-                      placeholder="Search by bill number or customer name..."
-                    />
-                    {showCounterSaleBillDropdown && counterSaleBills.length > 0 && (
-                      <div className="absolute z-20 w-full md:w-1/2 bg-white border border-slate-300 rounded mt-1 max-h-40 overflow-y-auto shadow-lg">
-                        {counterSaleBills.map((bill) => (
-                          <div
-                            key={bill._id}
-                            onClick={() => handleSelectCounterSaleBill(bill, 'creditReceived')}
-                            className="px-3 py-2 cursor-pointer text-sm border-b border-slate-200 hover:bg-indigo-50/40"
-                          >
-                            <div className="font-medium text-slate-700">{bill.orderNumber}</div>
-                            <div className="text-slate-400 text-xs">{bill.customerName} • ₹{bill.totalAmount?.toLocaleString()}</div>
-                          </div>
-                        ))}
+                  {creditReceivedForm.paymentType === 'cheque' && (
+                    <>
+                      <div className="col-span-2">
+                        <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Date *</label>
+                        <input type="date" value={creditReceivedForm.chequeDate}
+                          onChange={(e) => setCreditReceivedForm({ ...creditReceivedForm, chequeDate: e.target.value })}
+                          onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddCreditReceived)}
+                          className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500" autoFocus />
                       </div>
-                    )}
-                  </div>
-                  {selectedCounterSaleBill && (
-                    <div className="mt-2 p-2 bg-slate-100 rounded border border-slate-200">
-                      <div className="text-sm font-medium text-slate-700">{selectedCounterSaleBill.orderNumber}</div>
-                      <div className="text-xs text-slate-500">{selectedCounterSaleBill.customerName} • ₹{selectedCounterSaleBill.totalAmount?.toLocaleString()}</div>
-                    </div>
+                      <div className="col-span-2">
+                        <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Bank *</label>
+                        <input type="text" value={creditReceivedForm.bankName}
+                          onChange={(e) => setCreditReceivedForm({ ...creditReceivedForm, bankName: e.target.value })}
+                          onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddCreditReceived)}
+                          className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                          placeholder="Bank name" />
+                      </div>
+                      <div className="col-span-2">
+                        <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Cheque # *</label>
+                        <input type="text" inputMode="numeric" pattern="[0-9]*"
+                          value={creditReceivedForm.chequeNumber}
+                          onChange={(e) => setCreditReceivedForm({ ...creditReceivedForm, chequeNumber: e.target.value.replace(/\D/g, '').slice(0, 6) })}
+                          onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddCreditReceived)}
+                          className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                          placeholder="6-digit" maxLength={6} />
+                      </div>
+                      <div className="col-span-2">
+                        <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Amount *</label>
+                        <input type="number" min="0" step="0.01"
+                          value={creditReceivedForm.chequeAmount}
+                          onChange={(e) => setCreditReceivedForm({ ...creditReceivedForm, chequeAmount: e.target.value, cashAmount: '' })}
+                          onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddCreditReceived)}
+                          className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                          placeholder="₹" />
+                      </div>
+                      <div className="col-span-2">
+                        <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Remarks</label>
+                        <input type="text" value={creditReceivedForm.remarks}
+                          onChange={(e) => setCreditReceivedForm({ ...creditReceivedForm, remarks: e.target.value })}
+                          onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddCreditReceived)}
+                          className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                          placeholder="Notes" />
+                      </div>
+                    </>
                   )}
-                </div>
-                )}
-
-                {/* Payment Type Selection */}
-                <div className="mb-4">
-                  <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-2">Payment Type *</label>
-                  <div className="flex gap-4">
-                    <label className="flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="radio"
-                        name="creditReceivedPaymentType"
-                        checked={creditReceivedForm.paymentType === 'cash'}
-                        onChange={() => {
-                          setCreditReceivedForm({
-                            ...creditReceivedForm,
-                            paymentType: 'cash',
-                            chequeAmount: '',
-                            chequeNumber: '',
-                            chequeDate: '',
-                            bankName: ''
-                          });
-                        }}
-                        className="text-slate-600"
-                      />
-                      <span className="text-sm font-medium text-slate-600">💵 Cash Only</span>
-                    </label>
-                    <label className="flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="radio"
-                        name="creditReceivedPaymentType"
-                        checked={creditReceivedForm.paymentType === 'cheque'}
-                        onChange={() => {
-                          setCreditReceivedForm({
-                            ...creditReceivedForm,
-                            paymentType: 'cheque',
-                            cashAmount: ''
-                          });
-                        }}
-                        className="text-slate-600"
-                      />
-                      <span className="text-sm font-medium text-slate-600">🏦 Cheque Only</span>
-                    </label>
-                  </div>
-                </div>
-
-                {/* Cash or Cheque Section - Conditional */}
-                {creditReceivedForm.paymentType === 'cash' ? (
-                  <div className="bg-slate-50 border border-slate-200 rounded-lg p-4">
-                    <h4 className="text-sm font-bold text-slate-700 mb-3 flex items-center gap-2">
-                      <FaMoneyBillWave className="text-slate-500" /> Cash Payment
-                    </h4>
-                    
-                    <div className="mb-3">
-                      <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-2">Cash Amount *</label>
-                      <input
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        value={creditReceivedForm.cashAmount || ''}
-                        onChange={(e) => setCreditReceivedForm({ 
-                          ...creditReceivedForm, 
-                          cashAmount: e.target.value,
-                          chequeAmount: '', // Clear cheque amount
-                          chequeNumber: '',
-                          chequeDate: '',
-                          bankName: ''
-                        })}
-                        className="w-full border border-green-300 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
-                        placeholder="Enter cash amount"
-                        autoFocus
-                      />
-                    </div>
-
-                    <div className="bg-slate-100 rounded p-3 flex justify-between items-center">
-                      <span className="text-sm font-bold text-slate-700">Total Amount:</span>
-                      <span className="text-xl font-bold text-slate-800">₹{(parseFloat(creditReceivedForm.cashAmount) || 0).toLocaleString()}</span>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="bg-slate-50 border border-slate-200 rounded-lg p-4">
-                    <h4 className="text-sm font-bold text-slate-700 mb-3 flex items-center gap-2">
-                      <FaFileInvoiceDollar className="text-slate-500" /> Cheque Payment
-                    </h4>
-                    
-                    <div className="space-y-3">
-                      {/* Row 1: Date and Bank Name */}
-                      <div className="grid grid-cols-2 gap-3">
-                        <div>
-                          <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Cheque Date *</label>
-                          <input
-                            type="date"
-                            value={creditReceivedForm.chequeDate}
-                            onChange={(e) => setCreditReceivedForm({ ...creditReceivedForm, chequeDate: e.target.value })}
-                            className="w-full border border-slate-200 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
-                            autoFocus
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Bank Name *</label>
-                          <input
-                            type="text"
-                            value={creditReceivedForm.bankName}
-                            onChange={(e) => setCreditReceivedForm({ ...creditReceivedForm, bankName: e.target.value })}
-                            className="w-full border border-slate-200 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
-                            placeholder="Enter bank name"
-                          />
-                        </div>
-                      </div>
-                      
-                      {/* Row 2: Cheque Number and Amount */}
-                      <div className="grid grid-cols-2 gap-3">
-                        <div>
-                          <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Cheque Number *</label>
-                          <input
-                            type="text"
-                            inputMode="numeric"
-                            pattern="[0-9]*"
-                            value={creditReceivedForm.chequeNumber}
-                            onChange={(e) => setCreditReceivedForm({ ...creditReceivedForm, chequeNumber: e.target.value.replace(/\D/g, '').slice(0, 6) })}
-                            className="w-full border border-slate-200 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
-                            placeholder="6-digit number"
-                            maxLength={6}
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Cheque Amount *</label>
-                          <input
-                            type="number"
-                            min="0"
-                            step="0.01"
-                            value={creditReceivedForm.chequeAmount}
-                            onChange={(e) => setCreditReceivedForm({ 
-                              ...creditReceivedForm, 
-                              chequeAmount: e.target.value,
-                              cashAmount: '' // Clear cash amount
-                            })}
-                            className="w-full border border-slate-200 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
-                            placeholder="Enter cheque amount"
-                          />
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="bg-slate-100 rounded p-3 flex justify-between items-center mt-3">
-                      <span className="text-sm font-bold text-slate-700">Total Amount:</span>
-                      <span className="text-xl font-bold text-slate-800">₹{(parseFloat(creditReceivedForm.chequeAmount) || 0).toLocaleString()}</span>
-                    </div>
-                  </div>
-                )}
-
-                {/* Remarks */}
-                <div className="mt-3">
-                  <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Remarks (Optional)</label>
-                  <input
-                    type="text"
-                    value={creditReceivedForm.remarks}
-                    onChange={(e) => setCreditReceivedForm({ ...creditReceivedForm, remarks: e.target.value })}
-                    onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddCreditReceived)}
-                    className="w-full border border-slate-200 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
-                    placeholder="Any additional notes..."
-                  />
                 </div>
               </div>
             )}
@@ -4467,40 +4334,20 @@ const CollectionDetails = () => {
               )}
             </div>
 
-            {/* Expanded Add Form for Bounce Recovery */}
+            {/* Compact Add Form for Bounce Recovery */}
             {isAddingNew && activeTab === 'bounceReceived' && (
-              <div className="bg-slate-50 border-b-2 border-indigo-200 p-4">
-                <div className="flex items-center justify-between mb-4">
-                  <div className="flex items-center gap-2">
-                    <FaBan className="text-slate-500" />
-                    <span className="text-sm font-bold text-slate-700">Record Bounce Recovery</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={handleAddBounceReceived}
-                      className="flex items-center gap-1 px-3 py-1.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 text-xs font-bold"
-                      title="Save (Enter)"
-                    >
-                      <FaCheck /> Save
-                    </button>
-                    <button
-                      onClick={cancelAddingNewEntry}
-                      className="flex items-center gap-1 px-3 py-1.5 bg-slate-400 text-white rounded-lg hover:bg-slate-500 text-xs font-bold"
-                      title="Cancel (Esc)"
-                    >
-                      <FaTimes /> Cancel
-                    </button>
-                  </div>
+              <div className="bg-slate-50 border-b-2 border-indigo-200 p-3">
+                <div className="flex items-center gap-2 mb-2">
+                  <FaBan className="text-slate-500" />
+                  <span className="text-xs font-bold text-slate-700">Record Bounce Recovery</span>
+                  <span className="text-xs text-slate-400 ml-1">Tab to move · Enter to save · Esc to cancel</span>
                 </div>
 
-                {/* Step 1: Search Bounced Cheque */}
-                <div className="mb-4">
-                  <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Search Bounced Cheque *</label>
-                  <div className="relative">
-                    <input
-                      ref={firstInputRef}
-                      type="text"
-                      value={bouncedChequeSearch}
+                {/* Row 1: Bounced cheque search + Save/Cancel */}
+                <div className="grid grid-cols-12 gap-2 mb-2 items-end">
+                  <div className="col-span-10 relative">
+                    <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Search Bounced Cheque (# / Customer / Bank / Amount) *</label>
+                    <input ref={firstInputRef} type="text" value={bouncedChequeSearch}
                       onChange={async (e) => {
                         const value = e.target.value;
                         setBouncedChequeSearch(value);
@@ -4510,34 +4357,19 @@ const CollectionDetails = () => {
                           try {
                             const results = await searchBouncedCheques(value);
                             setBouncedChequeResults(results.cheques || []);
-                          } catch (error) {
-                            console.error('Search bounced cheques error:', error);
-                            setBouncedChequeResults([]);
-                          }
+                          } catch (error) { setBouncedChequeResults([]); }
                           setSearchingBouncedCheques(false);
-                        } else {
-                          setBouncedChequeResults([]);
-                        }
+                        } else { setBouncedChequeResults([]); }
                       }}
                       onFocus={() => bouncedChequeResults.length > 0 && setShowBouncedChequeDropdown(true)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Escape') {
-                          setShowBouncedChequeDropdown(false);
-                        }
-                      }}
-                      className="w-full md:w-2/3 border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
-                      placeholder="Search by cheque number, customer name, bank name, or amount..."
-                    />
-                    {searchingBouncedCheques && (
-                      <div className="absolute right-3 top-2.5 text-slate-300">
-                        <FaSpinner className="animate-spin" />
-                      </div>
-                    )}
+                      onKeyDown={(e) => { if (e.key === 'Escape') setShowBouncedChequeDropdown(false); }}
+                      className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                      placeholder="Cheque number, customer, bank, or amount..." />
+                    {searchingBouncedCheques && <div className="absolute right-3 top-7 text-slate-300"><FaSpinner className="animate-spin text-xs" /></div>}
                     {showBouncedChequeDropdown && bouncedChequeResults.length > 0 && (
-                      <div className="absolute z-20 w-full md:w-2/3 bg-white border border-slate-300 rounded mt-1 max-h-60 overflow-y-auto shadow-lg">
+                      <div className="absolute z-20 w-full bg-white border border-slate-300 rounded mt-1 max-h-40 overflow-y-auto shadow-lg">
                         {bouncedChequeResults.map((cheque) => (
-                          <div
-                            key={cheque._id}
+                          <div key={cheque._id}
                             onClick={() => {
                               setSelectedBouncedCheque(cheque);
                               setBouncedChequeSearch(`${cheque.chequeNumber} - ${cheque.retailerName || cheque.distributorName || 'Unknown'}`);
@@ -4572,218 +4404,119 @@ const CollectionDetails = () => {
                       </div>
                     )}
                   </div>
+                  {/* Save / Cancel */}
+                  <div className="col-span-2 flex items-end gap-1 pb-0.5">
+                    <button onClick={handleAddBounceReceived} className="flex-1 flex items-center justify-center gap-1 px-2 py-1.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 text-xs font-bold" title="Save (Enter)"><FaCheck /> Save</button>
+                    <button onClick={cancelAddingNewEntry} className="p-1.5 bg-slate-400 text-white rounded-lg hover:bg-slate-500" title="Cancel (Esc)" tabIndex={-1}><FaTimes className="text-xs" /></button>
+                  </div>
                 </div>
 
-                {/* Selected Bounced Cheque Details */}
+                {/* Compact selected cheque amber summary */}
                 {selectedBouncedCheque && (
-                  <div className="mb-4 p-3 bg-slate-100 border border-slate-200 rounded-lg">
-                    <div className="flex justify-between items-start">
-                      <div>
-                        <h4 className="text-sm font-bold text-slate-700 mb-1">Selected Bounced Cheque</h4>
-                        <div className="grid grid-cols-2 gap-x-6 gap-y-1 text-xs">
-                          <div><span className="text-slate-400">Cheque #:</span> <span className="font-mono font-bold">{selectedBouncedCheque.chequeNumber}</span></div>
-                          <div><span className="text-slate-400">Bank:</span> <span className="font-medium">{selectedBouncedCheque.bankName}</span></div>
-                          <div><span className="text-slate-400">Customer:</span> <span className="font-medium">{selectedBouncedCheque.retailerName || selectedBouncedCheque.distributorName || 'Unknown'}</span></div>
-                          <div><span className="text-slate-400">Cheque Date:</span> <span className="font-medium">{selectedBouncedCheque.chequeDate ? new Date(selectedBouncedCheque.chequeDate).toLocaleDateString('en-IN') : '-'}</span></div>
-                        </div>
-                      </div>
-                      <div className="text-right">
-                        <div className="text-xs text-slate-400">Original Amount</div>
-                        <div className="text-lg font-bold text-slate-700">₹{(selectedBouncedCheque.amount || 0).toLocaleString()}</div>
-                        <div className="text-xs text-slate-500 mt-1">
-                          Outstanding: <span className="font-bold text-slate-600">₹{(selectedBouncedCheque.outstandingAmount || selectedBouncedCheque.amount || 0).toLocaleString()}</span>
-                        </div>
-                        {selectedBouncedCheque.totalRecovered > 0 && (
-                          <div className="text-xs text-slate-400">Already Recovered: ₹{(selectedBouncedCheque.totalRecovered || 0).toLocaleString()}</div>
-                        )}
-                      </div>
-                    </div>
-                    <button
-                      onClick={() => {
-                        setSelectedBouncedCheque(null);
-                        setBouncedChequeSearch('');
-                        setBounceReceivedForm(prev => ({
-                          ...prev,
-                          bouncedChequeId: '',
-                          bouncedChequeNumber: '',
-                          bouncedChequeAmount: 0,
-                          outstandingAmount: 0,
-                          customerName: '',
-                          bankName: ''
-                        }));
-                      }}
-                      className="mt-2 text-xs text-slate-500 hover:text-slate-700 flex items-center gap-1"
-                    >
-                      <FaTimes /> Change Selection
-                    </button>
+                  <div className="mb-2 px-2 py-1.5 bg-amber-50 border border-amber-200 rounded-lg flex items-center gap-4 text-xs">
+                    <span className="font-bold text-amber-700">#{selectedBouncedCheque.chequeNumber}</span>
+                    <span className="text-slate-600">{selectedBouncedCheque.retailerName || selectedBouncedCheque.distributorName || 'Unknown'}</span>
+                    <span className="text-slate-500">{selectedBouncedCheque.bankName}</span>
+                    <span className="text-slate-600">Orig: ₹{(selectedBouncedCheque.amount || 0).toLocaleString()}</span>
+                    <span className="font-bold text-red-600">Outstanding: ₹{(selectedBouncedCheque.outstandingAmount || selectedBouncedCheque.amount || 0).toLocaleString()}</span>
+                    <button onClick={() => { setSelectedBouncedCheque(null); setBouncedChequeSearch(''); setBounceReceivedForm(prev => ({ ...prev, bouncedChequeId: '', bouncedChequeNumber: '', bouncedChequeAmount: 0, outstandingAmount: 0, customerName: '', bankName: '' })); }} className="ml-auto text-slate-400 hover:text-slate-600"><FaTimes className="text-[10px]" /></button>
                   </div>
                 )}
 
-                {/* Step 2: Recovery Method Selection */}
+                {/* Row 2: Recovery fields (shown when cheque selected) */}
                 {selectedBouncedCheque && (
-                  <>
-                    <div className="mb-4">
-                      <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-2">Recovery Method *</label>
-                      <div className="flex gap-4">
-                        <label className="flex items-center gap-2 cursor-pointer">
-                          <input
-                            type="radio"
-                            name="recoveryMethod"
-                            checked={bounceReceivedForm.recoveryMethod === 'Cash'}
-                            onChange={() => setBounceReceivedForm(prev => ({ 
-                              ...prev, 
-                              recoveryMethod: 'Cash',
-                              chequeAmount: '',
-                              chequeNumber: '',
-                              chequeDate: '',
-                              recoveryBankName: ''
-                            }))}
-                            className="text-slate-500"
-                          />
-                          <span className="text-sm flex items-center gap-1"><FaMoneyBillWave className="text-slate-500" /> Cash</span>
+                  <div className="grid grid-cols-12 gap-2 items-end">
+                    <div className="col-span-2">
+                      <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Method *</label>
+                      <div className="flex flex-col gap-1">
+                        <label className="flex items-center gap-1 cursor-pointer">
+                          <input type="radio" name="recoveryMethod" checked={bounceReceivedForm.recoveryMethod === 'Cash'}
+                            onChange={() => setBounceReceivedForm(prev => ({ ...prev, recoveryMethod: 'Cash', chequeAmount: '', chequeNumber: '', chequeDate: '', recoveryBankName: '' }))} />
+                          <span className="text-xs">💵 Cash</span>
                         </label>
-                        <label className="flex items-center gap-2 cursor-pointer">
-                          <input
-                            type="radio"
-                            name="recoveryMethod"
-                            checked={bounceReceivedForm.recoveryMethod === 'Cheque'}
-                            onChange={() => setBounceReceivedForm(prev => ({ 
-                              ...prev, 
-                              recoveryMethod: 'Cheque',
-                              cashAmount: ''
-                            }))}
-                            className="text-slate-500"
-                          />
-                          <span className="text-sm flex items-center gap-1"><FaFileInvoiceDollar className="text-slate-500" /> Cheque</span>
+                        <label className="flex items-center gap-1 cursor-pointer">
+                          <input type="radio" name="recoveryMethod" checked={bounceReceivedForm.recoveryMethod === 'Cheque'}
+                            onChange={() => setBounceReceivedForm(prev => ({ ...prev, recoveryMethod: 'Cheque', cashAmount: '' }))} />
+                          <span className="text-xs">🏦 Cheque</span>
                         </label>
                       </div>
                     </div>
 
-                    {/* Cash Recovery Section */}
                     {bounceReceivedForm.recoveryMethod === 'Cash' && (
-                      <div className="bg-slate-100 border border-slate-200 rounded-lg p-4 mb-4">
-                        <h4 className="text-sm font-bold text-slate-700 mb-3 flex items-center gap-2">
-                          <FaMoneyBillWave className="text-slate-500" /> Cash Recovery Details
-                        </h4>
-                        
-                        {/* Cash Amount Input */}
-                        <div className="mb-3">
-                          <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-2">Cash Amount</label>
-                          <input
-                            type="number"
-                            min="0"
+                      <>
+                        <div className="col-span-2">
+                          <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Cash Amount *</label>
+                          <input type="number" min="0"
                             value={bounceReceivedForm.cashAmount || ''}
                             onChange={(e) => setBounceReceivedForm({ ...bounceReceivedForm, cashAmount: parseFloat(e.target.value) || 0 })}
-                            className="w-full border border-slate-200 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
-                            placeholder="Enter cash amount"
-                            max={selectedBouncedCheque?.outstandingAmount || selectedBouncedCheque?.amount || 999999999}
-                          />
+                            onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddBounceReceived)}
+                            className="w-full border border-green-300 rounded-lg px-2 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                            placeholder="₹ Amount"
+                            max={selectedBouncedCheque?.outstandingAmount || selectedBouncedCheque?.amount || 999999999} />
                         </div>
-
-                        {/* Cash Total */}
-                        <div className="bg-slate-200 rounded p-2 flex justify-between items-center">
-                          <span className="text-xs font-bold text-slate-700">Cash Recovery Amount:</span>
-                          <span className="text-lg font-bold text-slate-600">₹{(bounceReceivedForm.cashAmount || 0).toLocaleString()}</span>
+                        <div className="col-span-5">
+                          <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Remarks</label>
+                          <input type="text" value={bounceReceivedForm.remarks}
+                            onChange={(e) => setBounceReceivedForm({ ...bounceReceivedForm, remarks: e.target.value })}
+                            onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddBounceReceived)}
+                            className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                            placeholder="Optional notes" />
                         </div>
-                      </div>
+                        <div className="col-span-3 flex items-end">
+                          <div className="px-3 py-1.5 bg-slate-100 rounded-lg text-xs font-bold text-slate-700 w-full text-right">
+                            Recovery: ₹{(parseFloat(bounceReceivedForm.cashAmount) || 0).toLocaleString()}
+                          </div>
+                        </div>
+                      </>
                     )}
 
-                    {/* Cheque Recovery Section */}
                     {bounceReceivedForm.recoveryMethod === 'Cheque' && (
-                      <div className="bg-slate-100 border border-slate-200 rounded-lg p-4 mb-4">
-                        <h4 className="text-sm font-bold text-slate-700 mb-3 flex items-center gap-2">
-                          <FaFileInvoiceDollar className="text-slate-500" /> Recovery Cheque Details
-                        </h4>
-                        
-                        <div className="space-y-3">
-                          {/* Row 1: Date and Bank Name */}
-                          <div className="grid grid-cols-2 gap-3">
-                            <div>
-                              <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Cheque Date</label>
-                              <input
-                                type="date"
-                                value={bounceReceivedForm.chequeDate}
-                                onChange={(e) => setBounceReceivedForm({ ...bounceReceivedForm, chequeDate: e.target.value })}
-                                className="w-full border border-slate-200 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
-                              />
-                            </div>
-                            <div>
-                              <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Bank Name *</label>
-                              <input
-                                type="text"
-                                value={bounceReceivedForm.recoveryBankName}
-                                onChange={(e) => setBounceReceivedForm({ ...bounceReceivedForm, recoveryBankName: e.target.value })}
-                                className="w-full border border-slate-200 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
-                                placeholder="Enter bank name for recovery cheque"
-                              />
-                            </div>
-                          </div>
-                          
-                          {/* Row 2: Cheque Number and Amount */}
-                          <div className="grid grid-cols-2 gap-3">
-                            <div>
-                              <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Cheque Number *</label>
-                              <input
-                                type="text"
-                                inputMode="numeric"
-                                pattern="[0-9]*"
-                                value={bounceReceivedForm.chequeNumber}
-                                onChange={(e) => setBounceReceivedForm({ ...bounceReceivedForm, chequeNumber: e.target.value.replace(/\D/g, '').slice(0, 6) })}
-                                className="w-full border border-slate-200 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
-                                placeholder="6-digit number"
-                                maxLength={6}
-                              />
-                            </div>
-                            <div>
-                              <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Recovery Cheque Amount *</label>
-                              <input
-                                type="number"
-                                value={bounceReceivedForm.chequeAmount}
-                                onChange={(e) => setBounceReceivedForm({ ...bounceReceivedForm, chequeAmount: e.target.value })}
-                                className="w-full border border-slate-200 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
-                                placeholder="Enter cheque amount"
-                                max={selectedBouncedCheque?.outstandingAmount || selectedBouncedCheque?.amount || 999999999}
-                              />
-                            </div>
-                          </div>
+                      <>
+                        <div className="col-span-2">
+                          <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Date *</label>
+                          <input type="date" value={bounceReceivedForm.chequeDate}
+                            onChange={(e) => setBounceReceivedForm({ ...bounceReceivedForm, chequeDate: e.target.value })}
+                            onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddBounceReceived)}
+                            className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500" />
                         </div>
-
-                        {/* Cheque Total */}
-                        <div className="bg-slate-100 rounded p-2 flex justify-between items-center mt-3">
-                          <span className="text-xs font-bold text-slate-700">Recovery Cheque Amount:</span>
-                          <span className="text-lg font-bold text-slate-600">₹{bounceReceivedForm.chequeAmount || 0}</span>
+                        <div className="col-span-2">
+                          <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Bank *</label>
+                          <input type="text" value={bounceReceivedForm.recoveryBankName}
+                            onChange={(e) => setBounceReceivedForm({ ...bounceReceivedForm, recoveryBankName: e.target.value })}
+                            onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddBounceReceived)}
+                            className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                            placeholder="Recovery bank" />
                         </div>
-                      </div>
+                        <div className="col-span-2">
+                          <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Cheque # *</label>
+                          <input type="text" inputMode="numeric" pattern="[0-9]*"
+                            value={bounceReceivedForm.chequeNumber}
+                            onChange={(e) => setBounceReceivedForm({ ...bounceReceivedForm, chequeNumber: e.target.value.replace(/\D/g, '').slice(0, 6) })}
+                            onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddBounceReceived)}
+                            className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                            placeholder="6-digit" maxLength={6} />
+                        </div>
+                        <div className="col-span-2">
+                          <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Amount *</label>
+                          <input type="number"
+                            value={bounceReceivedForm.chequeAmount}
+                            onChange={(e) => setBounceReceivedForm({ ...bounceReceivedForm, chequeAmount: e.target.value })}
+                            onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddBounceReceived)}
+                            className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                            placeholder="₹"
+                            max={selectedBouncedCheque?.outstandingAmount || selectedBouncedCheque?.amount || 999999999} />
+                        </div>
+                        <div className="col-span-2">
+                          <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Remarks</label>
+                          <input type="text" value={bounceReceivedForm.remarks}
+                            onChange={(e) => setBounceReceivedForm({ ...bounceReceivedForm, remarks: e.target.value })}
+                            onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddBounceReceived)}
+                            className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                            placeholder="Notes" />
+                        </div>
+                      </>
                     )}
-
-                    {/* Recovery Summary */}
-                    <div className="bg-slate-100 border border-slate-300 rounded-lg p-3 flex justify-between items-center">
-                      <div>
-                        <span className="text-sm font-bold text-slate-700">Recovery Amount:</span>
-                        <div className="text-xs text-slate-400">
-                          Against Cheque #{selectedBouncedCheque.chequeNumber} | Outstanding: ₹{(selectedBouncedCheque.outstandingAmount || selectedBouncedCheque.amount || 0).toLocaleString()}
-                        </div>
-                      </div>
-                      <span className="text-xl font-bold text-slate-600">
-                        ₹{bounceReceivedForm.recoveryMethod === 'Cash' 
-                          ? (parseFloat(bounceReceivedForm.cashAmount) || 0) 
-                          : (parseFloat(bounceReceivedForm.chequeAmount) || 0)}
-                      </span>
-                    </div>
-
-                    {/* Remarks */}
-                    <div className="mt-3">
-                      <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Remarks (Optional)</label>
-                      <input
-                        type="text"
-                        value={bounceReceivedForm.remarks}
-                        onChange={(e) => setBounceReceivedForm({ ...bounceReceivedForm, remarks: e.target.value })}
-                        onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddBounceReceived)}
-                        className="w-full border border-slate-200 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
-                        placeholder="Any additional notes..."
-                      />
-                    </div>
-                  </>
+                  </div>
                 )}
               </div>
             )}

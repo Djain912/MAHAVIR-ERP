@@ -13,9 +13,11 @@ import {
   FaMoneyBillWave, FaCalendarDay, FaList, FaSearch, 
   FaFilter, FaDownload, FaFileInvoice, FaTimes,
   FaCheckCircle, FaCoins, FaHistory, FaSort,
-  FaSortUp, FaSortDown
+  FaSortUp, FaSortDown, FaEdit
 } from 'react-icons/fa';
 import api from '../services/api';
+
+const STAFF_NAMES = ['VIPUL', 'TUSHAR', 'KAMLESH', 'DINESH', 'MAHAVIR', 'ASHOK', 'ACCOUNTANT'];
 
 const CashCollections = () => {
   const navigate = useNavigate();
@@ -35,8 +37,8 @@ const CashCollections = () => {
   // Filters
   const [filters, setFilters] = useState({
     driverId: '',
-    startDate: '',
-    endDate: '',
+    startDate: new Date().toLocaleDateString('en-CA'),
+    endDate: new Date().toLocaleDateString('en-CA'),
     customerSearch: '',
     billNumber: ''
   });
@@ -45,11 +47,22 @@ const CashCollections = () => {
   const [selectedCash, setSelectedCash] = useState(null);
   const [showDetailsModal, setShowDetailsModal] = useState(false);
   const [sortConfig, setSortConfig] = useState({ key: 'date', direction: 'desc' });
+  
+  // Denomination edit modal
+  const [showDenomEditModal, setShowDenomEditModal] = useState(false);
+  const [denomEditData, setDenomEditData] = useState({});
+  const [denomEditCoins, setDenomEditCoins] = useState(0);
+  const [denomEditName, setDenomEditName] = useState('');
+  const [denomEditRemarks, setDenomEditRemarks] = useState('');
+  const [denomEditSaving, setDenomEditSaving] = useState(false);
+  const [denomOriginalData, setDenomOriginalData] = useState(null);
+  const [denomAdjustments, setDenomAdjustments] = useState([]);
 
   useEffect(() => {
     fetchDrivers();
     fetchCashData();
     fetchExpenseDeductions();
+    fetchDenomAdjustments();
   }, [filters.driverId, filters.startDate, filters.endDate]);
 
   useEffect(() => {
@@ -117,6 +130,18 @@ const CashCollections = () => {
   };
 
   // Fetch expense deductions - respects date filters when applied
+  const fetchDenomAdjustments = async () => {
+    try {
+      const params = new URLSearchParams();
+      if (filters.startDate) params.append('startDate', filters.startDate);
+      if (filters.endDate) params.append('endDate', filters.endDate);
+      const res = await api.get(`/cash-collections/denomination-adjustment?${params}`);
+      if (res.data.success) setDenomAdjustments(res.data.data || []);
+    } catch (e) {
+      console.error('Error fetching denom adjustments:', e);
+    }
+  };
+
   const fetchExpenseDeductions = async () => {
     try {
       // Build query params to match current date filter
@@ -237,6 +262,95 @@ const CashCollections = () => {
       result += result ? `, Coins ₹${coins}` : `Coins ₹${coins}`;
     }
     return result || '-';
+  };
+
+  // Open denomination edit modal — pre-populate with current breakdown
+  const openDenomEditModal = () => {
+    const allNotes = [2000, 500, 200, 100, 50, 20, 10];
+    const currentCounts = {};
+    allNotes.forEach(n => { currentCounts[n] = 0; });
+
+    if (summary.denominationBreakdown) {
+      for (const d of summary.denominationBreakdown) {
+        // Apply expense deductions to show net counts
+        const expenseKeyMap = { 2000: 'note2000', 500: 'note500', 200: 'note200', 100: 'note100', 50: 'note50', 20: 'note20', 10: 'note10' };
+        const expKey = expenseKeyMap[d.noteValue];
+        const expCount = expenseDeductions?.denominationsUsed?.[expKey] || 0;
+        currentCounts[d.noteValue] = Math.max(0, (d.noteCount || 0) - expCount);
+      }
+    }
+
+    const coinsExpUsed = expenseDeductions?.denominationsUsed?.coins || 0;
+    const netCoins = Math.max(0, (summary.totalCoins || 0) - coinsExpUsed);
+
+    setDenomOriginalData({ counts: { ...currentCounts }, coins: netCoins });
+    setDenomEditData({ ...currentCounts });
+    setDenomEditCoins(netCoins);
+    setDenomEditName('');
+    setDenomEditRemarks('');
+    setShowDenomEditModal(true);
+  };
+
+  const getDenomEditTotal = () => {
+    let total = 0;
+    for (const [note, count] of Object.entries(denomEditData)) {
+      total += Number(note) * Number(count || 0);
+    }
+    total += Number(denomEditCoins || 0);
+    return total;
+  };
+
+  const getDenomOriginalTotal = () => {
+    if (!denomOriginalData) return 0;
+    let total = 0;
+    for (const [note, count] of Object.entries(denomOriginalData.counts)) {
+      total += Number(note) * Number(count || 0);
+    }
+    total += Number(denomOriginalData.coins || 0);
+    return total;
+  };
+
+  const handleDenomEditSave = async () => {
+    const newTotal = getDenomEditTotal();
+    const origTotal = getDenomOriginalTotal();
+    
+    if (newTotal !== origTotal) {
+      toast.error(`Total mismatch! New: ₹${newTotal.toLocaleString()} vs Original: ₹${origTotal.toLocaleString()}. Totals must match.`);
+      return;
+    }
+    if (!denomEditName.trim()) {
+      toast.error('Please enter the name of who is making this adjustment');
+      return;
+    }
+
+    const beforeDenoms = Object.entries(denomOriginalData.counts)
+      .filter(([_, count]) => count > 0)
+      .map(([noteValue, noteCount]) => ({ noteValue: Number(noteValue), noteCount: Number(noteCount) }));
+    
+    const afterDenoms = Object.entries(denomEditData)
+      .filter(([_, count]) => Number(count) > 0)
+      .map(([noteValue, noteCount]) => ({ noteValue: Number(noteValue), noteCount: Number(noteCount) }));
+
+    try {
+      setDenomEditSaving(true);
+      await api.post('/cash-collections/denomination-adjustment', {
+        adjustedByName: denomEditName.trim(),
+        before: { denominations: beforeDenoms, coins: denomOriginalData.coins },
+        after: { denominations: afterDenoms, coins: Number(denomEditCoins || 0) },
+        remarks: denomEditRemarks.trim(),
+        adjustmentDate: new Date().toISOString()
+      });
+      toast.success('Denomination adjustment saved successfully');
+      setShowDenomEditModal(false);
+      fetchCashData();
+      fetchExpenseDeductions();
+      fetchDenomAdjustments();
+    } catch (error) {
+      console.error('Error saving denomination adjustment:', error);
+      toast.error(error.response?.data?.message || 'Failed to save adjustment');
+    } finally {
+      setDenomEditSaving(false);
+    }
   };
 
   const handleSort = (key) => {
@@ -450,8 +564,16 @@ const CashCollections = () => {
                 <span className="ml-2 text-slate-500 normal-case">(After expense deductions: -₹{expenseDeductions.totalAmount.toLocaleString('en-IN')})</span>
               )}
             </div>
-            <div className="text-xs text-slate-700">
+            <div className="text-xs text-slate-700 flex items-center gap-2">
               Net Available: <span className="font-bold">{formatCurrency((summary.totalFromDenominations || 0) - (expenseDeductions?.totalAmount || 0))}</span>
+              <button
+                onClick={openDenomEditModal}
+                className="ml-2 px-2.5 py-1 bg-indigo-50 text-indigo-600 border border-indigo-200 rounded-lg text-[11px] font-semibold hover:bg-indigo-100 transition-colors flex items-center gap-1"
+                title="Adjust denominations (swap notes, same total)"
+              >
+                <FaEdit className="text-[10px]" />
+                Edit
+              </button>
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -503,13 +625,54 @@ const CashCollections = () => {
               );
             })()}
           </div>
+
+          {/* Adjustment History */}
+          {denomAdjustments.length > 0 && (
+            <div className="mt-3 border-t border-slate-100 pt-3">
+              <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-2 flex items-center gap-1">
+                <FaHistory className="text-slate-400" />
+                Denomination Adjustments
+              </div>
+              <div className="space-y-1.5">
+                {denomAdjustments.map((adj) => {
+                  const date = new Date(adj.createdAt);
+                  const dateStr = date.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
+                  const timeStr = date.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
+                  return (
+                    <div key={adj._id} className="bg-slate-50 border border-slate-100 rounded-lg px-3 py-2 text-[11px]">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <span className="font-bold text-indigo-700">{adj.adjustedByName}</span>
+                          <span className="text-slate-400">{dateStr} {timeStr}</span>
+                          {adj.remarks && <span className="text-slate-500 italic">"{adj.remarks}"</span>}
+                        </div>
+                        <span className="font-semibold text-emerald-600">₹{(adj.after?.total || 0).toLocaleString('en-IN')}</span>
+                      </div>
+                      <div className="flex gap-4 mt-1">
+                        <div className="text-slate-500">
+                          <span className="font-medium">Before: </span>
+                          {(adj.before?.denominations || []).filter(d => d.noteCount > 0).map(d => `₹${d.noteValue}×${d.noteCount}`).join(', ') || '—'}
+                          {(adj.before?.coins || 0) > 0 ? ` + Coins ₹${adj.before.coins}` : ''}
+                        </div>
+                        <div className="text-slate-700">
+                          <span className="font-medium">After: </span>
+                          {(adj.after?.denominations || []).filter(d => d.noteCount > 0).map(d => `₹${d.noteValue}×${d.noteCount}`).join(', ') || '—'}
+                          {(adj.after?.coins || 0) > 0 ? ` + Coins ₹${adj.after.coins}` : ''}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
       )}
 
       {/* View Tabs and Filters */}
       <div className="flex items-center justify-between mb-3">
         <div className="flex gap-1">
-          <button
+          {/* <button
             onClick={() => setActiveView('daywise')}
             className={`px-4 py-1.5 text-xs font-bold flex items-center gap-1 border rounded-lg transition-colors ${
               activeView === 'daywise'
@@ -519,7 +682,7 @@ const CashCollections = () => {
           >
             <FaCalendarDay className="text-xs" />
             Day-wise
-          </button>
+          </button> */}
           <button
             onClick={() => setActiveView('overall')}
             className={`px-4 py-1.5 text-xs font-bold flex items-center gap-1 border rounded-lg transition-colors ${
@@ -729,6 +892,144 @@ const CashCollections = () => {
                 className="px-3 py-1.5 bg-slate-100 text-slate-600 text-xs font-bold hover:bg-slate-200 transition-colors border border-slate-200 rounded-lg"
               >
                 Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Denomination Edit Modal — Vertical Layout */}
+      {showDenomEditModal && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white border border-slate-200 rounded-xl shadow-xl w-full max-w-[380px] max-h-[90vh] overflow-y-auto">
+            {/* Header */}
+            <div className="px-4 py-3 border-b border-slate-200 bg-gradient-to-r from-indigo-50 to-slate-50 flex items-center justify-between rounded-t-xl">
+              <h3 className="text-sm font-bold text-slate-800 flex items-center gap-2">
+                <FaEdit className="text-indigo-600" />
+                Adjust Denominations
+              </h3>
+              <button onClick={() => setShowDenomEditModal(false)} className="text-slate-400 hover:text-slate-600">
+                <FaTimes />
+              </button>
+            </div>
+
+            <div className="p-4 space-y-3">
+              {/* Name dropdown */}
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Adjusted By *</label>
+                <select
+                  value={denomEditName}
+                  onChange={(e) => setDenomEditName(e.target.value)}
+                  className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-white"
+                  autoFocus
+                >
+                  <option value="">-- Select Name --</option>
+                  {STAFF_NAMES.map(name => (
+                    <option key={name} value={name}>{name}</option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Total display — shows match/mismatch */}
+              {(() => {
+                const origTotal = getDenomOriginalTotal();
+                const newTotal = getDenomEditTotal();
+                const isMatch = origTotal === newTotal;
+                return (
+                  <div className={`rounded-lg p-2.5 border text-center ${isMatch ? 'bg-emerald-50 border-emerald-200' : 'bg-red-50 border-red-200'}`}>
+                    <div className="text-[10px] font-semibold text-slate-500 uppercase">Total</div>
+                    <div className={`text-lg font-bold ${isMatch ? 'text-emerald-600' : 'text-red-600'}`}>
+                      {formatCurrency(newTotal)}
+                    </div>
+                    {!isMatch && (
+                      <div className="text-[10px] text-red-500 font-medium mt-0.5">
+                        Must equal {formatCurrency(origTotal)} (diff: {formatCurrency(Math.abs(newTotal - origTotal))})
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
+              {/* Denomination rows — vertical stack */}
+              <div className="space-y-1.5">
+                <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Notes</div>
+                {[2000, 500, 200, 100, 50, 20, 10].map(noteValue => {
+                  const count = Number(denomEditData[noteValue] || 0);
+                  const origCount = denomOriginalData?.counts?.[noteValue] || 0;
+                  const changed = count !== origCount;
+                  return (
+                    <div key={noteValue} className={`flex items-center gap-3 px-3 py-2 rounded-lg border ${changed ? 'bg-amber-50 border-amber-200' : 'bg-slate-50 border-slate-100'}`}>
+                      <div className="w-14 text-sm font-bold text-slate-700">₹{noteValue}</div>
+                      <div className="flex items-center gap-1.5 flex-1">
+                        <button
+                          onClick={() => setDenomEditData(prev => ({ ...prev, [noteValue]: Math.max(0, (Number(prev[noteValue]) || 0) - 1) }))}
+                          className="w-7 h-7 flex items-center justify-center bg-white border border-slate-300 rounded-md text-slate-600 hover:bg-red-50 hover:border-red-300 hover:text-red-600 font-bold text-sm"
+                        >−</button>
+                        <input
+                          type="number"
+                          min="0"
+                          value={denomEditData[noteValue] || 0}
+                          onChange={(e) => setDenomEditData(prev => ({ ...prev, [noteValue]: Math.max(0, Number(e.target.value) || 0) }))}
+                          className="w-16 text-center border border-slate-200 rounded-md px-1 py-1 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                        />
+                        <button
+                          onClick={() => setDenomEditData(prev => ({ ...prev, [noteValue]: (Number(prev[noteValue]) || 0) + 1 }))}
+                          className="w-7 h-7 flex items-center justify-center bg-white border border-slate-300 rounded-md text-slate-600 hover:bg-emerald-50 hover:border-emerald-300 hover:text-emerald-600 font-bold text-sm"
+                        >+</button>
+                      </div>
+                      <div className="w-20 text-right text-xs text-slate-600 font-medium tabular-nums">
+                        = {formatCurrency(noteValue * count)}
+                      </div>
+                      {changed && <div className="text-[9px] text-amber-600 font-medium w-8 text-right">{count > origCount ? `+${count - origCount}` : `${count - origCount}`}</div>}
+                    </div>
+                  );
+                })}
+
+                {/* Coins row */}
+                <div className={`flex items-center gap-3 px-3 py-2 rounded-lg border ${Number(denomEditCoins) !== (denomOriginalData?.coins || 0) ? 'bg-amber-50 border-amber-200' : 'bg-amber-50/50 border-amber-100'}`}>
+                  <div className="w-14 text-sm font-bold text-amber-700">Coins</div>
+                  <div className="flex-1">
+                    <input
+                      type="number"
+                      min="0"
+                      value={denomEditCoins}
+                      onChange={(e) => setDenomEditCoins(Math.max(0, Number(e.target.value) || 0))}
+                      className="w-24 border border-slate-200 rounded-md px-2 py-1 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                    />
+                  </div>
+                  <div className="w-20 text-right text-xs text-slate-600 font-medium tabular-nums">
+                    = {formatCurrency(Number(denomEditCoins || 0))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Remarks */}
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Remarks (optional)</label>
+                <input
+                  type="text"
+                  value={denomEditRemarks}
+                  onChange={(e) => setDenomEditRemarks(e.target.value)}
+                  placeholder="e.g., Exchanged at bank"
+                  className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                />
+              </div>
+            </div>
+
+            {/* Footer */}
+            <div className="px-4 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2 rounded-b-xl">
+              <button
+                onClick={() => setShowDenomEditModal(false)}
+                className="px-4 py-1.5 bg-white text-slate-600 text-xs font-bold border border-slate-200 rounded-lg hover:bg-slate-100 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleDenomEditSave}
+                disabled={denomEditSaving || getDenomEditTotal() !== getDenomOriginalTotal() || !denomEditName.trim()}
+                className="px-4 py-1.5 bg-indigo-600 text-white text-xs font-bold rounded-lg hover:bg-indigo-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
+              >
+                {denomEditSaving ? 'Saving...' : 'Save Adjustment'}
               </button>
             </div>
           </div>

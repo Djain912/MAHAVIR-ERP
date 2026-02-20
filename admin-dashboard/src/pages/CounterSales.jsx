@@ -243,7 +243,7 @@ export default function CounterSales() {
     e.preventDefault();
 
     // Validate items
-    if (formData.items.some(item => !item.productId || item.quantity <= 0)) {
+    if (formData.items.some(item => !item.productId || item.quantity === '' || item.quantity === null || item.quantity === undefined || item.quantity < 0)) {
       alert('Please fill all item details');
       return;
     }
@@ -365,7 +365,7 @@ export default function CounterSales() {
       setLoading(true);
       await regenerateOrderBillPdf(orderId);
       alert('Bill regenerated successfully!');
-      // Auto-download after regeneration
+      // Open in new tab after regeneration
       await downloadOrderBillPdf(orderId);
     } catch (error) {
       console.error('Error regenerating bill:', error);

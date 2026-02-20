@@ -1074,11 +1074,12 @@ export const reduceStockForItemsBulk = async (items, session = null) => {
       });
     });
     
-    // Build prefix map for MRP disambiguation
+    // Build prefix map for MRP disambiguation.
+    // IMPORTANT: Only use EXACT code matches here — prefix/startsWith is too broad
+    // and would include unrelated products (e.g. KNW115NF when searching KNW115).
+    // Slash-separated codes (TUP200/TUP200P) are already handled by productMap above.
     for (const code of itemCodes) {
-      const matchingProducts = products.filter(p => 
-        p.code === code || p.code.toUpperCase().startsWith(code.toUpperCase())
-      );
+      const matchingProducts = products.filter(p => p.code === code);
       if (matchingProducts.length > 1) {
         productsByPrefix.set(code, matchingProducts);
       }
@@ -1096,14 +1097,20 @@ export const reduceStockForItemsBulk = async (items, session = null) => {
       const code = item.itemCode || item.itemName;
       let product = productMap.get(code);
 
-      // MRP disambiguation: if multiple products share this code prefix, use MRP to pick correct one
+      // MRP disambiguation: if multiple products share this exact code, use MRP to pick correct one.
+      // FIX: Product MRP is stored as string e.g. "RS. 18" — must strip non-numeric chars before parseFloat.
       if (item.mrp && productsByPrefix.has(code)) {
         const candidates = productsByPrefix.get(code);
-        const mrpNum = parseFloat(item.mrp);
-        const mrpMatch = candidates.find(p => parseFloat(p.mrp) === mrpNum);
+        const mrpNum = parseFloat(item.mrp); // item.mrp from PDF is already a number
+        const mrpMatch = candidates.find(p => {
+          const productMrp = parseFloat(String(p.mrp || '').replace(/[^\d.]/g, '')) || 0;
+          return Math.abs(productMrp - mrpNum) < 0.01;
+        });
         if (mrpMatch) {
           console.log(`  ✅ MRP disambiguation (bulk): Code "${code}" + MRP ₹${mrpNum} → matched "${mrpMatch.code}" (${mrpMatch.brandFullName})`);
           product = mrpMatch;
+        } else {
+          console.warn(`  ⚠️  MRP disambiguation (bulk): No match for code "${code}" MRP ₹${mrpNum} among ${candidates.length} products — using first`);
         }
       }
 
@@ -1379,14 +1386,8 @@ export const restoreStockForItems = async (items, session = null) => {
       const actualCode = item.itemCode || item.itemName;
 
       try {
-        const findQuery = Product.findOne({
-          $or: [
-            { code: actualCode },
-            { code: { $regex: `^${actualCode}/`, $options: 'i' } },
-            { code: { $regex: `/${actualCode}$`, $options: 'i' } }
-          ]
-        });
-        const product = session ? await findQuery.session(session) : await findQuery;
+        // Use MRP-aware lookup so duplicate codes (e.g. KNW115) restore to the correct product
+        const product = await findProductByCodeWithMrp(actualCode, item.mrp ?? null, session);
 
         if (!product) {
           errors.push({
@@ -1482,17 +1483,26 @@ export const restoreStockForItemsBulk = async (items, session = null) => {
       ])
     }).session(session);
 
-    // Create lookup map
+    // Create lookup map (primary: exact code, secondary: slash-separated codes)
     const productMap = new Map();
+    const productsByDupeCode = new Map(); // code -> [products] when multiple share exact code
     products.forEach(p => {
       productMap.set(p.code, p);
-      // Also map by prefix/suffix matches
+      // Also map by slash-separated code parts
       itemCodes.forEach(code => {
         if (p.code.startsWith(code + '/') || p.code.endsWith('/' + code) || p.code === code) {
           productMap.set(code, p);
         }
       });
     });
+
+    // Build MRP disambiguation map: EXACT code matches only
+    for (const code of itemCodes) {
+      const exactMatches = products.filter(p => p.code === code);
+      if (exactMatches.length > 1) {
+        productsByDupeCode.set(code, exactMatches);
+      }
+    }
 
     // Step 3: Build bulk operations
     const bulkOps = [];
@@ -1503,7 +1513,23 @@ export const restoreStockForItemsBulk = async (items, session = null) => {
       if (!item.sellQty || item.sellQty <= 0) continue;
       
       const actualCode = item.itemCode || item.itemName;
-      const product = productMap.get(actualCode);
+      let product = productMap.get(actualCode);
+
+      // MRP disambiguation for products sharing the same code (e.g. KNW115)
+      if (item.mrp && productsByDupeCode.has(actualCode)) {
+        const candidates = productsByDupeCode.get(actualCode);
+        const mrpNum = parseFloat(item.mrp);
+        const mrpMatch = candidates.find(p => {
+          const productMrp = parseFloat(String(p.mrp || '').replace(/[^\d.]/g, '')) || 0;
+          return Math.abs(productMrp - mrpNum) < 0.01;
+        });
+        if (mrpMatch) {
+          console.log(`  ✅ MRP disambiguation (bulk restore): Code "${actualCode}" + MRP ₹${mrpNum} → "${mrpMatch.brandFullName}"`);
+          product = mrpMatch;
+        } else {
+          console.warn(`  ⚠️  MRP disambiguation (bulk restore): No match for "${actualCode}" MRP ₹${mrpNum} — using first`);
+        }
+      }
       
       if (!product) {
         errors.push({ itemCode: actualCode, reason: 'Product not found' });

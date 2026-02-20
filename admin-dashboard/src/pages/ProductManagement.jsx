@@ -255,6 +255,13 @@ const ProductManagement = () => {
     return matchesSearch && matchesBrand && matchesType && matchesActive;
   });
 
+  // Parse mrp from string format e.g. "RS. 30" or numeric
+  const parseMrp = (mrp) => {
+    if (typeof mrp === 'number') return mrp;
+    if (typeof mrp === 'string') return parseFloat(mrp.replace(/[^\d.]/g, '')) || 0;
+    return 0;
+  };
+
   const stats = [
     {
       label: 'Total Products',
@@ -280,7 +287,7 @@ const ProductManagement = () => {
     {
       label: 'Avg MRP',
       count: products.length > 0 
-        ? `₹${(products.reduce((sum, p) => sum + (p.mrp || 0), 0) / products.length).toFixed(2)}`
+        ? `₹${(products.reduce((sum, p) => sum + parseMrp(p.mrp), 0) / products.length).toFixed(2)}`
         : '₹0',
       icon: FaRupeeSign,
       bgColor: 'bg-emerald-100',
@@ -301,7 +308,7 @@ const ProductManagement = () => {
     {
       label: 'Total Stock Value',
       count: products.length > 0 
-        ? `₹${products.reduce((sum, p) => sum + ((p.availableQuantity || 0) * (p.mrp || 0)), 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
+        ? `₹${products.reduce((sum, p) => sum + ((p.availableQuantity || 0) * parseMrp(p.mrp)), 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
         : '₹0',
       icon: FaRupeeSign,
       bgColor: 'bg-amber-100',

@@ -30,6 +30,7 @@ export default function DriverLoadBuilder() {
   const [selectedPickList, setSelectedPickList] = useState(null);
   const [selectedFile, setSelectedFile] = useState(null);
   const [uploading, setUploading] = useState(false);
+  const [extractionPhase, setExtractionPhase] = useState(null); // null | 'uploading' | 'extracting' | 'approving' | 'done'
   
   // Driver states
   const [drivers, setDrivers] = useState([]);
@@ -481,14 +482,20 @@ export default function DriverLoadBuilder() {
     
     try {
       setUploading(true);
+      setExtractionPhase('uploading');
+
       const response = await pickListService.uploadAndExtractPickList(selectedFile);
+      setExtractionPhase('extracting');
       const pickList = response.data?.pickList || response.data;
       
       // Auto-approve for this workflow
+      setExtractionPhase('approving');
       await pickListService.approvePickList(pickList._id, { notes: 'Auto-approved via Driver Load Builder' });
       
-      alert(`Picklist extracted and approved!\nPick List #: ${pickList.pickListNumber}\nItems: ${pickList.items?.length || 0}`);
-      
+      setExtractionPhase('done');
+      // Brief pause so user sees 100%
+      await new Promise(r => setTimeout(r, 700));
+
       setSelectedFile(null);
       document.querySelector('input[type="file"]')?.value && (document.querySelector('input[type="file"]').value = '');
       
@@ -504,6 +511,7 @@ export default function DriverLoadBuilder() {
       alert(error.response?.data?.message || 'Failed to extract pick list');
     } finally {
       setUploading(false);
+      setExtractionPhase(null);
     }
   };
 
@@ -939,35 +947,108 @@ export default function DriverLoadBuilder() {
               <h2 className="text-lg font-semibold text-slate-800 mb-4">Option 1: Use Picklist</h2>
               
               {/* Upload Section */}
-              <div className="border-2 border-dashed border-slate-200 rounded-lg p-6 text-center hover:border-indigo-300 transition-colors">
-                <div className="text-4xl mb-3 text-slate-400">PDF</div>
-                <p className="text-sm text-slate-600 mb-3">Upload Picklist PDF</p>
-                <input
-                  type="file"
-                  accept=".pdf"
-                  onChange={handleFileSelect}
-                  className="hidden"
-                  id="picklist-upload"
-                />
-                <label
-                  htmlFor="picklist-upload"
-                  className="inline-block px-4 py-2 bg-indigo-600 text-white text-sm font-medium cursor-pointer rounded-lg shadow-sm hover:bg-indigo-700 transition-colors"
-                >
-                  Choose File
-                </label>
-                {selectedFile && (
-                  <div className="mt-3 flex items-center justify-center gap-2">
-                    <span className="text-sm text-slate-600">{selectedFile.name}</span>
-                    <button
-                      onClick={handleUploadAndExtract}
-                      disabled={uploading}
-                      className="px-3 py-1.5 bg-indigo-600 text-white text-sm font-medium rounded-lg shadow-sm hover:bg-indigo-700 disabled:opacity-50"
-                    >
-                      {uploading ? 'Processing...' : 'Extract & Continue →'}
-                    </button>
-                  </div>
-                )}
-              </div>
+              {uploading ? (
+                /* ── Extraction Progress UI ── */
+                (() => {
+                  const phases = [
+                    { key: 'uploading',  pct: 25,  label: 'Sending PDF to server',   icon: '📤' },
+                    { key: 'extracting', pct: 62,  label: 'Extracting items from PDF', icon: '🔍' },
+                    { key: 'approving',  pct: 88,  label: 'Auto-approving picklist',  icon: '✅' },
+                    { key: 'done',       pct: 100, label: 'Extraction complete!',      icon: '🎉' },
+                  ];
+                  const currentIdx = phases.findIndex(p => p.key === extractionPhase);
+                  const pct = phases[currentIdx]?.pct ?? 0;
+                  return (
+                    <div className="border-2 border-indigo-200 bg-indigo-50/60 rounded-lg p-6">
+                      {/* File name */}
+                      <p className="text-[11px] font-semibold text-indigo-700 text-center mb-4 truncate">
+                        📄 {selectedFile?.name}
+                      </p>
+
+                      {/* Progress bar */}
+                      <div className="w-full bg-slate-200 rounded-full h-3 mb-5 overflow-hidden">
+                        <div
+                          className="h-3 rounded-full transition-all duration-700 ease-in-out"
+                          style={{
+                            width: `${pct}%`,
+                            background: pct === 100
+                              ? 'linear-gradient(90deg, #10b981, #059669)'
+                              : 'linear-gradient(90deg, #6366f1, #4f46e5, #818cf8)',
+                          }}
+                        />
+                      </div>
+
+                      {/* Step checklist */}
+                      <div className="space-y-2.5">
+                        {phases.map((ph, i) => {
+                          const done = i < currentIdx;
+                          const active = i === currentIdx;
+                          return (
+                            <div key={ph.key} className={`flex items-center gap-3 px-3 py-2 rounded-lg transition-all duration-300 ${
+                              active  ? 'bg-white border border-indigo-300 shadow-sm' :
+                              done    ? 'opacity-60' : 'opacity-30'
+                            }`}>
+                              <span className="text-base w-6 text-center">
+                                {done ? '✓' : active ? (
+                                  <span className="inline-block animate-spin">⟳</span>
+                                ) : ph.icon}
+                              </span>
+                              <span className={`text-xs font-semibold ${
+                                active ? 'text-indigo-700' : done ? 'text-emerald-700' : 'text-slate-400'
+                              }`}>
+                                {ph.label}
+                              </span>
+                              {active && (
+                                <span className="ml-auto text-[10px] text-indigo-500 font-bold animate-pulse">
+                                  {pct}%
+                                </span>
+                              )}
+                              {done && (
+                                <span className="ml-auto text-[10px] text-emerald-600 font-bold">done</span>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {extractionPhase === 'done' && (
+                        <p className="text-center text-xs font-bold text-emerald-700 mt-4 animate-pulse">
+                          🚀 Redirecting to driver assignment...
+                        </p>
+                      )}
+                    </div>
+                  );
+                })()
+              ) : (
+                <div className="border-2 border-dashed border-slate-200 rounded-lg p-6 text-center hover:border-indigo-300 transition-colors">
+                  <div className="text-4xl mb-3 text-slate-400">PDF</div>
+                  <p className="text-sm text-slate-600 mb-3">Upload Picklist PDF</p>
+                  <input
+                    type="file"
+                    accept=".pdf"
+                    onChange={handleFileSelect}
+                    className="hidden"
+                    id="picklist-upload"
+                  />
+                  <label
+                    htmlFor="picklist-upload"
+                    className="inline-block px-4 py-2 bg-indigo-600 text-white text-sm font-medium cursor-pointer rounded-lg shadow-sm hover:bg-indigo-700 transition-colors"
+                  >
+                    Choose File
+                  </label>
+                  {selectedFile && (
+                    <div className="mt-3 flex items-center justify-center gap-2">
+                      <span className="text-sm text-slate-600">{selectedFile.name}</span>
+                      <button
+                        onClick={handleUploadAndExtract}
+                        className="px-3 py-1.5 bg-indigo-600 text-white text-sm font-medium rounded-lg shadow-sm hover:bg-indigo-700"
+                      >
+                        Extract & Continue →
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Divider */}
               <div className="flex items-center gap-4 my-6">
@@ -1314,6 +1395,64 @@ export default function DriverLoadBuilder() {
             </div>
           </div>
 
+          {/* Picklist Details Panel - same style as Step 2 */}
+          {currentDriverLoad.pickListNumber && (
+            <div className="bg-slate-50 p-4 rounded-lg border border-slate-200">
+              <div className="flex items-center gap-2 mb-3">
+                <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">📋 Picklist Details</span>
+                <span className="px-2 py-0.5 bg-indigo-100 text-indigo-700 text-xs font-semibold rounded">{currentDriverLoad.pickListNumber}</span>
+              </div>
+              <div className="grid grid-cols-2 md:grid-cols-5 gap-4 text-sm">
+                <div>
+                  <span className="text-slate-500 text-xs">Picklist</span>
+                  <p className="font-semibold text-slate-800">{currentDriverLoad.pickListNumber}</p>
+                </div>
+                <div>
+                  <span className="text-slate-500 text-xs">Vehicle</span>
+                  <p className="font-medium">{currentDriverLoad.vehicleNumber || '-'}</p>
+                </div>
+                <div>
+                  <span className="text-slate-500 text-xs">Total Items</span>
+                  <p className="font-medium">{currentDriverLoad.pickListItems?.length || 0}</p>
+                </div>
+                <div>
+                  <span className="text-slate-500 text-xs">Expected (PDF)</span>
+                  <p className="font-semibold text-slate-800">
+                    {formatCurrency(currentDriverLoad.pickListTotals?.totalMrpValue || 0)}
+                  </p>
+                </div>
+                <div>
+                  <span className="text-slate-500 text-xs">Collected (PDF)</span>
+                  <p className="font-semibold text-slate-800">
+                    {formatCurrency(currentDriverLoad.pickListTotals?.totalCollected || 0)}
+                  </p>
+                </div>
+              </div>
+              {(currentDriverLoad.pickListItems || []).length > 0 && (
+                <div className="grid grid-cols-3 gap-4 mt-3 pt-3 border-t border-slate-200 text-xs">
+                  <div>
+                    <span className="text-slate-500">LO Qty</span>
+                    <span className="ml-2 font-medium">
+                      {(currentDriverLoad.pickListItems || []).reduce((s, i) => s + (i.loQty || 0), 0)}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-slate-500">Sell Qty</span>
+                    <span className="ml-2 font-medium text-slate-800">
+                      {(currentDriverLoad.pickListItems || []).reduce((s, i) => s + (i.sellQty || 0), 0)}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-slate-500">Load In Qty</span>
+                    <span className="ml-2 font-medium">
+                      {(currentDriverLoad.pickListItems || []).reduce((s, i) => s + (i.loadInQty || 0), 0)}
+                    </span>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Summary Stats */}
           {loadTotals && (
             <div className="grid grid-cols-3 gap-4">
@@ -1329,9 +1468,9 @@ export default function DriverLoadBuilder() {
               </div>
               <div className="bg-emerald-50 rounded-lg border border-emerald-200 p-4 text-center">
                 <div className="text-2xl font-bold text-emerald-700">
-                  {formatCurrency(loadTotals.picklistValue + loadTotals.counterSaleValue)}
+                  {formatCurrency(loadTotals.picklistValue)}
                 </div>
-                <div className="text-xs text-emerald-600 font-medium">TOTAL VALUE</div>
+                <div className="text-xs text-emerald-600 font-medium">EXPECTED COLLECTION</div>
               </div>
             </div>
           )}
@@ -1427,35 +1566,59 @@ export default function DriverLoadBuilder() {
             </Card>
           </div>
 
-          {/* Picklist Items (Collapsed by default) */}
+          {/* Picklist Items - Full expanded table, same style as Step 2 */}
           <Card>
-            <details>
-              <summary className="cursor-pointer font-semibold text-slate-700">
-                Picklist Items ({currentDriverLoad.pickListItems?.length || 0}) - Click to expand
-              </summary>
-              <div className="mt-4 max-h-64 overflow-y-auto">
+            <div className="p-1">
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-base font-semibold text-slate-800">
+                  Picklist Items
+                  <span className="ml-2 px-2 py-0.5 bg-slate-100 text-slate-600 text-xs font-medium rounded-full">
+                    {currentDriverLoad.pickListItems?.length || 0}
+                  </span>
+                </h3>
+                {currentDriverLoad.pickListItems?.length > 0 && (
+                  <span className="text-xs text-slate-500">
+                    Total Sell: <span className="font-semibold text-slate-700">{(currentDriverLoad.pickListItems || []).reduce((s, i) => s + (i.sellQty || 0), 0)} units</span>
+                  </span>
+                )}
+              </div>
+              <div className="max-h-72 overflow-y-auto rounded-lg border border-slate-200">
                 <table className="w-full text-sm">
                   <thead className="bg-gradient-to-r from-slate-50 to-slate-100 border-b-2 border-slate-200 sticky top-0">
                     <tr>
                       <th className="text-left py-2 px-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">#</th>
+                      <th className="text-left py-2 px-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Code</th>
                       <th className="text-left py-2 px-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Item Name</th>
+                      <th className="text-right py-2 px-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">LO Qty</th>
                       <th className="text-right py-2 px-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Sell Qty</th>
+                      <th className="text-right py-2 px-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Load In</th>
                       <th className="text-right py-2 px-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">MRP</th>
                     </tr>
                   </thead>
                   <tbody>
                     {(currentDriverLoad.pickListItems || []).map((item, idx) => (
-                      <tr key={idx} className="border-b border-slate-200 hover:bg-indigo-50/40">
-                        <td className="py-2 px-3 text-slate-400">{idx + 1}</td>
-                        <td className="py-2 px-3">{item.itemName}</td>
-                        <td className="py-2 px-3 text-right font-medium">{item.sellQty || 0}</td>
-                        <td className="py-2 px-3 text-right">{formatCurrency(item.mrp)}</td>
+                      <tr
+                        key={idx}
+                        className={`border-b border-slate-100 hover:bg-indigo-50/40 ${idx % 2 === 0 ? 'bg-white' : 'bg-slate-50/50'}`}
+                      >
+                        <td className="py-2 px-3 text-slate-400 text-xs">{idx + 1}</td>
+                        <td className="py-2 px-3 text-xs font-mono text-slate-500">{item.itemCode || '-'}</td>
+                        <td className="py-2 px-3 font-medium text-slate-800">{item.itemName}</td>
+                        <td className="py-2 px-3 text-right text-slate-600">{item.loQty || 0}</td>
+                        <td className="py-2 px-3 text-right font-semibold text-slate-800">{item.sellQty || 0}</td>
+                        <td className="py-2 px-3 text-right text-slate-600">{item.loadInQty || 0}</td>
+                        <td className="py-2 px-3 text-right text-emerald-700 font-medium">{formatCurrency(item.mrp)}</td>
                       </tr>
                     ))}
+                    {!(currentDriverLoad.pickListItems?.length) && (
+                      <tr>
+                        <td colSpan={7} className="py-8 text-center text-slate-400 text-sm">No picklist items</td>
+                      </tr>
+                    )}
                   </tbody>
                 </table>
               </div>
-            </details>
+            </div>
           </Card>
         </div>
       )}

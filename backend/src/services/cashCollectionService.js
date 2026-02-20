@@ -10,10 +10,12 @@ import Expense from '../models/Expense.js';
 import CounterSaleOrder from '../models/CounterSaleOrder.js';
 import CounterSaleCustomer from '../models/CounterSaleCustomer.js';
 import CreditManagement from '../models/CreditManagement.js';
+// placeholder — never matches from '../models/DenominationAdjustment.js';
 import * as cashManagementService from './cashManagementService.js';
 import * as creditManagementService from './creditManagementService.js';
 import { createLedgerEntry } from './creditLedgerService.js';
 import { boxesPiecesToTotalPieces, totalPiecesToBoxesPieces } from './stockService.js';
+import DenominationAdjustment from '../models/DenominationAdjustment.js';
 
 /**
  * Helper to extract ObjectId from string, object, or populated document
@@ -659,8 +661,12 @@ const autoCreateChequesFromAllocations = async (collection, allocations, source)
 
   for (const allocation of allocations) {
     try {
-      // Filter: Must have both chequeAmount > 0 AND chequeNumber
-      if (!allocation.chequeAmount || allocation.chequeAmount <= 0) {
+      // chequeAllocations schema uses `amount`; creditReceived/bounceReceived use `chequeAmount`
+      const chequeAmt = allocation.chequeAmount || allocation.amount || 0;
+
+      // Filter: Must have amount > 0 AND chequeNumber
+      if (!chequeAmt || chequeAmt <= 0) {
+        console.log(`⏭️ Skipping allocation with no cheque amount (shopName: "${allocation.shopName}", amount: ${chequeAmt})`);
         continue;
       }
 
@@ -702,7 +708,7 @@ const autoCreateChequesFromAllocations = async (collection, allocations, source)
       // Prepare cheque data
       const chequeData = {
         chequeNumber: chequeNum,
-        amount: allocation.chequeAmount,
+        amount: chequeAmt,
         depositDate: depositDate,
         bankName: (allocation.bankName && allocation.bankName.trim()) ? allocation.bankName.trim() : 'Unknown Bank',
         
@@ -726,14 +732,14 @@ const autoCreateChequesFromAllocations = async (collection, allocations, source)
         
         // Recovery tracking - Initialize properly
         totalRecovered: 0,
-        outstandingAmount: allocation.chequeAmount,
+        outstandingAmount: chequeAmt,
         
         // Bounce Recovery: mark as recovery cheque and link to parent bounced cheque
         ...(source === 'Bounce Recovery' && {
           isRecoveryCheque: true,
           parentChequeId: allocation.bouncedChequeId || null,
           bounceRecoveryMethod: 'Cheque',
-          recoveryAmount: allocation.chequeAmount,
+          recoveryAmount: chequeAmt,
           recoveryDate: allocation.chequeDate || collection.collectionDate || new Date()
         }),
         
@@ -4036,8 +4042,35 @@ export const getCashAllocations = async (filters = {}) => {
   }
   
   // Convert to sorted array (highest denomination first)
-  const denominationBreakdown = Object.values(denominationTotals)
+  let denominationBreakdown = Object.values(denominationTotals)
     .sort((a, b) => b.noteValue - a.noteValue);
+  
+  // ===== APPLY DENOMINATION ADJUSTMENTS =====
+  // If there are adjustments for the filtered date range, use the latest adjustment's "after" state
+  try {
+    const adjQuery = {};
+    if (filters.startDate || filters.endDate) {
+      adjQuery.adjustmentDate = {};
+      if (filters.startDate) adjQuery.adjustmentDate.$gte = new Date(filters.startDate);
+      if (filters.endDate) {
+        const endD = new Date(filters.endDate);
+        endD.setHours(23, 59, 59, 999);
+        adjQuery.adjustmentDate.$lte = endD;
+      }
+    }
+    const latestAdj = await DenominationAdjustment.findOne(adjQuery).sort({ createdAt: -1 });
+    if (latestAdj) {
+      console.log(`📊 Applying denomination adjustment from ${latestAdj.adjustedByName} at ${latestAdj.createdAt}`);
+      denominationBreakdown = latestAdj.after.denominations.map(d => ({
+        noteValue: d.noteValue,
+        noteCount: d.noteCount,
+        totalAmount: d.noteValue * d.noteCount
+      })).filter(d => d.noteCount > 0).sort((a, b) => b.noteValue - a.noteValue);
+      totalCoins = latestAdj.after.coins || 0;
+    }
+  } catch (adjErr) {
+    console.error('⚠️ Error applying denomination adjustments:', adjErr.message);
+  }
   
   const summary = {
     totalCashAllocated,
@@ -4986,4 +5019,47 @@ export const recordCounterSaleCashPayment = async (paymentData, userId) => {
     console.error('❌ Error recording counter sale cash payment:', error);
     throw error;
   }
+};
+
+/**
+ * Save a denomination adjustment
+ * Validates that new total matches old total, then stores the adjustment
+ */
+export const saveDenominationAdjustment = async ({ adjustedByName, adjustedByUserId, before, after, remarks, adjustmentDate }) => {
+  // Validate totals match
+  const beforeTotal = before.denominations.reduce((sum, d) => sum + d.noteValue * d.noteCount, 0) + (before.coins || 0);
+  const afterTotal = after.denominations.reduce((sum, d) => sum + d.noteValue * d.noteCount, 0) + (after.coins || 0);
+
+  if (beforeTotal !== afterTotal) {
+    throw new Error(`Total mismatch: before ₹${beforeTotal} ≠ after ₹${afterTotal}. Denominations must sum to the same total.`);
+  }
+
+  const adjustment = await DenominationAdjustment.create({
+    adjustmentDate: adjustmentDate || new Date(),
+    adjustedByName,
+    adjustedByUserId,
+    before: { ...before, total: beforeTotal },
+    after: { ...after, total: afterTotal },
+    remarks: remarks || ''
+  });
+
+  console.log(`✅ Denomination adjustment saved by ${adjustedByName}: ₹${beforeTotal}`);
+  return adjustment;
+};
+
+/**
+ * Get denomination adjustment history
+ */
+export const getDenominationAdjustments = async (filters = {}) => {
+  const query = {};
+  if (filters.startDate || filters.endDate) {
+    query.adjustmentDate = {};
+    if (filters.startDate) query.adjustmentDate.$gte = new Date(filters.startDate);
+    if (filters.endDate) {
+      const endD = new Date(filters.endDate);
+      endD.setHours(23, 59, 59, 999);
+      query.adjustmentDate.$lte = endD;
+    }
+  }
+  return DenominationAdjustment.find(query).sort({ createdAt: -1 }).limit(50);
 };

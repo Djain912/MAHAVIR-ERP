@@ -481,17 +481,23 @@ router.get('/search-invoices', async (req, res) => {
 
     console.log('[GET /search-invoices] Search:', search, 'Type:', customerType);
 
+    // Detect if the search term is a pure numeric amount (e.g. "500", "1500.50")
+    const numericSearch = parseFloat(search);
+    const isNumericSearch = !isNaN(numericSearch) && numericSearch > 0 && /^\d+(\.\d+)?$/.test(search.trim());
+
     // Search in CreditLedger for invoices matching search term
     const orConditions = [
       { invoiceNumber: { $regex: search, $options: 'i' } },
       { customerName: { $regex: search, $options: 'i' } }
     ];
 
-    // If search term is numeric, also match by amount
-    const numericSearch = parseFloat(search);
-    if (!isNaN(numericSearch) && numericSearch > 0) {
-      orConditions.push({ amount: numericSearch });
-      orConditions.push({ amount: -numericSearch });
+    // If search term is numeric, match by amount using a small tolerance range
+    // to handle floating-point storage differences (e.g. 500 vs 500.00)
+    if (isNumericSearch) {
+      const tolerance = 0.5;
+      orConditions.push({ amount: { $gte: numericSearch - tolerance, $lte: numericSearch + tolerance } });
+      // Also check negative amounts (some ledger systems store CREDIT_GIVEN as negative)
+      orConditions.push({ amount: { $gte: (-numericSearch) - tolerance, $lte: (-numericSearch) + tolerance } });
     }
 
     const query = {
@@ -508,10 +514,15 @@ router.get('/search-invoices', async (req, res) => {
       query.customerType = { $in: ['Retailer', 'Wholesaler'] };
     }
 
+    // When searching by amount, use a higher internal fetch limit so that
+    // regex matches on invoice numbers / customer names don't crowd out
+    // the amount-matched records before deduplication happens.
+    const fetchLimit = isNumericSearch ? 150 : parseInt(limit);
+
     // Get unique invoices matching search
     const invoices = await CreditLedger.find(query)
       .sort({ createdAt: -1 })
-      .limit(parseInt(limit))
+      .limit(fetchLimit)
       .select('invoiceNumber customerName customerId customerType amount driverId driverName managerName createdAt')
       .lean();
 
@@ -536,9 +547,10 @@ router.get('/search-invoices', async (req, res) => {
       }
     }
 
-    // Filter only invoices with outstanding balance
+    // Filter only invoices with outstanding balance, capped to requested limit
     const results = Array.from(uniqueInvoices.values())
-      .filter(inv => inv.balanceAmount > 0);
+      .filter(inv => inv.balanceAmount > 0)
+      .slice(0, parseInt(limit));
 
     console.log(`[GET /search-invoices] Found ${results.length} invoices`);
 

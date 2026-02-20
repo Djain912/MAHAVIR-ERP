@@ -35,8 +35,8 @@ const ChequeManagement = () => {
   
   // Filters
   const [filters, setFilters] = useState({
-    startDate: '',
-    endDate: '',
+    startDate: new Date().toLocaleDateString('en-CA'),
+    endDate: new Date().toLocaleDateString('en-CA'),
     status: '',
     bankName: '',
     retailerId: '',

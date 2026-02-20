@@ -50,6 +50,12 @@ const driverSchema = new mongoose.Schema({
     default: 0,
     min: [0, 'Commission per unit cannot be negative']
   },
+  // Which sale qty to use for commission: 'both' (picklist + counter), 'picklist' only, 'counter' only
+  commissionSaleSource: {
+    type: String,
+    enum: ['both', 'picklist', 'counter'],
+    default: 'both'
+  },
   active: {
     type: Boolean,
     default: true

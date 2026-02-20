@@ -192,70 +192,56 @@ const AdminCreateOrder = ({ admin }) => {
   };
 
   const handleAddProduct = (product) => {
-    if (!selectedProducts[product._id]) {
-      // Check if customer has a custom rate for this product
+    setSelectedProducts(prev => {
+      if (prev[product._id]) return prev; // already added
       const customRate = customerRates[product._id];
-      setSelectedProducts({
-        ...selectedProducts,
+      return {
+        ...prev,
         [product._id]: {
           productId: product._id,
           productCode: product.code || '',
           productName: product.brandFullName || product.name || product.code,
-          quantity: 1,
-          pricePerUnit: customRate !== undefined ? customRate : 0,
+          quantity: '',
+          pricePerUnit: customRate !== undefined ? String(customRate) : '',
           availableQuantity: product.quantity || 0,
           packSize: product.packSize || 12
         }
-      });
-    }
+      };
+    });
     setProductSearch('');
     setShowProductDropdown(false);
   };
 
   const handleUpdateProduct = (productId, field, value, isTyping = false) => {
     if (field === 'quantity') {
-      // Allow partial input while typing (e.g., "5." or "5.0")
       if (isTyping) {
         if (isValidDecimalInput(value)) {
-          setSelectedProducts({
-            ...selectedProducts,
-            [productId]: {
-              ...selectedProducts[productId],
-              [field]: value // Keep as string while typing
-            }
-          });
+          setSelectedProducts(prev => ({
+            ...prev,
+            [productId]: { ...prev[productId], [field]: value }
+          }));
         }
         return;
       }
-      // On blur or final input, parse to number
       const numValue = parseFloat(value) || 0;
-      setSelectedProducts({
-        ...selectedProducts,
-        [productId]: {
-          ...selectedProducts[productId],
-          [field]: numValue
-        }
-      });
+      setSelectedProducts(prev => ({
+        ...prev,
+        [productId]: { ...prev[productId], [field]: numValue }
+      }));
     } else {
-      setSelectedProducts({
-        ...selectedProducts,
-        [productId]: {
-          ...selectedProducts[productId],
-          [field]: parseFloat(value) || 0
-        }
-      });
+      // Store raw string — '0' stays '0', '' stays blank (avoids JS falsy-zero issues)
+      setSelectedProducts(prev => ({
+        ...prev,
+        [productId]: { ...prev[productId], [field]: value }
+      }));
     }
   };
   
   const handleQuantityBlur = (productId, packSize = 12) => {
-    const currentQty = selectedProducts[productId]?.quantity;
-    const validated = validateBoxesPieces(currentQty, packSize);
-    setSelectedProducts({
-      ...selectedProducts,
-      [productId]: {
-        ...selectedProducts[productId],
-        quantity: validated
-      }
+    setSelectedProducts(prev => {
+      const currentQty = prev[productId]?.quantity;
+      const validated = validateBoxesPieces(currentQty, packSize);
+      return { ...prev, [productId]: { ...prev[productId], quantity: validated } };
     });
   };
 
@@ -268,7 +254,8 @@ const AdminCreateOrder = ({ admin }) => {
   const calculateTotal = () => {
     return Object.values(selectedProducts).reduce((sum, item) => {
       const qty = parseFloat(item.quantity) || 0;
-      return sum + (qty * item.pricePerUnit);
+      const price = parseFloat(item.pricePerUnit) || 0;
+      return sum + (qty * price);
     }, 0);
   };
 
@@ -329,12 +316,12 @@ const AdminCreateOrder = ({ admin }) => {
     }
 
     for (const item of items) {
-      if (item.quantity <= 0) {
-        setError(`Invalid quantity for ${item.productName}`);
+      if (!(parseFloat(item.quantity) > 0)) {
+        setError(`Quantity is required for "${item.productName}" (must be > 0)`);
         return false;
       }
-      if (item.pricePerUnit <= 0) {
-        setError(`Please set price for ${item.productName}`);
+      if (item.pricePerUnit === '' || item.pricePerUnit === null || item.pricePerUnit === undefined) {
+        setError(`Price is required for "${item.productName}" (enter 0 for free items)`);
         return false;
       }
       if (item.quantity > item.availableQuantity && item.availableQuantity > 0) {
@@ -384,7 +371,7 @@ const AdminCreateOrder = ({ admin }) => {
         productCode: item.productCode,
         productName: item.productName,
         quantity: item.quantity,
-        pricePerUnit: item.pricePerUnit
+        pricePerUnit: parseFloat(item.pricePerUnit) || 0
       }));
 
       const totalAmount = calculateTotal();
@@ -741,33 +728,41 @@ const AdminCreateOrder = ({ admin }) => {
                       </div>
                       <div className="flex items-center gap-2">
                         <div className="flex-1">
-                          <label className="block text-[10px] text-gray-500 mb-0.5">Qty (boxes.pcs)</label>
+                          <label className="block text-[10px] text-gray-500 mb-0.5">Qty (boxes.pcs) <span className="text-red-400">*</span></label>
                           <input
                             type="text"
                             inputMode="decimal"
                             value={item.quantity}
                             onChange={(e) => handleUpdateProduct(item.productId, 'quantity', e.target.value, true)}
                             onBlur={() => handleQuantityBlur(item.productId, item.packSize || 12)}
-                            className="w-full px-2 py-1.5 text-center bg-white border border-gray-200 rounded text-sm focus:outline-none focus:ring-1 focus:ring-gray-900/20"
-                            placeholder="0.00"
+                            className={`w-full px-2 py-1.5 text-center bg-white border rounded text-sm focus:outline-none focus:ring-1 focus:ring-gray-900/20 ${
+                              !(parseFloat(item.quantity) > 0) ? 'border-red-300 bg-red-50' : 'border-gray-200'
+                            }`}
+                            placeholder="0"
                           />
                         </div>
                         <div className="flex-1">
-                          <label className="block text-[10px] text-gray-500 mb-0.5">Price ₹</label>
+                          <label className="block text-[10px] text-gray-500 mb-0.5">Price ₹ <span className="text-red-400">*</span></label>
                           <input
-                            type="number"
-                            min="0"
-                            step="0.01"
-                            value={item.pricePerUnit || ''}
-                            onChange={(e) => handleUpdateProduct(item.productId, 'pricePerUnit', e.target.value)}
-                            className="w-full px-2 py-1.5 text-center bg-white border border-gray-200 rounded text-sm focus:outline-none focus:ring-1 focus:ring-gray-900/20"
+                            type="text"
+                            inputMode="decimal"
+                            value={item.pricePerUnit}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              if (val === '' || /^\d*\.?\d*$/.test(val)) {
+                                handleUpdateProduct(item.productId, 'pricePerUnit', val);
+                              }
+                            }}
+                            className={`w-full px-2 py-1.5 text-center bg-white border rounded text-sm focus:outline-none focus:ring-1 focus:ring-gray-900/20 ${
+                              (item.pricePerUnit === '' || item.pricePerUnit === null || item.pricePerUnit === undefined) ? 'border-red-300 bg-red-50' : 'border-gray-200'
+                            }`}
                             placeholder="0"
                           />
                         </div>
                         <div className="flex-1 text-right">
                           <label className="block text-[10px] text-gray-500 mb-0.5">Amount</label>
                           <div className="py-1.5 font-medium text-gray-900 text-sm">
-                            ₹{((parseFloat(item.quantity) || 0) * item.pricePerUnit).toFixed(0)}
+                            ₹{((parseFloat(item.quantity) || 0) * (parseFloat(item.pricePerUnit) || 0)).toFixed(0)}
                           </div>
                         </div>
                       </div>

@@ -32,11 +32,13 @@ const CreditManagement = () => {
   const [invoiceReportData, setInvoiceReportData] = useState(null);
   const [invoiceReportLoading, setInvoiceReportLoading] = useState(false);
   const [invoiceFilters, setInvoiceFilters] = useState({
-    startDate: '',
-    endDate: '',
+    startDate: new Date().toLocaleDateString('en-CA'),
+    endDate: new Date().toLocaleDateString('en-CA'),
     partyType: '',
     search: '',
     managerSearch: '', // MGR search filter
+    salesmanSearch: '', // Salesman search filter
+    amountSearch: '', // Amount search filter
     paymentStatus: '' // 'outstanding' | 'paid' | '' (all)
   });
   const [invoiceViewMode, setInvoiceViewMode] = useState('all'); // 'all' | 'daywise'
@@ -46,8 +48,8 @@ const CreditManagement = () => {
   const [allLedgerLoading, setAllLedgerLoading] = useState(false);
   const [allLedgerPagination, setAllLedgerPagination] = useState({ page: 1, limit: 100, total: 0, pages: 0 });
   const [allLedgerFilters, setAllLedgerFilters] = useState({
-    startDate: '',
-    endDate: '',
+    startDate: new Date().toLocaleDateString('en-CA'),
+    endDate: new Date().toLocaleDateString('en-CA'),
     transactionType: '',
     paymentMode: '',
     customerType: '',
@@ -83,6 +85,7 @@ const CreditManagement = () => {
   const [invoiceAllocations, setInvoiceAllocations] = useState([]);
   const [pendingInvoices, setPendingInvoices] = useState([]);
   const [loadingPendingInvoices, setLoadingPendingInvoices] = useState(false);
+  const [pendingInvoiceSearch, setPendingInvoiceSearch] = useState(''); // search in payment modal
   const [processingPayment, setProcessingPayment] = useState(false);
   
   // NEW: Cash denomination state - simplified format with total coins
@@ -455,6 +458,7 @@ const CreditManagement = () => {
     // Reset bank payment date to today
     setBankPaymentDate(new Date().toISOString().split('T')[0]);
     setBankPassword('');
+    setPendingInvoiceSearch('');
     setShowPaymentModal(true);
     
     // Load pending invoices for this customer
@@ -665,7 +669,7 @@ const CreditManagement = () => {
         <div className="mb-2">
           {/* Invoice Report Filters - Spreadsheet Style */}
           <div className="bg-white border border-slate-200 rounded-lg p-2 mb-2 shadow-sm">
-            <div className="grid grid-cols-8 gap-2">
+            <div className="grid grid-cols-10 gap-2">
               <div>
                 <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Start Date</label>
                 <input
@@ -708,12 +712,32 @@ const CreditManagement = () => {
                 />
               </div>
               <div>
+                <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">₹ Amount</label>
+                <input
+                  type="text"
+                  value={invoiceFilters.amountSearch}
+                  onChange={(e) => setInvoiceFilters({ ...invoiceFilters, amountSearch: e.target.value })}
+                  placeholder="Invoice amount..."
+                  className="w-full border border-slate-200 rounded-lg px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                />
+              </div>
+              {/* <div>
                 <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">MGR Name</label>
                 <input
                   type="text"
                   value={invoiceFilters.managerSearch}
                   onChange={(e) => setInvoiceFilters({ ...invoiceFilters, managerSearch: e.target.value })}
                   placeholder="Manager name..."
+                  className="w-full border border-slate-200 rounded-lg px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                />
+              </div> */}
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Salesman</label>
+                <input
+                  type="text"
+                  value={invoiceFilters.salesmanSearch}
+                  onChange={(e) => setInvoiceFilters({ ...invoiceFilters, salesmanSearch: e.target.value })}
+                  placeholder="Salesman name..."
                   className="w-full border border-slate-200 rounded-lg px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-indigo-500"
                 />
               </div>
@@ -743,7 +767,7 @@ const CreditManagement = () => {
               <div>
                 <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">&nbsp;</label>
                 <button
-                  onClick={() => setInvoiceFilters({ startDate: '', endDate: '', partyType: '', search: '', managerSearch: '', paymentStatus: '' })}
+                  onClick={() => setInvoiceFilters({ startDate: '', endDate: '', partyType: '', search: '', managerSearch: '', salesmanSearch: '', amountSearch: '', paymentStatus: '' })}
                   className="w-full px-2 py-1 bg-white border border-slate-200 rounded-lg text-[11px] font-bold text-slate-600 hover:bg-slate-50 shadow-sm"
                 >
                   Clear
@@ -819,7 +843,7 @@ const CreditManagement = () => {
                             <th className="px-2 py-1 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Balance</th>
                             <th className="px-2 py-1 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Status</th>
                             <th className="px-2 py-1 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Salesman</th>
-                            <th className="px-2 py-1 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider">MGR</th>
+                            {/* <th className="px-2 py-1 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider">MGR</th> */}
                           </tr>
                         </thead>
                         <tbody>
@@ -829,12 +853,25 @@ const CreditManagement = () => {
                               const invoiceAmt = parseFloat(inv.invoiceAmount) || 0;
                               const receivedAmt = parseFloat(inv.creditReceivedAmount) || 0;
                               const isPaid = receivedAmt >= invoiceAmt - 0.01;
-                              
-                              if (invoiceFilters.paymentStatus === 'outstanding') {
-                                return !isPaid;
-                              } else if (invoiceFilters.paymentStatus === 'paid') {
-                                return isPaid;
+
+                              if (invoiceFilters.paymentStatus === 'outstanding' && isPaid) return false;
+                              if (invoiceFilters.paymentStatus === 'paid' && !isPaid) return false;
+
+                              // Amount search filter
+                              if (invoiceFilters.amountSearch) {
+                                const amtStr = invoiceFilters.amountSearch.trim();
+                                const invAmt = String(inv.invoiceAmount || '');
+                                const balAmt = String(inv.balanceAmount || '');
+                                const recAmt = String(inv.creditReceivedAmount || '');
+                                if (!invAmt.includes(amtStr) && !balAmt.includes(amtStr) && !recAmt.includes(amtStr)) return false;
                               }
+
+                              // Salesman search filter
+                              if (invoiceFilters.salesmanSearch) {
+                                const q = invoiceFilters.salesmanSearch.toLowerCase();
+                                if (!(inv.salesmanName || '').toLowerCase().includes(q)) return false;
+                              }
+
                               return true;
                             })
                             .map((inv, idx) => (
@@ -884,7 +921,7 @@ const CreditManagement = () => {
                       <th className="px-3 py-2 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Balance</th>
                       <th className="px-3 py-2 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Status</th>
                       <th className="px-3 py-2 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Salesman</th>
-                      <th className="px-3 py-2 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider">MGR</th>
+                      {/* <th className="px-3 py-2 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider">MGR</th> */}
                       <th className="px-3 py-2 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Type</th>
                     </tr>
                   </thead>
@@ -899,17 +936,29 @@ const CreditManagement = () => {
                       invoiceReportData?.invoices
                         ?.filter(inv => {
                           // Filter by payment status
-                          // Compare received amount with invoice amount for accurate status
                           const invoiceAmt = parseFloat(inv.invoiceAmount) || 0;
                           const receivedAmt = parseFloat(inv.creditReceivedAmount) || 0;
-                          const isPaid = receivedAmt >= invoiceAmt - 0.01; // Allow small tolerance
-                          
-                          if (invoiceFilters.paymentStatus === 'outstanding') {
-                            return !isPaid;
-                          } else if (invoiceFilters.paymentStatus === 'paid') {
-                            return isPaid;
+                          const isPaid = receivedAmt >= invoiceAmt - 0.01;
+
+                          if (invoiceFilters.paymentStatus === 'outstanding' && isPaid) return false;
+                          if (invoiceFilters.paymentStatus === 'paid' && !isPaid) return false;
+
+                          // Amount search filter
+                          if (invoiceFilters.amountSearch) {
+                            const amtStr = invoiceFilters.amountSearch.trim();
+                            const invAmt = String(inv.invoiceAmount || '');
+                            const balAmt = String(inv.balanceAmount || '');
+                            const recAmt = String(inv.creditReceivedAmount || '');
+                            if (!invAmt.includes(amtStr) && !balAmt.includes(amtStr) && !recAmt.includes(amtStr)) return false;
                           }
-                          return true; // 'all' - show all
+
+                          // Salesman search filter
+                          if (invoiceFilters.salesmanSearch) {
+                            const q = invoiceFilters.salesmanSearch.toLowerCase();
+                            if (!(inv.salesmanName || '').toLowerCase().includes(q)) return false;
+                          }
+
+                          return true;
                         })
                         .map((inv, idx) => (
                         <tr 
@@ -936,7 +985,7 @@ const CreditManagement = () => {
                             )}
                           </td>
                           <td className="px-3 py-2 text-xs text-center text-slate-600">{inv.salesmanName}</td>
-                          <td className="px-3 py-2 text-xs text-center text-slate-600">{inv.managerName || '-'}</td>
+                          {/* <td className="px-3 py-2 text-xs text-center text-slate-600">{inv.managerName || '-'}</td> */}
                           <td className="px-3 py-2 text-center">
                             <span className={`px-2 py-0.5 text-xs font-bold ${
                               inv.customerType === 'Retailer' ? 'bg-slate-100 text-slate-700 border border-slate-200' : 'bg-slate-100 text-slate-800 border border-slate-200 rounded'
@@ -1691,8 +1740,10 @@ const CreditManagement = () => {
               </button>
             </div>
             
+            {/* Scrollable body: payment details + invoice allocation */}
+            <div className="flex-1 overflow-y-auto min-h-0">
             {/* Payment Details */}
-            <div className="p-4 border-b border-slate-200 bg-slate-50 flex-shrink-0">
+            <div className="p-4 border-b border-slate-200 bg-slate-50">
               <div className="grid grid-cols-4 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-600 mb-1">Payment Mode</label>
@@ -1867,10 +1918,19 @@ const CreditManagement = () => {
             </div>
 
             {/* Invoice Allocation */}
-            <div className="flex-1 overflow-y-auto invoice-scroll-area min-h-0 p-4">
-              <h3 className="text-sm font-bold uppercase text-gray-900 mb-3 border-b border-slate-200 pb-2 sticky top-0 bg-white z-10">
-                Allocate to Invoices {pendingInvoices.length > 0 && `(${pendingInvoices.length})`}
-              </h3>
+            <div className="p-4">
+              <div className="flex items-center justify-between mb-3 border-b border-slate-200 pb-2 sticky top-0 bg-white z-10">
+                <h3 className="text-sm font-bold uppercase text-gray-900">
+                  Allocate to Invoices {pendingInvoices.length > 0 && `(${pendingInvoices.length})`}
+                </h3>
+                <input
+                  type="text"
+                  value={pendingInvoiceSearch}
+                  onChange={(e) => setPendingInvoiceSearch(e.target.value)}
+                  placeholder="Search invoice # or amount..."
+                  className="border border-slate-300 rounded-lg px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-indigo-500 w-52"
+                />
+              </div>
               
               {loadingPendingInvoices ? (
                 <div className="py-8 text-center">
@@ -1881,7 +1941,17 @@ const CreditManagement = () => {
                 <p className="text-xs text-gray-500 text-center py-8">No pending invoices found for this customer</p>
               ) : (
                 <div className="space-y-2">
-                  {pendingInvoices.map((invoice) => {
+                  {pendingInvoices
+                    .filter(invoice => {
+                      if (!pendingInvoiceSearch.trim()) return true;
+                      const q = pendingInvoiceSearch.trim().toLowerCase();
+                      const invNum = String(invoice.invoiceNumber || '').toLowerCase();
+                      const total = String(invoice.totalAmount || '');
+                      const pending = String(invoice.pendingAmount || '');
+                      const paid = String(invoice.paidAmount || '');
+                      return invNum.includes(q) || total.includes(q) || pending.includes(q) || paid.includes(q);
+                    })
+                    .map((invoice) => {
                     const allocation = invoiceAllocations.find(a => a.invoiceNumber === invoice.invoiceNumber);
                     const allocatedAmount = allocation?.amount || 0;
                     
@@ -1934,6 +2004,7 @@ const CreditManagement = () => {
                 </div>
               )}
             </div>
+            </div>{/* End scrollable body */}
 
             {/* Footer */}
             <div className="bg-slate-50 border-t border-slate-200 px-4 py-3 flex justify-between items-center flex-shrink-0">

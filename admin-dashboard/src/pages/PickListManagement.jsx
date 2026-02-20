@@ -32,8 +32,8 @@ const PickListManagement = () => {
   const [filter, setFilter] = useState({
     salesMan: '',
     status: '',
-    startDate: '',
-    endDate: ''
+    startDate: new Date().toLocaleDateString('en-CA'),
+    endDate: new Date().toLocaleDateString('en-CA')
   });
 
   const [pagination, setPagination] = useState({

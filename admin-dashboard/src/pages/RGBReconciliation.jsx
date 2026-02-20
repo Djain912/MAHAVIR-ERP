@@ -362,13 +362,12 @@ const RGBReconciliation = () => {
                         onClick={() => handleSort('latestCumulativeShort')}>Cumul <SortIcon columnKey="latestCumulativeShort" /></th>
                       <th className="px-2 py-1.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200 whitespace-nowrap">Short/More</th>
                       <th className="px-2 py-1.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200 whitespace-nowrap">Counter Sale</th>
-                      <th className="px-2 py-1.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200 cursor-pointer hover:bg-slate-100 whitespace-nowrap"
-                        onClick={() => handleSort('totalPicklistLoadedQty')}>Loaded <SortIcon columnKey="totalPicklistLoadedQty" /></th>
                       <th className="px-2 py-1.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200 whitespace-nowrap">Sold</th>
-                      <th className="px-2 py-1.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200 whitespace-nowrap">Return</th>
-                      <th className="px-2 py-1.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200 whitespace-nowrap">CS Items</th>
                       <th className="px-2 py-1.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200 whitespace-nowrap">BC (PL)</th>
+                      <th className="px-2 py-1.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200 whitespace-nowrap">Sales PL</th>
+                      <th className="px-2 py-1.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200 whitespace-nowrap">CS Items</th>
                       <th className="px-2 py-1.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200 whitespace-nowrap">BC (CS)</th>
+                      <th className="px-2 py-1.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200 whitespace-nowrap">Sales CS</th>
                       <th className="px-2 py-1.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider whitespace-nowrap">Sale</th>
                     </tr>
                   </thead>
@@ -408,22 +407,22 @@ const RGBReconciliation = () => {
                             {formatCurrency(driver.totalCounterSale || 0)}
                           </td>
                           <td className="px-2 py-1.5 text-right font-medium text-slate-700 border-r border-slate-200">
-                            {formatQty(driver.totalPicklistLoadedQty || 0)}
-                          </td>
-                          <td className="px-2 py-1.5 text-right font-medium text-slate-700 border-r border-slate-200">
                             {formatQty(driver.totalPicklistSellQty || 0)}
                           </td>
                           <td className="px-2 py-1.5 text-right font-medium text-slate-700 border-r border-slate-200">
-                            {formatQty(driver.totalPicklistReturnQty || 0)}
+                            {formatQty(driver.picklistBillCancelItems || 0)}
+                          </td>
+                          <td className="px-2 py-1.5 text-right font-semibold text-blue-700 border-r border-slate-200">
+                            {formatQty(Math.floor(driver.totalPicklistSellQty || 0) - Math.floor(driver.picklistBillCancelItems || 0))}
                           </td>
                           <td className="px-2 py-1.5 text-right font-medium text-slate-700 border-r border-slate-200">
                             {formatQty(driver.totalCounterSaleItems || 0)}
                           </td>
                           <td className="px-2 py-1.5 text-right font-medium text-slate-700 border-r border-slate-200">
-                            {formatQty(driver.picklistBillCancelItems || 0)}
-                          </td>
-                          <td className="px-2 py-1.5 text-right font-medium text-slate-700 border-r border-slate-200">
                             {formatQty(driver.csBillCancelItems || 0)}
+                          </td>
+                          <td className="px-2 py-1.5 text-right font-semibold text-blue-700 border-r border-slate-200">
+                            {formatQty(Math.floor(driver.totalCounterSaleItems || 0) - Math.floor(driver.csBillCancelItems || 0))}
                           </td>
                           <td className="px-2 py-1.5 text-right font-bold text-indigo-700">
                             {formatQty(Math.floor(driver.totalPicklistSellQty || 0) - Math.floor(driver.picklistBillCancelItems || 0) + Math.floor(driver.totalCounterSaleItems || 0) - Math.floor(driver.csBillCancelItems || 0))}
@@ -454,12 +453,12 @@ const RGBReconciliation = () => {
                           </span>
                         </td>
                         <td className="px-2 py-2 text-right text-slate-800 border-r border-slate-200">{formatCurrency(calculatedTotals.totalCounterSale || 0)}</td>
-                        <td className="px-2 py-2 text-right text-slate-800 border-r border-slate-200">{formatQty(calculatedTotals.totalPicklistLoadedQty)}</td>
                         <td className="px-2 py-2 text-right text-slate-800 border-r border-slate-200">{formatQty(calculatedTotals.totalPicklistSellQty)}</td>
-                        <td className="px-2 py-2 text-right text-slate-800 border-r border-slate-200">{formatQty(calculatedTotals.totalPicklistReturnQty)}</td>
-                        <td className="px-2 py-2 text-right text-slate-800 border-r border-slate-200">{formatQty(calculatedTotals.totalCounterSaleItems)}</td>
                         <td className="px-2 py-2 text-right text-slate-800 border-r border-slate-200">{formatQty(calculatedTotals.picklistBillCancelItems)}</td>
+                        <td className="px-2 py-2 text-right font-bold text-blue-700 border-r border-slate-200">{formatQty(Math.floor(calculatedTotals.totalPicklistSellQty || 0) - Math.floor(calculatedTotals.picklistBillCancelItems || 0))}</td>
+                        <td className="px-2 py-2 text-right text-slate-800 border-r border-slate-200">{formatQty(calculatedTotals.totalCounterSaleItems)}</td>
                         <td className="px-2 py-2 text-right text-slate-800 border-r border-slate-200">{formatQty(calculatedTotals.csBillCancelItems)}</td>
+                        <td className="px-2 py-2 text-right font-bold text-blue-700 border-r border-slate-200">{formatQty(Math.floor(calculatedTotals.totalCounterSaleItems || 0) - Math.floor(calculatedTotals.csBillCancelItems || 0))}</td>
                         <td className="px-2 py-2 text-right font-bold text-indigo-700">{formatQty(Math.floor(calculatedTotals.totalPicklistSellQty || 0) - Math.floor(calculatedTotals.picklistBillCancelItems || 0) + Math.floor(calculatedTotals.totalCounterSaleItems || 0) - Math.floor(calculatedTotals.csBillCancelItems || 0))}</td>
                       </tr>
                     )}

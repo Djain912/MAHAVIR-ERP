@@ -422,3 +422,52 @@ export const allocateBillCancellation = async (req, res, next) => {
     next(error);
   }
 };
+
+/**
+ * Save denomination adjustment (swap notes, keep same total)
+ */
+/**
+ * Get denomination adjustment history
+ */
+export const getDenominationAdjustments = async (req, res, next) => {
+  try {
+    const { startDate, endDate } = req.query;
+    const adjustments = await cashCollectionService.getDenominationAdjustments({ startDate, endDate });
+    res.status(200).json({ success: true, data: adjustments });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Save denomination adjustment (swap notes, keep same total)
+ */
+export const saveDenominationAdjustment = async (req, res, next) => {
+  try {
+    const { adjustedByName, before, after, remarks, adjustmentDate } = req.body;
+
+    if (!adjustedByName || !adjustedByName.trim()) {
+      return res.status(400).json({ success: false, message: 'Adjusted by name is required' });
+    }
+    if (!before || !after) {
+      return res.status(400).json({ success: false, message: 'Before and after denomination data required' });
+    }
+
+    const adjustment = await cashCollectionService.saveDenominationAdjustment({
+      adjustedByName: adjustedByName.trim(),
+      adjustedByUserId: req.user._id,
+      before,
+      after,
+      remarks,
+      adjustmentDate
+    });
+
+    res.status(200).json({
+      success: true,
+      message: 'Denomination adjustment saved successfully',
+      data: adjustment
+    });
+  } catch (error) {
+    next(error);
+  }
+};

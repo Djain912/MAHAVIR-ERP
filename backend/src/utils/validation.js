@@ -11,14 +11,22 @@ export const driverValidation = {
     name: Joi.string().min(2).max(100).required(),
     phone: Joi.string().pattern(/^[0-9]{10}$/).required(),
     password: Joi.string().min(6).required(),
-    role: Joi.string().valid('Admin', 'Supervisor', 'Driver').default('Driver')
+    role: Joi.string().valid('Admin', 'Supervisor', 'Driver').default('Driver'),
+    salary: Joi.number().min(0).optional(),
+    dailyWage: Joi.number().min(0).optional(),
+    commissionPerUnit: Joi.number().min(0).optional(),
+    commissionSaleSource: Joi.string().valid('both', 'picklist', 'counter').optional()
   }),
   
   update: Joi.object({
     name: Joi.string().min(2).max(100),
     phone: Joi.string().pattern(/^[0-9]{10}$/),
     role: Joi.string().valid('Admin', 'Supervisor', 'Driver'),
-    active: Joi.boolean()
+    active: Joi.boolean(),
+    salary: Joi.number().min(0),
+    dailyWage: Joi.number().min(0),
+    commissionPerUnit: Joi.number().min(0),
+    commissionSaleSource: Joi.string().valid('both', 'picklist', 'counter')
   }).min(1),
   
   updatePassword: Joi.object({

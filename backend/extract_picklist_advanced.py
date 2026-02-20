@@ -162,19 +162,22 @@ class PickListExtractor:
 
     def parse_item_code_name(self, item_str):
         """Parse item code and name from string like '1.00.DKO300'
-        Strips the prefix (e.g., '8.00.PRE300' -> 'PRE300')"""
+        Strips the prefix (e.g., '8.00.PRE300' -> 'PRE300')
+        Returns: (item_code, item_name, full_item_code)"""
         if not item_str or item_str == 'Total':
-            return None, None
+            return None, None, None
         
+        original = item_str.strip()
         # Pattern: Strip prefix like "1.00." or "8.00." from item code
         # Examples: "1.00.DKO300" -> "DKO300", "8.00.PRE300" -> "PRE300"
-        match = re.match(r'(?:\d+\.\d+\.)?(.+)', item_str.strip())
+        match = re.match(r'(?:\d+\.\d+\.)?(.+)', original)
         if match:
             # Item code is without the numeric prefix
             item_code = match.group(1).strip()
             item_name = item_code  # Name same as code
-            return item_code, item_name
-        return item_str.strip(), item_str.strip()
+            full_item_code = original  # Preserve original for reference
+            return item_code, item_name, full_item_code
+        return original, original, original
     
     def find_second_picklist_page(self, pdf):
         """Find the page index where 'Pick List' header appears for the 2nd time"""
@@ -282,7 +285,7 @@ class PickListExtractor:
                         if i >= len(item_list):
                             continue
                         
-                        item_code, item_name = self.parse_item_code_name(item_list[i])
+                        item_code, item_name, full_item_code = self.parse_item_code_name(item_list[i])
                         if not item_code:
                             continue
                         
@@ -290,6 +293,7 @@ class PickListExtractor:
                             item = {
                                 'itemCode': item_code,
                                 'itemName': item_name,
+                                'fullItemCode': full_item_code,  # Original code with prefix e.g. "1.00.KNW115"
                                 'category1': current_category1 or '',
                                 'category2': current_category2 or '',
                                 'mrp': float(mrp_list[i]) if i < len(mrp_list) else 0.0,

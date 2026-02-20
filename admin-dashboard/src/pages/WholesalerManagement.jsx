@@ -40,8 +40,8 @@ const WholesalerManagement = () => {
     itemCount: 0
   });
   const [billFilters, setBillFilters] = useState({
-    startDate: '',
-    endDate: ''
+    startDate: new Date().toLocaleDateString('en-CA'),
+    endDate: new Date().toLocaleDateString('en-CA')
   });
   const [billDate, setBillDate] = useState(new Date().toISOString().split('T')[0]);
   const [selectedDispatches, setSelectedDispatches] = useState([]);

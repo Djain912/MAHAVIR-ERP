@@ -1346,14 +1346,15 @@ export const getDriverLoads = async (req, res) => {
 
     const filter = {};
     
-    // Filter by scheduledDate
+    // Filter by scheduledDate - use IST-aware range since loads are stored as IST midnight in UTC
     if (scheduledDate) {
-      const targetDate = new Date(scheduledDate);
-      const startOfDay = new Date(targetDate);
-      startOfDay.setHours(0, 0, 0, 0);
-      const endOfDay = new Date(targetDate);
-      endOfDay.setHours(23, 59, 59, 999);
-      filter.scheduledDate = { $gte: startOfDay, $lte: endOfDay };
+      // Parse YYYY-MM-DD parts to avoid locale-dependent Date parsing
+      const parts = scheduledDate.split('-').map(Number); // [YYYY, MM, DD]
+      const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+      // IST midnight = UTC midnight of that date minus 5.5 hours
+      const startOfDayIST = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2], 0, 0, 0, 0) - IST_OFFSET_MS);
+      const endOfDayIST   = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2], 23, 59, 59, 999) - IST_OFFSET_MS);
+      filter.scheduledDate = { $gte: startOfDayIST, $lte: endOfDayIST };
     }
     
     // Filter for future scheduled loads only

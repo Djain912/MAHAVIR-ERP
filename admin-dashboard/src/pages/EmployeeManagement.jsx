@@ -145,7 +145,7 @@ const EmployeeManagement = () => {
     setModalType('driver');
     setDriverForm({
       name: '', phone: '', password: '', role: 'Driver',
-      salary: 12000, dailyWage: 0, commissionPerUnit: 0
+      salary: 12000, dailyWage: 0, commissionPerUnit: 0, commissionSaleSource: 'both'
     });
     setShowModal(true);
   };
@@ -160,7 +160,8 @@ const EmployeeManagement = () => {
       role: driver.role || 'Driver',
       salary: driver.salary || 12000,
       dailyWage: driver.dailyWage || 0,
-      commissionPerUnit: driver.commissionPerUnit || 0
+      commissionPerUnit: driver.commissionPerUnit || 0,
+      commissionSaleSource: driver.commissionSaleSource || 'both'
     });
     setShowModal(true);
   };
@@ -467,6 +468,9 @@ const EmployeeManagement = () => {
                     </td>
                     <td className="px-3 py-2.5 text-right font-bold text-gray-900">
                       ₹{(driver.commissionPerUnit || 0).toLocaleString()}<span className="text-[10px] text-gray-400 font-normal">/unit</span>
+                      <div className="text-[9px] text-gray-400 font-normal mt-0.5">
+                        {driver.commissionSaleSource === 'picklist' ? '📋 Picklist' : driver.commissionSaleSource === 'counter' ? '🏪 Counter' : '📋+🏪 Both'}
+                      </div>
                     </td>
                     <td className="px-3 py-2.5 text-center">
                       <button
@@ -690,7 +694,7 @@ const EmployeeManagement = () => {
                 <>
                   {/* ─── Driver Form ─── */}
                   <div className="grid grid-cols-2 gap-3">
-                    <div>
+                    {/* <div>
                       <label className="block text-[10px] font-semibold text-gray-600 uppercase mb-1">Name *</label>
                       <input
                         type="text"
@@ -710,11 +714,11 @@ const EmployeeManagement = () => {
                         placeholder="10-digit phone"
                         maxLength={10}
                       />
-                    </div>
+                    </div> */}
                   </div>
 
                   {/* Password */}
-                  <div>
+                  {/* <div>
                     <label className="block text-[10px] font-semibold text-gray-600 uppercase mb-1">
                       Password {editingEmployee ? '(leave blank to keep current)' : '*'}
                     </label>
@@ -725,10 +729,10 @@ const EmployeeManagement = () => {
                       className="w-full px-3 py-2 text-xs border border-gray-300 rounded-lg focus:ring-1 focus:ring-blue-400 focus:border-blue-400"
                       placeholder={editingEmployee ? '••••••••' : 'Min 6 characters'}
                     />
-                  </div>
+                  </div> */}
 
                   {/* Role */}
-                  <div>
+                  {/* <div>
                     <label className="block text-[10px] font-semibold text-gray-600 uppercase mb-1">Role</label>
                     <div className="flex gap-2">
                       {['Driver', 'Supervisor', 'Admin'].map(role => (
@@ -747,7 +751,7 @@ const EmployeeManagement = () => {
                         </button>
                       ))}
                     </div>
-                  </div>
+                  </div> */}
 
                   {/* Salary fields */}
                   <div className="grid grid-cols-3 gap-3">
@@ -782,11 +786,24 @@ const EmployeeManagement = () => {
                         step="0.5"
                       />
                     </div>
+                    <div>
+                      <label className="block text-[10px] font-semibold text-gray-600 uppercase mb-1">Commission Based On</label>
+                      <select
+                        value={driverForm.commissionSaleSource}
+                        onChange={e => setDriverForm(f => ({ ...f, commissionSaleSource: e.target.value }))}
+                        className="w-full px-3 py-2 text-xs border border-gray-300 rounded-lg focus:ring-1 focus:ring-blue-400 focus:border-blue-400"
+                      >
+                        <option value="both">Both (Picklist + Counter)</option>
+                        <option value="picklist">Picklist Only</option>
+                        <option value="counter">Counter Sale Only</option>
+                      </select>
+                    </div>
                   </div>
 
                   {/* Info box */}
                   <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 text-[10px] text-blue-700">
                     <strong>Driver Salary Formula:</strong> Daily Wage × Days Present + Commission/Unit × Sale Qty
+                    <span className="ml-1 text-blue-500">(Sale Qty source: {driverForm.commissionSaleSource === 'picklist' ? 'Picklist only' : driverForm.commissionSaleSource === 'counter' ? 'Counter sale only' : 'Picklist + Counter'})</span>
                   </div>
                 </>
               )}

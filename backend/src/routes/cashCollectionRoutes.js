@@ -50,6 +50,18 @@ router.get('/cash-allocations',
   cashCollectionController.getCashAllocations
 );
 
+// Denomination adjustment (swap notes, same total)
+router.post('/denomination-adjustment',
+  authorize('Admin', 'Supervisor'),
+  cashCollectionController.saveDenominationAdjustment
+);
+
+// Get denomination adjustment history
+router.get('/denomination-adjustment',
+  authorize('Admin', 'Supervisor'),
+  cashCollectionController.getDenominationAdjustments
+);
+
 // Get driver-wise RGB statistics (Admin dashboard RGB tab)
 router.get('/rgb-stats/driver-wise',
   authorize('Admin', 'Supervisor'),

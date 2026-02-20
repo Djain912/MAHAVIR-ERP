@@ -268,7 +268,7 @@ const AdminOrderDetail = ({ admin }) => {
     }
   };
 
-  // Download Bill PDF
+  // Open Bill PDF in a new tab
   const handleDownloadBill = async () => {
     try {
       setDownloadingBill(true);
@@ -282,21 +282,17 @@ const AdminOrderDetail = ({ admin }) => {
         }
       );
       
-      // Create download link
+      // Open PDF in a new tab so user can view/download/print as they choose
       const url = window.URL.createObjectURL(new Blob([response.data], { type: 'application/pdf' }));
-      const link = document.createElement('a');
-      link.href = url;
-      link.setAttribute('download', `Bill-${order.orderNumber}.pdf`);
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.URL.revokeObjectURL(url);
+      window.open(url, '_blank');
+      // Revoke after a delay to allow the new tab to fully load the PDF
+      setTimeout(() => window.URL.revokeObjectURL(url), 30000);
       
-      setSuccess('Bill downloaded successfully!');
+      setSuccess('Bill opened in new tab!');
       setTimeout(() => setSuccess(''), 2000);
     } catch (err) {
-      console.error('Download bill error:', err);
-      setError('Failed to download bill. Try regenerating it.');
+      console.error('Open bill error:', err);
+      setError('Failed to open bill. Try regenerating it.');
     } finally {
       setDownloadingBill(false);
     }
@@ -314,9 +310,9 @@ const AdminOrderDetail = ({ admin }) => {
         { headers: { Authorization: `Bearer ${admin.token}` } }
       );
       
-      setSuccess('Bill regenerated! Downloading...');
+      setSuccess('Bill regenerated! Opening...');
       
-      // Auto-download after regeneration
+      // Open in new tab after regeneration
       setTimeout(() => {
         handleDownloadBill();
       }, 500);

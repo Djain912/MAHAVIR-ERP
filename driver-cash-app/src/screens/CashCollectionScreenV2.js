@@ -790,15 +790,21 @@ export default function CashCollectionScreenV2({ route, navigation }) {
   
   // Update Counter Sale Bill Cancel Item (only qty, price is read-only)
   const updateCounterSaleBillCancelQty = (id, value) => {
-    const qty = parseFloat(value) || 0;
+    // Allow raw decimal input while typing (e.g. "5.", "5.0", "5.12" for boxes.pcs format)
+    // Only validate/clamp when the value is a complete number
     const updated = counterSalesCollection.billCancelItems.map(item => {
       if (item.id === id) {
-        // Validate qty doesn't exceed maxQuantity
-        const validQty = Math.min(qty, item.maxQuantity || qty);
-        if (qty > (item.maxQuantity || qty)) {
-          Alert.alert('Invalid Quantity', `Maximum quantity for this product is ${item.maxQuantity}`);
+        // If still typing decimal (ends with '.' or is empty), store raw string
+        if (value === '' || value === '.' || value.endsWith('.')) {
+          return { ...item, quantity: value };
         }
-        return { ...item, quantity: validQty.toString() };
+        const qty = parseFloat(value) || 0;
+        const maxQty = item.maxQuantity || qty;
+        if (qty > maxQty) {
+          Alert.alert('Invalid Quantity', `Maximum quantity for this product is ${item.maxQuantity}`);
+          return { ...item, quantity: maxQty.toString() };
+        }
+        return { ...item, quantity: value }; // Keep raw string so "5.06" stays as-is
       }
       return item;
     });
@@ -1385,11 +1391,11 @@ export default function CashCollectionScreenV2({ route, navigation }) {
               </View>
               <View style={styles.itemInputs}>
                 <View style={styles.inputGroup}>
-                  <Text style={styles.inputLabel}>Qty</Text>
+                  <Text style={styles.inputLabel}>Qty (Boxes.Pcs)</Text>
                   <TextInput
                     style={styles.smallInput}
-                    placeholder="0"
-                    keyboardType="numeric"
+                    placeholder="0.00"
+                    keyboardType="decimal-pad"
                     value={item.quantity?.toString() || ''}
                     onChangeText={(val) => updateBillCancelItem(item.id, 'quantity', val)}
                   />
@@ -1399,7 +1405,7 @@ export default function CashCollectionScreenV2({ route, navigation }) {
                   <TextInput
                     style={styles.smallInput}
                     placeholder="₹0"
-                    keyboardType="numeric"
+                    keyboardType="decimal-pad"
                     value={item.total?.toString() || ''}
                     onChangeText={(val) => updateBillCancelItem(item.id, 'total', val)}
                   />

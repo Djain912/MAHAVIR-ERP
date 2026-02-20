@@ -16,8 +16,8 @@ export default function DriverCollectionsManagement() {
   const [filters, setFilters] = useState({
     driverId: '',
     status: '',
-    startDate: '',
-    endDate: '',
+    startDate: new Date().toLocaleDateString('en-CA'),
+    endDate: new Date().toLocaleDateString('en-CA'),
     searchTerm: ''
   });
 
@@ -499,12 +499,12 @@ export default function DriverCollectionsManagement() {
                         )}
                       </td>
                       <td className="px-3 py-2.5 whitespace-nowrap text-[13px]">
-                        {(collection.commonCollection?.expenses?.length > 0 || (collection.commonCollection?.dailyExpenseAmount > 0)) ? (
+                        {(collection.commonCollection?.expenses?.length > 0) ? (
                           <div className="group relative text-right">
                             <span className="text-orange-600 font-medium cursor-help tabular-nums">
-                              ₹{((collection.commonCollection?.totalExpenseAmount || 0) + (collection.commonCollection?.dailyExpenseAmount || 0)).toLocaleString()}
+                              ₹{(collection.commonCollection?.totalExpenseAmount || 0).toLocaleString()}
                               <span className="text-[10px] ml-1 text-orange-400">
-                                ({(collection.commonCollection?.expenses?.length || 0) + (collection.commonCollection?.dailyExpenseAmount > 0 ? 1 : 0)})
+                                ({collection.commonCollection?.expenses?.length || 0})
                               </span>
                             </span>
                             {/* Tooltip with expense details */}
@@ -517,16 +517,6 @@ export default function DriverCollectionsManagement() {
                                   {expense.description && <div className="text-slate-400 text-[10px]">{expense.description}</div>}
                                 </div>
                               ))}
-                              {/* Legacy expense if exists */}
-                              {collection.commonCollection?.dailyExpenseAmount > 0 && (
-                                <div className="text-[11px] text-slate-700 mb-1.5 border-b border-slate-100 pb-1.5">
-                                  <div className="font-medium">Daily Expense (Legacy)</div>
-                                  <div className="text-slate-600">₹{collection.commonCollection.dailyExpenseAmount.toLocaleString()}</div>
-                                  {collection.commonCollection?.expenseNotes && (
-                                    <div className="text-slate-400 text-[10px]">{collection.commonCollection.expenseNotes}</div>
-                                  )}
-                                </div>
-                              )}
                             </div>
                           </div>
                         ) : (
@@ -537,13 +527,18 @@ export default function DriverCollectionsManagement() {
                         {collection.emptyBottlesReceived || 0}
                       </td>
                       <td className="px-3 py-2.5 whitespace-nowrap text-center">
-                        <button
-                          onClick={() => navigate(`/collection-details/${collection._id}`)}
-                          className="px-4 py-1.5 bg-indigo-600 text-white text-[12px] font-semibold rounded-lg hover:bg-indigo-700 transition-all shadow-sm"
-                          title="View & Bifurcate Details"
-                        >
-                          Settle Account
-                        </button>
+                        {(() => {
+                          const isSettled = ['Submitted', 'Verified', 'Reconciled'].includes(collection.status) || collection.segregationStatus === 'Fully Segregated';
+                          return (
+                            <button
+                              onClick={() => navigate(`/collection-details/${collection._id}`)}
+                              className={`px-4 py-1.5 text-white text-[12px] font-semibold rounded-lg transition-all shadow-sm ${isSettled ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-indigo-600 hover:bg-indigo-700'}`}
+                              title="View & Bifurcate Details"
+                            >
+                              {isSettled ? 'Submitted ✓' : 'Settle Account'}
+                            </button>
+                          );
+                        })()}
                       </td>
                       {/* <td className="px-3 py-2 whitespace-nowrap text-center border-b border-[#d4d4d4]">
                         <span className={`px-2 py-0.5 inline-flex text-[11px] font-bold

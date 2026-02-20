@@ -9,8 +9,8 @@ const DriverPerformanceReport = () => {
   const [drivers, setDrivers] = useState([]);
   const [managers, setManagers] = useState([]);
   const [filters, setFilters] = useState({
-    startDate: '',
-    endDate: '',
+    startDate: new Date().toLocaleDateString('en-CA'),
+    endDate: new Date().toLocaleDateString('en-CA'),
     driverId: '',
     managerId: ''
   });

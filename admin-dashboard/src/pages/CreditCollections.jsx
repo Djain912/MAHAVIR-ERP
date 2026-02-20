@@ -34,8 +34,8 @@ const CreditCollections = () => {
   // Filters
   const [filters, setFilters] = useState({
     driverId: '',
-    startDate: '',
-    endDate: '',
+    startDate: new Date().toLocaleDateString('en-CA'),
+    endDate: new Date().toLocaleDateString('en-CA'),
     status: '', // Pending, Settled, All
     customerSearch: '',
     billNumber: ''

@@ -109,23 +109,19 @@ export const getAvailableProducts = async () => {
 };
 
 /**
- * Download bill PDF for counter sale order
+ * Open bill PDF for counter sale order in a new tab
  */
 export const downloadOrderBillPdf = async (id) => {
   const response = await api.get(`/counter-sale/admin/orders/${id}/bill`, {
     responseType: 'blob'
   });
   
-  // Create download link
+  // Open PDF in a new tab so user can view/download/print as they choose
   const blob = new Blob([response.data], { type: 'application/pdf' });
   const url = window.URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `counter-sale-bill-${id}.pdf`;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  window.URL.revokeObjectURL(url);
+  window.open(url, '_blank');
+  // Revoke after a delay to allow the new tab to fully load the PDF
+  setTimeout(() => window.URL.revokeObjectURL(url), 30000);
   
   return true;
 };
