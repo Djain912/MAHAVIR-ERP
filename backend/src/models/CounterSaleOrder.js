@@ -177,5 +177,6 @@ counterSaleOrderSchema.index({ customerId: 1 });
 counterSaleOrderSchema.index({ status: 1, createdAt: -1 }); // Combined for filtering
 counterSaleOrderSchema.index({ paymentStatus: 1 });
 counterSaleOrderSchema.index({ createdAt: -1 });
+counterSaleOrderSchema.index({ customerId: 1, createdAt: -1 }); // Per-customer order history sorted by date
 
 export default mongoose.model('CounterSaleOrder', counterSaleOrderSchema);

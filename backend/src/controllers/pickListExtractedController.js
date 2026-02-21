@@ -49,98 +49,102 @@ export const extractAndSavePickList = async (req, res, next) => {
     console.log('[PDF] Extracting:', pdfPath);
     console.log('[PDF] Python:', pythonPath);
 
-    // Execute Python extraction script using venv
-    const python = spawn(pythonPath, [pythonScript, pdfPath]);
-    
-    let dataString = '';
-    let errorString = '';
+    // ── Fast path: persistent Python server (pdfplumber pre-loaded, no cold-start) ──
+    let extractedData;
+    try {
+      const resp = await fetch('http://127.0.0.1:7001/extract', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path: pdfPath }),
+        signal: AbortSignal.timeout(30000)
+      });
+      if (!resp.ok) {
+        const errText = await resp.text();
+        throw new Error(`Picklist server returned ${resp.status}: ${errText}`);
+      }
+      extractedData = await resp.json();
+      console.log('[PDF] Fast-path extract via picklist server');
+    } catch (fetchErr) {
+      // ── Fallback: spawn a fresh Python process (original behaviour) ──────────
+      console.warn('[PDF] Picklist server unavailable, falling back to spawn:', fetchErr.message);
+      extractedData = await new Promise((resolve, reject) => {
+        const python = spawn(pythonPath, [pythonScript, pdfPath]);
+        let dataString = '';
+        let errorString = '';
+        python.stdout.on('data', d => { dataString += d.toString(); });
+        python.stderr.on('data', d => { errorString += d.toString(); });
+        python.on('close', code => {
+          if (code !== 0) return reject(new Error(errorString || 'Python extraction failed'));
+          try { resolve(JSON.parse(dataString)); } catch (e) { reject(e); }
+        });
+      });
+    }
 
-    python.stdout.on('data', (data) => {
-      dataString += data.toString();
+    console.log('[OK] Extracted data:', extractedData.pickListNumber);
+    console.log('[INFO] Summary Fields:', {
+      totalItems: extractedData.totalItems,
+      expectedCollection: extractedData.expectedCollection,
+      totalCollected: extractedData.totalCollected,
+      pdfTotalItems: extractedData.pdfTotalItems
     });
 
-    python.stderr.on('data', (data) => {
-      errorString += data.toString();
+    // Log PDF TOTALS - these should match the footer of the PDF
+    console.log('[PDF TOTALS] From Python extraction:', {
+      totalLoQty: extractedData.totalLoQty,
+      totalSellQty: extractedData.totalSellQty,
+      totalLoadInQty: extractedData.totalLoadInQty,
+      pdfTotalLoQty: extractedData.pdfTotalLoQty,
+      pdfTotalSellQty: extractedData.pdfTotalSellQty,
+      pdfTotalLoadInQty: extractedData.pdfTotalLoadInQty
     });
 
-    python.on('close', async (code) => {
-      if (code !== 0) {
-        console.error('[ERR] Python extraction failed:', errorString);
-        return errorResponse(res, 500, 'PDF extraction failed', { error: errorString });
-      }
+    // Enrich items with isRgb flag based on product category
+    if (extractedData.items && extractedData.items.length > 0) {
+      const enrichedItems = await enrichItemsWithRGBStatus(extractedData.items);
+      extractedData.items = enrichedItems;
 
-      try {
-        const extractedData = JSON.parse(dataString);
-        console.log('[OK] Extracted data:', extractedData.pickListNumber);
-        console.log('[INFO] Summary Fields:', {
-          totalItems: extractedData.totalItems,
-          expectedCollection: extractedData.expectedCollection,
-          totalCollected: extractedData.totalCollected,
-          pdfTotalItems: extractedData.pdfTotalItems
-        });
-        
-        // Log PDF TOTALS - these should match the footer of the PDF
-        console.log('[PDF TOTALS] From Python extraction:', {
-          totalLoQty: extractedData.totalLoQty,
-          totalSellQty: extractedData.totalSellQty,
-          totalLoadInQty: extractedData.totalLoadInQty,
-          pdfTotalLoQty: extractedData.pdfTotalLoQty,
-          pdfTotalSellQty: extractedData.pdfTotalSellQty,
-          pdfTotalLoadInQty: extractedData.pdfTotalLoadInQty
-        });
+      // Calculate RGB summary
+      const rgbItems = enrichedItems.filter(item => item.isRgb);
+      extractedData.totalRgbItems = rgbItems.length;
+      extractedData.totalNonRgbItems = enrichedItems.length - rgbItems.length;
+    }
 
-        // Enrich items with isRgb flag based on product category
-        if (extractedData.items && extractedData.items.length > 0) {
-          const enrichedItems = await enrichItemsWithRGBStatus(extractedData.items);
-          extractedData.items = enrichedItems;
-          
-          // Calculate RGB summary
-          const rgbItems = enrichedItems.filter(item => item.isRgb);
-          extractedData.totalRgbItems = rgbItems.length;
-          extractedData.totalNonRgbItems = enrichedItems.length - rgbItems.length;
-        }
+    // Check if pick list already exists (by unique loadout number)
+    const existing = await PickListExtracted.findOne({
+      loadoutNumber: extractedData.loadoutNumber
+    });
 
-        // Check if pick list already exists (by unique loadout number)
-        const existing = await PickListExtracted.findOne({ 
-          loadoutNumber: extractedData.loadoutNumber 
-        });
+    if (existing) {
+      // Update existing picklist instead of throwing error
+      console.log('[WARN] Pick list with loadout number already exists, updating:', extractedData.loadoutNumber);
 
-        if (existing) {
-          // Update existing picklist instead of throwing error
-          console.log('[WARN] Pick list with loadout number already exists, updating:', extractedData.loadoutNumber);
-          
-          // Reset approval status if re-uploading
-          extractedData.approvalStatus = 'pending';
-          extractedData.approvedAt = null;
-          extractedData.approvedBy = null;
-          extractedData.stockReduced = false;
-          extractedData.stockReducedAt = null;
-          
-          Object.assign(existing, extractedData);
-          await existing.save();
-          
-          return successResponse(res, 200, 'Pick list updated successfully (pending approval)', existing);
-        }
+      // Reset approval status if re-uploading
+      extractedData.approvalStatus = 'pending';
+      extractedData.approvedAt = null;
+      extractedData.approvedBy = null;
+      extractedData.stockReduced = false;
+      extractedData.stockReducedAt = null;
 
-        // Save to database with pending approval status
-        const pickList = new PickListExtracted({
-          ...extractedData,
-          approvalStatus: 'pending'
-        });
-        await pickList.save();
+      Object.assign(existing, extractedData);
+      await existing.save();
 
-        // NOTE: Stock is NOT reduced here anymore
-        // Admin must approve first via /approve endpoint
-        console.log('[INFO] Pick list saved with PENDING approval status');
-        
-        return successResponse(res, 201, 'Pick list extracted successfully. Awaiting admin approval before stock deduction.', {
-          pickList,
-          note: 'Stock will be deducted only after admin approval'
-        });
-      } catch (error) {
-        console.error('[ERR] Error saving pick list:', error);
-        return errorResponse(res, 500, 'Failed to save extracted data', { error: error.message });
-      }
+      return successResponse(res, 200, 'Pick list updated successfully (pending approval)', existing);
+    }
+
+    // Save to database with pending approval status
+    const pickList = new PickListExtracted({
+      ...extractedData,
+      approvalStatus: 'pending'
+    });
+    await pickList.save();
+
+    // NOTE: Stock is NOT reduced here anymore
+    // Admin must approve first via /approve endpoint
+    console.log('[INFO] Pick list saved with PENDING approval status');
+
+    return successResponse(res, 201, 'Pick list extracted successfully. Awaiting admin approval before stock deduction.', {
+      pickList,
+      note: 'Stock will be deducted only after admin approval'
     });
 
   } catch (error) {

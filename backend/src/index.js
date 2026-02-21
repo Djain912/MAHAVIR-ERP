@@ -7,6 +7,10 @@
 import 'dotenv/config';
 
 import express from 'express';
+import { spawn as spawnChild } from 'child_process';
+import path from 'path';
+import fs from 'fs';
+import { fileURLToPath } from 'url';
 import cors from 'cors';
 import morgan from 'morgan';
 import compression from 'compression';
@@ -185,10 +189,70 @@ app.listen(PORT, '0.0.0.0', () => {
   console.log(`🌐 API URL: http://localhost:${PORT}`);
   console.log(`🌍 Network accessible on: http://<your-ip>:${PORT}`);
   console.log(`💊 Health check: http://localhost:${PORT}/health\n`);
-  
+
   // One-time cleanup: remove duplicate recovery cheques from old bug
   cleanupDuplicateRecoveryCheques().catch(err => console.error('Cleanup error:', err.message));
+
+  // Start persistent picklist Python server (pre-loads pdfplumber once for fast PDF extraction)
+  startPicklistServer();
 });
+
+// ─── Persistent Picklist Python Server ───────────────────────────────────────
+/**
+ * Spawns picklist_server.py ONCE at startup.
+ * It pre-loads pdfplumber so that subsequent PDF extractions skip the ~2-4s
+ * cold-start overhead per upload. The controller automatically falls back to
+ * the original spawn() behaviour if this server is unavailable.
+ */
+function startPicklistServer() {
+  try {
+    const __selfFilename = fileURLToPath(import.meta.url);
+    const __selfDir = path.dirname(__selfFilename);
+    // backend/src/index.js → go up one level to reach backend/
+    const backendRoot = path.resolve(__selfDir, '../');
+    const serverScript = path.join(backendRoot, 'picklist_server.py');
+
+    if (!fs.existsSync(serverScript)) {
+      console.warn('⚠️  picklist_server.py not found — PDF extraction uses fallback spawn mode');
+      return;
+    }
+
+    const isWindows = process.platform === 'win32';
+    const venvPython = isWindows
+      ? path.join(backendRoot, 'venv/Scripts/python.exe')
+      : path.join(backendRoot, 'venv/bin/python');
+    const pythonPath = fs.existsSync(venvPython) ? venvPython : (isWindows ? 'py' : 'python');
+
+    const pyServer = spawnChild(pythonPath, [serverScript], {
+      cwd: backendRoot,
+      stdio: ['ignore', 'ignore', 'pipe']
+    });
+
+    pyServer.stderr.on('data', d => {
+      const msg = d.toString().trim();
+      if (msg) console.log(`  ${msg}`);
+    });
+
+    pyServer.on('exit', (code) => {
+      if (code !== 0 && code !== null)
+        console.warn(`⚠️  Picklist Python server exited unexpectedly (code ${code})`);
+    });
+
+    pyServer.on('error', err => {
+      console.warn('⚠️  Failed to start picklist server:', err.message, '— will use fallback spawn mode');
+    });
+
+    // Kill the Python child when Node.js exits
+    const killPyServer = () => { try { pyServer.kill('SIGTERM'); } catch (_) {} };
+    process.once('exit', killPyServer);
+    process.once('SIGINT', () => { killPyServer(); process.exit(0); });
+    process.once('SIGTERM', () => { killPyServer(); process.exit(0); });
+
+    console.log('🐍 Picklist Python server starting (pre-loading pdfplumber for fast PDF extraction)...');
+  } catch (err) {
+    console.warn('⚠️  Could not start picklist server:', err.message, '— will use fallback spawn mode');
+  }
+}
 
 // Handle unhandled promise rejections
 process.on('unhandledRejection', (err) => {

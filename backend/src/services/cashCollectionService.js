@@ -4060,13 +4060,38 @@ export const getCashAllocations = async (filters = {}) => {
     }
     const latestAdj = await DenominationAdjustment.findOne(adjQuery).sort({ createdAt: -1 });
     if (latestAdj) {
-      console.log(`📊 Applying denomination adjustment from ${latestAdj.adjustedByName} at ${latestAdj.createdAt}`);
-      denominationBreakdown = latestAdj.after.denominations.map(d => ({
-        noteValue: d.noteValue,
-        noteCount: d.noteCount,
-        totalAmount: d.noteValue * d.noteCount
-      })).filter(d => d.noteCount > 0).sort((a, b) => b.noteValue - a.noteValue);
-      totalCoins = latestAdj.after.coins || 0;
+      console.log(`📊 Applying denomination adjustment (delta) from ${latestAdj.adjustedByName} at ${latestAdj.createdAt}`);
+      // Apply as a delta: subtract 'before', add 'after'
+      // This preserves denominations from OTHER sources (picklist, counter, etc.)
+      const denominationMap = {};
+      denominationBreakdown.forEach(d => {
+        denominationMap[d.noteValue] = { noteValue: d.noteValue, noteCount: d.noteCount, totalAmount: d.totalAmount };
+      });
+
+      // Subtract the 'before' denominations
+      for (const d of (latestAdj.before.denominations || [])) {
+        if (denominationMap[d.noteValue]) {
+          denominationMap[d.noteValue].noteCount -= d.noteCount || 0;
+          denominationMap[d.noteValue].totalAmount -= d.noteValue * (d.noteCount || 0);
+        }
+      }
+      totalCoins -= (latestAdj.before.coins || 0);
+
+      // Add the 'after' denominations
+      for (const d of (latestAdj.after.denominations || [])) {
+        if (!denominationMap[d.noteValue]) {
+          denominationMap[d.noteValue] = { noteValue: d.noteValue, noteCount: 0, totalAmount: 0 };
+        }
+        denominationMap[d.noteValue].noteCount += d.noteCount || 0;
+        denominationMap[d.noteValue].totalAmount += d.noteValue * (d.noteCount || 0);
+      }
+      totalCoins += (latestAdj.after.coins || 0);
+      if (totalCoins < 0) totalCoins = 0;
+
+      // Rebuild sorted array, removing zeroed-out denominations
+      denominationBreakdown = Object.values(denominationMap)
+        .filter(d => d.noteCount > 0)
+        .sort((a, b) => b.noteValue - a.noteValue);
     }
   } catch (adjErr) {
     console.error('⚠️ Error applying denomination adjustments:', adjErr.message);

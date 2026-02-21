@@ -168,6 +168,9 @@ salarySlipSchema.index({ employeeId: 1, month: 1, year: 1 }, { unique: true });
 // Index for status queries
 salarySlipSchema.index({ status: 1, paymentStatus: 1 });
 
+// Index for monthly report queries (getMonthlyReport scans {month, year} across all employees)
+salarySlipSchema.index({ month: 1, year: 1 });
+
 // Pre-save middleware to calculate totals
 salarySlipSchema.pre('save', function(next) {
   // Calculate gross salary (sum of all earnings)

@@ -99,6 +99,9 @@ attendanceSchema.index({ date: 1 });
 // Index for shift-based queries
 attendanceSchema.index({ shift: 1 });
 
+// Index for salary range calculations (employeeId + date range, without shift key)
+attendanceSchema.index({ employeeId: 1, date: 1 });
+
 // Static method to mark attendance (Two-shift support, multi-type)
 attendanceSchema.statics.markAttendance = async function(employeeId, date, status, markedBy, remarks = '', shift, employeeType = 'Driver') {
   if (!shift) {

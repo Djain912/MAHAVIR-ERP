@@ -293,6 +293,7 @@ chequeManagementSchema.index({ driverId: 1, depositDate: -1 }); // Driver cheque
 chequeManagementSchema.index({ chequeNumber: 1 }); // Cheque number search (removed unique constraint)
 chequeManagementSchema.index({ bankName: 1, depositDate: -1 }); // Bank-wise reports
 chequeManagementSchema.index({ createdAt: -1 }); // Recent cheques
+chequeManagementSchema.index({ wholesalerId: 1, depositDate: -1 }); // Wholesaler cheque history (mirrors retailerId index)
 
 // Pre-save middleware to add to status history
 chequeManagementSchema.pre('save', function(next) {

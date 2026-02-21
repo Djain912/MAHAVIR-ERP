@@ -358,6 +358,10 @@ pickListExtractedSchema.index({ vehicleNumber: 1 });
 pickListExtractedSchema.index({ loadOutDate: -1 });
 pickListExtractedSchema.index({ salesMan: 1 });
 pickListExtractedSchema.index({ createdDate: -1 });
+// Performance indexes: driver performance report filters on all 3 fields
+pickListExtractedSchema.index({ approvalStatus: 1, active: 1, loadOutDate: -1 });
+// Driver-filtered picklist queries
+pickListExtractedSchema.index({ assignedDriver: 1, loadOutDate: -1 });
 
 // Virtual for formatted dates
 pickListExtractedSchema.virtual('formattedCreatedDate').get(function() {

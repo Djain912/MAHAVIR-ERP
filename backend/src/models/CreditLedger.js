@@ -163,6 +163,7 @@ creditLedgerSchema.index({ transactionType: 1, createdAt: -1 }); // Transaction 
 creditLedgerSchema.index({ customerType: 1, customerId: 1 }); // Customer type segregation
 // Note: invoiceNumber already has index: true in schema, not duplicating
 creditLedgerSchema.index({ createdAt: -1 }); // Recent transactions
+creditLedgerSchema.index({ customerType: 1, createdAt: -1 }); // Counter Sale credit aggregations
 
 // Virtual for transaction direction
 creditLedgerSchema.virtual('direction').get(function() {
