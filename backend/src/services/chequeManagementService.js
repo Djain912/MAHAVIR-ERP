@@ -108,9 +108,11 @@ export const getAllCheques = async (filters = {}) => {
 
   // By default, exclude bounced cheques from All Cheques list
   // They have their own dedicated Bounce tab. Recovery cheques ARE included as normal cheques.
-  // Only apply excludeBounced when no specific status filter is set
+  // Exclude: 1) currently Bounced, 2) cheques that were ever bounced (bouncedAt set) - even if later cleared
   if ((filters.excludeBounced === true || filters.excludeBounced === 'true') && !status) {
-    query.status = { $ne: 'Bounced' };
+    query.$and = query.$and || [];
+    query.$and.push({ status: { $ne: 'Bounced' } });  // exclude currently bounced
+    query.$and.push({ bouncedAt: { $exists: false } }); // exclude ever-bounced (bounced then cleared)
   }
 
   // EXCLUDE CASH ENTRIES: Don't show cash recovery entries as cheques
@@ -958,6 +960,7 @@ export const recordBounceRecovery = async (parentChequeId, recoveryData, userId)
         retailerName: parentCheque.retailerName,
         retailerPhone: parentCheque.retailerPhone,
         shopType: parentCheque.shopType,
+        driverId: parentCheque.driverId,  // inherit driver from parent cheque
         // Link to parent cheque
         parentChequeId: parentCheque._id,
         isRecoveryCheque: true,
@@ -986,6 +989,7 @@ export const recordBounceRecovery = async (parentChequeId, recoveryData, userId)
         retailerName: parentCheque.retailerName,
         retailerPhone: parentCheque.retailerPhone,
         shopType: parentCheque.shopType,
+        driverId: parentCheque.driverId,  // inherit driver from parent cheque
         // Link to parent cheque
         parentChequeId: parentCheque._id,
         isRecoveryCheque: true,
