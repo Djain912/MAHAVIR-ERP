@@ -27,7 +27,8 @@ const RetailerManagement = () => {
     managerName: '',
     address: '',
     phone: '',
-    route: ''
+    route: '',
+    isPremium: false
   });
   const [errors, setErrors] = useState({});
 
@@ -126,7 +127,8 @@ const RetailerManagement = () => {
       managerName: retailer.managerName || '',
       address: retailer.address || '',
       phone: retailer.phone || '',
-      route: retailer.route
+      route: retailer.route,
+      isPremium: retailer.isPremium || false
     });
     setShowModal(true);
   };
@@ -163,7 +165,8 @@ const RetailerManagement = () => {
       managerName: '',
       address: '',
       phone: '',
-      route: ''
+      route: '',
+      isPremium: false
     });
     setEditingRetailer(null);
     setErrors({});
@@ -313,6 +316,9 @@ const RetailerManagement = () => {
                 <th className="px-2 py-1 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
                   Phone
                 </th>
+                <th className="px-2 py-1 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                  Type
+                </th>
                 {/* <th className="px-2 py-1 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
                   Status
                 </th> */}
@@ -362,6 +368,26 @@ const RetailerManagement = () => {
                         <FaPhone className="h-3 w-3 text-slate-500 mr-1" />
                         <div className="text-[11px] text-slate-800">{retailer.phone || '-'}</div>
                       </div>
+                    </td>
+                    <td className="px-2 py-1 whitespace-nowrap text-center">
+                      <button
+                        onClick={async () => {
+                          try {
+                            await retailerService.updateRetailer(retailer._id, { isPremium: !retailer.isPremium });
+                            loadRetailers();
+                            toast.success(`${retailer.name} marked as ${!retailer.isPremium ? 'Premium' : 'Standard'}`);
+                          } catch (err) {
+                            toast.error('Failed to update');
+                          }
+                        }}
+                        className={`px-1.5 py-0.5 text-[10px] font-bold rounded border cursor-pointer transition-all ${
+                          retailer.isPremium
+                            ? 'bg-amber-100 text-amber-800 border-amber-400 hover:bg-amber-200'
+                            : 'bg-gray-50 text-gray-500 border-gray-300 hover:bg-gray-100'
+                        }`}
+                      >
+                        {retailer.isPremium ? '⭐ Premium' : 'Standard'}
+                      </button>
                     </td>
                     {/* <td className="px-2 py-1 whitespace-nowrap">
                       <button
@@ -465,6 +491,21 @@ const RetailerManagement = () => {
             placeholder="10-digit phone number"
             maxLength="10"
           />
+
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">Store Type</label>
+            <button
+              type="button"
+              onClick={() => setFormData(f => ({ ...f, isPremium: !f.isPremium }))}
+              className={`w-full py-2 rounded-lg text-xs font-bold border transition-all flex items-center justify-center gap-2 ${
+                formData.isPremium
+                  ? 'bg-amber-100 text-amber-800 border-amber-400 hover:bg-amber-200'
+                  : 'bg-gray-50 text-gray-600 border-gray-300 hover:bg-gray-100'
+              }`}
+            >
+              {formData.isPremium ? '⭐ Premium — Unlimited credit allowed' : 'Standard — Credit limit applies'}
+            </button>
+          </div>
           
           <div className="flex justify-end gap-3 mt-6">
             <Button

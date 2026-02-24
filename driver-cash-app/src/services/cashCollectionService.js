@@ -79,6 +79,25 @@ export const getDriverStats = async (driverId, startDate, endDate) => {
 };
 
 /**
+ * Get driver-wise RGB reconciliation stats
+ * Mirrors the admin RGB Reconciliation page endpoint
+ */
+export const getDriverRGBStats = async (driverId, startDate, endDate) => {
+  try {
+    const params = new URLSearchParams();
+    if (driverId)  params.append('driverId',  driverId);
+    if (startDate) params.append('startDate', startDate);
+    if (endDate)   params.append('endDate',   endDate);
+
+    const response = await api.get(`/cash-collections/rgb-stats/driver-wise?${params.toString()}`);
+    return response.data;
+  } catch (error) {
+    console.error('Error fetching driver RGB stats:', error);
+    throw error;
+  }
+};
+
+/**
  * Get driver credit report (day-wise and overall)
  * Returns pending credits from picklist, manual products, and counter sales
  */

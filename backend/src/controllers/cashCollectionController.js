@@ -471,3 +471,16 @@ export const saveDenominationAdjustment = async (req, res, next) => {
     next(error);
   }
 };
+
+/**
+ * Get driver's available credit (for non-premium store allocations)
+ */
+export const getDriverAvailableCredit = async (req, res, next) => {
+  try {
+    const driverId = req.params.driverId || req.user._id;
+    const result = await cashCollectionService.getDriverAvailableCredit(driverId);
+    res.status(200).json({ success: true, data: result });
+  } catch (error) {
+    next(error);
+  }
+};

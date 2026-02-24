@@ -19,7 +19,15 @@ import {
   FaKeyboard, FaSpinner
 } from 'react-icons/fa';
 import Card from '../components/Card';
-import { getCashCollectionById, updateCollectionDetails, updateCashCollection, saveBifurcationDraft, getBifurcationDraft, deleteBifurcationDraft } from '../services/cashCollectionService';
+
+// Helper: cap year to 4 digits for date inputs
+const limitDateYear = (value) => {
+  if (!value) return value;
+  const parts = value.split('-');
+  if (parts[0] && parts[0].length > 4) parts[0] = parts[0].slice(0, 4);
+  return parts.join('-');
+};
+import { getCashCollectionById, updateCollectionDetails, updateCashCollection, saveBifurcationDraft, getBifurcationDraft, deleteBifurcationDraft, getDriverAvailableCredit } from '../services/cashCollectionService';
 import { getAllRetailers, createRetailer } from '../services/retailerService';
 import { getAllWholesalers, createWholesaler } from '../services/wholesalerService';
 import { createCheque, searchBouncedCheques, recordBounceRecovery } from '../services/chequeService';
@@ -77,6 +85,9 @@ const CollectionDetails = () => {
   const [selectedShopIndex, setSelectedShopIndex] = useState(0);
   const shopDropdownRef = useRef(null);
   
+  // Driver credit limit info (for non-premium store enforcement)
+  const [driverCreditInfo, setDriverCreditInfo] = useState(null);
+  
   // Cash allocations
   const [cashAllocations, setCashAllocations] = useState([]);
   const [showAddCashModal, setShowAddCashModal] = useState(false);
@@ -121,6 +132,9 @@ const CollectionDetails = () => {
   const [creditForm, setCreditForm] = useState({
     shopId: '',
     shopName: '',
+    shopType: '',
+    shopPhone: '',
+    isPremium: false,
     billType: 'Picklist',
     counterSaleOrderId: '', // To store selected counter sale order ID
     creditAmount: '',
@@ -186,6 +200,7 @@ const CollectionDetails = () => {
   const [showBouncedChequeDropdown, setShowBouncedChequeDropdown] = useState(false);
   const [selectedBouncedCheque, setSelectedBouncedCheque] = useState(null);
   const [searchingBouncedCheques, setSearchingBouncedCheques] = useState(false);
+  const [selectedBouncedChequeIndex, setSelectedBouncedChequeIndex] = useState(0);
 
   // Bill Cancelled allocations (for Counter Sales)
   const [billCancelledAllocations, setBillCancelledAllocations] = useState([]);
@@ -206,6 +221,7 @@ const CollectionDetails = () => {
   const [counterSaleBills, setCounterSaleBills] = useState([]);
   const [showCounterSaleBillDropdown, setShowCounterSaleBillDropdown] = useState(false);
   const [selectedCounterSaleBill, setSelectedCounterSaleBill] = useState(null);
+  const [selectedCounterSaleBillIndex, setSelectedCounterSaleBillIndex] = useState(0);
   // Toggle for Counter Sale Bill search in Credit Received / Bounce Received
   const [useCounterSaleBillSearch, setUseCounterSaleBillSearch] = useState(false);
 
@@ -626,6 +642,15 @@ const CollectionDetails = () => {
         console.log('Total Bill Cancel Amount:', collectionData.totalBillCancelAmount);
         setCollection(collectionData);
         
+        // Fetch driver credit limit info for non-premium store enforcement
+        const drvId = collectionData.driverId?._id || collectionData.driverId;
+        if (drvId) {
+          getDriverAvailableCredit(drvId).then(info => {
+            console.log('[CreditLimit] Driver credit info:', info);
+            setDriverCreditInfo(info);
+          }).catch(err => console.error('[CreditLimit] Error:', err));
+        }
+        
         // Load existing allocations if they exist
         if (collectionData.cashAllocations) {
           setCashAllocations(collectionData.cashAllocations.map((item, idx) => ({ ...item, id: Date.now() + idx })));
@@ -973,7 +998,8 @@ const CollectionDetails = () => {
       shopId: shop._id,
       shopName: shop.shopName || shop.name,
       shopType: customerType,
-      shopPhone: shop.phone
+      shopPhone: shop.phone,
+      isPremium: shop.isPremium || false
     };
     
     if (formType === 'cash') {
@@ -1529,6 +1555,32 @@ const CollectionDetails = () => {
       return;
     }
 
+    // ===== CREDIT LIMIT CHECK FOR NON-PREMIUM STORES =====
+    const isShopPremium = creditForm.isPremium || false;
+    if (!isShopPremium && driverCreditInfo && !driverCreditInfo.isUnlimited) {
+      // Calculate how much non-premium credit is already allocated in current session (not yet saved)
+      const currentSessionNonPremiumCredit = creditAllocations
+        .filter(a => !a.isPremium)
+        .reduce((sum, a) => sum + ((parseFloat(a.creditAmount) || 0) - (parseFloat(a.receivedAmount) || 0)), 0);
+      
+      // Also account for credit received in current session (reduces outstanding)
+      const currentSessionCreditReceived = (creditReceivedAllocations || [])
+        .reduce((sum, a) => sum + (parseFloat(a.amount) || 0), 0);
+      
+      const serverAvailable = driverCreditInfo.availableCredit || 0;
+      const effectiveAvailable = serverAvailable - currentSessionNonPremiumCredit + currentSessionCreditReceived;
+      const netNewCredit = creditAmount - receivedAmount;
+      
+      if (netNewCredit > effectiveAvailable) {
+        toast.error(
+          `Credit limit exceeded! Driver limit: ₹${driverCreditInfo.creditLimit.toLocaleString()}, ` +
+          `Available: ₹${Math.max(0, effectiveAvailable).toLocaleString()}, ` +
+          `Requested: ₹${netNewCredit.toLocaleString()}`
+        );
+        return;
+      }
+    }
+
     // Build bill reference from selected billType
     const billReference = {
       type: creditForm.billType,
@@ -1542,6 +1594,7 @@ const CollectionDetails = () => {
     setCreditAllocations([...creditAllocations, { 
       ...creditForm, 
       shopType, // Use the determined shopType
+      isPremium: isShopPremium,
       creditAmount, 
       receivedAmount, 
       creditDate: creditForm.creditDate || new Date().toISOString().split('T')[0],
@@ -1553,6 +1606,7 @@ const CollectionDetails = () => {
       shopName: '', 
       shopType: '', 
       shopPhone: '', 
+      isPremium: false,
       billType: 'Picklist', 
       creditAmount: '', 
       receivedAmount: '', 
@@ -3632,7 +3686,7 @@ const CollectionDetails = () => {
                       ref={firstInputRef}
                       type="date"
                       value={chequeForm.chequeDate}
-                      onChange={(e) => setChequeForm({ ...chequeForm, chequeDate: e.target.value })}
+                      onChange={(e) => setChequeForm({ ...chequeForm, chequeDate: limitDateYear(e.target.value) })}
                       onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddCheque)}
                       className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                     />
@@ -3834,6 +3888,34 @@ const CollectionDetails = () => {
               )}
             </div>
 
+            {/* Driver Credit Limit Banner */}
+            {driverCreditInfo && !driverCreditInfo.isUnlimited && (
+              <div className={`mx-2 mt-2 px-3 py-2 rounded-lg border text-xs flex items-center justify-between ${
+                (() => {
+                  const sessionNonPremium = creditAllocations
+                    .filter(a => !a.isPremium)
+                    .reduce((s, a) => s + ((parseFloat(a.creditAmount) || 0) - (parseFloat(a.receivedAmount) || 0)), 0);
+                  const sessionReceived = (creditReceivedAllocations || [])
+                    .reduce((s, a) => s + (parseFloat(a.amount) || 0), 0);
+                  const eff = (driverCreditInfo.availableCredit || 0) - sessionNonPremium + sessionReceived;
+                  return eff <= 0 ? 'bg-red-50 border-red-300 text-red-700' : eff < driverCreditInfo.creditLimit * 0.2 ? 'bg-amber-50 border-amber-300 text-amber-700' : 'bg-blue-50 border-blue-200 text-blue-700';
+                })()
+              }`}>
+                <div className="flex items-center gap-3">
+                  <span className="font-bold">Credit Limit: ₹{driverCreditInfo.creditLimit.toLocaleString()}</span>
+                  <span>Outstanding: ₹{driverCreditInfo.totalNonPremiumOutstanding.toLocaleString()}</span>
+                  <span className="font-bold">
+                    Available: ₹{Math.max(0, 
+                      (driverCreditInfo.availableCredit || 0) - 
+                      creditAllocations.filter(a => !a.isPremium).reduce((s, a) => s + ((parseFloat(a.creditAmount) || 0) - (parseFloat(a.receivedAmount) || 0)), 0) +
+                      (creditReceivedAllocations || []).reduce((s, a) => s + (parseFloat(a.amount) || 0), 0)
+                    ).toLocaleString()}
+                  </span>
+                </div>
+                <span className="text-[10px] opacity-70">Non-premium stores only | Premium stores = unlimited</span>
+              </div>
+            )}
+
             {/* Inline Add Row for Credit */}
             {isAddingNew && activeTab === 'credit' && (
               <div className="bg-slate-50 border-b-2 border-indigo-200 p-3">
@@ -3900,7 +3982,10 @@ const CollectionDetails = () => {
                             onClick={() => handleSelectShop(shop, 'credit')}
                             className={`px-2 py-1.5 cursor-pointer text-xs border-b border-slate-200 ${idx === selectedShopIndex ? 'bg-slate-100' : 'hover:bg-indigo-50/40'}`}
                           >
-                            <div className="font-medium">{shop.shopName || shop.name}</div>
+                            <div className="font-medium">
+                              {shop.shopName || shop.name}
+                              {shop.isPremium && <span className="ml-1 text-[9px] bg-amber-100 text-amber-700 px-1 rounded font-bold">⭐ Premium</span>}
+                            </div>
                             <div className="text-slate-400">{shop.phone} • {shop.type}</div>
                           </div>
                         ))}
@@ -3994,7 +4079,10 @@ const CollectionDetails = () => {
                   return (
                     <div key={item.id} className="grid grid-cols-12 gap-1 px-2 py-1.5 border-b border-slate-200 hover:bg-indigo-50/40">
                       <div className="col-span-4 text-xs">
-                        <div className="font-medium text-slate-800">{item.shopName}</div>
+                        <div className="font-medium text-slate-800">
+                          {item.shopName}
+                          {item.isPremium && <span className="ml-1 text-[9px] bg-amber-100 text-amber-700 px-1 rounded font-bold">⭐P</span>}
+                        </div>
                         <div className="text-slate-400">{item.shopType || 'N/A'} {item.shopPhone ? `• ${item.shopPhone}` : ''}</div>
                       </div>
                       <div className="col-span-2">
@@ -4108,14 +4196,21 @@ const CollectionDetails = () => {
                     ) : (
                       <>
                         <input ref={firstInputRef} type="text" value={counterSaleBillSearch}
-                          onChange={(e) => { setCounterSaleBillSearch(e.target.value); handleCounterSaleBillSearch(e.target.value); }}
+                          onChange={(e) => { setCounterSaleBillSearch(e.target.value); setSelectedCounterSaleBillIndex(0); handleCounterSaleBillSearch(e.target.value); }}
+                          onKeyDown={(e) => {
+                            if (!showCounterSaleBillDropdown || counterSaleBills.length === 0) return;
+                            if (e.key === 'ArrowDown') { e.preventDefault(); setSelectedCounterSaleBillIndex(prev => Math.min(prev + 1, counterSaleBills.length - 1)); }
+                            else if (e.key === 'ArrowUp') { e.preventDefault(); setSelectedCounterSaleBillIndex(prev => Math.max(prev - 1, 0)); }
+                            else if (e.key === 'Enter') { e.preventDefault(); if (counterSaleBills[selectedCounterSaleBillIndex]) handleSelectCounterSaleBill(counterSaleBills[selectedCounterSaleBillIndex], 'creditReceived'); }
+                            else if (e.key === 'Escape') setShowCounterSaleBillDropdown(false);
+                          }}
                           className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                           placeholder="Bill number, customer name, or amount..." />
                         {showCounterSaleBillDropdown && counterSaleBills.length > 0 && (
                           <div className="absolute z-20 w-full bg-white border border-slate-300 rounded mt-1 max-h-40 overflow-y-auto shadow-lg">
-                            {counterSaleBills.map((bill) => (
+                            {counterSaleBills.map((bill, idx) => (
                               <div key={bill._id} onClick={() => handleSelectCounterSaleBill(bill, 'creditReceived')}
-                                className="px-3 py-2 cursor-pointer text-xs border-b border-slate-200 hover:bg-indigo-50/40">
+                                className={`px-3 py-2 cursor-pointer text-xs border-b border-slate-200 ${idx === selectedCounterSaleBillIndex ? 'bg-slate-100' : 'hover:bg-indigo-50/40'}`}>
                                 <div className="font-medium">{bill.orderNumber}</div>
                                 <div className="text-slate-400">{bill.customerName} · ₹{bill.totalAmount?.toLocaleString()}</div>
                               </div>
@@ -4199,7 +4294,7 @@ const CollectionDetails = () => {
                       <div className="col-span-2">
                         <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Date *</label>
                         <input type="date" value={creditReceivedForm.chequeDate}
-                          onChange={(e) => setCreditReceivedForm({ ...creditReceivedForm, chequeDate: e.target.value })}
+                          onChange={(e) => setCreditReceivedForm({ ...creditReceivedForm, chequeDate: limitDateYear(e.target.value) })}
                           onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddCreditReceived)}
                           className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500" autoFocus />
                       </div>
@@ -4362,13 +4457,28 @@ const CollectionDetails = () => {
                         } else { setBouncedChequeResults([]); }
                       }}
                       onFocus={() => bouncedChequeResults.length > 0 && setShowBouncedChequeDropdown(true)}
-                      onKeyDown={(e) => { if (e.key === 'Escape') setShowBouncedChequeDropdown(false); }}
+                      onKeyDown={(e) => {
+                        if (!showBouncedChequeDropdown || bouncedChequeResults.length === 0) return;
+                        if (e.key === 'ArrowDown') { e.preventDefault(); setSelectedBouncedChequeIndex(prev => Math.min(prev + 1, bouncedChequeResults.length - 1)); }
+                        else if (e.key === 'ArrowUp') { e.preventDefault(); setSelectedBouncedChequeIndex(prev => Math.max(prev - 1, 0)); }
+                        else if (e.key === 'Enter') {
+                          e.preventDefault();
+                          const cheque = bouncedChequeResults[selectedBouncedChequeIndex];
+                          if (cheque) {
+                            setSelectedBouncedCheque(cheque);
+                            setBouncedChequeSearch(`${cheque.chequeNumber} - ${cheque.retailerName || cheque.distributorName || 'Unknown'}`);
+                            setShowBouncedChequeDropdown(false);
+                            setBounceReceivedForm(prev => ({ ...prev, bouncedChequeId: cheque._id, bouncedChequeNumber: cheque.chequeNumber, bouncedChequeAmount: cheque.amount, outstandingAmount: cheque.outstandingAmount || cheque.amount, customerName: cheque.retailerName || cheque.distributorName || 'Unknown', bankName: cheque.bankName }));
+                          }
+                        }
+                        else if (e.key === 'Escape') { setShowBouncedChequeDropdown(false); }
+                      }}
                       className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                       placeholder="Cheque number, customer, bank, or amount..." />
                     {searchingBouncedCheques && <div className="absolute right-3 top-7 text-slate-300"><FaSpinner className="animate-spin text-xs" /></div>}
                     {showBouncedChequeDropdown && bouncedChequeResults.length > 0 && (
                       <div className="absolute z-20 w-full bg-white border border-slate-300 rounded mt-1 max-h-40 overflow-y-auto shadow-lg">
-                        {bouncedChequeResults.map((cheque) => (
+                        {bouncedChequeResults.map((cheque, idx) => (
                           <div key={cheque._id}
                             onClick={() => {
                               setSelectedBouncedCheque(cheque);
@@ -4384,7 +4494,7 @@ const CollectionDetails = () => {
                                 bankName: cheque.bankName
                               }));
                             }}
-                            className="px-3 py-2 cursor-pointer text-sm border-b border-slate-200 hover:bg-indigo-50/40"
+                            className={`px-3 py-2 cursor-pointer text-sm border-b border-slate-200 ${idx === selectedBouncedChequeIndex ? 'bg-slate-100' : 'hover:bg-indigo-50/40'}`}
                           >
                             <div className="flex justify-between items-start">
                               <div>
@@ -4475,7 +4585,7 @@ const CollectionDetails = () => {
                         <div className="col-span-2">
                           <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Date *</label>
                           <input type="date" value={bounceReceivedForm.chequeDate}
-                            onChange={(e) => setBounceReceivedForm({ ...bounceReceivedForm, chequeDate: e.target.value })}
+                            onChange={(e) => setBounceReceivedForm({ ...bounceReceivedForm, chequeDate: limitDateYear(e.target.value) })}
                             onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddBounceReceived)}
                             className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500" />
                         </div>
@@ -4653,19 +4763,27 @@ const CollectionDetails = () => {
                       value={counterSaleBillSearch}
                       onChange={(e) => {
                         setCounterSaleBillSearch(e.target.value);
+                        setSelectedCounterSaleBillIndex(0);
                         handleCounterSaleBillSearch(e.target.value);
                       }}
                       onFocus={() => counterSaleBillSearch && setShowCounterSaleBillDropdown(true)}
+                      onKeyDown={(e) => {
+                        if (!showCounterSaleBillDropdown || counterSaleBills.length === 0) return;
+                        if (e.key === 'ArrowDown') { e.preventDefault(); setSelectedCounterSaleBillIndex(prev => Math.min(prev + 1, counterSaleBills.length - 1)); }
+                        else if (e.key === 'ArrowUp') { e.preventDefault(); setSelectedCounterSaleBillIndex(prev => Math.max(prev - 1, 0)); }
+                        else if (e.key === 'Enter') { e.preventDefault(); if (counterSaleBills[selectedCounterSaleBillIndex]) handleSelectCounterSaleBill(counterSaleBills[selectedCounterSaleBillIndex], 'billCancelled'); }
+                        else if (e.key === 'Escape') setShowCounterSaleBillDropdown(false);
+                      }}
                       className="w-full md:w-1/2 border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                       placeholder="Search by Bill Number or Customer Name..."
                     />
                     {showCounterSaleBillDropdown && counterSaleBills.length > 0 && (
                       <div className="absolute z-20 w-full md:w-1/2 bg-white border border-slate-300 rounded mt-1 max-h-48 overflow-y-auto shadow-lg">
-                        {counterSaleBills.map((bill) => (
+                        {counterSaleBills.map((bill, idx) => (
                           <div
                             key={bill._id}
                             onClick={() => handleSelectCounterSaleBill(bill, 'billCancelled')}
-                            className="px-3 py-2 cursor-pointer text-sm border-b border-slate-200 hover:bg-indigo-50/40"
+                            className={`px-3 py-2 cursor-pointer text-sm border-b border-slate-200 ${idx === selectedCounterSaleBillIndex ? 'bg-slate-100' : 'hover:bg-indigo-50/40'}`}
                           >
                             <div className="flex justify-between items-center">
                               <span className="font-medium">{bill.orderNumber}</span>
@@ -5300,7 +5418,7 @@ const CollectionDetails = () => {
                   <input
                     type="date"
                     value={chequeForm.chequeDate}
-                    onChange={(e) => setChequeForm({ ...chequeForm, chequeDate: e.target.value })}
+                    onChange={(e) => setChequeForm({ ...chequeForm, chequeDate: limitDateYear(e.target.value) })}
                     className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs"
                   />
                 </div>
@@ -5622,7 +5740,7 @@ const CollectionDetails = () => {
                       <input
                         type="date"
                         value={creditReceivedForm.chequeDate}
-                        onChange={(e) => setCreditReceivedForm({ ...creditReceivedForm, chequeDate: e.target.value })}
+                        onChange={(e) => setCreditReceivedForm({ ...creditReceivedForm, chequeDate: limitDateYear(e.target.value) })}
                         className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs"
                       />
                     </div>
@@ -5637,7 +5755,7 @@ const CollectionDetails = () => {
                   <input
                     type="date"
                     value={creditReceivedForm.creditDate || new Date().toISOString().split('T')[0]}
-                    onChange={(e) => setCreditReceivedForm({ ...creditReceivedForm, creditDate: e.target.value })}
+                    onChange={(e) => setCreditReceivedForm({ ...creditReceivedForm, creditDate: limitDateYear(e.target.value) })}
                     className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs"
                   />
                 </div>
@@ -5809,7 +5927,7 @@ const CollectionDetails = () => {
                       <input
                         type="date"
                         value={bounceReceivedForm.chequeDate}
-                        onChange={(e) => setBounceReceivedForm({ ...bounceReceivedForm, chequeDate: e.target.value })}
+                        onChange={(e) => setBounceReceivedForm({ ...bounceReceivedForm, chequeDate: limitDateYear(e.target.value) })}
                         className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs"
                       />
                     </div>

@@ -60,6 +60,12 @@ const driverSchema = new mongoose.Schema({
     type: Boolean,
     default: true
   },
+  // Credit limit for non-premium store allocations (0 = unlimited)
+  creditLimit: {
+    type: Number,
+    default: 0,
+    min: [0, 'Credit limit cannot be negative']
+  },
   // RGB Bottle Variance Tracking (Cumulative)
   bottleVariance: {
     type: Number,

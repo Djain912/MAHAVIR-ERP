@@ -10,6 +10,7 @@ import CashManagement from '../models/CashManagement.js';
 import ChequeManagement from '../models/ChequeManagement.js';
 import CreditManagement from '../models/CreditManagement.js';
 import CashCollection from '../models/CashCollection.js';
+import CreditLedger from '../models/CreditLedger.js';
 import Retailer from '../models/Retailer.js';
 import Wholesaler from '../models/Wholesaler.js';
 import Driver from '../models/Driver.js';
@@ -87,19 +88,18 @@ const generateCounterSaleBillPDF = async (order, customer) => {
       doc.fontSize(16).font('Helvetica-Bold').fillColor('#000')
         .text('MAHAVIR ENTERPRISE', LM, y + 7, { align: 'center', width: CW });
       doc.fontSize(8.5).font('Helvetica')
-        .text('Coca-Cola Authorized Distributor  |  Contact: 0504233283', LM, y + 28, { align: 'center', width: CW });
+        .text('Your Trusted Coca-Cola Distributor', LM, y + 28, { align: 'center', width: CW });
       y += 49;
 
-      // Invoice title bar
-      doc.rect(LM, y, CW, 18).fill('#1e293b');
-      doc.fontSize(10).font('Helvetica-Bold').fillColor('#fff')
+      // Invoice title bar — border only, no dark fill
+      doc.rect(LM, y, CW, 18).stroke('#000');
+      doc.fontSize(10).font('Helvetica-Bold').fillColor('#000')
         .text('COUNTER SALE INVOICE', LM, y + 4, { align: 'center', width: CW });
-      doc.fillColor('#000');
       y += 22;
 
       // Invoice details row  — 4 columns: Invoice No | Date+Time | Status | Type
       const c1 = LM, c2 = LM + 135, c3 = LM + 310, c4 = LM + 415;
-      doc.fontSize(7.5).font('Helvetica-Bold').fillColor('#374151');
+      doc.fontSize(7.5).font('Helvetica-Bold').fillColor('#000');
       doc.text('Invoice No:', c1, y);
       doc.text('Date & Time:', c2, y);
       doc.text('Status:', c3, y);
@@ -109,28 +109,26 @@ const generateCounterSaleBillPDF = async (order, customer) => {
       const dateStr = orderDt.toLocaleDateString('en-IN');
       const timeStr = orderDt.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
 
-      doc.font('Helvetica').fontSize(7.5).fillColor('#111');
+      doc.font('Helvetica').fontSize(7.5).fillColor('#000');
       doc.text(order.orderNumber, c1, y + 10);
       doc.text(`${dateStr}  ${timeStr}`, c2, y + 10);
 
       const status = order.paymentStatus || 'Unpaid';
-      const statusColor = status === 'Paid' ? '#059669' : status === 'Partial' ? '#d97706' : '#dc2626';
-      doc.fontSize(7.5).font('Helvetica-Bold').fillColor(statusColor).text(status.toUpperCase(), c3, y + 10);
+      doc.fontSize(7.5).font('Helvetica-Bold').fillColor('#000').text(status.toUpperCase(), c3, y + 10);
 
       const custType = customer.customerType || order.customerType || 'Customer';
-      doc.fontSize(7.5).font('Helvetica-Bold').fillColor('#1e293b').text(custType, c4, y + 10);
+      doc.fontSize(7.5).font('Helvetica-Bold').fillColor('#000').text(custType, c4, y + 10);
       y += 26;
 
-      // Customer box — Phone extreme left, BILL TO name bold+bigger extreme right
-      doc.rect(LM, y, CW, 32).fill('#f8fafc').stroke('#e2e8f0');
+      // Customer box — Phone extreme left, BILL TO: Name on one line on the right
+      doc.rect(LM, y, CW, 28).stroke('#000');
       // Phone on the far left
-      doc.fontSize(7.5).font('Helvetica-Bold').fillColor('#374151').text('Phone:', LM + 5, y + 11);
-      doc.font('Helvetica').fillColor('#374151').text(`${customer.phone || order.customerPhone || 'N/A'}`, LM + 42, y + 11);
-      // BILL TO label + name bold and slightly bigger on the far right
+      doc.fontSize(7.5).font('Helvetica-Bold').fillColor('#000').text('Phone:', LM + 5, y + 10);
+      doc.font('Helvetica').fillColor('#000').text(`${customer.phone || order.customerPhone || 'N/A'}`, LM + 42, y + 10);
+      // BILL TO: Name — single line on the far right
       const billToName = `${customer.name || order.customerName || 'Walk-in Customer'}`;
-      doc.fontSize(7.5).font('Helvetica-Bold').fillColor('#1e293b').text('BILL TO:', LM + CW - 240, y + 5, { width: 235, align: 'right' });
-      doc.fontSize(9).font('Helvetica-Bold').fillColor('#1e293b').text(billToName, LM + CW - 240, y + 16, { width: 235, align: 'right' });
-      y += 37;
+      doc.fontSize(8.5).font('Helvetica-Bold').fillColor('#000').text(`BILL TO: ${billToName}`, LM + CW - 270, y + 9, { width: 265, align: 'right' });
+      y += 33;
 
       // ============ ITEMS TABLE ============
       const tc = {
@@ -143,8 +141,8 @@ const generateCounterSaleBillPDF = async (order, customer) => {
       };
 
       // Table header
-      doc.rect(LM, y, CW, 15).fill('#1e293b');
-      doc.fontSize(7.5).font('Helvetica-Bold').fillColor('#fff');
+      doc.rect(LM, y, CW, 15).stroke('#000');
+      doc.fontSize(7.5).font('Helvetica-Bold').fillColor('#000');
       doc.text('#',            tc.sno + 3,  y + 4);
       doc.text('Code',         tc.code,     y + 4);
       doc.text('Product Name', tc.name,     y + 4);
@@ -163,8 +161,8 @@ const generateCounterSaleBillPDF = async (order, customer) => {
         const amount = qty * price;
         totalQty += qty;
 
-        if (rowIdx % 2 === 0) doc.rect(LM, y, CW, 14).fill('#f9fafb');
-        doc.fontSize(8).font('Helvetica').fillColor('#374151');
+        if (rowIdx % 2 === 0) doc.rect(LM, y, CW, 14).fill('#f0f0f0');
+        doc.fontSize(8).font('Helvetica').fillColor('#000');
         doc.text((rowIdx + 1).toString(),                       tc.sno + 3,  y + 3);
         doc.text((item.productCode || '-').substring(0, 14),    tc.code,     y + 3);
         doc.text((item.productName || '-').substring(0, 38),    tc.name,     y + 3);
@@ -179,10 +177,10 @@ const generateCounterSaleBillPDF = async (order, customer) => {
       // Bill-cancelled items section
       if (hasCancellations) {
         // Section divider
-        doc.moveTo(LM, y).lineTo(RM, y).stroke('#e2e8f0');
+        doc.moveTo(LM, y).lineTo(RM, y).stroke('#000');
         y += 3;
-        doc.rect(LM, y, CW, 13).fill('#fef2f2');
-        doc.fontSize(7.5).font('Helvetica-Bold').fillColor('#dc2626')
+        doc.rect(LM, y, CW, 13).fill('#e0e0e0');
+        doc.fontSize(7.5).font('Helvetica-Bold').fillColor('#000')
           .text('BILL CANCELLED ITEMS', LM + 3, y + 3, { width: CW });
         y += 13;
 
@@ -191,65 +189,64 @@ const generateCounterSaleBillPDF = async (order, customer) => {
           const price  = item.pricePerUnit || item.price || 0;
           const amount = qty * price;
 
-          if (rowIdx % 2 === 0) doc.rect(LM, y, CW, 14).fill('#fff5f5');
-          doc.fontSize(8).font('Helvetica').fillColor('#9b2222');
+          if (rowIdx % 2 === 0) doc.rect(LM, y, CW, 14).fill('#f0f0f0');
+          doc.fontSize(8).font('Helvetica').fillColor('#000');
           doc.text((rowIdx + 1).toString(),                             tc.sno + 3,  y + 3);
           doc.text((item.productCode || item.itemCode || '-').substring(0, 14), tc.code, y + 3);
           doc.text((item.productName || item.itemName || '-').substring(0, 38), tc.name, y + 3);
           doc.text(`(${qty})`,                                          tc.qty,      y + 3);
           doc.text(fmtAmt(price),                                       tc.price,    y + 3);
-          doc.font('Helvetica-Bold').fillColor('#dc2626')
+          doc.font('Helvetica-Bold').fillColor('#000')
             .text(`-${fmtAmt(amount)}`,                                tc.amount,   y + 3);
-          doc.font('Helvetica').fillColor('#9b2222');
+          doc.font('Helvetica').fillColor('#000');
           y += 14;
           rowIdx++;
         });
       }
 
       // Table bottom line
-      doc.moveTo(LM, y).lineTo(RM, y).stroke('#e2e8f0');
+      doc.moveTo(LM, y).lineTo(RM, y).stroke('#000');
       y += 6;
 
       // ============ SUMMARY ============
-      doc.fontSize(7.5).font('Helvetica').fillColor('#6b7280');
+      doc.fontSize(7.5).font('Helvetica').fillColor('#000');
       doc.text(`Total Items: ${order.items.length}`, LM, y);
       doc.text(`Total Qty: ${totalQty}`, LM + 110, y);
       if (hasCancellations) {
         const cancelQty = cancelledItems.reduce((s, i) => s + (i.quantity || 0), 0);
         const cancelAmt = cancelledItems.reduce((s, i) => s + ((i.quantity || 0) * (i.pricePerUnit || i.price || 0)), 0);
-        doc.fillColor('#dc2626').text(`Cancelled: ${cancelQty} items  -${fmtAmt(cancelAmt)}`, LM + 260, y);
-        doc.fillColor('#6b7280');
+        doc.fillColor('#000').text(`Cancelled: ${cancelQty} items  -${fmtAmt(cancelAmt)}`, LM + 260, y);
       }
       y += 14;
 
-      // Grand total box
-      doc.rect(LM + 290, y, 245, 26).fill('#1e293b');
-      doc.fontSize(11).font('Helvetica-Bold').fillColor('#fff');
+      // Grand total box — border only, black text
+      // doc.rect(LM + 290, y, 245, 26).stroke('#000');
+      doc.fontSize(11).font('Helvetica-Bold').fillColor('#000');
       doc.text('GRAND TOTAL:', LM + 300, y + 7);
       doc.fontSize(13).text(fmtAmt(order.totalAmount || 0), LM + 415, y + 6);
       y += 32;
 
-      // Payment status
+      // Payment status — black and white
       if (order.paymentStatus === 'Paid') {
-        doc.rect(LM, y, 100, 16).fill('#dcfce7').stroke('#22c55e');
-        doc.fontSize(8).font('Helvetica-Bold').fillColor('#166534').text('  PAID', LM + 20, y + 3);
+        // doc.rect(LM, y, 100, 16).stroke('#000');
+        doc.fontSize(8).font('Helvetica-Bold').fillColor('#000').text('  PAID', LM + 20, y + 3);
       } else if (order.paymentStatus === 'Partial') {
         const paidAmt = (order.paymentDetails || []).reduce((s, p) => s + (p.amount || 0), 0);
-        doc.fontSize(7.5).font('Helvetica').fillColor('#d97706');
+        doc.fontSize(7.5).font('Helvetica').fillColor('#000');
         doc.text(`Paid: ${fmtAmt(paidAmt)}  |  Balance: ${fmtAmt((order.totalAmount || 0) - paidAmt)}`, LM, y + 3);
       } else {
-        doc.rect(LM, y, 130, 16).fill('#fef2f2').stroke('#ef4444');
-        doc.fontSize(8).font('Helvetica-Bold').fillColor('#dc2626').text('  CREDIT - UNPAID', LM + 12, y + 3);
+        // doc.rect(LM, y, 130, 16).stroke('#000');
+        doc.fontSize(8).font('Helvetica-Bold').fillColor('#000').text('  CREDIT - UNPAID', LM + 12, y + 3);
       }
       y += 22;
 
       // ============ FOOTER ============
-      doc.moveTo(LM, y).lineTo(RM, y).stroke('#e2e8f0');
+      doc.moveTo(LM, y).lineTo(RM, y).stroke('#000');
       y += 7;
-      doc.fontSize(7).font('Helvetica').fillColor('#6b7280');
-      doc.text('Thank you for your business!', LM, y, { align: 'center', width: CW });
-      doc.text('MAHAVIR ENTERPRISE - Your Trusted Coca-Cola Distributor', LM, y + 10, { align: 'center', width: CW });
-      doc.fontSize(6).text(`Generated: ${new Date().toLocaleString('en-IN')}`, LM, y + 20, { align: 'center', width: CW });
+      doc.fontSize(7).font('Helvetica').fillColor('#000');
+      doc.text(`Thank you for your business! | Generated: ${new Date().toLocaleString('en-IN')}`, LM, y, { align: 'center', width: CW });
+      // doc.text('MAHAVIR ENTERPRISE - Your Trusted Coca-Cola Distributor', LM, y + 10, { align: 'center', width: CW });
+      // doc.fontSize(6).text(`Generated: ${new Date().toLocaleString('en-IN')}`, LM, y + 20, { align: 'center', width: CW });
 
       doc.end();
 
@@ -863,19 +860,102 @@ export const getAllOrders = async (req, res) => {
       CounterSaleOrder.countDocuments(query)
     ]);
 
-    // Add customer info and ensure product names are populated
-    const enrichedOrders = orders.map(order => ({
-      ...order,
-      customerName: order.customerId?.name || 'Unknown',
-      customerPhone: order.customerId?.phone || 'N/A',
-      customerType: order.customerId?.customerType || 'N/A',
-      // Ensure items have product names (prioritize brandFullName as it's the main identifier)
-      items: (order.items || []).map(item => ({
-        ...item,
-        productName: item.productName || item.productId?.brandFullName || item.productId?.name || item.productId?.brandName || 'Unknown Product',
-        productCode: item.productCode || item.productId?.code || 'N/A'
-      }))
-    }));
+    // Bulk-fetch BILL_CANCELLED + CREDIT_RECEIVED ledger entries to compute real paymentStatus.
+    // Payments processed via the general COLLECTION_BIFURCATION path go into CreditLedger
+    // but NOT necessarily into counterOrder.paymentDetails, so we must check both.
+    const orderNumbers = orders.map(o => o.orderNumber).filter(Boolean);
+    const allReductionEntries = orderNumbers.length > 0
+      ? await CreditLedger.find({
+          invoiceNumber: { $in: orderNumbers },
+          transactionType: { $in: ['BILL_CANCELLED', 'CREDIT_RECEIVED'] }
+        }).lean()
+      : [];
+
+    // Group by orderNumber: sum absolute amounts (both types reduce outstanding credit)
+    const ledgerAccountedByOrder = {};
+    const cancelByOrderNumber = {};
+    allReductionEntries.forEach(entry => {
+      const num = entry.invoiceNumber;
+      if (!ledgerAccountedByOrder[num]) ledgerAccountedByOrder[num] = 0;
+      ledgerAccountedByOrder[num] += Math.abs(entry.amount || 0);
+      if (entry.transactionType === 'BILL_CANCELLED') {
+        if (!cancelByOrderNumber[num]) cancelByOrderNumber[num] = 0;
+        cancelByOrderNumber[num] += Math.abs(entry.amount || 0);
+      }
+    });
+
+    // Add customer info and compute effective paymentStatus
+    const enrichedOrders = orders.map(order => {
+      const paidInPaymentDetails = (order.paymentDetails || []).reduce((sum, p) => sum + (parseFloat(p?.amount) || 0), 0);
+      const cancelledSoFar = cancelByOrderNumber[order.orderNumber] || 0;
+      const ledgerAccounted = ledgerAccountedByOrder[order.orderNumber] || 0;
+      const totalAccounted = Math.max(paidInPaymentDetails + cancelledSoFar, ledgerAccounted);
+      const total = order.totalAmount || 0;
+      let effectivePaymentStatus = order.paymentStatus;
+      if (total > 0) {
+        if (totalAccounted >= total) effectivePaymentStatus = 'Paid';
+        else if (totalAccounted > 0) effectivePaymentStatus = 'Partial';
+      }
+      return {
+        ...order,
+        paymentStatus: effectivePaymentStatus,
+        _effectivePaid: totalAccounted,          // carry forward for CreditManagement fallback
+        _csCustomerId: order.customerId?._id,    // carry forward CounterSaleCustomer ID
+        totalBillCancelAmount: cancelledSoFar || order.totalBillCancelAmount || 0,
+        customerName: order.customerId?.name || 'Unknown',
+        customerPhone: order.customerId?.phone || 'N/A',
+        customerType: order.customerId?.customerType || 'N/A',
+        items: (order.items || []).map(item => ({
+          ...item,
+          productName: item.productName || item.productId?.brandFullName || item.productId?.name || item.productId?.brandName || 'Unknown Product',
+          productCode: item.productCode || item.productId?.code || 'N/A'
+        }))
+      };
+    });
+
+    // --- CreditManagement fallback for still-unpaid orders ---
+    // When a payment was processed via the general COLLECTION_BIFURCATION path (not counter-sale-specific),
+    // it doesn't appear in paymentDetails or CreditLedger by order number.
+    // Fallback: if the customer's outstandingBalance <= 0, the order is effectively Paid.
+    try {
+      const unpaidOrders = enrichedOrders.filter(o => o.paymentStatus !== 'Paid' && o._csCustomerId);
+      if (unpaidOrders.length > 0) {
+        const csCustomerIds = [...new Set(unpaidOrders.map(o => o._csCustomerId.toString()))];
+        // Find linked Wholesalers/Retailers
+        const [linkedWholesalers, linkedRetailers] = await Promise.all([
+          Wholesaler.find({ counterSaleCustomerId: { $in: csCustomerIds } }).select('_id counterSaleCustomerId').lean(),
+          Retailer.find({ counterSaleCustomerId: { $in: csCustomerIds } }).select('_id counterSaleCustomerId').lean()
+        ]);
+        const csToPartyId = {};
+        [...linkedWholesalers, ...linkedRetailers].forEach(p => {
+          csToPartyId[p.counterSaleCustomerId?.toString()] = p._id;
+        });
+        const partyIds = Object.values(csToPartyId);
+        if (partyIds.length > 0) {
+          const creditRecords = await CreditManagement.find({ partyId: { $in: partyIds } })
+            .select('partyId outstandingBalance').lean();
+          const partyBalance = {};
+          creditRecords.forEach(r => { partyBalance[r.partyId?.toString()] = r.outstandingBalance || 0; });
+          // Apply: if customer's outstanding is <= 0, their order is Paid
+          enrichedOrders.forEach(o => {
+            if (o.paymentStatus !== 'Paid' && o._csCustomerId) {
+              const partyId = csToPartyId[o._csCustomerId.toString()];
+              if (partyId) {
+                const balance = partyBalance[partyId.toString()];
+                if (balance !== undefined && balance <= 0) {
+                  o.paymentStatus = 'Paid';
+                }
+              }
+            }
+          });
+        }
+      }
+    } catch (cmErr) {
+      console.warn('CreditManagement fallback lookup failed (non-fatal):', cmErr.message);
+    }
+
+    // Clean up internal carry-forward fields before sending response
+    enrichedOrders.forEach(o => { delete o._effectivePaid; delete o._csCustomerId; });
 
     res.json({
       success: true,
@@ -944,6 +1024,56 @@ export const approveOrder = async (req, res) => {
     if (notes) order.notes = notes;
 
     await order.save();
+
+    // ======== STOCK DEDUCTION ON APPROVAL (BOXES.PIECES FORMAT) ========
+    // Deduct stock immediately when the bill is approved, not on payment.
+    // Uses same boxes.pieces arithmetic as the payment path.
+    // Sets stockDeducted=true so markOrderPaid never double-deducts.
+    if (!order.stockDeducted) {
+      try {
+        console.log(`📦 Deducting stock on approval for counter sale order ${order.orderNumber} (boxes.pieces format)`);
+
+        for (const item of order.items) {
+          if (!item.productId) continue;
+
+          const itemQuantity = parseFloat(item.quantity) || 0;
+          if (itemQuantity <= 0) continue;
+
+          const product = await Product.findById(item.productId);
+          if (product) {
+            const packSize = extractPackSize(product.packSize);
+            const previousQty = parseFloat(product.quantity) || 0;
+            const newQty = subtractBoxesPieces(previousQty, itemQuantity, packSize);
+            const deductPieces = boxesPiecesToTotalPieces(itemQuantity, packSize);
+
+            await Product.findByIdAndUpdate(item.productId, {
+              quantity: newQty,
+              $push: {
+                quantityHistory: {
+                  date: new Date(),
+                  quantity: -itemQuantity,
+                  reason: `Counter Sale Order ${order.orderNumber} - Approved [${itemQuantity} boxes.pieces = ${deductPieces} pieces, packSize: ${packSize}]`,
+                  balanceAfter: newQty
+                }
+              }
+            });
+
+            console.log(`  ✅ ${item.productName}: ${previousQty} → ${newQty} (deducted ${itemQuantity} boxes.pieces = ${deductPieces} pieces, packSize: ${packSize})`);
+          }
+        }
+
+        order.stockDeducted = true;
+        order.stockDeductedAt = new Date();
+        order.stockDeductedBy = req.user._id;
+        await order.save();
+
+        console.log(`✅ Stock deducted on approval for order ${order.orderNumber}`);
+      } catch (stockError) {
+        console.error(`❌ Error deducting stock on approval for order ${order.orderNumber}:`, stockError);
+        // Non-critical — don't fail the approval if stock deduction errors
+      }
+    }
+    // ======== END STOCK DEDUCTION ON APPROVAL ========
 
     // Add credit transaction for the unpaid amount
     const customer = order.customerId;
@@ -1568,16 +1698,26 @@ export const getOrderById = async (req, res) => {
     order.customerPhone = order.customerId?.phone || 'N/A';
     order.customerType = order.customerId?.customerType || 'N/A';
 
-    // Fetch total bill-cancelled amount for this order from CashCollection
+    // Fetch bill-cancel + payment amounts from BOTH paths:
+    // 1. Admin path: billCancelledAllocations in CashCollection
+    // 2. Driver path: BILL_CANCELLED in CreditLedger
+    // 3. Any payment via general COLLECTION_BIFURCATION: CREDIT_RECEIVED in CreditLedger
+    let totalBillCancelAmount = 0;
+    let ledgerTotalAccounted = 0;
     try {
-      const cashCollections = await CashCollection.find({
-        $or: [
-          { 'billCancelledAllocations.counterSaleOrderId': order._id.toString() },
-          { 'billCancelledAllocations.orderNumber': order.orderNumber }
-        ]
-      }).lean();
+      const [cashCollections, allReductionLedgerEntries] = await Promise.all([
+        CashCollection.find({
+          $or: [
+            { 'billCancelledAllocations.counterSaleOrderId': order._id.toString() },
+            { 'billCancelledAllocations.orderNumber': order.orderNumber }
+          ]
+        }).lean(),
+        CreditLedger.find({
+          invoiceNumber: order.orderNumber,
+          transactionType: { $in: ['BILL_CANCELLED', 'CREDIT_RECEIVED'] }
+        }).lean()
+      ]);
 
-      let totalBillCancelAmount = 0;
       for (const cc of cashCollections) {
         for (const alloc of (cc.billCancelledAllocations || [])) {
           const matchId = alloc.counterSaleOrderId === order._id.toString();
@@ -1587,10 +1727,48 @@ export const getOrderById = async (req, res) => {
           }
         }
       }
-      order.totalBillCancelAmount = totalBillCancelAmount;
+      for (const entry of allReductionLedgerEntries) {
+        ledgerTotalAccounted += Math.abs(entry.amount || 0);
+        if (entry.transactionType === 'BILL_CANCELLED') {
+          totalBillCancelAmount = Math.max(totalBillCancelAmount, Math.abs(entry.amount || 0));
+        }
+      }
     } catch (bcErr) {
       console.warn('Could not fetch bill cancel amount for order:', bcErr.message);
-      order.totalBillCancelAmount = 0;
+    }
+
+    order.totalBillCancelAmount = totalBillCancelAmount;
+
+    // Compute effective paymentStatus covering all payment paths
+    const paidInDetails = (order.paymentDetails || []).reduce((sum, p) => sum + (parseFloat(p?.amount) || 0), 0);
+    const totalAccounted = Math.max(paidInDetails + totalBillCancelAmount, ledgerTotalAccounted);
+    const orderTotal = order.totalAmount || 0;
+    if (orderTotal > 0) {
+      if (totalAccounted >= orderTotal) order.paymentStatus = 'Paid';
+      else if (totalAccounted > 0) order.paymentStatus = 'Partial';
+    }
+
+    // CreditManagement fallback: if the linked customer's outstanding balance <= 0,
+    // the order is effectively Paid regardless of how the payment was recorded.
+    if (order.paymentStatus !== 'Paid') {
+      try {
+        const csCustomer = order.customerId; // populated CounterSaleCustomer
+        if (csCustomer?._id) {
+          const [linkedW, linkedR] = await Promise.all([
+            Wholesaler.findOne({ counterSaleCustomerId: csCustomer._id }).select('_id').lean(),
+            Retailer.findOne({ counterSaleCustomerId: csCustomer._id }).select('_id').lean()
+          ]);
+          const linkedPartyId = linkedW?._id || linkedR?._id;
+          if (linkedPartyId) {
+            const creditRecord = await CreditManagement.findOne({ partyId: linkedPartyId }).select('outstandingBalance').lean();
+            if (creditRecord && (creditRecord.outstandingBalance || 0) <= 0) {
+              order.paymentStatus = 'Paid';
+            }
+          }
+        }
+      } catch (cmErr) {
+        console.warn('CreditManagement fallback for getOrderById failed (non-fatal):', cmErr.message);
+      }
     }
 
     res.json({
@@ -1931,6 +2109,47 @@ export const adminCreateOrder = async (req, res) => {
     });
 
     console.log(`✅ Admin created order: ${order.orderNumber}`);
+
+    // ======== STOCK DEDUCTION ON CREATION (BOXES.PIECES FORMAT) ========
+    // Deduct stock immediately when admin creates & auto-approves the order.
+    try {
+      console.log(`📦 Deducting stock on admin-create for order ${order.orderNumber} (boxes.pieces format)`);
+      for (const item of order.items) {
+        if (!item.productId) continue;
+        const itemQuantity = parseFloat(item.quantity) || 0;
+        if (itemQuantity <= 0) continue;
+
+        const product = await Product.findById(item.productId);
+        if (product) {
+          const packSize = extractPackSize(product.packSize);
+          const previousQty = parseFloat(product.quantity) || 0;
+          const newQty = subtractBoxesPieces(previousQty, itemQuantity, packSize);
+          const deductPieces = boxesPiecesToTotalPieces(itemQuantity, packSize);
+
+          await Product.findByIdAndUpdate(item.productId, {
+            quantity: newQty,
+            $push: {
+              quantityHistory: {
+                date: new Date(),
+                quantity: -itemQuantity,
+                reason: `Counter Sale Order ${order.orderNumber} - Admin Created [${itemQuantity} boxes.pieces = ${deductPieces} pieces, packSize: ${packSize}]`,
+                balanceAfter: newQty
+              }
+            }
+          });
+          console.log(`  ✅ ${item.productName}: ${previousQty} → ${newQty} (deducted ${itemQuantity} boxes.pieces = ${deductPieces} pieces)`);
+        }
+      }
+      order.stockDeducted = true;
+      order.stockDeductedAt = new Date();
+      order.stockDeductedBy = req.user._id;
+      await order.save();
+      console.log(`✅ Stock deducted on admin-create for order ${order.orderNumber}`);
+    } catch (stockError) {
+      console.error(`❌ Error deducting stock on admin-create for order ${order.orderNumber}:`, stockError);
+      // Non-critical — don't fail the order creation if stock deduction errors
+    }
+    // ======== END STOCK DEDUCTION ========
 
     // Add credit transaction using the service
     const partyId = customerRecord.originalCustomerId || customerRecord._id;

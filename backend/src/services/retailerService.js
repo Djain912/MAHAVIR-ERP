@@ -32,7 +32,7 @@ export const getAllRetailers = async (filters = {}, page = 1, limit = 500) => {
   
   const [retailers, total] = await Promise.all([
     Retailer.find(query)
-      .select('name managerName address phone route active createdAt')
+      .select('name managerName address phone route active isPremium createdAt')
       .sort({ name: 1 })
       .skip(skip)
       .limit(limit)
@@ -57,7 +57,7 @@ export const getAllRetailers = async (filters = {}, page = 1, limit = 500) => {
  */
 export const getRetailerById = async (retailerId) => {
   const retailer = await Retailer.findById(retailerId)
-    .select('name managerName address phone route active createdAt')
+    .select('name managerName address phone route active isPremium createdAt')
     .lean();
   
   if (!retailer) {

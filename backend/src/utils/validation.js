@@ -15,7 +15,8 @@ export const driverValidation = {
     salary: Joi.number().min(0).optional(),
     dailyWage: Joi.number().min(0).optional(),
     commissionPerUnit: Joi.number().min(0).optional(),
-    commissionSaleSource: Joi.string().valid('both', 'picklist', 'counter').optional()
+    commissionSaleSource: Joi.string().valid('both', 'picklist', 'counter').optional(),
+    creditLimit: Joi.number().min(0).optional()
   }),
   
   update: Joi.object({
@@ -26,7 +27,8 @@ export const driverValidation = {
     salary: Joi.number().min(0),
     dailyWage: Joi.number().min(0),
     commissionPerUnit: Joi.number().min(0),
-    commissionSaleSource: Joi.string().valid('both', 'picklist', 'counter')
+    commissionSaleSource: Joi.string().valid('both', 'picklist', 'counter'),
+    creditLimit: Joi.number().min(0)
   }).min(1),
   
   updatePassword: Joi.object({
@@ -43,17 +45,21 @@ export const driverValidation = {
 export const retailerValidation = {
   create: Joi.object({
     name: Joi.string().min(2).max(200).required(),
-    address: Joi.string().max(500).required(),
-    phone: Joi.string().pattern(/^[0-9]{10}$/).required(),
-    route: Joi.string().max(100).required()
+    managerName: Joi.string().max(100).allow('').optional(),
+    address: Joi.string().max(500).allow('').optional(),
+    phone: Joi.string().allow('').pattern(/^[0-9]{10}$/).optional(),
+    route: Joi.string().max(100).required(),
+    isPremium: Joi.boolean().optional()
   }),
   
   update: Joi.object({
     name: Joi.string().min(2).max(200),
-    address: Joi.string().max(500),
-    phone: Joi.string().pattern(/^[0-9]{10}$/),
+    managerName: Joi.string().max(100).allow(''),
+    address: Joi.string().max(500).allow(''),
+    phone: Joi.string().allow('').pattern(/^[0-9]{10}$/),
     route: Joi.string().max(100),
-    active: Joi.boolean()
+    active: Joi.boolean(),
+    isPremium: Joi.boolean()
   }).min(1)
 };
 

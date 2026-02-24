@@ -59,7 +59,7 @@ VITE_API_URL=http://localhost:5000/api
 ## ⚠️ Common Scenarios
 
 ### Scenario 1: Home WiFi
-- IP usually: `192.168.1.x` or `192.168.0.155x`
+- IP usually: `192.168.1.x` or `192.168.0.128x`
 - Update driver app `.env`
 - Keep dashboard as `localhost`
 

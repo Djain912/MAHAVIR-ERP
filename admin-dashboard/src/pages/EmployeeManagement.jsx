@@ -43,7 +43,7 @@ const EmployeeManagement = () => {
   // Driver form
   const [driverForm, setDriverForm] = useState({
     name: '', phone: '', password: '', role: 'Driver',
-    salary: 12000, dailyWage: 0, commissionPerUnit: 0
+    salary: 12000, dailyWage: 0, commissionPerUnit: 0, creditLimit: 0
   });
 
   useEffect(() => {
@@ -145,7 +145,7 @@ const EmployeeManagement = () => {
     setModalType('driver');
     setDriverForm({
       name: '', phone: '', password: '', role: 'Driver',
-      salary: 12000, dailyWage: 0, commissionPerUnit: 0, commissionSaleSource: 'both'
+      salary: 12000, dailyWage: 0, commissionPerUnit: 0, commissionSaleSource: 'both', creditLimit: 0
     });
     setShowModal(true);
   };
@@ -161,7 +161,8 @@ const EmployeeManagement = () => {
       salary: driver.salary || 12000,
       dailyWage: driver.dailyWage || 0,
       commissionPerUnit: driver.commissionPerUnit || 0,
-      commissionSaleSource: driver.commissionSaleSource || 'both'
+      commissionSaleSource: driver.commissionSaleSource || 'both',
+      creditLimit: driver.creditLimit || 0
     });
     setShowModal(true);
   };
@@ -435,13 +436,14 @@ const EmployeeManagement = () => {
                   <th className="px-3 py-2.5 text-right font-semibold text-blue-800">Salary</th>
                   <th className="px-3 py-2.5 text-right font-semibold text-blue-800">Daily Wage</th>
                   <th className="px-3 py-2.5 text-right font-semibold text-blue-800">Commission/Unit</th>
+                  <th className="px-3 py-2.5 text-right font-semibold text-blue-800">Credit Limit</th>
                   <th className="px-3 py-2.5 text-center font-semibold text-blue-800">Status</th>
                   <th className="px-3 py-2.5 text-center font-semibold text-blue-800">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {filteredDrivers.length === 0 ? (
-                  <tr><td colSpan={9} className="px-4 py-8 text-center text-gray-400">No drivers found</td></tr>
+                  <tr><td colSpan={10} className="px-4 py-8 text-center text-gray-400">No drivers found</td></tr>
                 ) : filteredDrivers.map((driver, idx) => (
                   <tr key={driver._id} className={`hover:bg-blue-50/50 transition-colors ${driver.active === false ? 'opacity-50' : ''}`}>
                     <td className="px-3 py-2.5 text-gray-500">{idx + 1}</td>
@@ -471,6 +473,11 @@ const EmployeeManagement = () => {
                       <div className="text-[9px] text-gray-400 font-normal mt-0.5">
                         {driver.commissionSaleSource === 'picklist' ? '📋 Picklist' : driver.commissionSaleSource === 'counter' ? '🏪 Counter' : '📋+🏪 Both'}
                       </div>
+                    </td>
+                    <td className="px-3 py-2.5 text-right">
+                      <span className={`font-bold ${(driver.creditLimit || 0) > 0 ? 'text-red-700' : 'text-gray-400'}`}>
+                        {(driver.creditLimit || 0) > 0 ? `₹${driver.creditLimit.toLocaleString()}` : 'Unlimited'}
+                      </span>
                     </td>
                     <td className="px-3 py-2.5 text-center">
                       <button
@@ -694,7 +701,7 @@ const EmployeeManagement = () => {
                 <>
                   {/* ─── Driver Form ─── */}
                   <div className="grid grid-cols-2 gap-3">
-                    {/* <div>
+                    <div>
                       <label className="block text-[10px] font-semibold text-gray-600 uppercase mb-1">Name *</label>
                       <input
                         type="text"
@@ -714,11 +721,11 @@ const EmployeeManagement = () => {
                         placeholder="10-digit phone"
                         maxLength={10}
                       />
-                    </div> */}
+                    </div>
                   </div>
 
                   {/* Password */}
-                  {/* <div>
+                  <div>
                     <label className="block text-[10px] font-semibold text-gray-600 uppercase mb-1">
                       Password {editingEmployee ? '(leave blank to keep current)' : '*'}
                     </label>
@@ -729,10 +736,10 @@ const EmployeeManagement = () => {
                       className="w-full px-3 py-2 text-xs border border-gray-300 rounded-lg focus:ring-1 focus:ring-blue-400 focus:border-blue-400"
                       placeholder={editingEmployee ? '••••••••' : 'Min 6 characters'}
                     />
-                  </div> */}
+                  </div>
 
                   {/* Role */}
-                  {/* <div>
+                  <div>
                     <label className="block text-[10px] font-semibold text-gray-600 uppercase mb-1">Role</label>
                     <div className="flex gap-2">
                       {['Driver', 'Supervisor', 'Admin'].map(role => (
@@ -751,7 +758,7 @@ const EmployeeManagement = () => {
                         </button>
                       ))}
                     </div>
-                  </div> */}
+                  </div>
 
                   {/* Salary fields */}
                   <div className="grid grid-cols-3 gap-3">
@@ -798,6 +805,21 @@ const EmployeeManagement = () => {
                         <option value="counter">Counter Sale Only</option>
                       </select>
                     </div>
+                  </div>
+
+                  {/* Credit Limit */}
+                  <div>
+                    <label className="block text-[10px] font-semibold text-red-600 uppercase mb-1">Credit Limit (₹) — 0 = Unlimited</label>
+                    <input
+                      type="number"
+                      value={driverForm.creditLimit}
+                      onChange={e => setDriverForm(f => ({ ...f, creditLimit: parseFloat(e.target.value) || 0 }))}
+                      className="w-full px-3 py-2 text-xs border border-red-300 rounded-lg focus:ring-1 focus:ring-red-400 focus:border-red-400 bg-red-50"
+                      min="0"
+                      step="100"
+                      placeholder="0 = Unlimited"
+                    />
+                    <p className="text-[9px] text-gray-400 mt-0.5">Max credit for non-premium stores. 0 means no limit.</p>
                   </div>
 
                   {/* Info box */}

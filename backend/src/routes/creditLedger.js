@@ -501,7 +501,7 @@ router.get('/search-invoices', async (req, res) => {
     }
 
     const query = {
-      invoiceNumber: { $exists: true, $ne: null },
+      invoiceNumber: { $exists: true, $ne: null, $not: /^CS-/i }, // Exclude counter sale order numbers
       transactionType: 'CREDIT_GIVEN', // Only get credit invoices
       $or: orConditions
     };

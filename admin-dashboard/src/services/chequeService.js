@@ -14,6 +14,8 @@ export const getAllCheques = async (filters = {}) => {
     
     if (filters.startDate) params.append('startDate', filters.startDate);
     if (filters.endDate) params.append('endDate', filters.endDate);
+    if (filters.submitStartDate) params.append('submitStartDate', filters.submitStartDate);
+    if (filters.submitEndDate) params.append('submitEndDate', filters.submitEndDate);
     if (filters.status) params.append('status', filters.status);
     if (filters.bankName) params.append('bankName', filters.bankName);
     if (filters.retailerId) params.append('retailerId', filters.retailerId);
@@ -55,10 +57,11 @@ export const createCheque = async (chequeData) => {
 /**
  * Update cheque status
  */
-export const updateChequeStatus = async (chequeId, status, remarks = '') => {
+export const updateChequeStatus = async (chequeId, status, remarks = '', bounceFine = undefined) => {
   const response = await api.put(`/cheques/${chequeId}/status`, {
     status,
-    remarks
+    remarks,
+    ...(bounceFine !== undefined ? { bounceFine } : {})
   });
   return response.data;
 };

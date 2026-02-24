@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   View,
   Text,
@@ -69,15 +69,89 @@ export default function CollectionHistoryScreen({ navigation }) {
     return configs[status] || configs.Submitted;
   };
 
+  // ========== PICKLIST-STYLE VARIANCE (EXACT same formula as admin CollectionDetails.jsx line 2372) ==========
+  // Formula: picklistExpected - (picklistBillCancel + cash + cheque + credit + dailyExpense)
+  // Positive = driver is SHORT | Negative = driver has EXTRA
+  const computePicklistVariance = (item) => {
+    const pc = item.picklistCollection;
+    const cc = item.commonCollection;
+
+    // Primary: use picklistCollection fields directly (matches CollectionDetails formula exactly)
+    if (pc && (pc.expectedAmount > 0 || pc.cashCollection?.totalCash > 0)) {
+      const expected   = pc.expectedAmount                                                       || 0;
+      const cash       = pc.cashCollection?.totalCash || pc.totalCashCollected                    || 0;
+      const cheque     = pc.chequeAmount || pc.chequeCollection?.totalChequeReceived              || 0;
+      const credit     = pc.creditAmount || pc.creditCollection?.totalCreditGiven                 || 0;
+      const billCancel = pc.totalBillCancelAmount || pc.billCancelAmount                          || 0;
+      // expense: totalExpenseAmount is the multi-expense sum, dailyExpenseAmount is legacy single
+      const expense    = cc?.totalExpenseAmount || cc?.dailyExpenseAmount || item.dailyExpenseAmount || 0;
+      return expected - (billCancel + cash + cheque + credit + expense);
+    }
+
+    // Fallback: grandTotals (NOTE: grandTotals.totalDailyExpense is NOT in DB schema, so read from commonCollection)
+    const gt = item.grandTotals;
+    if (gt && gt.totalExpected > 0) {
+      const expense = cc?.totalExpenseAmount || cc?.dailyExpenseAmount || item.dailyExpenseAmount || 0;
+      return (gt.totalExpected || 0) -
+             ((gt.totalCashCollected || 0) + (gt.totalChequeCollected || 0) +
+              (gt.totalCreditGiven || 0) + (gt.totalBillCancelled || 0) + expense);
+    }
+
+    // Final fallback: flip sign (backend stores variance as collected - expected, opposite convention)
+    return -(item.variance || 0);
+  };
+
+  // Total Collected shown on card: cash + cheque + credit (from picklistCollection directly)
+  const computeCollected = (item) => {
+    const pc = item.picklistCollection;
+    if (pc && (pc.expectedAmount > 0 || pc.cashCollection?.totalCash > 0)) {
+      return (pc.cashCollection?.totalCash    || pc.totalCashCollected                   || 0) +
+             (pc.chequeAmount                 || pc.chequeCollection?.totalChequeReceived || 0) +
+             (pc.creditAmount                 || pc.creditCollection?.totalCreditGiven    || 0);
+    }
+    const gt = item.grandTotals;
+    if (gt) {
+      return (gt.totalCashCollected || 0) + (gt.totalChequeCollected || 0) + (gt.totalCreditGiven || 0);
+    }
+    return item.totalCashCollected || 0;
+  };
+
+  // Expected shown on card: picklistCollection.expectedAmount
+  const computeExpected = (item) => {
+    return item.picklistCollection?.expectedAmount
+        || item.grandTotals?.totalExpected
+        || item.expectedCash
+        || 0;
+  };
+
+  // Compute per-item variance & cumulative running total (oldest → newest)
+  // collections are sorted newest-first from API, so reverse for accumulation
+  const enrichedCollections = useMemo(() => {
+    if (!collections.length) return [];
+    const sorted = [...collections].reverse(); // oldest first
+    let running = 0;
+    const mapped = sorted.map(c => {
+      const v = computePicklistVariance(c);
+      running += v;
+      return { ...c, _variance: v, _cumulative: running };
+    });
+    return mapped.reverse(); // back to newest-first for display
+  }, [collections]);
+
   const getVarianceColor = (variance) => {
     if (variance === 0) return '#10B981';
     if (Math.abs(variance) < 100) return '#F59E0B';
-    return variance > 0 ? '#EF4444' : '#10B981'; // positive (short) = red, negative (more) = green
+    return variance > 0 ? '#EF4444' : '#10B981'; // positive (short) = red, negative (extra) = green
   };
 
   const renderItem = ({ item, index }) => {
     const statusConfig = getStatusConfig(item.status);
     const StatusIcon = statusConfig.Icon;
+    // Use enriched variance values (Picklist-style)
+    const dayVariance  = item._variance   ?? 0;
+    const runningTotal = item._cumulative ?? 0;
+    const expected     = computeExpected(item);
+    const collected    = computeCollected(item);
     
     return (
       <Animated.View 
@@ -124,36 +198,36 @@ export default function CollectionHistoryScreen({ navigation }) {
           <View style={styles.amountGrid}>
             <View style={styles.amountItem}>
               <Text style={styles.amountLabel}>Expected</Text>
-              <Text style={styles.amountValue}>₹{item.expectedCash?.toLocaleString() || '0'}</Text>
+              <Text style={styles.amountValue}>₹{expected.toLocaleString()}</Text>
             </View>
             <View style={styles.amountItem}>
               <Text style={styles.amountLabel}>Collected</Text>
               <Text style={[styles.amountValue, { color: '#10B981' }]}>
-                ₹{item.totalCashCollected?.toLocaleString() || '0'}
+                ₹{collected.toLocaleString()}
               </Text>
             </View>
           </View>
 
-          {/* Variance Section */}
+          {/* Variance Section — Picklist formula: Expected - (Cash+Cheque+Credit+BillCancel+Expense) */}
           <View style={styles.varianceSection}>
             <View style={styles.varianceItem}>
               <Text style={styles.varianceLabel}>Day Variance</Text>
               <View style={styles.varianceValueRow}>
-                {(item.variance || 0) > 0 ? (
-                  <TrendingDown size={14} color={getVarianceColor(item.variance || 0)} strokeWidth={1.5} />
-                ) : (item.variance || 0) < 0 ? (
-                  <TrendingUp size={14} color={getVarianceColor(item.variance || 0)} strokeWidth={1.5} />
+                {dayVariance > 0 ? (
+                  <TrendingDown size={14} color={getVarianceColor(dayVariance)} strokeWidth={1.5} />
+                ) : dayVariance < 0 ? (
+                  <TrendingUp size={14} color={getVarianceColor(dayVariance)} strokeWidth={1.5} />
                 ) : null}
-                <Text style={[styles.varianceValue, { color: getVarianceColor(item.variance || 0) }]}>
-                  {(item.variance || 0) > 0 ? '-' : (item.variance || 0) < 0 ? '+' : ''}₹{Math.abs(item.variance || 0).toLocaleString()}
+                <Text style={[styles.varianceValue, { color: getVarianceColor(dayVariance) }]}>
+                  {dayVariance > 0 ? '-' : dayVariance < 0 ? '+' : ''}₹{Math.abs(dayVariance).toLocaleString()}
                 </Text>
               </View>
             </View>
             <View style={styles.varianceDivider} />
             <View style={styles.varianceItem}>
               <Text style={styles.varianceLabel}>Running Total</Text>
-              <Text style={[styles.varianceValue, styles.runningTotal, { color: getVarianceColor(item.cumulativeVariance || 0) }]}>
-                {(item.cumulativeVariance || 0) > 0 ? '-' : (item.cumulativeVariance || 0) < 0 ? '+' : ''}₹{Math.abs(item.cumulativeVariance || 0).toLocaleString()}
+              <Text style={[styles.varianceValue, styles.runningTotal, { color: getVarianceColor(runningTotal) }]}>
+                {runningTotal > 0 ? '-' : runningTotal < 0 ? '+' : ''}₹{Math.abs(runningTotal).toLocaleString()}
               </Text>
             </View>
           </View>
@@ -178,11 +252,11 @@ export default function CollectionHistoryScreen({ navigation }) {
     );
   };
 
-  // Calculate summary stats
+  // Calculate summary stats (using enriched collections with Picklist-style values)
   const summaryStats = {
-    total: collections.length,
-    verified: collections.filter(c => c.status === 'Verified' || c.status === 'Reconciled').length,
-    totalCollected: collections.reduce((sum, c) => sum + (c.totalCashCollected || 0), 0),
+    total: enrichedCollections.length,
+    verified: enrichedCollections.filter(c => c.status === 'Verified' || c.status === 'Reconciled').length,
+    totalCollected: enrichedCollections.reduce((sum, c) => sum + computeCollected(c), 0),
   };
 
   if (loading) {
@@ -225,7 +299,7 @@ export default function CollectionHistoryScreen({ navigation }) {
       </Animated.View>
 
       <FlatList
-        data={collections}
+        data={enrichedCollections}
         renderItem={renderItem}
         keyExtractor={(item) => item._id}
         contentContainerStyle={styles.listContent}

@@ -62,10 +62,16 @@ router.get('/denomination-adjustment',
   cashCollectionController.getDenominationAdjustments
 );
 
-// Get driver-wise RGB statistics (Admin dashboard RGB tab)
+// Get driver-wise RGB statistics (Admin dashboard RGB tab + Driver app stats)
 router.get('/rgb-stats/driver-wise',
-  authorize('Admin', 'Supervisor'),
+  authorize('Admin', 'Supervisor', 'Driver'),
   cashCollectionController.getDriverWiseRGBStats
+);
+
+// Get driver's available credit for non-premium store allocations
+router.get('/available-credit/:driverId',
+  authorize('Admin', 'Supervisor'),
+  cashCollectionController.getDriverAvailableCredit
 );
 
 // Get cash collection by ID

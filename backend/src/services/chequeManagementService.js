@@ -128,6 +128,18 @@ export const getAllCheques = async (filters = {}) => {
     if (endDate) query.depositDate.$lte = new Date(endDate);
   }
 
+  // Filter by submit date (createdAt)
+  const { submitStartDate, submitEndDate } = filters;
+  if (submitStartDate || submitEndDate) {
+    query.createdAt = {};
+    if (submitStartDate) query.createdAt.$gte = new Date(submitStartDate);
+    if (submitEndDate) {
+      const end = new Date(submitEndDate);
+      end.setHours(23, 59, 59, 999);
+      query.createdAt.$lte = end;
+    }
+  }
+
   if (status) {
     if (Array.isArray(status)) {
       query.status = { $in: status };
@@ -223,7 +235,7 @@ export const getBankWiseSummary = async (startDate, endDate) => {
 /**
  * Update single cheque status
  */
-export const updateChequeStatus = async (chequeId, status, userId, remarks = '') => {
+export const updateChequeStatus = async (chequeId, status, userId, remarks = '', customBounceFine = undefined) => {
   const creditWarnings = []; // Collect non-fatal credit/ledger update warnings
 
   const cheque = await ChequeManagement.findById(chequeId);
@@ -602,14 +614,14 @@ export const updateChequeStatus = async (chequeId, status, userId, remarks = '')
   cheque.statusChangeRemarks = remarks;
   cheque.status = status;
   
-  // ========== BOUNCE FINE: ₹590 added when cheque is marked bounced ==========
-  const BOUNCE_FINE = 590;
+  // ========== BOUNCE FINE: custom or default ₹590 ==========
+  const BOUNCE_FINE = (customBounceFine !== undefined && !isNaN(customBounceFine)) ? customBounceFine : 590;
   
   if (status === 'Bounced') {
     cheque.bounceReason = remarks;
     // Initialize recovery tracking for bounced cheques
     if (!cheque.totalRecovered) cheque.totalRecovered = 0;
-    // Add ₹590 bounce fine to the outstanding amount
+    // Add bounce fine to the outstanding amount
     // Outstanding = Original Amount + Bounce Fine
     cheque.outstandingAmount = (cheque.amount || 0) + BOUNCE_FINE;
     cheque.bounceFine = BOUNCE_FINE; // Store the fine for reference

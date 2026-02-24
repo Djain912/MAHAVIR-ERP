@@ -15,6 +15,8 @@ export const getAllCheques = async (req, res) => {
     const filters = {
       startDate: req.query.startDate,
       endDate: req.query.endDate,
+      submitStartDate: req.query.submitStartDate,
+      submitEndDate: req.query.submitEndDate,
       status: req.query.status,
       bankName: req.query.bankName,
       retailerId: req.query.retailerId,
@@ -74,14 +76,15 @@ export const createCheque = async (req, res) => {
  */
 export const updateChequeStatus = async (req, res) => {
   try {
-    const { status, remarks } = req.body;
+    const { status, remarks, bounceFine } = req.body;
     const userId = req.user?._id; // From auth middleware
     
     const cheque = await chequeService.updateChequeStatus(
       req.params.id,
       status,
       userId,
-      remarks
+      remarks,
+      bounceFine !== undefined ? parseFloat(bounceFine) : undefined
     );
     
     // Extract credit warnings if any

@@ -2332,12 +2332,25 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
           // Update order
           order.totalAmount = newAmount;
           
-          // If amount becomes 0, mark as cancelled
+          // Update paymentStatus based on cancellation + existing payments
+          const paidSoFar = (order.paymentDetails || []).reduce((sum, p) => sum + (parseFloat(p.amount) || 0), 0);
+          
+          // If amount becomes 0, mark as cancelled and fully paid
           if (newAmount === 0) {
             order.status = 'Cancelled';
+            order.paymentStatus = 'Paid';
             order.notes = `${order.notes || ''}\n[Auto] Fully cancelled due to bill cancellation on ${new Date().toISOString().split('T')[0]}`;
-            console.log(`  🗑️ Order ${order.orderNumber} fully cancelled (amount = 0)`);
+            console.log(`  🗑️ Order ${order.orderNumber} fully cancelled (amount = 0) → paymentStatus = Paid`);
           } else {
+            // Partial cancellation: check if existing payments now cover the reduced total
+            if (paidSoFar >= newAmount) {
+              order.paymentStatus = 'Paid';
+              console.log(`  ✅ Order ${order.orderNumber}: Payments (₹${paidSoFar}) cover reduced total (₹${newAmount}) → paymentStatus = Paid`);
+            } else if (paidSoFar > 0) {
+              order.paymentStatus = 'Partial';
+              console.log(`  🔶 Order ${order.orderNumber}: Partial payments (₹${paidSoFar}) vs reduced total (₹${newAmount}) → paymentStatus = Partial`);
+            }
+            // else: no payments yet — leave paymentStatus as-is (Credited)
             order.notes = `${order.notes || ''}\n[Auto] Partial cancellation: ₹${totalCancelAmount} on ${new Date().toISOString().split('T')[0]}`;
             console.log(`  ✏️ Order ${order.orderNumber}: Amount reduced from ₹${previousAmount} to ₹${newAmount}`);
           }
@@ -2476,133 +2489,99 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
         const isCounterSale = allocation.billReference?.type === 'Counter' || 
                               allocation.billReference?.section === 'counterSales';
         
+        // For counter sales: try to update the CounterSaleOrder directly.
+        // billReference.counterSaleOrderId is the authoritative order ID.
+        // allocation.shopId is the Wholesaler/Retailer ID — NOT the order ID.
+        let processedAsCounterSale = false;
         if (isCounterSale) {
-          // ========== COUNTER SALES CREDIT RECEIVED ==========
           try {
-            // The shopId is actually the CounterSaleOrder ID
-            const counterSaleOrderId = allocation.shopId || allocation.counterSaleOrderId;
-            const counterOrder = await CounterSaleOrder.findById(counterSaleOrderId).populate('customerId');
+            const counterSaleOrderId = allocation.billReference?.counterSaleOrderId ||
+                                       allocation.counterSaleOrderId;
+            const counterOrder = counterSaleOrderId
+              ? await CounterSaleOrder.findById(counterSaleOrderId).populate('customerId')
+              : null;
             
             if (!counterOrder) {
-              console.warn(`⚠️ Counter Sale Order not found: ${counterSaleOrderId}`);
-              continue;
-            }
-
-            // Get customer details
-            const customer = counterOrder.customerId;
-            let customerType = counterOrder.customerType || 'Retailer';
-            
-            // Get actual Retailer/Wholesaler ID from CounterSaleCustomer
-            let actualCustomerId = null;
-            let actualCustomerName = counterOrder.customerName;
-            if (customer) {
-              if (customer.originalCustomerId) {
-                actualCustomerId = customer.originalCustomerId;
-              } else {
-                // Try to find linked Retailer/Wholesaler
-                const Model = customerType === 'Wholesaler' ? Wholesaler : Retailer;
-                const linkedCustomer = await Model.findOne({ counterSaleCustomerId: customer._id });
-                if (linkedCustomer) {
-                  actualCustomerId = linkedCustomer._id;
-                  actualCustomerName = linkedCustomer.shopName || linkedCustomer.businessName || actualCustomerName;
+              console.warn(`⚠️ Counter Sale Order not found for ID: ${counterSaleOrderId} — will process as regular credit received.`);
+            } else {
+              const customer = counterOrder.customerId;
+              let customerType = counterOrder.customerType || 'Retailer';
+              
+              let actualCustomerId = null;
+              let actualCustomerName = counterOrder.customerName;
+              if (customer) {
+                if (customer.originalCustomerId) {
+                  actualCustomerId = customer.originalCustomerId;
+                } else {
+                  const Model = customerType === 'Wholesaler' ? Wholesaler : Retailer;
+                  const linkedCustomer = await Model.findOne({ counterSaleCustomerId: customer._id });
+                  if (linkedCustomer) {
+                    actualCustomerId = linkedCustomer._id;
+                    actualCustomerName = linkedCustomer.shopName || linkedCustomer.businessName || actualCustomerName;
+                  }
                 }
               }
-            }
-            
-            // Fallback: Use CounterSaleCustomer ID with 'Other' type if no linked customer found
-            if (!actualCustomerId && customer) {
-              actualCustomerId = customer._id;
-              customerType = 'Other'; // Use 'Other' for standalone counter sale customers
-              console.log(`   Using CounterSaleCustomer as fallback: ${customer._id}`);
-            }
-
-            console.log(`📦 Processing Counter Sale Credit Received: ${counterOrder.orderNumber}`);
-            console.log(`   Customer: ${counterOrder.customerName}, Type: ${customerType}`);
-            console.log(`   Payment: Cash ₹${allocation.cashAmount || 0}, Cheque ₹${allocation.chequeAmount || 0}`);
-
-            // 1. Update CounterSaleOrder payment details
-            if (!counterOrder.paymentDetails) {
-              counterOrder.paymentDetails = [];
-            }
-            counterOrder.paymentDetails.push({
-              paymentType: allocation.chequeAmount > 0 ? 'Cheque' : 'Cash',
-              amount: totalPayment,
-              chequeNumber: allocation.chequeNumber,
-              chequeDate: allocation.chequeDate,
-              bankName: allocation.bankName,
-              paidAt: new Date(),
-              paidBy: updatedBy
-            });
-
-            // Calculate total paid for this order
-            const totalPaidForOrder = counterOrder.paymentDetails.reduce((sum, p) => sum + (p.amount || 0), 0);
-            
-            // Update payment status
-            if (totalPaidForOrder >= counterOrder.totalAmount) {
-              counterOrder.paymentStatus = 'Paid';
-            } else if (totalPaidForOrder > 0) {
-              counterOrder.paymentStatus = 'Partial';
-            }
-
-            await counterOrder.save();
-            console.log(`✅ Updated Counter Sale Order ${counterOrder.orderNumber}: Paid ₹${totalPaidForOrder}/${counterOrder.totalAmount}`);
-
-            // 2. Update CreditManagement for the customer
-            if (actualCustomerId) {
-              await creditManagementService.addCreditTransaction(
-                customerType,
-                actualCustomerId,
-                {
-                  transactionType: 'Payment Received',
-                  amount: totalPayment,
-                  date: updatedCollection.collectionDate,
-                  collectionId: updatedCollection._id,
-                  paymentMethod: allocation.chequeAmount > 0 ? 'Cheque' : 'Cash',
-                  remarks: `Counter Sale Credit Received: ${counterOrder.orderNumber} - Cash ₹${allocation.cashAmount || 0}, Cheque ₹${allocation.chequeAmount || 0}`
-                },
-                updatedBy
-              );
-              console.log(`✅ Updated CreditManagement for ${counterOrder.customerName}`);
-            }
-
-            // 3. Create CreditLedger entry
-            if (!actualCustomerId) {
-              console.warn(`⚠️ Cannot create CreditLedger entry for ${counterOrder.orderNumber} - no customer ID found`);
-            } else {
-              try {
-                await createLedgerEntry({
-                  customerId: actualCustomerId,
-                  customerName: actualCustomerName,
-                  customerType: customerType,
-                  transactionType: 'CREDIT_RECEIVED',
-                  amount: -parseFloat(totalPayment), // Negative = payment received
-                  invoiceNumber: counterOrder.orderNumber,
-                  invoiceDate: counterOrder.createdAt,
-                  paymentMode: allocation.chequeAmount > 0 ? 'CHEQUE' : 'CASH',
-                  chequeNumber: allocation.chequeNumber,
-                  chequeDate: allocation.chequeDate,
-                  bankName: allocation.bankName,
-                  source: 'COUNTER_SALE_BIFURCATION',
-                  collectionId: updatedCollection._id,
-                  driverId: updatedCollection.driverId,
-                  description: `Counter Sale Credit Received - ${counterOrder.orderNumber}`,
-                  createdBy: updatedBy
-                });
-                console.log(`✅ Created Credit Ledger entry for ${counterOrder.orderNumber} (Customer: ${actualCustomerId}, Type: ${customerType})`);
-              } catch (ledgerError) {
-                console.error(`❌ Failed to create CreditLedger for ${counterOrder.orderNumber}:`, ledgerError.message);
+              if (!actualCustomerId && customer) {
+                actualCustomerId = customer._id;
+                customerType = 'Other';
               }
-            }
 
-            totalCreditTransactionsCreated++;
+              console.log(`📦 Processing Counter Sale Credit Received: ${counterOrder.orderNumber}`);
+
+              if (!counterOrder.paymentDetails) counterOrder.paymentDetails = [];
+              counterOrder.paymentDetails.push({
+                paymentType: allocation.chequeAmount > 0 ? 'Cheque' : 'Cash',
+                amount: totalPayment,
+                chequeNumber: allocation.chequeNumber,
+                chequeDate: allocation.chequeDate,
+                bankName: allocation.bankName,
+                paidAt: new Date(),
+                paidBy: updatedBy
+              });
+              const totalPaidForOrder = counterOrder.paymentDetails.reduce((sum, p) => sum + (p.amount || 0), 0);
+              if (totalPaidForOrder >= counterOrder.totalAmount) counterOrder.paymentStatus = 'Paid';
+              else if (totalPaidForOrder > 0) counterOrder.paymentStatus = 'Partial';
+              await counterOrder.save();
+              console.log(`✅ Updated Counter Sale Order ${counterOrder.orderNumber}: Paid ₹${totalPaidForOrder}/${counterOrder.totalAmount}`);
+
+              if (actualCustomerId) {
+                await creditManagementService.addCreditTransaction(
+                  customerType, actualCustomerId,
+                  {
+                    transactionType: 'Payment Received', amount: totalPayment,
+                    date: updatedCollection.collectionDate, collectionId: updatedCollection._id,
+                    paymentMethod: allocation.chequeAmount > 0 ? 'Cheque' : 'Cash',
+                    remarks: `Counter Sale Credit Received: ${counterOrder.orderNumber} - Cash ₹${allocation.cashAmount || 0}, Cheque ₹${allocation.chequeAmount || 0}`
+                  }, updatedBy
+                );
+                try {
+                  await createLedgerEntry({
+                    customerId: actualCustomerId, customerName: actualCustomerName, customerType,
+                    transactionType: 'CREDIT_RECEIVED', amount: -parseFloat(totalPayment),
+                    invoiceNumber: counterOrder.orderNumber, invoiceDate: counterOrder.createdAt,
+                    paymentMode: allocation.chequeAmount > 0 ? 'CHEQUE' : 'CASH',
+                    chequeNumber: allocation.chequeNumber, chequeDate: allocation.chequeDate, bankName: allocation.bankName,
+                    source: 'COUNTER_SALE_BIFURCATION', collectionId: updatedCollection._id,
+                    driverId: updatedCollection.driverId,
+                    description: `Counter Sale Credit Received - ${counterOrder.orderNumber}`, createdBy: updatedBy
+                  });
+                } catch (ledgerError) {
+                  console.error(`❌ Failed to create CreditLedger for ${counterOrder.orderNumber}:`, ledgerError.message);
+                }
+              }
+              processedAsCounterSale = true;
+              totalCreditTransactionsCreated++;
+            }
           } catch (counterError) {
             console.error(`❌ Error processing Counter Sale credit received:`, counterError.message);
           }
-        } else {
+        }
+
+        if (!processedAsCounterSale) {
           // ========== REGULAR RETAILER/WHOLESALER CREDIT RECEIVED ==========
-          // Skip if no shopId (customer creation failed)
+          // Also runs when isCounterSale=true but order was not found (fallback)
           if (!allocation.shopId) {
-            console.warn(`⚠️ Skipping credit received transaction for ${allocation.shopName} - no shopId`);
+            console.warn(`⚠️ Skipping credit received for ${allocation.shopName} - no shopId`);
             continue;
           }
           
@@ -5087,4 +5066,78 @@ export const getDenominationAdjustments = async (filters = {}) => {
     }
   }
   return DenominationAdjustment.find(query).sort({ createdAt: -1 }).limit(50);
+};
+
+/**
+ * Get driver's available credit for non-premium stores
+ * creditLimit (from Driver model) - outstanding non-premium credit = available credit
+ * Outstanding = sum of (creditAmount - receivedAmount) for non-premium store allocations
+ * Also accounts for creditReceived allocations that reduce outstanding
+ */
+export const getDriverAvailableCredit = async (driverId) => {
+  // Get driver with creditLimit
+  const driver = await Driver.findById(driverId).select('name creditLimit');
+  if (!driver) {
+    throw new Error('Driver not found');
+  }
+
+  const creditLimit = driver.creditLimit || 0;
+  
+  // If creditLimit is 0, it means unlimited
+  if (creditLimit === 0) {
+    return {
+      driverName: driver.name,
+      creditLimit: 0,
+      isUnlimited: true,
+      totalNonPremiumOutstanding: 0,
+      availableCredit: Infinity,
+      details: []
+    };
+  }
+
+  // Get all premium retailer IDs for filtering
+  const premiumRetailers = await Retailer.find({ isPremium: true }).select('_id').lean();
+  const premiumIds = new Set(premiumRetailers.map(r => r._id.toString()));
+
+  // Find all collections for this driver that have credit allocations with outstanding balance
+  const collections = await CashCollection.find({
+    driverId: driverId,
+    isCancelled: { $ne: true }
+  }).select('creditAllocations creditReceivedAllocations collectionDate').lean();
+
+  let totalNonPremiumOutstanding = 0;
+  const details = [];
+
+  for (const coll of collections) {
+    // Sum credit allocations (credit given to stores)
+    if (coll.creditAllocations && coll.creditAllocations.length > 0) {
+      for (const alloc of coll.creditAllocations) {
+        // Skip premium stores
+        if (alloc.shopId && premiumIds.has(alloc.shopId.toString())) continue;
+        
+        const balance = (alloc.creditAmount || 0) - (alloc.receivedAmount || 0);
+        if (balance > 0) {
+          totalNonPremiumOutstanding += balance;
+          details.push({
+            shopName: alloc.shopName,
+            creditAmount: alloc.creditAmount || 0,
+            receivedAmount: alloc.receivedAmount || 0,
+            balance,
+            date: coll.collectionDate
+          });
+        }
+      }
+    }
+  }
+
+  const availableCredit = creditLimit - totalNonPremiumOutstanding;
+
+  return {
+    driverName: driver.name,
+    creditLimit,
+    isUnlimited: false,
+    totalNonPremiumOutstanding,
+    availableCredit: Math.max(0, availableCredit),
+    details
+  };
 };

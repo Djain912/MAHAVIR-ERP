@@ -192,3 +192,14 @@ export const deleteBifurcationDraft = async (collectionId) => {
     return { success: false };
   }
 };
+
+// Get driver's available credit for non-premium store allocations
+export const getDriverAvailableCredit = async (driverId) => {
+  try {
+    const response = await api.get(`/cash-collections/available-credit/${driverId}`);
+    return response.data?.data || response.data;
+  } catch (error) {
+    console.error('[CreditService] getDriverAvailableCredit error:', error);
+    return { creditLimit: 0, isUnlimited: true, availableCredit: Infinity, totalNonPremiumOutstanding: 0 };
+  }
+};

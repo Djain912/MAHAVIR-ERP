@@ -40,6 +40,12 @@ const retailerSchema = new mongoose.Schema({
     default: true
   },
   
+  // Premium stores can take unlimited credit (no driver credit limit applies)
+  isPremium: {
+    type: Boolean,
+    default: false
+  },
+  
   // Counter Sale Customer Flag - identifies customers created via Counter Sale App
   isCounterCustomer: {
     type: Boolean,

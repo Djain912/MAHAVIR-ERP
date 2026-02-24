@@ -209,7 +209,7 @@ export default function CreditReportScreen({ navigation }) {
         <Text style={styles.sectionTitle}>Credit Summary</Text>
         
         {/* Today's Stats */}
-        <View style={styles.todayCard}>
+        {/* <View style={styles.todayCard}>
           <Text style={styles.todayTitle}>Today</Text>
           <View style={styles.todayRow}>
             <View style={styles.todayStat}>
@@ -227,7 +227,7 @@ export default function CreditReportScreen({ navigation }) {
               <Text style={styles.todayLabel}>Items</Text>
             </View>
           </View>
-        </View>
+        </View> */}
 
         {/* Overall Stats */}
         <View style={styles.statsGrid}>

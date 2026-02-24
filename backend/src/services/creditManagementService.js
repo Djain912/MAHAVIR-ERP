@@ -337,13 +337,11 @@ export const getAllCreditRecords = async (filters = {}) => {
         });
         
         if (existingIdx >= 0) {
-          // MERGE: Add counter sale amounts into existing Retailer/Wholesaler record
-          allRecords[existingIdx].totalCreditGiven = (allRecords[existingIdx].totalCreditGiven || 0) + (csRecord.totalCreditGiven || 0);
-          allRecords[existingIdx].totalPaymentReceived = (allRecords[existingIdx].totalPaymentReceived || 0) + (csRecord.totalPaymentReceived || 0);
-          allRecords[existingIdx].outstandingBalance = allRecords[existingIdx].totalCreditGiven - allRecords[existingIdx].totalPaymentReceived;
-          // Update credit status
-          allRecords[existingIdx].creditStatus = allRecords[existingIdx].outstandingBalance > 0 ? 'Active' : 'Clear';
-          console.log(`[CreditMgmt] Merged Counter Sale amounts into ${mapping.originalType} "${mapping.originalName}"`);
+          // SKIP: CreditManagement record already has correct totals from addCreditTransaction()
+          // calls during bifurcation processing. Merging CreditLedger counter-sale amounts here
+          // would double-count every transaction (CreditManagement model + CreditLedger aggregate
+          // both include the same amounts). Trust the stored CreditManagement totals.
+          console.log(`[CreditMgmt] CreditManagement record exists for ${mapping.originalType} "${mapping.originalName}" — skipping CreditLedger counter-sale merge (already included in CreditManagement totals)`);
           // Don't add as separate entry, don't increment totalCount
         } else {
           // Original customer doesn't have a CreditManagement record yet
@@ -475,39 +473,11 @@ export const getAllCreditRecords = async (filters = {}) => {
         continue;
       }
       
-      // Direct match — already exists
+      // Direct match — party already has a CreditManagement record.
+      // CreditManagement model totals are authoritative (updated by addCreditTransaction on every
+      // transaction). Do NOT merge CreditLedger amounts — that would double-count every entry.
       if (allExistingIds.has(partyIdStr)) {
-        // This partyId is either a known original ID or a known CounterSaleCustomer ID
-        // Find the existing record and MERGE amounts into it
-        let mergeIdx = -1;
-        
-        // Check if partyId is a CounterSaleCustomer ID — resolve to original
-        const csLink = allCounterSaleLinks.find(cc => cc._id.toString() === partyIdStr);
-        if (csLink && csLink.originalCustomerId) {
-          const origIdStr = csLink.originalCustomerId.toString();
-          mergeIdx = allRecords.findIndex(rec => {
-            const recId = rec.partyId?._id?.toString() || rec.partyId?.toString();
-            return recId === origIdStr;
-          });
-        }
-        
-        // If not found via CS link, try direct match
-        if (mergeIdx < 0) {
-          mergeIdx = allRecords.findIndex(rec => {
-            const recId = rec.partyId?._id?.toString() || rec.partyId?.toString();
-            return recId === partyIdStr;
-          });
-        }
-        
-        if (mergeIdx >= 0) {
-          // Merge amounts
-          allRecords[mergeIdx].totalCreditGiven = (allRecords[mergeIdx].totalCreditGiven || 0) + (r.totalCreditGiven || 0);
-          allRecords[mergeIdx].totalPaymentReceived = (allRecords[mergeIdx].totalPaymentReceived || 0) + (r.totalPaymentReceived || 0);
-          allRecords[mergeIdx].outstandingBalance = allRecords[mergeIdx].totalCreditGiven - allRecords[mergeIdx].totalPaymentReceived;
-          allRecords[mergeIdx].creditStatus = allRecords[mergeIdx].outstandingBalance > 0 ? 'Active' : 'Clear';
-          console.log(`[CreditMgmt] Merged CreditLedger overflow into existing "${allRecords[mergeIdx].partyName}" record`);
-        }
-        // Either merged or skip — don't add as separate
+        console.log(`[CreditMgmt] Skipping CreditLedger merge for existing CreditManagement party (partyId: ${partyIdStr}) — totals already accurate`);
         continue;
       }
       

@@ -502,6 +502,23 @@ export default function CounterSales() {
     return colors[status] || 'bg-gray-100 text-gray-700 border border-gray-400';
   };
 
+  // Compute effective paymentStatus.
+  // The backend now computes this correctly via CreditLedger lookups (both BILL_CANCELLED + CREDIT_RECEIVED).
+  // This frontend helper acts as a secondary safety net: it can only UPGRADE status (Credited→Partial/Paid,
+  // Partial→Paid) but never downgrade — so we never overwrite a correct backend 'Paid' with 'Partial'.
+  const getEffectivePaymentStatus = (order) => {
+    const backendStatus = order?.paymentStatus || 'Credited';
+    if (backendStatus === 'Paid') return 'Paid'; // Trust backend — never downgrade
+    const total = order?.totalAmount || 0;
+    if (total <= 0) return backendStatus;
+    const paid = (order?.paymentDetails || []).reduce((sum, p) => sum + (parseFloat(p?.amount) || 0), 0);
+    const billCancel = parseFloat(order?.totalBillCancelAmount || 0);
+    const accounted = paid + billCancel;
+    if (accounted >= total) return 'Paid';
+    if (accounted > 0) return 'Partial';
+    return backendStatus;
+  };
+
   const resetForm = () => {
     setFormData({
       customerType: 'Walk-in',
@@ -696,8 +713,8 @@ export default function CounterSales() {
                           )}
                         </td>
                         <td className="px-2 py-1 whitespace-nowrap">
-                          <span className={`px-1.5 py-0.5 text-[10px] font-bold ${getPaymentBadge(order.paymentStatus)}`}>
-                            {order.paymentStatus}
+                          <span className={`px-1.5 py-0.5 text-[10px] font-bold ${getPaymentBadge(getEffectivePaymentStatus(order))}`}>
+                            {getEffectivePaymentStatus(order)}
                           </span>
                         </td>
                         <td className="px-2 py-1 whitespace-nowrap text-[10px] font-bold text-black">
@@ -711,8 +728,15 @@ export default function CounterSales() {
                         <td className="px-2 py-1 whitespace-nowrap">
                           <div className="flex items-center gap-1">
                             <button
-                              onClick={() => {
-                                setSelectedOrder(order);
+                              onClick={async () => {
+                                let freshOrder = order;
+                                try {
+                                  const freshData = await getCounterSaleOrderById(order._id);
+                                  if (freshData?.order) freshOrder = freshData.order;
+                                } catch (e) {
+                                  console.warn('Could not fetch fresh order details:', e.message);
+                                }
+                                setSelectedOrder(freshOrder);
                                 setShowDetailsModal(true);
                               }}
                               className="p-1 text-[10px] font-bold text-black border border-gray-300 rounded hover:bg-gray-100 transition-colors"
@@ -1238,8 +1262,8 @@ export default function CounterSales() {
                   <div className="text-sm font-medium text-gray-800">{selectedOrder.orderNumber}</div>
                   <div className="text-xs text-gray-500">{selectedOrder.customerName} • {selectedOrder.customerPhone}</div>
                 </div>
-                <span className={`px-2 py-1 rounded-full text-xs font-medium ${getPaymentBadge(selectedOrder.paymentStatus)}`}>
-                  {selectedOrder.paymentStatus}
+                <span className={`px-2 py-1 rounded-full text-xs font-medium ${getPaymentBadge(getEffectivePaymentStatus(selectedOrder))}`}>
+                  {getEffectivePaymentStatus(selectedOrder)}
                 </span>
               </div>
               
@@ -1497,8 +1521,8 @@ export default function CounterSales() {
                   <span className={`px-2 py-1 rounded-full text-xs font-medium ${getStatusBadge(selectedOrder.status)}`}>
                     {selectedOrder.status}
                   </span>
-                  <span className={`px-2 py-1 rounded-full text-xs font-medium ${getPaymentBadge(selectedOrder.paymentStatus)}`}>
-                    {selectedOrder.paymentStatus}
+                  <span className={`px-2 py-1 rounded-full text-xs font-medium ${getPaymentBadge(getEffectivePaymentStatus(selectedOrder))}`}>
+                    {getEffectivePaymentStatus(selectedOrder)}
                   </span>
                 </div>
               </div>
@@ -1644,7 +1668,7 @@ export default function CounterSales() {
                     <FaFilePdf className="mr-2" size={12} />
                     Download Bill
                   </Button>
-                  {selectedOrder.paymentStatus !== 'Paid' && (
+                  {getEffectivePaymentStatus(selectedOrder) !== 'Paid' && (
                     <Button 
                       onClick={() => {
                         setShowDetailsModal(false);

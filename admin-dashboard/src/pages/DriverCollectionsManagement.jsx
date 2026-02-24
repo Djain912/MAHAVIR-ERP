@@ -528,14 +528,30 @@ export default function DriverCollectionsManagement() {
                       </td>
                       <td className="px-3 py-2.5 whitespace-nowrap text-center">
                         {(() => {
-                          const isSettled = ['Submitted', 'Verified', 'Reconciled'].includes(collection.status) || collection.segregationStatus === 'Fully Segregated';
+                          // Only consider bifurcation complete if segregationStatus is 'Fully Segregated'
+                          // OR if it's already been verified/reconciled by admin
+                          const isBifurcationComplete = collection.segregationStatus === 'Fully Segregated' || 
+                            ['Verified', 'Reconciled'].includes(collection.status);
+                          const isPartiallyDone = collection.segregationStatus === 'Partially Segregated';
+                          
+                          let buttonText = 'Settle Account';
+                          let buttonClass = 'bg-indigo-600 hover:bg-indigo-700';
+                          
+                          if (isBifurcationComplete) {
+                            buttonText = 'Submitted ✓';
+                            buttonClass = 'bg-emerald-600 hover:bg-emerald-700';
+                          } else if (isPartiallyDone) {
+                            buttonText = 'Continue ⚠';
+                            buttonClass = 'bg-amber-500 hover:bg-amber-600';
+                          }
+                          
                           return (
                             <button
                               onClick={() => navigate(`/collection-details/${collection._id}`)}
-                              className={`px-4 py-1.5 text-white text-[12px] font-semibold rounded-lg transition-all shadow-sm ${isSettled ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-indigo-600 hover:bg-indigo-700'}`}
-                              title="View & Bifurcate Details"
+                              className={`px-4 py-1.5 text-white text-[12px] font-semibold rounded-lg transition-all shadow-sm ${buttonClass}`}
+                              title={isPartiallyDone ? 'Bifurcation incomplete - click to continue' : 'View & Bifurcate Details'}
                             >
-                              {isSettled ? 'Submitted ✓' : 'Settle Account'}
+                              {buttonText}
                             </button>
                           );
                         })()}

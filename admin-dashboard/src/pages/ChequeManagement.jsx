@@ -37,6 +37,8 @@ const ChequeManagement = () => {
   const [filters, setFilters] = useState({
     startDate: new Date().toLocaleDateString('en-CA'),
     endDate: new Date().toLocaleDateString('en-CA'),
+    submitStartDate: '',
+    submitEndDate: '',
     status: '',
     bankName: '',
     retailerId: '',
@@ -63,6 +65,7 @@ const ChequeManagement = () => {
   const [bounceData, setBounceData] = useState({
     bounceReason: 'Insufficient Funds',
     bounceDate: new Date().toISOString().split('T')[0],
+    bounceFine: 590,
     bouncedBy: null
   });
 
@@ -338,6 +341,7 @@ const ChequeManagement = () => {
     setBounceData({
       bounceReason: 'Insufficient Funds',
       bounceDate: new Date().toISOString().split('T')[0],
+      bounceFine: 590,
       bouncedBy: null
     });
     setShowBounceModal(true);
@@ -358,7 +362,8 @@ const ChequeManagement = () => {
       const result = await chequeService.updateChequeStatus(
         selectedChequeForBounce._id, 
         'Bounced', 
-        bounceData.bounceReason || 'Cheque bounced'
+        bounceData.bounceReason || 'Cheque bounced',
+        parseFloat(bounceData.bounceFine) || 0
       );
       
       console.log('[Bounce] Result:', result);
@@ -671,7 +676,7 @@ const ChequeManagement = () => {
       <div className="bg-white border border-slate-200 rounded-lg shadow-sm p-2 mb-2">
         <div className="grid grid-cols-4 gap-2">
           <div>
-            <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Start Date</label>
+            <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Cheque Date From</label>
             <input
               type="date"
               value={filters.startDate}
@@ -681,11 +686,31 @@ const ChequeManagement = () => {
           </div>
           
           <div>
-            <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">End Date</label>
+            <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Cheque Date To</label>
             <input
               type="date"
               value={filters.endDate}
               onChange={(e) => handleFilterChange('endDate', e.target.value)}
+              className="w-full border border-slate-200 rounded-lg px-1.5 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Submit Date From</label>
+            <input
+              type="date"
+              value={filters.submitStartDate}
+              onChange={(e) => handleFilterChange('submitStartDate', e.target.value)}
+              className="w-full border border-slate-200 rounded-lg px-1.5 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Submit Date To</label>
+            <input
+              type="date"
+              value={filters.submitEndDate}
+              onChange={(e) => handleFilterChange('submitEndDate', e.target.value)}
               className="w-full border border-slate-200 rounded-lg px-1.5 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
             />
           </div>
@@ -761,6 +786,8 @@ const ChequeManagement = () => {
               onClick={() => setFilters({
                 startDate: '',
                 endDate: '',
+                submitStartDate: '',
+                submitEndDate: '',
                 status: '',
                 bankName: '',
                 retailerId: '',
@@ -1938,6 +1965,28 @@ const ChequeManagement = () => {
                   value={bounceData.bounceDate}
                   onChange={(e) => setBounceData({...bounceData, bounceDate: e.target.value})}
                 />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">
+                  Bounce Fine (₹) *
+                </label>
+                <div className="relative">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 text-sm font-semibold">₹</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="1"
+                    value={bounceData.bounceFine}
+                    onChange={(e) => setBounceData({...bounceData, bounceFine: e.target.value})}
+                    className="w-full pl-7 pr-3 py-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-red-500/20 focus:border-red-500 text-sm font-semibold"
+                    placeholder="590"
+                  />
+                </div>
+                <p className="text-[10px] text-slate-400 mt-1">Fine added on top of cheque amount. Set 0 for no fine.</p>
+                <div className="mt-1 text-xs font-semibold text-red-600">
+                  Total Outstanding: ₹{((selectedChequeForBounce?.amount || 0) + (parseFloat(bounceData.bounceFine) || 0)).toLocaleString()}
+                </div>
               </div>
 
               {/* Impact Warning */}
