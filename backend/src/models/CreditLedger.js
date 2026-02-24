@@ -32,10 +32,11 @@ const creditLedgerSchema = new mongoose.Schema({
     required: true,
     enum: [
       'CREDIT_GIVEN',        // Credit given during sale
-      'CREDIT_RECEIVED',     // Credit payment received (cash/cheque)
+      'CREDIT_RECEIVED',     // Credit payment received (cash/cheque/advance applied)
       'CHEQUE_BOUNCE',       // Reversal due to cheque bounce
       'ADJUSTMENT',          // Manual adjustment by admin
-      'BILL_CANCELLED'       // Partial or full bill cancellation (reduces credit)
+      'BILL_CANCELLED',      // Partial or full bill cancellation (reduces credit)
+      'ADVANCE_APPLIED'      // Offsetting entry when advance is used to pay an invoice
     ],
     index: true
   },

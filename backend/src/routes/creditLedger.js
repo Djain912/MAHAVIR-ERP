@@ -396,7 +396,8 @@ router.post('/allocate-payment', async (req, res) => {
       allocations,
       chequeDetails,
       denominations,
-      paymentDate,  // NEW: Custom date for ICICI/UNION bank payments
+      paymentDate,      // Custom date for ICICI/UNION bank payments
+      advanceToApply,   // Amount of existing advance balance being applied to invoices
       driverId,
       driverName,
       source,
@@ -406,60 +407,49 @@ router.post('/allocate-payment', async (req, res) => {
 
     console.log('[allocate-payment route] Received denominations:', denominations);
     console.log('[allocate-payment route] Received paymentDate:', paymentDate);
+    console.log('[allocate-payment route] advanceToApply:', advanceToApply);
 
-    // Get user from request (if auth middleware sets it)
     const createdBy = req.user?._id;
+    const safeAllocations = Array.isArray(allocations) ? allocations : [];
+    const advanceApplied = parseFloat(advanceToApply || 0);
+    const cashAmount = parseFloat(totalAmount || 0);
 
     if (!customerId || !customerType) {
-      return res.status(400).json({
-        success: false,
-        message: 'Customer ID and type are required'
-      });
+      return res.status(400).json({ success: false, message: 'Customer ID and type are required' });
     }
-
-    if (!allocations || allocations.length === 0) {
-      return res.status(400).json({
-        success: false,
-        message: 'At least one invoice allocation is required'
-      });
+    if (!paymentMode) {
+      return res.status(400).json({ success: false, message: 'Payment mode is required' });
     }
-
-    if (!totalAmount || totalAmount <= 0) {
-      return res.status(400).json({
-        success: false,
-        message: 'Total amount must be greater than 0'
-      });
+    if (cashAmount < 0) {
+      return res.status(400).json({ success: false, message: 'Payment amount cannot be negative' });
+    }
+    if (cashAmount === 0 && advanceApplied === 0) {
+      return res.status(400).json({ success: false, message: 'Either a payment amount or advance to apply is required' });
     }
 
     const result = await allocatePaymentToInvoices({
-      customerId,
-      customerName,
-      customerType,
+      customerId, customerName, customerType,
       paymentMode,
-      totalAmount,
-      allocations,
+      totalAmount: cashAmount,
+      allocations: safeAllocations,
       chequeDetails,
       denominations,
-      paymentDate,  // Pass the custom date for ICICI/UNION
-      driverId,
-      driverName,
+      paymentDate,
+      advanceToApply: advanceApplied,
+      driverId, driverName,
       source: source || 'MANUAL_ADJUSTMENT',
-      collectionId,
-      description,
-      createdBy
+      collectionId, description, createdBy
     });
 
+    const allocationCount = safeAllocations.length;
     res.status(201).json({
       success: true,
-      message: `Payment of ₹${totalAmount} allocated to ${allocations.length} invoice(s)`,
+      message: `Payment processed: ₹${cashAmount} cash${advanceApplied > 0 ? ` + ₹${advanceApplied} advance` : ''} → ${allocationCount} invoice(s)`,
       data: result
     });
   } catch (error) {
     console.error('Error allocating payment to invoices:', error);
-    res.status(500).json({
-      success: false,
-      message: error.message
-    });
+    res.status(500).json({ success: false, message: error.message });
   }
 });
 

@@ -723,6 +723,7 @@ export const allocatePaymentToInvoices = async (paymentData) => {
       chequeDetails,
       denominations, // NEW: Cash denominations for counter sale payments
       paymentDate,   // NEW: Custom payment date for ICICI/UNION bank payments
+      advanceToApply, // NEW: Amount of advance balance being applied to invoices
       driverId,
       driverName,
       source,
@@ -748,21 +749,34 @@ export const allocatePaymentToInvoices = async (paymentData) => {
     if (!customerId || !customerType) {
       throw new Error('Customer ID and type are required');
     }
-    if (!allocations || allocations.length === 0) {
-      throw new Error('At least one invoice allocation is required');
-    }
+    // allocations can be empty — entire amount goes as advance/unallocated
+    const safeAllocations = Array.isArray(allocations) ? allocations : [];
+    const advanceApplied = parseFloat(advanceToApply || 0); // existing advance balance consumed
     if (!paymentMode || !['CASH', 'CHEQUE', 'ONLINE', 'ICICI', 'UNION'].includes(paymentMode)) {
       throw new Error('Valid payment mode (CASH, CHEQUE, ICICI, UNION) is required');
     }
+    if ((totalAmount || 0) < 0) {
+      throw new Error('Payment amount cannot be negative');
+    }
+    if ((totalAmount || 0) === 0 && advanceApplied === 0) {
+      throw new Error('Either a new payment amount or advance to apply is required');
+    }
 
-    // Calculate total allocated
-    const totalAllocated = allocations.reduce((sum, a) => sum + parseFloat(a.amount || 0), 0);
-    if (Math.abs(totalAllocated - totalAmount) > 0.01) {
-      throw new Error(`Total allocated (₹${totalAllocated}) must equal payment amount (₹${totalAmount})`);
+    // Calculate total covered by this payment (new cash + advance)
+    const totalCovered = parseFloat(totalAmount || 0) + advanceApplied;
+    // Total being allocated to specific invoices
+    const totalAllocated = safeAllocations.reduce((sum, a) => sum + parseFloat(a.amount || 0), 0);
+    // Any unallocated remainder of the NEW CASH goes as advance balance top-up
+    const advanceAmount = Math.max(0, parseFloat(totalAmount || 0) - totalAllocated);
+
+    if (totalAllocated > totalCovered + 0.01) {
+      throw new Error(
+        `Total allocated (₹${totalAllocated}) exceeds payment (₹${totalAmount}) + advance applied (₹${advanceApplied})`
+      );
     }
 
     // Validate each invoice has sufficient balance
-    for (const allocation of allocations) {
+    for (const allocation of safeAllocations) {
       const invoiceBalance = await CreditLedger.getInvoiceBalance(allocation.invoiceNumber);
       if (!invoiceBalance) {
         throw new Error(`Invoice ${allocation.invoiceNumber} not found`);
@@ -793,7 +807,7 @@ export const allocatePaymentToInvoices = async (paymentData) => {
         collectionId,
         source: 'Credit Recovery',
         status: 'Pending',
-        allocations: allocations.map(a => ({
+        allocations: safeAllocations.map(a => ({
           invoiceNumber: a.invoiceNumber,
           amount: a.amount,
           customerId,
@@ -875,7 +889,7 @@ export const allocatePaymentToInvoices = async (paymentData) => {
             },
             // Add credit payment entry
             creditPayments: [{
-              invoiceNumber: allocations.map(a => a.invoiceNumber).join(', '),
+              invoiceNumber: safeAllocations.map(a => a.invoiceNumber).filter(Boolean).join(', ') || 'Advance Payment',
               customerName,
               customerType,
               amount: totalAmount,
@@ -926,7 +940,7 @@ export const allocatePaymentToInvoices = async (paymentData) => {
             cashCollection.creditPayments = [];
           }
           cashCollection.creditPayments.push({
-            invoiceNumber: allocations.map(a => a.invoiceNumber).join(', '),
+            invoiceNumber: safeAllocations.map(a => a.invoiceNumber).filter(Boolean).join(', ') || 'Advance Payment',
             customerName,
             customerType,
             amount: totalAmount,
@@ -954,7 +968,7 @@ export const allocatePaymentToInvoices = async (paymentData) => {
     }
 
     // Create ledger entries for each invoice allocation
-    for (const allocation of allocations) {
+    for (const allocation of safeAllocations) {
       // Determine the transaction date - use parsedPaymentDate for ICICI/UNION, otherwise null (will use createdAt)
       const transactionDate = (paymentMode === 'ICICI' || paymentMode === 'UNION') && parsedPaymentDate
         ? parsedPaymentDate
@@ -998,6 +1012,49 @@ export const allocatePaymentToInvoices = async (paymentData) => {
       }
     }
 
+    // === UNALLOCATED REMAINDER: goes as advance top-up ===
+    // If new cash > total allocated to invoices, the surplus goes as advance
+    if (advanceAmount > 0.01) {
+      const transactionDate = (paymentMode === 'ICICI' || paymentMode === 'UNION') && parsedPaymentDate
+        ? parsedPaymentDate : null;
+      const advanceEntry = await CreditLedger.create([{
+        customerId, customerName, customerType,
+        transactionType: 'CREDIT_RECEIVED',
+        amount: -advanceAmount,
+        invoiceNumber: null,
+        driverId, driverName, paymentMode,
+        chequeId: chequeRecord?._id,
+        chequeNumber: chequeDetails?.chequeNumber,
+        chequeDate: chequeDetails?.chequeDate,
+        bankName: chequeDetails?.bankName,
+        source: source || 'MANUAL_ADJUSTMENT',
+        collectionId,
+        runningBalance: 0, previousBalance: 0, transactionDate,
+        description: `Advance/Unallocated payment of ₹${advanceAmount}`,
+        createdBy
+      }], { session });
+      createdEntries.push(advanceEntry[0]);
+      console.log(`✅ Recorded ₹${advanceAmount} as advance (unallocated surplus) for ${customerName}`);
+    }
+
+    // === ADVANCE APPLIED: offset entry when consuming existing advance balance ===
+    // This keeps the running ledger balance stable while marking the invoice paid
+    if (advanceApplied > 0.01) {
+      const advanceOffsetEntry = await CreditLedger.create([{
+        customerId, customerName, customerType,
+        transactionType: 'ADVANCE_APPLIED',
+        amount: +advanceApplied, // Positive — offsets the CREDIT_RECEIVED entries above
+        invoiceNumber: null,
+        driverId, driverName, paymentMode,
+        source: source || 'MANUAL_ADJUSTMENT', collectionId,
+        runningBalance: 0, previousBalance: 0,
+        description: `Advance applied to invoice(s): ${safeAllocations.map(a => a.invoiceNumber).join(', ')}`,
+        createdBy
+      }], { session });
+      createdEntries.push(advanceOffsetEntry[0]);
+      console.log(`✅ Recorded ADVANCE_APPLIED offset of ₹${advanceApplied} for ${customerName}`);
+    }
+
     // Save cheque with updated ledger entry IDs
     if (chequeRecord) {
       chequeRecord.creditLedgerEntries = createdEntries.map(e => e._id);
@@ -1013,7 +1070,7 @@ export const allocatePaymentToInvoices = async (paymentData) => {
     }
 
     // Update CounterSaleOrder records for each invoice allocation
-    for (const allocation of allocations) {
+    for (const allocation of safeAllocations) {
       console.log(`🔍 Processing allocation: ${allocation.invoiceNumber}, Amount: ${allocation.amount}`);
       
       if (allocation.invoiceNumber && allocation.invoiceNumber.startsWith('CS-')) {
@@ -1087,23 +1144,38 @@ export const allocatePaymentToInvoices = async (paymentData) => {
     // Update CreditManagement record
     const creditManagementRecord = await CreditManagement.findOne({ customerId }).session(session);
     if (creditManagementRecord) {
-      const newOutstanding = Math.max(0, (creditManagementRecord.outstandingBalance || 0) - totalAmount);
-      const newTotalReceived = (creditManagementRecord.totalPaymentReceived || 0) + totalAmount;
-      
+      // Only new cash increases totalPaymentReceived; advance application does NOT (already counted)
+      const newTotalReceived = (creditManagementRecord.totalPaymentReceived || 0) + parseFloat(totalAmount || 0);
+      // Outstanding = totalCreditGiven - totalPaymentReceived (can go negative = advance outstanding)
+      const newOutstanding = (creditManagementRecord.totalCreditGiven || 0) - newTotalReceived;
+      // advanceBalance tracks how much of the advance is still available
+      const newAdvanceBalance = Math.max(0,
+        (creditManagementRecord.advanceBalance || 0) + advanceAmount - advanceApplied
+      );
+      // Compute creditStatus (mirrors pre-save hook logic, needed because findByIdAndUpdate skips hooks)
+      let newCreditStatus;
+      if (newOutstanding < 0) newCreditStatus = 'Advance';
+      else if (newOutstanding === 0) newCreditStatus = 'Cleared';
+      else if ((creditManagementRecord.creditLimit || 0) > 0 && newOutstanding > creditManagementRecord.creditLimit) newCreditStatus = 'Blocked';
+      else if ((creditManagementRecord.daysPastDue || 0) > (creditManagementRecord.paymentTermsDays || 30)) newCreditStatus = 'Overdue';
+      else newCreditStatus = 'Active';
+
       await CreditManagement.findByIdAndUpdate(creditManagementRecord._id, {
         outstandingBalance: newOutstanding,
         totalPaymentReceived: newTotalReceived,
+        advanceBalance: newAdvanceBalance,
+        creditStatus: newCreditStatus,
         lastPaymentDate: new Date(),
         lastPaymentMode: paymentMode
       }, { session });
-      
-      console.log(`📝 Updated CreditManagement for ${customerName}: Outstanding ₹${newOutstanding}, Total Received ₹${newTotalReceived}`);
+
+      console.log(`📝 Updated CreditManagement for ${customerName}: Outstanding ₹${newOutstanding}, Advance Balance ₹${newAdvanceBalance}, Status: ${newCreditStatus}`);
     }
 
     // ============ SYNC TO CASHCOLLECTION.creditAllocations (FOR DRIVER APP) ============
     // This is CRITICAL - driver app fetches credits from CashCollection.creditAllocations
     // When credit is received, we MUST update the receivedAmount in creditAllocations
-    for (const allocation of allocations) {
+    for (const allocation of safeAllocations) {
       // Find CashCollections with this customer's credit allocation matching the invoice
       const collections = await CashCollection.find({
         'creditAllocations.shopId': customerId,
@@ -1146,8 +1218,7 @@ export const allocatePaymentToInvoices = async (paymentData) => {
 
     await session.commitTransaction();
 
-    console.log(`✅ Payment of ₹${totalAmount} allocated to ${allocations.length} invoice(s) for ${customerName}`);
-
+    console.log(`✅ Payment: ₹${totalAmount} cash + ₹${advanceApplied} advance → ${safeAllocations.length} invoice(s)${advanceAmount > 0.01 ? ` + ₹${advanceAmount} unallocated (advance top-up)` : ''} for ${customerName}`);
     return {
       success: true,
       ledgerEntries: createdEntries,
@@ -1208,12 +1279,47 @@ export const getCustomerOutstandingInvoices = async (customerId, customerType) =
   // Sort by pending amount (highest first)
   outstandingInvoices.sort((a, b) => b.pendingAmount - a.pendingAmount);
 
+  // --- Compute live advance balance from CreditLedger ---
+  // Advance balance = sum of unallocated CREDIT_RECEIVED (no invoiceNumber) minus ADVANCE_APPLIED
+  // This is reliable even if CreditManagement.advanceBalance field is stale or missing
+  let advanceBalance = 0;
+  try {
+    const allCustomerIds = await resolveAllLinkedCustomerIds(customerId);
+    const customerIdQuery = allCustomerIds.length > 1
+      ? { $in: allCustomerIds }
+      : (() => { try { return new mongoose.Types.ObjectId(customerId); } catch (e) { return customerId; } })();
+
+    const [unallocatedEntries, advanceAppliedEntries] = await Promise.all([
+      CreditLedger.find({
+        customerId: customerIdQuery,
+        transactionType: 'CREDIT_RECEIVED',
+        $or: [
+          { invoiceNumber: null },
+          { invoiceNumber: { $exists: false } },
+          { invoiceNumber: '' }
+        ]
+      }).lean(),
+      CreditLedger.find({
+        customerId: customerIdQuery,
+        transactionType: 'ADVANCE_APPLIED'
+      }).lean()
+    ]);
+
+    const totalUnallocated = unallocatedEntries.reduce((sum, e) => sum + Math.abs(e.amount), 0);
+    const totalApplied = advanceAppliedEntries.reduce((sum, e) => sum + Math.abs(e.amount), 0);
+    advanceBalance = Math.max(0, totalUnallocated - totalApplied);
+    console.log(`[getCustomerOutstandingInvoices] advanceBalance computed: ₹${advanceBalance} (unallocated: ₹${totalUnallocated}, applied: ₹${totalApplied})`);
+  } catch (advErr) {
+    console.warn('[getCustomerOutstandingInvoices] Could not compute advance balance:', advErr.message);
+  }
+
   return {
     customerId,
     customerType,
     totalOutstanding: outstandingInvoices.reduce((sum, inv) => sum + inv.pendingAmount, 0),
     invoiceCount: outstandingInvoices.length,
-    invoices: outstandingInvoices
+    invoices: outstandingInvoices,
+    advanceBalance  // Live-computed from ledger entries — always accurate
   };
 };
 

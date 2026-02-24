@@ -66,11 +66,20 @@ const creditManagementSchema = new mongoose.Schema({
     type: Number,
     default: 0
   },
+
+  // Advance balance: amount received but not yet applied to any invoice
+  // Incremented when payment has unallocated remainder
+  // Decremented when advance is applied to an invoice
+  advanceBalance: {
+    type: Number,
+    default: 0,
+    min: 0
+  },
   
   // Status
   creditStatus: {
     type: String,
-    enum: ['Active', 'Overdue', 'Blocked', 'Cleared'],
+    enum: ['Active', 'Overdue', 'Blocked', 'Cleared', 'Advance'],
     default: 'Active',
     index: true
   },
@@ -179,13 +188,15 @@ creditManagementSchema.pre('save', function(next) {
   this.outstandingBalance = this.totalCreditGiven - this.totalPaymentReceived;
   
   // Update credit status based on balance
-  if (this.outstandingBalance === 0) {
+  if (this.outstandingBalance < 0) {
+    this.creditStatus = 'Advance'; // Paid more than billed — in advance
+  } else if (this.outstandingBalance === 0) {
     this.creditStatus = 'Cleared';
-  } else if (this.outstandingBalance > this.creditLimit) {
+  } else if (this.outstandingBalance > this.creditLimit && this.creditLimit > 0) {
     this.creditStatus = 'Blocked';
   } else if (this.daysPastDue > this.paymentTermsDays) {
     this.creditStatus = 'Overdue';
-  } else if (this.creditStatus === 'Cleared' && this.outstandingBalance > 0) {
+  } else if (['Cleared', 'Advance'].includes(this.creditStatus) && this.outstandingBalance > 0) {
     this.creditStatus = 'Active';
   }
   

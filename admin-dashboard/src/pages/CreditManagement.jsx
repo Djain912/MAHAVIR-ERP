@@ -87,6 +87,8 @@ const CreditManagement = () => {
   const [loadingPendingInvoices, setLoadingPendingInvoices] = useState(false);
   const [pendingInvoiceSearch, setPendingInvoiceSearch] = useState(''); // search in payment modal
   const [processingPayment, setProcessingPayment] = useState(false);
+  const [availableAdvance, setAvailableAdvance] = useState(0); // Advance balance for current party
+  const [advanceToUse, setAdvanceToUse] = useState(0); // How much advance user explicitly wants to apply
   
   // NEW: Cash denomination state - simplified format with total coins
   const [denominations, setDenominations] = useState({
@@ -450,6 +452,10 @@ const CreditManagement = () => {
     setPaymentAmount('');
     setChequeDetails({ chequeNumber: '', chequeDate: '', bankName: '' });
     setInvoiceAllocations([]);
+    // Set available advance from record
+    const advance = parseFloat(record.advanceBalance || 0);
+    setAvailableAdvance(advance);
+    setAdvanceToUse(0); // always reset — user chooses explicitly
     // Reset denominations
     setDenominations({
       note2000: 0, note500: 0, note200: 0, note100: 0, note50: 0,
@@ -469,6 +475,10 @@ const CreditManagement = () => {
       
       if (result.success) {
         setPendingInvoices(result.data?.invoices || []);
+        // Override with live-computed advance balance from ledger (always accurate)
+        if (typeof result.data?.advanceBalance === 'number') {
+          setAvailableAdvance(result.data.advanceBalance);
+        }
       }
     } catch (error) {
       console.error('[Pending Invoices] Error:', error);
@@ -501,20 +511,28 @@ const CreditManagement = () => {
   const handleProcessPayment = async () => {
     try {
       const customerId = typeof selectedRecord.partyId === 'object' ? selectedRecord.partyId._id : selectedRecord.partyId;
-      const amount = parseFloat(paymentAmount);
-      
-      if (!amount || amount <= 0) {
-        toast.error('Please enter a valid payment amount');
+      const amount = parseFloat(paymentAmount || 0);
+      const advanceUsedFinalValidation = parseFloat(advanceToUse || 0); // user's explicit choice
+
+      if (amount < 0) {
+        toast.error('Payment amount cannot be negative');
         return;
       }
-      
-      if (invoiceAllocations.length === 0) {
-        toast.error('Please allocate payment to at least one invoice');
+      if (amount === 0 && advanceUsedFinalValidation <= 0) {
+        toast.error('Enter a payment amount or select amount to use from advance');
         return;
       }
-      
-      if (Math.abs(totalAllocated - amount) > 0.01) {
-        toast.error(`Total allocated (₹${totalAllocated}) must equal payment amount (₹${amount})`);
+      if (advanceUsedFinalValidation > availableAdvance + 0.01) {
+        toast.error(`Advance to use (₹${advanceUsedFinalValidation.toLocaleString('en-IN')}) exceeds available (₹${availableAdvance.toLocaleString('en-IN')})`);
+        return;
+      }
+      // totalAllocated must not exceed cash + advance the user chose to use
+      if (totalAllocated > amount + advanceUsedFinalValidation + 0.01) {
+        toast.error(`Cannot allocate ₹${totalAllocated.toLocaleString('en-IN')} — only ₹${(amount + advanceUsedFinalValidation).toLocaleString('en-IN')} available (₹${amount.toLocaleString('en-IN')} cash + ₹${advanceUsedFinalValidation.toLocaleString('en-IN')} advance)`);
+        return;
+      }
+      if (invoiceAllocations.length === 0 && amount === 0 && advanceUsedFinalValidation === 0) {
+        toast.error('Please allocate to at least one invoice');
         return;
       }
       
@@ -526,9 +544,9 @@ const CreditManagement = () => {
       }
       
       // Validate denominations for ALL cash payments
-      if (paymentMode === 'CASH') {
+      if (paymentMode === 'CASH' && amount > 0) {
         if (denominationTotal !== amount) {
-          toast.error(`Denomination total (₹${denominationTotal}) must equal payment amount (₹${amount})`);
+          toast.error(`Denomination total (₹${denominationTotal}) must equal cash payment amount (₹${amount})`);
           return;
         }
       }
@@ -547,6 +565,7 @@ const CreditManagement = () => {
       
       // Get invoice numbers for description
       const invoiceNumbers = invoiceAllocations.map(a => a.invoiceNumber).join(', ');
+      const advanceUsedFinal = parseFloat(advanceToUse || 0); // user's explicit choice
       
       // Build description based on payment mode
       let description = '';
@@ -569,9 +588,10 @@ const CreditManagement = () => {
         paymentMode,
         totalAmount: amount,
         allocations: invoiceAllocations,
+        advanceToApply: advanceUsedFinal > 0.01 ? advanceUsedFinal : undefined,
         chequeDetails: paymentMode === 'CHEQUE' ? chequeDetails : null,
         // Include denominations for ALL cash payments
-        denominations: paymentMode === 'CASH' ? {
+        denominations: paymentMode === 'CASH' && amount > 0 ? {
           note500: denominations.note500 || 0,
           note200: denominations.note200 || 0,
           note100: denominations.note100 || 0,
@@ -597,6 +617,8 @@ const CreditManagement = () => {
         setPaymentAmount('');
         setPaymentMode('CASH');
         setBankPassword('');
+        setAvailableAdvance(0);
+        setAdvanceToUse(0);
         setDenominations({
           note500: 0,
           note200: 0,
@@ -1171,11 +1193,18 @@ const CreditManagement = () => {
                     <td className="px-3 py-2 text-xs font-bold text-right text-slate-600">₹{(record.totalCreditGiven || 0).toLocaleString('en-IN')}</td>
                     <td className="px-3 py-2 text-xs font-bold text-right text-slate-800">₹{(record.totalPaymentReceived || 0).toLocaleString('en-IN')}</td>
                     <td className="px-3 py-2">
-                      <span className={`text-xs font-bold ${
-                        record.outstandingBalance > 0 ? 'text-slate-700' : 'text-emerald-600'
-                      }`}>
-                        ₹{(record.outstandingBalance || 0).toLocaleString('en-IN')}
-                      </span>
+                      <div>
+                        <span className={`text-xs font-bold ${
+                          record.outstandingBalance > 0 ? 'text-slate-700' : 'text-emerald-600'
+                        }`}>
+                          ₹{(record.outstandingBalance || 0).toLocaleString('en-IN')}
+                        </span>
+                        {(record.advanceBalance || 0) > 0 && (
+                          <div className="text-[10px] font-bold text-emerald-600 bg-emerald-50 border border-emerald-300 px-1 py-0.5 mt-0.5 rounded inline-block">
+                            ↑ ADV ₹{(record.advanceBalance).toLocaleString('en-IN')}
+                          </div>
+                        )}
+                      </div>
                     </td>
                     {/* <td className="px-3 py-2 text-center">
                       <span className={`px-2 py-0.5 text-xs font-bold rounded ${getStatusColor(record.creditStatus)}`}>
@@ -1197,7 +1226,7 @@ const CreditManagement = () => {
                         >
                           Ledger
                         </button>
-                        {record.outstandingBalance > 0 && (
+                        {(record.outstandingBalance > 0 || (record.advanceBalance || 0) > 0) && (
                           <button
                             onClick={() => handleReceivePayment(record)}
                             className="px-2 py-1 bg-white text-slate-700 text-xs font-bold hover:bg-slate-50 transition-colors border border-slate-200 rounded-lg shadow-sm"
@@ -1420,20 +1449,32 @@ const CreditManagement = () => {
                             <div className="text-[9px] text-slate-400">{entry.customerType}</div>
                           </td>
                           <td className="px-2 py-1.5 border-r border-slate-200">
-                            <span className={`px-1.5 py-0.5 text-[10px] font-bold ${
-                              entry.transactionType === 'CREDIT_GIVEN' ? 'bg-blue-100 text-blue-800' :
-                              entry.transactionType === 'CREDIT_RECEIVED' ? 'bg-green-100 text-green-800' :
-                              entry.transactionType === 'CHEQUE_BOUNCE' ? 'bg-red-100 text-red-800' :
-                              'bg-slate-100 text-slate-700'
-                            }`}>
-                              {entry.transactionType === 'CREDIT_GIVEN' ? 'GIVEN' :
-                               entry.transactionType === 'CREDIT_RECEIVED' ? 'RECEIVED' :
-                               entry.transactionType === 'CHEQUE_BOUNCE' ? 'BOUNCE' :
-                               entry.transactionType?.replace('_', ' ') || '-'}
-                            </span>
+                            {(() => {
+                              const isAdvanceEntry = entry.transactionType === 'CREDIT_RECEIVED' && !entry.invoiceNumber;
+                              const isAdvanceApplied = entry.transactionType === 'ADVANCE_APPLIED';
+                              if (isAdvanceEntry) return (
+                                <span className="px-1.5 py-0.5 text-[10px] font-bold bg-emerald-100 text-emerald-800">↑ ADVANCE</span>
+                              );
+                              if (isAdvanceApplied) return (
+                                <span className="px-1.5 py-0.5 text-[10px] font-bold bg-purple-100 text-purple-800">↓ ADV USED</span>
+                              );
+                              return (
+                                <span className={`px-1.5 py-0.5 text-[10px] font-bold ${
+                                  entry.transactionType === 'CREDIT_GIVEN' ? 'bg-blue-100 text-blue-800' :
+                                  entry.transactionType === 'CREDIT_RECEIVED' ? 'bg-green-100 text-green-800' :
+                                  entry.transactionType === 'CHEQUE_BOUNCE' ? 'bg-red-100 text-red-800' :
+                                  'bg-slate-100 text-slate-700'
+                                }`}>
+                                  {entry.transactionType === 'CREDIT_GIVEN' ? 'GIVEN' :
+                                   entry.transactionType === 'CREDIT_RECEIVED' ? 'RECEIVED' :
+                                   entry.transactionType === 'CHEQUE_BOUNCE' ? 'BOUNCE' :
+                                   entry.transactionType?.replace('_', ' ') || '-'}
+                                </span>
+                              );
+                            })()}
                           </td>
                           <td className="px-2 py-1.5 border-r border-slate-200 font-medium">
-                            {entry.invoiceNumber || '-'}
+                            {entry.invoiceNumber || (entry.transactionType === 'CREDIT_RECEIVED' && !entry.invoiceNumber ? <span className="text-emerald-600 font-bold text-[10px]">Advance</span> : '-')}
                           </td>
                           <td className="px-2 py-1.5 border-r border-slate-200 text-right">
                             {isDebit && (
@@ -1532,10 +1573,28 @@ const CreditManagement = () => {
             {/* Summary Cards in Modal */}
             <div className="p-4 border-b border-slate-200 bg-slate-50">
               <div className="grid grid-cols-5 gap-2">
-                <div className="bg-slate-50 border border-slate-200 rounded-lg p-2">
-                  <p className="text-xs text-black font-bold">Current Balance</p>
-                  <p className="text-lg font-bold text-black">₹{(customerLedger?.currentBalance || 0).toLocaleString('en-IN')}</p>
-                </div>
+                {(() => {
+                  // Compute live advance balance from ledger entries (reliable even if DB field is stale)
+                  const liveAdvBal = customerLedger?.ledger
+                    ? Math.max(0,
+                        customerLedger.ledger.filter(e => e.transactionType === 'CREDIT_RECEIVED' && !e.invoiceNumber).reduce((s, e) => s + Math.abs(e.amount), 0)
+                        - customerLedger.ledger.filter(e => e.transactionType === 'ADVANCE_APPLIED').reduce((s, e) => s + Math.abs(e.amount), 0)
+                      )
+                    : (selectedRecord.advanceBalance || 0);
+                  return (
+                    <div className={`${liveAdvBal > 0 ? 'bg-emerald-50 border-2 border-emerald-400' : 'bg-slate-50 border border-slate-200'} rounded-lg p-2`}>
+                      <p className="text-xs font-bold text-black">
+                        {liveAdvBal > 0 ? '↑ ADVANCE BAL' : 'Current Balance'}
+                      </p>
+                      <p className={`text-lg font-bold ${liveAdvBal > 0 ? 'text-emerald-600' : 'text-black'}`}>
+                        ₹{liveAdvBal > 0
+                          ? liveAdvBal.toLocaleString('en-IN')
+                          : (customerLedger?.currentBalance || 0).toLocaleString('en-IN')
+                        }
+                      </p>
+                    </div>
+                  );
+                })()}
                 <div className="bg-slate-50 border border-slate-200 rounded-lg p-2">
                   <p className="text-xs text-black font-bold">Limit</p>
                   <p className="text-sm font-bold text-black">₹{(selectedRecord.creditLimit || 0).toLocaleString('en-IN')}</p>
@@ -1603,17 +1662,29 @@ const CreditManagement = () => {
                                   )}
                                 </td>
                                 <td className="px-2 py-2">
-                                  <span className={`px-2 py-0.5 text-xs font-bold ${
-                                    entry.transactionType === 'CREDIT_GIVEN' ? 'bg-white text-slate-600 border border-slate-200' :
-                                    entry.transactionType === 'CREDIT_RECEIVED' ? 'bg-slate-50 text-black border border-slate-200 rounded' :
-                                    entry.transactionType === 'BILL_CANCELLED' ? 'bg-orange-100 text-orange-800 border border-orange-300 rounded' :
-                                    'bg-slate-50 text-slate-500 border border-slate-200'
-                                  }`}>
-                                    {entry.transactionType === 'BILL_CANCELLED' ? '🚫 Bill Cancelled' : entry.transactionType.replace('_', ' ')}
-                                  </span>
+                                  {(() => {
+                                    const isAdvanceEntry = entry.transactionType === 'CREDIT_RECEIVED' && !entry.invoiceNumber;
+                                    const isAdvanceApplied = entry.transactionType === 'ADVANCE_APPLIED';
+                                    if (isAdvanceEntry) return (
+                                      <span className="px-2 py-0.5 text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 rounded">↑ ADVANCE</span>
+                                    );
+                                    if (isAdvanceApplied) return (
+                                      <span className="px-2 py-0.5 text-xs font-bold bg-purple-100 text-purple-800 border border-purple-300 rounded">↓ ADV USED</span>
+                                    );
+                                    return (
+                                      <span className={`px-2 py-0.5 text-xs font-bold ${
+                                        entry.transactionType === 'CREDIT_GIVEN' ? 'bg-white text-slate-600 border border-slate-200' :
+                                        entry.transactionType === 'CREDIT_RECEIVED' ? 'bg-slate-50 text-black border border-slate-200 rounded' :
+                                        entry.transactionType === 'BILL_CANCELLED' ? 'bg-orange-100 text-orange-800 border border-orange-300 rounded' :
+                                        'bg-slate-50 text-slate-500 border border-slate-200'
+                                      }`}>
+                                        {entry.transactionType === 'BILL_CANCELLED' ? '🚫 Bill Cancelled' : entry.transactionType.replace('_', ' ')}
+                                      </span>
+                                    );
+                                  })()}
                                 </td>
                                 <td className="px-2 py-2 text-slate-600 font-medium">
-                                  {entry.invoiceNumber || '-'}
+                                  {entry.invoiceNumber || (entry.transactionType === 'CREDIT_RECEIVED' && !entry.invoiceNumber ? <span className="text-emerald-600 font-bold text-xs">Advance</span> : '-')}
                                 </td>
                                 <td className="px-2 py-2 text-slate-500">
                                   {isCheque && `Cheque: ${entry.chequeNumber} (${entry.bankName})`}
@@ -1740,6 +1811,59 @@ const CreditManagement = () => {
               </button>
             </div>
             
+            {/* Advance Balance Banner — shown when party has advance */}
+            {availableAdvance > 0 && (
+              <div className="mx-4 mt-3 bg-emerald-50 border-2 border-emerald-400 rounded-lg px-4 py-3">
+                <div className="flex items-center justify-between mb-2">
+                  <div className="flex items-center gap-2">
+                    <span className="text-emerald-700 font-bold text-base">↑</span>
+                    <p className="text-xs font-bold text-emerald-800">
+                      ADVANCE BALANCE: ₹{availableAdvance.toLocaleString('en-IN')}
+                    </p>
+                  </div>
+                  <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded border border-emerald-300">
+                    PRE-PAID
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <label className="text-[11px] font-bold text-emerald-700 whitespace-nowrap">Use from advance:</label>
+                  <span className="text-[11px] font-bold text-emerald-700">₹</span>
+                  <input
+                    type="number"
+                    min="0"
+                    max={availableAdvance}
+                    step="0.01"
+                    value={advanceToUse || ''}
+                    onChange={(e) => {
+                      const v = Math.min(parseFloat(e.target.value || 0), availableAdvance);
+                      setAdvanceToUse(Math.max(0, v));
+                    }}
+                    placeholder="0"
+                    className="w-32 border-2 border-emerald-400 rounded px-2 py-1 text-sm font-bold text-emerald-800 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-400"
+                  />
+                  <button
+                    onClick={() => setAdvanceToUse(availableAdvance)}
+                    className="px-2 py-1 text-[10px] font-bold bg-emerald-600 text-white rounded hover:bg-emerald-700"
+                  >
+                    USE FULL
+                  </button>
+                  {advanceToUse > 0 && (
+                    <button
+                      onClick={() => setAdvanceToUse(0)}
+                      className="px-2 py-1 text-[10px] font-bold bg-white text-emerald-700 border border-emerald-400 rounded hover:bg-emerald-50"
+                    >
+                      CLEAR
+                    </button>
+                  )}
+                  {advanceToUse > 0 && (
+                    <span className="text-[11px] text-emerald-700 font-semibold ml-1">
+                      ✓ ₹{advanceToUse.toLocaleString('en-IN')} will be applied
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
+
             {/* Scrollable body: payment details + invoice allocation */}
             <div className="flex-1 overflow-y-auto min-h-0">
             {/* Payment Details */}
@@ -1778,6 +1902,11 @@ const CreditManagement = () => {
                 <div className={`${Math.abs(totalAllocated - parseFloat(paymentAmount || 0)) < 0.01 && totalAllocated > 0 ? 'bg-slate-50 border-slate-200' : 'bg-white border-slate-200'} border p-2`}>
                   <p className="text-xs font-bold">Allocated</p>
                   <p className="text-lg font-bold">₹{totalAllocated.toLocaleString('en-IN')}</p>
+                  {availableAdvance > 0 && totalAllocated > parseFloat(paymentAmount || 0) + 0.01 && (
+                    <p className="text-[10px] text-emerald-600 font-semibold">
+                      incl. ₹{Math.min(availableAdvance, totalAllocated - parseFloat(paymentAmount || 0)).toLocaleString('en-IN')} advance
+                    </p>
+                  )}
                 </div>
               </div>
               
@@ -2009,17 +2138,46 @@ const CreditManagement = () => {
             {/* Footer */}
             <div className="bg-slate-50 border-t border-slate-200 px-4 py-3 flex justify-between items-center flex-shrink-0">
               <div className="text-xs text-slate-500">
-                {invoiceAllocations.length > 0 && (
-                  <span>
-                    Allocating to {invoiceAllocations.length} invoice(s) • 
-                    Total: ₹{totalAllocated.toLocaleString('en-IN')}
-                    {parseFloat(paymentAmount) > 0 && totalAllocated !== parseFloat(paymentAmount) && (
-                      <span className="text-red-600 ml-2">
-                        (Difference: ₹{Math.abs(totalAllocated - parseFloat(paymentAmount)).toLocaleString('en-IN')})
+                {(() => {
+                  const cash = parseFloat(paymentAmount || 0);
+                  const advUsed = parseFloat(advanceToUse || 0);
+                  const totalAvailable = cash + advUsed;
+                  const overAllocated = totalAllocated > totalAvailable + 0.01;
+                  const surplus = cash > totalAllocated + 0.01 && advUsed === 0;
+                  if (overAllocated) {
+                    return (
+                      <span className="text-red-600 font-semibold">
+                        ⚠️ Over-allocated by ₹{(totalAllocated - totalAvailable).toLocaleString('en-IN')}
+                        {advanceToUse < availableAdvance && advanceToUse > 0 && (
+                          <span className="text-slate-500 ml-1">(increase advance or add cash)</span>
+                        )}
                       </span>
-                    )}
-                  </span>
-                )}
+                    );
+                  }
+                  if (invoiceAllocations.length > 0 || advUsed > 0 || cash > 0) {
+                    return (
+                      <span>
+                        {invoiceAllocations.length > 0 && `${invoiceAllocations.length} invoice(s) • `}
+                        {cash > 0 && <span className="font-semibold">₹{cash.toLocaleString('en-IN')} cash</span>}
+                        {cash > 0 && advUsed > 0.01 && <span className="mx-1 text-slate-400">+</span>}
+                        {advUsed > 0.01 && (
+                          <span className="text-emerald-700 font-bold">
+                            ₹{advUsed.toLocaleString('en-IN')} advance
+                          </span>
+                        )}
+                        {surplus && (
+                          <span className="text-emerald-600 font-semibold ml-2">
+                            → ₹{(cash - totalAllocated).toLocaleString('en-IN')} goes to advance
+                          </span>
+                        )}
+                        {totalAllocated > 0 && (
+                          <span className="text-slate-500 ml-2">= ₹{totalAllocated.toLocaleString('en-IN')} allocated</span>
+                        )}
+                      </span>
+                    );
+                  }
+                  return null;
+                })()}
               </div>
               <div className="flex gap-2">
                 <button
@@ -2030,7 +2188,7 @@ const CreditManagement = () => {
                 </button>
                 <button
                   onClick={handleProcessPayment}
-                  disabled={processingPayment || invoiceAllocations.length === 0 || Math.abs(totalAllocated - parseFloat(paymentAmount || 0)) > 0.01}
+                  disabled={processingPayment || (invoiceAllocations.length === 0 && parseFloat(paymentAmount || 0) === 0 && parseFloat(advanceToUse || 0) === 0) || totalAllocated > parseFloat(paymentAmount || 0) + parseFloat(advanceToUse || 0) + 0.01}
                   className="px-4 py-1.5 bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 transition-colors border border-slate-200 rounded-lg shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {processingPayment ? 'Processing...' : 'Process Payment'}
@@ -2163,6 +2321,7 @@ const CreditManagement = () => {
                                   }`}>
                                     {txn.transactionType === 'CREDIT_GIVEN' ? '📤 Credit Given' :
                                      txn.transactionType === 'CREDIT_RECEIVED' ? '📥 Received' :
+                                     txn.transactionType === 'ADVANCE_APPLIED' ? '↓ Advance Used' :
                                      txn.transactionType === 'CHEQUE_BOUNCE' ? '❌ Bounce' :
                                      txn.transactionType === 'BILL_CANCELLED' ? '🚫 Bill Cancelled' :
                                      txn.transactionType || txn.type || '-'}
@@ -2171,11 +2330,13 @@ const CreditManagement = () => {
                                 <td className={`px-3 py-2 text-xs text-right font-bold ${
                                   txn.transactionType === 'CREDIT_GIVEN' ? 'text-blue-700' :
                                   txn.transactionType === 'CREDIT_RECEIVED' ? 'text-green-700' :
+                                  txn.transactionType === 'ADVANCE_APPLIED' ? 'text-purple-700' :
                                   txn.transactionType === 'CHEQUE_BOUNCE' ? 'text-red-700' :
                                   txn.transactionType === 'BILL_CANCELLED' ? 'text-orange-700' :
                                   'text-slate-600'
                                 }`}>
                                   {txn.transactionType === 'CREDIT_RECEIVED' ? '+' : 
+                                   txn.transactionType === 'ADVANCE_APPLIED' ? '+' :
                                    txn.transactionType === 'BILL_CANCELLED' ? '+' :
                                    txn.transactionType === 'CHEQUE_BOUNCE' ? '-' : ''}
                                   ₹{Math.abs(txn.amount || 0).toLocaleString('en-IN')}
