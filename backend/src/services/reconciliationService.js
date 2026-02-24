@@ -27,11 +27,18 @@ export const reconcilePickList = async (pickListId, collectionId) => {
     }
     
     // Calculate expected total from PDF (pick list)
+    // Batch-load ALL products in ONE query instead of N sequential Product.findOne calls
     let expectedTotal = 0;
     const itemBreakdown = [];
     
+    const itemCodes = [...new Set(pickList.items.map(i => i.itemCode).filter(Boolean))];
+    const productDocs = itemCodes.length > 0
+      ? await Product.find({ code: { $in: itemCodes } }).select('code pricePerUnit').lean()
+      : [];
+    const productMap = new Map(productDocs.map(p => [p.code, p]));
+    
     for (const item of pickList.items) {
-      const product = await Product.findOne({ code: item.itemCode });
+      const product = productMap.get(item.itemCode);
       const itemExpectedQty = item.sellQty || 0;
       const itemPrice = product ? (product.pricePerUnit || item.mrp || 0) : (item.mrp || 0);
       const itemTotal = itemExpectedQty * itemPrice;

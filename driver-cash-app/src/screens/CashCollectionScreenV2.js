@@ -62,18 +62,19 @@ const DISPATCH_TABS = [
 
 // Expense Categories (same as admin dashboard)
 const EXPENSE_CATEGORIES = [
-  'COIN',
-  'TEA',
+  'Coins',
   'Loder Lunch',
   'Extra Loder',
-  '10 LODER',
-  'Office Supplies',
-  'Transport',
-  'Maintenance',
-  'Utilities',
-  'Salary Advance',
-  'Petty Cash',
-  'Other'
+  'Salary',
+  'Tea',
+  'Home Exp',
+  'Gadi Exp',
+  'Office Exp',
+  'RTGS',
+  'VC Exp',
+  'Cut',
+  'RTO Fine',
+  'Others'
 ];
 
 // Default collection section state - SIMPLIFIED (only amounts for cheque/credit)
@@ -130,7 +131,7 @@ export default function CashCollectionScreenV2({ route, navigation }) {
   // Multiple expenses with categories (NEW)
   const [expenses, setExpenses] = useState([]);
   const [showAddExpenseModal, setShowAddExpenseModal] = useState(false);
-  const [newExpenseCategory, setNewExpenseCategory] = useState('COIN');
+  const [newExpenseCategory, setNewExpenseCategory] = useState('Coins');
   const [newExpenseAmount, setNewExpenseAmount] = useState('');
   const [newExpenseDescription, setNewExpenseDescription] = useState('');
   
@@ -465,7 +466,7 @@ export default function CashCollectionScreenV2({ route, navigation }) {
     };
     
     setExpenses([...expenses, newExpense]);
-    setNewExpenseCategory('COIN');
+    setNewExpenseCategory('Coins');
     setNewExpenseAmount('');
     setNewExpenseDescription('');
     setShowAddExpenseModal(false);
@@ -2108,7 +2109,7 @@ export default function CashCollectionScreenV2({ route, navigation }) {
                 <Text style={styles.modalTitle}>Add Expense</Text>
                 <TouchableOpacity onPress={() => {
                   setShowAddExpenseModal(false);
-                  setNewExpenseCategory('COIN');
+                  setNewExpenseCategory('Coins');
                   setNewExpenseAmount('');
                   setNewExpenseDescription('');
                 }}>

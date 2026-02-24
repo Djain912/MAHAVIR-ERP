@@ -308,7 +308,7 @@ const ProductManagement = () => {
     {
       label: 'Total Stock Value',
       count: products.length > 0 
-        ? `₹${products.reduce((sum, p) => sum + ((p.availableQuantity || 0) * parseMrp(p.mrp)), 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
+        ? `₹${products.reduce((sum, p) => sum + ((p.availableQuantity || 0) * (p.purchaseRate || 0)), 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
         : '₹0',
       icon: FaRupeeSign,
       bgColor: 'bg-amber-100',
@@ -456,6 +456,9 @@ const ProductManagement = () => {
                   Brand
                 </th>
                 <th className="px-3 py-2 text-left text-xs font-bold text-gray-700 uppercase">
+                  Purchase Rate
+                </th>
+                <th className="px-3 py-2 text-left text-xs font-bold text-gray-700 uppercase">
                   MRP
                 </th>
                 <th className="px-3 py-2 text-left text-xs font-bold text-gray-700 uppercase">
@@ -478,13 +481,13 @@ const ProductManagement = () => {
             <tbody className="bg-white divide-y divide-gray-200">
               {loading ? (
                 <tr>
-                  <td colSpan="12" className="px-3 py-4 text-center text-gray-600 text-xs">
+                  <td colSpan="13" className="px-3 py-4 text-center text-gray-600 text-xs">
                     Loading products...
                   </td>
                 </tr>
               ) : filteredProducts.length === 0 ? (
                 <tr>
-                  <td colSpan="12" className="px-3 py-4 text-center text-gray-600 text-xs">
+                  <td colSpan="13" className="px-3 py-4 text-center text-gray-600 text-xs">
                     No products found
                   </td>
                 </tr>
@@ -508,6 +511,11 @@ const ProductManagement = () => {
                     </td>
                     <td className="px-3 py-2 whitespace-nowrap">
                       <div className="text-xs text-gray-900">{product.brand}</div>
+                    </td>
+                    <td className="px-3 py-2 whitespace-nowrap">
+                      <div className="text-xs font-bold text-indigo-700">
+                        {product.purchaseRate != null ? `₹${product.purchaseRate}` : '-'}
+                      </div>
                     </td>
                     <td className="px-3 py-2 whitespace-nowrap">
                       <div className="flex items-center text-xs font-bold text-gray-900">

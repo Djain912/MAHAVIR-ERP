@@ -389,40 +389,26 @@ const CreditManagement = () => {
       setLoadingLedger(true);
       console.log('[Ledger] Loading for customer:', customerId, customerType);
       
-      // Validate customerId
       if (!customerId) {
         console.error('[Ledger] No customerId provided');
         toast.error('Invalid customer ID');
         return;
       }
       
-      const result = await getCustomerLedger(customerId);
-      console.log('[Ledger] Result:', result);
+      // Run all 3 API calls in parallel — reduces wall-clock time to max(T1,T2,T3)
+      const [result, invoicesResult, paidResult] = await Promise.all([
+        getCustomerLedger(customerId),
+        getOutstandingInvoices({ customerId, customerType }),
+        getPaidInvoices({ customerId, customerType })
+      ]);
       
-      if (result.success) {
-        setCustomerLedger(result.data);
-      }
+      console.log('[Ledger] All results:', { ledger: result.success, invoices: invoicesResult.success, paid: paidResult.success });
       
-      // Load outstanding invoices
-      const invoicesResult = await getOutstandingInvoices({ customerId, customerType });
-      console.log('[Outstanding Invoices] Result:', invoicesResult);
-      
-      if (invoicesResult.success) {
-        setOutstandingInvoices(invoicesResult.data || []);
-      }
-      
-      // Load paid invoices
-      const paidResult = await getPaidInvoices({ customerId, customerType });
-      console.log('[Paid Invoices] Result:', paidResult);
-      
-      if (paidResult.success) {
-        setPaidInvoices(paidResult.data || []);
-      }
+      if (result.success) setCustomerLedger(result.data);
+      if (invoicesResult.success) setOutstandingInvoices(invoicesResult.data || []);
+      if (paidResult.success) setPaidInvoices(paidResult.data || []);
     } catch (error) {
       console.error('[Ledger] Error:', error);
-      console.error('[Ledger] Error details:', error.response?.data);
-      console.error('[Ledger] Error status:', error.response?.status);
-      console.error('[Ledger] Error URL:', error.config?.url);
       toast.error(`Failed to load ledger: ${error.response?.data?.message || error.message}`);
     } finally {
       setLoadingLedger(false);

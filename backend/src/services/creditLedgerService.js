@@ -148,6 +148,7 @@ export const createLedgerEntry = async (data) => {
 /**
  * Resolve all linked customer IDs (CounterSaleCustomer ↔ Retailer/Wholesaler)
  * Returns array of ObjectIds that all refer to the same physical customer
+ * OPTIMIZED: all DB lookups run in parallel via Promise.all
  */
 const resolveAllLinkedCustomerIds = async (customerId) => {
   let objectIdCustomerId;
@@ -161,57 +162,54 @@ const resolveAllLinkedCustomerIds = async (customerId) => {
   const addedIdSet = new Set([objectIdCustomerId.toString()]);
 
   try {
-    // Check if this is a CounterSaleCustomer → get originalCustomerId
-    const csCustomer = await CounterSaleCustomer.findById(objectIdCustomerId).lean();
-    if (csCustomer && csCustomer.originalCustomerId) {
-      const origId = csCustomer.originalCustomerId.toString();
-      if (!addedIdSet.has(origId)) {
-        allIds.push(new mongoose.Types.ObjectId(origId));
-        addedIdSet.add(origId);
+    // Run all three parallel lookups at once instead of sequentially
+    const [csCustomer, retailer, wholesaler] = await Promise.all([
+      CounterSaleCustomer.findById(objectIdCustomerId).lean(),
+      Retailer.findById(objectIdCustomerId).lean(),
+      Wholesaler.findById(objectIdCustomerId).lean()
+    ]);
+
+    // CollectIDs or phone numbers that need a second-level lookup
+    const directIds = [];
+    const phoneQueries = []; // { phone, type }
+
+    if (csCustomer) {
+      if (csCustomer.originalCustomerId) {
+        const origId = csCustomer.originalCustomerId.toString();
+        if (!addedIdSet.has(origId)) { allIds.push(new mongoose.Types.ObjectId(origId)); addedIdSet.add(origId); }
+      } else if (csCustomer.phone) {
+        phoneQueries.push({ phone: csCustomer.phone, source: 'cs' });
       }
     }
-    
-    // Check if this is a Retailer → get linked CounterSaleCustomer
-    const retailer = await Retailer.findById(objectIdCustomerId).lean();
     if (retailer) {
       if (retailer.counterSaleCustomerId && !addedIdSet.has(retailer.counterSaleCustomerId.toString())) {
         allIds.push(new mongoose.Types.ObjectId(retailer.counterSaleCustomerId));
         addedIdSet.add(retailer.counterSaleCustomerId.toString());
       } else if (!retailer.counterSaleCustomerId && retailer.phone) {
-        const csbyPhone = await CounterSaleCustomer.findOne({ phone: retailer.phone }).lean();
-        if (csbyPhone && !addedIdSet.has(csbyPhone._id.toString())) {
-          allIds.push(csbyPhone._id);
-          addedIdSet.add(csbyPhone._id.toString());
-        }
+        phoneQueries.push({ phone: retailer.phone, source: 'retailer' });
       }
     }
-    
-    // Check if this is a Wholesaler → get linked CounterSaleCustomer
-    const wholesaler = await Wholesaler.findById(objectIdCustomerId).lean();
     if (wholesaler) {
       if (wholesaler.counterSaleCustomerId && !addedIdSet.has(wholesaler.counterSaleCustomerId.toString())) {
         allIds.push(new mongoose.Types.ObjectId(wholesaler.counterSaleCustomerId));
         addedIdSet.add(wholesaler.counterSaleCustomerId.toString());
       } else if (!wholesaler.counterSaleCustomerId && wholesaler.phone) {
-        const csbyPhone = await CounterSaleCustomer.findOne({ phone: wholesaler.phone }).lean();
-        if (csbyPhone && !addedIdSet.has(csbyPhone._id.toString())) {
-          allIds.push(csbyPhone._id);
-          addedIdSet.add(csbyPhone._id.toString());
-        }
+        phoneQueries.push({ phone: wholesaler.phone, source: 'wholesaler' });
       }
     }
-    
-    // If this is a CounterSaleCustomer but originalCustomerId wasn't set, find by phone
-    if (csCustomer && !csCustomer.originalCustomerId && csCustomer.phone) {
-      const retByPhone = await Retailer.findOne({ phone: csCustomer.phone }).lean();
-      if (retByPhone && !addedIdSet.has(retByPhone._id.toString())) {
-        allIds.push(retByPhone._id);
-        addedIdSet.add(retByPhone._id.toString());
-      }
-      const whlByPhone = await Wholesaler.findOne({ phone: csCustomer.phone }).lean();
-      if (whlByPhone && !addedIdSet.has(whlByPhone._id.toString())) {
-        allIds.push(whlByPhone._id);
-        addedIdSet.add(whlByPhone._id.toString());
+
+    // Second-level phone lookups — all in parallel
+    if (phoneQueries.length > 0) {
+      const uniquePhones = [...new Set(phoneQueries.map(q => q.phone))];
+      const phoneSrc = phoneQueries[0].source;
+      const [retByPhones, whlByPhones, csByPhones] = await Promise.all([
+        phoneSrc !== 'retailer' ? Retailer.find({ phone: { $in: uniquePhones } }).lean() : Promise.resolve([]),
+        phoneSrc !== 'wholesaler' ? Wholesaler.find({ phone: { $in: uniquePhones } }).lean() : Promise.resolve([]),
+        phoneSrc !== 'cs' ? CounterSaleCustomer.find({ phone: { $in: uniquePhones } }).lean() : Promise.resolve([])
+      ]);
+      for (const r of [...retByPhones, ...whlByPhones, ...csByPhones]) {
+        const idStr = r._id.toString();
+        if (!addedIdSet.has(idStr)) { allIds.push(r._id); addedIdSet.add(idStr); }
       }
     }
   } catch (err) {
@@ -269,12 +267,20 @@ export const getCustomerLedger = async (customerId, filters = {}) => {
 
   console.log('[getCustomerLedger] Query:', JSON.stringify(query));
 
-  const ledger = await CreditLedger.find(query)
-    .sort({ createdAt: -1 })
-    .populate('driverId', 'name phone')
-    .populate('chequeId', 'chequeNumber bankName status')
-    .populate('createdBy', 'name')
-    .lean();
+  // Run main ledger fetch and CreditManagement lookup in PARALLEL
+  const [ledger, creditMgmtRecord] = await Promise.all([
+    CreditLedger.find(query)
+      .sort({ createdAt: -1 })
+      .populate('driverId', 'name phone')
+      .populate('chequeId', 'chequeNumber bankName status')
+      .populate('createdBy', 'name')
+      .lean(),
+    CreditManagement.findOne(
+      allCustomerIds.length > 1
+        ? { partyId: { $in: allCustomerIds } }
+        : (objectIdCustomerId ? { partyId: objectIdCustomerId } : { partyId: customerId })
+    ).populate('transactions.createdBy', 'name').lean()
+  ]);
 
   console.log(`[getCustomerLedger] CreditLedger entries found: ${ledger.length}`);
 
@@ -282,14 +288,7 @@ export const getCustomerLedger = async (customerId, filters = {}) => {
   // This covers credit given through dispatch/collection flow which only writes to CreditManagement
   let cmTransactions = [];
   try {
-    // Search by all linked customer IDs to capture CreditManagement records
-    const cmQuery = allCustomerIds.length > 1
-      ? { partyId: { $in: allCustomerIds } }
-      : (objectIdCustomerId ? { partyId: objectIdCustomerId } : { partyId: customerId });
-    const creditMgmtRecord = await CreditManagement.findOne(cmQuery)
-      .populate('transactions.createdBy', 'name')
-      .lean();
-    
+    // creditMgmtRecord already fetched in parallel above
     console.log(`[getCustomerLedger] CreditManagement record found: ${!!creditMgmtRecord}, transactions: ${creditMgmtRecord?.transactions?.length || 0}`);
 
     if (creditMgmtRecord && creditMgmtRecord.transactions && creditMgmtRecord.transactions.length > 0) {
@@ -355,18 +354,12 @@ export const getCustomerLedger = async (customerId, filters = {}) => {
   // Merge ledger entries from both sources
   const combinedLedger = [...ledger, ...cmTransactions].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 
-  // Get current balance
-  const currentBalance = await CreditLedger.getCurrentBalance(customerId);
+  // Get current balance — use last ledger entry's runningBalance (already in memory, no extra query)
+  let finalBalance = ledger.length > 0 ? ledger[0].runningBalance : 0;
   
   // If no CreditLedger balance but we have CreditManagement data, use CM balance
-  let finalBalance = currentBalance;
-  if (finalBalance === 0 && cmTransactions.length > 0) {
-    try {
-      const cmRecord = await CreditManagement.findOne({ partyId: customerId }).lean();
-      if (cmRecord) {
-        finalBalance = cmRecord.outstandingBalance || (cmRecord.totalCreditGiven - cmRecord.totalPaymentReceived);
-      }
-    } catch (e) { /* ignore */ }
+  if (finalBalance === 0 && creditMgmtRecord) {
+    finalBalance = creditMgmtRecord.outstandingBalance || (creditMgmtRecord.totalCreditGiven - creditMgmtRecord.totalPaymentReceived) || 0;
   }
 
   // Calculate totals from combined ledger entries
@@ -617,39 +610,34 @@ export const getOutstandingInvoices = async (filters = {}) => {
   const query = {};
 
   if (filters.customerId) {
-    // Resolve all linked IDs (Counter Sale ↔ Retailer/Wholesaler)
     const allIds = await resolveAllLinkedCustomerIds(filters.customerId);
-    if (allIds.length > 1) {
-      query.customerId = { $in: allIds };
-    } else {
-      try {
-        query.customerId = new mongoose.Types.ObjectId(filters.customerId);
-      } catch (e) {
-        query.customerId = filters.customerId;
-      }
-    }
+    query.customerId = allIds.length > 1 ? { $in: allIds } : (() => { try { return new mongoose.Types.ObjectId(filters.customerId); } catch (e) { return filters.customerId; } })();
   }
-
   if (filters.customerType && !query.customerId?.$in) {
-    // Only filter by type if we're not already querying across linked IDs
     query.customerType = filters.customerType;
   }
 
-  // Get all unique invoice numbers
-  const invoices = await CreditLedger.aggregate([
-    { $match: query },
-    { $match: { invoiceNumber: { $exists: true, $ne: null } } },
-    { $group: { _id: '$invoiceNumber' } },
-    { $project: { invoiceNumber: '$_id', _id: 0 } }
+  // Single aggregate computes all invoice balances at once (replaces N × getInvoiceBalance)
+  const balanceAgg = await CreditLedger.aggregate([
+    { $match: { ...query, invoiceNumber: { $exists: true, $ne: null, $ne: '' } } },
+    {
+      $group: {
+        _id: '$invoiceNumber',
+        totalGiven: { $sum: { $cond: [{ $eq: ['$transactionType', 'CREDIT_GIVEN'] }, { $abs: '$amount' }, 0] } },
+        totalReceived: { $sum: { $cond: [{ $in: ['$transactionType', ['CREDIT_RECEIVED', 'BILL_CANCELLED']] }, { $abs: '$amount' }, 0] } },
+        bounceReversals: { $sum: { $cond: [{ $eq: ['$transactionType', 'CHEQUE_BOUNCE'] }, { $abs: '$amount' }, 0] } },
+        invoiceNumber: { $first: '$invoiceNumber' }
+      }
+    }
   ]);
 
-  // Get balance for each invoice
-  const invoiceDetails = await Promise.all(
-    invoices.map(inv => CreditLedger.getInvoiceBalance(inv.invoiceNumber))
-  );
-
-  // Filter only outstanding invoices
-  return invoiceDetails.filter(inv => inv && inv.remainingBalance > 0);
+  return balanceAgg
+    .map(b => {
+      const paidAmount = Math.max(0, b.totalReceived - b.bounceReversals);
+      const remaining = Math.max(0, b.totalGiven - paidAmount);
+      return { invoiceNumber: b._id, totalAmount: b.totalGiven, paidAmount, remainingBalance: remaining };
+    })
+    .filter(inv => inv.remainingBalance > 0);
 };
 
 /**
@@ -659,38 +647,33 @@ export const getPaidInvoices = async (filters = {}) => {
   const query = {};
 
   if (filters.customerId) {
-    // Resolve all linked IDs (Counter Sale ↔ Retailer/Wholesaler)
     const allIds = await resolveAllLinkedCustomerIds(filters.customerId);
-    if (allIds.length > 1) {
-      query.customerId = { $in: allIds };
-    } else {
-      try {
-        query.customerId = new mongoose.Types.ObjectId(filters.customerId);
-      } catch (e) {
-        query.customerId = filters.customerId;
-      }
-    }
+    query.customerId = allIds.length > 1 ? { $in: allIds } : (() => { try { return new mongoose.Types.ObjectId(filters.customerId); } catch (e) { return filters.customerId; } })();
   }
-
   if (filters.customerType && !query.customerId?.$in) {
     query.customerType = filters.customerType;
   }
 
-  // Get all unique invoice numbers
-  const invoices = await CreditLedger.aggregate([
-    { $match: query },
-    { $match: { invoiceNumber: { $exists: true, $ne: null } } },
-    { $group: { _id: '$invoiceNumber' } },
-    { $project: { invoiceNumber: '$_id', _id: 0 } }
+  // Single aggregate (replaces N × getInvoiceBalance)
+  const balanceAgg = await CreditLedger.aggregate([
+    { $match: { ...query, invoiceNumber: { $exists: true, $ne: null, $ne: '' } } },
+    {
+      $group: {
+        _id: '$invoiceNumber',
+        totalGiven: { $sum: { $cond: [{ $eq: ['$transactionType', 'CREDIT_GIVEN'] }, { $abs: '$amount' }, 0] } },
+        totalReceived: { $sum: { $cond: [{ $in: ['$transactionType', ['CREDIT_RECEIVED', 'BILL_CANCELLED']] }, { $abs: '$amount' }, 0] } },
+        bounceReversals: { $sum: { $cond: [{ $eq: ['$transactionType', 'CHEQUE_BOUNCE'] }, { $abs: '$amount' }, 0] } }
+      }
+    }
   ]);
 
-  // Get balance for each invoice
-  const invoiceDetails = await Promise.all(
-    invoices.map(inv => CreditLedger.getInvoiceBalance(inv.invoiceNumber))
-  );
-
-  // Filter only fully paid invoices (balance = 0)
-  return invoiceDetails.filter(inv => inv && inv.remainingBalance === 0);
+  return balanceAgg
+    .map(b => {
+      const paidAmount = Math.max(0, b.totalReceived - b.bounceReversals);
+      const remaining = Math.max(0, b.totalGiven - paidAmount);
+      return { invoiceNumber: b._id, totalAmount: b.totalGiven, paidAmount, remainingBalance: remaining };
+    })
+    .filter(inv => inv.remainingBalance === 0);
 };
 
 /**
@@ -1243,75 +1226,102 @@ export const getCustomerOutstandingInvoices = async (customerId, customerType) =
     throw new Error('Customer ID is required');
   }
 
-  // Get all CREDIT_GIVEN entries for this customer (invoices)
+  // Resolve all linked IDs (CounterSaleCustomer ↔ Retailer/Wholesaler)
+  const allCustomerIds = await resolveAllLinkedCustomerIds(customerId);
+  const customerIdQuery = allCustomerIds.length > 1
+    ? { $in: allCustomerIds }
+    : (() => { try { return new mongoose.Types.ObjectId(customerId); } catch (e) { return customerId; } })();
+
+  // QUERY 1: Get all CREDIT_GIVEN entries for this customer (invoice list)
   const creditGivenEntries = await CreditLedger.find({
-    customerId,
+    customerId: customerIdQuery,
     transactionType: 'CREDIT_GIVEN',
     invoiceNumber: { $exists: true, $ne: null, $ne: '' }
   }).sort({ createdAt: -1 }).lean();
 
-  // Get invoice-wise balances
   const invoiceNumbers = [...new Set(creditGivenEntries.map(e => e.invoiceNumber))];
   
+  if (invoiceNumbers.length === 0) {
+    // No invoices — just compute advance balance
+    let advanceBalance = 0;
+    try {
+      const [unallocated, applied] = await Promise.all([
+        CreditLedger.find({ customerId: customerIdQuery, transactionType: 'CREDIT_RECEIVED', $or: [{ invoiceNumber: null }, { invoiceNumber: { $exists: false } }, { invoiceNumber: '' }] }).lean(),
+        CreditLedger.find({ customerId: customerIdQuery, transactionType: 'ADVANCE_APPLIED' }).lean()
+      ]);
+      advanceBalance = Math.max(0, unallocated.reduce((s, e) => s + Math.abs(e.amount), 0) - applied.reduce((s, e) => s + Math.abs(e.amount), 0));
+    } catch (_) {}
+    return { customerId, customerType, totalOutstanding: 0, invoiceCount: 0, invoices: [], advanceBalance };
+  }
+
+  // QUERY 2: Single aggregate computes balance for ALL invoices at once
+  // Replaces the old sequential `for` loop that called getInvoiceBalance() per invoice
+  const [balanceAgg, advanceData] = await Promise.all([
+    CreditLedger.aggregate([
+      { $match: { invoiceNumber: { $in: invoiceNumbers } } },
+      {
+        $group: {
+          _id: '$invoiceNumber',
+          totalGiven: { $sum: { $cond: [{ $eq: ['$transactionType', 'CREDIT_GIVEN'] }, { $abs: '$amount' }, 0] } },
+          totalReceived: { $sum: { $cond: [{ $in: ['$transactionType', ['CREDIT_RECEIVED', 'BILL_CANCELLED']] }, { $abs: '$amount' }, 0] } },
+          bounceReversals: { $sum: { $cond: [{ $eq: ['$transactionType', 'CHEQUE_BOUNCE'] }, { $abs: '$amount' }, 0] } },
+          txCount: { $sum: 1 }
+        }
+      }
+    ]),
+    // QUERY 3 (parallel): advance balance computation
+    Promise.all([
+      CreditLedger.find({ customerId: customerIdQuery, transactionType: 'CREDIT_RECEIVED', $or: [{ invoiceNumber: null }, { invoiceNumber: { $exists: false } }, { invoiceNumber: '' }] }).lean(),
+      CreditLedger.find({ customerId: customerIdQuery, transactionType: 'ADVANCE_APPLIED' }).lean()
+    ])
+  ]);
+
+  // Build O(1) balance lookup map
+  const balanceMap = new Map();
+  for (const b of balanceAgg) {
+    const paidAmount = Math.max(0, b.totalReceived - b.bounceReversals);
+    balanceMap.set(b._id, {
+      totalAmount: b.totalGiven,
+      paidAmount,
+      remainingBalance: Math.max(0, b.totalGiven - paidAmount),
+      transactions: b.txCount
+    });
+  }
+
+  // Build the outstanding invoices list — no additional DB calls
+  const entryByInvoice = new Map();
+  for (const e of creditGivenEntries) {
+    if (!entryByInvoice.has(e.invoiceNumber)) entryByInvoice.set(e.invoiceNumber, e);
+  }
+
   const outstandingInvoices = [];
-  
   for (const invoiceNumber of invoiceNumbers) {
-    const balance = await CreditLedger.getInvoiceBalance(invoiceNumber);
-    if (balance && balance.remainingBalance > 0) {
-      // Get the original credit entry for invoice details
-      const originalEntry = creditGivenEntries.find(e => e.invoiceNumber === invoiceNumber);
-      
-      outstandingInvoices.push({
-        invoiceNumber,
-        invoiceDate: originalEntry?.invoiceDate || originalEntry?.createdAt,
-        totalAmount: balance.totalAmount,
-        paidAmount: balance.paidAmount,
-        pendingAmount: balance.remainingBalance,
-        customerId,
-        customerName: originalEntry?.customerName,
-        customerType: originalEntry?.customerType || customerType,
-        driverName: originalEntry?.driverName,
-        transactions: balance.transactions?.length || 0
-      });
-    }
+    const balance = balanceMap.get(invoiceNumber);
+    if (!balance || balance.remainingBalance <= 0) continue;
+    const originalEntry = entryByInvoice.get(invoiceNumber);
+    outstandingInvoices.push({
+      invoiceNumber,
+      invoiceDate: originalEntry?.invoiceDate || originalEntry?.createdAt,
+      totalAmount: balance.totalAmount,
+      paidAmount: balance.paidAmount,
+      pendingAmount: balance.remainingBalance,
+      customerId,
+      customerName: originalEntry?.customerName,
+      customerType: originalEntry?.customerType || customerType,
+      driverName: originalEntry?.driverName,
+      transactions: balance.transactions
+    });
   }
 
   // Sort by pending amount (highest first)
   outstandingInvoices.sort((a, b) => b.pendingAmount - a.pendingAmount);
 
-  // --- Compute live advance balance from CreditLedger ---
-  // Advance balance = sum of unallocated CREDIT_RECEIVED (no invoiceNumber) minus ADVANCE_APPLIED
-  // This is reliable even if CreditManagement.advanceBalance field is stale or missing
-  let advanceBalance = 0;
-  try {
-    const allCustomerIds = await resolveAllLinkedCustomerIds(customerId);
-    const customerIdQuery = allCustomerIds.length > 1
-      ? { $in: allCustomerIds }
-      : (() => { try { return new mongoose.Types.ObjectId(customerId); } catch (e) { return customerId; } })();
-
-    const [unallocatedEntries, advanceAppliedEntries] = await Promise.all([
-      CreditLedger.find({
-        customerId: customerIdQuery,
-        transactionType: 'CREDIT_RECEIVED',
-        $or: [
-          { invoiceNumber: null },
-          { invoiceNumber: { $exists: false } },
-          { invoiceNumber: '' }
-        ]
-      }).lean(),
-      CreditLedger.find({
-        customerId: customerIdQuery,
-        transactionType: 'ADVANCE_APPLIED'
-      }).lean()
-    ]);
-
-    const totalUnallocated = unallocatedEntries.reduce((sum, e) => sum + Math.abs(e.amount), 0);
-    const totalApplied = advanceAppliedEntries.reduce((sum, e) => sum + Math.abs(e.amount), 0);
-    advanceBalance = Math.max(0, totalUnallocated - totalApplied);
-    console.log(`[getCustomerOutstandingInvoices] advanceBalance computed: ₹${advanceBalance} (unallocated: ₹${totalUnallocated}, applied: ₹${totalApplied})`);
-  } catch (advErr) {
-    console.warn('[getCustomerOutstandingInvoices] Could not compute advance balance:', advErr.message);
-  }
+  // Compute advance balance (already fetched in parallel above)
+  const [unallocatedEntries, advanceAppliedEntries] = advanceData;
+  const totalUnallocated = unallocatedEntries.reduce((s, e) => s + Math.abs(e.amount), 0);
+  const totalApplied = advanceAppliedEntries.reduce((s, e) => s + Math.abs(e.amount), 0);
+  const advanceBalance = Math.max(0, totalUnallocated - totalApplied);
+  console.log(`[getCustomerOutstandingInvoices] Done — ${outstandingInvoices.length}/${invoiceNumbers.length} invoices outstanding, advanceBalance ₹${advanceBalance} (3 DB queries)`);
 
   return {
     customerId,
@@ -1319,150 +1329,155 @@ export const getCustomerOutstandingInvoices = async (customerId, customerType) =
     totalOutstanding: outstandingInvoices.reduce((sum, inv) => sum + inv.pendingAmount, 0),
     invoiceCount: outstandingInvoices.length,
     invoices: outstandingInvoices,
-    advanceBalance  // Live-computed from ledger entries — always accurate
+    advanceBalance
   };
 };
 
 /**
  * Get Day-wise Invoice Report for Credit Management
  * Returns all invoice entries grouped by date with filters
+ * OPTIMIZED: uses 2 DB queries total instead of N+1 sequential queries
  */
 export const getDayWiseInvoiceReport = async (filters = {}) => {
   try {
     const { startDate, endDate, partyType, search, salesmanId, driverId, managerSearch } = filters;
     
-    // Build query
+    // Build base query for CREDIT_GIVEN (invoice creation) entries
     const query = {
+      transactionType: 'CREDIT_GIVEN',
       invoiceNumber: { $exists: true, $ne: null, $ne: '' }
     };
     
-    // Date filter
     if (startDate || endDate) {
       query.createdAt = {};
-      if (startDate) {
-        query.createdAt.$gte = new Date(startDate);
-      }
+      if (startDate) query.createdAt.$gte = new Date(startDate);
       if (endDate) {
         const end = new Date(endDate);
         end.setHours(23, 59, 59, 999);
         query.createdAt.$lte = end;
       }
     }
-    
-    // Party type filter
-    if (partyType) {
-      query.customerType = partyType;
-    }
-    
-    // Search filter (customer name or invoice number)
+    if (partyType) query.customerType = partyType;
     if (search) {
       query.$or = [
         { customerName: { $regex: search, $options: 'i' } },
         { invoiceNumber: { $regex: search, $options: 'i' } }
       ];
     }
-    
-    // Driver filter
-    if (driverId) {
-      query.driverId = new mongoose.Types.ObjectId(driverId);
-    }
+    if (driverId) query.driverId = new mongoose.Types.ObjectId(driverId);
     
     console.log('[getDayWiseInvoiceReport] Query:', JSON.stringify(query));
+
+    // QUERY 1: Fetch all CREDIT_GIVEN entries matching the filter
+    const allEntries = await CreditLedger.find(query)
+      .sort({ createdAt: -1 })
+      .populate('driverId', 'name')
+      .lean();
     
-    // Get all invoice entries (both CREDIT_GIVEN entries)
-    const allEntries = await CreditLedger.find({
-      ...query,
-      transactionType: 'CREDIT_GIVEN'
-    })
-    .sort({ createdAt: -1 })
-    .populate('driverId', 'name')
-    .lean();
+    console.log(`[getDayWiseInvoiceReport] Found ${allEntries.length} credit_given entries`);
+
+    if (allEntries.length === 0) {
+      return { success: true, data: { invoices: [], dayWiseReport: [], summary: { totalInvoiceAmount: 0, totalCreditReceived: 0, totalBalance: 0, totalInvoices: 0, totalDays: 0 } } };
+    }
+
+    // Collect all unique invoice numbers
+    const allInvoiceNumbers = [...new Set(allEntries.map(e => e.invoiceNumber).filter(Boolean))];
     
-    console.log(`[getDayWiseInvoiceReport] Found ${allEntries.length} credit entries`);
+    // QUERY 2: Single aggregate to compute ALL invoice balances + last payment dates at once
+    // This replaces N*2 sequential queries with 1 aggregate
+    const balanceAgg = await CreditLedger.aggregate([
+      { $match: { invoiceNumber: { $in: allInvoiceNumbers } } },
+      {
+        $group: {
+          _id: '$invoiceNumber',
+          totalGiven: {
+            $sum: { $cond: [{ $eq: ['$transactionType', 'CREDIT_GIVEN'] }, { $abs: '$amount' }, 0] }
+          },
+          totalReceived: {
+            $sum: { $cond: [{ $in: ['$transactionType', ['CREDIT_RECEIVED', 'BILL_CANCELLED']] }, { $abs: '$amount' }, 0] }
+          },
+          bounceReversals: {
+            $sum: { $cond: [{ $eq: ['$transactionType', 'CHEQUE_BOUNCE'] }, { $abs: '$amount' }, 0] }
+          },
+          lastPaymentDate: {
+            $max: { $cond: [{ $eq: ['$transactionType', 'CREDIT_RECEIVED'] }, '$createdAt', null] }
+          }
+        }
+      }
+    ]);
     
-    // Build invoice report with payment info
+    // Build O(1) lookup map from the aggregate results
+    const balanceMap = new Map();
+    for (const b of balanceAgg) {
+      const paidAmount = b.totalReceived - b.bounceReversals;
+      balanceMap.set(b._id, {
+        totalAmount: b.totalGiven,
+        paidAmount: Math.max(0, paidAmount),
+        remainingBalance: Math.max(0, b.totalGiven - paidAmount),
+        lastPaymentDate: b.lastPaymentDate
+      });
+    }
+    
+    // Build invoice map in memory — zero additional DB calls
     const invoiceMap = new Map();
-    
     for (const entry of allEntries) {
       const invoiceNumber = entry.invoiceNumber;
+      if (invoiceMap.has(invoiceNumber)) continue;
       
-      if (!invoiceMap.has(invoiceNumber)) {
-        // Get invoice balance
-        const balance = await CreditLedger.getInvoiceBalance(invoiceNumber);
-        
-        // Get credit received entries for this invoice
-        const creditReceived = await CreditLedger.find({
-          invoiceNumber,
-          transactionType: 'CREDIT_RECEIVED'
-        })
-        .sort({ createdAt: -1 })
-        .limit(1)
-        .lean();
-        
-        const lastPaymentEntry = creditReceived[0];
-        
-        invoiceMap.set(invoiceNumber, {
-          date: new Date(entry.createdAt).toISOString().split('T')[0],
-          invoiceNumber: entry.invoiceNumber,
-          customerName: entry.customerName,
-          customerType: entry.customerType,
-          customerId: entry.customerId,
-          invoiceAmount: Math.abs(balance?.totalAmount || entry.amount || 0),
-          creditReceivedAmount: Math.abs(balance?.paidAmount || 0),
-          creditReceivedDate: lastPaymentEntry?.createdAt || null,
-          balanceAmount: balance?.remainingBalance || Math.abs(entry.amount || 0),
-          remarks: entry.description || '',
-          salesmanName: entry.driverName || entry.driverId?.name || '-',
-          managerName: entry.managerName || '-', // MGR Name
-          driverId: entry.driverId,
-          createdAt: entry.createdAt
-        });
-      }
+      const balance = balanceMap.get(invoiceNumber);
+      invoiceMap.set(invoiceNumber, {
+        date: new Date(entry.createdAt).toISOString().split('T')[0],
+        invoiceNumber,
+        customerName: entry.customerName,
+        customerType: entry.customerType,
+        customerId: entry.customerId,
+        invoiceAmount: balance?.totalAmount ?? Math.abs(entry.amount || 0),
+        creditReceivedAmount: balance?.paidAmount ?? 0,
+        creditReceivedDate: balance?.lastPaymentDate ?? null,
+        balanceAmount: balance?.remainingBalance ?? Math.abs(entry.amount || 0),
+        remarks: entry.description || '',
+        salesmanName: entry.driverName || entry.driverId?.name || '-',
+        managerName: entry.managerName || '-',
+        driverId: entry.driverId,
+        createdAt: entry.createdAt
+      });
     }
     
     // Convert to array
     let invoices = Array.from(invoiceMap.values());
     
-    // Filter by manager name if provided
+    // Optional manager-name filter (in-memory, no DB needed)
     if (managerSearch) {
       const managerSearchLower = managerSearch.toLowerCase();
-      invoices = invoices.filter(inv => 
+      invoices = invoices.filter(inv =>
         inv.managerName && inv.managerName.toLowerCase().includes(managerSearchLower)
       );
     }
     
-    // Group by date for day-wise view
+    // Group by date
     const dayWiseData = {};
-    invoices.forEach(inv => {
+    for (const inv of invoices) {
       if (!dayWiseData[inv.date]) {
-        dayWiseData[inv.date] = {
-          date: inv.date,
-          invoices: [],
-          totalInvoiceAmount: 0,
-          totalCreditReceived: 0,
-          totalBalance: 0
-        };
+        dayWiseData[inv.date] = { date: inv.date, invoices: [], totalInvoiceAmount: 0, totalCreditReceived: 0, totalBalance: 0 };
       }
       dayWiseData[inv.date].invoices.push(inv);
       dayWiseData[inv.date].totalInvoiceAmount += inv.invoiceAmount;
       dayWiseData[inv.date].totalCreditReceived += inv.creditReceivedAmount;
       dayWiseData[inv.date].totalBalance += inv.balanceAmount;
-    });
+    }
     
-    // Sort days in descending order
     const sortedDays = Object.keys(dayWiseData).sort((a, b) => new Date(b) - new Date(a));
     const dayWiseReport = sortedDays.map(date => dayWiseData[date]);
     
-    // Calculate totals
     const summary = {
-      totalInvoiceAmount: invoices.reduce((sum, inv) => sum + inv.invoiceAmount, 0),
-      totalCreditReceived: invoices.reduce((sum, inv) => sum + inv.creditReceivedAmount, 0),
-      totalBalance: invoices.reduce((sum, inv) => sum + inv.balanceAmount, 0),
+      totalInvoiceAmount: invoices.reduce((s, inv) => s + inv.invoiceAmount, 0),
+      totalCreditReceived: invoices.reduce((s, inv) => s + inv.creditReceivedAmount, 0),
+      totalBalance: invoices.reduce((s, inv) => s + inv.balanceAmount, 0),
       totalInvoices: invoices.length,
       totalDays: dayWiseReport.length
     };
     
-    console.log(`[getDayWiseInvoiceReport] Summary:`, summary);
+    console.log(`[getDayWiseInvoiceReport] Done — ${invoices.length} invoices, ${dayWiseReport.length} days (2 DB queries)`);
     
     return {
       success: true,

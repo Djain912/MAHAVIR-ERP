@@ -10,18 +10,19 @@ import mongoose from 'mongoose';
 
 // ========== EXPENSE CATEGORIES ==========
 const EXPENSE_CATEGORIES = [
-  'COIN',
-  'TEA',
+  'Coins',
   'Loder Lunch',
   'Extra Loder',
-  '10 LODER',
-  'Office Supplies',
-  'Transport',
-  'Maintenance',
-  'Utilities',
-  'Salary Advance',
-  'Petty Cash',
-  'Other'
+  'Salary',
+  'Tea',
+  'Home Exp',
+  'Gadi Exp',
+  'Office Exp',
+  'RTGS',
+  'VC Exp',
+  'Cut',
+  'RTO Fine',
+  'Others'
 ];
 
 // ========== SUB-SCHEMAS ==========
@@ -1226,6 +1227,10 @@ cashCollectionSchema.index({ dispatchId: 1 }); // Dispatch lookup
 cashCollectionSchema.index({ 'picklistCollection.pickListId': 1 }); // Nested picklist lookup
 cashCollectionSchema.index({ 'counterSalesCollection.orders.counterSaleOrderId': 1 }); // Counter sale lookup
 cashCollectionSchema.index({ createdAt: -1 }); // Recent collections
+// NEW: Critical indexes for the main list query filter ($ne: true on unindexed fields = full scan)
+cashCollectionSchema.index({ isCounterSaleCollection: 1, collectionDate: -1 });
+cashCollectionSchema.index({ isCreditPaymentCollection: 1, collectionDate: -1 });
+cashCollectionSchema.index({ driverLoadId: 1 }); // driverLoadId lookups in submit flow
 
 const CashCollection = mongoose.model('CashCollection', cashCollectionSchema);
 

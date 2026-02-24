@@ -17,17 +17,19 @@ const expenseSchema = new mongoose.Schema({
   category: {
     type: String,
     enum: [
-      'COIN',
-      'TEA',
+      'Coins',
       'Loder Lunch',
       'Extra Loder',
-      'Office Supplies',
-      'Transport',
-      'Maintenance',
-      'Utilities',
-      'Salary Advance',
-      'Petty Cash',
-      'Other'
+      'Salary',
+      'Tea',
+      'Home Exp',
+      'Gadi Exp',
+      'Office Exp',
+      'RTGS',
+      'VC Exp',
+      'Cut',
+      'RTO Fine',
+      'Others'
     ],
     required: true
   },
@@ -128,6 +130,8 @@ const expenseSchema = new mongoose.Schema({
 expenseSchema.index({ date: 1, category: 1 });
 expenseSchema.index({ createdBy: 1, date: -1 });
 expenseSchema.index({ status: 1 });
+// NEW: primary sort path for the list endpoint
+expenseSchema.index({ date: -1, createdAt: -1 });
 
 // Virtual to calculate total from denominations
 expenseSchema.virtual('denominationTotal').get(function() {

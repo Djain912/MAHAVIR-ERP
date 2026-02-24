@@ -1567,34 +1567,29 @@ export const markOrderPaid = async (req, res) => {
  */
 export const getCounterSaleStats = async (req, res) => {
   try {
-    const [
-      totalOrders,
-      pendingOrders,
-      approvedOrders,
-      creditedOrders,
-      paidOrders,
-      totalRevenue
-    ] = await Promise.all([
-      CounterSaleOrder.countDocuments(),
-      CounterSaleOrder.countDocuments({ status: 'Pending' }),
-      CounterSaleOrder.countDocuments({ status: 'Approved' }),
-      CounterSaleOrder.countDocuments({ paymentStatus: 'Credited' }),
-      CounterSaleOrder.countDocuments({ paymentStatus: 'Paid' }),
-      CounterSaleOrder.aggregate([
-        { $match: { paymentStatus: 'Paid' } },
-        { $group: { _id: null, total: { $sum: '$totalAmount' } } }
-      ])
+    // Single $facet aggregate instead of 6 separate DB round-trips
+    const [result] = await CounterSaleOrder.aggregate([
+      {
+        $facet: {
+          total:    [{ $count: 'n' }],
+          pending:  [{ $match: { status: 'Pending' } }, { $count: 'n' }],
+          approved: [{ $match: { status: 'Approved' } }, { $count: 'n' }],
+          credited: [{ $match: { paymentStatus: 'Credited' } }, { $count: 'n' }],
+          paid:     [{ $match: { paymentStatus: 'Paid' } }, { $count: 'n' }],
+          revenue:  [{ $match: { paymentStatus: 'Paid' } }, { $group: { _id: null, total: { $sum: '$totalAmount' } } }]
+        }
+      }
     ]);
 
     res.json({
       success: true,
       stats: {
-        totalOrders,
-        pendingOrders,
-        approvedOrders,
-        creditedOrders,
-        paidOrders,
-        totalRevenue: totalRevenue[0]?.total || 0
+        totalOrders:   result.total[0]?.n    || 0,
+        pendingOrders: result.pending[0]?.n  || 0,
+        approvedOrders:result.approved[0]?.n || 0,
+        creditedOrders:result.credited[0]?.n || 0,
+        paidOrders:    result.paid[0]?.n     || 0,
+        totalRevenue:  result.revenue[0]?.total || 0
       }
     });
   } catch (error) {
@@ -2350,23 +2345,21 @@ export const adminCreateOrder = async (req, res) => {
  */
 export const getAllCustomers = async (req, res) => {
   try {
-    // Fetch Counter Sale Customers
-    const counterSaleCustomers = await CounterSaleCustomer.find({ isActive: { $ne: false } })
-      .sort({ name: 1 })
-      .select('name phone customerType originalCustomerId')
-      .lean();
-
-    // Fetch Retailers
-    const retailers = await Retailer.find({ isActive: { $ne: false } })
-      .sort({ retailerName: 1 })
-      .select('retailerName phone retailerCode')
-      .lean();
-
-    // Fetch Wholesalers
-    const wholesalers = await Wholesaler.find({ isActive: { $ne: false } })
-      .sort({ name: 1 })
-      .select('name phone code')
-      .lean();
+    // Fetch all 3 sources in PARALLEL - was 3 sequential DB calls
+    const [counterSaleCustomers, retailers, wholesalers] = await Promise.all([
+      CounterSaleCustomer.find({ isActive: { $ne: false } })
+        .sort({ name: 1 })
+        .select('name phone customerType originalCustomerId')
+        .lean(),
+      Retailer.find({ isActive: { $ne: false } })
+        .sort({ retailerName: 1 })
+        .select('retailerName phone retailerCode')
+        .lean(),
+      Wholesaler.find({ isActive: { $ne: false } })
+        .sort({ name: 1 })
+        .select('name phone code')
+        .lean()
+    ]);
 
     // Build a set of originalCustomerIds already linked in CounterSaleCustomer
     // to avoid showing duplicate entries

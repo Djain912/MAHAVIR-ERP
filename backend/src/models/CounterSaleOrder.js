@@ -178,5 +178,8 @@ counterSaleOrderSchema.index({ status: 1, createdAt: -1 }); // Combined for filt
 counterSaleOrderSchema.index({ paymentStatus: 1 });
 counterSaleOrderSchema.index({ createdAt: -1 });
 counterSaleOrderSchema.index({ customerId: 1, createdAt: -1 }); // Per-customer order history sorted by date
+// NEW: orderNumber is queried constantly in CreditLedger lookups
+counterSaleOrderSchema.index({ orderNumber: 1 });
+counterSaleOrderSchema.index({ whoCreated: 1, createdAt: -1 }); // getAllOrders filter
 
 export default mongoose.model('CounterSaleOrder', counterSaleOrderSchema);

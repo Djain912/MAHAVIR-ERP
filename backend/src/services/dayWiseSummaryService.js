@@ -297,77 +297,68 @@ export const getDayWiseCreditSummary = async (startDate, endDate, partyType = nu
  */
 export const getOverallPendingSummary = async () => {
   try {
-    // Get pending from cash collections
-    const cashPending = await CashCollection.aggregate([
-      { $match: { status: { $ne: 'Cancelled' } } },
-      {
-        $group: {
-          _id: null,
-          totalPendingCash: { $sum: '$pendingCash' },
-          totalPendingCheques: { $sum: '$pendingCheques' },
-          totalPendingCredits: { $sum: '$pendingCredits' },
-          totalPendingBounces: { $sum: '$pendingBounces' },
-          totalPendingRGB: { $sum: '$pendingRGB' },
-          overallPending: { $sum: '$overallPendingAmount' },
-          collectionsCount: { $sum: 1 }
+    // Run all 4 aggregates in parallel — independent queries across different collections
+    const [cashPending, chequePending, bouncedPending, creditOutstanding] = await Promise.all([
+      // Pending from cash collections
+      CashCollection.aggregate([
+        { $match: { status: { $ne: 'Cancelled' } } },
+        {
+          $group: {
+            _id: null,
+            totalPendingCash: { $sum: '$pendingCash' },
+            totalPendingCheques: { $sum: '$pendingCheques' },
+            totalPendingCredits: { $sum: '$pendingCredits' },
+            totalPendingBounces: { $sum: '$pendingBounces' },
+            totalPendingRGB: { $sum: '$pendingRGB' },
+            overallPending: { $sum: '$overallPendingAmount' },
+            collectionsCount: { $sum: 1 }
+          }
         }
-      }
-    ]);
-    
-    // Get pending cheques from cheque management
-    const chequePending = await ChequeManagement.aggregate([
-      {
-        $match: {
-          status: { $in: ['Pending', 'Deposited'] }
+      ]),
+      // Pending cheques from cheque management
+      ChequeManagement.aggregate([
+        { $match: { status: { $in: ['Pending', 'Deposited'] } } },
+        {
+          $group: {
+            _id: null,
+            totalPendingAmount: { $sum: '$amount' },
+            totalCount: { $sum: 1 }
+          }
         }
-      },
-      {
-        $group: {
-          _id: null,
-          totalPendingAmount: { $sum: '$amount' },
-          totalCount: { $sum: 1 }
+      ]),
+      // Bounced cheques with outstanding
+      ChequeManagement.aggregate([
+        { $match: { status: 'Bounced', outstandingAmount: { $gt: 0 } } },
+        {
+          $group: {
+            _id: null,
+            totalOutstanding: { $sum: '$outstandingAmount' },
+            totalCount: { $sum: 1 }
+          }
         }
-      }
-    ]);
-    
-    // Get bounced cheques with outstanding
-    const bouncedPending = await ChequeManagement.aggregate([
-      {
-        $match: {
-          status: 'Bounced',
-          outstandingAmount: { $gt: 0 }
-        }
-      },
-      {
-        $group: {
-          _id: null,
-          totalOutstanding: { $sum: '$outstandingAmount' },
-          totalCount: { $sum: 1 }
-        }
-      }
-    ]);
-    
-    // Get credit outstanding
-    const creditOutstanding = await CreditManagement.aggregate([
-      {
-        $match: {
-          outstandingBalance: { $gt: 0 },
-          creditStatus: { $ne: 'Cleared' }
-        }
-      },
-      {
-        $group: {
-          _id: null,
-          totalOutstanding: { $sum: '$outstandingBalance' },
-          totalParties: { $sum: 1 },
-          overdueAmount: { $sum: '$overdueAmount' },
-          overdueCount: {
-            $sum: {
-              $cond: [{ $gt: ['$daysPastDue', 0] }, 1, 0]
+      ]),
+      // Credit outstanding
+      CreditManagement.aggregate([
+        {
+          $match: {
+            outstandingBalance: { $gt: 0 },
+            creditStatus: { $ne: 'Cleared' }
+          }
+        },
+        {
+          $group: {
+            _id: null,
+            totalOutstanding: { $sum: '$outstandingBalance' },
+            totalParties: { $sum: 1 },
+            overdueAmount: { $sum: '$overdueAmount' },
+            overdueCount: {
+              $sum: {
+                $cond: [{ $gt: ['$daysPastDue', 0] }, 1, 0]
+              }
             }
           }
         }
-      }
+      ])
     ]);
     
     const cash = cashPending[0] || {};
@@ -433,15 +424,11 @@ export const getCollectionDayWiseDetails = async (collectionId) => {
       throw new Error('Collection not found');
     }
     
-    // Get cheques for this collection
-    const cheques = await ChequeManagement.find({
-      collectionId: collectionId
-    }).select('chequeNumber amount status bankName depositDate');
-    
-    // Get credit transactions
-    const credits = await RetailerCreditLedger.find({
-      collectionId: collectionId
-    }).select('shopName transactionType amount transactionDate');
+    // Fetch cheques and credit transactions in parallel — independent queries
+    const [cheques, credits] = await Promise.all([
+      ChequeManagement.find({ collectionId }).select('chequeNumber amount status bankName depositDate'),
+      RetailerCreditLedger.find({ collectionId }).select('shopName transactionType amount transactionDate')
+    ]);
     
     return {
       collection,

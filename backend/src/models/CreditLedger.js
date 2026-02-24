@@ -165,6 +165,10 @@ creditLedgerSchema.index({ customerType: 1, customerId: 1 }); // Customer type s
 // Note: invoiceNumber already has index: true in schema, not duplicating
 creditLedgerSchema.index({ createdAt: -1 }); // Recent transactions
 creditLedgerSchema.index({ customerType: 1, createdAt: -1 }); // Counter Sale credit aggregations
+// Performance: invoice balance lookups (getInvoiceBalance and getDayWiseInvoiceReport)
+creditLedgerSchema.index({ invoiceNumber: 1, transactionType: 1 }); // Invoice balance batch aggregation
+creditLedgerSchema.index({ customerId: 1, transactionType: 1 });   // Customer outstanding invoices batch
+creditLedgerSchema.index({ transactionType: 1, invoiceNumber: 1, createdAt: -1 }); // Day-wise report sort
 
 // Virtual for transaction direction
 creditLedgerSchema.virtual('direction').get(function() {

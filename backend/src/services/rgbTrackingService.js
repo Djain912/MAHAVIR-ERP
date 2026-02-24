@@ -66,7 +66,14 @@ export const processRGBReturns = async (rgbData) => {
     }
     
     // Process item-wise returns
+    // Batch-load ALL products in ONE query instead of N sequential Product.findOne calls
     const itemReturns = [];
+    
+    const rgbItemCodes = [...new Set(pickList.items.map(i => i.itemCode).filter(Boolean))];
+    const rgbProducts = rgbItemCodes.length > 0
+      ? await Product.find({ code: { $in: rgbItemCodes } }).select('code pricePerUnit').lean()
+      : [];
+    const rgbProductMap = new Map(rgbProducts.map(p => [p.code, p]));
     
     for (const item of pickList.items) {
       const itemLoadedQty = item.loQty || 0;
@@ -75,8 +82,8 @@ export const processRGBReturns = async (rgbData) => {
       const itemReturnedEmptyQty = Math.floor((itemSoldQty / actualSold) * (returnedEmptyCrates || 0));
       const itemMissingEmptyQty = Math.max(0, itemSoldQty - itemReturnedEmptyQty);
       
-      // Get product to calculate penalty
-      const product = await Product.findOne({ code: item.itemCode });
+      // Get product penalty from pre-loaded map (no extra DB call)
+      const product = rgbProductMap.get(item.itemCode);
       const penaltyPerUnit = product ? (product.pricePerUnit * 0.1) : 5; // 10% of unit price or ₹5
       
       itemReturns.push({

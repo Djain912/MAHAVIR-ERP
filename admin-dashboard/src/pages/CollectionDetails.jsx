@@ -38,18 +38,51 @@ import { getCounterSaleOrders } from '../services/counterSaleService';
 
 // Expense Categories - must match backend CashCollection model
 const EXPENSE_CATEGORIES = [
-  'COIN',
-  'TEA',
+  'Coins',
   'Loder Lunch',
   'Extra Loder',
-  '10 LODER',
-  'Office Supplies',
-  'Transport',
-  'Maintenance',
-  'Utilities',
-  'Salary Advance',
-  'Petty Cash',
-  'Other'
+  'Salary',
+  'Tea',
+  'Home Exp',
+  'Gadi Exp',
+  'Office Exp',
+  'RTGS',
+  'VC Exp',
+  'Cut',
+  'RTO Fine',
+  'Others'
+];
+
+// Bank name suggestions for cheque/credit/bounce forms
+const BANK_NAMES = [
+  'Abhyudaya Co Op Bank',
+  'AU Small Finance Bank',
+  'Apna Sahakari Bank Ltd.',
+  'Axis Bank',
+  'Bandhan Bank',
+  'Bank of Baroda',
+  'Bank of India',
+  'Bank of Maharashtra',
+  'Bharat Cooperative Bank Ltd.',
+  'Bombay Mercantile Co-operative Bank Ltd.',
+  'Canara Bank',
+  'Central Bank of India',
+  'Citizen Credit Co-operative Bank Ltd.',
+  'DCB Bank',
+  'Federal Bank',
+  'HDFC Bank',
+  'ICICI Bank',
+  'Indian Bank',
+  'Kotak Mahindra Bank',
+  'Mumbai District Central Co-op Bank Ltd.',
+  'Punjab National Bank',
+  'Saraswat Co-operative Bank Ltd.',
+  'State Bank of India (SBI)',
+  'SVC Co-operative Bank',
+  'The Cosmos Co-operative Bank',
+  'The Greater Bombay Co-operative Bank Ltd.',
+  'Union Bank of India',
+  'YES Bank',
 ];
 
 const CollectionDetails = () => {
@@ -2926,6 +2959,10 @@ const CollectionDetails = () => {
 
   return (
     <div className={`min-h-screen bg-slate-50 p-3 ${isAlreadySegregated ? 'pt-14' : ''}`}>
+      {/* Bank name datalist — used by all bank name inputs across all tabs */}
+      <datalist id="bank-names-list">
+        {BANK_NAMES.map(b => <option key={b} value={b} />)}
+      </datalist>
       {/* ✅ ALREADY SUBMITTED WARNING BANNER */}
       {isAlreadySegregated && (
         <div className="fixed top-0 left-0 right-0 bg-slate-800 text-white text-center py-2 z-50 shadow-lg">
@@ -3695,6 +3732,7 @@ const CollectionDetails = () => {
                   <div className="col-span-2">
                     <input
                       type="text"
+                      list="bank-names-list"
                       value={chequeForm.bankName}
                       onChange={(e) => setChequeForm({ ...chequeForm, bankName: e.target.value })}
                       onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddCheque)}
@@ -4300,7 +4338,7 @@ const CollectionDetails = () => {
                       </div>
                       <div className="col-span-2">
                         <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Bank *</label>
-                        <input type="text" value={creditReceivedForm.bankName}
+                        <input type="text" list="bank-names-list" value={creditReceivedForm.bankName}
                           onChange={(e) => setCreditReceivedForm({ ...creditReceivedForm, bankName: e.target.value })}
                           onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddCreditReceived)}
                           className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
@@ -4591,7 +4629,7 @@ const CollectionDetails = () => {
                         </div>
                         <div className="col-span-2">
                           <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Bank *</label>
-                          <input type="text" value={bounceReceivedForm.recoveryBankName}
+                          <input type="text" list="bank-names-list" value={bounceReceivedForm.recoveryBankName}
                             onChange={(e) => setBounceReceivedForm({ ...bounceReceivedForm, recoveryBankName: e.target.value })}
                             onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddBounceReceived)}
                             className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
@@ -5407,6 +5445,7 @@ const CollectionDetails = () => {
                   <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Bank</label>
                   <input
                     type="text"
+                    list="bank-names-list"
                     value={chequeForm.bankName}
                     onChange={(e) => setChequeForm({ ...chequeForm, bankName: e.target.value })}
                     className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs"
@@ -5729,6 +5768,7 @@ const CollectionDetails = () => {
                       <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Bank</label>
                       <input
                         type="text"
+                        list="bank-names-list"
                         value={creditReceivedForm.bankName}
                         onChange={(e) => setCreditReceivedForm({ ...creditReceivedForm, bankName: e.target.value })}
                         className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs"
@@ -5916,6 +5956,7 @@ const CollectionDetails = () => {
                       <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Bank</label>
                       <input
                         type="text"
+                        list="bank-names-list"
                         value={bounceReceivedForm.bankName}
                         onChange={(e) => setBounceReceivedForm({ ...bounceReceivedForm, bankName: e.target.value })}
                         className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs"

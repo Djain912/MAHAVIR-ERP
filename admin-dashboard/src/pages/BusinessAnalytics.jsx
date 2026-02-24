@@ -397,13 +397,19 @@ const BusinessAnalytics = () => {
 
   const getColorForCategory = (category) => {
     const colors = {
-      'Transport': '#000000',
-      'TEA': '#333333',
-      'COIN': '#444444',
-      'Loder Lunch': '#555555',
-      'Extra Loder': '#666666',
-      'Maintenance': '#777777',
-      'Other': '#999999'
+      'Coins':      '#1a1a2e',
+      'Loder Lunch':'#16213e',
+      'Extra Loder':'#0f3460',
+      'Salary':     '#533483',
+      'Tea':        '#2b2d42',
+      'Home Exp':   '#3d405b',
+      'Gadi Exp':   '#457b9d',
+      'Office Exp': '#1d3557',
+      'RTGS':       '#264653',
+      'VC Exp':     '#2a9d8f',
+      'Cut':        '#e76f51',
+      'RTO Fine':   '#e9c46a',
+      'Others':     '#888888'
     };
     return colors[category] || '#888888';
   };

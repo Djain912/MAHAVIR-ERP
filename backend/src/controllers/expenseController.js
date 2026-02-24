@@ -103,10 +103,11 @@ export const createExpense = async (req, res) => {
  */
 export const getAllExpenses = async (req, res) => {
   try {
-    const { startDate, endDate, category, status, createdBy } = req.query;
+    const { startDate, endDate, category, status, createdBy, page = 1, limit = 50 } = req.query;
     
     const filter = {};
     
+    // Default to last 30 days when no date filter provided (avoids full collection scan)
     if (startDate || endDate) {
       filter.date = {};
       if (startDate) filter.date.$gte = new Date(startDate);
@@ -115,21 +116,33 @@ export const getAllExpenses = async (req, res) => {
         end.setHours(23, 59, 59, 999);
         filter.date.$lte = end;
       }
+    } else {
+      // No date range provided: default to last 90 days
+      const defaultStart = new Date();
+      defaultStart.setDate(defaultStart.getDate() - 90);
+      filter.date = { $gte: defaultStart };
     }
     
     if (category) filter.category = category;
     if (status) filter.status = status;
     if (createdBy) filter.createdBy = createdBy;
     
-    const expenses = await Expense.find(filter)
-      .populate('createdBy', 'name role')
-      .populate('approvedBy', 'name role')
-      .sort({ date: -1, createdAt: -1 })
-      .lean();  // OPTIMIZATION: Use lean() for read-only queries
+    const skip = (parseInt(page) - 1) * parseInt(limit);
+    
+    const [expenses, total] = await Promise.all([
+      Expense.find(filter)
+        .populate('createdBy', 'name role')
+        .populate('approvedBy', 'name role')
+        .sort({ date: -1, createdAt: -1 })
+        .skip(skip)
+        .limit(parseInt(limit))
+        .lean(),
+      Expense.countDocuments(filter)
+    ]);
     
     // Calculate summary
     const summary = {
-      totalExpenses: expenses.length,
+      totalExpenses: total,
       totalAmount: expenses.reduce((sum, exp) => sum + exp.amount, 0),
       byCategory: {}
     };
@@ -144,7 +157,8 @@ export const getAllExpenses = async (req, res) => {
     
     return successResponse(res, 200, 'Expenses retrieved successfully', {
       expenses,
-      summary
+      summary,
+      pagination: { page: parseInt(page), limit: parseInt(limit), total, pages: Math.ceil(total / parseInt(limit)) }
     });
   } catch (error) {
     console.error('Error fetching expenses:', error);

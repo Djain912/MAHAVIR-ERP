@@ -629,16 +629,15 @@ export const submitCashCollection = async (collectionData) => {
     console.log(`✅ Linked CashCollection ${cashCollection._id} to DriverLoad ${driverLoadId} and marked as Completed`);
   }
 
-  // DEBUG: Verify saved data
-  const savedCollection = await CashCollection.findById(cashCollection._id);
+  // DEBUG: Verify saved data (use in-memory doc — no extra DB round-trip needed after save)
   console.log('💰 [VERIFY SAVED] commonCollection after save:', JSON.stringify({
-    creditReceivedCash: savedCollection.commonCollection?.creditReceivedCash,
-    creditReceivedCashDenominations: savedCollection.commonCollection?.creditReceivedCashDenominations,
-    bounceReceivedCash: savedCollection.commonCollection?.bounceReceivedCash,
-    bounceReceivedCashDenominations: savedCollection.commonCollection?.bounceReceivedCashDenominations,
-    combinedCashDenominations: savedCollection.commonCollection?.combinedCashDenominations,
-    combinedCashCoins: savedCollection.commonCollection?.combinedCashCoins,
-    combinedCashTotal: savedCollection.commonCollection?.combinedCashTotal
+    creditReceivedCash: cashCollection.commonCollection?.creditReceivedCash,
+    creditReceivedCashDenominations: cashCollection.commonCollection?.creditReceivedCashDenominations,
+    bounceReceivedCash: cashCollection.commonCollection?.bounceReceivedCash,
+    bounceReceivedCashDenominations: cashCollection.commonCollection?.bounceReceivedCashDenominations,
+    combinedCashDenominations: cashCollection.commonCollection?.combinedCashDenominations,
+    combinedCashCoins: cashCollection.commonCollection?.combinedCashCoins,
+    combinedCashTotal: cashCollection.commonCollection?.combinedCashTotal
   }, null, 2));
 
   return await CashCollection.findById(cashCollection._id)
@@ -842,13 +841,13 @@ export const getAllCashCollections = async (filters = {}) => {
   const [collections, total] = await Promise.all([
     CashCollection.find(query)
       .populate('driverId', 'name phone')
-      .populate('dispatchId')
+      .populate('dispatchId', 'driverId status pickListId collectionDate driverName') // field projection — avoid fetching entire dispatch doc
       .populate('verifiedBy', 'name')
       .populate('billCancelItems.productId', 'name code')
       .sort({ collectionDate: -1 })
       .skip(skip)
       .limit(limit)
-      .lean(),  // OPTIMIZATION: Use lean() for read-only queries (faster)
+      .lean(),
     CashCollection.countDocuments(query)
   ]);
   
@@ -892,25 +891,26 @@ export const getCashCollectionById = async (collectionId) => {
     throw new Error('Cash collection not found');
   }
 
-  // Populate counter sale order items if not already stored in the collection
+  // Populate counter sale order items if not already stored — batch in ONE query instead of N sequential findById calls
   if (collection.counterSalesCollection?.orders?.length > 0) {
     const CounterSaleOrder = (await import('../models/CounterSaleOrder.js')).default;
-    for (const order of collection.counterSalesCollection.orders) {
-      if (!order.items || order.items.length === 0) {
-        try {
-          const originalOrder = await CounterSaleOrder.findById(order.counterSaleOrderId)
-            .select('items orderNumber')
-            .lean();
-          if (originalOrder?.items) {
-            order.items = originalOrder.items;
-          }
-          // Also backfill orderNumber if missing
-          if (!order.orderNumber && originalOrder?.orderNumber) {
-            order.orderNumber = originalOrder.orderNumber;
-          }
-        } catch (err) {
-          console.warn(`Could not populate items for order ${order.counterSaleOrderId}:`, err.message);
+    const ordersNeedingItems = collection.counterSalesCollection.orders.filter(
+      o => (!o.items || o.items.length === 0) && o.counterSaleOrderId
+    );
+    if (ordersNeedingItems.length > 0) {
+      try {
+        const ids = ordersNeedingItems.map(o => o.counterSaleOrderId);
+        const originalOrders = await CounterSaleOrder.find({ _id: { $in: ids } })
+          .select('items orderNumber')
+          .lean();
+        const orderMap = new Map(originalOrders.map(o => [o._id.toString(), o]));
+        for (const order of ordersNeedingItems) {
+          const orig = orderMap.get(order.counterSaleOrderId?.toString());
+          if (orig?.items) order.items = orig.items;
+          if (!order.orderNumber && orig?.orderNumber) order.orderNumber = orig.orderNumber;
         }
+      } catch (err) {
+        console.warn('Could not batch-populate counter sale order items:', err.message);
       }
     }
   }
@@ -1375,21 +1375,34 @@ export const updateCashCollection = async (collectionId, updateData) => {
     
     console.log(`📦 Adding back ${allBillCancelItems.length} bill cancel items to inventory (boxes.pieces format)...`);
     
+    // Accumulate quantities per productId (handles same product appearing in multiple items)
+    const addByProductId = new Map();
     for (const item of allBillCancelItems) {
       if (item.productId && item.quantity > 0) {
-        const product = await Product.findById(item.productId);
-        if (product) {
-          const previousQty = product.quantity || 0;
-          const packSize = extractPackSize(product.packSize);
-          
-          // Use boxes.pieces arithmetic for adding stock back
-          const newQty = addBoxesPieces(previousQty, item.quantity, packSize);
-          product.quantity = newQty;
-          await product.save();
-          
-          console.log(`  ✅ ${item.productName || item.productCode}: Added ${item.quantity} back (Pack: ${packSize}) → ${previousQty} → ${newQty}`);
+        const pid = item.productId.toString();
+        if (!addByProductId.has(pid)) {
+          addByProductId.set(pid, { qty: 0, labels: [] });
         }
+        const entry = addByProductId.get(pid);
+        entry.qty += item.quantity;
+        entry.labels.push(`${item.productName || item.productCode} x${item.quantity}`);
       }
+    }
+    
+    if (addByProductId.size > 0) {
+      // Single batch fetch — replaces N sequential Product.findById calls
+      const productDocs = await Product.find({ _id: { $in: [...addByProductId.keys()] } });
+      
+      // Calculate new quantities and save all products in parallel
+      await Promise.all(productDocs.map(async (product) => {
+        const { qty: addQty, labels } = addByProductId.get(product._id.toString());
+        const previousQty = product.quantity || 0;
+        const packSize = extractPackSize(product.packSize);
+        const newQty = addBoxesPieces(previousQty, addQty, packSize);
+        product.quantity = newQty;
+        await product.save();
+        console.log(`  ✅ ${labels.join(', ')}: Added ${addQty} back (Pack: ${packSize}) → ${previousQty} → ${newQty}`);
+      }));
     }
     
     // Mark as processed so stock isn't added again on future updates
@@ -1417,10 +1430,15 @@ export const updateCashCollection = async (collectionId, updateData) => {
       }
     }
     
+    // Batch load all referenced orders — replaces N sequential CounterSaleOrder.findById calls
+    const cancelOrderIds = Object.keys(cancelsByOrder);
+    const cancelOrderDocs = await CounterSaleOrder.find({ _id: { $in: cancelOrderIds } });
+    const cancelOrderMap = new Map(cancelOrderDocs.map(o => [o._id.toString(), o]));
+    
     // Process each order's cancellations
     for (const [orderId, items] of Object.entries(cancelsByOrder)) {
       try {
-        const order = await CounterSaleOrder.findById(orderId);
+        const order = cancelOrderMap.get(orderId);
         if (!order) {
           console.log(`  ⚠️ Order ${orderId} not found, skipping...`);
           continue;
@@ -1517,19 +1535,18 @@ export const updateCashCollection = async (collectionId, updateData) => {
   await collection.save();
   console.log('✅ Collection saved successfully');
 
-  // 🔍 DEBUG: Verify after save by re-fetching
-  const savedCollection = await CashCollection.findById(collectionId);
-  console.log('🔍 After save - picklistCollection.billCancelItems:', JSON.stringify(savedCollection.picklistCollection?.billCancelItems || [], null, 2));
-  console.log('🔍 After save - counterSalesCollection.billCancelItems:', JSON.stringify(savedCollection.counterSalesCollection?.billCancelItems || [], null, 2));
+  // 🔍 DEBUG: Verify after save (use in-memory doc — already updated by Mongoose after save)
+  console.log('🔍 After save - picklistCollection.billCancelItems:', JSON.stringify(collection.picklistCollection?.billCancelItems || [], null, 2));
+  console.log('🔍 After save - counterSalesCollection.billCancelItems:', JSON.stringify(collection.counterSalesCollection?.billCancelItems || [], null, 2));
   
   // 🔍 DEBUG: Verify counterSalesCollection values after save
   console.log('🟢 VERIFIED counterSalesCollection after save:', {
-    totalExpected: savedCollection.counterSalesCollection?.totalExpected,
-    totalCashCollected: savedCollection.counterSalesCollection?.totalCashCollected,
-    totalChequeCollected: savedCollection.counterSalesCollection?.totalChequeCollected,
-    totalCreditGiven: savedCollection.counterSalesCollection?.totalCreditGiven,
-    totalBillCancelAmount: savedCollection.counterSalesCollection?.totalBillCancelAmount,
-    totalVariance: savedCollection.counterSalesCollection?.totalVariance
+    totalExpected: collection.counterSalesCollection?.totalExpected,
+    totalCashCollected: collection.counterSalesCollection?.totalCashCollected,
+    totalChequeCollected: collection.counterSalesCollection?.totalChequeCollected,
+    totalCreditGiven: collection.counterSalesCollection?.totalCreditGiven,
+    totalBillCancelAmount: collection.counterSalesCollection?.totalBillCancelAmount,
+    totalVariance: collection.counterSalesCollection?.totalVariance
   });
 
   // ✅ SYNC TO CASH MANAGEMENT: Update denominations in all linked CashManagement records

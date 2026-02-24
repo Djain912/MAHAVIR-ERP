@@ -22,18 +22,19 @@ import Modal from '../components/Modal';
 import Loading from '../components/Loading';
 
 const EXPENSE_CATEGORIES = [
-  'COIN',
-  'TEA',
+  'Coins',
   'Loder Lunch',
   'Extra Loder',
-  '10 LODER',
-  'Office Supplies',
-  'Transport',
-  'Maintenance',
-  'Utilities',
-  'Salary Advance',
-  'Petty Cash',
-  'Other'
+  'Salary',
+  'Tea',
+  'Home Exp',
+  'Gadi Exp',
+  'Office Exp',
+  'RTGS',
+  'VC Exp',
+  'Cut',
+  'RTO Fine',
+  'Others'
 ];
 
 const PAYMENT_MODES = ['Cash', 'Bank Transfer', 'UPI', 'Cheque', 'Card'];
@@ -72,7 +73,7 @@ export default function ExpenseTracking() {
   const [loadingDenoms, setLoadingDenoms] = useState(false);
   
   const [formData, setFormData] = useState({
-    category: 'COIN',
+    category: 'Coins',
     amount: '',
     description: '',
     paymentMode: 'Cash',

@@ -279,48 +279,54 @@ export const getAllCreditRecords = async (filters = {}) => {
       const counterCustomers = await CounterSaleCustomer.find(
         { _id: { $in: counterCustomerIds } }
       ).lean();
-      
-      for (const cc of counterCustomers) {
-        if (cc.originalCustomerId) {
-          counterToOriginalMap[cc._id.toString()] = {
-            originalId: cc.originalCustomerId.toString(),
-            originalType: cc.originalCustomerType || cc.customerType,
-            originalName: cc.name
-          };
-        } else if (cc.phone) {
-          // Fallback: find original Retailer/Wholesaler by phone number
-          const retByPhone = await Retailer.findOne({ phone: cc.phone }).lean();
-          if (retByPhone) {
-            counterToOriginalMap[cc._id.toString()] = {
-              originalId: retByPhone._id.toString(),
-              originalType: 'Retailer',
-              originalName: cc.name
-            };
-            // Also fix the backlink for future lookups
-            await CounterSaleCustomer.findByIdAndUpdate(cc._id, { 
-              originalCustomerId: retByPhone._id, 
-              originalCustomerType: 'Retailer' 
-            });
-            await Retailer.findByIdAndUpdate(retByPhone._id, { counterSaleCustomerId: cc._id });
-            console.log(`[CreditMgmt] Phone fallback: linked ${cc.name} → Retailer ${retByPhone._id}`);
+
+      // Separate those with direct links and those needing phone fallback
+      const withLink = counterCustomers.filter(cc => cc.originalCustomerId);
+      const needPhone = counterCustomers.filter(cc => !cc.originalCustomerId && cc.phone);
+
+      // Direct links — no extra query needed
+      for (const cc of withLink) {
+        counterToOriginalMap[cc._id.toString()] = {
+          originalId: cc.originalCustomerId.toString(),
+          originalType: cc.originalCustomerType || cc.customerType,
+          originalName: cc.name
+        };
+      }
+
+      // Phone fallback — run ALL retailer + wholesaler lookups in parallel
+      if (needPhone.length > 0) {
+        const phones = [...new Set(needPhone.map(cc => cc.phone))];
+        const [retByPhones, whlByPhones] = await Promise.all([
+          Retailer.find({ phone: { $in: phones } }).lean(),
+          Wholesaler.find({ phone: { $in: phones } }).lean()
+        ]);
+        const retPhoneMap = new Map(retByPhones.map(r => [r.phone, r]));
+        const whlPhoneMap = new Map(whlByPhones.map(w => [w.phone, w]));
+
+        // Fix backlinks in parallel for all found matches
+        const backlinkOps = [];
+        for (const cc of needPhone) {
+          const ret = retPhoneMap.get(cc.phone);
+          if (ret) {
+            counterToOriginalMap[cc._id.toString()] = { originalId: ret._id.toString(), originalType: 'Retailer', originalName: cc.name };
+            backlinkOps.push(
+              CounterSaleCustomer.findByIdAndUpdate(cc._id, { originalCustomerId: ret._id, originalCustomerType: 'Retailer' }),
+              Retailer.findByIdAndUpdate(ret._id, { counterSaleCustomerId: cc._id })
+            );
+            console.log(`[CreditMgmt] Phone fallback: linked ${cc.name} → Retailer ${ret._id}`);
             continue;
           }
-          const whlByPhone = await Wholesaler.findOne({ phone: cc.phone }).lean();
-          if (whlByPhone) {
-            counterToOriginalMap[cc._id.toString()] = {
-              originalId: whlByPhone._id.toString(),
-              originalType: 'Wholesaler',
-              originalName: cc.name
-            };
-            // Also fix the backlink for future lookups
-            await CounterSaleCustomer.findByIdAndUpdate(cc._id, { 
-              originalCustomerId: whlByPhone._id, 
-              originalCustomerType: 'Wholesaler' 
-            });
-            await Wholesaler.findByIdAndUpdate(whlByPhone._id, { counterSaleCustomerId: cc._id });
-            console.log(`[CreditMgmt] Phone fallback: linked ${cc.name} → Wholesaler ${whlByPhone._id}`);
+          const whl = whlPhoneMap.get(cc.phone);
+          if (whl) {
+            counterToOriginalMap[cc._id.toString()] = { originalId: whl._id.toString(), originalType: 'Wholesaler', originalName: cc.name };
+            backlinkOps.push(
+              CounterSaleCustomer.findByIdAndUpdate(cc._id, { originalCustomerId: whl._id, originalCustomerType: 'Wholesaler' }),
+              Wholesaler.findByIdAndUpdate(whl._id, { counterSaleCustomerId: cc._id })
+            );
+            console.log(`[CreditMgmt] Phone fallback: linked ${cc.name} → Wholesaler ${whl._id}`);
           }
         }
+        if (backlinkOps.length > 0) await Promise.all(backlinkOps); // fire-and-forget style, parallel
       }
       console.log(`[CreditMgmt] Found ${Object.keys(counterToOriginalMap).length} counter-sale → original customer mappings`);
     }
@@ -463,45 +469,46 @@ export const getAllCreditRecords = async (filters = {}) => {
       ...(filters.minOutstanding ? [{ $match: { outstandingBalance: { $gte: parseFloat(filters.minOutstanding) } } }] : []),
     ]);
     
+    // Batch-load any CounterSaleCustomers referenced in ledgerRecords upfront (avoids per-record lookups)
+    const unknownLedgerIds = ledgerRecords
+      .map(r => r.partyId?.toString())
+      .filter(id => id && !allExistingIds.has(id));
+    let csLookupMap = new Map(); // csId → originalCustomerId string
+    if (unknownLedgerIds.length > 0) {
+      const csMatches = await CounterSaleCustomer.find({
+        _id: { $in: unknownLedgerIds.map(id => { try { return new mongoose.Types.ObjectId(id); } catch(e) { return null; } }).filter(Boolean) }
+      }).lean();
+      for (const cs of csMatches) {
+        if (cs.originalCustomerId) csLookupMap.set(cs._id.toString(), cs.originalCustomerId.toString());
+      }
+    }
+
     // Filter out parties already in allRecords, and merge any that resolve to existing parties via CounterSaleCustomer link
     const newLedgerRecords = [];
     for (const r of ledgerRecords) {
       const partyIdStr = r.partyId?.toString();
       
-      if (!partyIdStr) {
-        newLedgerRecords.push(r);
-        continue;
-      }
+      if (!partyIdStr) { newLedgerRecords.push(r); continue; }
       
-      // Direct match — party already has a CreditManagement record.
-      // CreditManagement model totals are authoritative (updated by addCreditTransaction on every
-      // transaction). Do NOT merge CreditLedger amounts — that would double-count every entry.
-      if (allExistingIds.has(partyIdStr)) {
-        console.log(`[CreditMgmt] Skipping CreditLedger merge for existing CreditManagement party (partyId: ${partyIdStr}) — totals already accurate`);
-        continue;
-      }
+      // Direct match — skip (CreditManagement model totals are authoritative)
+      if (allExistingIds.has(partyIdStr)) continue;
       
-      // Not a known ID — check if it's a CounterSaleCustomer by lookup
-      try {
-        const csCustomer = await CounterSaleCustomer.findById(partyIdStr).lean();
-        if (csCustomer && csCustomer.originalCustomerId) {
-          const origIdStr = csCustomer.originalCustomerId.toString();
-          const mergeIdx = allRecords.findIndex(rec => {
-            const recId = rec.partyId?._id?.toString() || rec.partyId?.toString();
-            return recId === origIdStr;
-          });
-          if (mergeIdx >= 0) {
-            allRecords[mergeIdx].totalCreditGiven = (allRecords[mergeIdx].totalCreditGiven || 0) + (r.totalCreditGiven || 0);
-            allRecords[mergeIdx].totalPaymentReceived = (allRecords[mergeIdx].totalPaymentReceived || 0) + (r.totalPaymentReceived || 0);
-            allRecords[mergeIdx].outstandingBalance = allRecords[mergeIdx].totalCreditGiven - allRecords[mergeIdx].totalPaymentReceived;
-            allRecords[mergeIdx].creditStatus = allRecords[mergeIdx].outstandingBalance > 0 ? 'Active' : 'Clear';
-            console.log(`[CreditMgmt] Merged CreditLedger overflow (CS lookup) into existing "${allRecords[mergeIdx].partyName}"`);
-            continue;
-          }
+      // Check if it's a CounterSaleCustomer linked to an existing party (using preloaded map)
+      const origIdStr = csLookupMap.get(partyIdStr);
+      if (origIdStr) {
+        const mergeIdx = allRecords.findIndex(rec => {
+          const recId = rec.partyId?._id?.toString() || rec.partyId?.toString();
+          return recId === origIdStr;
+        });
+        if (mergeIdx >= 0) {
+          allRecords[mergeIdx].totalCreditGiven = (allRecords[mergeIdx].totalCreditGiven || 0) + (r.totalCreditGiven || 0);
+          allRecords[mergeIdx].totalPaymentReceived = (allRecords[mergeIdx].totalPaymentReceived || 0) + (r.totalPaymentReceived || 0);
+          allRecords[mergeIdx].outstandingBalance = allRecords[mergeIdx].totalCreditGiven - allRecords[mergeIdx].totalPaymentReceived;
+          allRecords[mergeIdx].creditStatus = allRecords[mergeIdx].outstandingBalance > 0 ? 'Active' : 'Clear';
+          continue;
         }
-      } catch (e) { /* Not a valid ObjectId or not found — that's fine */ }
+      }
       
-      // Truly new record
       newLedgerRecords.push(r);
     }
     
@@ -512,8 +519,18 @@ export const getAllCreditRecords = async (filters = {}) => {
   }
   
   // ============ FINAL DEDUPLICATION PASS ============
-  // Merge any remaining duplicate entries by resolving CounterSaleCustomer backlinks
-  // This catches edge cases where the same party (e.g. "Alvi") appears in both sections
+  // Batch-load all CounterSaleCustomer backlinks for all records at once (replaces per-record await)
+  const allRecordPartyIds = allRecords
+    .map(r => r.partyId?._id?.toString() || r.partyId?.toString())
+    .filter(Boolean);
+  const batchCsLinks = await CounterSaleCustomer.find({
+    _id: { $in: allRecordPartyIds.map(id => { try { return new mongoose.Types.ObjectId(id); } catch(e) { return null; } }).filter(Boolean) }
+  }).lean();
+  const batchCsMap = new Map(); // csId → originalCustomerId string
+  for (const cs of batchCsLinks) {
+    if (cs.originalCustomerId) batchCsMap.set(cs._id.toString(), cs.originalCustomerId.toString());
+  }
+
   const deduped = [];
   const seenOriginalIds = new Map(); // originalId -> index in deduped
 
@@ -524,14 +541,8 @@ export const getAllCreditRecords = async (filters = {}) => {
       continue;
     }
 
-    // Check if this is a CounterSaleCustomer ID that maps to an already-added record
-    let resolvedOriginalId = recPartyIdStr;
-    try {
-      const csLink = await CounterSaleCustomer.findById(recPartyIdStr).lean();
-      if (csLink && csLink.originalCustomerId) {
-        resolvedOriginalId = csLink.originalCustomerId.toString();
-      }
-    } catch (e) { /* ignore invalid ObjectId */ }
+    // Use preloaded batch map instead of per-record DB query
+    const resolvedOriginalId = batchCsMap.get(recPartyIdStr) || recPartyIdStr;
 
     if (seenOriginalIds.has(resolvedOriginalId)) {
       // Merge into existing
