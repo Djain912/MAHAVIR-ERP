@@ -10,7 +10,7 @@ import Constants from 'expo-constants';
 // ============================================
 
 const PRODUCTION_URL = 'https://mahvirbackend.onrender.com/api';
-const LOCAL_URL = 'http://192.168.0.128:5000/api'; // Change this to your local IP
+const LOCAL_URL = 'http://192.168.0.155:5000/api'; // Change this to your local IP
 
 // Determine if running in development or production
 const isDevelopment = __DEV__;

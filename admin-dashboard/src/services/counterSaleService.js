@@ -129,8 +129,17 @@ export const downloadOrderBillPdf = async (id) => {
 /**
  * Regenerate bill PDF for counter sale order
  */
-export const regenerateOrderBillPdf = async (id) => {
-  const response = await api.post(`/counter-sale/admin/orders/${id}/regenerate-bill`);
+export const regenerateOrderBillPdf = async (id, companyName = 'MAHAVIR ENTERPRISE') => {
+  const response = await api.post(`/counter-sale/admin/orders/${id}/regenerate-bill`, { companyName });
+  return response.data;
+};
+
+/**
+ * Delete a counter sale ORDER (with stock restore + credit reversal)
+ * Only allowed when no payment and no bill cancellation
+ */
+export const deleteCounterSaleOrder = async (id, reason = '') => {
+  const response = await api.delete(`/counter-sale/admin/orders/${id}/delete`, { data: { reason } });
   return response.data;
 };
 
@@ -147,5 +156,6 @@ export default {
   approveCounterSaleOrder,
   markOrderPaid,
   downloadOrderBillPdf,
-  regenerateOrderBillPdf
+  regenerateOrderBillPdf,
+  deleteCounterSaleOrder
 };

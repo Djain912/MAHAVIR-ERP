@@ -35,7 +35,7 @@ if (!fs.existsSync(billsDir)) {
  * Bill fits within ~50% of A4 page for small orders (< 8 items)
  * Expands for larger orders automatically
  */
-const generateCounterSaleBillPDF = async (order, customer) => {
+const generateCounterSaleBillPDF = async (order, customer, companyName = 'MAHAVIR ENTERPRISE') => {
   return new Promise((resolve, reject) => {
     try {
       // Validate input
@@ -84,11 +84,16 @@ const generateCounterSaleBillPDF = async (order, customer) => {
       const fmtAmt = (n) => `Rs.${Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
 
       // ============ HEADER ============
+      const COMPANY  = (companyName || 'MAHAVIR ENTERPRISE').toUpperCase();
+      const SUBTITLE = COMPANY === 'CRATE EASY' ? '' : 'Your Trusted Coca-Cola Distributor';
       doc.rect(LM, y, CW, 44).stroke('#000');
+      const nameY = SUBTITLE ? y + 7 : y + 15; // centre vertically when no subtitle
       doc.fontSize(16).font('Helvetica-Bold').fillColor('#000')
-        .text('MAHAVIR ENTERPRISE', LM, y + 7, { align: 'center', width: CW });
-      doc.fontSize(8.5).font('Helvetica')
-        .text('Your Trusted Coca-Cola Distributor', LM, y + 28, { align: 'center', width: CW });
+        .text(COMPANY, LM, nameY, { align: 'center', width: CW });
+      if (SUBTITLE) {
+        doc.fontSize(8.5).font('Helvetica')
+          .text(SUBTITLE, LM, y + 28, { align: 'center', width: CW });
+      }
       y += 49;
 
       // Invoice title bar — border only, no dark fill
@@ -97,38 +102,40 @@ const generateCounterSaleBillPDF = async (order, customer) => {
         .text('COUNTER SALE INVOICE', LM, y + 4, { align: 'center', width: CW });
       y += 22;
 
-      // Invoice details row  — 4 columns: Invoice No | Date+Time | Status | Type
-      const c1 = LM, c2 = LM + 135, c3 = LM + 310, c4 = LM + 415;
-      doc.fontSize(7.5).font('Helvetica-Bold').fillColor('#000');
-      doc.text('Invoice No:', c1, y);
-      doc.text('Date & Time:', c2, y);
-      doc.text('Status:', c3, y);
-      doc.text('Type:', c4, y);
-
+      // ── Single info row: Invoice No | Date & Time | Type | Phone | BILL TO ──
       const orderDt = new Date(order.approvedAt || order.createdAt);
       const dateStr = orderDt.toLocaleDateString('en-IN');
       const timeStr = orderDt.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+      const custType  = customer.customerType || order.customerType || 'Customer';
+      const billToName = customer.name || order.customerName || 'Walk-in Customer';
+      const phone      = customer.phone || order.customerPhone || 'N/A';
 
-      doc.font('Helvetica').fontSize(7.5).fillColor('#000');
-      doc.text(order.orderNumber, c1, y + 10);
-      doc.text(`${dateStr}  ${timeStr}`, c2, y + 10);
+      const ROW_Y = y + 5;
+      const FS = 7.5;
 
-      const status = order.paymentStatus || 'Unpaid';
-      doc.fontSize(7.5).font('Helvetica-Bold').fillColor('#000').text(status.toUpperCase(), c3, y + 10);
+      // Column x positions within the 535px row
+      const col1 = LM + 4;   // Invoice No
+      const col2 = LM + 138; // Date & Time
+      const col3 = LM + 305; // Type
+      const col4 = LM + 375; // Phone
+      const col5 = LM + 455; // BILL TO
 
-      const custType = customer.customerType || order.customerType || 'Customer';
-      doc.fontSize(7.5).font('Helvetica-Bold').fillColor('#000').text(custType, c4, y + 10);
-      y += 26;
+      // Bold labels
+      doc.fontSize(FS).font('Helvetica-Bold').fillColor('#000');
+      doc.text('Invoice No:',  col1, ROW_Y);
+      doc.text('Date & Time:', col2, ROW_Y);
+      doc.text('Type:',        col3, ROW_Y);
+      doc.text('Phone:',       col4, ROW_Y);
+      doc.text('BILL TO:',     col5, ROW_Y);
 
-      // Customer box — Phone extreme left, BILL TO: Name on one line on the right
-      doc.rect(LM, y, CW, 28).stroke('#000');
-      // Phone on the far left
-      doc.fontSize(7.5).font('Helvetica-Bold').fillColor('#000').text('Phone:', LM + 5, y + 10);
-      doc.font('Helvetica').fillColor('#000').text(`${customer.phone || order.customerPhone || 'N/A'}`, LM + 42, y + 10);
-      // BILL TO: Name — single line on the far right
-      const billToName = `${customer.name || order.customerName || 'Walk-in Customer'}`;
-      doc.fontSize(8.5).font('Helvetica-Bold').fillColor('#000').text(`BILL TO: ${billToName}`, LM + CW - 270, y + 9, { width: 265, align: 'right' });
-      y += 33;
+      // Normal values
+      doc.font('Helvetica').fontSize(FS).fillColor('#000');
+      doc.text(order.orderNumber,            col1 + 52, ROW_Y);
+      doc.text(`${dateStr} ${timeStr}`,      col2 + 57, ROW_Y);
+      doc.font('Helvetica-Bold').fillColor('#000').text(custType,    col3 + 27, ROW_Y);
+      doc.font('Helvetica').fillColor('#000').text(phone,            col4 + 34, ROW_Y);
+      doc.font('Helvetica-Bold').fillColor('#000').text(billToName,  col5 + 40, ROW_Y);
+      y += 22;
 
       // ============ ITEMS TABLE ============
       const tc = {
@@ -161,7 +168,6 @@ const generateCounterSaleBillPDF = async (order, customer) => {
         const amount = qty * price;
         totalQty += qty;
 
-        if (rowIdx % 2 === 0) doc.rect(LM, y, CW, 14).fill('#f0f0f0');
         doc.fontSize(8).font('Helvetica').fillColor('#000');
         doc.text((rowIdx + 1).toString(),                       tc.sno + 3,  y + 3);
         doc.text((item.productCode || '-').substring(0, 14),    tc.code,     y + 3);
@@ -189,7 +195,6 @@ const generateCounterSaleBillPDF = async (order, customer) => {
           const price  = item.pricePerUnit || item.price || 0;
           const amount = qty * price;
 
-          if (rowIdx % 2 === 0) doc.rect(LM, y, CW, 14).fill('#f0f0f0');
           doc.fontSize(8).font('Helvetica').fillColor('#000');
           doc.text((rowIdx + 1).toString(),                             tc.sno + 3,  y + 3);
           doc.text((item.productCode || item.itemCode || '-').substring(0, 14), tc.code, y + 3);
@@ -844,6 +849,7 @@ export const getAllOrders = async (req, res) => {
 
     const query = {};
     if (status) query.status = status;
+    else query.status = { $ne: 'Deleted' }; // never show deleted orders unless explicitly requested
     if (paymentStatus) query.paymentStatus = paymentStatus;
     if (whoCreated) query.whoCreated = whoCreated;
 
@@ -1935,7 +1941,8 @@ export const regenerateBillPdf = async (req, res) => {
 
     // Generate new PDF
     const customer = order.customerId;
-    const billPdf = await generateCounterSaleBillPDF(order, customer);
+    const companyName = req.body?.companyName || 'MAHAVIR ENTERPRISE';
+    const billPdf = await generateCounterSaleBillPDF(order, customer, companyName);
     
     order.billPdfPath = billPdf.relativePath;
     order.billPdfFileName = billPdf.fileName;
@@ -2460,51 +2467,79 @@ export const deleteOrder = async (req, res) => {
       return res.status(400).json({ success: false, message: `Cannot delete this bill — payment already recorded (₹${Math.max(totalPaid, order.paidAmount || 0)})` });
     }
 
+    // Block deletion if any bill cancellation has been applied
+    const billCancelExists = await CashCollection.findOne({
+      $or: [
+        { 'billCancelledAllocations.counterSaleOrderId': order._id.toString() },
+        { 'billCancelledAllocations.orderNumber': order.orderNumber }
+      ]
+    }).select('_id').lean();
+    if (billCancelExists) {
+      return res.status(400).json({ success: false, message: 'Cannot delete this bill — a bill cancellation has already been applied against it. Reverse the cancellation first.' });
+    }
+
     if (order.driverLoadId || order.assignedDriver || (order.deliveryStatus && order.deliveryStatus !== 'NotAssigned')) {
       return res.status(400).json({ success: false, message: 'Cannot delete this bill — it is assigned to a driver. Remove from dispatch first.' });
     }
 
     const warnings = [];
 
-    // Reverse credit entries if order was approved
+    // Clean-delete credit entries if order was approved:
+    //   1. Hard-delete all CreditLedger rows for this order number
+    //   2. Remove the matching 'Credit Given' transaction from CreditManagement.transactions
+    //      and subtract totalCreditGiven so outstandingBalance drops back cleanly
     if (order.status === 'Approved' && order.totalAmount > 0) {
       const customer = order.customerId;
       const partyId = customer?.originalCustomerId || customer?._id;
       const partyType = customer?.customerType;
       if (partyId && partyType) {
+        // 1. Delete CreditLedger entries for this order
+        // Match by invoiceNumber OR by customerId+description containing the order number
         try {
-          await creditService.addCreditTransaction(partyType, partyId, {
-            transactionType: 'bill_cancelled',
-            amount: order.totalAmount,
-            remarks: `Bill Deleted - ${order.orderNumber}${reason ? ': ' + reason : ''}`,
-            referenceType: 'CounterSaleOrder',
-            referenceId: order._id
-          }, req.user._id);
+          const deleted = await CreditLedger.deleteMany({
+            $or: [
+              { invoiceNumber: order.orderNumber },
+              { customerId: partyId, description: { $regex: order.orderNumber, $options: 'i' } }
+            ]
+          });
+          console.log(`🗑️ Deleted ${deleted.deletedCount} CreditLedger entries for ${order.orderNumber}`);
         } catch (err) {
-          console.error('Credit reversal failed:', err);
-          warnings.push(`Credit reversal failed: ${err.message}`);
+          console.error('CreditLedger delete failed:', err);
+          warnings.push(`CreditLedger delete failed: ${err.message}`);
         }
 
+        // 2. Remove transaction from CreditManagement and recalculate totals
         try {
-          await createLedgerEntry({
-            customerId: partyId,
-            customerName: customer.name || order.customerName,
-            customerType: partyType,
-            transactionType: 'BILL_CANCELLED',
-            amount: -order.totalAmount,
-            invoiceNumber: order.orderNumber,
-            invoiceDate: order.approvedAt || order.createdAt,
-            paymentMode: null,
-            source: 'COUNTER_SALE_BILL_CANCEL',
-            description: `Bill Deleted - ${order.orderNumber}`,
-            createdBy: req.user._id
-          });
+          const creditRecord = await CreditManagement.findOne({ partyId });
+          if (creditRecord) {
+            // Remove any transactions whose remarks mention this order number
+            // (transactions are stored with remarks like "Counter Sale Order CS-XXXXXX - Admin Created")
+            // Also remove any stale bill_cancelled entries for this order
+            const before = creditRecord.transactions.length;
+            creditRecord.transactions = creditRecord.transactions.filter(t => {
+              const remarksMentionsOrder = t.remarks?.includes(order.orderNumber);
+              return !remarksMentionsOrder;
+            });
+            const removed = before - creditRecord.transactions.length;
+
+            // Recalculate totals from remaining transactions to avoid rounding/accumulation errors
+            creditRecord.totalCreditGiven = creditRecord.transactions
+              .filter(t => t.transactionType === 'Credit Given' || t.transactionType === 'Credit Adjustment')
+              .reduce((s, t) => s + (t.amount || 0), 0);
+            creditRecord.totalPaymentReceived = creditRecord.transactions
+              .filter(t => t.transactionType === 'Payment Received')
+              .reduce((s, t) => s + (t.amount || 0), 0);
+            creditRecord.outstandingBalance = creditRecord.totalCreditGiven - creditRecord.totalPaymentReceived;
+            creditRecord.modifiedBy = req.user._id;
+            await creditRecord.save();
+            console.log(`✅ CreditManagement updated: removed ${removed} transaction(s), recalculated totals (creditGiven=${creditRecord.totalCreditGiven}, paid=${creditRecord.totalPaymentReceived}, outstanding=${creditRecord.outstandingBalance})`);
+          }
         } catch (err) {
-          console.error('Ledger entry creation failed:', err);
-          warnings.push(`Ledger entry creation failed: ${err.message}`);
+          console.error('CreditManagement update failed:', err);
+          warnings.push(`CreditManagement update failed: ${err.message}`);
         }
       } else {
-        warnings.push('Customer info missing; credit reversal skipped');
+        warnings.push('Customer info missing; credit cleanup skipped');
       }
     }
 

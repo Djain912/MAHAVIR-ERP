@@ -22,6 +22,10 @@ const AdminOrderDetail = ({ admin }) => {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [downloadingBill, setDownloadingBill] = useState(false);
+  const [showCompanyPicker, setShowCompanyPicker] = useState(false); // company name selection for bill
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deleteReason, setDeleteReason] = useState('');
+  const [deletingOrder, setDeletingOrder] = useState(false);
 
   // Editing states
   const [editMode, setEditMode] = useState(false);
@@ -299,14 +303,14 @@ const AdminOrderDetail = ({ admin }) => {
   };
 
   // Regenerate Bill PDF
-  const handleRegenerateBill = async () => {
+  const handleRegenerateBill = async (companyName = 'MAHAVIR ENTERPRISE') => {
     try {
       setDownloadingBill(true);
       setError('');
       
       await axios.post(
         `/api/counter-sale/admin/orders/${orderId}/regenerate-bill`,
-        {},
+        { companyName },
         { headers: { Authorization: `Bearer ${admin.token}` } }
       );
       
@@ -320,6 +324,33 @@ const AdminOrderDetail = ({ admin }) => {
       console.error('Regenerate bill error:', err);
       setError('Failed to regenerate bill');
       setDownloadingBill(false);
+    }
+  };
+
+  // Delete Order (stock restore + credit reversal)
+  const handleDeleteOrder = async () => {
+    try {
+      setDeletingOrder(true);
+      setError('');
+      const response = await axios.delete(
+        `/api/counter-sale/admin/orders/${orderId}/delete`,
+        {
+          data: { reason: deleteReason || 'Deleted by admin' },
+          headers: { Authorization: `Bearer ${admin.token}` }
+        }
+      );
+      setShowDeleteModal(false);
+      if (response.data.warnings?.length) {
+        setError('Deleted with warnings: ' + response.data.warnings.join(', '));
+      }
+      setSuccess('Order deleted. Stock restored.');
+      setTimeout(() => navigate('/admin/dashboard'), 1500);
+    } catch (err) {
+      const msg = err.response?.data?.message || err.message || 'Delete failed';
+      setError(msg);
+      setShowDeleteModal(false);
+    } finally {
+      setDeletingOrder(false);
     }
   };
 
@@ -551,7 +582,7 @@ const AdminOrderDetail = ({ admin }) => {
 
           {order.status === 'Approved' && (
             <div className="flex gap-2">
-              <button
+              {/* <button
                 onClick={handleDownloadBill}
                 disabled={downloadingBill}
                 className="flex-1 py-2.5 bg-gray-100 text-gray-700 rounded-xl font-medium text-sm flex items-center justify-center gap-1.5 active:scale-[0.98] transition-transform disabled:opacity-50"
@@ -567,15 +598,16 @@ const AdminOrderDetail = ({ admin }) => {
                   </svg>
                 )}
                 Bill
-              </button>
+              </button> */}
               <button
-                onClick={handleRegenerateBill}
+                onClick={() => setShowCompanyPicker(true)}
                 disabled={downloadingBill}
                 className="py-2.5 px-4 bg-gray-100 text-gray-700 rounded-xl font-medium text-sm flex items-center justify-center gap-1.5 active:scale-[0.98] transition-transform disabled:opacity-50"
               >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                </svg>
+                Bill
+                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                  </svg>                                          
               </button>
               {(order.paymentStatus === 'Credited' || order.paymentStatus === 'Partial') && (
                 <button
@@ -607,6 +639,23 @@ const AdminOrderDetail = ({ admin }) => {
               </svg>
               Payment Complete
             </div>
+          )}
+
+          {/* Delete Order button — only when no payment and no bill cancellation */}
+          {order.status !== 'Deleted' &&
+            ['Pending', 'Approved'].includes(order.status) &&
+            !((order.paymentDetails || []).reduce((s, p) => s + (p.amount || 0), 0) > 0) &&
+            !(parseFloat(order.totalBillCancelAmount || 0) > 0) &&
+            !order.driverLoadId && !order.assignedDriver && (
+            <button
+              onClick={() => { setDeleteReason(''); setShowDeleteModal(true); }}
+              className="w-full py-2.5 border border-red-300 text-red-600 rounded-xl font-medium text-sm flex items-center justify-center gap-2 active:scale-[0.98] transition-transform hover:bg-red-50 mt-1"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+              </svg>
+              Delete Order (Restore Stock)
+            </button>
           )}
         </div>
       </div>
@@ -853,6 +902,75 @@ const AdminOrderDetail = ({ admin }) => {
                 ) : (
                   `Submit ₹${(chequePayment.selected ? chequePayment.amount : cashPayment.amount || 0).toFixed(0)} ${chequePayment.selected ? 'Cheque' : 'Cash'}`
                 )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Confirmation Modal */}
+      {showDeleteModal && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50">
+          <div className="bg-white rounded-2xl shadow-2xl p-6 w-80 mx-4">
+            <div className="flex items-center gap-3 mb-3">
+              <div className="w-10 h-10 bg-red-100 rounded-xl flex items-center justify-center flex-shrink-0">
+                <svg xmlns="http://www.w3.org/2000/svg" className="w-5 h-5 text-red-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-gray-900">Delete Order?</h3>
+                <p className="text-xs text-gray-500">This will restore stock and reverse credit entries.</p>
+              </div>
+            </div>
+            <textarea
+              className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm mb-4 resize-none focus:outline-none focus:ring-1 focus:ring-gray-300"
+              rows={2}
+              placeholder="Reason (optional)"
+              value={deleteReason}
+              onChange={e => setDeleteReason(e.target.value)}
+            />
+            <div className="flex gap-2">
+              <button
+                onClick={() => setShowDeleteModal(false)}
+                className="flex-1 py-2.5 border border-gray-200 rounded-xl text-sm font-medium text-gray-700"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleDeleteOrder}
+                disabled={deletingOrder}
+                className="flex-1 py-2.5 bg-red-600 text-white rounded-xl text-sm font-medium disabled:opacity-60"
+              >
+                {deletingOrder ? 'Deleting...' : 'Yes, Delete'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Company Name Picker for Bill Generation */}
+      {showCompanyPicker && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+          <div className="bg-white rounded-2xl shadow-2xl p-6 w-72 mx-4">
+            <h3 className="text-sm font-bold text-gray-900 mb-1 text-center">Generate Bill</h3>
+            <p className="text-xs text-gray-500 text-center mb-5">Select company name for the bill header</p>
+            <div className="flex flex-col gap-3">
+              {['MAHAVIR ENTERPRISE', 'CRATE EASY'].map(company => (
+                <button
+                  key={company}
+                  onClick={() => {
+                    setShowCompanyPicker(false);
+                    handleRegenerateBill(company);
+                  }}
+                  className="w-full px-4 py-3 bg-gray-900 text-white rounded-xl text-sm font-semibold active:scale-[0.98] transition-transform"
+                >
+                  {company}
+                </button>
+              ))}
+              <button
+                onClick={() => setShowCompanyPicker(false)}
+                className="w-full px-4 py-2 text-sm text-gray-500"
+              >
+                Cancel
               </button>
             </div>
           </div>

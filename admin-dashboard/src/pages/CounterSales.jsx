@@ -10,6 +10,7 @@ import {
   getDailySummary,
   getAvailableProducts,
   deleteCounterSale,
+  deleteCounterSaleOrder,
   getCounterSaleOrders,
   getCounterSaleOrderById,
   approveCounterSaleOrder,
@@ -57,6 +58,8 @@ export default function CounterSales() {
   const [showApproveModal, setShowApproveModal] = useState(false);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [showDetailsModal, setShowDetailsModal] = useState(false);
+  const [companyPickerOrderId, setCompanyPickerOrderId] = useState(null); // for bill company selection
+  const [deletingOrderId, setDeletingOrderId] = useState(null); // order being deleted
   const [approveData, setApproveData] = useState({ items: [], notes: '' });
   const [paymentData, setPaymentData] = useState({ 
     paymentType: 'Cash', 
@@ -289,7 +292,34 @@ export default function CounterSales() {
     }
   };
 
-  // Order approval handlers
+  const handleDeleteOrder = async (order) => {
+    const totalPaid = (order.paymentDetails || []).reduce((s, p) => s + (p.amount || 0), 0);
+    if (totalPaid > 0) {
+      alert(`Cannot delete — payment of ₹${totalPaid} already recorded.`);
+      return;
+    }
+    if (order.totalBillCancelAmount > 0) {
+      alert('Cannot delete — a bill cancellation has already been applied.');
+      return;
+    }
+    const reason = window.prompt(`Delete order ${order.orderNumber}?\n\nEnter a reason (optional):`, '');
+    if (reason === null) return; // user pressed Cancel
+    try {
+      setLoading(true);
+      const result = await deleteCounterSaleOrder(order._id, reason);
+      if (result.warnings?.length) alert(`Order deleted with warnings:\n${result.warnings.join('\n')}`);
+      else alert(`Order ${order.orderNumber} deleted. Stock restored.`);
+      setShowDetailsModal(false);
+      fetchOrders();
+    } catch (err) {
+      const msg = err.response?.data?.message || err.message || 'Delete failed';
+      alert(`Error: ${msg}`);
+    } finally {
+      setLoading(false);
+      setDeletingOrderId(null);
+    }
+  };
+
   const handleOpenApprove = async (order) => {
     setSelectedOrder(order);
     
@@ -360,10 +390,10 @@ export default function CounterSales() {
     }
   };
 
-  const handleRegenerateBill = async (orderId) => {
+  const handleRegenerateBill = async (orderId, companyName) => {
     try {
       setLoading(true);
-      await regenerateOrderBillPdf(orderId);
+      await regenerateOrderBillPdf(orderId, companyName);
       alert('Bill regenerated successfully!');
       // Open in new tab after regeneration
       await downloadOrderBillPdf(orderId);
@@ -386,10 +416,10 @@ export default function CounterSales() {
       console.warn('Could not fetch fresh order data for payment modal:', e.message);
     }
     setSelectedOrder(order);
-    // Calculate already paid amount (paymentDetails) + bill cancellations
+    // Calculate already paid amount from paymentDetails.
+    // NOTE: totalAmount already reflects bill cancellations — do NOT subtract billCancel again.
     const paidAmount = (order.paymentDetails || []).reduce((sum, p) => sum + (p.amount || 0), 0);
-    const billCancelAmt = parseFloat(order.totalBillCancelAmount || 0);
-    const pendingAmount = (order.totalAmount || 0) - paidAmount - billCancelAmt;
+    const pendingAmount = (order.totalAmount || 0) - paidAmount;
     
     setPaymentData({
       paymentType: 'Cash',
@@ -416,12 +446,12 @@ export default function CounterSales() {
     return (order?.paymentDetails || []).reduce((sum, p) => sum + (p.amount || 0), 0);
   };
 
-  // Helper function to calculate pending amount (deducts payments AND bill cancellations)
+  // Helper function to calculate pending amount.
+  // NOTE: order.totalAmount already reflects bill cancellations, so we only subtract actual payments.
   const calculatePendingAmount = (order) => {
     const total = order?.totalAmount || 0;
     const paid = calculatePaidAmount(order);
-    const billCancel = parseFloat(order?.totalBillCancelAmount || 0);
-    return Math.max(0, total - paid - billCancel);
+    return Math.max(0, total - paid);
   };
 
   // Helper function to calculate denomination total for payment (notes + coins)
@@ -503,19 +533,18 @@ export default function CounterSales() {
   };
 
   // Compute effective paymentStatus.
-  // The backend now computes this correctly via CreditLedger lookups (both BILL_CANCELLED + CREDIT_RECEIVED).
-  // This frontend helper acts as a secondary safety net: it can only UPGRADE status (Credited→Partial/Paid,
-  // Partial→Paid) but never downgrade — so we never overwrite a correct backend 'Paid' with 'Partial'.
+  // IMPORTANT: order.totalAmount already reflects any bill cancellations (it is reduced at the time
+  // of cancellation). So we must NOT add billCancel to the accounted amount — doing so double-counts it.
+  // Only actual payments (paymentDetails) are compared against totalAmount.
+  // The backend computes this correctly; this frontend helper only upgrades (never downgrades) status.
   const getEffectivePaymentStatus = (order) => {
     const backendStatus = order?.paymentStatus || 'Credited';
-    if (backendStatus === 'Paid') return 'Paid'; // Trust backend — never downgrade
     const total = order?.totalAmount || 0;
     if (total <= 0) return backendStatus;
     const paid = (order?.paymentDetails || []).reduce((sum, p) => sum + (parseFloat(p?.amount) || 0), 0);
-    const billCancel = parseFloat(order?.totalBillCancelAmount || 0);
-    const accounted = paid + billCancel;
-    if (accounted >= total) return 'Paid';
-    if (accounted > 0) return 'Partial';
+    // Do NOT add billCancel — totalAmount is already reduced by cancellations
+    if (paid >= total) return 'Paid';
+    if (paid > 0) return 'Partial';
     return backendStatus;
   };
 
@@ -754,13 +783,29 @@ export default function CounterSales() {
                                   <FaFilePdf size={14} />
                                 </button> */}
                                 <button
-                                  onClick={() => handleRegenerateBill(order._id)}
+                                  onClick={() => setCompanyPickerOrderId(order._id)}
                                   className="p-1.5 text-xs font-medium text-gray-600 hover:text-gray-800 hover:bg-gray-50 rounded-lg transition-colors"
-                                  title="Regenerate Bill"
+                                  title="Generate Bill"
                                 >
                                   <FaFilePdf size={14} />
                                 </button>
                               </>
+                            )}
+                            {/* Delete button — only when no payment, no bill cancel, not driver-assigned */}
+                            {order.status !== 'Deleted' &&
+                              ['Pending','Approved'].includes(order.status) &&
+                              !((order.paymentDetails||[]).reduce((s,p)=>s+(p.amount||0),0) > 0) &&
+                              !(order.totalBillCancelAmount > 0) &&
+                              !order.driverLoadId && !order.assignedDriver && (
+                              <button
+                                onClick={() => handleDeleteOrder(order)}
+                                className="p-1.5 text-xs font-medium text-red-500 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors"
+                                title="Delete Order (restore stock)"
+                              >
+                                <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                  <path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                </svg>
+                              </button>
                             )}
                           </div>
                         </td>
@@ -1663,7 +1708,10 @@ export default function CounterSales() {
                   </Button> */}
                   <Button 
                     variant="success"
-                    onClick={() => handleRegenerateBill(selectedOrder._id)}
+                    onClick={() => {
+                        setShowDetailsModal(false);
+                        setCompanyPickerOrderId(selectedOrder._id);
+                      }}
                   >
                     <FaFilePdf className="mr-2" size={12} />
                     Download Bill
@@ -1679,6 +1727,20 @@ export default function CounterSales() {
                       Record Payment
                     </Button>
                   )}
+                  {/* Delete button in detail modal */}
+                  {selectedOrder && selectedOrder.status !== 'Deleted' &&
+                    ['Pending','Approved'].includes(selectedOrder.status) &&
+                    !((selectedOrder.paymentDetails||[]).reduce((s,p)=>s+(p.amount||0),0) > 0) &&
+                    !(selectedOrder.totalBillCancelAmount > 0) &&
+                    !selectedOrder.driverLoadId && !selectedOrder.assignedDriver && (
+                    <Button
+                      variant="danger"
+                      onClick={() => handleDeleteOrder(selectedOrder)}
+                    >
+                      <svg xmlns="http://www.w3.org/2000/svg" className="w-3 h-3 mr-1.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                      Delete Order
+                    </Button>
+                  )}
                 </>
               )}
               <Button variant="secondary" onClick={() => setShowDetailsModal(false)}>
@@ -1688,6 +1750,37 @@ export default function CounterSales() {
           </div>
         )}
       </Modal>
+
+      {/* Company Name Picker for Bill Generation */}
+      {companyPickerOrderId && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50">
+          <div className="bg-white rounded-2xl shadow-2xl p-6 w-72">
+            <h3 className="text-sm font-bold text-gray-900 mb-1 text-center">Generate Bill</h3>
+            <p className="text-xs text-gray-500 text-center mb-5">Select company name for the bill header</p>
+            <div className="flex flex-col gap-3">
+              {['MAHAVIR ENTERPRISE', 'CRATE EASY'].map(company => (
+                <button
+                  key={company}
+                  onClick={() => {
+                    const id = companyPickerOrderId;
+                    setCompanyPickerOrderId(null);
+                    handleRegenerateBill(id, company);
+                  }}
+                  className="w-full px-4 py-3 bg-gray-900 text-white rounded-xl text-sm font-semibold hover:bg-gray-700 transition-colors"
+                >
+                  {company}
+                </button>
+              ))}
+              <button
+                onClick={() => setCompanyPickerOrderId(null)}
+                className="w-full px-4 py-2 text-sm text-gray-500 hover:text-gray-700 transition-colors"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

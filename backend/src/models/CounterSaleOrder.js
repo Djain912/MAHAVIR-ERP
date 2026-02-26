@@ -48,7 +48,7 @@ const counterSaleOrderSchema = new mongoose.Schema({
   lastPaymentMode: String,
   status: {
     type: String,
-    enum: ['Pending', 'Approved', 'Cancelled'],
+    enum: ['Pending', 'Approved', 'Cancelled', 'Deleted'],
     default: 'Pending'
   },
   paymentStatus: {

@@ -16,8 +16,8 @@ export default function DriverCollectionsManagement() {
   const [filters, setFilters] = useState({
     driverId: '',
     status: '',
-    startDate: new Date().toLocaleDateString('en-CA'),
-    endDate: new Date().toLocaleDateString('en-CA'),
+    startDate: '',
+    endDate: '',
     searchTerm: ''
   });
 
