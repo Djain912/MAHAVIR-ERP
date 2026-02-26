@@ -36,7 +36,7 @@ export const createDriverDispatch = async (dispatchData) => {
     }
     
     // Verify driver exists and is active
-    const driver = await Driver.findById(driverId);
+    const driver = await Driver.findById(driverId).lean();
     if (!driver) {
       throw new Error('Driver not found');
     }
@@ -262,7 +262,8 @@ export const getActiveDispatchForDriver = async (driverId) => {
     .lean();
   
   const cashDenominations = await CashDenomination.find({ dispatchId: dispatch._id })
-    .sort({ noteValue: -1 });
+    .sort({ noteValue: -1 })
+    .lean();
   
   return {
     ...dispatch.toObject(),

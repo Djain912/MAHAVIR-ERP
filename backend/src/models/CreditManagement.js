@@ -182,6 +182,11 @@ const creditManagementSchema = new mongoose.Schema({
 creditManagementSchema.index({ partyType: 1, partyId: 1 }, { unique: true });
 creditManagementSchema.index({ creditStatus: 1, outstandingBalance: -1 });
 creditManagementSchema.index({ partyName: 'text', partyCode: 'text' });
+creditManagementSchema.index({ outstandingBalance: -1, creditStatus: 1 }); // Top debtors sort (getTopDebtors)
+creditManagementSchema.index({ partyType: 1, creditStatus: 1 }); // Filter Retailer/Wholesaler by status
+creditManagementSchema.index({ lastCreditDate: -1 }); // Recent credit activity
+creditManagementSchema.index({ lastPaymentDate: -1 }); // Recent payment activity
+creditManagementSchema.index({ daysPastDue: -1, creditStatus: 1 }); // Overdue sorting
 
 // Pre-save middleware to calculate outstanding balance
 creditManagementSchema.pre('save', function(next) {

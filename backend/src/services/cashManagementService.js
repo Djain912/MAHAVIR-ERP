@@ -97,7 +97,8 @@ export const getCashEntryById = async (entryId) => {
   return await CashManagement.findById(entryId)
     .populate('retailerId')
     .populate('driverId')
-    .populate('collectionId');
+    .populate('collectionId')
+    .lean();
 };
 
 /**

@@ -889,7 +889,12 @@ export const getAllOrders = async (req, res) => {
       const paidInPaymentDetails = (order.paymentDetails || []).reduce((sum, p) => sum + (parseFloat(p?.amount) || 0), 0);
       const cancelledSoFar = cancelByOrderNumber[order.orderNumber] || 0;
       const ledgerAccounted = ledgerAccountedByOrder[order.orderNumber] || 0;
-      const totalAccounted = Math.max(paidInPaymentDetails + cancelledSoFar, ledgerAccounted);
+      // CRITICAL FIX: cancelledSoFar reduces what is OWED, it is NOT a payment received.
+      // order.totalAmount already reflects any applied cancellations (reduced at order creation/update).
+      // So we must only count actual CREDIT_RECEIVED amounts against totalAmount.
+      // ledgerAccounted = BILL_CANCELLED + CREDIT_RECEIVED, so subtract cancel to get just received.
+      const ledgerCreditReceived = ledgerAccounted - cancelledSoFar; // CREDIT_RECEIVED only from ledger
+      const totalAccounted = Math.max(paidInPaymentDetails, ledgerCreditReceived);
       const total = order.totalAmount || 0;
       let effectivePaymentStatus = order.paymentStatus;
       if (total > 0) {
@@ -1736,7 +1741,11 @@ export const getOrderById = async (req, res) => {
 
     // Compute effective paymentStatus covering all payment paths
     const paidInDetails = (order.paymentDetails || []).reduce((sum, p) => sum + (parseFloat(p?.amount) || 0), 0);
-    const totalAccounted = Math.max(paidInDetails + totalBillCancelAmount, ledgerTotalAccounted);
+    // CRITICAL FIX: totalBillCancelAmount reduces what is OWED, it is NOT a payment received.
+    // order.totalAmount already reflects applied cancellations. Only count actual receipts.
+    // ledgerTotalAccounted = BILL_CANCELLED + CREDIT_RECEIVED; subtract cancel to get just received.
+    const ledgerCreditReceived = ledgerTotalAccounted - totalBillCancelAmount;
+    const totalAccounted = Math.max(paidInDetails, ledgerCreditReceived);
     const orderTotal = order.totalAmount || 0;
     if (orderTotal > 0) {
       if (totalAccounted >= orderTotal) order.paymentStatus = 'Paid';

@@ -426,8 +426,8 @@ export const getCollectionDayWiseDetails = async (collectionId) => {
     
     // Fetch cheques and credit transactions in parallel — independent queries
     const [cheques, credits] = await Promise.all([
-      ChequeManagement.find({ collectionId }).select('chequeNumber amount status bankName depositDate'),
-      RetailerCreditLedger.find({ collectionId }).select('shopName transactionType amount transactionDate')
+      ChequeManagement.find({ collectionId }).select('chequeNumber amount status bankName depositDate').lean(),
+      RetailerCreditLedger.find({ collectionId }).select('shopName transactionType amount transactionDate').lean()
     ]);
     
     return {

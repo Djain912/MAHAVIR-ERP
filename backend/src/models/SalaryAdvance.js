@@ -153,6 +153,9 @@ const salaryAdvanceSchema = new mongoose.Schema({
 salaryAdvanceSchema.index({ employeeId: 1, status: 1 });
 salaryAdvanceSchema.index({ advanceDate: -1 });
 salaryAdvanceSchema.index({ status: 1, createdAt: -1 });
+salaryAdvanceSchema.index({ employeeId: 1, advanceDate: -1 }); // Employee's advance history sorted by date
+salaryAdvanceSchema.index({ employeeType: 1, status: 1 }); // All pending driver/loader advances
+salaryAdvanceSchema.index({ 'recoveryPlan.startMonth': 1, 'recoveryPlan.startYear': 1 }); // Recovery schedule queries
 
 // Pre-save middleware to set recovery plan defaults
 salaryAdvanceSchema.pre('save', function(next) {

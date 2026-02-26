@@ -75,7 +75,7 @@ export const updateRetailer = async (retailerId, updateData) => {
     retailerId,
     { ...updateData, updatedAt: Date.now() },
     { new: true, runValidators: true }
-  );
+  ).lean();
   
   if (!retailer) {
     throw new Error('Retailer not found');
@@ -92,7 +92,7 @@ export const deleteRetailer = async (retailerId) => {
     retailerId,
     { active: false, updatedAt: Date.now() },
     { new: true }
-  );
+  ).lean();
   
   if (!retailer) {
     throw new Error('Retailer not found');

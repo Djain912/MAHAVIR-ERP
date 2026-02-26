@@ -71,7 +71,7 @@ export const getAllWholesalers = async (filters = {}, page = 1, limit = 50) => {
  * Get wholesaler by ID
  */
 export const getWholesalerById = async (id) => {
-  const wholesaler = await Wholesaler.findById(id);
+  const wholesaler = await Wholesaler.findById(id).lean();
   if (!wholesaler) {
     throw new Error('Wholesaler not found');
   }
@@ -86,7 +86,7 @@ export const updateWholesaler = async (id, updateData) => {
     id,
     updateData,
     { new: true, runValidators: true }
-  );
+  ).lean();
   
   if (!wholesaler) {
     throw new Error('Wholesaler not found');

@@ -30,7 +30,7 @@ export const getAllCheques = async (req, res) => {
       source: req.query.source,
       page: parseInt(req.query.page) || 1,
       limit: parseInt(req.query.limit) || 50,
-      sortBy: req.query.sortBy || 'depositDate',
+      sortBy: req.query.sortBy || 'createdAt',
       sortOrder: req.query.sortOrder || 'desc'
     };
 

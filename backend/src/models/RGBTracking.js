@@ -211,6 +211,9 @@ rgbTrackingSchema.index({ pickListId: 1, driverId: 1 });
 rgbTrackingSchema.index({ date: -1 });
 rgbTrackingSchema.index({ status: 1 });
 rgbTrackingSchema.index({ driverId: 1, date: -1 });
+rgbTrackingSchema.index({ driverLoadId: 1 }); // Lookup RGB record by driver load
+rgbTrackingSchema.index({ cashCollectionId: 1 }); // Lookup RGB record by cash collection
+rgbTrackingSchema.index({ driverId: 1, status: 1 }); // Driver's pending/submitted RGB entries
 
 // Virtual for total penalty
 rgbTrackingSchema.virtual('totalPenalty').get(function() {

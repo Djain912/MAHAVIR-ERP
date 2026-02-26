@@ -120,6 +120,8 @@ const wholesalerSchema = new mongoose.Schema({
 wholesalerSchema.index({ name: 1 });
 wholesalerSchema.index({ active: 1 });
 wholesalerSchema.index({ city: 1, state: 1 });
+wholesalerSchema.index({ active: 1, name: 1 }); // Active wholesaler list sorted by name
+wholesalerSchema.index({ name: 'text', businessName: 'text' }); // Full-text search
 
 const Wholesaler = mongoose.model('Wholesaler', wholesalerSchema);
 

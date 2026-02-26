@@ -102,6 +102,11 @@ attendanceSchema.index({ shift: 1 });
 // Index for salary range calculations (employeeId + date range, without shift key)
 attendanceSchema.index({ employeeId: 1, date: 1 });
 
+// Indexes for scaling — list Driver vs Loader records, filter by status
+attendanceSchema.index({ employeeType: 1, date: -1 }); // All Driver or Loader records by date
+attendanceSchema.index({ status: 1, date: -1 }); // Absent/present filter across date range
+attendanceSchema.index({ employeeId: 1, date: -1, status: 1 }); // Employee attendance with status filter
+
 // Static method to mark attendance (Two-shift support, multi-type)
 attendanceSchema.statics.markAttendance = async function(employeeId, date, status, markedBy, remarks = '', shift, employeeType = 'Driver') {
   if (!shift) {

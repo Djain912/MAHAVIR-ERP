@@ -108,7 +108,7 @@ export const searchProducts = async (searchTerm) => {
       { name: { $regex: searchTerm, $options: 'i' } },
       { size: { $regex: searchTerm, $options: 'i' } }
     ]
-  }).sort({ name: 1, size: 1 });
+  }).sort({ name: 1, size: 1 }).lean();
   
   return products;
 };

@@ -75,7 +75,7 @@ export const updateDriver = async (driverId, updateData) => {
     driverId,
     { ...updateData, updatedAt: Date.now() },
     { new: true, runValidators: true }
-  ).select('-password');
+  ).select('-password').lean();
   
   if (!driver) {
     throw new Error('Driver not found');
@@ -92,7 +92,7 @@ export const deleteDriver = async (driverId) => {
     driverId,
     { active: false, updatedAt: Date.now() },
     { new: true }
-  ).select('-password');
+  ).select('-password').lean();
   
   if (!driver) {
     throw new Error('Driver not found');

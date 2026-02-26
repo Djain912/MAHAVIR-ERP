@@ -33,7 +33,7 @@ export const importChequesFromSales = async () => {
         // Check if already imported
         const exists = await ChequeManagement.findOne({
           chequeNumber: cheque.chequeNumber
-        });
+        }).select('_id').lean();
         
         if (!exists) {
           await ChequeManagement.create([{
@@ -84,7 +84,7 @@ export const getAllCheques = async (filters = {}) => {
     source,
     page = 1,
     limit = 50,
-    sortBy = 'depositDate',
+    sortBy = 'createdAt',
     sortOrder = 'desc'
   } = filters;
 
@@ -736,7 +736,7 @@ export const createCheque = async (chequeData) => {
 
   // Verify sale exists if saleId provided
   if (chequeData.saleId) {
-    const sale = await Sale.findById(chequeData.saleId);
+    const sale = await Sale.findById(chequeData.saleId).select('_id').lean();
     if (!sale) {
       throw new Error('Sale not found');
     }
@@ -786,7 +786,8 @@ export const getChequeById = async (chequeId) => {
     .populate({
       path: 'statusHistory.changedBy',
       select: 'name'
-    });
+    })
+    .lean();
 
   if (!cheque) {
     throw new Error('Cheque not found');

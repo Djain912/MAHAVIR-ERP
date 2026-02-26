@@ -334,6 +334,9 @@ driverLoadSchema.index({ driverId: 1, scheduledDate: -1 }); // Driver's loads by
 driverLoadSchema.index({ pickListId: 1 }); // Picklist lookup
 driverLoadSchema.index({ 'counterSaleOrders.orderId': 1 }); // Counter sale lookup
 driverLoadSchema.index({ createdAt: -1 }); // Recent loads
+driverLoadSchema.index({ collectionId: 1 }); // Lookup load by cash collection
+driverLoadSchema.index({ driverId: 1, status: 1 }); // Driver's loads by status (active load check)
+driverLoadSchema.index({ status: 1, driverId: 1, scheduledDate: -1 }); // Full driver-status-date query
 
 const DriverLoad = mongoose.model('DriverLoad', driverLoadSchema);
 

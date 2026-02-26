@@ -189,7 +189,7 @@ const ChequeManagement = () => {
   const loadCheques = async () => {
     try {
       setLoading(true);
-      const data = await chequeService.getAllCheques({ ...filters, excludeBounced: 'true' });
+      const data = await chequeService.getAllCheques({ ...filters, excludeBounced: 'true', sortBy: 'createdAt', sortOrder: 'desc' });
       
       console.log('=== CHEQUE DEBUG ===');
       console.log('API Response:', data);

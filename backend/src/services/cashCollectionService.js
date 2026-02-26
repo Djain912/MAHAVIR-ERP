@@ -1471,24 +1471,26 @@ export const updateCashCollection = async (collectionId, updateData) => {
         
         // Update Credit Ledger if order was on credit
         if (order.paymentStatus === 'Credited' || order.paymentStatus === 'Partial') {
-          // Create a BILL_CANCELLED entry to reduce credit
-          const creditLedgerEntry = new CreditLedger({
-            customerId: order.customerId,
-            customerName: order.customerName || 'Counter Sale Customer',
-            customerType: 'Counter Sale',
-            transactionType: 'BILL_CANCELLED',
-            amount: -totalCancelAmount, // Negative = reduces outstanding credit
-            invoiceNumber: order.orderNumber,
-            invoiceDate: new Date(),
-            driverId: collection.driverId,
-            driverName: collection.driverName,
-            source: 'COUNTER_SALE',
-            collectionId: collection._id,
-            notes: `Bill cancellation for order ${order.orderNumber}. Items: ${items.map(i => `${i.productName} x${i.quantity}`).join(', ')}`
-          });
-          
-          await creditLedgerEntry.save();
-          console.log(`  💳 Credit Ledger updated: -₹${totalCancelAmount} for ${order.customerName}`);
+          // Create a BILL_CANCELLED entry to reduce credit (use createLedgerEntry so runningBalance is computed correctly)
+          try {
+            await createLedgerEntry({
+              customerId: order.customerId,
+              customerName: order.customerName || 'Counter Sale Customer',
+              customerType: 'Other', // Counter Sale customers use 'Other' to satisfy validation
+              transactionType: 'BILL_CANCELLED',
+              amount: -totalCancelAmount, // Negative = reduces outstanding credit
+              invoiceNumber: order.orderNumber,
+              invoiceDate: new Date(),
+              driverId: collection.driverId,
+              driverName: collection.driverName,
+              source: 'COUNTER_SALE',
+              collectionId: collection._id,
+              description: `Bill cancellation for order ${order.orderNumber}. Items: ${items.map(i => `${i.productName} x${i.quantity}`).join(', ')}`
+            });
+            console.log(`  💳 Credit Ledger updated: -₹${totalCancelAmount} for ${order.customerName}`);
+          } catch (ledgerError) {
+            console.error(`  ⚠️ CreditLedger BILL_CANCELLED failed for order ${order.orderNumber} (non-fatal):`, ledgerError.message);
+          }
         }
 
         // ========== UPDATE CREDIT MANAGEMENT (outstanding balance) ==========
@@ -2063,7 +2065,7 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
   }
 
   // Capture transaction history for bifurcation
-  const userDetails = await Driver.findById(updatedBy).select('name role');
+  const userDetails = await Driver.findById(updatedBy).select('name role').lean();
   
   const transactionEntry = {
     action: 'Bifurcated',
@@ -2376,24 +2378,26 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
           
           // Update Credit Ledger if order was on credit
           if (order.paymentStatus === 'Credited' || order.paymentStatus === 'Partial') {
-            // Create a BILL_CANCELLED entry to reduce credit
-            const creditLedgerEntry = new CreditLedger({
-              customerId: order.customerId,
-              customerName: order.customerName || 'Counter Sale Customer',
-              customerType: 'Counter Sale',
-              transactionType: 'BILL_CANCELLED',
-              amount: -totalCancelAmount, // Negative = reduces outstanding credit
-              invoiceNumber: order.orderNumber,
-              invoiceDate: new Date(),
-              driverId: updatedCollection.driverId,
-              driverName: updatedCollection.driverName,
-              source: 'COUNTER_SALE',
-              collectionId: updatedCollection._id,
-              notes: `Bill cancellation for order ${order.orderNumber}. Items: ${items.map(i => `${i.productName} x${i.quantity}`).join(', ')}`
-            });
-            
-            await creditLedgerEntry.save();
-            console.log(`  💳 Credit Ledger updated: -₹${totalCancelAmount} for ${order.customerName}`);
+            // Create a BILL_CANCELLED entry to reduce credit (use createLedgerEntry so runningBalance is computed correctly)
+            try {
+              await createLedgerEntry({
+                customerId: order.customerId,
+                customerName: order.customerName || 'Counter Sale Customer',
+                customerType: 'Other', // Counter Sale customers use 'Other' to satisfy validation
+                transactionType: 'BILL_CANCELLED',
+                amount: -totalCancelAmount, // Negative = reduces outstanding credit
+                invoiceNumber: order.orderNumber,
+                invoiceDate: new Date(),
+                driverId: updatedCollection.driverId,
+                driverName: updatedCollection.driverName,
+                source: 'COUNTER_SALE',
+                collectionId: updatedCollection._id,
+                description: `Bill cancellation for order ${order.orderNumber}. Items: ${items.map(i => `${i.productName} x${i.quantity}`).join(', ')}`
+              });
+              console.log(`  💳 Credit Ledger updated: -₹${totalCancelAmount} for ${order.customerName}`);
+            } catch (ledgerError) {
+              console.error(`  ⚠️ CreditLedger BILL_CANCELLED failed for order ${order.orderNumber} (non-fatal):`, ledgerError.message);
+            }
           }
 
           // ========== UPDATE CREDIT MANAGEMENT (outstanding balance) ==========
@@ -2931,30 +2935,11 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
           console.log(`   Customer: ${counterOrder.customerName}, Type: ${customerType}`);
           console.log(`   Cancel Amount: ₹${cancelledAmount}`);
 
-          // 1. Update CounterSaleOrder - add cancellation to payment details
-          // Bill cancellation reduces the effective total amount owed
-          if (!counterOrder.paymentDetails) {
-            counterOrder.paymentDetails = [];
-          }
-          counterOrder.paymentDetails.push({
-            paymentType: 'Credit', // Bill cancellation is treated as credit adjustment
-            amount: cancelledAmount,
-            paidAt: new Date(),
-            paidBy: updatedBy
-          });
-
-          // Calculate total paid + cancelled for this order
-          const totalAccountedFor = counterOrder.paymentDetails.reduce((sum, p) => sum + (p.amount || 0), 0);
-          
-          // Update payment status
-          if (totalAccountedFor >= counterOrder.totalAmount) {
-            counterOrder.paymentStatus = 'Paid';
-          } else if (totalAccountedFor > 0) {
-            counterOrder.paymentStatus = 'Partial';
-          }
-
-          await counterOrder.save();
-          console.log(`✅ Updated Counter Sale Order ${counterOrder.orderNumber}: Accounted ₹${totalAccountedFor}/${counterOrder.totalAmount}`);
+          // NOTE: Do NOT push cancelledAmount to paymentDetails and do NOT change paymentStatus here.
+          // The order's totalAmount already reflects the cancelled item (grand total from the bill).
+          // Adding the cancel amount as a "payment" would double-count it and falsely mark the order as Paid.
+          // CreditLedger and CreditManagement entries below handle the balance adjustment.
+          console.log(`📋 Bill cancellation for ${counterOrder.orderNumber}: ₹${cancelledAmount} — NOT adding to paymentDetails (already reflected in order totalAmount ₹${counterOrder.totalAmount})`);
 
           // 2. Update CreditManagement for the customer (deduct from outstanding)
           if (actualCustomerId) {

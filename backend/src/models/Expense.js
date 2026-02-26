@@ -132,6 +132,9 @@ expenseSchema.index({ createdBy: 1, date: -1 });
 expenseSchema.index({ status: 1 });
 // NEW: primary sort path for the list endpoint
 expenseSchema.index({ date: -1, createdAt: -1 });
+// Indexes for scaling — category filter + date sort, status filter + date sort
+expenseSchema.index({ category: 1, date: -1 }); // Category filter then date sort
+expenseSchema.index({ status: 1, date: -1 }); // Pending/approved filter with date sort
 
 // Virtual to calculate total from denominations
 expenseSchema.virtual('denominationTotal').get(function() {

@@ -111,6 +111,9 @@ productSchema.index({ active: 1 }); // Active products filtering
 productSchema.index({ name: 1 }); // Name-based search
 productSchema.index({ active: 1, name: 1, size: 1 }); // Active products sorted
 productSchema.index({ name: 'text', brandFullName: 'text' }); // Text search
+productSchema.index({ type: 1, active: 1 }); // Filter by type (RGB/PET/CAN/TETRA) + active
+productSchema.index({ brand: 1, active: 1 }); // Filter by brand + active
+productSchema.index({ code: 1, active: 1 }); // Active product lookup by code
 
 const Product = mongoose.model('Product', productSchema);
 
