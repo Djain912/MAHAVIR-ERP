@@ -22,6 +22,7 @@ export const driverValidation = {
   update: Joi.object({
     name: Joi.string().min(2).max(100),
     phone: Joi.string().pattern(/^[0-9]{10}$/),
+    password: Joi.string().min(6).optional(),
     role: Joi.string().valid('Admin', 'Supervisor', 'Driver'),
     active: Joi.boolean(),
     salary: Joi.number().min(0),

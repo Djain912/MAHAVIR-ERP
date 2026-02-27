@@ -48,6 +48,7 @@ import EmployeeManagement from './pages/EmployeeManagement';
 // Layout
 import Layout from './components/Layout';
 import DenomCalculator from './components/DenomCalculator';
+import MultiplyCalculator from './components/MultiplyCalculator';
 
 /**
  * Protected Route Component
@@ -60,6 +61,7 @@ function App() {
   return (
     <BrowserRouter>
       <DenomCalculator />
+      <MultiplyCalculator />
       <ToastContainer position="top-right" autoClose={3000} />
       <Routes>
         <Route path="/login" element={<Login />} />

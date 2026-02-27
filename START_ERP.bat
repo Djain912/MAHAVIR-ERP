@@ -1,4 +1,4 @@
-@echo off
+ṇ@echo off
 title MAHAVIR ERP - LAUNCHER
 color 0A
 
@@ -72,20 +72,20 @@ REM -------------------------------------------------------
 
 REM --- BACKEND  (nodemon on port 5000) ---
 start "MAHAVIR - BACKEND  (port 5000)" cmd /k ^
-  "cd /d "%~dp0backend" && echo. && echo  [BACKEND] Starting on http://%IP%:5000 && echo. && npm run dev"
+  "cd /d "%~dp0backend" && echo. && echo  [BACKEND] Checking dependencies... && npm ci && echo. && echo  [BACKEND] Starting on http://%IP%:5000 && echo. && npm run dev"
 
 REM small pause so windows open in order
 timeout /t 2 /nobreak >nul
 
 REM --- ADMIN DASHBOARD  (Vite, typically port 5173) ---
 start "MAHAVIR - ADMIN DASHBOARD  (port 5173)" cmd /k ^
-  "cd /d "%~dp0admin-dashboard" && echo. && echo  [ADMIN] Starting on http://%IP%:5173 && echo. && npm run dev -- --host"
+  "cd /d "%~dp0admin-dashboard" && echo. && echo  [ADMIN] Checking dependencies... && npm ci && echo. && echo  [ADMIN] Starting on http://%IP%:5173 && echo. && npm run dev -- --host"
 
 timeout /t 1 /nobreak >nul
 
 REM --- COUNTER SALE APP  (Vite, typically port 5174) ---
 start "MAHAVIR - COUNTER SALE APP  (port 5174)" cmd /k ^
-  "cd /d "%~dp0counter-sale-app" && echo. && echo  [COUNTER SALE] Starting on http://%IP%:5174 && echo. && npm run dev -- --host"
+  "cd /d "%~dp0counter-sale-app" && echo. && echo  [COUNTER SALE] Checking dependencies... && npm ci && echo. && echo  [COUNTER SALE] Starting on http://%IP%:5174 && echo. && npm run dev -- --host"
 
 timeout /t 1 /nobreak >nul
 

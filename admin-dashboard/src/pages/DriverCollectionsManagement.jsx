@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { getCashCollections, updateCollectionDetails } from '../services/cashCollectionService';
+import { getCashCollections, updateCollectionDetails, deleteCashCollection } from '../services/cashCollectionService';
 import { createCheque } from '../services/chequeService';
 import { getAllRetailers } from '../services/retailerService';
 import Modal from '../components/Modal';
@@ -50,6 +50,8 @@ export default function DriverCollectionsManagement() {
     bankName: '',
     bounceType: 'cash' // cash or cheque
   });
+
+  const [deletingId, setDeletingId] = useState(null);
 
   useEffect(() => {
     loadCollections();
@@ -302,6 +304,19 @@ export default function DriverCollectionsManagement() {
     return variance > 0 ? 'text-emerald-600' : 'text-rose-600';
   };
 
+  // Delete unsettled collection so driver can re-submit
+  const handleDeleteCollection = async (collectionId) => {
+    try {
+      await deleteCashCollection(collectionId);
+      setDeletingId(null);
+      alert('Collection deleted successfully! Driver can re-submit.');
+      loadCollections();
+    } catch (error) {
+      console.error('Delete failed:', error);
+      alert(error?.response?.data?.message || error.message || 'Failed to delete collection');
+    }
+  };
+
   const uniqueDrivers = [...new Set(collections.map(c => c.driverId?._id))].filter(Boolean);
 
   if (loading) {
@@ -546,13 +561,43 @@ export default function DriverCollectionsManagement() {
                           }
                           
                           return (
-                            <button
-                              onClick={() => navigate(`/collection-details/${collection._id}`)}
-                              className={`px-4 py-1.5 text-white text-[12px] font-semibold rounded-lg transition-all shadow-sm ${buttonClass}`}
-                              title={isPartiallyDone ? 'Bifurcation incomplete - click to continue' : 'View & Bifurcate Details'}
-                            >
-                              {buttonText}
-                            </button>
+                            <div className="flex items-center justify-center gap-2">
+                              <button
+                                onClick={() => navigate(`/collection-details/${collection._id}`)}
+                                className={`px-4 py-1.5 text-white text-[12px] font-semibold rounded-lg transition-all shadow-sm ${buttonClass}`}
+                                title={isPartiallyDone ? 'Bifurcation incomplete - click to continue' : 'View & Bifurcate Details'}
+                              >
+                                {buttonText}
+                              </button>
+                              {/* Delete button — only if NOT settled/bifurcated */}
+                              {!isBifurcationComplete && (
+                                deletingId === collection._id ? (
+                                  <div className="flex items-center gap-1">
+                                    <button
+                                      onClick={() => handleDeleteCollection(collection._id)}
+                                      className="px-2 py-1.5 bg-rose-600 text-white text-[11px] font-bold rounded-lg hover:bg-rose-700 transition-all"
+                                      title="Confirm delete"
+                                    >
+                                      Yes, Delete
+                                    </button>
+                                    <button
+                                      onClick={() => setDeletingId(null)}
+                                      className="px-2 py-1.5 bg-slate-300 text-slate-700 text-[11px] font-bold rounded-lg hover:bg-slate-400 transition-all"
+                                    >
+                                      Cancel
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <button
+                                    onClick={() => setDeletingId(collection._id)}
+                                    className="px-2.5 py-1.5 bg-rose-100 text-rose-600 text-[11px] font-semibold rounded-lg hover:bg-rose-200 transition-all border border-rose-200"
+                                    title="Delete collection so driver can re-submit"
+                                  >
+                                    🗑
+                                  </button>
+                                )
+                              )}
+                            </div>
                           );
                         })()}
                       </td>

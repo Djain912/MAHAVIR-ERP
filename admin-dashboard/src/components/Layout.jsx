@@ -140,7 +140,7 @@ const Layout = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex">
+    <div className="min-h-screen bg-slate-50 flex" style={{ '--sidebar-w': sidebarOpen ? '14rem' : '3.5rem' }}>
       {/* Sidebar */}
       <aside
         className={`flex-shrink-0 ${

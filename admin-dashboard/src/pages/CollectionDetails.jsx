@@ -2958,7 +2958,7 @@ const CollectionDetails = () => {
   };
 
   return (
-    <div className={`min-h-screen bg-slate-50 p-3 ${isAlreadySegregated ? 'pt-14' : ''}`}>
+    <div className={`min-h-screen bg-slate-50 p-3 ${isAlreadySegregated ? 'pt-14' : 'pb-14'}`}>
       {/* Bank name datalist — used by all bank name inputs across all tabs */}
       <datalist id="bank-names-list">
         {BANK_NAMES.map(b => <option key={b} value={b} />)}
@@ -5264,38 +5264,44 @@ const CollectionDetails = () => {
 
       {/* ========== STICKY BIFURCATION STATUS BAR - COMPACT ========== */}
       {!isAlreadySegregated && collection && (
-        <div className="sticky bottom-0 bg-slate-800 text-white shadow-lg z-30 border-t border-slate-600 -mx-3 mt-3">
-          <div className="px-3 py-1.5">
+        <div
+          className="fixed bottom-0 right-0 z-30 border-t border-indigo-700/60 shadow-2xl"
+          style={{
+            left: 'var(--sidebar-w, 14rem)',
+            background: 'linear-gradient(90deg, #1e1b4b 0%, #312e81 50%, #3730a3 100%)'
+          }}
+        >
+          <div className="px-4 py-2">
             <div className="flex items-center justify-between gap-2 text-[11px]">
               
               {/* PICKLIST */}
               {collection.picklistCollection && (
                 <div className="flex items-center gap-2">
-                  <span className="font-bold text-white">PICKLIST:</span>
-                  <span className={`px-1.5 py-0.5 rounded ${getSectionRemaining.picklist?.cheque === 0 ? 'bg-green-600' : 'bg-orange-500'}`}>
+                  <span className="font-bold text-indigo-200 uppercase tracking-wider">Picklist:</span>
+                  <span className={`px-1.5 py-0.5 rounded font-semibold ${getSectionRemaining.picklist?.cheque === 0 ? 'bg-emerald-500/90 text-white' : 'bg-amber-400 text-slate-900'}`}>
                     Chq {getSectionRemaining.picklist?.cheque === 0 ? '✓' : `₹${(getSectionRemaining.picklist?.cheque || 0).toLocaleString()}`}
                   </span>
-                  <span className={`px-1.5 py-0.5 rounded ${getSectionRemaining.picklist?.credit === 0 ? 'bg-green-600' : 'bg-orange-500'}`}>
+                  <span className={`px-1.5 py-0.5 rounded font-semibold ${getSectionRemaining.picklist?.credit === 0 ? 'bg-emerald-500/90 text-white' : 'bg-amber-400 text-slate-900'}`}>
                     Crd {getSectionRemaining.picklist?.credit === 0 ? '✓' : `₹${(getSectionRemaining.picklist?.credit || 0).toLocaleString()}`}
                   </span>
                 </div>
               )}
 
-              <div className="h-4 w-px bg-slate-600"></div>
+              <div className="h-4 w-px bg-indigo-600/60"></div>
 
               {/* COUNTER */}
               {collection.counterSalesCollection && (
                 <div className="flex items-center gap-2">
-                  <span className="font-bold text-white">COUNTER:</span>
-                  <span className={`px-1.5 py-0.5 rounded ${getSectionRemaining.counterSales?.cheque === 0 ? 'bg-green-600' : 'bg-orange-500'}`}>
+                  <span className="font-bold text-indigo-200 uppercase tracking-wider">Counter:</span>
+                  <span className={`px-1.5 py-0.5 rounded font-semibold ${getSectionRemaining.counterSales?.cheque === 0 ? 'bg-emerald-500/90 text-white' : 'bg-amber-400 text-slate-900'}`}>
                     Chq {getSectionRemaining.counterSales?.cheque === 0 ? '✓' : `₹${(getSectionRemaining.counterSales?.cheque || 0).toLocaleString()}`}
                   </span>
-                  <span className={`px-1.5 py-0.5 rounded ${getSectionRemaining.counterSales?.credit === 0 ? 'bg-green-600' : 'bg-orange-500'}`}>
+                  <span className={`px-1.5 py-0.5 rounded font-semibold ${getSectionRemaining.counterSales?.credit === 0 ? 'bg-emerald-500/90 text-white' : 'bg-amber-400 text-slate-900'}`}>
                     Crd {getSectionRemaining.counterSales?.credit === 0 ? '✓' : `₹${(getSectionRemaining.counterSales?.credit || 0).toLocaleString()}`}
                   </span>
                   {/* Bill Cancel status - driver app handles this now, show as info only */}
                   {((collection?.counterSalesCollection?.billCancelItems || []).length > 0) && (
-                    <span className="px-1.5 py-0.5 rounded bg-slate-600 text-slate-200 text-xs">
+                    <span className="px-1.5 py-0.5 rounded bg-indigo-600/70 text-indigo-100 text-xs">
                       Cancel: ₹{(collection?.counterSalesCollection?.billCancelItems || [])
                         .reduce((sum, item) => sum + ((item.quantity || 0) * (item.price || 0)), 0).toLocaleString()} (Driver)
                     </span>
@@ -5303,19 +5309,19 @@ const CollectionDetails = () => {
                 </div>
               )}
 
-              <div className="h-4 w-px bg-slate-600"></div>
+              <div className="h-4 w-px bg-indigo-600/60"></div>
 
               {/* COMMON */}
               {((collection?.commonCollection?.totalCreditReceived || 0) > 0 || (collection?.commonCollection?.totalBounceReceived || 0) > 0) && (
                 <div className="flex items-center gap-2">
-                  <span className="font-bold text-white">COMMON:</span>
+                  <span className="font-bold text-indigo-200 uppercase tracking-wider">Common:</span>
                   {(collection?.commonCollection?.totalCreditReceived || 0) > 0 && (
-                    <span className={`px-1.5 py-0.5 rounded ${getRemainingCreditReceived() === 0 ? 'bg-green-600' : 'bg-orange-500'}`}>
+                    <span className={`px-1.5 py-0.5 rounded font-semibold ${getRemainingCreditReceived() === 0 ? 'bg-emerald-500/90 text-white' : 'bg-amber-400 text-slate-900'}`}>
                       CrRecv {getRemainingCreditReceived() === 0 ? '✓' : `₹${getRemainingCreditReceived().toLocaleString()}`}
                     </span>
                   )}
                   {(collection?.commonCollection?.totalBounceReceived || 0) > 0 && (
-                    <span className={`px-1.5 py-0.5 rounded ${getRemainingBounceReceived() === 0 ? 'bg-green-600' : 'bg-orange-500'}`}>
+                    <span className={`px-1.5 py-0.5 rounded font-semibold ${getRemainingBounceReceived() === 0 ? 'bg-emerald-500/90 text-white' : 'bg-amber-400 text-slate-900'}`}>
                       Bounce {getRemainingBounceReceived() === 0 ? '✓' : `₹${getRemainingBounceReceived().toLocaleString()}`}
                     </span>
                   )}
@@ -5323,7 +5329,7 @@ const CollectionDetails = () => {
               )}
 
               {/* STATUS */}
-              <div className={`ml-auto px-3 py-1 rounded font-bold ${isFullyBifurcated() ? 'bg-green-600' : 'bg-yellow-500 text-slate-800'}`}>
+              <div className={`ml-auto px-3 py-1 rounded-lg font-bold text-xs tracking-wide border ${isFullyBifurcated() ? 'bg-emerald-500 text-white border-emerald-400 shadow-emerald-500/30 shadow-md' : 'bg-amber-400 text-slate-900 border-amber-300 shadow-amber-400/30 shadow-md'}`}>
                 {isFullyBifurcated() ? '✅ Ready to Submit' : '⏳ Pending'}
               </div>
             </div>

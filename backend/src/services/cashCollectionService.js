@@ -3099,6 +3099,7 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
 
 /**
  * Delete cash collection (only if not verified)
+ * Also resets the linked DriverLoad so the driver can re-submit
  */
 export const deleteCashCollection = async (collectionId) => {
   const collection = await CashCollection.findById(collectionId);
@@ -3111,9 +3112,21 @@ export const deleteCashCollection = async (collectionId) => {
     throw new Error('Only submitted collections can be deleted');
   }
 
+  // Reset the linked DriverLoad so the driver can re-submit
+  if (collection.driverLoadId) {
+    await DriverLoad.findByIdAndUpdate(collection.driverLoadId, {
+      $unset: { collectionId: 1 },
+      collectionStatus: 'Pending',
+      status: 'InProgress',  // Revert from 'Completed' so driver can re-submit
+      completedAt: null,
+      totalCollected: 0
+    });
+    console.log(`↩️ Reset DriverLoad ${collection.driverLoadId} → Pending (collection deleted)`);
+  }
+
   await CashCollection.findByIdAndDelete(collectionId);
 
-  return { message: 'Cash collection deleted successfully' };
+  return { message: 'Cash collection deleted successfully. Driver can re-submit.' };
 };
 
 /**

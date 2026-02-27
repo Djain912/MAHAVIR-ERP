@@ -5,11 +5,12 @@
 
 import React, { useState, useEffect } from 'react';
 import { toast } from 'react-toastify';
+import * as XLSX from 'xlsx';
 import Card from '../components/Card';
 import Button from '../components/Button';
 import Input from '../components/Input';
 import Modal from '../components/Modal';
-import { FaPlus, FaEdit, FaTrash, FaBoxes, FaRupeeSign, FaCheckCircle, FaTimesCircle, FaSync } from 'react-icons/fa';
+import { FaPlus, FaEdit, FaTrash, FaBoxes, FaRupeeSign, FaCheckCircle, FaTimesCircle, FaSync, FaFileExcel } from 'react-icons/fa';
 import * as productService from '../services/productService';
 
 // Helper function to format quantity in boxes.pieces format
@@ -39,14 +40,23 @@ const ProductManagement = () => {
   const [filterType, setFilterType] = useState('');
   const [showInactive, setShowInactive] = useState(false);
   const [formData, setFormData] = useState({
+    // Identifiers
     code: '',
+    name: '',
+    size: '',
+    // Brand hierarchy
+    headBrand: '',
     brandName: '',
+    brand: '',
     brandFullName: '',
+    // Product details
     ml: '',
     type: '',
-    brand: '',
+    // Pricing
     mrp: '',
     packSize: '',
+    purchaseRate: '',
+    pricePerUnit: '',
     gstRate: '',
     hsnCode: ''
   });
@@ -116,15 +126,12 @@ const ProductManagement = () => {
       newErrors.brandFullName = 'Full brand name is required';
     }
     
-    if (!formData.mrp) {
+    // mrp is stored as a string in DB (e.g. "RS. 35", "RS. 35 (Pack of 24)", or just "40")
+    // Accept any non-empty value
+    if (!formData.mrp && formData.mrp !== 0) {
       newErrors.mrp = 'MRP is required';
-    } else if (isNaN(formData.mrp) || parseFloat(formData.mrp) < 0) {
-      newErrors.mrp = 'MRP must be a positive number';
     }
-    
-    if (!formData.packSize) {
-      newErrors.packSize = 'Pack size is required';
-    }
+    // packSize is optional – some products store "(Pack of 24)", some "24", some nothing
     
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
@@ -141,16 +148,25 @@ const ProductManagement = () => {
     setLoading(true);
     try {
       const productData = {
+        // Identifiers
         code: formData.code.trim().toUpperCase(),
-        brandName: formData.brandName.trim(),
+        name: formData.name.trim() || undefined,
+        size: formData.size.trim() || undefined,
+        // Brand hierarchy
+        headBrand: formData.headBrand.trim() || undefined,
+        brandName: formData.brandName.trim() || undefined,
+        brand: formData.brand.trim() || undefined,
         brandFullName: formData.brandFullName.trim(),
-        ml: formData.ml.trim(),
-        type: formData.type.trim(),
-        brand: formData.brand.trim(),
-        mrp: parseFloat(formData.mrp),
-        packSize: formData.packSize ? parseInt(formData.packSize) : undefined,
-        gstRate: formData.gstRate ? parseFloat(formData.gstRate) : undefined,
-        hsnCode: formData.hsnCode ? formData.hsnCode.trim() : undefined
+        // Product details
+        ml: formData.ml.trim() || undefined,
+        type: formData.type.trim() || undefined,
+        // Pricing (mrp stored as String in DB)
+        mrp: formData.mrp || undefined,
+        packSize: formData.packSize ? formData.packSize.trim() : undefined,
+        purchaseRate: formData.purchaseRate !== '' ? parseFloat(formData.purchaseRate) : undefined,
+        pricePerUnit: formData.pricePerUnit !== '' ? parseFloat(formData.pricePerUnit) : undefined,
+        gstRate: formData.gstRate !== '' ? parseFloat(formData.gstRate) : undefined,
+        hsnCode: formData.hsnCode.trim() || undefined
       };
       
       if (editingProduct) {
@@ -175,14 +191,23 @@ const ProductManagement = () => {
   const handleEdit = (product) => {
     setEditingProduct(product);
     setFormData({
+      // Identifiers
       code: product.code || '',
+      name: product.name || '',
+      size: product.size || '',
+      // Brand hierarchy
+      headBrand: product.headBrand || '',
       brandName: product.brandName || '',
+      brand: product.brand || '',
       brandFullName: product.brandFullName || '',
+      // Product details
       ml: product.ml || '',
       type: product.type || '',
-      brand: product.brand || '',
+      // Pricing
       mrp: product.mrp?.toString() || '',
       packSize: product.packSize?.toString() || '',
+      purchaseRate: product.purchaseRate?.toString() || '',
+      pricePerUnit: product.pricePerUnit?.toString() || '',
       gstRate: product.gstRate?.toString() || '',
       hsnCode: product.hsnCode || ''
     });
@@ -226,18 +251,133 @@ const ProductManagement = () => {
   const resetForm = () => {
     setFormData({
       code: '',
+      name: '',
+      size: '',
+      headBrand: '',
       brandName: '',
+      brand: '',
       brandFullName: '',
       ml: '',
       type: '',
-      brand: '',
-      mrp: '',
-      packSize: '',
+      mrp: 'RS. ',              // pre-fill so user just types the number after
+      packSize: '(Pack of 24)', // pre-fill in DB format
+      purchaseRate: '',
+      pricePerUnit: '',
       gstRate: '',
       hsnCode: ''
     });
     setEditingProduct(null);
     setErrors({});
+  };
+
+  // ── Excel Export ──────────────────────────────────────────────
+  const handleExportExcel = () => {
+    try {
+      const wb = XLSX.utils.book_new();
+
+      // ── Sheet 1: Stock Report ─────────────────────────────────────
+      const reportDate = new Date().toLocaleDateString('en-IN', {
+        day: '2-digit', month: '2-digit', year: 'numeric'
+      });
+
+      // Header rows
+      const headerRows = [
+        ['MAHAVIR ERP — PRODUCT STOCK REPORT'],
+        [`Generated: ${reportDate}   |   Filters: Brand=${filterBrand||'All'}, Type=${filterType||'All'}, Search=${searchTerm||'None'}`],
+        [], // blank
+        [
+          '#', 'Code', 'Full Name', 'Brand', 'Head Brand', 'Brand Name',
+          'ML', 'Type', 'Pack Size', 'HSN Code',
+          'Purchase Rate (₹)', 'MRP', 'GST %',
+          'Available Qty (Boxes.Pcs)', 'Stock Value (₹)'
+        ]
+      ];
+
+      // Data rows
+      const dataRows = filteredProducts.map((p, i) => {
+        const qty  = p.availableQuantity || 0;
+        const rate = p.purchaseRate     || 0;
+        const stockValue = +(qty * rate).toFixed(2);
+        const qtyFormatted = formatQuantityBoxesPieces(qty, p.packSize);
+        return [
+          i + 1,
+          p.code           || '',
+          p.brandFullName  || '',
+          p.brand          || '',
+          p.headBrand      || '',
+          p.brandName      || '',
+          p.ml             || '',
+          p.type           || '',
+          p.packSize       || '',
+          p.hsnCode        || '',
+          rate,
+          p.mrp != null ? String(p.mrp) : '',
+          p.gstRate        || '',
+          qtyFormatted,
+          stockValue
+        ];
+      });
+
+      // Totals
+      const totalValue = filteredProducts.reduce((s, p) =>
+        s + ((p.availableQuantity || 0) * (p.purchaseRate || 0)), 0);
+      const totalQty = filteredProducts.reduce((s, p) => s + (p.availableQuantity || 0), 0);
+
+      const summaryRows = [
+        [],
+        ['', '', '', '', '', '', '', '', '', '', '', '', 'TOTAL ITEMS', filteredProducts.length, ''],
+        ['', '', '', '', '', '', '', '', '', '', '', '', 'TOTAL STOCK QTY', formatQuantityBoxesPieces(totalQty, '24'), ''],
+        ['', '', '', '', '', '', '', '', '', '', '', '', 'TOTAL STOCK VALUE (₹)', '', +totalValue.toFixed(2)],
+      ];
+
+      const allRows = [...headerRows, ...dataRows, ...summaryRows];
+      const ws = XLSX.utils.aoa_to_sheet(allRows);
+
+      // Column widths
+      ws['!cols'] = [
+        { wch: 4 }, { wch: 10 }, { wch: 40 }, { wch: 14 }, { wch: 14 }, { wch: 14 },
+        { wch: 8 }, { wch: 10 }, { wch: 14 }, { wch: 10 },
+        { wch: 18 }, { wch: 16 }, { wch: 8 },
+        { wch: 22 }, { wch: 18 }
+      ];
+
+      // Merge title row across all columns
+      ws['!merges'] = [
+        { s: { r: 0, c: 0 }, e: { r: 0, c: 14 } },
+        { s: { r: 1, c: 0 }, e: { r: 1, c: 14 } },
+      ];
+
+      XLSX.utils.book_append_sheet(wb, ws, 'Stock Report');
+
+      // ── Sheet 2: Summary by Brand ────────────────────────────────
+      const brandMap = {};
+      filteredProducts.forEach(p => {
+        const b = p.brand || 'Unknown';
+        if (!brandMap[b]) brandMap[b] = { count: 0, qty: 0, value: 0 };
+        brandMap[b].count++;
+        brandMap[b].qty   += (p.availableQuantity || 0);
+        brandMap[b].value += (p.availableQuantity || 0) * (p.purchaseRate || 0);
+      });
+      const summarySheet = [
+        ['Brand', 'Products', 'Total Qty (Boxes.Pcs)', 'Total Value (₹)'],
+        ...Object.entries(brandMap).sort((a,b) => b[1].value - a[1].value).map(([brand, d]) => [
+          brand, d.count, formatQuantityBoxesPieces(d.qty, '24'), +d.value.toFixed(2)
+        ]),
+        [],
+        ['TOTAL', filteredProducts.length, formatQuantityBoxesPieces(totalQty, '24'), +totalValue.toFixed(2)]
+      ];
+      const ws2 = XLSX.utils.aoa_to_sheet(summarySheet);
+      ws2['!cols'] = [{ wch: 20 }, { wch: 12 }, { wch: 22 }, { wch: 18 }];
+      XLSX.utils.book_append_sheet(wb, ws2, 'Brand Summary');
+
+      // Download
+      const fileName = `Stock_Report_${reportDate.replace(/\//g, '-')}.xlsx`;
+      XLSX.writeFile(wb, fileName);
+      toast.success(`📥 Exported ${filteredProducts.length} products to ${fileName}`);
+    } catch (err) {
+      console.error('Export error:', err);
+      toast.error('Failed to export Excel');
+    }
   };
 
   const filteredProducts = products.filter(product => {
@@ -332,6 +472,13 @@ const ProductManagement = () => {
           >
             <FaSync className={refreshing ? 'animate-spin' : ''} />
             {refreshing ? 'Refreshing...' : 'Refresh'}
+          </button>
+          <button
+            onClick={handleExportExcel}
+            className="px-3 py-1.5 bg-green-700 text-white text-xs font-bold rounded hover:bg-green-800 transition-colors flex items-center gap-1"
+          >
+            <FaFileExcel />
+            Export Excel
           </button>
           <button
             onClick={() => {
@@ -519,7 +666,8 @@ const ProductManagement = () => {
                     </td>
                     <td className="px-3 py-2 whitespace-nowrap">
                       <div className="flex items-center text-xs font-bold text-gray-900">
-                        ₹{product.mrp}
+                        {/* mrp may already contain "RS. 35" so don't add ₹ prefix */}
+                        {product.mrp != null ? String(product.mrp) : '-'}
                       </div>
                     </td>
                     <td className="px-3 py-2 whitespace-nowrap">
@@ -578,8 +726,12 @@ const ProductManagement = () => {
         size="xl"
       >
         <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Row 1: Code and Brand Full Name */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+
+          {/* ── Section 1: Identifiers ── */}
+          <div className="border-b border-gray-200 pb-1 mb-1">
+            <span className="text-[10px] font-bold text-blue-700 uppercase tracking-wide">Identifiers</span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
             <Input
               label="Product Code *"
               type="text"
@@ -589,8 +741,31 @@ const ProductManagement = () => {
               error={errors.code}
               placeholder="e.g., KOC200"
             />
-            
-            <div className="md:col-span-2">
+            <Input
+              label="Name"
+              type="text"
+              name="name"
+              value={formData.name}
+              onChange={handleInputChange}
+              placeholder="e.g., Coca Cola"
+            />
+            <Input
+              label="Size"
+              type="text"
+              name="size"
+              value={formData.size}
+              onChange={handleInputChange}
+              placeholder="e.g., 200ml"
+            />
+            <div className="md:col-span-1" />
+          </div>
+
+          {/* ── Section 2: Brand ── */}
+          <div className="border-b border-gray-200 pb-1 mb-1">
+            <span className="text-[10px] font-bold text-blue-700 uppercase tracking-wide">Brand Details</span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="md:col-span-3">
               <Input
                 label="Brand Full Name *"
                 type="text"
@@ -602,9 +777,15 @@ const ProductManagement = () => {
               />
             </div>
           </div>
-
-          {/* Row 2: Brand details */}
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <Input
+              label="Head Brand"
+              type="text"
+              name="headBrand"
+              value={formData.headBrand}
+              onChange={handleInputChange}
+              placeholder="e.g., Coca Cola"
+            />
             <Input
               label="Brand Name"
               type="text"
@@ -613,7 +794,6 @@ const ProductManagement = () => {
               onChange={handleInputChange}
               placeholder="e.g., Coca Cola"
             />
-            
             <Input
               label="Brand"
               type="text"
@@ -622,7 +802,6 @@ const ProductManagement = () => {
               onChange={handleInputChange}
               placeholder="e.g., Coca Cola"
             />
-            
             <Input
               label="ML"
               type="text"
@@ -631,7 +810,8 @@ const ProductManagement = () => {
               onChange={handleInputChange}
               placeholder="e.g., 200ml"
             />
-            
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
             <div>
               <label className="block text-xs font-bold text-gray-700 mb-1">Type</label>
               <select
@@ -647,33 +827,53 @@ const ProductManagement = () => {
                 <option value="TETRA">TETRA</option>
               </select>
             </div>
+            <div className="md:col-span-3" />
           </div>
 
-          {/* Row 3: Pricing and Pack */}
+          {/* ── Section 3: Pricing ── */}
+          <div className="border-b border-gray-200 pb-1 mb-1">
+            <span className="text-[10px] font-bold text-blue-700 uppercase tracking-wide">Pricing &amp; Pack</span>
+          </div>
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
             <Input
-              label="MRP (₹) *"
-              type="number"
+              label="MRP *"
+              type="text"
               name="mrp"
               value={formData.mrp}
               onChange={handleInputChange}
               error={errors.mrp}
-              placeholder="Enter MRP"
-              step="0.01"
-              min="0"
+              placeholder="e.g., RS. 35"
             />
-            
             <Input
-              label="Pack Size *"
-              type="number"
+              label="Pack Size"
+              type="text"
               name="packSize"
               value={formData.packSize}
               onChange={handleInputChange}
-              error={errors.packSize}
-              placeholder="e.g., 24"
-              min="1"
+              placeholder="e.g., 24 or (Pack of 24)"
             />
-            
+            <Input
+              label="Purchase Rate (₹)"
+              type="number"
+              name="purchaseRate"
+              value={formData.purchaseRate}
+              onChange={handleInputChange}
+              placeholder="e.g., 220"
+              step="0.01"
+              min="0"
+            />
+            <Input
+              label="Price Per Unit (₹)"
+              type="number"
+              name="pricePerUnit"
+              value={formData.pricePerUnit}
+              onChange={handleInputChange}
+              placeholder="e.g., 10"
+              step="0.01"
+              min="0"
+            />
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
             <Input
               label="GST Rate (%)"
               type="number"
@@ -685,7 +885,6 @@ const ProductManagement = () => {
               min="0"
               max="100"
             />
-            
             <Input
               label="HSN Code"
               type="text"
@@ -695,8 +894,9 @@ const ProductManagement = () => {
               placeholder="e.g., 22021010"
               maxLength="20"
             />
+            <div className="md:col-span-2" />
           </div>
-          
+
           <div className="flex justify-end gap-3 pt-4 border-t border-gray-200">
             <Button
               type="button"

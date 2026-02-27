@@ -71,16 +71,30 @@ export const getDriverById = async (driverId) => {
  * Update driver
  */
 export const updateDriver = async (driverId, updateData) => {
+  const { password, ...rest } = updateData;
+
+  // If password is being changed, use .save() to trigger bcrypt pre-save hook
+  if (password) {
+    const driver = await Driver.findById(driverId);
+    if (!driver) throw new Error('Driver not found');
+
+    Object.assign(driver, { ...rest, updatedAt: Date.now() });
+    driver.password = password; // will be hashed by pre-save hook
+    await driver.save();
+    return driver.toSafeObject();
+  }
+
+  // No password change — safe to use findByIdAndUpdate
   const driver = await Driver.findByIdAndUpdate(
     driverId,
-    { ...updateData, updatedAt: Date.now() },
+    { ...rest, updatedAt: Date.now() },
     { new: true, runValidators: true }
   ).select('-password').lean();
-  
+
   if (!driver) {
     throw new Error('Driver not found');
   }
-  
+
   return driver;
 };
 

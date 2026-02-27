@@ -428,6 +428,78 @@ const CreditManagement = () => {
     loadCustomerLedger(customerId, record.partyType);
   };
 
+  // NEW: Open payment modal from Invoice tab (for a specific invoice)
+  const handleInvoicePay = async (invoice) => {
+    console.log('[handleInvoicePay] Opening payment modal for invoice:', invoice.invoiceNumber);
+    const customerId = invoice.customerId;
+    if (!customerId) {
+      toast.error('Customer ID not found for this invoice');
+      return;
+    }
+    
+    // Build a selectedRecord compatible with the existing payment modal
+    const record = {
+      partyId: customerId,
+      partyName: invoice.customerName,
+      partyType: invoice.customerType || 'Retailer',
+      outstandingBalance: invoice.balanceAmount || 0,
+      advanceBalance: 0
+    };
+    
+    setSelectedRecord(record);
+    setPaymentMode('CASH');
+    setPaymentAmount('');
+    setChequeDetails({ chequeNumber: '', chequeDate: '', bankName: '' });
+    setInvoiceAllocations([]);
+    setAvailableAdvance(0);
+    setAdvanceToUse(0);
+    setDenominations({
+      note500: 0, note200: 0, note100: 0, note50: 0,
+      note20: 0, note10: 0, totalCoins: 0
+    });
+    setBankPaymentDate(new Date().toISOString().split('T')[0]);
+    setBankPassword('');
+    setPendingInvoiceSearch('');
+    setShowPaymentModal(true);
+    
+    // Load pending invoices for this customer
+    try {
+      setLoadingPendingInvoices(true);
+      const result = await getCustomerOutstandingInvoices(customerId, record.partyType);
+      console.log('[handleInvoicePay] Pending Invoices Result:', result);
+      
+      if (result.success) {
+        const invoices = result.data?.invoices || [];
+        setPendingInvoices(invoices);
+        // Override with live-computed advance balance from ledger
+        if (typeof result.data?.advanceBalance === 'number') {
+          setAvailableAdvance(result.data.advanceBalance);
+        }
+        // Auto-allocate the clicked invoice's balance
+        const matchedInvoice = invoices.find(i => i.invoiceNumber === invoice.invoiceNumber);
+        if (matchedInvoice && matchedInvoice.pendingAmount > 0) {
+          setInvoiceAllocations([{ invoiceNumber: matchedInvoice.invoiceNumber, amount: matchedInvoice.pendingAmount }]);
+          setPaymentAmount(String(matchedInvoice.pendingAmount));
+        } else if (invoice.balanceAmount > 0) {
+          // Fallback: use balance from the report data
+          setInvoiceAllocations([{ invoiceNumber: invoice.invoiceNumber, amount: invoice.balanceAmount }]);
+          setPaymentAmount(String(invoice.balanceAmount));
+        }
+      }
+    } catch (error) {
+      console.error('[handleInvoicePay] Error loading pending invoices:', error);
+      toast.error('Failed to load pending invoices');
+      // Still allow manual entry even if loading fails
+      if (invoice.balanceAmount > 0) {
+        setPendingInvoices([{ invoiceNumber: invoice.invoiceNumber, totalAmount: invoice.invoiceAmount, paidAmount: invoice.creditReceivedAmount || 0, pendingAmount: invoice.balanceAmount }]);
+        setInvoiceAllocations([{ invoiceNumber: invoice.invoiceNumber, amount: invoice.balanceAmount }]);
+        setPaymentAmount(String(invoice.balanceAmount));
+      }
+    } finally {
+      setLoadingPendingInvoices(false);
+    }
+  };
+
   // NEW: Open payment allocation modal
   const handleReceivePayment = async (record) => {
     console.log('[handleReceivePayment] Opening payment modal for:', record);
@@ -617,6 +689,10 @@ const CreditManagement = () => {
         setInvoiceAllocations([]);
         fetchCreditRecords();
         fetchSummary();
+        // Also refresh invoice report if on invoices tab
+        if (mainTab === 'invoices') {
+          fetchInvoiceReport();
+        }
       }
     } catch (error) {
       console.error('[Process Payment] Error:', error);
@@ -851,6 +927,7 @@ const CreditManagement = () => {
                             <th className="px-2 py-1 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Balance</th>
                             <th className="px-2 py-1 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Status</th>
                             <th className="px-2 py-1 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Salesman</th>
+                            <th className="px-2 py-1 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Action</th>
                             {/* <th className="px-2 py-1 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider">MGR</th> */}
                           </tr>
                         </thead>
@@ -905,6 +982,16 @@ const CreditManagement = () => {
                                 )}
                               </td>
                               <td className="px-2 py-1.5 text-xs text-center text-slate-600">{inv.salesmanName}</td>
+                              <td className="px-2 py-1.5 text-center">
+                                {(parseFloat(inv.balanceAmount) || 0) > 0 && (
+                                  <button
+                                    onClick={(e) => { e.stopPropagation(); handleInvoicePay(inv); }}
+                                    className="px-2 py-0.5 bg-indigo-600 text-white text-[10px] font-bold hover:bg-indigo-700 transition-colors rounded shadow-sm"
+                                  >
+                                    Pay ₹
+                                  </button>
+                                )}
+                              </td>
                               <td className="px-2 py-1.5 text-xs text-center text-slate-600">{inv.managerName || '-'}</td>
                             </tr>
                           ))}
@@ -931,6 +1018,7 @@ const CreditManagement = () => {
                       <th className="px-3 py-2 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Salesman</th>
                       {/* <th className="px-3 py-2 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider">MGR</th> */}
                       <th className="px-3 py-2 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Type</th>
+                      <th className="px-3 py-2 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Action</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -976,6 +1064,7 @@ const CreditManagement = () => {
                           title="Click to view invoice ledger"
                         >
                           <td className="px-3 py-2 text-xs text-slate-600">
+                            {inv.date ? new Date(inv.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '-'}
                           </td>
                           <td className="px-3 py-2 text-xs font-mono font-bold text-blue-600 underline">{inv.invoiceNumber}</td>
                           <td className="px-3 py-2 text-xs font-medium text-slate-700">{inv.customerName}</td>
@@ -1001,6 +1090,16 @@ const CreditManagement = () => {
                               {inv.customerType}
                             </span>
                           </td>
+                          <td className="px-3 py-2 text-center">
+                            {(parseFloat(inv.balanceAmount) || 0) > 0 && (
+                              <button
+                                onClick={(e) => { e.stopPropagation(); handleInvoicePay(inv); }}
+                                className="px-2 py-0.5 bg-indigo-600 text-white text-[10px] font-bold hover:bg-indigo-700 transition-colors rounded shadow-sm"
+                              >
+                                Pay ₹
+                              </button>
+                            )}
+                          </td>
                         </tr>
                       ))
                     )}
@@ -1014,7 +1113,7 @@ const CreditManagement = () => {
                         <td className="px-3 py-2 text-xs text-right font-bold text-slate-700">₹{(invoiceReportData.summary?.totalCreditReceived || 0).toLocaleString('en-IN')}</td>
                         <td></td>
                         <td className="px-3 py-2 text-xs text-right font-bold text-slate-700">₹{(invoiceReportData.summary?.totalBalance || 0).toLocaleString('en-IN')}</td>
-                        <td colSpan="4"></td>
+                        <td colSpan="5"></td>
                       </tr>
                     </tfoot>
                   )}
@@ -1631,7 +1730,18 @@ const CreditManagement = () => {
                           </tr>
                         </thead>
                         <tbody>
-                          {customerLedger.ledger.map((entry, index) => {
+                          {(() => {
+                            // Sort oldest-first so running balance reads naturally top-to-bottom
+                            const oldestFirst = [...customerLedger.ledger].sort(
+                              (a, b) => new Date(a.createdAt) - new Date(b.createdAt)
+                            );
+                            // Recompute running balance cumulatively from 0 for accuracy
+                            let runBal = 0;
+                            const rows = oldestFirst.map(entry => {
+                              runBal += (entry.amount || 0);
+                              return { ...entry, computedBalance: runBal };
+                            });
+                            return rows.map((entry, index) => {
                             const isDebit = entry.amount > 0;
                             const isCheque = entry.transactionType === 'CREDIT_RECEIVED' && entry.paymentMode === 'CHEQUE';
                             const isBounce = entry.transactionType === 'CHEQUE_BOUNCE';
@@ -1640,7 +1750,7 @@ const CreditManagement = () => {
                             const displayDate = entry.transactionDate || entry.createdAt;
                             
                             return (
-                              <tr key={entry._id} className={`border-b border-gray-200 ${isBounce ? 'bg-rose-50' : 'hover:bg-indigo-50/40'}`}>
+                              <tr key={entry._id || index} className={`border-b border-gray-200 ${isBounce ? 'bg-rose-50' : 'hover:bg-indigo-50/40'}`}>
                                 <td className="px-2 py-2 text-slate-600">
                                   {new Date(displayDate).toLocaleDateString('en-IN')}
                                   {isBankPayment && entry.transactionDate && (
@@ -1679,17 +1789,18 @@ const CreditManagement = () => {
                                   {entry.driverName && <div className="text-xs text-gray-500">Driver: {entry.driverName}</div>}
                                 </td>
                                 <td className="px-2 py-2 text-right">
-                                  {isDebit && <span className="font-bold text-slate-600">₹{Math.abs(entry.amount).toLocaleString('en-IN')}</span>}
+                                  {isDebit && <span className="font-bold text-slate-600">₹{Math.abs(entry.amount || 0).toLocaleString('en-IN')}</span>}
                                 </td>
                                 <td className="px-2 py-2 text-right">
-                                  {!isDebit && <span className="font-bold text-black">₹{Math.abs(entry.amount).toLocaleString('en-IN')}</span>}
+                                  {!isDebit && <span className="font-bold text-black">₹{Math.abs(entry.amount || 0).toLocaleString('en-IN')}</span>}
                                 </td>
                                 <td className="px-2 py-2 text-right font-bold text-black">
-                                  ₹{entry.runningBalance.toLocaleString('en-IN')}
+                                  ₹{entry.computedBalance.toLocaleString('en-IN')}
                                 </td>
                               </tr>
                             );
-                          })}
+                            });
+                          })()}
                         </tbody>
                       </table>
                     </div>

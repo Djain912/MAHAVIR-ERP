@@ -49,6 +49,8 @@ const AdminCreateOrder = ({ admin }) => {
   const navigate = useNavigate();
   const searchInputRef = useRef(null);
   const customerSearchRef = useRef(null);
+  const qtyRefs = useRef({}); // productId → qty input element
+  const [highlightedProductIdx, setHighlightedProductIdx] = useState(-1);
 
   // Customer state
   const [customers, setCustomers] = useState([]);
@@ -134,6 +136,25 @@ const AdminCreateOrder = ({ admin }) => {
     }
   }, [productSearch, products]);
 
+  // Reset arrow-key highlight when search changes
+  useEffect(() => { setHighlightedProductIdx(-1); }, [productSearch]);
+
+  // Global '+' key → focus product search
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      // Ignore if already in an input/textarea/select
+      const tag = document.activeElement?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.key === '+' || e.key === '=') {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+        searchInputRef.current?.select();
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
   const fetchCustomers = async () => {
     try {
       // Fetch from counter sale customers (existing customers in the system)
@@ -210,6 +231,9 @@ const AdminCreateOrder = ({ admin }) => {
     });
     setProductSearch('');
     setShowProductDropdown(false);
+    setHighlightedProductIdx(-1);
+    // Auto-focus the qty field so user can type immediately
+    setTimeout(() => { qtyRefs.current[product._id]?.focus(); }, 60);
   };
 
   const handleUpdateProduct = (productId, field, value, isTyping = false) => {
@@ -657,6 +681,7 @@ const AdminCreateOrder = ({ admin }) => {
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
               </svg>
               <h2 className="text-sm font-semibold text-gray-900">Products</h2>
+              <span className="ml-auto text-[10px] text-gray-400">Press <kbd className="px-1.5 py-0.5 bg-gray-100 border border-gray-300 rounded text-gray-500 font-mono">+</kbd> to search</span>
             </div>
 
             <div className="p-4">
@@ -670,19 +695,40 @@ const AdminCreateOrder = ({ admin }) => {
                   type="text"
                   value={productSearch}
                   onChange={(e) => setProductSearch(e.target.value)}
-                  placeholder="Search products..."
+                  onKeyDown={(e) => {
+                    if (e.key === 'ArrowDown') {
+                      e.preventDefault();
+                      setHighlightedProductIdx(i => Math.min(i + 1, filteredProducts.length - 1));
+                      setShowProductDropdown(true);
+                    } else if (e.key === 'ArrowUp') {
+                      e.preventDefault();
+                      setHighlightedProductIdx(i => Math.max(i - 1, 0));
+                    } else if (e.key === 'Enter') {
+                      e.preventDefault();
+                      const idx = highlightedProductIdx >= 0 ? highlightedProductIdx : 0;
+                      const product = filteredProducts[idx];
+                      if (product && !selectedProducts[product._id]) handleAddProduct(product);
+                    } else if (e.key === 'Escape') {
+                      setShowProductDropdown(false);
+                      setHighlightedProductIdx(-1);
+                    }
+                  }}
+                  placeholder="Search products... (↑↓ to navigate, Enter to add)"
                   className="w-full pl-9 pr-4 py-2.5 bg-gray-100 border-0 rounded-lg text-sm text-gray-900 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-gray-900/10"
                 />
                 {showProductDropdown && (
                   <div className="absolute z-10 w-full mt-1 bg-white border border-gray-200 rounded-lg shadow-lg max-h-60 overflow-auto">
-                    {filteredProducts.map(product => (
+                    {filteredProducts.map((product, idx) => (
                       <button
                         key={product._id}
                         onClick={() => handleAddProduct(product)}
+                        onMouseEnter={() => setHighlightedProductIdx(idx)}
                         disabled={selectedProducts[product._id]}
-                        className={`w-full px-3 py-2.5 text-left border-b border-gray-100 last:border-0 ${
-                          selectedProducts[product._id] 
-                            ? 'bg-gray-50 text-gray-400 cursor-not-allowed' 
+                        className={`w-full px-3 py-2.5 text-left border-b border-gray-100 last:border-0 transition-colors ${
+                          selectedProducts[product._id]
+                            ? 'bg-gray-50 text-gray-400 cursor-not-allowed'
+                            : idx === highlightedProductIdx
+                            ? 'bg-indigo-50 text-gray-900'
                             : 'hover:bg-gray-50'
                         }`}
                       >
@@ -730,6 +776,7 @@ const AdminCreateOrder = ({ admin }) => {
                         <div className="flex-1">
                           <label className="block text-[10px] text-gray-500 mb-0.5">Qty (boxes.pcs) <span className="text-red-400">*</span></label>
                           <input
+                            ref={el => { qtyRefs.current[item.productId] = el; }}
                             type="text"
                             inputMode="decimal"
                             value={item.quantity}
