@@ -331,7 +331,8 @@ export const getSegregationStatus = async (collectionId) => {
     .populate('creditAssignments.retailerId', 'name phone route')
     .populate('onlineAssignments.retailerId', 'name phone route')
     .populate('bounceAssignments.retailerId', 'name phone route')
-    .populate('chequeAssignments.chequeManagementId', 'status clearedAt bouncedAt');
+    .populate('chequeAssignments.chequeManagementId', 'status clearedAt bouncedAt')
+    .lean();
   
   if (!collection) {
     throw new Error('Collection not found');

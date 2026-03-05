@@ -10,6 +10,7 @@ import Driver from '../models/Driver.js';
 import Loader from '../models/Loader.js';
 import Attendance from '../models/Attendance.js';
 import CashCollection from '../models/CashCollection.js';
+import DriverLoad from '../models/DriverLoad.js';
 
 // ============= SALARY SLIP OPERATIONS =============
 
@@ -53,7 +54,8 @@ export const generateSalarySlip = async (req, res) => {
 };
 
 /**
- * Generate salary slips for all employees
+ * Generate salary slips for all employees — BATCH OPTIMIZED
+ * Fetches all data upfront (attendance, leaves, advances) then processes in-memory.
  * POST /api/salary/generate-all
  */
 export const generateAllSalarySlips = async (req, res) => {
@@ -66,58 +68,172 @@ export const generateAllSalarySlips = async (req, res) => {
         message: 'Month and year are required'
       });
     }
+
+    const m = parseInt(month);
+    const y = parseInt(year);
+    const startDate = new Date(y, m - 1, 1);
+    const endDate = new Date(y, m, 0, 23, 59, 59, 999);
+    const daysInMonth = endDate.getDate();
+    const generatedBy = req.user._id;
     
-    // Get all active employees (both drivers and loaders)
-    const drivers = await Driver.find({ active: true });
-    const loaders = await Loader.find({ active: true });
-    
+    // ── Batch-fetch ALL data upfront (6 parallel queries instead of 6N sequential) ──
+    const [drivers, loaders, allAttendance, allLeaves, allAdvances] = await Promise.all([
+      Driver.find({ active: true }).lean(),
+      Loader.find({ active: true }).lean(),
+      Attendance.find({ date: { $gte: startDate, $lte: endDate } }).lean(),
+      Leave.find({
+        status: 'Approved',
+        $or: [
+          { fromDate: { $gte: startDate, $lte: endDate } },
+          { toDate: { $gte: startDate, $lte: endDate } },
+          { fromDate: { $lte: startDate }, toDate: { $gte: endDate } }
+        ]
+      }).lean(),
+      SalaryAdvance.find({
+        status: { $in: ['Approved', 'Recovering'] },
+        'recovery.remainingAmount': { $gt: 0 }
+      }).sort({ advanceDate: 1 }).lean()
+    ]);
+
+    // ── Build lookup maps ──
+    // Attendance by employeeId
+    const attendanceByEmp = {};
+    allAttendance.forEach(a => {
+      const key = a.employeeId.toString();
+      if (!attendanceByEmp[key]) attendanceByEmp[key] = [];
+      attendanceByEmp[key].push(a);
+    });
+
+    // Leaves by employeeId
+    const leavesByEmp = {};
+    allLeaves.forEach(l => {
+      const key = l.employeeId.toString();
+      if (!leavesByEmp[key]) leavesByEmp[key] = [];
+      leavesByEmp[key].push(l);
+    });
+
+    // Advances by employeeId
+    const advancesByEmp = {};
+    allAdvances.forEach(a => {
+      const key = a.employeeId.toString();
+      if (!advancesByEmp[key]) advancesByEmp[key] = [];
+      advancesByEmp[key].push(a);
+    });
+
+    // ── Helper: compute attendance summary from pre-fetched records ──
+    const computeSummary = (empId) => {
+      const records = attendanceByEmp[empId] || [];
+      const summary = { present: 0, absent: 0, halfDay: 0, leave: 0, holiday: 0 };
+      records.forEach(r => {
+        const key = r.status === 'Half-Day' ? 'halfDay' : r.status.toLowerCase();
+        if (summary[key] !== undefined) summary[key]++;
+      });
+      return summary;
+    };
+
+    // ── Helper: compute leave details from pre-fetched records ──
+    const computeLeaveDetails = (empId) => {
+      const empLeaves = leavesByEmp[empId] || [];
+      const details = { sickLeave: 0, casualLeave: 0, paidLeave: 0, unpaidLeave: 0, halfDays: 0 };
+      let unpaidDays = 0;
+      empLeaves.forEach(leave => {
+        switch (leave.leaveType) {
+          case 'Sick Leave': details.sickLeave += leave.numberOfDays; break;
+          case 'Casual Leave': details.casualLeave += leave.numberOfDays; break;
+          case 'Paid Leave': details.paidLeave += leave.numberOfDays; break;
+          case 'Unpaid Leave': details.unpaidLeave += leave.numberOfDays; unpaidDays += leave.numberOfDays; break;
+          case 'Half Day': details.halfDays += leave.numberOfDays; break;
+        }
+      });
+      return { details, unpaidDays };
+    };
+
+    // ── Build upsert operations for all employees ──
+    const bulkOps = [];
     const results = [];
     const errors = [];
-    
-    // Generate for drivers
-    for (const employee of drivers) {
+
+    const processEmployee = (employee, empType) => {
       try {
-        const salarySlip = await SalarySlip.generateSlip(
-          employee._id,
-          parseInt(month),
-          parseInt(year),
-          0,
-          req.user._id,
-          'Driver',
-          0
-        );
-        results.push(salarySlip);
-      } catch (error) {
-        errors.push({
-          employeeId: employee._id,
-          employeeName: employee.name,
-          employeeType: 'Driver',
-          error: error.message
+        const empId = employee._id.toString();
+        const summary = computeSummary(empId);
+        const { details: leaveDetails, unpaidDays } = computeLeaveDetails(empId);
+        const paidLeaveDays = leaveDetails.sickLeave + leaveDetails.casualLeave + leaveDetails.paidLeave;
+        const workingDays = summary.present + (summary.halfDay * 0.5) + paidLeaveDays;
+
+        let salaryCalcType, basicSalary, dailyWageRate, commissionPerUnit;
+        if (empType === 'Loader') {
+          if (employee.salaryType === 'daily') {
+            salaryCalcType = 'daily'; basicSalary = 0; dailyWageRate = employee.dailyWage || 0;
+          } else {
+            salaryCalcType = 'monthly'; basicSalary = employee.monthlySalary || employee.salary || 8000; dailyWageRate = 0;
+          }
+          commissionPerUnit = 0;
+        } else {
+          salaryCalcType = 'daily+commission'; basicSalary = employee.salary || 0;
+          dailyWageRate = employee.dailyWage || 0; commissionPerUnit = employee.commissionPerUnit || 0;
+        }
+
+        const perDaySalary = salaryCalcType === 'monthly' ? basicSalary / daysInMonth : dailyWageRate;
+        const basicAmount = salaryCalcType === 'monthly' ? perDaySalary * workingDays : dailyWageRate * workingDays;
+        const calculatedCommission = salaryCalcType === 'daily+commission' ? (commissionPerUnit * 0) : 0; // saleQty=0 same as original
+        const absentDeduction = perDaySalary * summary.absent;
+        const unpaidLeaveDeduction = perDaySalary * unpaidDays;
+
+        // Advance deductions
+        const pendingAdvances = advancesByEmp[empId] || [];
+        let totalAdvanceDeduction = 0;
+        const advancePayments = [];
+        for (const advance of pendingAdvances) {
+          const remaining = advance.recovery?.remainingAmount || 0;
+          if (remaining > 0) {
+            const deductionAmount = Math.min(advance.recoveryPlan?.perMonthDeduction || 0, remaining);
+            totalAdvanceDeduction += deductionAmount;
+            advancePayments.push({ advanceId: advance._id, amount: deductionAmount, recoveryMonth: m, recoveryYear: y });
+          }
+        }
+
+        const grossSalary = Math.round(basicAmount) + Math.round(calculatedCommission);
+        const totalDeductions = Math.round(absentDeduction) + Math.round(unpaidLeaveDeduction) + Math.round(totalAdvanceDeduction);
+
+        const slipData = {
+          employeeType: empType,
+          salaryCalcType,
+          basicSalary: salaryCalcType === 'monthly' ? basicSalary : dailyWageRate,
+          attendance: {
+            totalDays: daysInMonth, presentDays: summary.present, absentDays: summary.absent,
+            halfDays: summary.halfDay, leaveDays: paidLeaveDays, paidLeaveDays, workingDays
+          },
+          leaveDetails,
+          earnings: { basicAmount: Math.round(basicAmount), commission: Math.round(calculatedCommission), bonus: 0, allowances: 0, overtime: 0 },
+          deductions: {
+            absentDeduction: Math.round(absentDeduction), unpaidLeaveDeduction: Math.round(unpaidLeaveDeduction),
+            advanceDeduction: Math.round(totalAdvanceDeduction), loanDeduction: 0, lateFine: 0, other: 0
+          },
+          grossSalary, totalDeductions, netSalary: grossSalary - totalDeductions,
+          advancePayments, generatedBy, status: 'Draft'
+        };
+
+        bulkOps.push({
+          updateOne: {
+            filter: { employeeId: employee._id, month: m, year: y },
+            update: { $set: slipData },
+            upsert: true
+          }
         });
-      }
-    }
-    
-    // Generate for loaders
-    for (const employee of loaders) {
-      try {
-        const salarySlip = await SalarySlip.generateSlip(
-          employee._id,
-          parseInt(month),
-          parseInt(year),
-          0,
-          req.user._id,
-          'Loader',
-          0
-        );
-        results.push(salarySlip);
+
+        results.push({ employeeId: empId, employeeName: employee.name, employeeType: empType, netSalary: slipData.netSalary });
       } catch (error) {
-        errors.push({
-          employeeId: employee._id,
-          employeeName: employee.name,
-          employeeType: 'Loader',
-          error: error.message
-        });
+        errors.push({ employeeId: employee._id, employeeName: employee.name, employeeType: empType, error: error.message });
       }
+    };
+
+    drivers.forEach(d => processEmployee(d, 'Driver'));
+    loaders.forEach(l => processEmployee(l, 'Loader'));
+
+    // Single bulk upsert instead of N sequential findOneAndUpdate calls
+    if (bulkOps.length > 0) {
+      await SalarySlip.bulkWrite(bulkOps, { ordered: false });
     }
     
     res.status(201).json({
@@ -1100,9 +1216,22 @@ export const calculateAllSalaries = async (req, res) => {
 
     // Get driver RGB sale quantities from CashCollections for the month
     // Uses same formula as RGB Reconciliation: totalPicklistSellQty - picklistBillCancelItems + totalCounterSaleItems - csBillCancelItems
+    // Batch lookup: fetch collections first, then batch-fetch DriverLoads (avoids N populate sub-queries)
     const cashCollections = await CashCollection.find({
       collectionDate: { $gte: startDate, $lte: endDate }
-    }).populate('driverLoadId', 'pickListTotals counterSalesTotals').lean();
+    }).lean();
+
+    // Batch-fetch all referenced DriverLoads in one query
+    const driverLoadIds = [...new Set(cashCollections.map(cc => cc.driverLoadId).filter(Boolean).map(String))];
+    const driverLoads = driverLoadIds.length > 0
+      ? await DriverLoad.find({ _id: { $in: driverLoadIds } }).select('pickListTotals counterSalesTotals').lean()
+      : [];
+    const driverLoadMap = {};
+    driverLoads.forEach(dl => { driverLoadMap[dl._id.toString()] = dl; });
+    // Attach to cash collections
+    cashCollections.forEach(cc => {
+      if (cc.driverLoadId) cc.driverLoadId = driverLoadMap[cc.driverLoadId.toString()] || null;
+    });
 
     // Track picklist and counter sale quantities separately per driver
     // so per-driver commissionSaleSource ('both'|'picklist'|'counter') can pick the right qty
@@ -1395,33 +1524,31 @@ export const markSalaryPaid = async (req, res) => {
 
     const m = parseInt(month);
     const y = parseInt(year);
-
-    // Re-calculate salary for this employee to get accurate numbers
     const empType = employeeType || 'Driver';
-    let employee;
-    if (empType === 'Loader') {
-      employee = await Loader.findById(employeeId);
-    } else {
-      employee = await Driver.findById(employeeId);
-    }
-    if (!employee) return res.status(404).json({ success: false, message: 'Employee not found' });
 
-    // Generate/update the salary slip using existing model method
-    const salarySlip = await SalarySlip.generateSlip(
-      employeeId, m, y, 0, req.user._id, empType, 0
-    );
+    // Find existing slip first (avoids 6 unnecessary queries from generateSlip)
+    let slip = await SalarySlip.findOne({ employeeId, month: m, year: y });
+    
+    if (!slip) {
+      // Only generate if slip doesn't exist yet (rare case)
+      const employee = empType === 'Loader'
+        ? await Loader.findById(employeeId)
+        : await Driver.findById(employeeId);
+      if (!employee) return res.status(404).json({ success: false, message: 'Employee not found' });
+      
+      const generated = await SalarySlip.generateSlip(employeeId, m, y, 0, req.user._id, empType, 0);
+      slip = await SalarySlip.findById(generated._id);
+    }
 
     // Handle advance deduction if requested
     let advanceDeducted = null;
     if (deductAdvance && advanceId) {
       const advance = await SalaryAdvance.findById(advanceId);
       if (advance && advance.recovery.remainingAmount > 0) {
-        const deductionAmount = advance.recovery.remainingAmount; // Deduct full remaining
-        await advance.recordRecovery(m, y, deductionAmount, salarySlip._id);
+        const deductionAmount = advance.recovery.remainingAmount;
+        await advance.recordRecovery(m, y, deductionAmount, slip._id);
         advanceDeducted = { advanceId: advance._id, amount: deductionAmount };
 
-        // Update the slip's advance deduction
-        const slip = await SalarySlip.findById(salarySlip._id);
         slip.deductions.advanceDeduction = deductionAmount;
         slip.advancePayments = [{
           advanceId: advance._id,
@@ -1434,7 +1561,6 @@ export const markSalaryPaid = async (req, res) => {
     }
 
     // Mark as paid
-    const slip = await SalarySlip.findById(salarySlip._id);
     const amount = parseFloat(paidAmount) || slip.netSalary;
     await slip.markAsPaid(paymentMode || 'Cash', paymentReference || '', amount);
 

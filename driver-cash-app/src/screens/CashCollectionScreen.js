@@ -287,7 +287,7 @@ export default function CashCollectionScreen({ route, navigation }) {
         creditReceivedCheque: parseFloat(creditReceivedCheque || 0),
         bounceReceivedCash: parseFloat(bounceReceivedCash || 0),
         bounceReceivedCheque: parseFloat(bounceReceivedCheque || 0),
-        emptyBottlesReceived: parseInt(emptyBottlesReceived || 0),
+        emptyBottlesReceived: parseFloat(emptyBottlesReceived || 0),
         // NEW FIELDS - Daily Expense
         dailyExpenseAmount: parseFloat(dailyExpenseAmount || 0),
         expenseNotes: expenseNotes.trim(),
@@ -704,24 +704,40 @@ export default function CashCollectionScreen({ route, navigation }) {
       {/* Empty Bottles Section */}
       <View style={styles.card}>
         <Text style={styles.cardTitle}>🍾 Empty Bottles Received</Text>
-        <Text style={styles.subtitle}>Number of empty bottles collected from retailers</Text>
+        <Text style={styles.subtitle}>Enter positive to ADD bottles received. Enter negative (use ± button) if driver returned EXCESS crates.</Text>
         
         <View style={styles.inputGroup}>
           <Text style={styles.inputLabel}>Empty Bottles Count</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="0 bottles"
-            keyboardType="numeric"
-            value={emptyBottlesReceived}
-            onChangeText={setEmptyBottlesReceived}
-          />
+          <View style={styles.inputWithToggle}>
+            <TextInput
+              style={[styles.input, { flex: 1 }]}
+              placeholder="0 bottles"
+              keyboardType="decimal-pad"
+              value={emptyBottlesReceived}
+              onChangeText={setEmptyBottlesReceived}
+            />
+            <TouchableOpacity
+              style={styles.signToggleBtn}
+              onPress={() => {
+                const val = parseFloat(emptyBottlesReceived || 0);
+                if (val !== 0) setEmptyBottlesReceived(String(val * -1));
+              }}
+            >
+              <Text style={styles.signToggleBtnText}>±</Text>
+            </TouchableOpacity>
+          </View>
         </View>
 
-        {parseFloat(emptyBottlesReceived || 0) > 0 && (
+        {parseFloat(emptyBottlesReceived || 0) !== 0 && (
           <View style={styles.infoRow}>
             <Text style={styles.infoLabel}>Total Bottles:</Text>
-            <Text style={[styles.infoValue, { color: '#16A34A', fontSize: 18, fontWeight: 'bold' }]}>
+            <Text style={[styles.infoValue, {
+              color: parseFloat(emptyBottlesReceived || 0) > 0 ? '#16A34A' : '#DC2626',
+              fontSize: 18,
+              fontWeight: 'bold'
+            }]}>
               {parseFloat(emptyBottlesReceived || 0)} bottles
+              {parseFloat(emptyBottlesReceived || 0) < 0 ? ' (excess / negative)' : ''}
             </Text>
           </View>
         )}
@@ -1046,6 +1062,24 @@ const styles = StyleSheet.create({
   },
   inputGroup: {
     marginBottom: 16,
+  },
+  inputWithToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  signToggleBtn: {
+    backgroundColor: '#6366F1',
+    borderRadius: 8,
+    padding: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
+    minWidth: 48,
+  },
+  signToggleBtnText: {
+    color: '#FFFFFF',
+    fontSize: 20,
+    fontWeight: 'bold',
   },
   inputLabel: {
     fontSize: 14,

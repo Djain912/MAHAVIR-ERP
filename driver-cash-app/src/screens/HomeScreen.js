@@ -13,6 +13,7 @@ import {
   StatusBar,
   Platform,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { 
   Home, Package, ChevronRight, LogOut, Banknote, 
   BarChart3, CheckCircle, AlertTriangle, Wine,
@@ -203,7 +204,7 @@ export default function HomeScreen({ navigation }) {
 }
 
   return (
-    <View style={styles.mainContainer}>
+    <SafeAreaView style={styles.mainContainer} edges={['bottom']}>
       <StatusBar barStyle="light-content" backgroundColor="#000000" />
     <ScrollView
       style={styles.container}
@@ -396,7 +397,7 @@ export default function HomeScreen({ navigation }) {
         <Text style={styles.bottomNavText}>Credit</Text>
       </TouchableOpacity>
     </View>
-  </View>
+  </SafeAreaView>
   );
 }
 

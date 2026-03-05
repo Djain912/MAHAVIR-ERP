@@ -38,7 +38,7 @@ export const getCustomerLedger = async (customerId, filters = {}) => {
  * Get invoice details
  */
 export const getInvoiceDetails = async (invoiceNumber) => {
-  const response = await api.get(`${CREDIT_LEDGER_API}/invoice/${invoiceNumber}`);
+  const response = await api.get(`${CREDIT_LEDGER_API}/invoice/${encodeURIComponent(invoiceNumber)}`);
   return response.data;
 };
 
@@ -202,6 +202,14 @@ export const downloadAllLedgerPDF = async (filters = {}) => {
   return response.data;
 };
 
+/**
+ * Delete a ledger entry and its corresponding CashCollection allocation
+ */
+export const deleteLedgerEntry = async (entryId) => {
+  const response = await api.delete(`${CREDIT_LEDGER_API}/entry/${entryId}`);
+  return response.data;
+};
+
 export default {
   createLedgerEntry,
   getCustomerLedger,
@@ -215,5 +223,6 @@ export default {
   allocatePaymentToInvoices,
   getDayWiseInvoiceReport,
   searchInvoices,
-  getAllLedgerEntries
+  getAllLedgerEntries,
+  deleteLedgerEntry
 };

@@ -83,7 +83,10 @@ export const getComprehensiveAnalytics = async (startDate, endDate) => {
 const getCollectionAnalytics = async (start, end) => {
   const collections = await CashCollection.find({
     collectionDate: { $gte: start, $lte: end }
-  }).populate('driverId', 'name phone').lean();
+  })
+    .select('collectionDate driverId status totalCashCollected totalChequeReceived totalCreditGiven totalOnlineReceived expectedCash variance totalBillCancelAmount picklistCollection.totalCollected picklistCollection.variance counterSalesCollection.totalCollected counterSalesCollection.variance')
+    .populate('driverId', 'name phone')
+    .lean();
 
   let totalCash = 0, totalCheque = 0, totalCredit = 0, totalExpected = 0;
   let totalVariance = 0, totalBillCancel = 0;
@@ -436,7 +439,9 @@ const getChequeAnalytics = async (start, end) => {
  * Credit Analytics
  */
 const getCreditAnalytics = async (start, end) => {
-  const credits = await CreditManagement.find({}).lean();
+  const credits = await CreditManagement.find({})
+    .select('outstandingBalance totalCreditGiven totalPaymentReceived creditStatus partyType partyName transactions')
+    .lean();
 
   let totalOutstanding = 0, totalGiven = 0, totalReceived = 0;
   let activeCount = 0, overdueCount = 0, clearedCount = 0;

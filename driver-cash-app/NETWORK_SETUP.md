@@ -8,7 +8,7 @@ The driver app can't reach the backend server because of incorrect IP configurat
 
 ## ✅ **SOLUTION** (Updated your IP automatically)
 
-I've updated `.env` with your current IP: **`192.168.0.128155`**
+I've updated `.env` with your current IP: **`192.168.0.155155`**
 
 ### **Next Steps:**
 
@@ -28,12 +28,12 @@ I've updated `.env` with your current IP: **`192.168.0.128155`**
 
 Once reloaded, the app should show:
 ```
-LOG  🌐 API URL: http://192.168.0.128155:5000/api
+LOG  🌐 API URL: http://192.168.0.155155:5000/api
 ```
 
 Test the backend is accessible from your phone:
 - Open browser on your phone
-- Visit: `http://192.168.0.128155:5000/api/health`
+- Visit: `http://192.168.0.155155:5000/api/health`
 - You should see: `{"status":"OK","message":"Server is running"}`
 
 ---
@@ -79,7 +79,7 @@ The backend needs to accept connections on port 5000:
 ## ✅ **Verification Checklist**
 
 - [ ] Backend server is running (you'll see it in terminal)
-- [ ] `.env` has correct IP (`192.168.0.128155`)
+- [ ] `.env` has correct IP (`192.168.0.155155`)
 - [ ] Phone/emulator on same WiFi as computer
 - [ ] Expo app restarted with new config
 - [ ] App reloaded on device

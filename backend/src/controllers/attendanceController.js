@@ -61,40 +61,70 @@ export const bulkMarkAttendance = async (req, res) => {
     // attendanceRecords = [{ employeeId, status, remarks, shift, employeeType }, ...]
     
     const markedBy = req.user.id;
-    const results = [];
-    
+
+    // Validate all records up-front (no DB calls)
+    const validRecords = [];
+    const errorResults = [];
     for (const record of attendanceRecords) {
-      try {
-        // Validate shift
-        if (!record.shift || !['Shift-1', 'Shift-2'].includes(record.shift)) {
-          results.push({ 
-            success: false, 
-            employeeId: record.employeeId, 
-            error: 'Valid shift is required (Shift-1 or Shift-2)' 
-          });
-          continue;
-        }
-        
-        const attendance = await Attendance.markAttendance(
-          record.employeeId,
-          date,
-          record.status,
-          markedBy,
-          record.remarks || '',
-          record.shift,
-          record.employeeType || 'Driver'
-        );
-        results.push({ success: true, attendance });
-      } catch (error) {
-        results.push({ 
+      if (!record.shift || !['Shift-1', 'Shift-2'].includes(record.shift)) {
+        errorResults.push({ 
           success: false, 
           employeeId: record.employeeId, 
-          error: error.message 
+          error: 'Valid shift is required (Shift-1 or Shift-2)' 
         });
+        continue;
       }
+      validRecords.push(record);
     }
-    
-    res.json({ results });
+
+    if (validRecords.length === 0) {
+      return res.json({ results: errorResults });
+    }
+
+    // Build date boundaries once
+    const startOfDay = new Date(date);
+    startOfDay.setHours(0, 0, 0, 0);
+    const endOfDay = new Date(date);
+    endOfDay.setHours(23, 59, 59, 999);
+
+    // Single bulkWrite instead of N sequential findOneAndUpdate calls
+    const bulkOps = validRecords.map(record => ({
+      updateOne: {
+        filter: {
+          employeeId: record.employeeId,
+          date: { $gte: startOfDay, $lte: endOfDay },
+          shift: record.shift
+        },
+        update: {
+          $set: {
+            status: record.status,
+            markedBy,
+            remarks: record.remarks || '',
+            date: startOfDay,
+            shift: record.shift,
+            employeeType: record.employeeType || 'Driver'
+          }
+        },
+        upsert: true
+      }
+    }));
+
+    const bulkResult = await Attendance.bulkWrite(bulkOps, { ordered: false });
+
+    // Return compact success response (frontend already has employee details)
+    const results = [
+      ...validRecords.map(r => ({ success: true, employeeId: r.employeeId, shift: r.shift, status: r.status })),
+      ...errorResults
+    ];
+
+    res.json({
+      results,
+      bulkSummary: {
+        matched: bulkResult.matchedCount,
+        modified: bulkResult.modifiedCount,
+        upserted: bulkResult.upsertedCount
+      }
+    });
   } catch (error) {
     console.error('Error in bulk attendance marking:', error);
     res.status(400).json({ error: error.message });
@@ -127,21 +157,31 @@ export const getDailyAttendance = async (req, res) => {
       .sort({ employeeType: 1, shift: 1 })
       .lean();
     
-    // Manually populate from correct collection
-    for (const record of attendance) {
-      if (record.employeeType === 'Loader') {
-        record.employeeId = await Loader.findById(record.employeeId).select('name phone salary shiftCount sundayWorking active').lean();
-      } else {
-        record.employeeId = await Driver.findById(record.employeeId).select('name phone role salary active').lean();
-      }
-    }
+    // Batch-populate employees from correct collections (replaces N sequential findById calls)
+    const driverIds = [...new Set(attendance.filter(r => r.employeeType !== 'Loader').map(r => r.employeeId.toString()))];
+    const loaderIds = [...new Set(attendance.filter(r => r.employeeType === 'Loader').map(r => r.employeeId.toString()))];
     
+    const [driverDocs, loaderDocs, allDrivers, allLoaders] = await Promise.all([
+      driverIds.length > 0 ? Driver.find({ _id: { $in: driverIds } }).select('name phone role salary active').lean() : [],
+      loaderIds.length > 0 ? Loader.find({ _id: { $in: loaderIds } }).select('name phone salary shiftCount sundayWorking active').lean() : [],
+      (type !== 'loaders') ? Driver.find({ active: true }).select('name phone role salary dailyWage commissionPerUnit').lean() : [],
+      (type !== 'drivers') ? Loader.find({ active: true }).select('name phone salary salaryType monthlySalary dailyWage shiftCount sundayWorking').lean() : []
+    ]);
+
+    // Build lookup maps
+    const driverMap = {};
+    driverDocs.forEach(d => { driverMap[d._id.toString()] = d; });
+    const loaderMap = {};
+    loaderDocs.forEach(l => { loaderMap[l._id.toString()] = l; });
+
+    // Assign populated employee to each record
+    for (const record of attendance) {
+      const empIdStr = record.employeeId.toString();
+      record.employeeId = record.employeeType === 'Loader' ? loaderMap[empIdStr] : driverMap[empIdStr];
+    }
+
     // Filter out records where employee no longer exists
     const validAttendance = attendance.filter(a => a.employeeId);
-    
-    // Get all active employees
-    const allDrivers = (type !== 'loaders') ? await Driver.find({ active: true }).select('name phone role salary dailyWage commissionPerUnit').lean() : [];
-    const allLoaders = (type !== 'drivers') ? await Loader.find({ active: true }).select('name phone salary salaryType monthlySalary dailyWage shiftCount sundayWorking').lean() : [];
     
     // Add employeeType tag for frontend
     const taggedDrivers = allDrivers.map(d => ({ ...d, employeeType: 'Driver', shiftCount: 1 }));

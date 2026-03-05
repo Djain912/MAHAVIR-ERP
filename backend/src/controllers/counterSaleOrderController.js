@@ -845,13 +845,20 @@ export const cancelOrder = async (req, res) => {
  */
 export const getAllOrders = async (req, res) => {
   try {
-    const { status, paymentStatus, whoCreated, page = 1, limit = 20 } = req.query;
+    const { status, paymentStatus, whoCreated, page = 1, limit = 500, startDate, endDate } = req.query;
 
     const query = {};
     if (status) query.status = status;
     else query.status = { $ne: 'Deleted' }; // never show deleted orders unless explicitly requested
     if (paymentStatus) query.paymentStatus = paymentStatus;
     if (whoCreated) query.whoCreated = whoCreated;
+
+    // Date filter on approvedAt (bill approval date)
+    if (startDate || endDate) {
+      query.approvedAt = {};
+      if (startDate) query.approvedAt.$gte = new Date(startDate + 'T00:00:00.000Z');
+      if (endDate) query.approvedAt.$lte = new Date(endDate + 'T23:59:59.999Z');
+    }
 
     const skip = (page - 1) * limit;
 

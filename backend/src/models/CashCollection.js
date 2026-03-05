@@ -476,8 +476,8 @@ const cashCollectionSchema = new mongoose.Schema({
     dailyExpenseAmount: { type: Number, default: 0, min: 0 },
     expenseNotes: String,
     
-    // Empty Bottles/RGB
-    emptyBottlesReceived: { type: Number, default: 0, min: 0 },
+    // Empty Bottles/RGB — negative allowed (driver returning excess crates)
+    emptyBottlesReceived: { type: Number, default: 0 },
     fullCratesReturned: { type: Number, default: 0, min: 0 },
     emptyCratesReturned: { type: Number, default: 0, min: 0 },
     bottlesNotes: String,
@@ -837,6 +837,14 @@ const cashCollectionSchema = new mongoose.Schema({
   // When true, bill cancel items have been added back to inventory
   // Prevents double-processing on multiple saves
   billCancelStockProcessed: {
+    type: Boolean,
+    default: false
+  },
+  
+  // CRT Stock Processing Flag
+  // When true, empty bottles have been added to CRT product stock
+  // Prevents double-processing on multiple settlement saves
+  crtStockProcessed: {
     type: Boolean,
     default: false
   },
@@ -1211,7 +1219,12 @@ cashCollectionSchema.pre('save', async function(next) {
   this.creditReceivedCheque = this.commonCollection?.creditReceivedCheque || this.creditReceived?.chequeReceived || 0;
   this.bounceReceivedCash = this.commonCollection?.bounceReceivedCash || this.bounceReceived?.cashReceived || 0;
   this.bounceReceivedCheque = this.commonCollection?.bounceReceivedCheque || this.bounceReceived?.chequeReceived || 0;
-  this.emptyBottlesReceived = this.commonCollection?.emptyBottlesReceived || this.emptyBottlesCollection?.bottlesCount || 0;
+  // Use ?? (nullish) not || (logical) — allows negative values like -10 (driver excess crates) to pass through.
+  // Priority: commonCollection → emptyBottlesCollection → already-set root value (from constructor) → 0
+  this.emptyBottlesReceived = this.commonCollection?.emptyBottlesReceived
+    ?? this.emptyBottlesCollection?.bottlesCount
+    ?? this.emptyBottlesReceived
+    ?? 0;
   this.dailyExpenseAmount = this.commonCollection?.dailyExpenseAmount || this.dailyExpense?.amount || 0;
   this.expenseNotes = this.commonCollection?.expenseNotes || this.dailyExpense?.notes || '';
   
@@ -1223,6 +1236,7 @@ cashCollectionSchema.pre('save', async function(next) {
 // Only add compound indexes and non-duplicate indexes
 cashCollectionSchema.index({ driverId: 1, collectionDate: -1 }); // Compound for driver history
 cashCollectionSchema.index({ status: 1, collectionDate: -1 }); // Status filtering by date
+cashCollectionSchema.index({ collectionDate: -1 }); // Standalone date range queries (analytics)
 cashCollectionSchema.index({ dispatchId: 1 }); // Dispatch lookup
 cashCollectionSchema.index({ 'picklistCollection.pickListId': 1 }); // Nested picklist lookup
 cashCollectionSchema.index({ 'counterSalesCollection.orders.counterSaleOrderId': 1 }); // Counter sale lookup

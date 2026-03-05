@@ -171,7 +171,7 @@ export const getAllCreditRecords = async (filters = {}) => {
     console.log('[CreditMgmt] Fetching Retailers/Wholesalers with query:', query);
     const [records, total] = await Promise.all([
       CreditManagement.find(query)
-        .populate('partyId')
+        .populate('partyId', 'name shopName businessName phone route address active counterSaleCustomerId')
         .sort({ [sortBy]: sortOrder })
         .lean(),
       CreditManagement.countDocuments(query)
@@ -614,10 +614,11 @@ export const getAllCreditRecords = async (filters = {}) => {
  */
 export const getCreditRecordById = async (recordId) => {
   return await CreditManagement.findById(recordId)
-    .populate('partyId')
+    .populate('partyId', 'name shopName businessName phone route address active')
     .populate('transactions.createdBy', 'name')
-    .populate('transactions.collectionId')
-    .populate('transactions.chequeId');
+    .populate('transactions.collectionId', 'collectionDate driverId status totalCashCollected totalChequeReceived totalCreditGiven')
+    .populate('transactions.chequeId', 'chequeNumber bankName amount status chequeDate')
+    .lean();
 };
 
 /**

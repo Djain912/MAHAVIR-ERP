@@ -12,6 +12,7 @@ import {
   StatusBar,
   Platform,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Clock, CheckCircle, AlertCircle, ChevronRight, Package, Banknote, TrendingUp, TrendingDown } from '../components/Icons';
 import { getStoredUser } from '../services/authService';
 import { getDriverCollections } from '../services/cashCollectionService';
@@ -269,8 +270,8 @@ export default function CollectionHistoryScreen({ navigation }) {
   }
 
   return (
-    <View style={styles.container}>
-      {/* Summary Header */}
+    <SafeAreaView style={styles.container} edges={['bottom']}>
+      {/* Summary Header */}}
       <Animated.View style={[
         styles.summaryHeader,
         { 
@@ -320,7 +321,7 @@ export default function CollectionHistoryScreen({ navigation }) {
           </View>
         }
       />
-    </View>
+    </SafeAreaView>
   );
 }
 

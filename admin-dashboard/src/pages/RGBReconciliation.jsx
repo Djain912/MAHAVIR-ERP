@@ -297,21 +297,21 @@ const RGBReconciliation = () => {
           {/* Summary Cards */}
           {calculatedTotals && (
             <div className="grid grid-cols-5 gap-3 mb-3">
-              <div className={`border p-3 rounded-lg shadow-sm ${calculatedTotals.totalDayWiseShort > 0 ? 'bg-red-50 border-red-300' : 'bg-green-50 border-green-300'}`}>
+              <div className={`border p-3 rounded-lg shadow-sm ${calculatedTotals.totalDayWiseShort > 0 ? 'bg-green-50 border-green-300' : 'bg-red-50 border-red-300'}`}>
                 <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">RGB Day Short</div>
-                <div className={`text-xl font-bold ${calculatedTotals.totalDayWiseShort > 0 ? 'text-red-700' : 'text-green-700'}`}>
+                <div className={`text-xl font-bold ${calculatedTotals.totalDayWiseShort > 0 ? 'text-green-700' : 'text-red-700'}`}>
                   {formatQty(calculatedTotals.totalDayWiseShort)}
                 </div>
               </div>
-              <div className={`border p-3 rounded-lg shadow-sm ${calculatedTotals.totalCumulativeShort > 0 ? 'bg-red-50 border-red-300' : 'bg-green-50 border-green-300'}`}>
+              <div className={`border p-3 rounded-lg shadow-sm ${calculatedTotals.totalCumulativeShort > 0 ? 'bg-green-50 border-green-300' : 'bg-red-50 border-red-300'}`}>
                 <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">RGB Cumulative</div>
-                <div className={`text-xl font-bold ${calculatedTotals.totalCumulativeShort > 0 ? 'text-red-700' : 'text-green-700'}`}>
+                <div className={`text-xl font-bold ${calculatedTotals.totalCumulativeShort > 0 ? 'text-green-700' : 'text-red-700'}`}>
                   {formatQty(calculatedTotals.totalCumulativeShort)}
                 </div>
               </div>
-              <div className={`border p-3 rounded-lg shadow-sm ${(calculatedTotals.totalCashShortMore || 0) > 0 ? 'bg-red-50 border-red-300' : 'bg-green-50 border-green-300'}`}>
+              <div className={`border p-3 rounded-lg shadow-sm ${(calculatedTotals.totalCashShortMore || 0) > 0 ? 'bg-green-50 border-green-300' : 'bg-red-50 border-red-300'}`}>
                 <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Cash Short/More</div>
-                <div className={`text-xl font-bold ${(calculatedTotals.totalCashShortMore || 0) > 0 ? 'text-red-700' : 'text-green-700'}`}>
+                <div className={`text-xl font-bold ${(calculatedTotals.totalCashShortMore || 0) > 0 ? 'text-green-700' : 'text-red-700'}`}>
                   {formatCurrency(calculatedTotals.totalCashShortMore)}
                 </div>
               </div>
@@ -384,21 +384,21 @@ const RGBReconciliation = () => {
                           </td>
                           <td className="px-2 py-1.5 text-right border-r border-slate-200">
                             <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                              dayShort > 0 ? 'bg-red-100 text-red-700' : dayShort < 0 ? 'bg-green-100 text-green-700' : 'text-slate-500'
+                              dayShort > 0 ? 'bg-green-100 text-green-700' : dayShort < 0 ? 'bg-red-100 text-red-700' : 'text-slate-500'
                             }`}>
                               {dayShort !== 0 ? formatQty(dayShort) : '0'}
                             </span>
                           </td>
                           <td className="px-2 py-1.5 text-right border-r border-slate-200">
                             <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                              cumShort > 0 ? 'bg-red-100 text-red-700' : cumShort < 0 ? 'bg-green-100 text-green-700' : 'text-slate-500'
+                              cumShort > 0 ? 'bg-green-100 text-green-700' : cumShort < 0 ? 'bg-red-100 text-red-700' : 'text-slate-500'
                             }`}>
                               {cumShort !== 0 ? formatQty(cumShort) : '0'}
                             </span>
                           </td>
                           <td className="px-2 py-1.5 text-right border-r border-slate-200">
                             <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                              cashSM > 0 ? 'bg-red-100 text-red-700' : cashSM < 0 ? 'bg-green-100 text-green-700' : 'text-slate-500'
+                              cashSM > 0 ? 'bg-green-100 text-green-700' : cashSM < 0 ? 'bg-red-100 text-red-700' : 'text-slate-500'
                             }`}>
                               {formatCurrency(cashSM)}
                             </span>
@@ -437,17 +437,17 @@ const RGBReconciliation = () => {
                         <td className="px-3 py-2 sticky left-0 bg-slate-100 text-slate-800 border-r border-slate-200">TOTAL</td>
                         <td className="px-2 py-2 text-right border-r border-slate-200">
                           <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] ${
-                            calculatedTotals.totalDayWiseShort > 0 ? 'bg-red-200 text-red-800' : 'bg-green-200 text-green-800'
+                            calculatedTotals.totalDayWiseShort > 0 ? 'bg-green-200 text-green-800' : 'bg-red-200 text-red-800'
                           }`}>{formatQty(calculatedTotals.totalDayWiseShort)}</span>
                         </td>
                         <td className="px-2 py-2 text-right border-r border-slate-200">
                           <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] ${
-                            calculatedTotals.totalCumulativeShort > 0 ? 'bg-red-200 text-red-800' : 'bg-green-200 text-green-800'
+                            calculatedTotals.totalCumulativeShort > 0 ? 'bg-green-200 text-green-800' : 'bg-red-200 text-red-800'
                           }`}>{formatQty(calculatedTotals.totalCumulativeShort)}</span>
                         </td>
                         <td className="px-2 py-2 text-right border-r border-slate-200">
                           <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] ${
-                            calculatedTotals.totalCashShortMore > 0 ? 'bg-red-200 text-red-800' : 'bg-green-200 text-green-800'
+                            calculatedTotals.totalCashShortMore > 0 ? 'bg-green-200 text-green-800' : 'bg-red-200 text-red-800'
                           }`}>
                             {formatCurrency(calculatedTotals.totalCashShortMore)}
                           </span>

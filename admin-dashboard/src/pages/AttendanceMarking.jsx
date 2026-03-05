@@ -3,13 +3,12 @@
  * Mark daily attendance for Drivers (1 shift) and Loaders (1-2 shifts)
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Card from '../components/Card';
 import Button from '../components/Button';
 import Select from '../components/Select';
 import Loading from '../components/Loading';
 import * as attendanceService from '../services/attendanceService';
-import * as driverService from '../services/driverService';
 import * as loaderService from '../services/loaderService';
 import { FaCalendarAlt, FaUser, FaChartBar, FaCheckCircle, FaTimesCircle, FaCalendarCheck, FaTruck, FaBoxes, FaFilter } from 'react-icons/fa';
 
@@ -33,49 +32,49 @@ const AttendanceMarking = () => {
   const [monthlyReport, setMonthlyReport] = useState(null);
   const [loadingEmployee, setLoadingEmployee] = useState(false);
 
-  useEffect(() => {
-    loadEmployees();
-  }, []);
+  // Cache all employees so typeFilter changes can filter locally
+  const allEmployeesRef = useRef([]);
 
   useEffect(() => {
     if (selectedDate) {
       loadDailyAttendance();
     }
-  }, [selectedDate, typeFilter]);
+  }, [selectedDate]);
 
-  const loadEmployees = async () => {
-    try {
-      const [driversData, loadersData] = await Promise.all([
-        driverService.getAllDrivers(),
-        loaderService.getAllLoaders()
-      ]);
-      
-      const activeDrivers = (Array.isArray(driversData) ? driversData : [])
-        .filter(d => d.active)
-        .map(d => ({ ...d, employeeType: 'Driver', shiftCount: 1 }));
-      
-      const activeLoaders = (Array.isArray(loadersData) ? loadersData : [])
-        .filter(l => l.active)
-        .map(l => ({ ...l, employeeType: 'Loader', shiftCount: l.shiftCount || 2 }));
-      
-      setEmployees([...activeDrivers, ...activeLoaders]);
-    } catch (error) {
-      console.error('Error loading employees:', error);
-      alert('Failed to load employees');
-      setEmployees([]);
+  // When typeFilter changes, re-filter locally from cached data (no server call)
+  useEffect(() => {
+    if (allEmployeesRef.current.length > 0) {
+      applyFilterLocally(allEmployeesRef.current, markedAttendance);
+    } else if (selectedDate) {
+      // First load — fetch from server
+      loadDailyAttendance();
+    }
+  }, [typeFilter]);
+
+  const applyFilterLocally = (allEmps, markedData) => {
+    let displayEmployees = allEmps;
+    if (typeFilter === 'drivers') {
+      displayEmployees = allEmps.filter(e => e.employeeType === 'Driver');
+    } else if (typeFilter === 'loaders') {
+      displayEmployees = allEmps.filter(e => e.employeeType === 'Loader');
+    }
+    if (displayEmployees.length > 0) {
+      setEmployees(displayEmployees);
     }
   };
 
   const loadDailyAttendance = async () => {
     try {
       setLoading(true);
-      const data = await attendanceService.getDailyAttendance(selectedDate, typeFilter);
+      // Always fetch 'all' types from server; filter locally for display
+      const data = await attendanceService.getDailyAttendance(selectedDate, 'all');
       
       setMarkedAttendance(data.marked || []);
       setSummary(data.summary || null);
       
-      // Use allEmployees from backend if available, otherwise use locally loaded employees
+      // Cache all employees from backend
       const allEmps = data.allEmployees?.length > 0 ? data.allEmployees : employees;
+      allEmployeesRef.current = allEmps;
       
       // Filter based on typeFilter for display
       let displayEmployees = allEmps;

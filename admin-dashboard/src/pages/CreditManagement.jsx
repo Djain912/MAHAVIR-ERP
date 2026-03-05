@@ -1,8 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../services/api';
 import { toast } from 'react-toastify';
-import { getCustomerLedger, getOutstandingInvoices, getPaidInvoices, getCustomerOutstandingInvoices, allocatePaymentToInvoices, getDayWiseInvoiceReport, getInvoiceDetails, getAllLedgerEntries, downloadAllLedgerPDF } from '../services/creditLedgerService';
+import { getCustomerLedger, getOutstandingInvoices, getPaidInvoices, getCustomerOutstandingInvoices, allocatePaymentToInvoices, getDayWiseInvoiceReport, getInvoiceDetails, getAllLedgerEntries, downloadAllLedgerPDF, deleteLedgerEntry } from '../services/creditLedgerService';
 
 const CreditManagement = () => {
   const navigate = useNavigate();
@@ -54,6 +54,7 @@ const CreditManagement = () => {
     paymentMode: '',
     customerType: '',
     search: '',
+    amountSearch: '',
     bankPaymentStartDate: '',
     bankPaymentEndDate: ''
   });
@@ -319,6 +320,9 @@ const CreditManagement = () => {
     }
   };
 
+  // Delete ledger entry state
+  const [deletingEntryId, setDeletingEntryId] = useState(null);
+
   // NEW: Download All Ledger PDF
   const [downloadingPDF, setDownloadingPDF] = useState(false);
   const handleDownloadLedgerPDF = async () => {
@@ -332,6 +336,32 @@ const CreditManagement = () => {
       toast.error('Failed to download PDF');
     } finally {
       setDownloadingPDF(false);
+    }
+  };
+
+  // Handle delete ledger entry
+  const handleDeleteLedgerEntry = async (entry) => {
+    const pass = window.prompt(`Enter password to delete:\n${entry.customerName} • ${entry.transactionType} • ₹${Math.abs(entry.amount).toLocaleString('en-IN')}`);
+    if (pass !== 'xx') {
+      if (pass !== null) toast.error('Incorrect password');
+      return;
+    }
+
+    try {
+      setDeletingEntryId(entry._id);
+      const result = await deleteLedgerEntry(entry._id);
+      if (result.success) {
+        toast.success(`Deleted: ${entry.customerName} - ₹${Math.abs(entry.amount).toLocaleString('en-IN')}`);
+        // Refresh the ledger entries
+        fetchAllLedgerEntries(allLedgerPagination.page);
+      } else {
+        toast.error(result.message || 'Failed to delete entry');
+      }
+    } catch (error) {
+      console.error('[DeleteLedgerEntry] Error:', error);
+      toast.error(error.response?.data?.message || 'Failed to delete ledger entry');
+    } finally {
+      setDeletingEntryId(null);
     }
   };
 
@@ -564,6 +594,63 @@ const CreditManagement = () => {
 
   // NEW: Calculate total allocated
   const totalAllocated = invoiceAllocations.reduce((sum, a) => sum + (parseFloat(a.amount) || 0), 0);
+
+  // Filtered invoices: apply client-side filters and derive live summary
+  const filteredInvoices = useMemo(() => {
+    const list = invoiceReportData?.invoices || [];
+    return list.filter(inv => {
+      const invoiceAmt = parseFloat(inv.invoiceAmount) || 0;
+      const receivedAmt = parseFloat(inv.creditReceivedAmount) || 0;
+      const isPaid = receivedAmt >= invoiceAmt - 0.01;
+
+      if (invoiceFilters.paymentStatus === 'outstanding' && isPaid) return false;
+      if (invoiceFilters.paymentStatus === 'paid' && !isPaid) return false;
+
+      if (invoiceFilters.amountSearch) {
+        const amtStr = invoiceFilters.amountSearch.trim();
+        const invAmt = String(inv.invoiceAmount || '');
+        const balAmt = String(inv.balanceAmount || '');
+        const recAmt = String(inv.creditReceivedAmount || '');
+        if (!invAmt.includes(amtStr) && !balAmt.includes(amtStr) && !recAmt.includes(amtStr)) return false;
+      }
+
+      if (invoiceFilters.salesmanSearch) {
+        const q = invoiceFilters.salesmanSearch.toLowerCase();
+        if (!(inv.salesmanName || '').toLowerCase().includes(q)) return false;
+      }
+
+      return true;
+    });
+  }, [invoiceReportData?.invoices, invoiceFilters.paymentStatus, invoiceFilters.amountSearch, invoiceFilters.salesmanSearch]);
+
+  // Filtered All Ledger entries: apply client-side amount search
+  const filteredAllLedgerEntries = useMemo(() => {
+    if (!allLedgerFilters.amountSearch) return allLedgerEntries;
+    const amtStr = allLedgerFilters.amountSearch.trim();
+    if (!amtStr) return allLedgerEntries;
+    return allLedgerEntries.filter(entry => {
+      const absAmt = String(Math.abs(entry.amount || 0));
+      return absAmt.includes(amtStr);
+    });
+  }, [allLedgerEntries, allLedgerFilters.amountSearch]);
+
+  // All Ledger totals from filtered entries
+  const allLedgerTotals = useMemo(() => {
+    let totalDebit = 0;
+    let totalCredit = 0;
+    filteredAllLedgerEntries.forEach(entry => {
+      if (entry.amount > 0) totalDebit += entry.amount;
+      else totalCredit += Math.abs(entry.amount);
+    });
+    return { totalDebit, totalCredit, count: filteredAllLedgerEntries.length };
+  }, [filteredAllLedgerEntries]);
+
+  const filteredSummary = useMemo(() => ({
+    totalBills: filteredInvoices.length,
+    totalInvoiceAmount: filteredInvoices.reduce((s, i) => s + (parseFloat(i.invoiceAmount) || 0), 0),
+    totalCreditReceived: filteredInvoices.reduce((s, i) => s + (parseFloat(i.creditReceivedAmount) || 0), 0),
+    totalBalance: filteredInvoices.reduce((s, i) => s + (parseFloat(i.balanceAmount) || 0), 0),
+  }), [filteredInvoices]);
 
   // NEW: Process payment
   const handleProcessPayment = async () => {
@@ -860,28 +947,28 @@ const CreditManagement = () => {
             </div>
           </div>
 
-          {/* Invoice Summary - Spreadsheet Style */}
-          {invoiceReportData?.summary && (
+          {/* Invoice Summary - Spreadsheet Style (reflects active filters) */}
+          {invoiceReportData?.invoices && (
             <div className="grid grid-cols-5 gap-0 mb-2 border border-slate-200 rounded-lg shadow-sm">
               <div className="bg-white p-2 border-r border-slate-200 rounded-l-lg">
+                <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Bills</div>
+                <div className="text-sm font-bold text-slate-800">{filteredSummary.totalBills}</div>
+              </div>
+              <div className="bg-white p-2 border-r border-slate-200">
                 <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Invoice Amount</div>
-                <div className="text-sm font-bold text-slate-800">₹{(invoiceReportData.summary.totalInvoiceAmount || 0).toLocaleString('en-IN')}</div>
+                <div className="text-sm font-bold text-slate-800">₹{filteredSummary.totalInvoiceAmount.toLocaleString('en-IN')}</div>
               </div>
               <div className="bg-white p-2 border-r border-slate-200">
                 <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Credit Received</div>
-                <div className="text-sm font-bold text-slate-800">₹{(invoiceReportData.summary.totalCreditReceived || 0).toLocaleString('en-IN')}</div>
+                <div className="text-sm font-bold text-slate-800">₹{filteredSummary.totalCreditReceived.toLocaleString('en-IN')}</div>
               </div>
               <div className="bg-white p-2 border-r border-slate-200">
                 <div className="text-[11px] font-semibold text-indigo-600 uppercase tracking-wider">Balance Amount</div>
-                <div className="text-sm font-bold text-indigo-700">₹{(invoiceReportData.summary.totalBalance || 0).toLocaleString('en-IN')}</div>
-              </div>
-              <div className="bg-white p-2 border-r border-slate-200">
-                <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Total Invoices</div>
-                <div className="text-sm font-bold text-slate-800">{invoiceReportData.summary.totalInvoices || 0}</div>
+                <div className="text-sm font-bold text-indigo-700">₹{filteredSummary.totalBalance.toLocaleString('en-IN')}</div>
               </div>
               <div className="bg-white p-2 rounded-r-lg">
                 <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Days</div>
-                <div className="text-sm font-bold text-slate-800">{invoiceReportData.summary.totalDays || 0}</div>
+                <div className="text-sm font-bold text-slate-800">{invoiceReportData.summary?.totalDays || 0}</div>
               </div>
             </div>
           )}
@@ -928,7 +1015,7 @@ const CreditManagement = () => {
                             <th className="px-2 py-1 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Status</th>
                             <th className="px-2 py-1 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Salesman</th>
                             <th className="px-2 py-1 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Action</th>
-                            {/* <th className="px-2 py-1 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider">MGR</th> */}
+                            <th className="px-2 py-1 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider">MGR</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -1016,46 +1103,20 @@ const CreditManagement = () => {
                       <th className="px-3 py-2 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Balance</th>
                       <th className="px-3 py-2 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Status</th>
                       <th className="px-3 py-2 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Salesman</th>
-                      {/* <th className="px-3 py-2 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider">MGR</th> */}
+                      <th className="px-3 py-2 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider">MGR</th>
                       <th className="px-3 py-2 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Type</th>
                       <th className="px-3 py-2 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Action</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {invoiceReportData?.invoices?.length === 0 ? (
+                    {filteredInvoices.length === 0 ? (
                       <tr>
-                        <td colSpan="11" className="px-3 py-8 text-center text-slate-500 text-sm">
-                          No invoices found
+                        <td colSpan="12" className="px-3 py-8 text-center text-slate-500 text-sm">
+                          {invoiceReportData?.invoices?.length === 0 ? 'No invoices found' : 'No invoices match the current filters'}
                         </td>
                       </tr>
                     ) : (
-                      invoiceReportData?.invoices
-                        ?.filter(inv => {
-                          // Filter by payment status
-                          const invoiceAmt = parseFloat(inv.invoiceAmount) || 0;
-                          const receivedAmt = parseFloat(inv.creditReceivedAmount) || 0;
-                          const isPaid = receivedAmt >= invoiceAmt - 0.01;
-
-                          if (invoiceFilters.paymentStatus === 'outstanding' && isPaid) return false;
-                          if (invoiceFilters.paymentStatus === 'paid' && !isPaid) return false;
-
-                          // Amount search filter
-                          if (invoiceFilters.amountSearch) {
-                            const amtStr = invoiceFilters.amountSearch.trim();
-                            const invAmt = String(inv.invoiceAmount || '');
-                            const balAmt = String(inv.balanceAmount || '');
-                            const recAmt = String(inv.creditReceivedAmount || '');
-                            if (!invAmt.includes(amtStr) && !balAmt.includes(amtStr) && !recAmt.includes(amtStr)) return false;
-                          }
-
-                          // Salesman search filter
-                          if (invoiceFilters.salesmanSearch) {
-                            const q = invoiceFilters.salesmanSearch.toLowerCase();
-                            if (!(inv.salesmanName || '').toLowerCase().includes(q)) return false;
-                          }
-
-                          return true;
-                        })
+                      filteredInvoices
                         .map((inv, idx) => (
                         <tr 
                           key={inv.invoiceNumber} 
@@ -1082,7 +1143,7 @@ const CreditManagement = () => {
                             )}
                           </td>
                           <td className="px-3 py-2 text-xs text-center text-slate-600">{inv.salesmanName}</td>
-                          {/* <td className="px-3 py-2 text-xs text-center text-slate-600">{inv.managerName || '-'}</td> */}
+                          <td className="px-3 py-2 text-xs text-center text-slate-600">{inv.managerName || '-'}</td>
                           <td className="px-3 py-2 text-center">
                             <span className={`px-2 py-0.5 text-xs font-bold ${
                               inv.customerType === 'Retailer' ? 'bg-slate-100 text-slate-700 border border-slate-200' : 'bg-slate-100 text-slate-800 border border-slate-200 rounded'
@@ -1104,15 +1165,17 @@ const CreditManagement = () => {
                       ))
                     )}
                   </tbody>
-                  {/* Summary Row */}
-                  {invoiceReportData?.invoices?.length > 0 && (
+                  {/* Summary Row — reflects active filters */}
+                  {filteredInvoices.length > 0 && (
                     <tfoot className="bg-slate-100 border-t-2 border-slate-200 sticky bottom-0">
                       <tr>
-                        <td colSpan="3" className="px-3 py-2 text-xs font-bold text-slate-700">TOTAL</td>
-                        <td className="px-3 py-2 text-xs text-right font-bold text-slate-700">₹{(invoiceReportData.summary?.totalInvoiceAmount || 0).toLocaleString('en-IN')}</td>
-                        <td className="px-3 py-2 text-xs text-right font-bold text-slate-700">₹{(invoiceReportData.summary?.totalCreditReceived || 0).toLocaleString('en-IN')}</td>
+                        <td colSpan="3" className="px-3 py-2 text-xs font-bold text-slate-700">
+                          TOTAL ({filteredSummary.totalBills} bills)
+                        </td>
+                        <td className="px-3 py-2 text-xs text-right font-bold text-slate-700">₹{filteredSummary.totalInvoiceAmount.toLocaleString('en-IN')}</td>
+                        <td className="px-3 py-2 text-xs text-right font-bold text-slate-700">₹{filteredSummary.totalCreditReceived.toLocaleString('en-IN')}</td>
                         <td></td>
-                        <td className="px-3 py-2 text-xs text-right font-bold text-slate-700">₹{(invoiceReportData.summary?.totalBalance || 0).toLocaleString('en-IN')}</td>
+                        <td className="px-3 py-2 text-xs text-right font-bold text-indigo-700">₹{filteredSummary.totalBalance.toLocaleString('en-IN')}</td>
                         <td colSpan="5"></td>
                       </tr>
                     </tfoot>
@@ -1404,13 +1467,22 @@ const CreditManagement = () => {
               </div>
               <div>
                 <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Search</label>
-                <input
-                  type="text"
-                  value={allLedgerFilters.search}
-                  onChange={(e) => setAllLedgerFilters({ ...allLedgerFilters, search: e.target.value })}
-                  placeholder="Name / Invoice"
-                  className="w-full border border-slate-200 rounded-lg px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-indigo-500"
-                />
+                <div className="flex gap-1">
+                  <input
+                    type="text"
+                    value={allLedgerFilters.search}
+                    onChange={(e) => setAllLedgerFilters({ ...allLedgerFilters, search: e.target.value })}
+                    placeholder="Name / Invoice"
+                    className="w-full border border-slate-200 rounded-lg px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                  />
+                  <input
+                    type="text"
+                    value={allLedgerFilters.amountSearch}
+                    onChange={(e) => setAllLedgerFilters({ ...allLedgerFilters, amountSearch: e.target.value })}
+                    placeholder="₹ Amount"
+                    className="w-24 border border-slate-200 rounded-lg px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                  />
+                </div>
               </div>
               <div className="flex items-end gap-1">
                 <button
@@ -1428,6 +1500,7 @@ const CreditManagement = () => {
                       paymentMode: '',
                       customerType: '',
                       search: '',
+                      amountSearch: '',
                       bankPaymentStartDate: '',
                       bankPaymentEndDate: ''
                     });
@@ -1457,7 +1530,7 @@ const CreditManagement = () => {
           {/* Results Summary */}
           <div className="flex justify-between items-center mb-2 px-1">
             <div className="text-[11px] text-slate-500">
-              Showing <strong>{allLedgerEntries.length}</strong> of <strong>{allLedgerPagination.total}</strong> entries
+              Showing <strong>{filteredAllLedgerEntries.length}</strong>{allLedgerFilters.amountSearch ? ` (filtered from ${allLedgerEntries.length})` : ''} of <strong>{allLedgerPagination.total}</strong> entries
               {allLedgerPagination.pages > 1 && (
                 <span className="ml-2">• Page {allLedgerPagination.page} of {allLedgerPagination.pages}</span>
               )}
@@ -1506,11 +1579,12 @@ const CreditManagement = () => {
                       <th className="px-2 py-1.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200">Debit</th>
                       <th className="px-2 py-1.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200">Credit</th>
                       <th className="px-2 py-1.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200">Mode</th>
-                      <th className="px-2 py-1.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Description</th>
+                      <th className="px-2 py-1.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200">Description</th>
+                      <th className="px-2 py-1.5 text-center text-[11px] font-semibold text-red-500 uppercase tracking-wider w-10">🗑️</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {allLedgerEntries.map((entry, index) => {
+                    {filteredAllLedgerEntries.map((entry, index) => {
                       const isDebit = entry.amount > 0;
                       const isBankPayment = entry.paymentMode === 'ICICI' || entry.paymentMode === 'UNION';
                       const hasBankDate = isBankPayment && entry.transactionDate;
@@ -1584,16 +1658,50 @@ const CreditManagement = () => {
                               </span>
                             )}
                           </td>
-                          <td className="px-2 py-1.5 text-slate-500 max-w-[200px] truncate" title={entry.description}>
+                          <td className="px-2 py-1.5 text-slate-500 max-w-[200px] truncate border-r border-slate-200" title={entry.description}>
                             {entry.description || entry.source || '-'}
                             {entry.chequeNumber && (
                               <span className="text-[9px] text-slate-400 block">Chq: {entry.chequeNumber}</span>
                             )}
                           </td>
+                          <td className="px-1 py-1.5 text-center">
+                            <button
+                              onClick={() => handleDeleteLedgerEntry(entry)}
+                              disabled={deletingEntryId === entry._id}
+                              className="px-1.5 py-0.5 text-[10px] font-bold text-red-600 hover:bg-red-100 border border-red-300 rounded disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                              title={`Delete entry: ${entry.customerName} - ₹${Math.abs(entry.amount)}`}
+                            >
+                              {deletingEntryId === entry._id ? '⏳' : '✕'}
+                            </button>
+                          </td>
                         </tr>
                       );
                     })}
                   </tbody>
+                  {/* Total Row */}
+                  {filteredAllLedgerEntries.length > 0 && (
+                    <tfoot className="bg-slate-100 border-t-2 border-slate-200 sticky bottom-0 z-10">
+                      <tr>
+                        <td colSpan="2" className="px-2 py-1.5 text-[11px] font-bold text-slate-700"></td>
+                        <td className="px-2 py-1.5 text-[11px] font-bold text-slate-700">
+                          TOTAL ({allLedgerTotals.count} entries)
+                        </td>
+                        <td colSpan="2" className="px-2 py-1.5"></td>
+                        <td className="px-2 py-1.5 text-right text-[11px] font-bold text-blue-700 border-r border-slate-200">
+                          ₹{allLedgerTotals.totalDebit.toLocaleString('en-IN')}
+                        </td>
+                        <td className="px-2 py-1.5 text-right text-[11px] font-bold text-green-700 border-r border-slate-200">
+                          ₹{allLedgerTotals.totalCredit.toLocaleString('en-IN')}
+                        </td>
+                        <td colSpan="3" className="px-2 py-1.5 text-right text-[11px] font-bold text-slate-700">
+                          Net: <span className={allLedgerTotals.totalDebit - allLedgerTotals.totalCredit >= 0 ? 'text-blue-700' : 'text-green-700'}>
+                            ₹{Math.abs(allLedgerTotals.totalDebit - allLedgerTotals.totalCredit).toLocaleString('en-IN')}
+                            {allLedgerTotals.totalDebit - allLedgerTotals.totalCredit >= 0 ? ' Dr' : ' Cr'}
+                          </span>
+                        </td>
+                      </tr>
+                    </tfoot>
+                  )}
                 </table>
               </div>
             )}

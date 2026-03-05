@@ -332,58 +332,61 @@ export const generateChequePDF = async (req, res) => {
     if (filters.bankName) doc.text(`Bank: ${filters.bankName}`);
     doc.moveDown();
 
-    // Summary section
+    // NOTE: PDFKit's built-in Helvetica font does not support the Rs. (rupee) Unicode symbol (U+20B9).
+    // We use "Rs." as the currency prefix throughout the PDF to avoid rendering as "1".
+    const fmtAmt = (n) => `Rs.${(n || 0).toLocaleString('en-IN')}`;
+
+    // ── Summary section ──────────────────────────────────────────────────────
     doc.fontSize(14).text('Summary', { underline: true });
-    doc.fontSize(10);
-    doc.text(`Total Cheques: ${summary.totalCheques}`);
-    doc.text(`Total Amount: ₹${summary.totalAmount.toLocaleString()}`);
-    doc.moveDown();
-    doc.text(`Pending: ${summary.pending.count} (₹${summary.pending.amount.toLocaleString()})`);
-    doc.text(`Deposited: ${summary.deposited.count} (₹${summary.deposited.amount.toLocaleString()})`);
-    doc.text(`Cleared: ${summary.cleared.count} (₹${summary.cleared.amount.toLocaleString()})`);
-    doc.text(`Bounced: ${summary.bounced.count} (₹${summary.bounced.amount.toLocaleString()})`);
+    doc.moveDown(0.4);
+
+    // Row 1: Total Cheques | Total Amount  (side by side)
+    const summaryY1 = doc.y;
+    doc.fontSize(10).fillColor('#000');
+    doc.text(`Total Cheques: ${summary.totalCheques}`, 50, summaryY1, { width: 240 });
+    doc.text(`Total Amount: ${fmtAmt(summary.totalAmount)}`, 300, summaryY1, { width: 250 });
+    doc.moveDown(1.2);
+
+    // Row 2: status breakdown all on one line
+    const summaryY2 = doc.y;
+    const statusColW = 120;
+    doc.fontSize(10).fillColor('#000');
+    doc.text(`Pending: ${summary.pending.count} (${fmtAmt(summary.pending.amount)})`,     50,               summaryY2, { width: statusColW });
+    doc.text(`Deposited: ${summary.deposited.count} (${fmtAmt(summary.deposited.amount)})`, 50 + statusColW,  summaryY2, { width: statusColW });
+    doc.text(`Cleared: ${summary.cleared.count} (${fmtAmt(summary.cleared.amount)})`,      50 + statusColW*2, summaryY2, { width: statusColW });
+    doc.text(`Bounced: ${summary.bounced.count} (${fmtAmt(summary.bounced.amount)})`,       50 + statusColW*3, summaryY2, { width: statusColW });
     doc.moveDown(2);
 
-    // Cheques table
+    // ── Cheques table (Retailer column removed) ──────────────────────────────
     doc.fontSize(12).text('Cheque Details', { underline: true });
     doc.moveDown();
 
-    // Table headers
     const tableTop = doc.y;
     const rowHeight = 20;
+    // Columns: Date | Cheque # | Bank | Amount | Status  (no Retailer)
     const colWidths = {
-      date: 70,
-      cheque: 70,
-      retailer: 120,
-      bank: 90,
-      amount: 70,
-      status: 60
+      date:   85,
+      cheque: 85,
+      bank:  180,
+      amount: 100,
+      status:  80
     };
+    const tableRight = 50 + colWidths.date + colWidths.cheque + colWidths.bank + colWidths.amount + colWidths.status; // 580
 
     doc.fontSize(9).fillColor('#333');
     let x = 50;
-    doc.text('Date', x, tableTop, { width: colWidths.date });
-    x += colWidths.date;
-    doc.text('Cheque #', x, tableTop, { width: colWidths.cheque });
-    x += colWidths.cheque;
-    doc.text('Retailer', x, tableTop, { width: colWidths.retailer });
-    x += colWidths.retailer;
-    doc.text('Bank', x, tableTop, { width: colWidths.bank });
-    x += colWidths.bank;
-    doc.text('Amount', x, tableTop, { width: colWidths.amount });
-    x += colWidths.amount;
-    doc.text('Status', x, tableTop, { width: colWidths.status });
+    doc.text('Date',     x, tableTop, { width: colWidths.date });   x += colWidths.date;
+    doc.text('Cheque #', x, tableTop, { width: colWidths.cheque }); x += colWidths.cheque;
+    doc.text('Bank',     x, tableTop, { width: colWidths.bank });   x += colWidths.bank;
+    doc.text('Amount',   x, tableTop, { width: colWidths.amount }); x += colWidths.amount;
+    doc.text('Status',   x, tableTop, { width: colWidths.status });
 
-    // Draw header line
-    doc.moveTo(50, tableTop + 15)
-       .lineTo(550, tableTop + 15)
-       .stroke();
+    // Draw header underline
+    doc.moveTo(50, tableTop + 15).lineTo(tableRight, tableTop + 15).stroke();
 
-    // Table rows
     let y = tableTop + rowHeight;
     let pageNumber = 1;
-    
-    // Function to add footer to current page
+
     const addPageFooter = (currentPage, totalPages = '?') => {
       doc.fontSize(8)
          .fillColor('#666')
@@ -393,11 +396,10 @@ export const generateChequePDF = async (req, res) => {
            doc.page.height - 50,
            { align: 'center', width: doc.page.width - 100 }
          );
-      doc.fillColor('#000'); // Reset to black
+      doc.fillColor('#000');
     };
-    
-    cheques.forEach((cheque, index) => {
-      // Check if need new page
+
+    cheques.forEach((cheque) => {
       if (y > 700) {
         addPageFooter(pageNumber, cheques.length > 0 ? Math.ceil(cheques.length / 35) + 1 : 1);
         doc.addPage();
@@ -407,43 +409,27 @@ export const generateChequePDF = async (req, res) => {
 
       doc.fontSize(8).fillColor('#000');
       x = 50;
-      
+
       doc.text(
-        new Date(cheque.depositDate).toLocaleDateString(),
-        x,
-        y,
-        { width: colWidths.date }
+        cheque.depositDate ? new Date(cheque.depositDate).toLocaleDateString() : '-',
+        x, y, { width: colWidths.date }
       );
       x += colWidths.date;
-      
-      doc.text(cheque.chequeNumber, x, y, { width: colWidths.cheque });
+
+      doc.text(cheque.chequeNumber || '-', x, y, { width: colWidths.cheque });
       x += colWidths.cheque;
-      
-      doc.text(
-        cheque.retailerId?.name || 'N/A',
-        x,
-        y,
-        { width: colWidths.retailer }
-      );
-      x += colWidths.retailer;
-      
-      doc.text(cheque.bankName, x, y, { width: colWidths.bank });
+
+      doc.text(cheque.bankName || '-', x, y, { width: colWidths.bank });
       x += colWidths.bank;
-      
-      doc.text(
-        `₹${cheque.amount.toLocaleString()}`,
-        x,
-        y,
-        { width: colWidths.amount }
-      );
+
+      doc.text(fmtAmt(cheque.amount), x, y, { width: colWidths.amount });
       x += colWidths.amount;
-      
-      // Color code status
+
       const statusColors = {
-        'Pending': '#f59e0b',
+        'Pending':   '#f59e0b',
         'Deposited': '#3b82f6',
-        'Cleared': '#10b981',
-        'Bounced': '#ef4444',
+        'Cleared':   '#10b981',
+        'Bounced':   '#ef4444',
         'Cancelled': '#6b7280'
       };
       doc.fillColor(statusColors[cheque.status] || '#000');

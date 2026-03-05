@@ -396,21 +396,33 @@ salarySlipSchema.statics.generateSlip = async function(employeeId, month, year, 
   return result;
 };
 
-// Static method to get monthly salary report
+// Static method to get monthly salary report — BATCH OPTIMIZED
 salarySlipSchema.statics.getMonthlyReport = async function(month, year) {
   const Driver = mongoose.model('Driver');
   const Loader = mongoose.model('Loader');
   
   const slips = await this.find({ month, year }).sort({ employeeType: 1 }).lean();
   
-  // Manually populate from correct collection
-  for (const slip of slips) {
-    if (slip.employeeType === 'Loader') {
-      slip.employeeId = await Loader.findById(slip.employeeId).select('name phone shiftCount salaryType monthlySalary dailyWage').lean();
-    } else {
-      slip.employeeId = await Driver.findById(slip.employeeId).select('name phone role salary dailyWage commissionPerUnit').lean();
-    }
-  }
+  // Collect IDs by type
+  const driverIds = [], loaderIds = [];
+  slips.forEach(s => {
+    if (s.employeeType === 'Loader') loaderIds.push(s.employeeId);
+    else driverIds.push(s.employeeId);
+  });
+
+  // Batch fetch (2 queries instead of N)
+  const [driverDocs, loaderDocs] = await Promise.all([
+    driverIds.length ? Driver.find({ _id: { $in: driverIds } }).select('name phone role salary dailyWage commissionPerUnit').lean() : [],
+    loaderIds.length ? Loader.find({ _id: { $in: loaderIds } }).select('name phone shiftCount salaryType monthlySalary dailyWage').lean() : []
+  ]);
+
+  const driverMap = new Map(driverDocs.map(d => [d._id.toString(), d]));
+  const loaderMap = new Map(loaderDocs.map(l => [l._id.toString(), l]));
+
+  slips.forEach(slip => {
+    const id = slip.employeeId.toString();
+    slip.employeeId = slip.employeeType === 'Loader' ? (loaderMap.get(id) || null) : (driverMap.get(id) || null);
+  });
   
   return slips;
 };

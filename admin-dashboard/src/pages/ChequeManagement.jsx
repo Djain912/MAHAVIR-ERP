@@ -35,10 +35,10 @@ const ChequeManagement = () => {
   
   // Filters
   const [filters, setFilters] = useState({
-    startDate: new Date().toLocaleDateString('en-CA'),
-    endDate: new Date().toLocaleDateString('en-CA'),
-    submitStartDate: '',
-    submitEndDate: '',
+    startDate: '',
+    endDate: '',
+    submitStartDate: new Date().toLocaleDateString('en-CA'),
+    submitEndDate: new Date().toLocaleDateString('en-CA'),
     status: '',
     bankName: '',
     retailerId: '',
@@ -924,9 +924,6 @@ const ChequeManagement = () => {
                       </td>
                       <td className="px-3 py-2 text-sm text-slate-700 border-r border-slate-200">
                         <div className="font-medium">{cheque.retailerName || cheque.retailerId?.name || '-'}</div>
-                        {(cheque.retailerId?.phone || cheque.retailerPhone) && (
-                          <div className="text-[10px] text-slate-400">{cheque.retailerId?.phone || cheque.retailerPhone}</div>
-                        )}
                       </td>
                       <td className="px-3 py-2 text-sm text-slate-700 border-r border-slate-200">
                         {cheque.bankName || '-'}
@@ -956,9 +953,6 @@ const ChequeManagement = () => {
                       </td>
                       <td className="px-3 py-2 text-sm text-slate-700 border-r border-slate-200">
                         <div>{cheque.driverId?.name || cheque.driverName || '-'}</div>
-                        {cheque.driverId?.phone && (
-                          <div className="text-[10px] text-slate-400">{cheque.driverId.phone}</div>
-                        )}
                       </td>
                       <td className="px-3 py-2 text-center">
                         {cheque.status === 'Pending' || cheque.status === 'Deposited' ? (

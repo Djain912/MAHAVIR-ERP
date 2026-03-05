@@ -9,6 +9,7 @@
  */
 
 import { useState, useEffect, useMemo } from 'react';
+import { toast } from 'react-toastify';
 import Card from '../components/Card';
 import Button from '../components/Button';
 import Input from '../components/Input';
@@ -464,6 +465,28 @@ export default function DriverLoadBuilder() {
   const handleSelectPickList = (pickList) => {
     setSelectedPickList(pickList);
     setActiveStep('assign');
+  };
+
+  // Handle delete approved picklist
+  const handleDeletePickList = async (pickList) => {
+    const confirmed = window.confirm(
+      `Delete picklist ${pickList.pickListNumber}?\n\n` +
+      `Vehicle: ${pickList.vehicleNumber}\n` +
+      `Items: ${pickList.items?.length || 0}\n` +
+      `Amount: ₹${(pickList.expectedCollection || 0).toLocaleString()}\n\n` +
+      `This will reverse any stock deductions and remove the picklist permanently.`
+    );
+    if (!confirmed) return;
+
+    try {
+      await pickListService.deletePickList(pickList._id);
+      toast.success(`Picklist ${pickList.pickListNumber} deleted`);
+      fetchApprovedPickLists();
+    } catch (error) {
+      const msg = error.response?.data?.message || error.message;
+      toast.error(`Failed to delete: ${msg}`);
+      console.error('Delete picklist error:', error);
+    }
   };
 
   // Handle file upload for new picklist
@@ -1090,16 +1113,26 @@ export default function DriverLoadBuilder() {
                     {filteredPickLists.map(pickList => (
                       <div
                         key={pickList._id}
-                        onClick={() => handleSelectPickList(pickList)}
-                        className="flex items-center justify-between p-3 border border-slate-200 rounded-lg hover:border-indigo-300 hover:bg-indigo-50/40 cursor-pointer transition-all"
+                        className="flex items-center justify-between p-3 border border-slate-200 rounded-lg hover:border-indigo-300 hover:bg-indigo-50/40 cursor-pointer transition-all group"
                       >
-                        <div>
+                        <div className="flex-1" onClick={() => handleSelectPickList(pickList)}>
                           <div className="font-medium text-sm text-slate-800">{pickList.pickListNumber}</div>
                           <div className="text-xs text-slate-500">{pickList.vehicleNumber} • {formatDate(pickList.loadOutDate)}</div>
                         </div>
-                        <div className="text-right">
-                          <div className="text-sm font-semibold text-slate-800">{pickList.items?.length || 0} items</div>
-                          <div className="text-xs text-slate-800 font-bold">{formatCurrency(pickList.expectedCollection || 0)}</div>
+                        <div className="flex items-center gap-2">
+                          <div className="text-right" onClick={() => handleSelectPickList(pickList)}>
+                            <div className="text-sm font-semibold text-slate-800">{pickList.items?.length || 0} items</div>
+                            <div className="text-xs text-slate-800 font-bold">{formatCurrency(pickList.expectedCollection || 0)}</div>
+                          </div>
+                          <button
+                            onClick={(e) => { e.stopPropagation(); handleDeletePickList(pickList); }}
+                            className="opacity-0 group-hover:opacity-100 ml-1 p-1.5 text-red-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-all"
+                            title="Delete picklist"
+                          >
+                            <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                              <path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                            </svg>
+                          </button>
                         </div>
                       </div>
                     ))}

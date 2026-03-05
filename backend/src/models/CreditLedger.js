@@ -162,13 +162,13 @@ creditLedgerSchema.index({ driverId: 1, createdAt: -1 }); // Driver-wise credit 
 creditLedgerSchema.index({ chequeId: 1 }); // Cheque-related transactions
 creditLedgerSchema.index({ transactionType: 1, createdAt: -1 }); // Transaction type analysis
 creditLedgerSchema.index({ customerType: 1, customerId: 1 }); // Customer type segregation
-// Note: invoiceNumber already has index: true in schema, not duplicating
-creditLedgerSchema.index({ createdAt: -1 }); // Recent transactions
 creditLedgerSchema.index({ customerType: 1, createdAt: -1 }); // Counter Sale credit aggregations
 // Performance: invoice balance lookups (getInvoiceBalance and getDayWiseInvoiceReport)
 creditLedgerSchema.index({ invoiceNumber: 1, transactionType: 1 }); // Invoice balance batch aggregation
 creditLedgerSchema.index({ customerId: 1, transactionType: 1 });   // Customer outstanding invoices batch
 creditLedgerSchema.index({ transactionType: 1, invoiceNumber: 1, createdAt: -1 }); // Day-wise report sort
+// Performance: all-entries-pdf sort uses { customerName: 1, createdAt: 1 }
+creditLedgerSchema.index({ customerName: 1, createdAt: 1 }); // PDF party-wise sort
 
 // Virtual for transaction direction
 creditLedgerSchema.virtual('direction').get(function() {
@@ -191,7 +191,10 @@ creditLedgerSchema.statics.getCurrentBalance = async function(customerId) {
 
 // Static method to get invoice balance
 creditLedgerSchema.statics.getInvoiceBalance = async function(invoiceNumber) {
-  const entries = await this.find({ invoiceNumber }).sort({ createdAt: 1 });
+  const entries = await this.find({ invoiceNumber })
+    .sort({ createdAt: 1 })
+    .select('transactionType amount createdAt invoiceNumber')
+    .lean();
   
   if (entries.length === 0) return null;
   

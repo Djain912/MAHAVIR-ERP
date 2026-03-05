@@ -11,6 +11,7 @@ import {
   Platform,
   TouchableOpacity,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   BarChart3, Banknote, AlertTriangle, Wine,
   TrendingUp, TrendingDown, Package, ShoppingCart, FileText,
@@ -43,6 +44,7 @@ const getDateRange = (preset) => {
 };
 
 export default function StatsScreen({ navigation }) {
+  const insets = useSafeAreaInsets();
   const [user, setUser]       = useState(null);
   const [stats, setStats]     = useState(null);
   const [rgbStats, setRgbStats] = useState(null);   // from rgb-stats/driver-wise
@@ -409,7 +411,7 @@ export default function StatsScreen({ navigation }) {
       </ScrollView>
 
       {/* ₹”€₹”€ Fixed Bottom Navigation ₹”€₹”€₹”€₹”€₹”€₹”€₹”€₹”€₹”€₹”€₹”€₹”€₹”€₹”€₹”€₹”€₹”€₹”€₹”€₹”€₹”€₹”€₹”€₹”€₹”€₹”€₹”€₹”€₹”€₹”€₹”€ */}
-      <View style={styles.bottomNav}>
+      <View style={[styles.bottomNav, { paddingBottom: Math.max(insets.bottom, Platform.OS === 'ios' ? 28 : 12) }]}>
         <TouchableOpacity style={styles.bottomNavItem} onPress={() => navigation.navigate('Home')} activeOpacity={0.8}>
           <Home size={20} color="#6B7280" strokeWidth={1.5} />
           <Text style={styles.bottomNavText}>Home</Text>

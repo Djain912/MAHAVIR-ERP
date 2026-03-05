@@ -17,6 +17,7 @@ import { reduceStockForPickList, reverseStockReduction, validateStockForPickList
 import { initializeRgbTracking } from '../services/bottleTrackingService.js';
 import { processRGBReturns, getRGBTrackingRecords, getRGBTrackingById, verifyRGBReturns, settleRGBReturns, getRGBStatistics } from '../services/rgbTrackingService.js';
 import { reconcilePickList, getReconciliationReports, getReconciliationStatistics, getVarianceBreakdown } from '../services/reconciliationService.js';
+import DriverLoad from '../models/DriverLoad.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -960,13 +961,54 @@ export const updatePickList = async (req, res, next) => {
  */
 export const deletePickList = async (req, res, next) => {
   try {
-    const pickList = await PickListExtracted.findByIdAndDelete(req.params.id);
+    const pickList = await PickListExtracted.findById(req.params.id);
 
     if (!pickList) {
       return errorResponse(res, 404, 'Pick list not found');
     }
 
-    return successResponse(res, 200, 'Pick list deleted successfully', pickList);
+    // SAFEGUARD: Block deletion if picklist has been dispatched or has collection data
+    if (pickList.dispatchId) {
+      return errorResponse(res, 400, 'Cannot delete: Picklist has been dispatched. It is part of an active delivery.');
+    }
+    if (pickList.collectionId) {
+      return errorResponse(res, 400, 'Cannot delete: Picklist has collection data linked. Cannot remove after cash collection.');
+    }
+    if (pickList.isReconciled) {
+      return errorResponse(res, 400, 'Cannot delete: Picklist has been reconciled.');
+    }
+
+    // If stock was reduced, reverse it before deleting
+    if (pickList.stockReduced) {
+      try {
+        await reverseStockReduction(pickList._id);
+        console.log(`🔄 Reversed stock for picklist ${pickList.pickListNumber} before deletion`);
+      } catch (stockErr) {
+        console.error(`⚠️ Failed to reverse stock for ${pickList.pickListNumber}:`, stockErr.message);
+        // Still proceed with deletion — stock can be manually adjusted
+      }
+    }
+
+    // If linked to a draft DriverLoad, clean that up too
+    if (pickList.driverLoadId) {
+      try {
+        const driverLoad = await DriverLoad.findById(pickList.driverLoadId);
+        if (driverLoad && driverLoad.isDraft) {
+          await DriverLoad.findByIdAndDelete(pickList.driverLoadId);
+          console.log(`🗑️ Deleted draft DriverLoad ${driverLoad.loadNumber} linked to picklist`);
+        } else if (driverLoad && !driverLoad.isDraft) {
+          return errorResponse(res, 400, 'Cannot delete: Picklist is part of a finalized driver load.');
+        }
+      } catch (loadErr) {
+        console.error(`⚠️ Error cleaning up DriverLoad:`, loadErr.message);
+      }
+    }
+
+    // Delete the picklist
+    await PickListExtracted.findByIdAndDelete(req.params.id);
+    console.log(`🗑️ Deleted picklist: ${pickList.pickListNumber}`);
+
+    return successResponse(res, 200, 'Pick list deleted successfully', { pickListNumber: pickList.pickListNumber });
   } catch (error) {
     next(error);
   }

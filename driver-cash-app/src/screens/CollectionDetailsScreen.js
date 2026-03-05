@@ -9,6 +9,7 @@ import {
   StatusBar,
   Platform,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   Wine, CheckCircle, Package, Receipt, CreditCard,
   AlertCircle, FileX, Banknote,
@@ -122,6 +123,7 @@ export default function CollectionDetailsScreen({ route }) {
   const totalAccounted = cash + cheque + credit + billCancel + expenses;
 
   return (
+    <SafeAreaView style={{ flex: 1, backgroundColor: '#F9FAFB' }} edges={['bottom']}>
     <Animated.ScrollView
       style={[s.container, { opacity: fadeAnim }]}
       contentContainerStyle={{ paddingBottom: 30 }}
@@ -494,6 +496,7 @@ export default function CollectionDetailsScreen({ route }) {
         </View>
       )}
     </Animated.ScrollView>
+    </SafeAreaView>
   );
 }
 

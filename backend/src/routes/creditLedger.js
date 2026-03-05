@@ -5,6 +5,9 @@
 
 import express from 'express';
 import CreditLedger from '../models/CreditLedger.js';
+import CashCollection from '../models/CashCollection.js';
+import Retailer from '../models/Retailer.js';
+import Wholesaler from '../models/Wholesaler.js';
 import PDFDocument from 'pdfkit';
 import {
   createLedgerEntry,
@@ -516,31 +519,65 @@ router.get('/search-invoices', async (req, res) => {
       .select('invoiceNumber customerName customerId customerType amount driverId driverName managerName createdAt')
       .lean();
 
-    // Deduplicate by invoice number and get balance for each
-    const uniqueInvoices = new Map();
+    // Deduplicate by invoice number — keep first (most recent) occurrence
+    const uniqueInvoiceMap = new Map();
     for (const inv of invoices) {
-      if (!uniqueInvoices.has(inv.invoiceNumber)) {
-        // Get invoice balance
-        const balance = await CreditLedger.getInvoiceBalance(inv.invoiceNumber);
-        uniqueInvoices.set(inv.invoiceNumber, {
-          invoiceNumber: inv.invoiceNumber,
-          customerName: inv.customerName,
-          customerId: inv.customerId,
-          customerType: inv.customerType,
-          invoiceAmount: balance?.totalAmount || Math.abs(inv.amount),
-          paidAmount: balance?.paidAmount || 0,
-          balanceAmount: balance?.remainingBalance || Math.abs(inv.amount),
-          driverName: inv.driverName,
-          managerName: inv.managerName,
-          createdAt: inv.createdAt
-        });
+      if (!uniqueInvoiceMap.has(inv.invoiceNumber)) {
+        uniqueInvoiceMap.set(inv.invoiceNumber, inv);
       }
     }
+    const uniqueInvoiceNums = [...uniqueInvoiceMap.keys()];
 
-    // Filter only invoices with outstanding balance, capped to requested limit
-    const results = Array.from(uniqueInvoices.values())
-      .filter(inv => inv.balanceAmount > 0)
-      .slice(0, parseInt(limit));
+    // Single aggregate to compute ALL invoice balances at once (replaces N+1 getInvoiceBalance calls)
+    const balanceAgg = await CreditLedger.aggregate([
+      { $match: { invoiceNumber: { $in: uniqueInvoiceNums } } },
+      {
+        $group: {
+          _id: '$invoiceNumber',
+          totalGiven: {
+            $sum: { $cond: [{ $eq: ['$transactionType', 'CREDIT_GIVEN'] }, { $abs: '$amount' }, 0] }
+          },
+          totalReceived: {
+            $sum: { $cond: [{ $in: ['$transactionType', ['CREDIT_RECEIVED', 'BILL_CANCELLED']] }, { $abs: '$amount' }, 0] }
+          },
+          bounceReversals: {
+            $sum: { $cond: [{ $eq: ['$transactionType', 'CHEQUE_BOUNCE'] }, { $abs: '$amount' }, 0] }
+          }
+        }
+      }
+    ]);
+
+    // Build O(1) balance lookup
+    const balanceMap = new Map();
+    for (const b of balanceAgg) {
+      const paid = b.totalReceived - b.bounceReversals;
+      balanceMap.set(b._id, {
+        totalAmount: b.totalGiven,
+        paidAmount: Math.max(0, paid),
+        remainingBalance: Math.max(0, b.totalGiven - paid)
+      });
+    }
+
+    // Build results using the pre-computed balances
+    const results = [];
+    for (const [invoiceNumber, inv] of uniqueInvoiceMap) {
+      const bal = balanceMap.get(invoiceNumber);
+      const balanceAmount = bal?.remainingBalance ?? Math.abs(inv.amount);
+      if (balanceAmount <= 0) continue;
+      results.push({
+        invoiceNumber,
+        customerName: inv.customerName,
+        customerId: inv.customerId,
+        customerType: inv.customerType,
+        invoiceAmount: bal?.totalAmount || Math.abs(inv.amount),
+        paidAmount: bal?.paidAmount || 0,
+        balanceAmount,
+        driverName: inv.driverName,
+        managerName: inv.managerName,
+        createdAt: inv.createdAt
+      });
+      if (results.length >= parseInt(limit)) break;
+    }
 
     console.log(`[GET /search-invoices] Found ${results.length} invoices`);
 
@@ -938,6 +975,537 @@ router.get('/all-entries-pdf', async (req, res) => {
       success: false,
       message: error.message
     });
+  }
+});
+
+/**
+ * @route   DELETE /api/credit-ledger/entry/:id
+ * @desc    Delete a ledger entry and remove corresponding allocation from CashCollection
+ * @access  Private (Admin)
+ */
+router.delete('/entry/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    // 1. Find the ledger entry
+    const ledgerEntry = await CreditLedger.findById(id);
+    if (!ledgerEntry) {
+      return res.status(404).json({ success: false, message: 'Ledger entry not found' });
+    }
+
+    const { customerId, customerType, transactionType, amount, invoiceNumber, collectionId } = ledgerEntry;
+
+    // 2. Remove matching allocation from CashCollection (if collectionId exists)
+    if (collectionId) {
+      const cashCollection = await CashCollection.findById(collectionId);
+      if (cashCollection) {
+        let arrayField = null;
+        let matchFn = null;
+
+        if (transactionType === 'CREDIT_GIVEN') {
+          arrayField = 'creditAllocations';
+          matchFn = (alloc) =>
+            alloc.shopId?.toString() === customerId?.toString() &&
+            alloc.invoiceNumber === invoiceNumber;
+        } else if (transactionType === 'CREDIT_RECEIVED') {
+          arrayField = 'creditReceivedAllocations';
+          matchFn = (alloc) =>
+            alloc.shopId?.toString() === customerId?.toString() &&
+            alloc.invoiceNumber === invoiceNumber;
+        } else if (transactionType === 'CHEQUE_BOUNCE') {
+          arrayField = 'bounceReceivedAllocations';
+          matchFn = (alloc) =>
+            alloc.shopId?.toString() === customerId?.toString();
+        } else if (transactionType === 'BILL_CANCELLED') {
+          arrayField = 'billCancelledAllocations';
+          matchFn = (alloc) =>
+            (alloc.orderNumber === invoiceNumber || alloc.counterSaleOrderId === invoiceNumber);
+        }
+
+        if (arrayField && cashCollection[arrayField]) {
+          const idx = cashCollection[arrayField].findIndex(matchFn);
+          if (idx !== -1) {
+            cashCollection[arrayField].splice(idx, 1);
+            await cashCollection.save();
+            console.log(`✅ Removed allocation from CashCollection.${arrayField} (collection: ${collectionId})`);
+          } else {
+            console.warn(`⚠️ Could not find matching allocation in CashCollection.${arrayField} for entry ${id}`);
+          }
+        }
+      } else {
+        console.warn(`⚠️ CashCollection ${collectionId} not found for entry ${id}`);
+      }
+    }
+
+    // 3. If CREDIT_RECEIVED, also revert receivedAmount on the original creditAllocation
+    if (transactionType === 'CREDIT_RECEIVED' && customerId && invoiceNumber && amount < 0) {
+      try {
+        const receivedAmount = Math.abs(amount);
+        const collections = await CashCollection.find({
+          'creditAllocations.shopId': customerId,
+          $or: [
+            { 'creditAllocations.invoiceNumber': invoiceNumber },
+            { 'creditAllocations.billReference.billNumber': invoiceNumber }
+          ]
+        });
+        for (const col of collections) {
+          let updated = false;
+          for (const creditAlloc of col.creditAllocations) {
+            const shopIdMatch = creditAlloc.shopId?.toString() === customerId.toString();
+            const invoiceMatch = creditAlloc.invoiceNumber === invoiceNumber ||
+                                 creditAlloc.billReference?.billNumber === invoiceNumber;
+            if (shopIdMatch && invoiceMatch) {
+              creditAlloc.receivedAmount = Math.max(0, (creditAlloc.receivedAmount || 0) - receivedAmount);
+              updated = true;
+            }
+          }
+          if (updated) await col.save();
+        }
+      } catch (syncErr) {
+        console.error(`⚠️ Failed to revert creditAllocation receivedAmount:`, syncErr.message);
+      }
+    }
+
+    // 4. Delete the ledger entry
+    await CreditLedger.findByIdAndDelete(id);
+    console.log(`🗑️ Deleted CreditLedger entry ${id} (${transactionType}, ₹${amount}, ${invoiceNumber})`);
+
+    // 5. Recalculate running balances for all subsequent entries of this customer
+    if (customerId) {
+      const subsequentEntries = await CreditLedger.find({
+        customerId,
+        createdAt: { $gt: ledgerEntry.createdAt }
+      }).sort({ createdAt: 1 });
+
+      // Get the balance BEFORE the deleted entry (= deletedEntry.previousBalance)
+      let currentBalance = ledgerEntry.previousBalance;
+
+      for (const entry of subsequentEntries) {
+        entry.previousBalance = currentBalance;
+        entry.runningBalance = currentBalance + entry.amount;
+        currentBalance = entry.runningBalance;
+        await entry.save();
+      }
+
+      // 6. Update customer's totalCreditBalance
+      const finalBalance = subsequentEntries.length > 0
+        ? subsequentEntries[subsequentEntries.length - 1].runningBalance
+        : ledgerEntry.previousBalance;
+
+      if (customerType === 'Retailer' || customerType === 'Wholesaler') {
+        const CustomerModel = customerType === 'Retailer' ? Retailer : Wholesaler;
+        await CustomerModel.findByIdAndUpdate(customerId, {
+          totalCreditBalance: finalBalance,
+          lastCreditUpdate: new Date()
+        });
+      }
+
+      console.log(`📊 Recalculated ${subsequentEntries.length} subsequent entries. New balance: ₹${finalBalance}`);
+    }
+
+    res.json({
+      success: true,
+      message: 'Ledger entry deleted successfully',
+      data: {
+        deletedEntry: {
+          _id: ledgerEntry._id,
+          customerName: ledgerEntry.customerName,
+          transactionType,
+          amount,
+          invoiceNumber
+        },
+        newBalance: customerId
+          ? (await CreditLedger.getCurrentBalance(customerId))
+          : null
+      }
+    });
+
+  } catch (error) {
+    console.error('Error deleting ledger entry:', error);
+    res.status(500).json({
+      success: false,
+      message: error.message
+    });
+  }
+});
+
+/**
+ * @route   POST /api/credit-ledger/fix-na-invoices
+ * @desc    One-time migration: Replace N/A invoice numbers with proper INV-DDMMYY-NNN
+ * @access  Private
+ */
+router.post('/fix-na-invoices', async (req, res) => {
+  try {
+    // Find all ledger entries with N/A-style invoice numbers
+    const naEntries = await CreditLedger.find({
+      invoiceNumber: { $regex: /^N\/A/i }
+    }).sort({ createdAt: 1 }).lean();
+
+    if (naEntries.length === 0) {
+      return res.json({
+        success: true,
+        message: 'No N/A invoice entries found',
+        fixed: 0
+      });
+    }
+
+    console.log(`[fix-na-invoices] Found ${naEntries.length} entries with N/A invoice numbers`);
+
+    // Group entries by their original N/A number (N/A, N/A-001, etc.)
+    // Each unique N/A number gets a unique auto-generated number
+    const invoiceMapping = new Map(); // old N/A number → new INV-DDMMYY-NNN number
+    const batchCounter = new Map(); // prefix → next sequence number
+
+    // Helper: generate auto invoice number (same logic as cashCollectionService)
+    const generateInvoiceNum = async (entryDate) => {
+      const date = new Date(entryDate);
+      const dd = String(date.getDate()).padStart(2, '0');
+      const mm = String(date.getMonth() + 1).padStart(2, '0');
+      const yy = String(date.getFullYear()).slice(-2);
+      const prefix = `INV-${dd}${mm}${yy}`;
+
+      // Find highest existing sequence in DB for this prefix (excluding N/A entries)
+      if (!batchCounter.has(prefix)) {
+        const lastEntry = await CreditLedger.findOne(
+          { invoiceNumber: { $regex: new RegExp(`^${prefix}-\\d{3}$`) } },
+          { invoiceNumber: 1 }
+        ).sort({ invoiceNumber: -1 }).lean();
+
+        let dbMax = 0;
+        if (lastEntry?.invoiceNumber) {
+          const seqStr = lastEntry.invoiceNumber.split('-').pop();
+          dbMax = parseInt(seqStr, 10) || 0;
+        }
+        batchCounter.set(prefix, dbMax);
+      }
+
+      const nextSeq = (batchCounter.get(prefix) || 0) + 1;
+      batchCounter.set(prefix, nextSeq);
+      return `${prefix}-${String(nextSeq).padStart(3, '0')}`;
+    };
+
+    // Generate new invoice numbers for each unique N/A entry
+    const updates = [];
+    for (const entry of naEntries) {
+      const oldInvoice = entry.invoiceNumber;
+      
+      if (!invoiceMapping.has(oldInvoice)) {
+        const newInvoice = await generateInvoiceNum(entry.createdAt);
+        invoiceMapping.set(oldInvoice, newInvoice);
+      }
+
+      updates.push({
+        updateOne: {
+          filter: { _id: entry._id },
+          update: { $set: { invoiceNumber: invoiceMapping.get(oldInvoice) } }
+        }
+      });
+    }
+
+    // Execute bulk update
+    const result = await CreditLedger.bulkWrite(updates);
+
+    const mappingLog = Object.fromEntries(invoiceMapping);
+    console.log('[fix-na-invoices] Invoice number mapping:', mappingLog);
+    console.log(`[fix-na-invoices] Updated ${result.modifiedCount} entries`);
+
+    res.json({
+      success: true,
+      message: `Fixed ${result.modifiedCount} N/A invoice entries`,
+      fixed: result.modifiedCount,
+      mapping: mappingLog
+    });
+  } catch (error) {
+    console.error('[fix-na-invoices] Error:', error);
+    res.status(500).json({
+      success: false,
+      message: error.message
+    });
+  }
+});
+
+/**
+ * @route   POST /api/credit-ledger/seed-icici-payments
+ * @desc    One-time migration: Seed ICICI bank CREDIT_RECEIVED entries from Excel data
+ * @access  Private
+ */
+router.post('/seed-icici-payments', async (req, res) => {
+  try {
+    const payments = [
+      { invoiceNumber: 'Online-47',  amount: 1231, valueDate: '2026-03-01' },
+      { invoiceNumber: 'Online-010', amount: 1440, valueDate: '2026-03-01' },
+      { invoiceNumber: 'Online-55',  amount: 838,  valueDate: '2026-03-01' },
+      { invoiceNumber: 'Online-44',  amount: 500,  valueDate: '2026-03-01' },
+      { invoiceNumber: 'Online-57',  amount: 3457, valueDate: '2026-03-01' },
+      { invoiceNumber: 'Online-48',  amount: 1621, valueDate: '2026-03-01' },
+      { invoiceNumber: 'Online-52',  amount: 4212, valueDate: '2026-03-01' },
+    ];
+
+    const results = [];
+    const errors = [];
+
+    for (const payment of payments) {
+      try {
+        // Find the CREDIT_GIVEN entry for this invoice to get customer info
+        const creditGiven = await CreditLedger.findOne({
+          invoiceNumber: payment.invoiceNumber,
+          transactionType: 'CREDIT_GIVEN'
+        }).lean();
+
+        if (!creditGiven) {
+          errors.push({ invoiceNumber: payment.invoiceNumber, error: 'No CREDIT_GIVEN entry found for this invoice' });
+          continue;
+        }
+
+        // Check if we already seeded this (prevent double run)
+        const existing = await CreditLedger.findOne({
+          invoiceNumber: payment.invoiceNumber,
+          transactionType: 'CREDIT_RECEIVED',
+          paymentMode: 'ICICI',
+          transactionDate: new Date(payment.valueDate)
+        }).lean();
+
+        if (existing) {
+          results.push({ invoiceNumber: payment.invoiceNumber, status: 'SKIPPED', reason: 'Already exists' });
+          continue;
+        }
+
+        // Use createLedgerEntry to properly handle running balance
+        const entry = await createLedgerEntry({
+          customerId: creditGiven.customerId,
+          customerName: creditGiven.customerName,
+          customerType: creditGiven.customerType,
+          transactionType: 'CREDIT_RECEIVED',
+          amount: -Math.abs(payment.amount), // Negative = payment received
+          invoiceNumber: payment.invoiceNumber,
+          invoiceDate: creditGiven.invoiceDate,
+          driverId: creditGiven.driverId,
+          driverName: creditGiven.driverName,
+          paymentMode: 'ICICI',
+          source: 'MANUAL_ADJUSTMENT',
+          description: `ICICI Bank payment received for Invoice ${payment.invoiceNumber}`,
+          createdBy: null
+        });
+
+        // Set transactionDate (bank value date) separately since createLedgerEntry doesn't pass it through
+        await CreditLedger.findByIdAndUpdate(entry._id, {
+          transactionDate: new Date(payment.valueDate)
+        });
+
+        results.push({
+          invoiceNumber: payment.invoiceNumber,
+          status: 'CREATED',
+          amount: payment.amount,
+          customerName: creditGiven.customerName,
+          bankDate: payment.valueDate,
+          entryId: entry._id
+        });
+
+        console.log(`[seed-icici] ✅ ${payment.invoiceNumber}: ₹${payment.amount} for ${creditGiven.customerName} (bank date: ${payment.valueDate})`);
+      } catch (err) {
+        errors.push({ invoiceNumber: payment.invoiceNumber, error: err.message });
+        console.error(`[seed-icici] ❌ ${payment.invoiceNumber}: ${err.message}`);
+      }
+    }
+
+    res.json({
+      success: true,
+      message: `Processed ${payments.length} payments: ${results.filter(r => r.status === 'CREATED').length} created, ${results.filter(r => r.status === 'SKIPPED').length} skipped, ${errors.length} errors`,
+      results,
+      errors
+    });
+  } catch (error) {
+    console.error('[seed-icici] Error:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+/**
+ * @route   POST /api/credit-ledger/seed-union-payments
+ * @desc    One-time migration: Seed UNION bank CREDIT_RECEIVED entries from Excel data (02 Mar 2026 batch)
+ * @access  Private
+ */
+router.post('/seed-union-payments', async (req, res) => {
+  try {
+    const payments = [
+      { invoiceNumber: 'P18INV2600320', amount: 17985, valueDate: '2026-03-02' },
+      { invoiceNumber: 'P06INV2600753', amount: 3265,  valueDate: '2026-03-02' },
+      { invoiceNumber: 'P18INV2600520', amount: 15547, valueDate: '2026-03-02' },
+      { invoiceNumber: 'R09INV2600086', amount: 6728,  valueDate: '2026-03-02' },
+      { invoiceNumber: 'P06INV2600965', amount: 8690,  valueDate: '2026-03-02' },
+      { invoiceNumber: 'P06INV2600984', amount: 5687,  valueDate: '2026-03-02' },
+      { invoiceNumber: 'P06INV2600983', amount: 27546, valueDate: '2026-03-02' },
+      { invoiceNumber: 'Online-009',    amount: 5428,  valueDate: '2026-03-02' },
+      { invoiceNumber: 'P03INV2601225', amount: 4034,  valueDate: '2026-03-02' },
+    ];
+
+    const results = [];
+    const errors = [];
+
+    for (const payment of payments) {
+      try {
+        // Find the CREDIT_GIVEN entry for this invoice to get customer info
+        const creditGiven = await CreditLedger.findOne({
+          invoiceNumber: payment.invoiceNumber,
+          transactionType: 'CREDIT_GIVEN'
+        }).lean();
+
+        if (!creditGiven) {
+          errors.push({ invoiceNumber: payment.invoiceNumber, error: 'No CREDIT_GIVEN entry found for this invoice' });
+          continue;
+        }
+
+        // Check if we already seeded this (prevent double run)
+        const existing = await CreditLedger.findOne({
+          invoiceNumber: payment.invoiceNumber,
+          transactionType: 'CREDIT_RECEIVED',
+          paymentMode: 'UNION',
+          transactionDate: new Date(payment.valueDate)
+        }).lean();
+
+        if (existing) {
+          results.push({ invoiceNumber: payment.invoiceNumber, status: 'SKIPPED', reason: 'Already exists' });
+          continue;
+        }
+
+        // Use createLedgerEntry to properly handle running balance
+        const entry = await createLedgerEntry({
+          customerId: creditGiven.customerId,
+          customerName: creditGiven.customerName,
+          customerType: creditGiven.customerType,
+          transactionType: 'CREDIT_RECEIVED',
+          amount: -Math.abs(payment.amount),
+          invoiceNumber: payment.invoiceNumber,
+          invoiceDate: creditGiven.invoiceDate,
+          driverId: creditGiven.driverId,
+          driverName: creditGiven.driverName,
+          paymentMode: 'UNION',
+          source: 'MANUAL_ADJUSTMENT',
+          description: `UNION Bank payment received for Invoice ${payment.invoiceNumber}`,
+          createdBy: null
+        });
+
+        // Set transactionDate (bank value date)
+        await CreditLedger.findByIdAndUpdate(entry._id, {
+          transactionDate: new Date(payment.valueDate)
+        });
+
+        results.push({
+          invoiceNumber: payment.invoiceNumber,
+          status: 'CREATED',
+          amount: payment.amount,
+          customerName: creditGiven.customerName,
+          bankDate: payment.valueDate,
+          entryId: entry._id
+        });
+
+        console.log(`[seed-union] ✅ ${payment.invoiceNumber}: ₹${payment.amount} for ${creditGiven.customerName} (bank date: ${payment.valueDate})`);
+      } catch (err) {
+        errors.push({ invoiceNumber: payment.invoiceNumber, error: err.message });
+        console.error(`[seed-union] ❌ ${payment.invoiceNumber}: ${err.message}`);
+      }
+    }
+
+    res.json({
+      success: true,
+      message: `Processed ${payments.length} payments: ${results.filter(r => r.status === 'CREATED').length} created, ${results.filter(r => r.status === 'SKIPPED').length} skipped, ${errors.length} errors`,
+      results,
+      errors
+    });
+  } catch (error) {
+    console.error('[seed-union] Error:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+/**
+ * @route   POST /api/credit-ledger/seed-icici-payments-batch2
+ * @desc    One-time migration: Seed ICICI bank CREDIT_RECEIVED entries (01 Mar 2026 batch 2)
+ * @access  Private
+ */
+router.post('/seed-icici-payments-batch2', async (req, res) => {
+  try {
+    const payments = [
+      { invoiceNumber: 'Online-49', amount: 1020, valueDate: '2026-03-01' },
+      { invoiceNumber: 'Online-58', amount: 3300, valueDate: '2026-03-01' },
+      { invoiceNumber: 'Online-50', amount: 3167, valueDate: '2026-03-01' },
+      { invoiceNumber: 'Online-56', amount: 200,  valueDate: '2026-03-01' },
+      { invoiceNumber: 'Online-62', amount: 3130, valueDate: '2026-03-01' },
+      { invoiceNumber: 'Online-65', amount: 4502, valueDate: '2026-03-01' },
+    ];
+
+    const results = [];
+    const errors = [];
+
+    for (const payment of payments) {
+      try {
+        const creditGiven = await CreditLedger.findOne({
+          invoiceNumber: payment.invoiceNumber,
+          transactionType: 'CREDIT_GIVEN'
+        }).lean();
+
+        if (!creditGiven) {
+          errors.push({ invoiceNumber: payment.invoiceNumber, error: 'No CREDIT_GIVEN entry found' });
+          continue;
+        }
+
+        const existing = await CreditLedger.findOne({
+          invoiceNumber: payment.invoiceNumber,
+          transactionType: 'CREDIT_RECEIVED',
+          paymentMode: 'ICICI',
+          transactionDate: new Date(payment.valueDate)
+        }).lean();
+
+        if (existing) {
+          results.push({ invoiceNumber: payment.invoiceNumber, status: 'SKIPPED', reason: 'Already exists' });
+          continue;
+        }
+
+        const entry = await createLedgerEntry({
+          customerId: creditGiven.customerId,
+          customerName: creditGiven.customerName,
+          customerType: creditGiven.customerType,
+          transactionType: 'CREDIT_RECEIVED',
+          amount: -Math.abs(payment.amount),
+          invoiceNumber: payment.invoiceNumber,
+          invoiceDate: creditGiven.invoiceDate,
+          driverId: creditGiven.driverId,
+          driverName: creditGiven.driverName,
+          paymentMode: 'ICICI',
+          source: 'MANUAL_ADJUSTMENT',
+          description: `ICICI Bank payment received for Invoice ${payment.invoiceNumber}`,
+          createdBy: null
+        });
+
+        await CreditLedger.findByIdAndUpdate(entry._id, {
+          transactionDate: new Date(payment.valueDate)
+        });
+
+        results.push({
+          invoiceNumber: payment.invoiceNumber,
+          status: 'CREATED',
+          amount: payment.amount,
+          customerName: creditGiven.customerName,
+          bankDate: payment.valueDate,
+          entryId: entry._id
+        });
+
+        console.log(`[seed-icici-b2] ✅ ${payment.invoiceNumber}: ₹${payment.amount} for ${creditGiven.customerName} (bank date: ${payment.valueDate})`);
+      } catch (err) {
+        errors.push({ invoiceNumber: payment.invoiceNumber, error: err.message });
+        console.error(`[seed-icici-b2] ❌ ${payment.invoiceNumber}: ${err.message}`);
+      }
+    }
+
+    res.json({
+      success: true,
+      message: `Processed ${payments.length} payments: ${results.filter(r => r.status === 'CREATED').length} created, ${results.filter(r => r.status === 'SKIPPED').length} skipped, ${errors.length} errors`,
+      results,
+      errors
+    });
+  } catch (error) {
+    console.error('[seed-icici-b2] Error:', error);
+    res.status(500).json({ success: false, message: error.message });
   }
 });
 

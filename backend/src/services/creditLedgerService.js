@@ -271,6 +271,7 @@ export const getCustomerLedger = async (customerId, filters = {}) => {
   const [ledger, creditMgmtRecord] = await Promise.all([
     CreditLedger.find(query)
       .sort({ createdAt: -1 })
+      .limit(5000)
       .populate('driverId', 'name phone')
       .populate('chequeId', 'chequeNumber bankName status')
       .populate('createdBy', 'name')
@@ -413,7 +414,8 @@ export const getDriverWiseCreditSummary = async (driverId, filters = {}) => {
   // Get detailed ledger
   const ledger = await CreditLedger.find(query)
     .sort({ createdAt: -1 })
-    .populate('customerId')
+    .limit(2000)
+    .populate('customerId', 'name shopName businessName phone route')
     .populate('chequeId', 'chequeNumber bankName status')
     .lean();
 
@@ -1343,9 +1345,10 @@ export const getDayWiseInvoiceReport = async (filters = {}) => {
     const { startDate, endDate, partyType, search, salesmanId, driverId, managerSearch } = filters;
     
     // Build base query for CREDIT_GIVEN (invoice creation) entries
+    // NOTE: Use $nin instead of duplicate $ne keys (JS objects override duplicate keys)
     const query = {
       transactionType: 'CREDIT_GIVEN',
-      invoiceNumber: { $exists: true, $ne: null, $ne: '' }
+      invoiceNumber: { $exists: true, $nin: [null, ''] }
     };
     
     if (startDate || endDate) {
@@ -1371,6 +1374,7 @@ export const getDayWiseInvoiceReport = async (filters = {}) => {
     // QUERY 1: Fetch all CREDIT_GIVEN entries matching the filter
     const allEntries = await CreditLedger.find(query)
       .sort({ createdAt: -1 })
+      .limit(5000)
       .populate('driverId', 'name')
       .lean();
     
@@ -1406,19 +1410,53 @@ export const getDayWiseInvoiceReport = async (filters = {}) => {
       }
     ]);
     
+    // QUERY 3: For ICICI/UNION payments, get the latest CREDIT_RECEIVED per invoice
+    // to check if the most recent payment is a bank payment (need to show transactionDate instead of createdAt)
+    const bankPaymentAgg = await CreditLedger.aggregate([
+      {
+        $match: {
+          invoiceNumber: { $in: allInvoiceNumbers },
+          transactionType: 'CREDIT_RECEIVED'
+        }
+      },
+      { $sort: { createdAt: -1 } },
+      {
+        $group: {
+          _id: '$invoiceNumber',
+          latestPaymentMode: { $first: '$paymentMode' },
+          latestTransactionDate: { $first: '$transactionDate' },
+          latestCreatedAt: { $first: '$createdAt' }
+        }
+      },
+      {
+        $match: {
+          latestPaymentMode: { $in: ['ICICI', 'UNION'] },
+          latestTransactionDate: { $ne: null }
+        }
+      }
+    ]);
+
+    // Build lookup: invoiceNumber → bank transactionDate (only for ICICI/UNION latest payments)
+    const bankDateMap = new Map();
+    for (const bp of bankPaymentAgg) {
+      bankDateMap.set(bp._id, bp.latestTransactionDate);
+    }
+
     // Build O(1) lookup map from the aggregate results
     const balanceMap = new Map();
     for (const b of balanceAgg) {
       const paidAmount = b.totalReceived - b.bounceReversals;
+      // If the latest CREDIT_RECEIVED is ICICI/UNION, use bank transactionDate instead of createdAt
+      const effectiveLastPaymentDate = bankDateMap.get(b._id) || b.lastPaymentDate;
       balanceMap.set(b._id, {
         totalAmount: b.totalGiven,
         paidAmount: Math.max(0, paidAmount),
         remainingBalance: Math.max(0, b.totalGiven - paidAmount),
-        lastPaymentDate: b.lastPaymentDate
+        lastPaymentDate: effectiveLastPaymentDate
       });
     }
     
-    // Build invoice map in memory — zero additional DB calls
+    // Build invoice map in memory
     const invoiceMap = new Map();
     for (const entry of allEntries) {
       const invoiceNumber = entry.invoiceNumber;
@@ -1434,13 +1472,50 @@ export const getDayWiseInvoiceReport = async (filters = {}) => {
         invoiceAmount: balance?.totalAmount ?? Math.abs(entry.amount || 0),
         creditReceivedAmount: balance?.paidAmount ?? 0,
         creditReceivedDate: balance?.lastPaymentDate ?? null,
-        balanceAmount: balance?.remainingBalance ?? Math.abs(entry.amount || 0),
+        balanceAmount: balance?.remainingBalance ?? Math.max(0, (balance?.totalAmount ?? Math.abs(entry.amount || 0)) - (balance?.paidAmount ?? 0)),
         remarks: entry.description || '',
         salesmanName: entry.driverName || entry.driverId?.name || '-',
         managerName: entry.managerName || '-',
         driverId: entry.driverId,
+        source: entry.source || '',
         createdAt: entry.createdAt
       });
+    }
+    
+    // ============================
+    // ENRICH: For Counter Sale invoices without a salesman, look up the
+    // assigned driver from the CounterSaleOrder (by orderNumber = invoiceNumber).
+    // Single batch query — no N+1 problem.
+    // ============================
+    const counterSaleInvoiceNumbers = [];
+    for (const [invNum, inv] of invoiceMap) {
+      if ((inv.source === 'COUNTER_SALE' || inv.source === 'COUNTER_SALE_BIFURCATION') && inv.salesmanName === '-') {
+        counterSaleInvoiceNumbers.push(invNum);
+      }
+    }
+    if (counterSaleInvoiceNumbers.length > 0) {
+      try {
+        const counterOrders = await CounterSaleOrder.find(
+          { orderNumber: { $in: counterSaleInvoiceNumbers } },
+          { orderNumber: 1, assignedDriverName: 1, assignedDriver: 1 }
+        ).populate('assignedDriver', 'name').lean();
+        
+        const orderDriverMap = new Map();
+        for (const order of counterOrders) {
+          const driverName = order.assignedDriverName || order.assignedDriver?.name || '';
+          if (driverName) orderDriverMap.set(order.orderNumber, driverName);
+        }
+        
+        for (const invNum of counterSaleInvoiceNumbers) {
+          const driverName = orderDriverMap.get(invNum);
+          if (driverName) {
+            invoiceMap.get(invNum).salesmanName = driverName;
+          }
+        }
+        console.log(`[getDayWiseInvoiceReport] Enriched ${orderDriverMap.size}/${counterSaleInvoiceNumbers.length} counter sale invoices with driver names`);
+      } catch (csErr) {
+        console.warn('[getDayWiseInvoiceReport] Failed to enrich counter sale driver names:', csErr.message);
+      }
     }
     
     // Convert to array
@@ -1477,7 +1552,7 @@ export const getDayWiseInvoiceReport = async (filters = {}) => {
       totalDays: dayWiseReport.length
     };
     
-    console.log(`[getDayWiseInvoiceReport] Done — ${invoices.length} invoices, ${dayWiseReport.length} days (2 DB queries)`);
+    console.log(`[getDayWiseInvoiceReport] Done — ${invoices.length} invoices, ${dayWiseReport.length} days (3 DB queries, ${bankDateMap.size} ICICI/UNION bank dates applied)`);
     
     return {
       success: true,

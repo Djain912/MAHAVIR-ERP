@@ -16,8 +16,8 @@ export default function DriverCollectionsManagement() {
   const [filters, setFilters] = useState({
     driverId: '',
     status: '',
-    startDate: '',
-    endDate: '',
+    startDate: new Date().toLocaleDateString('en-CA'),
+    endDate: new Date().toLocaleDateString('en-CA'),
     searchTerm: ''
   });
 
@@ -156,10 +156,14 @@ export default function DriverCollectionsManagement() {
 
     // Date range filter
     if (filters.startDate) {
-      filtered = filtered.filter(c => new Date(c.collectionDate) >= new Date(filters.startDate));
+      const startDate = new Date(filters.startDate);
+      startDate.setHours(0, 0, 0, 0);
+      filtered = filtered.filter(c => new Date(c.collectionDate) >= startDate);
     }
     if (filters.endDate) {
-      filtered = filtered.filter(c => new Date(c.collectionDate) <= new Date(filters.endDate));
+      const endDate = new Date(filters.endDate);
+      endDate.setHours(23, 59, 59, 999);
+      filtered = filtered.filter(c => new Date(c.collectionDate) <= endDate);
     }
 
     // Search term (driver name or ID)

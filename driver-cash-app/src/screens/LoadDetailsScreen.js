@@ -11,6 +11,7 @@ import {
   StatusBar,
   Platform,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { 
   Package, 
   ChevronUp, 
@@ -185,6 +186,7 @@ export default function LoadDetailsScreen({ navigation, route }) {
   }, {});
 
   return (
+    <SafeAreaView style={{ flex: 1, backgroundColor: '#FFFFFF' }} edges={['bottom']}>
     <Animated.ScrollView
       style={[styles.container, { opacity: fadeAnim }]}
       refreshControl={
@@ -451,6 +453,7 @@ export default function LoadDetailsScreen({ navigation, route }) {
       {/* Bottom Padding */}
       <View style={{ height: 30 }} />
     </Animated.ScrollView>
+    </SafeAreaView>
   );
 }
 

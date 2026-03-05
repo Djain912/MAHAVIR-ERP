@@ -15,7 +15,9 @@ import {
   StatusBar,
   Platform,
   KeyboardAvoidingView,
+  Keyboard,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { 
   Banknote, 
   Coins, 
@@ -1111,7 +1113,7 @@ export default function CashCollectionScreenV2({ route, navigation }) {
           dailyExpenseAmount: getTotalExpenseAmount() || parseFloat(dailyExpenseAmount) || 0,
           expenseNotes: expenses.map(exp => `${exp.category}: ₹${exp.amount}${exp.description ? ` (${exp.description})` : ''}`).join('; ') || expenseNotes.trim(),
           
-          emptyBottlesReceived: parseInt(emptyBottlesReceived) || 0,
+          emptyBottlesReceived: parseFloat(emptyBottlesReceived) || 0,
           fullCratesReturned: 0,
           emptyCratesReturned: 0,
           // Credit/Bounce Received - Now with Cash and Cheque breakdown AND Denominations
@@ -1209,7 +1211,7 @@ export default function CashCollectionScreenV2({ route, navigation }) {
         totalBillCancelAmount: grandTotals.totalCancelled,
         dailyExpenseAmount: getTotalExpenseAmount() || parseFloat(dailyExpenseAmount) || 0,
         expenseNotes: expenses.map(exp => `${exp.category}: ₹${exp.amount}${exp.description ? ` (${exp.description})` : ''}`).join('; ') || expenseNotes.trim(),
-        emptyBottlesReceived: parseInt(emptyBottlesReceived) || 0,
+        emptyBottlesReceived: parseFloat(emptyBottlesReceived) || 0,
         expectedCash: grandTotals.totalExpected,
         notes: notes.trim(),
       };
@@ -1298,6 +1300,7 @@ export default function CashCollectionScreenV2({ route, navigation }) {
   );
 
   return (
+    <SafeAreaView style={{ flex: 1, backgroundColor: '#FFFFFF' }} edges={['bottom']}>
     <Animated.View style={[styles.container, { opacity: fadeAnim, transform: [{ translateY: slideAnim }] }]}>
       <Animated.View 
         style={[styles.swipeContainer, { transform: [{ translateX: swipeAnim }] }]}
@@ -1325,38 +1328,7 @@ export default function CashCollectionScreenV2({ route, navigation }) {
           </View>
         )}
 
-        {/* Cash Breakdown Display - Hidden for Counter tab */}
-        {sectionTotals.cashTotal > 0 && activeTab !== 'CounterSales' && (
-          <View style={[styles.card, { backgroundColor: '#F9FAFB', borderColor: '#E5E7EB', borderWidth: 1 }]}>
-            <View style={styles.cardTitleRow}>
-              <Banknote size={18} color="#374151" strokeWidth={1.75} />
-              <Text style={styles.cardTitle}>Cash Breakdown</Text>
-            </View>
-            <View style={styles.breakdownChipsContainer}>
-              {section.denominations.map((denom, index) => {
-                if (denom.count > 0) {
-                  return (
-                    <View key={denom.denomination} style={styles.breakdownChip}>
-                      <Text style={styles.breakdownChipText}>₹{denom.denomination} ×{denom.count}</Text>
-                      <Text style={styles.breakdownChipAmount}>(₹{formatCurrency(denom.total)})</Text>
-                    </View>
-                  );
-                }
-                return null;
-              })}
-              {parseFloat(section.coins) > 0 && (
-                <View style={styles.breakdownChip}>
-                  <Text style={styles.breakdownChipText}>Coins</Text>
-                  <Text style={styles.breakdownChipAmount}>(₹{formatCurrency(section.coins)})</Text>
-                </View>
-              )}
-            </View>
-            <View style={styles.totalRow}>
-              <Text style={styles.totalLabel}>Total Cash:</Text>
-              <Text style={styles.totalValue}>₹{formatCurrency(sectionTotals.cashTotal)}</Text>
-            </View>
-          </View>
-        )}
+        {/* Cash Breakdown Display - REMOVED to prevent auto-scroll on denomination entry */}
 
         {/* Common Tab Header */}
         {isCommonTab && (
@@ -1602,8 +1574,8 @@ export default function CashCollectionScreenV2({ route, navigation }) {
         {/* Cheque Amount (SIMPLIFIED - only amount) - Hidden for Counter tab */}
         {!isCommonTab && activeTab !== 'CounterSales' && (
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>Cheque Received</Text>
-          <Text style={styles.subtitle}>Enter total cheque amount received</Text>
+          <Text style={styles.cardTitle}>Settlement Cheque</Text>
+          <Text style={styles.subtitle}>Enter total settlement cheque amount</Text>
           
           <TextInput
             style={styles.input}
@@ -1866,9 +1838,9 @@ export default function CashCollectionScreenV2({ route, navigation }) {
               <Text style={styles.commonFieldLabel}>Daily Expenses</Text>
               <TouchableOpacity 
                 onPress={() => setShowAddExpenseModal(true)}
-                style={{ backgroundColor: '#000', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 4 }}
+                style={{ backgroundColor: '#000', paddingHorizontal: 20, paddingVertical: 12, borderRadius: 8 }}
               >
-                <Text style={{ color: '#fff', fontSize: 12, fontWeight: '600' }}>+ Add Expense</Text>
+                <Text style={{ color: '#fff', fontSize: 15, fontWeight: '700' }}>+ Add Expense</Text>
               </TouchableOpacity>
             </View>
             
@@ -1927,7 +1899,7 @@ export default function CashCollectionScreenV2({ route, navigation }) {
             <TextInput
               style={styles.input}
               placeholder="0 bottles"
-              keyboardType="numeric"
+              keyboardType="decimal-pad"
               value={emptyBottlesReceived}
               onChangeText={handleSetEmptyBottlesReceived}
             />
@@ -2006,7 +1978,15 @@ export default function CashCollectionScreenV2({ route, navigation }) {
 
       {/* Product Search Modal */}
       <Modal visible={showProductSearch} animationType="slide" transparent>
-        <View style={styles.modalOverlay}>
+        <KeyboardAvoidingView 
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'} 
+          style={{ flex: 1 }}
+        >
+        <TouchableOpacity 
+          style={styles.modalOverlay} 
+          activeOpacity={1} 
+          onPress={() => Keyboard.dismiss()}
+        >
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Select Product</Text>
@@ -2021,7 +2001,11 @@ export default function CashCollectionScreenV2({ route, navigation }) {
               onChangeText={setProductSearch}
               autoFocus
             />
-            <ScrollView style={styles.productList}>
+            <ScrollView 
+              style={styles.productList} 
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={true}
+            >
               {getFilteredProducts().map((product, index) => (
                 <TouchableOpacity
                   key={product._id || index}
@@ -2035,7 +2019,8 @@ export default function CashCollectionScreenV2({ route, navigation }) {
               ))}
             </ScrollView>
           </View>
-        </View>
+        </TouchableOpacity>
+        </KeyboardAvoidingView>
       </Modal>
       
       {/* Bill Select Modal - For Counter Sales Bill Cancel */}
@@ -2185,6 +2170,7 @@ export default function CashCollectionScreenV2({ route, navigation }) {
         </KeyboardAvoidingView>
       </Modal>
     </Animated.View>
+    </SafeAreaView>
   );
 }
 
@@ -2566,6 +2552,8 @@ const styles = StyleSheet.create({
     maxHeight: '80%',
     borderTopWidth: 2,
     borderTopColor: '#000000',
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
   },
   modalHeader: {
     flexDirection: 'row',
@@ -2592,7 +2580,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
   },
   productList: {
-    maxHeight: 400,
+    flexShrink: 1,
   },
   productItem: {
     padding: 16,

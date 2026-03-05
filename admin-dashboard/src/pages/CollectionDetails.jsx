@@ -313,26 +313,34 @@ const CollectionDetails = () => {
   // Convert boxes.pieces → total pieces (e.g., 10.06 → 246 pieces)
   const pcsToTotalPieces = (boxesPieces) => {
     const val = parseFloat(boxesPieces) || 0;
-    if (val <= 0) return 0;
-    const boxes = Math.floor(val);
-    const pieces = Math.round((val - boxes) * 100);
-    return (boxes * RGB_PACK_SIZE) + pieces;
+    if (val === 0) return 0;
+    // Preserve sign — driver can enter negative (excess crates)
+    const sign = val < 0 ? -1 : 1;
+    const absVal = Math.abs(val);
+    const boxes = Math.floor(absVal);
+    const pieces = Math.round((absVal - boxes) * 100);
+    return sign * ((boxes * RGB_PACK_SIZE) + pieces);
   };
 
   // Convert total pieces → boxes.pieces (e.g., 246 → 10.06)
   const totalPiecesToPcs = (totalPieces) => {
-    if (!totalPieces || totalPieces <= 0) return 0;
-    const boxes = Math.floor(totalPieces / RGB_PACK_SIZE);
-    const pieces = totalPieces % RGB_PACK_SIZE;
-    return parseFloat((boxes + pieces / 100).toFixed(2));
+    if (!totalPieces || totalPieces === 0) return 0;
+    // Preserve sign — result can be negative (excess)
+    const sign = totalPieces < 0 ? -1 : 1;
+    const absPieces = Math.abs(totalPieces);
+    const boxes = Math.floor(absPieces / RGB_PACK_SIZE);
+    const pieces = absPieces % RGB_PACK_SIZE;
+    return sign * parseFloat((boxes + pieces / 100).toFixed(2));
   };
 
   // Format pcs value for display: normalizes and shows as XX.PP
   const formatPcs = (boxesPieces) => {
     const totalPieces = pcsToTotalPieces(boxesPieces);
-    const boxes = Math.floor(totalPieces / RGB_PACK_SIZE);
-    const pieces = totalPieces % RGB_PACK_SIZE;
-    return `${boxes}.${pieces.toString().padStart(2, '0')}`;
+    const sign = totalPieces < 0 ? '-' : '';
+    const absPieces = Math.abs(totalPieces);
+    const boxes = Math.floor(absPieces / RGB_PACK_SIZE);
+    const pieces = absPieces % RGB_PACK_SIZE;
+    return `${sign}${boxes}.${pieces.toString().padStart(2, '0')}`;
   };
 
   // Subtract two pcs values properly: a - b (returns in boxes.pieces)
@@ -354,6 +362,8 @@ const CollectionDetails = () => {
   // Only the UI rendering part will be modified for better Excel-like appearance
 
   useEffect(() => {
+    // Reset the guard when collection changes so auto-save waits for fresh data load
+    initialLoadCompleteRef.current = false;
     fetchCollectionDetails();
     fetchShops();
     fetchProducts();
@@ -469,11 +479,21 @@ const CollectionDetails = () => {
 
   // Ref to track debounce timer for server draft saves
   const draftSaveTimerRef = useRef(null);
+  // Guard: prevent auto-save from running (and deleting drafts) until initial data load completes
+  // Without this, on slow production servers (Render cold start), the 2s debounce timer fires
+  // BEFORE fetchCollectionDetails returns, sees empty allocations, and DELETES the saved draft.
+  const initialLoadCompleteRef = useRef(false);
 
   // Save allocations to SERVER whenever they change (debounced 2 seconds)
   useEffect(() => {
     // Don't save if collection is already segregated or no collectionId
     if (!collectionId || collection?.segregationStatus === 'Fully Segregated') return;
+    
+    // CRITICAL: Don't run auto-save until initial data + draft restore has completed.
+    // On mount, allocations are empty [] which would trigger a DELETE of the existing draft.
+    // In production (slow API), this DELETE fires before fetchCollectionDetails returns,
+    // destroying the draft the user needs to recover their work.
+    if (!initialLoadCompleteRef.current) return;
     
     // Only save if we have some allocations or denomination edits in progress
     const hasAllocations = cashAllocations.length > 0 || 
@@ -505,11 +525,23 @@ const CollectionDetails = () => {
         if (result.success) {
           setLastAutoSave(new Date());
           console.log('[ServerDraft] Auto-saved to server at', new Date().toLocaleTimeString());
+          // Also save to localStorage as fallback
+          try {
+            localStorage.setItem(`bifurcation-draft-${collectionId}`, JSON.stringify({ ...draftData, savedAt: new Date().toISOString() }));
+          } catch (e) { /* localStorage full or unavailable */ }
+        } else {
+          // Server save failed — save to localStorage as fallback
+          console.warn('[ServerDraft] Server save failed, falling back to localStorage');
+          try {
+            localStorage.setItem(`bifurcation-draft-${collectionId}`, JSON.stringify({ ...draftData, savedAt: new Date().toISOString() }));
+            setLastAutoSave(new Date());
+          } catch (e) { /* localStorage full or unavailable */ }
         }
       } else {
         // Everything deleted → remove draft from server so it doesn't restore stale data
         try {
           await deleteBifurcationDraft(collectionId);
+          localStorage.removeItem(`bifurcation-draft-${collectionId}`);
           setLastAutoSave(null);
           console.log('[ServerDraft] All entries removed — draft deleted from server');
         } catch (e) {
@@ -521,7 +553,26 @@ const CollectionDetails = () => {
     return () => {
       if (draftSaveTimerRef.current) clearTimeout(draftSaveTimerRef.current);
     };
-  }, [cashAllocations, chequeAllocations, creditAllocations, creditReceivedAllocations, bounceReceivedAllocations, billCancelledAllocations, editDenominations, denominationSource, collection?.segregationStatus, collectionId]);
+  }, [cashAllocations, chequeAllocations, creditAllocations, creditReceivedAllocations, bounceReceivedAllocations, billCancelledAllocations, editDenominations, denominationSource, collection?.segregationStatus, collectionId, activeTab]);
+
+  // Warn user before leaving page with unsaved allocations
+  useEffect(() => {
+    const hasUnsavedWork = cashAllocations.length > 0 || 
+      chequeAllocations.length > 0 || 
+      creditAllocations.length > 0 ||
+      creditReceivedAllocations.length > 0 ||
+      bounceReceivedAllocations.length > 0 ||
+      billCancelledAllocations.length > 0;
+    
+    if (!hasUnsavedWork || collection?.segregationStatus === 'Fully Segregated') return;
+    
+    const handleBeforeUnload = (e) => {
+      e.preventDefault();
+      e.returnValue = 'You have unsaved changes. Are you sure you want to leave?';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [cashAllocations, chequeAllocations, creditAllocations, creditReceivedAllocations, bounceReceivedAllocations, billCancelledAllocations, collection?.segregationStatus]);
 
   // Function to clear server draft after successful save
   const clearDraftFromStorage = async () => {
@@ -530,6 +581,9 @@ const CollectionDetails = () => {
     } catch (e) {
       console.error('[ServerDraft] Failed to delete draft:', e);
     }
+    try {
+      localStorage.removeItem(`bifurcation-draft-${collectionId}`);
+    } catch (e) { /* non-fatal */ }
     setLastAutoSave(null);
     console.log('[ServerDraft] Draft deleted after successful save');
   };
@@ -712,50 +766,75 @@ const CollectionDetails = () => {
         
         // ============================================
         // RESTORE FROM SERVER DRAFT (after API data is loaded)
-        // This runs AFTER the API data is set, so server draft wins
+        // Falls back to localStorage if server draft not found
         // ============================================
         if (collectionData.segregationStatus !== 'Fully Segregated') {
+          let draftData = null;
+          let draftSource = null;
+          
+          // Try server draft first
           try {
             const draftResponse = await getBifurcationDraft(collectionId);
             if (draftResponse.success && draftResponse.draft) {
-              const draftData = draftResponse.draft;
-              const savedAt = new Date(draftData.savedAt);
-              const ageInMinutes = (Date.now() - savedAt.getTime()) / (1000 * 60);
-              
-              const hasAllocations = 
-                (draftData.cashAllocations?.length > 0) ||
-                (draftData.chequeAllocations?.length > 0) ||
-                (draftData.creditAllocations?.length > 0) ||
-                (draftData.creditReceivedAllocations?.length > 0) ||
-                (draftData.bounceReceivedAllocations?.length > 0) ||
-                (draftData.billCancelledAllocations?.length > 0);
-              
-              if (hasAllocations) {
-                console.log('[ServerDraft] Restoring draft AFTER API load - from', savedAt.toLocaleString());
-                if (draftData.cashAllocations?.length > 0) setCashAllocations(draftData.cashAllocations);
-                if (draftData.chequeAllocations?.length > 0) setChequeAllocations(draftData.chequeAllocations);
-                if (draftData.creditAllocations?.length > 0) setCreditAllocations(draftData.creditAllocations);
-                if (draftData.creditReceivedAllocations?.length > 0) setCreditReceivedAllocations(draftData.creditReceivedAllocations);
-                if (draftData.bounceReceivedAllocations?.length > 0) setBounceReceivedAllocations(draftData.bounceReceivedAllocations);
-                if (draftData.billCancelledAllocations?.length > 0) setBillCancelledAllocations(draftData.billCancelledAllocations);
-                if (draftData.editDenominations) setEditDenominations(draftData.editDenominations);
-                if (draftData.denominationSource) setDenominationSource(draftData.denominationSource);
-                if (draftData.activeTab) setActiveTab(draftData.activeTab);
-                
-                setLastAutoSave(savedAt);
-                
-                const ageText = ageInMinutes < 60 
-                  ? `${Math.round(ageInMinutes)} minutes ago`
-                  : `${Math.round(ageInMinutes / 60)} hours ago`;
-                // toast.success(`✓ Recovered your unsaved work from ${ageText}`, { duration: 4000 });
-                console.log('[ServerDraft] Draft restored successfully');
-              }
+              draftData = draftResponse.draft;
+              draftSource = 'server';
             }
           } catch (draftError) {
-            console.error('[ServerDraft] Error fetching draft:', draftError);
-            // Non-fatal — page still works without draft
+            console.error('[ServerDraft] Error fetching server draft:', draftError);
+          }
+          
+          // Fallback: try localStorage if no server draft found
+          if (!draftData) {
+            try {
+              const localDraft = localStorage.getItem(`bifurcation-draft-${collectionId}`);
+              if (localDraft) {
+                draftData = JSON.parse(localDraft);
+                draftSource = 'localStorage';
+                console.log('[ServerDraft] No server draft, using localStorage fallback');
+              }
+            } catch (e) {
+              console.error('[ServerDraft] Error reading localStorage draft:', e);
+            }
+          }
+          
+          if (draftData) {
+            const savedAt = new Date(draftData.savedAt);
+            const ageInMinutes = (Date.now() - savedAt.getTime()) / (1000 * 60);
+            
+            const hasAllocations = 
+              (draftData.cashAllocations?.length > 0) ||
+              (draftData.chequeAllocations?.length > 0) ||
+              (draftData.creditAllocations?.length > 0) ||
+              (draftData.creditReceivedAllocations?.length > 0) ||
+              (draftData.bounceReceivedAllocations?.length > 0) ||
+              (draftData.billCancelledAllocations?.length > 0);
+            
+            // Only restore drafts less than 24 hours old
+            if (hasAllocations && ageInMinutes < 1440) {
+              console.log(`[ServerDraft] Restoring draft from ${draftSource} - saved`, savedAt.toLocaleString());
+              if (draftData.cashAllocations?.length > 0) setCashAllocations(draftData.cashAllocations);
+              if (draftData.chequeAllocations?.length > 0) setChequeAllocations(draftData.chequeAllocations);
+              if (draftData.creditAllocations?.length > 0) setCreditAllocations(draftData.creditAllocations);
+              if (draftData.creditReceivedAllocations?.length > 0) setCreditReceivedAllocations(draftData.creditReceivedAllocations);
+              if (draftData.bounceReceivedAllocations?.length > 0) setBounceReceivedAllocations(draftData.bounceReceivedAllocations);
+              if (draftData.billCancelledAllocations?.length > 0) setBillCancelledAllocations(draftData.billCancelledAllocations);
+              if (draftData.editDenominations) setEditDenominations(draftData.editDenominations);
+              if (draftData.denominationSource) setDenominationSource(draftData.denominationSource);
+              if (draftData.activeTab) setActiveTab(draftData.activeTab);
+              
+              setLastAutoSave(savedAt);
+              
+              const ageText = ageInMinutes < 60 
+                ? `${Math.round(ageInMinutes)} minutes ago`
+                : `${Math.round(ageInMinutes / 60)} hours ago`;
+              toast.success(`✓ Recovered unsaved work from ${ageText} (${draftSource})`, { autoClose: 4000 });
+              console.log(`[ServerDraft] Draft restored successfully from ${draftSource}`);
+            }
           }
         }
+        
+        // Mark initial load complete — auto-save useEffect can now safely run
+        initialLoadCompleteRef.current = true;
       }
     } catch (error) {
       console.error('Error fetching collection:', error);
@@ -1618,7 +1697,7 @@ const CollectionDetails = () => {
     const billReference = {
       type: creditForm.billType,
       section: section,
-      billNumber: creditForm.billType === 'Picklist' ? (collection.picklistCollection?.pickListNumber || 'N/A') :
+      billNumber: creditForm.billType === 'Picklist' ? (collection.picklistCollection?.pickListNumber || '') :
                   creditForm.billType === 'Manual' ? (collection.manualProductsCollection?.billNumber || 'Manual-' + collection._id?.substring(0, 8)) :
                   'Counter-' + collection._id?.substring(0, 8),
       dispatchId: collection.dispatchId?._id || collection.dispatchId
@@ -2360,19 +2439,8 @@ const CollectionDetails = () => {
     }
   };
 
-  // Password validation for edit operations
-  const validateEditPassword = () => {
-    const password = window.prompt('Enter password to edit:');
-    return password === 'xx';
-  };
-
   // Initialize Edit Source Form when opening the modal
   const initializeEditSourceForm = () => {
-    // Require password before editing source data
-    if (!validateEditPassword()) {
-      toast.error('Invalid password');
-      return;
-    }
     setEditSourceForm({
       // Common Collection fields (editable)
       creditReceivedCash: collection?.commonCollection?.creditReceivedCash || collection?.creditReceivedCash || 0,
@@ -2882,8 +2950,11 @@ const CollectionDetails = () => {
         console.log('[Ledger] Ledger entries handled by backend to avoid duplicates');
 
         // Calculate RGB (Bottle) data — using PCS format (boxes.pieces, pack=24)
-        if (collection?.commonCollection?.emptyBottlesReceived || collection?.emptyBottlesReturned) {
-          const bottlesReceived = collection.commonCollection?.emptyBottlesReceived || 0;
+        // Note: driver app sends emptyBottlesReceived at ROOT level (not inside commonCollection),
+        // so always fall back to collection.emptyBottlesReceived to support negative values.
+        const _emptyBottlesReceivedForRgb = collection?.commonCollection?.emptyBottlesReceived ?? collection?.emptyBottlesReceived ?? 0;
+        if (_emptyBottlesReceivedForRgb !== 0 || collection?.emptyBottlesReturned) {
+          const bottlesReceived = _emptyBottlesReceivedForRgb;
           const bottlesReturned = collection.emptyBottlesReturned || 0;
           const netBottles = subtractPcs(bottlesReceived, bottlesReturned);
           
@@ -3184,11 +3255,6 @@ const CollectionDetails = () => {
                 {!isAlreadySegregated && (
                   <button
                     onClick={() => {
-                      // Require password before editing denominations
-                      if (!validateEditPassword()) {
-                        toast.error('Invalid password');
-                        return;
-                      }
                       // Show source selection modal first
                       setShowDenominationSourceModal(true);
                     }}
@@ -5190,8 +5256,9 @@ const CollectionDetails = () => {
                   previewRgbLoaded = collection?.driverLoadId?.pickListId?.rgbTotalLoQty || 0;
                 }
                 
-                // Get empty bottles received from driver's submission
-                const previewEmptyReceived = collection?.commonCollection?.emptyBottlesReceived || 0;
+                // Get empty bottles received from driver's submission.
+                // Driver app sends at ROOT level; commonCollection may be absent for older records.
+                const previewEmptyReceived = collection?.commonCollection?.emptyBottlesReceived ?? collection?.emptyBottlesReceived ?? 0;
                 
                 // Calculate preview day-wise short in PCS format (what WILL be saved)
                 const previewDayWiseShort = subtractPcs(previewSellQty, previewEmptyReceived);

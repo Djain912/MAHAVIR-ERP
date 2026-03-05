@@ -53,7 +53,7 @@ export default function CounterSales() {
   const [showModal, setShowModal] = useState(false);
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
   const [activeTab, setActiveTab] = useState('orders'); // 'orders' or 'sales'
-  const [orderFilter, setOrderFilter] = useState({ status: '', paymentStatus: '', whoCreated: '' });
+  const [orderFilter, setOrderFilter] = useState({ status: '', paymentStatus: '', whoCreated: '', startDate: '', endDate: '' });
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [showApproveModal, setShowApproveModal] = useState(false);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
@@ -118,9 +118,17 @@ export default function CounterSales() {
   const fetchOrders = async () => {
     try {
       setLoading(true);
-      const data = await getCounterSaleOrders(orderFilter);
+      const data = await getCounterSaleOrders({ ...orderFilter, limit: 500 });
       console.log('Orders data:', data);
-      setOrders(data.orders || []);
+      // Sort: Credit/Partial (unpaid) first, then Paid at bottom
+      const sorted = (data.orders || []).sort((a, b) => {
+        const statusOrder = { 'Credited': 0, 'Partial': 1, 'Paid': 2 };
+        const aStatus = statusOrder[a.paymentStatus] ?? 1;
+        const bStatus = statusOrder[b.paymentStatus] ?? 1;
+        if (aStatus !== bStatus) return aStatus - bStatus;
+        return new Date(b.createdAt) - new Date(a.createdAt);
+      });
+      setOrders(sorted);
     } catch (error) {
       console.error('Error fetching orders:', error);
     } finally {
@@ -632,7 +640,7 @@ export default function CounterSales() {
       {activeTab === 'orders' && (
         <>
           {/* Order Filters */}
-          <div className="bg-white border border-slate-200 rounded-lg shadow-sm p-3 grid grid-cols-1 md:grid-cols-5 gap-2 items-end">
+          <div className="bg-white border border-slate-200 rounded-lg shadow-sm p-3 grid grid-cols-2 md:grid-cols-8 gap-2 items-end">
             <div>
               <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Status</label>
               <select
@@ -677,14 +685,30 @@ export default function CounterSales() {
               </select>
             </div>
             <div>
-              <button
-                onClick={() => setOrderFilter({ status: '', paymentStatus: '', whoCreated: '' })}
-                className="px-2 py-1 text-[11px] text-slate-600 border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors shadow-sm"
-              >
-                Clear Filters
-              </button>
+              <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Approval Date From</label>
+              <input
+                type="date"
+                value={orderFilter.startDate}
+                onChange={(e) => setOrderFilter({ ...orderFilter, startDate: e.target.value })}
+                className="w-full px-1.5 py-1 text-[11px] border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-white"
+              />
             </div>
             <div>
+              <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Approval Date To</label>
+              <input
+                type="date"
+                value={orderFilter.endDate}
+                onChange={(e) => setOrderFilter({ ...orderFilter, endDate: e.target.value })}
+                className="w-full px-1.5 py-1 text-[11px] border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-white"
+              />
+            </div>
+            <div className="flex gap-1 items-end">
+              <button
+                onClick={() => setOrderFilter({ status: '', paymentStatus: '', whoCreated: '', startDate: '', endDate: '' })}
+                className="px-2 py-1 text-[11px] text-slate-600 border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors shadow-sm"
+              >
+                Clear
+              </button>
               <button
                 onClick={() => window.open('https://countererp.netlify.app/admin/dashboard', '_blank')}
                 className="px-3 py-1 text-[11px] font-bold text-white bg-indigo-600 border border-indigo-600 rounded-lg shadow-sm hover:bg-indigo-700 transition-colors"

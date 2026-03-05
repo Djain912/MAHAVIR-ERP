@@ -37,11 +37,11 @@ eas build -p android --profile preview
 ### Current Configuration
 
 **Admin Dashboard:**
-- Local: `npm run dev` → `http://192.168.0.128130:5000/api`
+- Local: `npm run dev` → `http://192.168.0.155130:5000/api`
 - Build: `npm run build` → `https://mahvirbackend.onrender.com/api`
 
 **Counter Sale App:**
-- Local: `npm run dev` → `http://192.168.0.128130:5000/api`
+- Local: `npm run dev` → `http://192.168.0.155130:5000/api`
 - Build: `npm run build` → `https://mahvirbackend.onrender.com/api`
 
 **Driver App:**

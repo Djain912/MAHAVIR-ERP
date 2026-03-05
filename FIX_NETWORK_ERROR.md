@@ -3,7 +3,7 @@
 ## Error: `ERR_CONNECTION_TIMED_OUT` on `172.16.248.235:5000`
 
 ### ✅ Root Cause
-Your browser/app is trying to connect to **OLD IP** `192.168.0.128155`
+Your browser/app is trying to connect to **OLD IP** `192.168.0.155155`
 Your **CURRENT IP** is `172.16.248.235` ✓
 
 ---
