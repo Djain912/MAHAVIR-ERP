@@ -68,6 +68,10 @@ const creditLedgerSchema = new mongoose.Schema({
     type: String,
     trim: true
   },
+  managerName: {
+    type: String,
+    trim: true
+  },
   
   // Payment Details (for CREDIT_RECEIVED transactions)
   paymentMode: {

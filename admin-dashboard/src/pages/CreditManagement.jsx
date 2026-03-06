@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../services/api';
+import * as XLSX from 'xlsx';
 import { toast } from 'react-toastify';
 import { getCustomerLedger, getOutstandingInvoices, getPaidInvoices, getCustomerOutstandingInvoices, allocatePaymentToInvoices, getDayWiseInvoiceReport, getInvoiceDetails, getAllLedgerEntries, downloadAllLedgerPDF, deleteLedgerEntry } from '../services/creditLedgerService';
 
@@ -42,7 +43,9 @@ const CreditManagement = () => {
     paymentStatus: '' // 'outstanding' | 'paid' | '' (all)
   });
   const [invoiceViewMode, setInvoiceViewMode] = useState('all'); // 'all' | 'daywise'
-  
+  const [editingAmtKey, setEditingAmtKey] = useState(null); // invoiceNumber being edited
+  const [editingAmtValue, setEditingAmtValue] = useState('');
+
   // NEW: All Ledger Tab state
   const [allLedgerEntries, setAllLedgerEntries] = useState([]);
   const [allLedgerLoading, setAllLedgerLoading] = useState(false);
@@ -652,6 +655,110 @@ const CreditManagement = () => {
     totalBalance: filteredInvoices.reduce((s, i) => s + (parseFloat(i.balanceAmount) || 0), 0),
   }), [filteredInvoices]);
 
+  // Excel download for Invoice Report
+  const handleDownloadInvoiceExcel = () => {
+    const rows = filteredInvoices.map((inv, idx) => {
+      const invoiceAmt = parseFloat(inv.invoiceAmount) || 0;
+      const receivedAmt = parseFloat(inv.creditReceivedAmount) || 0;
+      const isPaid = receivedAmt >= invoiceAmt - 0.01;
+      return {
+        'S.No': idx + 1,
+        'Date': inv.date ? new Date(inv.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '-',
+        'Invoice #': inv.invoiceNumber,
+        'Customer Name': inv.customerName,
+        'Invoice Amount': invoiceAmt,
+        'Credit Received': receivedAmt,
+        'Received Date': inv.creditReceivedDate ? new Date(inv.creditReceivedDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '-',
+        'Balance': parseFloat(inv.balanceAmount) || 0,
+        'Status': isPaid ? 'PAID' : 'DUE',
+        'Salesman': inv.salesmanName || '-',
+        'MGR': inv.managerName || '-',
+        'Type': inv.customerType || '-',
+      };
+    });
+
+    // Add totals row
+    rows.push({
+      'S.No': '',
+      'Date': '',
+      'Invoice #': '',
+      'Customer Name': `TOTAL (${filteredSummary.totalBills} bills)`,
+      'Invoice Amount': filteredSummary.totalInvoiceAmount,
+      'Credit Received': filteredSummary.totalCreditReceived,
+      'Received Date': '',
+      'Balance': filteredSummary.totalBalance,
+      'Status': '',
+      'Salesman': '',
+      'MGR': '',
+      'Type': '',
+    });
+
+    const ws = XLSX.utils.json_to_sheet(rows);
+
+    // Column widths
+    ws['!cols'] = [
+      { wch: 6 },   // S.No
+      { wch: 14 },  // Date
+      { wch: 16 },  // Invoice #
+      { wch: 30 },  // Customer Name
+      { wch: 16 },  // Invoice Amount
+      { wch: 16 },  // Credit Received
+      { wch: 14 },  // Received Date
+      { wch: 16 },  // Balance
+      { wch: 8 },   // Status
+      { wch: 18 },  // Salesman
+      { wch: 18 },  // MGR
+      { wch: 12 },  // Type
+    ];
+
+    const wb = XLSX.utils.book_new();
+    const dateRange = invoiceFilters.startDate && invoiceFilters.endDate
+      ? `${invoiceFilters.startDate}_to_${invoiceFilters.endDate}`
+      : new Date().toLocaleDateString('en-CA');
+    XLSX.utils.book_append_sheet(wb, ws, 'Invoice Report');
+    XLSX.writeFile(wb, `Invoice_Report_${dateRange}.xlsx`);
+    toast.success('Excel downloaded successfully!');
+  };
+
+  // Invoice Amount inline edit handlers
+  const handleInvoiceAmtDblClick = (e, inv) => {
+    e.stopPropagation();
+    const pwd = window.prompt('Enter password to edit invoice amount:');
+    if (pwd === null) return;
+    if (pwd !== 'xx') {
+      toast.error('Incorrect password');
+      return;
+    }
+    setEditingAmtKey(inv.invoiceNumber);
+    setEditingAmtValue(String(inv.invoiceAmount));
+  };
+
+  const handleInvoiceAmtSave = async (inv) => {
+    const newAmount = parseFloat(editingAmtValue);
+    if (isNaN(newAmount) || newAmount <= 0) {
+      toast.error('Invalid amount — must be a positive number');
+      setEditingAmtKey(null);
+      return;
+    }
+    if (newAmount === parseFloat(inv.invoiceAmount)) {
+      setEditingAmtKey(null);
+      return;
+    }
+    try {
+      await api.patch('/credit-ledger/update-invoice-amount', {
+        invoiceNumber: inv.invoiceNumber,
+        newAmount,
+        password: 'xx',
+      });
+      toast.success(`Invoice amount updated to ₹${newAmount.toLocaleString('en-IN')}`);
+      setEditingAmtKey(null);
+      fetchInvoiceReport();
+    } catch (err) {
+      toast.error(err?.response?.data?.message || 'Failed to update invoice amount');
+      setEditingAmtKey(null);
+    }
+  };
+
   // NEW: Process payment
   const handleProcessPayment = async () => {
     try {
@@ -973,6 +1080,18 @@ const CreditManagement = () => {
             </div>
           )}
 
+          {/* Download Excel Button */}
+          {invoiceReportData?.invoices && filteredInvoices.length > 0 && (
+            <div className="flex justify-end mb-2">
+              <button
+                onClick={handleDownloadInvoiceExcel}
+                className="px-3 py-1.5 bg-green-600 text-white text-xs font-bold hover:bg-green-700 transition-colors rounded-lg shadow-sm flex items-center gap-1.5 border border-green-700"
+              >
+                📥 Download Excel
+              </button>
+            </div>
+          )}
+
           {/* Invoice Table */}
           <div className="border border-slate-200 rounded-lg shadow-sm overflow-hidden">
             {invoiceReportLoading ? (
@@ -982,7 +1101,7 @@ const CreditManagement = () => {
               </div>
             ) : invoiceViewMode === 'daywise' ? (
               /* Day-wise View */
-              <div className="max-h-[60vh] overflow-y-auto">
+              <div className="overflow-x-auto">
                 {invoiceReportData?.dayWiseReport?.length === 0 ? (
                   <div className="p-8 text-center bg-white">
                     <p className="text-slate-500 text-sm">No invoice data found</p>
@@ -1049,13 +1168,39 @@ const CreditManagement = () => {
                             .map((inv, idx) => (
                             <tr 
                               key={inv.invoiceNumber} 
-                              className={`hover:bg-indigo-50 cursor-pointer ${idx % 2 === 0 ? 'bg-white' : 'bg-slate-50'}`}
-                              onClick={() => handleOpenInvoiceLedger({...inv, date: day.date})}
-                              title="Click to view invoice ledger"
+                              className={`${idx % 2 === 0 ? 'bg-white' : 'bg-slate-50'}`}
                             >
-                              <td className="px-2 py-1.5 text-xs font-mono text-blue-600 underline">{inv.invoiceNumber}</td>
+                              <td className="px-2 py-1.5 text-xs font-mono text-blue-600">
+                                <button
+                                  onClick={() => handleOpenInvoiceLedger({...inv, date: day.date})}
+                                  className="underline hover:text-blue-800 text-left"
+                                  title="View invoice ledger"
+                                >{inv.invoiceNumber} →</button>
+                              </td>
                               <td className="px-2 py-1.5 text-xs font-medium">{inv.customerName}</td>
-                              <td className="px-2 py-1.5 text-xs text-right text-slate-600 font-bold">₹{inv.invoiceAmount.toLocaleString('en-IN')}</td>
+                              <td className="px-2 py-1.5 text-xs text-right text-slate-600 font-bold">
+                                {editingAmtKey === inv.invoiceNumber ? (
+                                  <div className="flex items-center justify-end gap-1">
+                                    <input
+                                      autoFocus
+                                      type="number"
+                                      value={editingAmtValue}
+                                      onChange={e => setEditingAmtValue(e.target.value)}
+                                      onKeyDown={e => { if (e.key === 'Enter') handleInvoiceAmtSave(inv); if (e.key === 'Escape') setEditingAmtKey(null); }}
+                                      onClick={e => e.stopPropagation()}
+                                      className="w-20 text-xs text-right border border-indigo-400 rounded px-1 py-0.5 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                                    />
+                                    <button onClick={e => { e.stopPropagation(); handleInvoiceAmtSave(inv); }} className="text-green-600 font-bold text-sm hover:text-green-800" title="Save">✓</button>
+                                    <button onClick={e => { e.stopPropagation(); setEditingAmtKey(null); }} className="text-red-500 font-bold text-sm hover:text-red-700" title="Cancel">✗</button>
+                                  </div>
+                                ) : (
+                                  <span
+                                    onDoubleClick={e => handleInvoiceAmtDblClick(e, inv)}
+                                    title="Double-click to edit invoice amount"
+                                    className="cursor-pointer hover:bg-yellow-100 rounded px-0.5"
+                                  >₹{inv.invoiceAmount.toLocaleString('en-IN')}</span>
+                                )}
+                              </td>
                               <td className="px-2 py-1.5 text-xs text-right text-slate-800 font-bold">₹{inv.creditReceivedAmount.toLocaleString('en-IN')}</td>
                               <td className="px-2 py-1.5 text-xs text-center text-slate-500">
                                 {inv.creditReceivedDate ? new Date(inv.creditReceivedDate).toLocaleDateString('en-IN') : '-'}
@@ -1080,6 +1225,13 @@ const CreditManagement = () => {
                                 )}
                               </td>
                               <td className="px-2 py-1.5 text-xs text-center text-slate-600">{inv.managerName || '-'}</td>
+                              <td className="px-2 py-1.5 text-center">
+                                <button
+                                  onClick={(e) => { e.stopPropagation(); navigator.clipboard.writeText(`${inv.customerName}\t${inv.salesmanName || ''}\t${inv.managerName || ''}\t${inv.invoiceNumber || ''}`); }}
+                                  title="Copy: Customer | Salesman | MGR | Invoice #"
+                                  className="px-1.5 py-0.5 bg-amber-100 text-amber-800 text-[10px] font-bold hover:bg-amber-200 transition-colors rounded border border-amber-300"
+                                >📋</button>
+                              </td>
                             </tr>
                           ))}
                         </tbody>
@@ -1090,7 +1242,7 @@ const CreditManagement = () => {
               </div>
             ) : (
               /* All Invoices View */
-              <div className="overflow-x-auto max-h-[60vh] overflow-y-auto">
+              <div className="overflow-x-auto">
                 <table className="w-full">
                   <thead className="bg-gradient-to-r from-slate-50 to-slate-100 border-b-2 border-slate-200 sticky top-0">
                     <tr>
@@ -1106,12 +1258,13 @@ const CreditManagement = () => {
                       <th className="px-3 py-2 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider">MGR</th>
                       <th className="px-3 py-2 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Type</th>
                       <th className="px-3 py-2 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Action</th>
+                      <th className="px-3 py-2 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Copy</th>
                     </tr>
                   </thead>
                   <tbody>
                     {filteredInvoices.length === 0 ? (
                       <tr>
-                        <td colSpan="12" className="px-3 py-8 text-center text-slate-500 text-sm">
+                        <td colSpan="13" className="px-3 py-8 text-center text-slate-500 text-sm">
                           {invoiceReportData?.invoices?.length === 0 ? 'No invoices found' : 'No invoices match the current filters'}
                         </td>
                       </tr>
@@ -1120,16 +1273,42 @@ const CreditManagement = () => {
                         .map((inv, idx) => (
                         <tr 
                           key={inv.invoiceNumber} 
-                          className={`border-b border-slate-200 hover:bg-indigo-50 cursor-pointer ${idx % 2 === 0 ? 'bg-white' : 'bg-slate-50'}`}
-                          onClick={() => handleOpenInvoiceLedger(inv)}
-                          title="Click to view invoice ledger"
+                          className={`border-b border-slate-200 ${idx % 2 === 0 ? 'bg-white' : 'bg-slate-50'}`}
                         >
                           <td className="px-3 py-2 text-xs text-slate-600">
                             {inv.date ? new Date(inv.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '-'}
                           </td>
-                          <td className="px-3 py-2 text-xs font-mono font-bold text-blue-600 underline">{inv.invoiceNumber}</td>
+                          <td className="px-3 py-2 text-xs font-mono font-bold text-blue-600">
+                            <button
+                              onClick={() => handleOpenInvoiceLedger(inv)}
+                              className="underline hover:text-blue-800 text-left"
+                              title="View invoice ledger"
+                            >{inv.invoiceNumber} →</button>
+                          </td>
                           <td className="px-3 py-2 text-xs font-medium text-slate-700">{inv.customerName}</td>
-                          <td className="px-3 py-2 text-xs text-right font-bold text-slate-600">₹{inv.invoiceAmount.toLocaleString('en-IN')}</td>
+                          <td className="px-3 py-2 text-xs text-right font-bold text-slate-600">
+                            {editingAmtKey === inv.invoiceNumber ? (
+                              <div className="flex items-center justify-end gap-1">
+                                <input
+                                  autoFocus
+                                  type="number"
+                                  value={editingAmtValue}
+                                  onChange={e => setEditingAmtValue(e.target.value)}
+                                  onKeyDown={e => { if (e.key === 'Enter') handleInvoiceAmtSave(inv); if (e.key === 'Escape') setEditingAmtKey(null); }}
+                                  onClick={e => e.stopPropagation()}
+                                  className="w-20 text-xs text-right border border-indigo-400 rounded px-1 py-0.5 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                                />
+                                <button onClick={e => { e.stopPropagation(); handleInvoiceAmtSave(inv); }} className="text-green-600 font-bold text-sm hover:text-green-800" title="Save">✓</button>
+                                <button onClick={e => { e.stopPropagation(); setEditingAmtKey(null); }} className="text-red-500 font-bold text-sm hover:text-red-700" title="Cancel">✗</button>
+                              </div>
+                            ) : (
+                              <span
+                                onDoubleClick={e => handleInvoiceAmtDblClick(e, inv)}
+                                title="Double-click to edit invoice amount"
+                                className="cursor-pointer hover:bg-yellow-100 rounded px-0.5"
+                              >₹{inv.invoiceAmount.toLocaleString('en-IN')}</span>
+                            )}
+                          </td>
                           <td className="px-3 py-2 text-xs text-right font-bold text-slate-800">₹{inv.creditReceivedAmount.toLocaleString('en-IN')}</td>
                           <td className="px-3 py-2 text-xs text-center text-slate-500">
                             {inv.creditReceivedDate ? new Date(inv.creditReceivedDate).toLocaleDateString('en-IN') : '-'}
@@ -1161,6 +1340,13 @@ const CreditManagement = () => {
                               </button>
                             )}
                           </td>
+                          <td className="px-3 py-2 text-center">
+                            <button
+                              onClick={(e) => { e.stopPropagation(); navigator.clipboard.writeText(`${inv.customerName}\t${inv.salesmanName || ''}\t${inv.managerName || ''}\t${inv.invoiceNumber || ''}`); }}
+                              title="Copy: Customer | Salesman | MGR | Invoice #"
+                              className="px-1.5 py-0.5 bg-amber-100 text-amber-800 text-[10px] font-bold hover:bg-amber-200 transition-colors rounded border border-amber-300"
+                            >📋</button>
+                          </td>
                         </tr>
                       ))
                     )}
@@ -1176,7 +1362,7 @@ const CreditManagement = () => {
                         <td className="px-3 py-2 text-xs text-right font-bold text-slate-700">₹{filteredSummary.totalCreditReceived.toLocaleString('en-IN')}</td>
                         <td></td>
                         <td className="px-3 py-2 text-xs text-right font-bold text-indigo-700">₹{filteredSummary.totalBalance.toLocaleString('en-IN')}</td>
-                        <td colSpan="5"></td>
+                        <td colSpan="6"></td>
                       </tr>
                     </tfoot>
                   )}
@@ -1310,7 +1496,7 @@ const CreditManagement = () => {
                   {/* <th className="px-3 py-2 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Limit</th> */}
                   <th className="px-3 py-2 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Given</th>
                   <th className="px-3 py-2 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Received</th>
-                  <th className="px-3 py-2 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Outstanding</th>
+                  <th className="px-3 py-2 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider min-w-[120px]">Outstanding</th>
                   {/* <th className="px-3 py-2 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Status</th> */}
                   {/* <th className="px-3 py-2 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Past Due</th> */}
                   <th className="px-3 py-2 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Actions</th>
@@ -1338,17 +1524,17 @@ const CreditManagement = () => {
                       </span>
                     </td>
                     {/* <td className="px-3 py-2 text-xs text-right text-gray-700">₹{(record.creditLimit || 0).toLocaleString('en-IN')}</td> */}
-                    <td className="px-3 py-2 text-xs font-bold text-right text-slate-600">₹{(record.totalCreditGiven || 0).toLocaleString('en-IN')}</td>
-                    <td className="px-3 py-2 text-xs font-bold text-right text-slate-800">₹{(record.totalPaymentReceived || 0).toLocaleString('en-IN')}</td>
-                    <td className="px-3 py-2">
-                      <div>
-                        <span className={`text-xs font-bold ${
-                          record.outstandingBalance > 0 ? 'text-slate-700' : 'text-emerald-600'
+                    <td className="px-3 py-2 text-xs font-bold text-right text-slate-600 whitespace-nowrap">₹{(record.totalCreditGiven || 0).toLocaleString('en-IN')}</td>
+                    <td className="px-3 py-2 text-xs font-bold text-right text-slate-800 whitespace-nowrap">₹{(record.totalPaymentReceived || 0).toLocaleString('en-IN')}</td>
+                    <td className="px-3 py-2 text-right">
+                      <div className="inline-flex flex-col items-end">
+                        <span className={`text-sm font-bold whitespace-nowrap ${
+                          record.outstandingBalance > 0 ? 'text-red-600' : 'text-emerald-600'
                         }`}>
                           ₹{(record.outstandingBalance || 0).toLocaleString('en-IN')}
                         </span>
                         {(record.advanceBalance || 0) > 0 && (
-                          <div className="text-[10px] font-bold text-emerald-600 bg-emerald-50 border border-emerald-300 px-1 py-0.5 mt-0.5 rounded inline-block">
+                          <div className="text-[10px] font-bold text-emerald-600 bg-emerald-50 border border-emerald-300 px-1 py-0.5 mt-0.5 rounded whitespace-nowrap">
                             ↑ ADV ₹{(record.advanceBalance).toLocaleString('en-IN')}
                           </div>
                         )}
@@ -1712,7 +1898,7 @@ const CreditManagement = () => {
       {/* Transaction Modal */}
       {showTransactionModal && selectedRecord && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white border border-slate-200 rounded-lg max-w-6xl w-full max-h-[90vh] overflow-hidden shadow-sm">
+          <div className="bg-white border border-slate-200 rounded-lg max-w-6xl w-full max-h-[90vh] overflow-hidden shadow-sm flex flex-col">
             <div className="bg-gradient-to-r from-slate-50 to-slate-100 border-b border-slate-200 p-4 flex justify-between items-center">
               <div>
                 <h2 className="text-lg font-bold text-slate-800">{selectedRecord.partyName}</h2>
@@ -1782,7 +1968,7 @@ const CreditManagement = () => {
                       <p className={`text-lg font-bold ${liveAdvBal > 0 ? 'text-emerald-600' : 'text-black'}`}>
                         ₹{liveAdvBal > 0
                           ? liveAdvBal.toLocaleString('en-IN')
-                          : (customerLedger?.currentBalance || 0).toLocaleString('en-IN')
+                          : ((customerLedger?.totalCreditGiven || 0) - Math.abs(customerLedger?.totalCreditReceived || 0)).toLocaleString('en-IN')
                         }
                       </p>
                     </div>
@@ -1808,7 +1994,7 @@ const CreditManagement = () => {
             </div>
 
             {/* Content Area */}
-            <div className="p-4 overflow-y-auto max-h-[500px]">
+            <div className="p-4 overflow-y-auto flex-1 min-h-0">
               {loadingLedger ? (
                 <div className="py-12 text-center">
                   <div className="animate-spin h-8 w-8 border-2 border-gray-200 border-t-gray-900 rounded-full mx-auto mb-2"></div>
@@ -1987,7 +2173,7 @@ const CreditManagement = () => {
             </div>
 
             {/* Footer */}
-            <div className="bg-slate-50 border-t border-slate-200 px-4 py-3 flex justify-end">
+            <div className="bg-slate-50 border-t border-slate-200 px-4 py-3 flex justify-end flex-shrink-0">
               <button
                 onClick={() => setShowTransactionModal(false)}
                 className="px-3 py-1.5 border border-slate-300 text-slate-600 rounded-lg text-xs font-bold hover:bg-slate-50"

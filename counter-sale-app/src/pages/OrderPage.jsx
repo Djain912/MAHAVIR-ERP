@@ -366,7 +366,8 @@ const OrderPage = ({ user, onLogout }) => {
           <div className="space-y-2">
             {filteredProducts.map(product => {
               const isSelected = selectedProducts[product._id];
-              const quantity = selectedProducts[product._id]?.quantity || 0;
+              const quantity = selectedProducts[product._id]?.quantity ?? '';
+              const numericQty = parseFloat(quantity) || 0;
               const productName = product.brandFullName || product.name || 'Unnamed Product';
               
               return (
@@ -404,7 +405,7 @@ const OrderPage = ({ user, onLogout }) => {
                     {isSelected ? (
                       <div className="flex items-center bg-gray-100 rounded-lg">
                         <button
-                          onClick={() => updateQuantity(product._id, Math.max(0, quantity - 1))}
+                          onClick={() => updateQuantity(product._id, Math.max(0, numericQty - 1))}
                           className="w-8 h-8 flex items-center justify-center text-gray-600 hover:bg-gray-200 rounded-l-lg transition-colors"
                         >
                           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -421,8 +422,8 @@ const OrderPage = ({ user, onLogout }) => {
                           className="w-14 h-8 text-center bg-transparent border-0 font-semibold text-gray-900 text-sm focus:outline-none"
                         />
                         <button
-                          onClick={() => updateQuantity(product._id, Math.floor(quantity) + 1)}
-                          disabled={quantity >= product.availableQuantity}
+                          onClick={() => updateQuantity(product._id, Math.floor(numericQty) + 1)}
+                          disabled={numericQty >= product.availableQuantity}
                           className="w-8 h-8 flex items-center justify-center text-gray-600 hover:bg-gray-200 rounded-r-lg transition-colors disabled:opacity-30"
                         >
                           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">

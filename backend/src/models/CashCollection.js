@@ -716,9 +716,12 @@ const cashCollectionSchema = new mongoose.Schema({
     shopName: String,
     shopType: { type: String, enum: ['Retailer', 'Wholesaler', 'Other'] },
     shopPhone: String,
+    isPremium: { type: Boolean, default: false },
     creditAmount: { type: Number, min: 0 },
     receivedAmount: { type: Number, min: 0, default: 0 },
     invoiceNumber: String, // Invoice number for this credit
+    mgr: String, // Manager/Route name
+    driverName: String,
     remarks: String,
     billReference: {
       type: { type: String, enum: ['Picklist', 'Manual', 'Counter'] },

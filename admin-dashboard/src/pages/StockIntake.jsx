@@ -18,6 +18,7 @@ const StockIntake = () => {
   const [purchaseBills, setPurchaseBills] = useState([]);
   const [stats, setStats] = useState({ totalBills: 0, totalItems: 0, totalValue: 0 });
   const [loading, setLoading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
   // Bill form state
   const [showBillForm, setShowBillForm] = useState(false);
@@ -225,6 +226,7 @@ const StockIntake = () => {
   };
 
   const handleSubmitBill = async () => {
+    if (submitting) return;
     if (!billForm.invoiceNumber.trim()) {
       toast.warning('Please enter Invoice Number');
       return;
@@ -234,6 +236,7 @@ const StockIntake = () => {
       return;
     }
 
+    setSubmitting(true);
     try {
       const billData = {
         invoiceNumber: billForm.invoiceNumber.trim(),
@@ -252,7 +255,6 @@ const StockIntake = () => {
       const response = await stockService.createPurchaseBill(billData);
       if (response.success) {
         toast.success(`Bill ${billForm.invoiceNumber} created! Stock updated.`);
-        // Reset form
         setBillForm({
           invoiceNumber: '',
           lrNumber: '',
@@ -271,6 +273,8 @@ const StockIntake = () => {
     } catch (error) {
       console.error('Error creating bill:', error);
       toast.error(error.response?.data?.message || 'Failed to create bill');
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -747,10 +751,10 @@ const StockIntake = () => {
             </button>
             <button
               onClick={handleSubmitBill}
-              disabled={billItems.length === 0}
+              disabled={billItems.length === 0 || submitting}
               className="px-4 py-2 bg-indigo-600 text-white text-xs font-bold rounded-lg shadow-sm hover:bg-indigo-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              ✓ Create Purchase Bill
+              {submitting ? '⏳ Creating...' : '✓ Create Purchase Bill'}
             </button>
           </div>
         </div>

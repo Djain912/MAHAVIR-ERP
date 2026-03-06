@@ -120,6 +120,18 @@ router.patch('/:id/details',
   cashCollectionController.updateCollectionDetails
 );
 
+// Unlock a fully-segregated collection for editing (Admin only)
+router.patch('/:id/unlock',
+  authorize('Admin'),
+  cashCollectionController.unlockCollection
+);
+
+// Surgically update a single allocation entry and propagate changes (Admin only)
+router.patch('/:id/surgical-update',
+  authorize('Admin'),
+  cashCollectionController.surgicalUpdateAllocation
+);
+
 // Cancel bill (Admin/Supervisor/Driver can cancel)
 router.patch('/:id/cancel',
   authorize('Admin', 'Supervisor', 'Driver'),

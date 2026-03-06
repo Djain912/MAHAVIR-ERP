@@ -193,6 +193,52 @@ export const updateCollectionDetails = async (req, res, next) => {
 };
 
 /**
+ * Unlock a fully-segregated collection so it can be edited (Admin only)
+ */
+export const unlockCollection = async (req, res, next) => {
+  try {
+    const collection = await cashCollectionService.unlockCollection(
+      req.params.id,
+      req.user._id
+    );
+    res.status(200).json({
+      success: true,
+      message: 'Collection unlocked for editing',
+      data: { segregationStatus: collection.segregationStatus }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Surgically update a single allocation entry and propagate changes downstream
+ * Body: { tab, allocationId, newData }
+ */
+export const surgicalUpdateAllocation = async (req, res, next) => {
+  try {
+    const { tab, allocationId, newData } = req.body;
+    if (!tab || !allocationId || !newData) {
+      return res.status(400).json({ success: false, message: 'tab, allocationId, and newData are required' });
+    }
+    const results = await cashCollectionService.surgicalUpdateAllocation(
+      req.params.id,
+      tab,
+      allocationId,
+      newData,
+      req.user._id
+    );
+    res.status(200).json({
+      success: true,
+      message: 'Allocation updated successfully',
+      data: results
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
  * Delete cash collection
  */
 export const deleteCashCollection = async (req, res, next) => {

@@ -182,6 +182,64 @@ export const getAllCreditRecords = async (filters = {}) => {
     console.log(`[CreditMgmt] Party types found:`, partyTypes);
     allRecords = [...records];
     totalCount = total;
+
+    // Live-reconcile CreditManagement totals from CreditLedger
+    // CreditManagement model stores stale cached totals — override with live aggregation
+    if (allRecords.length > 0) {
+      const cmPartyIds = allRecords
+        .map(r => r.partyId?._id || r.partyId)
+        .filter(Boolean);
+
+      // Also find linked CounterSaleCustomer IDs for these parties
+      const csLinksForReconcile = await CounterSaleCustomer.find({
+        originalCustomerId: { $in: cmPartyIds }
+      }).select('_id originalCustomerId').lean();
+
+      const custToParty = {};
+      for (const r of allRecords) {
+        const pid = (r.partyId?._id || r.partyId)?.toString();
+        if (pid) custToParty[pid] = pid;
+      }
+      for (const cs of csLinksForReconcile) {
+        custToParty[cs._id.toString()] = cs.originalCustomerId.toString();
+      }
+
+      const allCustIds = Object.keys(custToParty).map(id => {
+        try { return new mongoose.Types.ObjectId(id); } catch(e) { return null; }
+      }).filter(Boolean);
+
+      const liveTotals = await CreditLedger.aggregate([
+        { $match: { customerId: { $in: allCustIds } } },
+        {
+          $group: {
+            _id: '$customerId',
+            given: { $sum: { $cond: [{ $eq: ['$transactionType', 'CREDIT_GIVEN'] }, { $abs: '$amount' }, 0] } },
+            received: { $sum: { $cond: [{ $in: ['$transactionType', ['CREDIT_RECEIVED', 'BILL_CANCELLED']] }, { $abs: '$amount' }, 0] } },
+            bounced: { $sum: { $cond: [{ $eq: ['$transactionType', 'CHEQUE_BOUNCE'] }, { $abs: '$amount' }, 0] } }
+          }
+        }
+      ]);
+
+      const liveMap = {};
+      for (const t of liveTotals) {
+        const pid = custToParty[t._id?.toString()] || t._id?.toString();
+        if (!pid) continue;
+        if (!liveMap[pid]) liveMap[pid] = { given: 0, received: 0 };
+        liveMap[pid].given += t.given || 0;
+        liveMap[pid].received += (t.received || 0) - (t.bounced || 0);
+      }
+
+      for (const rec of allRecords) {
+        const pid = (rec.partyId?._id || rec.partyId)?.toString();
+        if (pid && liveMap[pid]) {
+          rec.totalCreditGiven = liveMap[pid].given;
+          rec.totalPaymentReceived = liveMap[pid].received;
+          rec.outstandingBalance = rec.totalCreditGiven - rec.totalPaymentReceived;
+          rec.creditStatus = rec.outstandingBalance > 0 ? 'Active' : 'Clear';
+        }
+      }
+      console.log(`[CreditMgmt] Live-reconciled ${Object.keys(liveMap).length} party totals from CreditLedger`);
+    }
   }
   
   // Get Counter Sale customers from CreditLedger (aggregated)

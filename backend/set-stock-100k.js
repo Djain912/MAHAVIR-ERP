@@ -4,7 +4,7 @@ import dotenv from 'dotenv';
 
 dotenv.config();
 
-const TARGET = 1000;
+const TARGET = 100000;
 
 const updateAllStocks = async () => {
   try {

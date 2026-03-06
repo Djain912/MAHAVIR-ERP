@@ -1509,4 +1509,265 @@ router.post('/seed-icici-payments-batch2', async (req, res) => {
   }
 });
 
+/**
+ * @route   POST /api/credit-ledger/seed-icici-payments-02mar
+ * @desc    Seed ICICI CREDIT_RECEIVED entries for 02 Mar 2026 batch (30 entries)
+ * @access  Private
+ */
+router.post('/seed-icici-payments-02mar', async (req, res) => {
+  try {
+    const payments = [
+      { invoiceNumber: 'P03INV2600574', amount: 8174 },
+      { invoiceNumber: 'IMPORT-152-20260221-3453', amount: 3453 },
+      { invoiceNumber: 'P06INV2600934', amount: 7018 },
+      { invoiceNumber: 'R05INV2600734', amount: 2028 },
+      { invoiceNumber: 'R05INV2600743', amount: 1308 },
+      { invoiceNumber: 'R05INV2600766', amount: 4210 },
+      { invoiceNumber: 'Online-005', amount: 5324 },
+      { invoiceNumber: 'Online-007', amount: 1650 },
+      { invoiceNumber: 'Online-42', amount: 2148 },
+      { invoiceNumber: 'Online-54', amount: 1016 },
+      { invoiceNumber: 'Online-59', amount: 6120 },
+      { invoiceNumber: 'Online-67', amount: 4181 },
+      { invoiceNumber: 'Online-68', amount: 1193 },
+      { invoiceNumber: 'Online-69', amount: 1581 },
+      { invoiceNumber: 'Online-70', amount: 1378 },
+      { invoiceNumber: 'Online-71', amount: 1483 },
+      { invoiceNumber: 'Online-72', amount: 1889 },
+      { invoiceNumber: 'Online-75', amount: 8042 },
+      { invoiceNumber: 'Online-76', amount: 4194 },
+      { invoiceNumber: 'Online-77', amount: 4199 },
+      { invoiceNumber: 'Online-78', amount: 1463 },
+      { invoiceNumber: 'P03INV2601234', amount: 3753 },
+      { invoiceNumber: 'Online-82', amount: 5295 },
+      { invoiceNumber: 'CS-000019', amount: 6800 },
+      { invoiceNumber: 'INV-030326-002', amount: 993 },
+      { invoiceNumber: 'INV-030326-017', amount: 2175 },
+      { invoiceNumber: 'INV-030326-018', amount: 2635 },
+      { invoiceNumber: 'INV-030326-005', amount: 1016 },
+      { invoiceNumber: 'INV-030326-008', amount: 6165 },
+      { invoiceNumber: 'INV-030326-013', amount: 3397 },
+    ];
+
+    const BANK_DATE = '2026-03-02';
+    const results = [];
+    const errors = [];
+
+    for (const payment of payments) {
+      try {
+        // Find the CREDIT_GIVEN entry to get customer/driver info
+        const creditGiven = await CreditLedger.findOne({
+          invoiceNumber: payment.invoiceNumber,
+          transactionType: 'CREDIT_GIVEN'
+        }).lean();
+
+        if (!creditGiven) {
+          // Auto-generate standalone entry
+          const entry = await createLedgerEntry({
+            customerId: null,
+            customerName: payment.invoiceNumber,
+            customerType: 'Retailer',
+            transactionType: 'CREDIT_RECEIVED',
+            amount: -Math.abs(payment.amount),
+            invoiceNumber: payment.invoiceNumber,
+            paymentMode: 'ICICI',
+            source: 'MANUAL_ADJUSTMENT',
+            description: `ICICI Bank payment (02 Mar) - Invoice ${payment.invoiceNumber} (auto-generated, no matching CREDIT_GIVEN)`,
+            createdBy: null
+          });
+          await CreditLedger.findByIdAndUpdate(entry._id, { transactionDate: new Date(BANK_DATE) });
+          results.push({ invoiceNumber: payment.invoiceNumber, status: 'CREATED_AUTO', amount: payment.amount, entryId: entry._id });
+          console.log(`[seed-icici-02mar] ⚠️ ${payment.invoiceNumber}: ₹${payment.amount} (auto-generated, no CREDIT_GIVEN found)`);
+          continue;
+        }
+
+        const entry = await createLedgerEntry({
+          customerId: creditGiven.customerId,
+          customerName: creditGiven.customerName,
+          customerType: creditGiven.customerType,
+          transactionType: 'CREDIT_RECEIVED',
+          amount: -Math.abs(payment.amount),
+          invoiceNumber: payment.invoiceNumber,
+          invoiceDate: creditGiven.invoiceDate,
+          driverId: creditGiven.driverId,
+          driverName: creditGiven.driverName,
+          managerName: creditGiven.managerName || '',
+          paymentMode: 'ICICI',
+          source: 'MANUAL_ADJUSTMENT',
+          description: `ICICI Bank payment received (02 Mar) for Invoice ${payment.invoiceNumber}`,
+          createdBy: null
+        });
+
+        // Set transactionDate = bank value date
+        await CreditLedger.findByIdAndUpdate(entry._id, { transactionDate: new Date(BANK_DATE) });
+
+        results.push({
+          invoiceNumber: payment.invoiceNumber,
+          status: 'CREATED',
+          amount: payment.amount,
+          customerName: creditGiven.customerName,
+          bankDate: BANK_DATE,
+          entryId: entry._id
+        });
+
+        console.log(`[seed-icici-02mar] ✅ ${payment.invoiceNumber}: ₹${payment.amount} for ${creditGiven.customerName} (bank date: ${BANK_DATE})`);
+      } catch (err) {
+        errors.push({ invoiceNumber: payment.invoiceNumber, error: err.message });
+        console.error(`[seed-icici-02mar] ❌ ${payment.invoiceNumber}: ${err.message}`);
+      }
+    }
+
+    res.json({
+      success: true,
+      message: `Processed ${payments.length} payments: ${results.filter(r => r.status === 'CREATED').length} created, ${results.filter(r => r.status === 'CREATED_AUTO').length} auto-generated, ${errors.length} errors`,
+      results,
+      errors
+    });
+  } catch (error) {
+    console.error('[seed-icici-02mar] Error:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+/**
+ * @route   POST /api/credit-ledger/seed-icici-payments-04mar
+ * @desc    Seed ICICI CREDIT_RECEIVED entries for 04 Mar 2026 batch (17 entries)
+ * @access  Private
+ */
+router.post('/seed-icici-payments-04mar', async (req, res) => {
+  try {
+    const payments = [
+      { invoiceNumber: 'P17INV2601037', amount: 1698 },
+      { invoiceNumber: 'P17INV2601155', amount: 907 },
+      { invoiceNumber: 'P17INV2601204', amount: 1217 },
+      { invoiceNumber: 'P17INV2601261', amount: 1395 },
+      { invoiceNumber: 'INV-040326-030', amount: 3480 },
+      { invoiceNumber: 'INV-040326-031', amount: 920 },
+      { invoiceNumber: 'INV-040326-028', amount: 2354 },
+      { invoiceNumber: 'INV-040326-006', amount: 2084 },
+      { invoiceNumber: 'INV-040326-007', amount: 11270 },
+      { invoiceNumber: 'INV-040326-008', amount: 685 },
+      { invoiceNumber: 'INV-040326-009', amount: 1000 },
+      { invoiceNumber: 'INV-040326-010', amount: 6066 },
+      { invoiceNumber: 'INV-040326-011', amount: 2536 },
+      { invoiceNumber: 'INV-040326-027', amount: 3040 },
+      { invoiceNumber: 'INV-040326-017', amount: 1400 },
+      { invoiceNumber: 'INV-040326-026', amount: 749 },
+      { invoiceNumber: 'CS-000040', amount: 11220 },
+    ];
+
+    const BANK_DATE = '2026-03-04';
+    const results = [];
+    const errors = [];
+
+    for (const payment of payments) {
+      try {
+        const creditGiven = await CreditLedger.findOne({
+          invoiceNumber: payment.invoiceNumber,
+          transactionType: 'CREDIT_GIVEN'
+        }).lean();
+
+        if (!creditGiven) {
+          const entry = await createLedgerEntry({
+            customerId: null,
+            customerName: payment.invoiceNumber,
+            customerType: 'Retailer',
+            transactionType: 'CREDIT_RECEIVED',
+            amount: -Math.abs(payment.amount),
+            invoiceNumber: payment.invoiceNumber,
+            paymentMode: 'ICICI',
+            source: 'MANUAL_ADJUSTMENT',
+            description: `ICICI Bank payment (04 Mar) - Invoice ${payment.invoiceNumber} (auto-generated, no matching CREDIT_GIVEN)`,
+            createdBy: null
+          });
+          await CreditLedger.findByIdAndUpdate(entry._id, { transactionDate: new Date(BANK_DATE) });
+          results.push({ invoiceNumber: payment.invoiceNumber, status: 'CREATED_AUTO', amount: payment.amount, entryId: entry._id });
+          console.log(`[seed-icici-04mar] ⚠️ ${payment.invoiceNumber}: ₹${payment.amount} (auto-generated)`);
+          continue;
+        }
+
+        const entry = await createLedgerEntry({
+          customerId: creditGiven.customerId,
+          customerName: creditGiven.customerName,
+          customerType: creditGiven.customerType,
+          transactionType: 'CREDIT_RECEIVED',
+          amount: -Math.abs(payment.amount),
+          invoiceNumber: payment.invoiceNumber,
+          invoiceDate: creditGiven.invoiceDate,
+          driverId: creditGiven.driverId,
+          driverName: creditGiven.driverName,
+          managerName: creditGiven.managerName || '',
+          paymentMode: 'ICICI',
+          source: 'MANUAL_ADJUSTMENT',
+          description: `ICICI Bank payment received (04 Mar) for Invoice ${payment.invoiceNumber}`,
+          createdBy: null
+        });
+
+        await CreditLedger.findByIdAndUpdate(entry._id, { transactionDate: new Date(BANK_DATE) });
+
+        results.push({
+          invoiceNumber: payment.invoiceNumber,
+          status: 'CREATED',
+          amount: payment.amount,
+          customerName: creditGiven.customerName,
+          bankDate: BANK_DATE,
+          entryId: entry._id
+        });
+
+        console.log(`[seed-icici-04mar] ✅ ${payment.invoiceNumber}: ₹${payment.amount} for ${creditGiven.customerName} (bank date: ${BANK_DATE})`);
+      } catch (err) {
+        errors.push({ invoiceNumber: payment.invoiceNumber, error: err.message });
+        console.error(`[seed-icici-04mar] ❌ ${payment.invoiceNumber}: ${err.message}`);
+      }
+    }
+
+    res.json({
+      success: true,
+      message: `Processed ${payments.length} payments: ${results.filter(r => r.status === 'CREATED').length} created, ${results.filter(r => r.status === 'CREATED_AUTO').length} auto-generated, ${errors.length} errors`,
+      results,
+      errors
+    });
+  } catch (error) {
+    console.error('[seed-icici-04mar] Error:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+/**
+ * @route   PATCH /api/credit-ledger/update-invoice-amount
+ * @desc    Update the amount on a CREDIT_GIVEN ledger entry (password protected)
+ * @access  Private/Admin
+ */
+router.patch('/update-invoice-amount', async (req, res) => {
+  try {
+    const { invoiceNumber, newAmount, password } = req.body;
+
+    if (password !== 'xx') {
+      return res.status(401).json({ success: false, message: 'Incorrect password' });
+    }
+    if (!invoiceNumber || !newAmount || isNaN(parseFloat(newAmount)) || parseFloat(newAmount) <= 0) {
+      return res.status(400).json({ success: false, message: 'Invalid invoiceNumber or amount' });
+    }
+
+    const entry = await CreditLedger.findOne({ invoiceNumber, transactionType: 'CREDIT_GIVEN' });
+    if (!entry) {
+      return res.status(404).json({ success: false, message: `No CREDIT_GIVEN entry found for invoice ${invoiceNumber}` });
+    }
+
+    entry.amount = parseFloat(newAmount);
+    entry.runningBalance = parseFloat(newAmount); // update running balance on the entry itself
+    await entry.save();
+
+    res.json({
+      success: true,
+      message: `Invoice amount updated to ₹${parseFloat(newAmount).toLocaleString('en-IN')}`,
+      invoiceNumber,
+      newAmount: parseFloat(newAmount),
+    });
+  } catch (error) {
+    console.error('Error updating invoice amount:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
 export default router;

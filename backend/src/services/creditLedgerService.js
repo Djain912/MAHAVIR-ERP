@@ -37,6 +37,7 @@ export const createLedgerEntry = async (data) => {
       bankName,
       source,
       collectionId,
+      managerName,
       description,
       createdBy
     } = data;
@@ -81,6 +82,7 @@ export const createLedgerEntry = async (data) => {
     bankName,
     source,
     collectionId,
+    managerName: managerName || '',
     runningBalance,
     previousBalance,
     description,
@@ -1367,7 +1369,18 @@ export const getDayWiseInvoiceReport = async (filters = {}) => {
         { invoiceNumber: { $regex: search, $options: 'i' } }
       ];
     }
-    if (driverId) query.driverId = new mongoose.Types.ObjectId(driverId);
+    // For driverId: find all invoiceNumbers linked to this driver (from ANY entry type)
+    // This ensures counter sale invoices are included even if the CREDIT_GIVEN entry lacks driverId
+    if (driverId) {
+      const driverInvoiceNumbers = await CreditLedger.distinct('invoiceNumber', {
+        driverId: new mongoose.Types.ObjectId(driverId),
+        invoiceNumber: { $exists: true, $nin: [null, ''] }
+      });
+      if (driverInvoiceNumbers.length === 0) {
+        return { success: true, data: { invoices: [], dayWiseReport: [], summary: { totalInvoiceAmount: 0, totalCreditReceived: 0, totalBalance: 0, totalInvoices: 0, totalDays: 0 } } };
+      }
+      query.invoiceNumber = { $in: driverInvoiceNumbers };
+    }
     
     console.log('[getDayWiseInvoiceReport] Query:', JSON.stringify(query));
 

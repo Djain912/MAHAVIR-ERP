@@ -11,7 +11,7 @@ import Expense from '../models/Expense.js';
 import CounterSaleOrder from '../models/CounterSaleOrder.js';
 import CounterSaleCustomer from '../models/CounterSaleCustomer.js';
 import CreditManagement from '../models/CreditManagement.js';
-// placeholder — never matches from '../models/DenominationAdjustment.js';
+import CreditLedger from '../models/CreditLedger.js';
 import * as cashManagementService from './cashManagementService.js';
 import * as creditManagementService from './creditManagementService.js';
 import { createLedgerEntry } from './creditLedgerService.js';
@@ -2054,6 +2054,30 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
     .populate('driverId', 'name phone')
     .populate('dispatchId');
 
+  // ✅ IDEMPOTENT CLEANUP: Delete any previously-created CreditLedger entries and
+  // pending ChequeManagement records for this collection so re-submission after
+  // an unlock doesn't create duplicates.
+  try {
+    const deletedLedger = await CreditLedger.deleteMany({
+      collectionId: updatedCollection._id,
+      source: { $in: ['COLLECTION_BIFURCATION', 'CREDIT_RECOVERY', 'BILL_CANCELLED'] }
+    });
+    const deletedCheques = await ChequeManagement.deleteMany({
+      collectionId: updatedCollection._id,
+      status: 'Pending'
+    });
+    // Also pull stale transactions from CreditManagement summary records
+    await CreditManagement.updateMany(
+      { 'transactions.collectionId': updatedCollection._id },
+      { $pull: { transactions: { collectionId: updatedCollection._id } } }
+    );
+    if (deletedLedger.deletedCount > 0 || deletedCheques.deletedCount > 0) {
+      console.log(`🧹 Pre-submit cleanup: removed ${deletedLedger.deletedCount} ledger entries + ${deletedCheques.deletedCount} pending cheques for collection ${updatedCollection._id}`);
+    }
+  } catch (cleanupError) {
+    console.warn('⚠️ Pre-submit cleanup failed (non-fatal):', cleanupError.message);
+  }
+
   // ✅ AUTO-CREATE CHEQUES FROM ALL SOURCES
   let totalChequesCreated = 0;
   
@@ -2463,6 +2487,7 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
             amount: parseFloat(allocation.creditAmount),
             invoiceNumber: invoiceNum,
             invoiceDate: updatedCollection.collectionDate,
+            managerName: allocation.mgr || '',
             source: 'COLLECTION_BIFURCATION',
             collectionId: updatedCollection._id,
             driverId: updatedCollection.driverId,
@@ -2562,6 +2587,7 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
                     invoiceNumber: counterOrder.orderNumber, invoiceDate: counterOrder.createdAt,
                     paymentMode: allocation.chequeAmount > 0 ? 'CHEQUE' : 'CASH',
                     chequeNumber: allocation.chequeNumber, chequeDate: allocation.chequeDate, bankName: allocation.bankName,
+                    managerName: allocation.mgr || '',
                     source: 'COUNTER_SALE_BIFURCATION', collectionId: updatedCollection._id,
                     driverId: updatedCollection.driverId,
                     description: `Counter Sale Credit Received - ${counterOrder.orderNumber}`, createdBy: updatedBy
@@ -2623,6 +2649,7 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
               chequeNumber: allocation.chequeNumber,
               chequeDate: allocation.chequeDate,
               bankName: allocation.bankName,
+              managerName: allocation.mgr || '',
               source: 'COLLECTION_BIFURCATION',
               collectionId: updatedCollection._id,
               driverId: updatedCollection.driverId,
@@ -2814,6 +2841,7 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
               chequeNumber: allocation.chequeNumber,
               chequeDate: allocation.chequeDate,
               bankName: allocation.bankName,
+              managerName: allocation.mgr || '',
               source: 'COLLECTION_BIFURCATION',
               collectionId: updatedCollection._id,
               driverId: updatedCollection.driverId,
@@ -3226,6 +3254,229 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
   }
 
   return updatedCollection;
+};
+
+/**
+ * Unlock a fully-segregated collection so it can be edited.
+ * Only resets the lock flag — does NOT reverse any downstream effects.
+ * Admin only.
+ */
+export const unlockCollection = async (collectionId, unlockedBy) => {
+  const collection = await CashCollection.findById(collectionId);
+  if (!collection) throw new Error('Cash collection not found');
+  if (collection.segregationStatus !== 'Fully Segregated') {
+    throw new Error('Collection is not fully segregated — nothing to unlock');
+  }
+
+  await CashCollection.findByIdAndUpdate(collectionId, {
+    $set: { segregationStatus: 'Partially Segregated' }
+  });
+
+  console.log(`🔓 Collection ${collectionId} unlocked by ${unlockedBy}`);
+  collection.segregationStatus = 'Partially Segregated';
+  return collection;
+};
+
+/**
+ * Surgically update a single allocation entry after settlement and propagate changes
+ * to all affected downstream documents (CreditLedger, ChequeManagement, CounterSaleOrder).
+ *
+ * tab: 'cheque' | 'credit' | 'creditReceived'
+ * allocationId: subdocument _id (string)
+ * newData: changed fields only
+ */
+export const surgicalUpdateAllocation = async (collectionId, tab, allocationId, newData, updatedBy) => {
+  const collection = await CashCollection.findById(collectionId).lean();
+  if (!collection) throw new Error('Cash collection not found');
+  if (collection.segregationStatus === 'Fully Segregated') {
+    throw new Error('Collection is locked. Unlock it first before editing.');
+  }
+
+  const results = { updated: [], skipped: [] };
+
+  // ─── CHEQUE TAB ───────────────────────────────────────────────────────────
+  if (tab === 'cheque') {
+    const alloc = collection.chequeAllocations?.find(a => a._id?.toString() === allocationId);
+    if (!alloc) throw new Error('Cheque allocation not found');
+
+    const updateFields = {};
+    if (newData.chequeNumber !== undefined) updateFields['chequeAllocations.$.chequeNumber'] = newData.chequeNumber;
+    if (newData.amount !== undefined) updateFields['chequeAllocations.$.amount'] = parseFloat(newData.amount);
+    if (newData.bankName !== undefined) updateFields['chequeAllocations.$.bankName'] = newData.bankName;
+    if (newData.chequeDate !== undefined) updateFields['chequeAllocations.$.chequeDate'] = new Date(newData.chequeDate);
+    if (newData.shopName !== undefined) updateFields['chequeAllocations.$.shopName'] = newData.shopName;
+    if (newData.remarks !== undefined) updateFields['chequeAllocations.$.remarks'] = newData.remarks;
+
+    await CashCollection.updateOne(
+      { _id: collectionId, 'chequeAllocations._id': allocationId },
+      { $set: updateFields }
+    );
+    results.updated.push('CashCollection.chequeAllocations');
+
+    // Update matching ChequeManagement doc (matched by collectionId + old chequeNumber)
+    const chequeFilter = { collectionId: collection._id, chequeNumber: alloc.chequeNumber };
+    const chequeMgmt = await ChequeManagement.findOne(chequeFilter);
+    if (chequeMgmt && chequeMgmt.status === 'Pending') {
+      const chequeUpdate = {};
+      if (newData.chequeNumber !== undefined) chequeUpdate.chequeNumber = newData.chequeNumber;
+      if (newData.amount !== undefined) {
+        chequeUpdate.amount = parseFloat(newData.amount);
+        chequeUpdate.outstandingAmount = parseFloat(newData.amount) - (chequeMgmt.totalRecovered || 0);
+      }
+      if (newData.bankName !== undefined) chequeUpdate.bankName = newData.bankName;
+      if (newData.chequeDate !== undefined) chequeUpdate.depositDate = new Date(newData.chequeDate);
+      if (newData.shopName !== undefined) chequeUpdate.retailerName = newData.shopName;
+      await ChequeManagement.updateOne({ _id: chequeMgmt._id }, { $set: chequeUpdate });
+      results.updated.push('ChequeManagement');
+    } else {
+      results.skipped.push('ChequeManagement (not Pending or not found)');
+    }
+  }
+
+  // ─── CREDIT TAB ───────────────────────────────────────────────────────────
+  else if (tab === 'credit') {
+    const alloc = collection.creditAllocations?.find(a => a._id?.toString() === allocationId);
+    if (!alloc) throw new Error('Credit allocation not found');
+
+    const updateFields = {};
+    if (newData.creditAmount !== undefined) updateFields['creditAllocations.$.creditAmount'] = parseFloat(newData.creditAmount);
+    if (newData.invoiceNumber !== undefined) updateFields['creditAllocations.$.invoiceNumber'] = newData.invoiceNumber;
+    if (newData.shopName !== undefined) updateFields['creditAllocations.$.shopName'] = newData.shopName;
+    if (newData.remarks !== undefined) updateFields['creditAllocations.$.remarks'] = newData.remarks;
+
+    await CashCollection.updateOne(
+      { _id: collectionId, 'creditAllocations._id': allocationId },
+      { $set: updateFields }
+    );
+    results.updated.push('CashCollection.creditAllocations');
+
+    // Update CreditLedger CREDIT_GIVEN entry matched by collectionId + invoiceNumber + CREDIT_GIVEN
+    const oldInvoice = alloc.invoiceNumber;
+    const ledgerEntry = await CreditLedger.findOne({
+      collectionId: collection._id,
+      transactionType: 'CREDIT_GIVEN',
+      invoiceNumber: oldInvoice,
+      customerName: alloc.shopName
+    });
+
+    if (ledgerEntry) {
+      const ledgerUpdate = {};
+      if (newData.creditAmount !== undefined) ledgerUpdate.amount = parseFloat(newData.creditAmount);
+      if (newData.invoiceNumber !== undefined) ledgerUpdate.invoiceNumber = newData.invoiceNumber;
+      if (newData.shopName !== undefined) ledgerUpdate.customerName = newData.shopName;
+      if (newData.remarks !== undefined) ledgerUpdate.description = `Credit given - ${newData.remarks || 'Collection bifurcation'}`;
+      await CreditLedger.updateOne({ _id: ledgerEntry._id }, { $set: ledgerUpdate });
+      results.updated.push('CreditLedger (CREDIT_GIVEN)');
+    } else {
+      results.skipped.push('CreditLedger CREDIT_GIVEN (not found by collectionId+invoiceNumber+customerName)');
+    }
+  }
+
+  // ─── CREDIT RECEIVED TAB ─────────────────────────────────────────────────
+  else if (tab === 'creditReceived') {
+    const alloc = collection.creditReceivedAllocations?.find(a => a._id?.toString() === allocationId);
+    if (!alloc) throw new Error('Credit received allocation not found');
+
+    const newTotal = (newData.cashAmount !== undefined ? parseFloat(newData.cashAmount) : (alloc.cashAmount || 0))
+                   + (newData.chequeAmount !== undefined ? parseFloat(newData.chequeAmount) : (alloc.chequeAmount || 0));
+
+    const updateFields = {};
+    if (newData.cashAmount !== undefined) updateFields['creditReceivedAllocations.$.cashAmount'] = parseFloat(newData.cashAmount);
+    if (newData.chequeAmount !== undefined) updateFields['creditReceivedAllocations.$.chequeAmount'] = parseFloat(newData.chequeAmount);
+    if (newData.chequeNumber !== undefined) updateFields['creditReceivedAllocations.$.chequeNumber'] = newData.chequeNumber;
+    if (newData.bankName !== undefined) updateFields['creditReceivedAllocations.$.bankName'] = newData.bankName;
+    if (newData.chequeDate !== undefined) updateFields['creditReceivedAllocations.$.chequeDate'] = new Date(newData.chequeDate);
+    if (newData.invoiceNumber !== undefined) updateFields['creditReceivedAllocations.$.invoiceNumber'] = newData.invoiceNumber;
+    if (newData.shopName !== undefined) updateFields['creditReceivedAllocations.$.shopName'] = newData.shopName;
+    if (newData.remarks !== undefined) updateFields['creditReceivedAllocations.$.remarks'] = newData.remarks;
+
+    await CashCollection.updateOne(
+      { _id: collectionId, 'creditReceivedAllocations._id': allocationId },
+      { $set: updateFields }
+    );
+    results.updated.push('CashCollection.creditReceivedAllocations');
+
+    const oldInvoice = alloc.invoiceNumber;
+    const oldTotal = (alloc.cashAmount || 0) + (alloc.chequeAmount || 0);
+
+    // Update CreditLedger CREDIT_RECEIVED entry
+    const ledgerEntry = await CreditLedger.findOne({
+      collectionId: collection._id,
+      transactionType: 'CREDIT_RECEIVED',
+      invoiceNumber: oldInvoice,
+      customerName: alloc.shopName
+    });
+
+    if (ledgerEntry) {
+      const ledgerUpdate = {};
+      ledgerUpdate.amount = -Math.abs(newTotal);  // always negative
+      if (newData.invoiceNumber !== undefined) ledgerUpdate.invoiceNumber = newData.invoiceNumber;
+      if (newData.shopName !== undefined) ledgerUpdate.customerName = newData.shopName;
+      if (newData.chequeNumber !== undefined) ledgerUpdate.chequeNumber = newData.chequeNumber;
+      if (newData.bankName !== undefined) ledgerUpdate.bankName = newData.bankName;
+      if (newData.chequeDate !== undefined) ledgerUpdate.chequeDate = new Date(newData.chequeDate);
+      const isChequePay = (newData.chequeAmount !== undefined ? parseFloat(newData.chequeAmount) : (alloc.chequeAmount || 0)) > 0;
+      ledgerUpdate.paymentMode = isChequePay ? 'CHEQUE' : 'CASH';
+      await CreditLedger.updateOne({ _id: ledgerEntry._id }, { $set: ledgerUpdate });
+      results.updated.push('CreditLedger (CREDIT_RECEIVED)');
+    } else {
+      results.skipped.push('CreditLedger CREDIT_RECEIVED (not found)');
+    }
+
+    // Update ChequeManagement if this was a cheque payment
+    if ((alloc.chequeAmount || 0) > 0 || (newData.chequeAmount !== undefined && parseFloat(newData.chequeAmount) > 0)) {
+      const chequeMgmt = await ChequeManagement.findOne({
+        collectionId: collection._id,
+        chequeNumber: alloc.chequeNumber,
+        source: 'Credit Recovery'
+      });
+      if (chequeMgmt && chequeMgmt.status === 'Pending') {
+        const chequeUpdate = {};
+        if (newData.chequeNumber !== undefined) chequeUpdate.chequeNumber = newData.chequeNumber;
+        if (newData.chequeAmount !== undefined) {
+          chequeUpdate.amount = parseFloat(newData.chequeAmount);
+          chequeUpdate.outstandingAmount = parseFloat(newData.chequeAmount) - (chequeMgmt.totalRecovered || 0);
+        }
+        if (newData.bankName !== undefined) chequeUpdate.bankName = newData.bankName;
+        if (newData.chequeDate !== undefined) chequeUpdate.depositDate = new Date(newData.chequeDate);
+        await ChequeManagement.updateOne({ _id: chequeMgmt._id }, { $set: chequeUpdate });
+        results.updated.push('ChequeManagement (Credit Recovery)');
+      } else {
+        results.skipped.push('ChequeManagement Credit Recovery (not Pending or not found)');
+      }
+    }
+
+    // Update CounterSaleOrder payment if this was a counter sale credit received
+    const billRef = alloc.billReference;
+    if (billRef?.type === 'Counter' && billRef?.billNumber) {
+      const order = await CounterSaleOrder.findOne({ orderNumber: billRef.billNumber });
+      if (order) {
+        // Find the payment that matches the old amount and dates from this collection
+        const payIdx = order.paymentDetails?.findIndex(p =>
+          Math.abs((p.amount || 0) - oldTotal) < 0.01
+        );
+        if (payIdx >= 0) {
+          if (newData.chequeNumber !== undefined) order.paymentDetails[payIdx].chequeNumber = newData.chequeNumber;
+          if (newData.chequeDate !== undefined) order.paymentDetails[payIdx].chequeDate = new Date(newData.chequeDate);
+          if (newData.bankName !== undefined) order.paymentDetails[payIdx].bankName = newData.bankName;
+          if (newData.cashAmount !== undefined || newData.chequeAmount !== undefined) {
+            order.paymentDetails[payIdx].amount = newTotal;
+          }
+          await order.save();
+          results.updated.push('CounterSaleOrder.paymentDetails');
+        } else {
+          results.skipped.push('CounterSaleOrder payment (amount mismatch — not found)');
+        }
+      }
+    }
+  }
+
+  else {
+    throw new Error(`Unknown tab: ${tab}. Must be 'cheque', 'credit', or 'creditReceived'`);
+  }
+
+  console.log(`✏️ Surgical update [${tab}] on collection ${collectionId}:`, results);
+  return results;
 };
 
 /**

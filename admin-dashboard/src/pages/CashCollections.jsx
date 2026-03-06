@@ -444,7 +444,7 @@ const CashCollections = () => {
           </div>
         </div>
         
-        <div className="divide-y divide-slate-100 max-h-[calc(100vh-350px)] overflow-y-auto">
+        <div className="divide-y divide-slate-100">
           {filteredData.length === 0 ? (
             <div className="text-center py-12">
               <FaMoneyBillWave className="mx-auto text-4xl text-slate-300 mb-4" />

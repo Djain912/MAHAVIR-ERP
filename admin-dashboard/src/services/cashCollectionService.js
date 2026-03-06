@@ -203,3 +203,31 @@ export const getDriverAvailableCredit = async (driverId) => {
     return { creditLimit: 0, isUnlimited: true, availableCredit: Infinity, totalNonPremiumOutstanding: 0 };
   }
 };
+
+/**
+ * Unlock a fully-segregated collection so it can be edited (Admin only)
+ */
+export const unlockCollection = async (id) => {
+  try {
+    const response = await api.patch(`/cash-collections/${id}/unlock`);
+    return response.data;
+  } catch (error) {
+    throw error.response?.data || error;
+  }
+};
+
+/**
+ * Surgically update a single allocation entry and propagate changes downstream
+ */
+export const surgicalUpdateAllocation = async (id, tab, allocationId, newData) => {
+  try {
+    const response = await api.patch(`/cash-collections/${id}/surgical-update`, {
+      tab,
+      allocationId,
+      newData
+    });
+    return response.data;
+  } catch (error) {
+    throw error.response?.data || error;
+  }
+};

@@ -27,7 +27,7 @@ const limitDateYear = (value) => {
   if (parts[0] && parts[0].length > 4) parts[0] = parts[0].slice(0, 4);
   return parts.join('-');
 };
-import { getCashCollectionById, updateCollectionDetails, updateCashCollection, saveBifurcationDraft, getBifurcationDraft, deleteBifurcationDraft, getDriverAvailableCredit } from '../services/cashCollectionService';
+import { getCashCollectionById, updateCollectionDetails, updateCashCollection, saveBifurcationDraft, getBifurcationDraft, deleteBifurcationDraft, getDriverAvailableCredit, unlockCollection, surgicalUpdateAllocation } from '../services/cashCollectionService';
 import { getAllRetailers, createRetailer } from '../services/retailerService';
 import { getAllWholesalers, createWholesaler } from '../services/wholesalerService';
 import { createCheque, searchBouncedCheques, recordBounceRecovery } from '../services/chequeService';
@@ -143,6 +143,10 @@ const CollectionDetails = () => {
     coins: 0
   });
   
+  // Surgical row-edit state (used by cheque / credit / creditReceived tabs)
+  const [editRowData, setEditRowData] = useState({});     // copy of that row's fields
+  const [isSavingRow, setIsSavingRow] = useState(false);  // spinner while saving
+
   // Cheque allocations
   const [chequeAllocations, setChequeAllocations] = useState([]);
   const [showAddChequeModal, setShowAddChequeModal] = useState(false);
@@ -1600,6 +1604,30 @@ const CollectionDetails = () => {
     toast.success('Cheque added! Press + or Insert to add another');
   };
 
+  // Surgical per-row update handler
+  const handleSaveEditRow = async (tab) => {
+    if (!editingRowId) return;
+    setIsSavingRow(true);
+    try {
+      await surgicalUpdateAllocation(collectionId, tab, editingRowId, editRowData);
+      toast.success('Entry updated successfully');
+      // Optimistically update local state
+      if (tab === 'cheque') {
+        setChequeAllocations(prev => prev.map(r => r._id === editingRowId ? { ...r, ...editRowData } : r));
+      } else if (tab === 'credit') {
+        setCreditAllocations(prev => prev.map(r => r._id === editingRowId ? { ...r, ...editRowData } : r));
+      } else if (tab === 'creditReceived') {
+        setCreditReceivedAllocations(prev => prev.map(r => r._id === editingRowId ? { ...r, ...editRowData } : r));
+      }
+      setEditingRowId(null);
+      setEditRowData({});
+    } catch (err) {
+      toast.error(err?.response?.data?.message || err?.message || 'Failed to update entry');
+    } finally {
+      setIsSavingRow(false);
+    }
+  };
+
   const handleDeleteCheque = (id) => {
     setChequeAllocations(chequeAllocations.filter(item => item.id !== id));
   };
@@ -1705,6 +1733,7 @@ const CollectionDetails = () => {
 
     setCreditAllocations([...creditAllocations, { 
       ...creditForm, 
+      mgr: creditForm.mgr || collection?.driverLoadId?.route || collection?.driverLoadId?.pickListId?.route || collection?.picklistCollection?.route || collection?.dispatchId?.routeName || '',
       shopType, // Use the determined shopType
       isPremium: isShopPremium,
       creditAmount, 
@@ -3037,12 +3066,27 @@ const CollectionDetails = () => {
       {/* ✅ ALREADY SUBMITTED WARNING BANNER */}
       {isAlreadySegregated && (
         <div className="fixed top-0 left-0 right-0 bg-slate-800 text-white text-center py-2 z-50 shadow-lg">
-          <div className="flex items-center justify-center gap-2">
+          <div className="flex items-center justify-center gap-3">
             <FaCheckCircle className="text-lg" />
-            <span className="font-bold">This collection has already been submitted and cannot be modified.</span>
-            <span className="text-slate-200 text-sm ml-2">
+            <span className="font-bold">This collection has already been submitted.</span>
+            <span className="text-slate-200 text-sm">
               (Submitted on: {collection.segregatedAt ? new Date(collection.segregatedAt).toLocaleDateString('en-IN') : 'Unknown'})
             </span>
+            <button
+              onClick={async () => {
+                if (!window.confirm('Unlock this collection for editing? Existing downstream records (cheques, ledger) will NOT be reversed — you can correct individual entries after unlocking.')) return;
+                try {
+                  await unlockCollection(collectionId);
+                  toast.success('Collection unlocked. You can now edit individual entries.');
+                  window.location.reload();
+                } catch (err) {
+                  toast.error(err?.message || 'Failed to unlock collection');
+                }
+              }}
+              className="ml-3 px-3 py-1 bg-amber-500 hover:bg-amber-400 text-slate-900 text-xs font-bold rounded-lg flex items-center gap-1 transition-colors"
+            >
+              <FaEdit className="text-xs" /> Unlock to Edit
+            </button>
           </div>
         </div>
       )}
@@ -3556,9 +3600,9 @@ const CollectionDetails = () => {
                   const dailyExpense = collection.commonCollection?.dailyExpenseAmount || collection.dailyExpenseAmount || 0;
                   const calculatedVariance = expected - (billCancel + cash + cheque + credit + dailyExpense);
                   return (
-                    <div className={`rounded p-1.5 text-center ${calculatedVariance >= 0 ? 'bg-green-50' : 'bg-red-50'}`}>
+                    <div className={`rounded p-1.5 text-center ${calculatedVariance > 0 ? 'bg-red-50' : calculatedVariance < 0 ? 'bg-green-50' : 'bg-slate-50'}`}>
                       <div className="text-slate-400 text-[10px]">Variance</div>
-                      <div className={`font-bold ${calculatedVariance >= 0 ? 'text-green-700' : 'text-red-700'}`}>
+                      <div className={`font-bold ${calculatedVariance > 0 ? 'text-red-700' : calculatedVariance < 0 ? 'text-green-700' : 'text-slate-500'}`}>
                         {formatCurrency(Math.abs(calculatedVariance))}
                       </div>
                     </div>
@@ -3916,39 +3960,129 @@ const CollectionDetails = () => {
                   <div className="col-span-1">ACTION</div>
                 </div>
                 {chequeAllocations.map((item) => (
-                  <div key={item.id} className="grid grid-cols-12 gap-1 px-2 py-1.5 border-b border-slate-200 hover:bg-indigo-50/40">
-                    <div className="col-span-3 text-xs">
-                      <div className="font-medium text-slate-800">{item.shopName}</div>
-                      <div className="text-slate-400">{item.shopType || 'N/A'}</div>
-                    </div>
-                    <div className="col-span-1">
-                      <span className={`text-xs px-1.5 py-0.5 rounded ${
-                        item.billReference?.type === 'Picklist' ? 'bg-slate-100 text-slate-700' :
-                        item.billReference?.type === 'Manual' ? 'bg-slate-100 text-slate-700' :
-                        'bg-slate-100 text-slate-700'
-                      }`}>
-                        {item.billReference?.type?.charAt(0) || 'N'}
-                      </span>
-                    </div>
-                    <div className="col-span-2 text-xs font-mono text-slate-800">{item.chequeNumber}</div>
-                    <div className="col-span-2 text-xs text-slate-600">{item.bankName || '-'}</div>
-                    <div className="col-span-2 text-xs text-slate-600">
-                      {item.chequeDate ? new Date(item.chequeDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) : '-'}
-                    </div>
-                    <div className="col-span-1 text-xs font-bold text-slate-800">{formatCurrency(item.amount)}</div>
-                    <div className="col-span-1">
-                      {!isAlreadySegregated && (
+                  editingRowId === item._id ? (
+                    /* ── EDIT MODE ROW ────────────────────────────────────── */
+                    <div key={item.id} className="grid grid-cols-12 gap-1 px-2 py-2 border-b border-amber-200 bg-amber-50">
+                      <div className="col-span-3 text-xs">
+                        <div className="font-medium text-slate-800">{item.shopName}</div>
+                        <div className="text-slate-400">{item.shopType || 'N/A'}</div>
+                      </div>
+                      <div className="col-span-1">
+                        <span className="text-xs px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
+                          {item.billReference?.type?.charAt(0) || 'N'}
+                        </span>
+                      </div>
+                      <div className="col-span-2">
+                        <input
+                          type="text"
+                          value={editRowData.chequeNumber || ''}
+                          onChange={e => setEditRowData({ ...editRowData, chequeNumber: e.target.value })}
+                          className="w-full border border-amber-300 rounded px-1 py-0.5 text-xs font-mono focus:ring-1 focus:ring-amber-400"
+                          placeholder="Cheque #"
+                          maxLength={6}
+                        />
+                      </div>
+                      <div className="col-span-2">
+                        <input
+                          type="text"
+                          value={editRowData.bankName || ''}
+                          onChange={e => setEditRowData({ ...editRowData, bankName: e.target.value })}
+                          list="bank-names-list"
+                          className="w-full border border-amber-300 rounded px-1 py-0.5 text-xs focus:ring-1 focus:ring-amber-400"
+                          placeholder="Bank"
+                        />
+                      </div>
+                      <div className="col-span-1">
+                        <input
+                          type="date"
+                          value={editRowData.chequeDate || ''}
+                          onChange={e => setEditRowData({ ...editRowData, chequeDate: limitDateYear(e.target.value) })}
+                          className="w-full border border-amber-300 rounded px-1 py-0.5 text-[10px] focus:ring-1 focus:ring-amber-400"
+                        />
+                      </div>
+                      <div className="col-span-1">
+                        <input
+                          type="number"
+                          value={editRowData.amount || ''}
+                          onChange={e => setEditRowData({ ...editRowData, amount: e.target.value })}
+                          className="w-full border border-amber-300 rounded px-1 py-0.5 text-xs focus:ring-1 focus:ring-amber-400"
+                          placeholder="Amt"
+                          min="0"
+                        />
+                      </div>
+                      <div className="col-span-2 flex gap-1 items-center">
                         <button
-                          onClick={() => handleDeleteCheque(item.id)}
-                          className="text-slate-500 hover:text-slate-700 p-1"
-                          title="Delete"
-                          tabIndex={-1}
+                          onClick={() => handleSaveEditRow('cheque')}
+                          disabled={isSavingRow}
+                          className="px-2 py-0.5 bg-green-600 text-white rounded text-xs hover:bg-green-700 disabled:opacity-50 flex items-center gap-0.5"
+                          title="Save changes"
                         >
-                          <FaTrash className="text-xs" />
+                          {isSavingRow ? <FaSpinner className="animate-spin text-[10px]" /> : <FaCheck className="text-[10px]" />}
+                          Save
                         </button>
-                      )}
+                        <button
+                          onClick={() => { setEditingRowId(null); setEditRowData({}); }}
+                          className="px-1.5 py-0.5 bg-slate-400 text-white rounded text-xs hover:bg-slate-500"
+                          title="Cancel"
+                        >
+                          <FaTimes className="text-[10px]" />
+                        </button>
+                      </div>
                     </div>
-                  </div>
+                  ) : (
+                    /* ── NORMAL VIEW ROW ──────────────────────────────────── */
+                    <div key={item.id} className="grid grid-cols-12 gap-1 px-2 py-1.5 border-b border-slate-200 hover:bg-indigo-50/40">
+                      <div className="col-span-3 text-xs">
+                        <div className="font-medium text-slate-800">{item.shopName}</div>
+                        <div className="text-slate-400">{item.shopType || 'N/A'}</div>
+                      </div>
+                      <div className="col-span-1">
+                        <span className={`text-xs px-1.5 py-0.5 rounded ${
+                          item.billReference?.type === 'Picklist' ? 'bg-slate-100 text-slate-700' :
+                          item.billReference?.type === 'Manual' ? 'bg-slate-100 text-slate-700' :
+                          'bg-slate-100 text-slate-700'
+                        }`}>
+                          {item.billReference?.type?.charAt(0) || 'N'}
+                        </span>
+                      </div>
+                      <div className="col-span-2 text-xs font-mono text-slate-800">{item.chequeNumber}</div>
+                      <div className="col-span-2 text-xs text-slate-600">{item.bankName || '-'}</div>
+                      <div className="col-span-2 text-xs text-slate-600">
+                        {item.chequeDate ? new Date(item.chequeDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) : '-'}
+                      </div>
+                      <div className="col-span-1 text-xs font-bold text-slate-800">{formatCurrency(item.amount)}</div>
+                      <div className="col-span-1 flex items-center gap-0.5">
+                        {!isAlreadySegregated && item._id && (
+                          <button
+                            onClick={() => {
+                              setEditingRowId(item._id);
+                              setEditRowData({
+                                chequeNumber: item.chequeNumber || '',
+                                bankName: item.bankName || '',
+                                chequeDate: item.chequeDate ? item.chequeDate.slice(0, 10) : '',
+                                amount: item.amount || ''
+                              });
+                            }}
+                            className="text-blue-500 hover:text-blue-700 p-0.5"
+                            title="Edit this entry"
+                            tabIndex={-1}
+                          >
+                            <FaEdit className="text-xs" />
+                          </button>
+                        )}
+                        {!isAlreadySegregated && (
+                          <button
+                            onClick={() => handleDeleteCheque(item.id)}
+                            className="text-slate-500 hover:text-slate-700 p-1"
+                            title="Delete"
+                            tabIndex={-1}
+                          >
+                            <FaTrash className="text-xs" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )
                 ))}
               </div>
             )}
@@ -4180,7 +4314,59 @@ const CollectionDetails = () => {
                   <div className="col-span-1">ACTION</div>
                 </div>
                 {creditAllocations.map((item) => {
-                  return (
+                  return editingRowId === item._id ? (
+                    /* ── CREDIT EDIT MODE ROW ────────────────────────────── */
+                    <div key={item.id} className="grid grid-cols-12 gap-1 px-2 py-2 border-b border-amber-200 bg-amber-50">
+                      <div className="col-span-4 text-xs">
+                        <div className="font-medium text-slate-800">
+                          {item.shopName}
+                          {item.isPremium && <span className="ml-1 text-[9px] bg-amber-100 text-amber-700 px-1 rounded font-bold">⭐P</span>}
+                        </div>
+                        <div className="text-slate-400">{item.invoiceNumber || 'N/A'}</div>
+                      </div>
+                      <div className="col-span-2">
+                        <span className="text-xs px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
+                          {item.billReference?.type || 'Picklist'}
+                        </span>
+                      </div>
+                      <div className="col-span-2">
+                        <input
+                          type="number"
+                          value={editRowData.creditAmount || ''}
+                          onChange={e => setEditRowData({ ...editRowData, creditAmount: e.target.value })}
+                          className="w-full border border-amber-300 rounded px-1 py-0.5 text-xs focus:ring-1 focus:ring-amber-400"
+                          placeholder="Credit Amt"
+                          min="0"
+                        />
+                      </div>
+                      <div className="col-span-2">
+                        <input
+                          type="text"
+                          value={editRowData.remarks || ''}
+                          onChange={e => setEditRowData({ ...editRowData, remarks: e.target.value })}
+                          className="w-full border border-amber-300 rounded px-1 py-0.5 text-xs focus:ring-1 focus:ring-amber-400"
+                          placeholder="Remarks"
+                        />
+                      </div>
+                      <div className="col-span-2 flex gap-1 items-center">
+                        <button
+                          onClick={() => handleSaveEditRow('credit')}
+                          disabled={isSavingRow}
+                          className="px-2 py-0.5 bg-green-600 text-white rounded text-xs hover:bg-green-700 disabled:opacity-50 flex items-center gap-0.5"
+                        >
+                          {isSavingRow ? <FaSpinner className="animate-spin text-[10px]" /> : <FaCheck className="text-[10px]" />}
+                          Save
+                        </button>
+                        <button
+                          onClick={() => { setEditingRowId(null); setEditRowData({}); }}
+                          className="px-1.5 py-0.5 bg-slate-400 text-white rounded text-xs hover:bg-slate-500"
+                        >
+                          <FaTimes className="text-[10px]" />
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    /* ── CREDIT NORMAL VIEW ROW ──────────────────────────── */
                     <div key={item.id} className="grid grid-cols-12 gap-1 px-2 py-1.5 border-b border-slate-200 hover:bg-indigo-50/40">
                       <div className="col-span-4 text-xs">
                         <div className="font-medium text-slate-800">
@@ -4196,7 +4382,22 @@ const CollectionDetails = () => {
                       </div>
                       <div className="col-span-3 text-xs font-bold text-slate-600">{formatCurrency(item.creditAmount)}</div>
                       <div className="col-span-2 text-xs text-slate-500 truncate">{item.remarks || '-'}</div>
-                      <div className="col-span-1">
+                      <div className="col-span-1 flex items-center gap-0.5">
+                        {!isAlreadySegregated && item._id && (
+                          <button
+                            onClick={() => {
+                              setEditingRowId(item._id);
+                              setEditRowData({
+                                creditAmount: item.creditAmount || '',
+                                remarks: item.remarks || ''
+                              });
+                            }}
+                            className="text-blue-500 hover:text-blue-700 p-0.5"
+                            title="Edit this entry"
+                          >
+                            <FaEdit className="text-xs" />
+                          </button>
+                        )}
                         {!isAlreadySegregated && (
                           <button
                             onClick={() => handleDeleteCredit(item.id)}
@@ -4460,42 +4661,140 @@ const CollectionDetails = () => {
                   <div className="col-span-1">ACTION</div>
                 </div>
                 {creditReceivedAllocations.map((item) => (
-                  <div key={item.id} className="grid grid-cols-12 gap-1 px-2 py-1.5 border-b border-slate-200 hover:bg-indigo-50/40">
-                    <div className="col-span-2 text-xs">
-                      <div className="font-medium text-slate-800 truncate">{item.shopName}</div>
-                      <div className="text-slate-400">{item.shopType || 'N/A'}</div>
-                    </div>
-                    <div className="col-span-2 text-xs">
-                      <div className="font-bold text-slate-600">{item.cashAmount > 0 ? formatCurrency(item.cashAmount) : '-'}</div>
-                      {item.denominations && Object.values(item.denominations).some(v => v > 0) && (
-                        <div className="text-slate-300 text-[10px]">w/ denom</div>
-                      )}
-                    </div>
-                    <div className="col-span-2 text-xs font-bold text-slate-600">
-                      {item.chequeAmount > 0 ? formatCurrency(item.chequeAmount) : '-'}
-                    </div>
-                    <div className="col-span-2 text-xs font-mono text-slate-800">
-                      {item.chequeNumber || '-'}
-                    </div>
-                    <div className="col-span-2 text-xs text-slate-500">
-                      <div>{item.bankName || '-'}</div>
-                      <div className="text-slate-300">{item.chequeDate ? new Date(item.chequeDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) : ''}</div>
-                    </div>
-                    <div className="col-span-1 text-xs font-bold text-slate-800">
-                      {formatCurrency(item.totalAmount || 0)}
-                    </div>
-                    <div className="col-span-1">
-                      {!isAlreadySegregated && (
+                  editingRowId === item._id ? (
+                    /* ── CREDIT RECEIVED EDIT MODE ROW ───────────────────── */
+                    <div key={item.id} className="grid grid-cols-12 gap-1 px-2 py-2 border-b border-amber-200 bg-amber-50">
+                      <div className="col-span-2 text-xs">
+                        <div className="font-medium text-slate-800 truncate">{item.shopName}</div>
+                        <div className="text-slate-400 text-[10px]">{item.invoiceNumber || item.shopType || 'N/A'}</div>
+                      </div>
+                      <div className="col-span-1">
+                        <label className="block text-[9px] text-slate-400 mb-0.5">Cash</label>
+                        <input
+                          type="number"
+                          value={editRowData.cashAmount || ''}
+                          onChange={e => setEditRowData({ ...editRowData, cashAmount: e.target.value })}
+                          className="w-full border border-amber-300 rounded px-1 py-0.5 text-xs focus:ring-1 focus:ring-amber-400"
+                          placeholder="0"
+                          min="0"
+                        />
+                      </div>
+                      <div className="col-span-1">
+                        <label className="block text-[9px] text-slate-400 mb-0.5">Cheque</label>
+                        <input
+                          type="number"
+                          value={editRowData.chequeAmount || ''}
+                          onChange={e => setEditRowData({ ...editRowData, chequeAmount: e.target.value })}
+                          className="w-full border border-amber-300 rounded px-1 py-0.5 text-xs focus:ring-1 focus:ring-amber-400"
+                          placeholder="0"
+                          min="0"
+                        />
+                      </div>
+                      <div className="col-span-2">
+                        <label className="block text-[9px] text-slate-400 mb-0.5">Cheque No</label>
+                        <input
+                          type="text"
+                          value={editRowData.chequeNumber || ''}
+                          onChange={e => setEditRowData({ ...editRowData, chequeNumber: e.target.value })}
+                          className="w-full border border-amber-300 rounded px-1 py-0.5 text-xs font-mono focus:ring-1 focus:ring-amber-400"
+                          placeholder="6-digit"
+                          maxLength={6}
+                        />
+                      </div>
+                      <div className="col-span-2">
+                        <label className="block text-[9px] text-slate-400 mb-0.5">Bank</label>
+                        <input
+                          type="text"
+                          value={editRowData.bankName || ''}
+                          onChange={e => setEditRowData({ ...editRowData, bankName: e.target.value })}
+                          list="bank-names-list"
+                          className="w-full border border-amber-300 rounded px-1 py-0.5 text-xs focus:ring-1 focus:ring-amber-400"
+                          placeholder="Bank"
+                        />
+                      </div>
+                      <div className="col-span-1">
+                        <label className="block text-[9px] text-slate-400 mb-0.5">Date</label>
+                        <input
+                          type="date"
+                          value={editRowData.chequeDate || ''}
+                          onChange={e => setEditRowData({ ...editRowData, chequeDate: limitDateYear(e.target.value) })}
+                          className="w-full border border-amber-300 rounded px-0.5 py-0.5 text-[10px] focus:ring-1 focus:ring-amber-400"
+                        />
+                      </div>
+                      <div className="col-span-3 flex gap-1 items-end pb-0.5">
                         <button
-                          onClick={() => handleDeleteCreditReceived(item.id)}
-                          className="text-slate-500 hover:text-slate-700"
-                          title="Delete"
+                          onClick={() => handleSaveEditRow('creditReceived')}
+                          disabled={isSavingRow}
+                          className="px-2 py-0.5 bg-green-600 text-white rounded text-xs hover:bg-green-700 disabled:opacity-50 flex items-center gap-0.5"
                         >
-                          <FaTrash className="text-xs" />
+                          {isSavingRow ? <FaSpinner className="animate-spin text-[10px]" /> : <FaCheck className="text-[10px]" />}
+                          Save
                         </button>
-                      )}
+                        <button
+                          onClick={() => { setEditingRowId(null); setEditRowData({}); }}
+                          className="px-1.5 py-0.5 bg-slate-400 text-white rounded text-xs hover:bg-slate-500"
+                        >
+                          <FaTimes className="text-[10px]" />
+                        </button>
+                      </div>
                     </div>
-                  </div>
+                  ) : (
+                    /* ── CREDIT RECEIVED NORMAL VIEW ROW ─────────────────── */
+                    <div key={item.id} className="grid grid-cols-12 gap-1 px-2 py-1.5 border-b border-slate-200 hover:bg-indigo-50/40">
+                      <div className="col-span-2 text-xs">
+                        <div className="font-medium text-slate-800 truncate">{item.shopName}</div>
+                        <div className="text-slate-400">{item.shopType || 'N/A'}</div>
+                      </div>
+                      <div className="col-span-2 text-xs">
+                        <div className="font-bold text-slate-600">{item.cashAmount > 0 ? formatCurrency(item.cashAmount) : '-'}</div>
+                        {item.denominations && Object.values(item.denominations).some(v => v > 0) && (
+                          <div className="text-slate-300 text-[10px]">w/ denom</div>
+                        )}
+                      </div>
+                      <div className="col-span-2 text-xs font-bold text-slate-600">
+                        {item.chequeAmount > 0 ? formatCurrency(item.chequeAmount) : '-'}
+                      </div>
+                      <div className="col-span-2 text-xs font-mono text-slate-800">
+                        {item.chequeNumber || '-'}
+                      </div>
+                      <div className="col-span-2 text-xs text-slate-500">
+                        <div>{item.bankName || '-'}</div>
+                        <div className="text-slate-300">{item.chequeDate ? new Date(item.chequeDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) : ''}</div>
+                      </div>
+                      <div className="col-span-1 text-xs font-bold text-slate-800">
+                        {formatCurrency(item.totalAmount || 0)}
+                      </div>
+                      <div className="col-span-1 flex items-center gap-0.5">
+                        {!isAlreadySegregated && item._id && (
+                          <button
+                            onClick={() => {
+                              setEditingRowId(item._id);
+                              setEditRowData({
+                                cashAmount: item.cashAmount || '',
+                                chequeAmount: item.chequeAmount || '',
+                                chequeNumber: item.chequeNumber || '',
+                                bankName: item.bankName || '',
+                                chequeDate: item.chequeDate ? item.chequeDate.slice(0, 10) : ''
+                              });
+                            }}
+                            className="text-blue-500 hover:text-blue-700 p-0.5"
+                            title="Edit this entry"
+                          >
+                            <FaEdit className="text-xs" />
+                          </button>
+                        )}
+                        {!isAlreadySegregated && (
+                          <button
+                            onClick={() => handleDeleteCreditReceived(item.id)}
+                            className="text-slate-500 hover:text-slate-700"
+                            title="Delete"
+                          >
+                            <FaTrash className="text-xs" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )
                 ))}
               </div>
             )}

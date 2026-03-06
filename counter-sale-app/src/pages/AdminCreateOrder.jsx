@@ -50,6 +50,8 @@ const AdminCreateOrder = ({ admin }) => {
   const searchInputRef = useRef(null);
   const customerSearchRef = useRef(null);
   const qtyRefs = useRef({}); // productId → qty input element
+  const dropdownRef = useRef(null); // product dropdown container
+  const productItemRefs = useRef({}); // idx → dropdown button element
   const [highlightedProductIdx, setHighlightedProductIdx] = useState(-1);
 
   // Customer state
@@ -138,6 +140,15 @@ const AdminCreateOrder = ({ admin }) => {
 
   // Reset arrow-key highlight when search changes
   useEffect(() => { setHighlightedProductIdx(-1); }, [productSearch]);
+
+  // Scroll highlighted product into view when navigating with arrow keys
+  useEffect(() => {
+    if (highlightedProductIdx < 0) return;
+    const el = productItemRefs.current[highlightedProductIdx];
+    if (el && dropdownRef.current) {
+      el.scrollIntoView({ block: 'nearest' });
+    }
+  }, [highlightedProductIdx]);
 
   // Global '+' key → focus product search
   useEffect(() => {
@@ -717,10 +728,11 @@ const AdminCreateOrder = ({ admin }) => {
                   className="w-full pl-9 pr-4 py-2.5 bg-gray-100 border-0 rounded-lg text-sm text-gray-900 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-gray-900/10"
                 />
                 {showProductDropdown && (
-                  <div className="absolute z-10 w-full mt-1 bg-white border border-gray-200 rounded-lg shadow-lg max-h-60 overflow-auto">
+                  <div ref={dropdownRef} className="absolute z-10 w-full mt-1 bg-white border border-gray-200 rounded-lg shadow-lg max-h-60 overflow-auto">
                     {filteredProducts.map((product, idx) => (
                       <button
                         key={product._id}
+                        ref={el => { productItemRefs.current[idx] = el; }}
                         onClick={() => handleAddProduct(product)}
                         onMouseEnter={() => setHighlightedProductIdx(idx)}
                         disabled={selectedProducts[product._id]}
@@ -798,6 +810,13 @@ const AdminCreateOrder = ({ admin }) => {
                               const val = e.target.value;
                               if (val === '' || /^\d*\.?\d*$/.test(val)) {
                                 handleUpdateProduct(item.productId, 'pricePerUnit', val);
+                              }
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === '+' || e.key === '=' || e.key === 'Enter') {
+                                e.preventDefault();
+                                searchInputRef.current?.focus();
+                                searchInputRef.current?.select();
                               }
                             }}
                             className={`w-full px-2 py-1.5 text-center bg-white border rounded text-sm focus:outline-none focus:ring-1 focus:ring-gray-900/20 ${
