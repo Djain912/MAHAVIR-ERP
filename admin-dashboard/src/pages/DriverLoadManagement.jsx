@@ -413,7 +413,7 @@ export default function DriverLoadManagement() {
                   
                   return (
                   <tr key={load._id} className="border-b border-slate-200 hover:bg-indigo-50/40">
-                    <td className="py-2 px-3 font-bold text-slate-800 text-[11px]">{load.loadNumber}</td>
+                    <td className="py-2 px-3 font-bold text-slate-800 text-[11px]">{load.loadoutNumber || load.loadNumber}</td>
                     <td className="py-2 px-3 text-[11px]">{load.driverName || load.driverId?.name || '-'}</td>
                     <td className="py-2 px-3 text-[11px]">{formatDate(load.scheduledDate || load.date)}</td>
                     <td className="py-2 px-3 text-center">

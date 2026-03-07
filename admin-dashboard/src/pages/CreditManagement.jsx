@@ -5,6 +5,28 @@ import * as XLSX from 'xlsx';
 import { toast } from 'react-toastify';
 import { getCustomerLedger, getOutstandingInvoices, getPaidInvoices, getCustomerOutstandingInvoices, allocatePaymentToInvoices, getDayWiseInvoiceReport, getInvoiceDetails, getAllLedgerEntries, downloadAllLedgerPDF, deleteLedgerEntry } from '../services/creditLedgerService';
 
+// ── MGR (Route) → Salesman mapping ──────────────────────────────────────────
+// Keys are lowercase MGR/route names for case-insensitive lookup.
+// Many-to-one: multiple routes can map to the same salesman.
+const ROUTE_SALESMAN_MAP = {
+  'ajay singh - fountain':               'CP SINGH PRESELL',
+  'mgr ajay-marine drive':               'SHAILESH PRESELL',
+  'mgr-vaishali-pedder':                 'Musa Ansari',
+  'mgr uday-dhobi talav':                'CHAUDHARI',
+  'mgr jishan madanpura':                'SONU K',
+  'mgr salman shaikh-walkeshwar':        'Manoj Gupta',
+  'mgr satish gautam-kalbadevi':         'PRASHANT',
+  'mgr pradeep yeram mumbai central':    'SONU K',
+  'mgr-mayur gavli-worli':               'IMRAN KHAN',
+  'rsu vikas mandavkar worli-koliwada':  'RAJESH',
+  'rs-divakar shetty-ready stock':       'AVDHESH',
+  'mahavir enterprise':                  'RAJ',
+  'rs-jayanti-ready stock':              'JAYANTILAL PRAJAR',
+};
+
+/** Given an MGR/route name, return the mapped salesman name (or empty string). */
+const getMappedSalesman = (mgrName) => ROUTE_SALESMAN_MAP[(mgrName || '').toLowerCase()] || '';
+
 const CreditManagement = () => {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
@@ -135,6 +157,17 @@ const CreditManagement = () => {
   const isAdmin = user.role === 'Admin';
   
   console.log('[CreditManagement] loaded - User:', user, 'isAdmin:', isAdmin);
+
+  // Lock background scroll whenever any modal is open
+  useEffect(() => {
+    const anyModalOpen = showInvoiceLedgerModal || showTransactionModal || showPaymentModal;
+    if (anyModalOpen) {
+      document.body.style.overflow = 'hidden';
+    } else {
+      document.body.style.overflow = '';
+    }
+    return () => { document.body.style.overflow = ''; };
+  }, [showInvoiceLedgerModal, showTransactionModal, showPaymentModal]);
 
   // Re-fetch party-wise data when filters change (only if already visible or preloaded)
   useEffect(() => {
@@ -619,7 +652,10 @@ const CreditManagement = () => {
 
       if (invoiceFilters.salesmanSearch) {
         const q = invoiceFilters.salesmanSearch.toLowerCase();
-        if (!(inv.salesmanName || '').toLowerCase().includes(q)) return false;
+        const directMatch = (inv.salesmanName || '').toLowerCase().includes(q);
+        const mappedSalesman = getMappedSalesman(inv.managerName);
+        const mappingMatch = mappedSalesman.toLowerCase().includes(q);
+        if (!directMatch && !mappingMatch) return false;
       }
 
       return true;
@@ -1157,10 +1193,13 @@ const CreditManagement = () => {
                                 if (!invAmt.includes(amtStr) && !balAmt.includes(amtStr) && !recAmt.includes(amtStr)) return false;
                               }
 
-                              // Salesman search filter
+                              // Salesman search filter (also checks MGR→Salesman mapping)
                               if (invoiceFilters.salesmanSearch) {
                                 const q = invoiceFilters.salesmanSearch.toLowerCase();
-                                if (!(inv.salesmanName || '').toLowerCase().includes(q)) return false;
+                                const directMatch = (inv.salesmanName || '').toLowerCase().includes(q);
+                                const mappedSalesman = getMappedSalesman(inv.managerName);
+                                const mappingMatch = mappedSalesman.toLowerCase().includes(q);
+                                if (!directMatch && !mappingMatch) return false;
                               }
 
                               return true;
@@ -2592,7 +2631,10 @@ const CreditManagement = () => {
 
       {/* Invoice Ledger Modal */}
       {showInvoiceLedgerModal && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+        <div
+          className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4"
+          onWheel={(e) => e.stopPropagation()}
+        >
           <div className="bg-white border border-slate-200 rounded-lg w-full max-w-4xl max-h-[90vh] overflow-hidden flex flex-col">
             {/* Modal Header */}
             <div className="bg-gradient-to-r from-indigo-600 to-indigo-700 border-b-2 border-indigo-700 px-4 py-3 flex justify-between items-center rounded-t-lg">

@@ -1385,7 +1385,7 @@ export const getDriverLoads = async (req, res) => {
 
     const loads = await DriverLoad.find(filter)
       .populate('driverId', 'name phone')
-      .populate('pickListId', 'pickListNumber')
+      .populate('pickListId', 'pickListNumber loadoutNumber')
       .sort({ scheduledDate: -1, createdAt: -1 })
       .skip((page - 1) * limit)
       .limit(parseInt(limit))
@@ -1414,6 +1414,7 @@ export const getDriverLoads = async (req, res) => {
       return {
         _id: load._id,
         loadNumber: load.loadNumber,
+        loadoutNumber: load.pickListId?.loadoutNumber || null,
         driverId: load.driverId,
         driverName: load.driverName,
         scheduledDate: load.scheduledDate,

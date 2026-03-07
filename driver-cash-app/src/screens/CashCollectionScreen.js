@@ -134,10 +134,13 @@ export default function CashCollectionScreen({ route, navigation }) {
   };
 
   const addCancelledItem = (product) => {
+    const name = (product.brandFullName || product.brand || '').toLowerCase();
+    const isCrate = name.includes('crate');
     const newItem = {
       id: Date.now(),
       productId: product._id,
       productName: product.brandFullName || product.brand,
+      isCrate,
       quantity: '',
       price: product.purchaseRate || '',
       total: 0
@@ -153,7 +156,9 @@ export default function CashCollectionScreen({ route, navigation }) {
         const updatedItem = { ...item, [field]: value };
         if (field === 'quantity' || field === 'price') {
           const qty = parseFloat(field === 'quantity' ? value : item.quantity) || 0;
-          const price = parseFloat(field === 'price' ? value : item.price) || 0;
+          // For crates, price can be negative (e.g. '-20')
+          const rawPrice = field === 'price' ? value : item.price;
+          const price = item.isCrate ? (parseFloat(rawPrice) || 0) : (Math.abs(parseFloat(rawPrice) || 0));
           updatedItem.total = qty * price;
         }
         return updatedItem;
@@ -199,12 +204,11 @@ export default function CashCollectionScreen({ route, navigation }) {
     const expected = parseFloat(expectedCash || 0);
     const creditGiven = parseFloat(totalCreditGiven || 0);
     const actualReceived = total;
-    const billCancel = parseFloat(totalBillCancelAmount || 0);
     const dailyExpense = parseFloat(dailyExpenseAmount || 0);
     
-    // DIFF FORMULA: Expected - (Cash + Cheque + Credit + BillCancel + DailyExpense)
-    // Driver accounts for: collected money + credit given + bill cancel items + money spent
-    const totalAccountedFor = actualReceived + creditGiven + billCancel + dailyExpense;
+    // DIFF FORMULA: Expected - (Cash + Cheque + Credit + DailyExpense)
+    // Bill Cancel is NOT included in variance calculation
+    const totalAccountedFor = actualReceived + creditGiven + dailyExpense;
     const diff = expected - totalAccountedFor;
     setVariance(diff);
   };
@@ -478,18 +482,20 @@ export default function CashCollectionScreen({ route, navigation }) {
                 />
               </View>
               <View style={styles.billItemInputGroup}>
-                <Text style={styles.billItemLabel}>Price</Text>
+                <Text style={styles.billItemLabel}>Price{item.isCrate ? ' (±)' : ''}</Text>
                 <TextInput
                   style={styles.billItemInput}
-                  placeholder="₹0"
-                  keyboardType="numeric"
+                  placeholder={item.isCrate ? '-0' : '₹0'}
+                  keyboardType={item.isCrate ? 'default' : 'numeric'}
                   value={item.price}
                   onChangeText={(val) => updateCancelledItem(item.id, 'price', val)}
                 />
               </View>
               <View style={styles.billItemInputGroup}>
                 <Text style={styles.billItemLabel}>Total</Text>
-                <Text style={styles.billItemTotal}>₹{item.total.toLocaleString()}</Text>
+                <Text style={[styles.billItemTotal, item.total < 0 && { color: '#ef4444' }]}>
+                  ₹{item.total.toLocaleString()}
+                </Text>
               </View>
             </View>
           </View>
@@ -826,12 +832,6 @@ export default function CashCollectionScreen({ route, navigation }) {
             <View style={styles.summaryRow}>
               <Text style={styles.summaryLabel}>Cancelled:</Text>
               <Text style={[styles.summaryValue, {color: '#EF4444'}]}>-₹{totalBillCancelAmount.toLocaleString()}</Text>
-            </View>
-            <View style={styles.summaryRow}>
-              <Text style={styles.summaryLabel}>Net Expected:</Text>
-              <Text style={styles.summaryValue}>
-                ₹{((driverLoad.pickListId?.totalCollected || driverLoad.pickListTotals?.totalCollected || 0) - totalBillCancelAmount).toLocaleString()}
-              </Text>
             </View>
             <View style={styles.summaryDivider} />
             <View style={styles.summaryRow}>

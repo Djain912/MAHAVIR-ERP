@@ -1745,7 +1745,7 @@ export default function DriverLoadBuilder() {
                   {assignedLoads.map((load) => (
                     <tr key={load._id} className="hover:bg-indigo-50/40">
                       <td className="px-4 py-4 whitespace-nowrap">
-                        <span className="font-medium text-slate-800">{load.loadNumber || 'N/A'}</span>
+                        <span className="font-medium text-slate-800">{load.loadoutNumber || load.loadNumber || 'N/A'}</span>
                       </td>
                       <td className="px-4 py-4 whitespace-nowrap">
                         <div className="text-sm font-medium text-slate-800">

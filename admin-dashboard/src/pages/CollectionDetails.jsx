@@ -292,6 +292,12 @@ const CollectionDetails = () => {
   const [expenseCreated, setExpenseCreated] = useState(false);
   const [expenseData, setExpenseData] = useState(null);
 
+  // Unlock to Edit password modal
+  const [showUnlockModal, setShowUnlockModal] = useState(false);
+  const [unlockPassword, setUnlockPassword] = useState('');
+  const [unlockError, setUnlockError] = useState('');
+  const [unlockLoading, setUnlockLoading] = useState(false);
+
   // Cash Denomination Edit state
   const [showEditDenominationModal, setShowEditDenominationModal] = useState(false);
   const [showDenominationSourceModal, setShowDenominationSourceModal] = useState(false);
@@ -3073,16 +3079,7 @@ const CollectionDetails = () => {
               (Submitted on: {collection.segregatedAt ? new Date(collection.segregatedAt).toLocaleDateString('en-IN') : 'Unknown'})
             </span>
             <button
-              onClick={async () => {
-                if (!window.confirm('Unlock this collection for editing? Existing downstream records (cheques, ledger) will NOT be reversed — you can correct individual entries after unlocking.')) return;
-                try {
-                  await unlockCollection(collectionId);
-                  toast.success('Collection unlocked. You can now edit individual entries.');
-                  window.location.reload();
-                } catch (err) {
-                  toast.error(err?.message || 'Failed to unlock collection');
-                }
-              }}
+              onClick={() => { setUnlockPassword(''); setUnlockError(''); setShowUnlockModal(true); }}
               className="ml-3 px-3 py-1 bg-amber-500 hover:bg-amber-400 text-slate-900 text-xs font-bold rounded-lg flex items-center gap-1 transition-colors"
             >
               <FaEdit className="text-xs" /> Unlock to Edit
@@ -3091,6 +3088,84 @@ const CollectionDetails = () => {
         </div>
       )}
       
+      {/* Unlock to Edit — Password Modal */}
+      {showUnlockModal && (
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-[9999]" onClick={() => setShowUnlockModal(false)}>
+          <div className="bg-white rounded-xl shadow-2xl w-full max-w-sm mx-4 overflow-hidden" onClick={e => e.stopPropagation()}>
+            {/* Header */}
+            <div className="bg-amber-500 px-5 py-4 flex items-center gap-3">
+              <FaEdit className="text-slate-900 text-lg" />
+              <div>
+                <h3 className="text-slate-900 font-bold text-sm">Unlock Collection for Editing</h3>
+                <p className="text-slate-800 text-xs mt-0.5">Enter the admin password to proceed</p>
+              </div>
+            </div>
+            {/* Body */}
+            <div className="px-5 py-5 space-y-4">
+              <p className="text-xs text-slate-500 bg-amber-50 border border-amber-200 rounded-lg p-3">
+                ⚠️ Existing downstream records (cheques, ledger) will <strong>NOT</strong> be reversed — you can correct individual entries after unlocking.
+              </p>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1.5">Password</label>
+                <input
+                  type="password"
+                  autoFocus
+                  value={unlockPassword}
+                  onChange={e => { setUnlockPassword(e.target.value); setUnlockError(''); }}
+                  onKeyDown={async e => {
+                    if (e.key === 'Enter') {
+                      if (unlockPassword !== '1234') { setUnlockError('Incorrect password. Please try again.'); return; }
+                      setUnlockLoading(true);
+                      try {
+                        await unlockCollection(collectionId);
+                        toast.success('Collection unlocked. You can now edit individual entries.');
+                        setShowUnlockModal(false);
+                        window.location.reload();
+                      } catch (err) {
+                        toast.error(err?.message || 'Failed to unlock collection');
+                      } finally { setUnlockLoading(false); }
+                    }
+                    if (e.key === 'Escape') setShowUnlockModal(false);
+                  }}
+                  placeholder="Enter password"
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400 focus:border-amber-400"
+                />
+                {unlockError && (
+                  <p className="text-red-600 text-xs mt-1.5 font-medium">{unlockError}</p>
+                )}
+              </div>
+            </div>
+            {/* Footer */}
+            <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
+              <button
+                onClick={() => setShowUnlockModal(false)}
+                className="px-4 py-1.5 text-xs font-semibold text-slate-600 bg-white border border-slate-300 rounded-lg hover:bg-slate-100 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                disabled={unlockLoading}
+                onClick={async () => {
+                  if (unlockPassword !== '1234') { setUnlockError('Incorrect password. Please try again.'); return; }
+                  setUnlockLoading(true);
+                  try {
+                    await unlockCollection(collectionId);
+                    toast.success('Collection unlocked. You can now edit individual entries.');
+                    setShowUnlockModal(false);
+                    window.location.reload();
+                  } catch (err) {
+                    toast.error(err?.message || 'Failed to unlock collection');
+                  } finally { setUnlockLoading(false); }
+                }}
+                className="px-4 py-1.5 text-xs font-bold text-slate-900 bg-amber-500 hover:bg-amber-400 rounded-lg transition-colors disabled:opacity-50 flex items-center gap-1.5"
+              >
+                {unlockLoading ? 'Unlocking…' : <><FaEdit className="text-xs" /> Unlock</>}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Keyboard Shortcuts Help Modal */}
       {showKeyboardHelp && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" onClick={() => setShowKeyboardHelp(false)}>

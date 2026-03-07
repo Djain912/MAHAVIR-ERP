@@ -254,11 +254,9 @@ export const generateChequePDF = async (req, res) => {
 
     // Check if specific cheque IDs are provided (for selected cheques only)
     const chequeIds = req.query.chequeIds ? req.query.chequeIds.split(',') : null;
-    
     let cheques;
-    
+
     if (chequeIds && chequeIds.length > 0) {
-      // Get only selected cheques by IDs
       const ChequeManagement = (await import('../models/ChequeManagement.js')).default;
       cheques = await ChequeManagement.find({ _id: { $in: chequeIds } })
         .populate('retailerId', 'name')
@@ -266,191 +264,146 @@ export const generateChequePDF = async (req, res) => {
         .sort({ depositDate: -1 })
         .lean();
     } else {
-      // Get all cheques matching filters (no pagination)
-      const result = await chequeService.getAllCheques({
-        ...filters,
-        limit: 10000 // Get all
-      });
+      const result = await chequeService.getAllCheques({ ...filters, limit: 10000 });
       cheques = result.cheques;
     }
 
-    // Calculate summary for selected cheques
-    const summary = {
-      totalCheques: cheques.length,
-      totalAmount: cheques.reduce((sum, c) => sum + (c.amount || 0), 0),
-      pending: {
-        count: cheques.filter(c => c.status === 'Pending').length,
-        amount: cheques.filter(c => c.status === 'Pending').reduce((sum, c) => sum + (c.amount || 0), 0)
-      },
-      deposited: {
-        count: cheques.filter(c => c.status === 'Deposited').length,
-        amount: cheques.filter(c => c.status === 'Deposited').reduce((sum, c) => sum + (c.amount || 0), 0)
-      },
-      cleared: {
-        count: cheques.filter(c => c.status === 'Cleared').length,
-        amount: cheques.filter(c => c.status === 'Cleared').reduce((sum, c) => sum + (c.amount || 0), 0)
-      },
-      bounced: {
-        count: cheques.filter(c => c.status === 'Bounced').length,
-        amount: cheques.filter(c => c.status === 'Bounced').reduce((sum, c) => sum + (c.amount || 0), 0)
-      }
-    };
+    // Segregate ICICI vs other banks
+    const iciciBankCheques = cheques.filter(c => (c.bankName || '').toUpperCase().includes('ICICI'));
+    const otherCheques     = cheques.filter(c => !(c.bankName || '').toUpperCase().includes('ICICI'));
+    const totalAmount      = cheques.reduce((sum, c) => sum + (c.amount || 0), 0);
 
     // Create PDF
     const doc = new PDFDocument({ margin: 50, size: 'A4' });
-    
-    // Set response headers
     res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader(
-      'Content-Disposition',
-      `attachment; filename=cheque-report-${Date.now()}.pdf`
-    );
+    res.setHeader('Content-Disposition', `attachment; filename=cheque-report-${Date.now()}.pdf`);
 
-    // Handle PDF errors to prevent crashes
     doc.on('error', (err) => {
       console.error('PDF generation error:', err);
-      if (!res.headersSent) {
-        res.status(500).json({ error: 'PDF generation failed' });
-      }
+      if (!res.headersSent) res.status(500).json({ error: 'PDF generation failed' });
     });
-
-    // Pipe PDF to response
     doc.pipe(res);
-
-    // Header
-    doc.fontSize(20).text('Cheque Management Report', { align: 'center' });
-    doc.moveDown();
-    doc.fontSize(10).text(`Generated on: ${new Date().toLocaleString()}`, { align: 'center' });
-    doc.moveDown();
-
-    // Filters applied
-    doc.fontSize(12).text('Filters Applied:', { underline: true });
-    doc.fontSize(10);
-    if (filters.startDate) doc.text(`Start Date: ${new Date(filters.startDate).toLocaleDateString()}`);
-    if (filters.endDate) doc.text(`End Date: ${new Date(filters.endDate).toLocaleDateString()}`);
-    if (filters.status) doc.text(`Status: ${filters.status}`);
-    if (filters.bankName) doc.text(`Bank: ${filters.bankName}`);
-    doc.moveDown();
 
     // NOTE: PDFKit's built-in Helvetica font does not support the Rs. (rupee) Unicode symbol (U+20B9).
     // We use "Rs." as the currency prefix throughout the PDF to avoid rendering as "1".
     const fmtAmt = (n) => `Rs.${(n || 0).toLocaleString('en-IN')}`;
 
-    // ── Summary section ──────────────────────────────────────────────────────
-    doc.fontSize(14).text('Summary', { underline: true });
-    doc.moveDown(0.4);
+    // ── Fixed top header block ────────────────────────────────────────────────
+    const downloadDate = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric' });
+    const headerBoxTop = 50;
+    const headerBoxH   = 76;
+    doc.rect(50, headerBoxTop, doc.page.width - 100, headerBoxH).fillAndStroke('#FFF9C4', '#E0C800');
+    doc.fillColor('#000');
 
-    // Row 1: Total Cheques | Total Amount  (side by side)
-    const summaryY1 = doc.y;
-    doc.fontSize(10).fillColor('#000');
-    doc.text(`Total Cheques: ${summary.totalCheques}`, 50, summaryY1, { width: 240 });
-    doc.text(`Total Amount: ${fmtAmt(summary.totalAmount)}`, 300, summaryY1, { width: 250 });
-    doc.moveDown(1.2);
+    const hLabelX = 60, hValueX = 175, hLineGap = 18;
+    let hY = headerBoxTop + 10;
 
-    // Row 2: status breakdown all on one line
-    const summaryY2 = doc.y;
-    const statusColW = 120;
-    doc.fontSize(10).fillColor('#000');
-    doc.text(`Pending: ${summary.pending.count} (${fmtAmt(summary.pending.amount)})`,     50,               summaryY2, { width: statusColW });
-    doc.text(`Deposited: ${summary.deposited.count} (${fmtAmt(summary.deposited.amount)})`, 50 + statusColW,  summaryY2, { width: statusColW });
-    doc.text(`Cleared: ${summary.cleared.count} (${fmtAmt(summary.cleared.amount)})`,      50 + statusColW*2, summaryY2, { width: statusColW });
-    doc.text(`Bounced: ${summary.bounced.count} (${fmtAmt(summary.bounced.amount)})`,       50 + statusColW*3, summaryY2, { width: statusColW });
-    doc.moveDown(2);
+    doc.fontSize(10).font('Helvetica-Bold').text('DATE :-', hLabelX, hY, { continued: false });
+    doc.fontSize(10).font('Helvetica').text(downloadDate, hValueX, hY);
+    hY += hLineGap;
+    doc.fontSize(10).font('Helvetica-Bold').text('Bank Name :', hLabelX, hY);
+    doc.fontSize(10).font('Helvetica').text('ICICI BANK', hValueX, hY);
+    hY += hLineGap;
+    doc.fontSize(10).font('Helvetica-Bold').text('Branch :', hLabelX, hY);
+    doc.fontSize(10).font('Helvetica').text('Fort', hValueX, hY);
+    hY += hLineGap;
+    doc.fontSize(10).font('Helvetica-Bold').text('Bank Account No :', hLabelX, hY);
+    doc.fontSize(10).font('Helvetica').text('037605004433', hValueX, hY);
 
-    // ── Cheques table (Retailer column removed) ──────────────────────────────
-    doc.fontSize(12).text('Cheque Details', { underline: true });
-    doc.moveDown();
+    // Title below header box
+    const titleY = headerBoxTop + headerBoxH + 14;
+    doc.fontSize(16).font('Helvetica-Bold').fillColor('#000')
+       .text('Cheque Management Report', 50, titleY, { align: 'center' });
 
-    const tableTop = doc.y;
-    const rowHeight = 20;
-    // Columns: Date | Cheque # | Bank | Amount | Status  (no Retailer)
-    const colWidths = {
-      date:   85,
-      cheque: 85,
-      bank:  180,
-      amount: 100,
-      status:  80
+    // ── Column definitions: Sr.No | Date | Cheque # | Bank | Amount  (Status removed) ──
+    const cols = { srNo: 35, date: 85, cheque: 90, bank: 185, amount: 100 };
+    const tableRight = 50 + cols.srNo + cols.date + cols.cheque + cols.bank + cols.amount; // 545
+
+    const drawTableHeader = (y) => {
+      doc.fontSize(9).font('Helvetica-Bold').fillColor('#333');
+      let x = 50;
+      doc.text('Sr.No',    x, y, { width: cols.srNo });   x += cols.srNo;
+      doc.text('Date',     x, y, { width: cols.date });   x += cols.date;
+      doc.text('Cheque #', x, y, { width: cols.cheque }); x += cols.cheque;
+      doc.text('Bank',     x, y, { width: cols.bank });   x += cols.bank;
+      doc.text('Amount',   x, y, { width: cols.amount });
+      doc.moveTo(50, y + 15).lineTo(tableRight, y + 15).stroke('#333');
+      doc.font('Helvetica');
     };
-    const tableRight = 50 + colWidths.date + colWidths.cheque + colWidths.bank + colWidths.amount + colWidths.status; // 580
 
-    doc.fontSize(9).fillColor('#333');
-    let x = 50;
-    doc.text('Date',     x, tableTop, { width: colWidths.date });   x += colWidths.date;
-    doc.text('Cheque #', x, tableTop, { width: colWidths.cheque }); x += colWidths.cheque;
-    doc.text('Bank',     x, tableTop, { width: colWidths.bank });   x += colWidths.bank;
-    doc.text('Amount',   x, tableTop, { width: colWidths.amount }); x += colWidths.amount;
-    doc.text('Status',   x, tableTop, { width: colWidths.status });
+    // Renders a group of cheques with its own heading, table, and bold sub-total
+    const renderSection = (sectionCheques, sectionTitle) => {
+      if (sectionCheques.length === 0) return;
 
-    // Draw header underline
-    doc.moveTo(50, tableTop + 15).lineTo(tableRight, tableTop + 15).stroke();
+      if (doc.y > 680) doc.addPage();
 
-    let y = tableTop + rowHeight;
-    let pageNumber = 1;
+      doc.fontSize(12).font('Helvetica-Bold').fillColor('#000').text(sectionTitle, { underline: true });
+      doc.font('Helvetica').moveDown(0.5);
 
-    const addPageFooter = (currentPage, totalPages = '?') => {
-      doc.fontSize(8)
-         .fillColor('#666')
+      const rowHeight = 20;
+      let y = doc.y;
+      drawTableHeader(y);
+      y += rowHeight;
+
+      sectionCheques.forEach((cheque, idx) => {
+        if (y > 720) {
+          doc.addPage();
+          y = 50;
+          drawTableHeader(y);
+          y += rowHeight;
+        }
+
+        doc.fontSize(8).fillColor('#000');
+        let x = 50;
+        doc.text(String(idx + 1), x, y, { width: cols.srNo }); x += cols.srNo;
+        doc.text(
+          cheque.depositDate ? new Date(cheque.depositDate).toLocaleDateString('en-IN') : '-',
+          x, y, { width: cols.date }
+        ); x += cols.date;
+        doc.text(cheque.chequeNumber || '-', x, y, { width: cols.cheque }); x += cols.cheque;
+        doc.text(cheque.bankName || '-',     x, y, { width: cols.bank });   x += cols.bank;
+        doc.text(fmtAmt(cheque.amount),      x, y, { width: cols.amount });
+        y += rowHeight;
+      });
+
+      // Bottom border under last row
+      doc.moveTo(50, y).lineTo(tableRight, y).stroke('#333');
+
+      // ── Sub-total immediately below table — Big & Bold ──
+      const secTotal = sectionCheques.reduce((sum, c) => sum + (c.amount || 0), 0);
+      doc.fontSize(13).font('Helvetica-Bold').fillColor('#000')
          .text(
-           `Page ${currentPage} of ${totalPages}`,
-           50,
-           doc.page.height - 50,
+           `Total Cheques : ${sectionCheques.length}        Total Amount : ${fmtAmt(secTotal)}`,
+           50, y + 8
+         );
+      doc.moveDown(2);
+    };
+
+    // Space between main title and first section
+    doc.moveDown(1);
+
+    const hasBothGroups = iciciBankCheques.length > 0 && otherCheques.length > 0;
+
+    if (hasBothGroups) {
+      renderSection(otherCheques, 'Cheque Details (Other Banks)');
+      renderSection(iciciBankCheques, 'ICICI Bank Cheques');
+      // Grand total when both groups are present
+      if (doc.y > 730) doc.addPage();
+      doc.fontSize(14).font('Helvetica-Bold').fillColor('#000')
+         .text(
+           `Grand Total — Cheques : ${cheques.length}        Total Amount : ${fmtAmt(totalAmount)}`,
+           50, doc.y,
            { align: 'center', width: doc.page.width - 100 }
          );
-      doc.fillColor('#000');
-    };
+    } else {
+      // Single group — no segregation needed
+      renderSection(cheques, 'Cheque Details');
+    }
 
-    cheques.forEach((cheque) => {
-      if (y > 700) {
-        addPageFooter(pageNumber, cheques.length > 0 ? Math.ceil(cheques.length / 35) + 1 : 1);
-        doc.addPage();
-        pageNumber++;
-        y = 50;
-      }
-
-      doc.fontSize(8).fillColor('#000');
-      x = 50;
-
-      doc.text(
-        cheque.depositDate ? new Date(cheque.depositDate).toLocaleDateString() : '-',
-        x, y, { width: colWidths.date }
-      );
-      x += colWidths.date;
-
-      doc.text(cheque.chequeNumber || '-', x, y, { width: colWidths.cheque });
-      x += colWidths.cheque;
-
-      doc.text(cheque.bankName || '-', x, y, { width: colWidths.bank });
-      x += colWidths.bank;
-
-      doc.text(fmtAmt(cheque.amount), x, y, { width: colWidths.amount });
-      x += colWidths.amount;
-
-      const statusColors = {
-        'Pending':   '#f59e0b',
-        'Deposited': '#3b82f6',
-        'Cleared':   '#10b981',
-        'Bounced':   '#ef4444',
-        'Cancelled': '#6b7280'
-      };
-      doc.fillColor(statusColors[cheque.status] || '#000');
-      doc.text(cheque.status, x, y, { width: colWidths.status });
-      doc.fillColor('#000');
-
-      y += rowHeight;
-    });
-
-    // Add footer to the last page
-    addPageFooter(pageNumber, pageNumber);
-
-    // Finalize PDF
     doc.end();
   } catch (error) {
     console.error('Error generating PDF:', error);
-    
-    // Only send error response if headers haven't been sent
-    if (!res.headersSent) {
-      res.status(500).json({ error: error.message });
-    }
+    if (!res.headersSent) res.status(500).json({ error: error.message });
   }
 };
 
