@@ -16,7 +16,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { 
   Home, Package, ChevronRight, LogOut, Banknote, 
-  BarChart3, CheckCircle, AlertTriangle, Wine,
+  CheckCircle, AlertTriangle, Wine,
   History, CreditCard, TrendingUp, TrendingDown,
   Truck, MapPin, Users
 } from 'lucide-react-native';
@@ -372,15 +372,6 @@ export default function HomeScreen({ navigation }) {
 
       <TouchableOpacity
         style={styles.bottomNavItem}
-        onPress={() => navigation.navigate('Stats')}
-        activeOpacity={0.8}
-      >
-        <BarChart3 size={20} color="#6B7280" strokeWidth={1.5} />
-        <Text style={styles.bottomNavText}>Stats</Text>
-      </TouchableOpacity>
-
-      <TouchableOpacity
-        style={styles.bottomNavItem}
         onPress={() => navigation.navigate('CollectionHistory')}
         activeOpacity={0.8}
       >
@@ -395,6 +386,15 @@ export default function HomeScreen({ navigation }) {
       >
         <CreditCard size={20} color="#6B7280" strokeWidth={1.5} />
         <Text style={styles.bottomNavText}>Credit</Text>
+      </TouchableOpacity>
+
+      <TouchableOpacity
+        style={styles.bottomNavItem}
+        onPress={() => navigation.navigate('DriverReconciliation')}
+        activeOpacity={0.8}
+      >
+        <TrendingUp size={20} color="#6B7280" strokeWidth={1.5} />
+        <Text style={styles.bottomNavText}>Stats</Text>
       </TouchableOpacity>
     </View>
   </SafeAreaView>

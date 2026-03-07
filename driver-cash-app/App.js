@@ -13,6 +13,7 @@ import CollectionHistoryScreen from './src/screens/CollectionHistoryScreen';
 import CollectionDetailsScreen from './src/screens/CollectionDetailsScreen';
 import LoadDetailsScreen from './src/screens/LoadDetailsScreen';
 import CreditReportScreen from './src/screens/CreditReportScreen';
+import DriverReconciliationScreen from './src/screens/DriverReconciliationScreen';
 
 const Stack = createStackNavigator();
 
@@ -83,6 +84,11 @@ export default function App() {
           name="CreditReport" 
           component={CreditReportScreen}
           options={{ title: 'Credit Report' }}
+        />
+        <Stack.Screen 
+          name="DriverReconciliation" 
+          component={DriverReconciliationScreen}
+          options={{ headerShown: false }}
         />
       </Stack.Navigator>
     </NavigationContainer>

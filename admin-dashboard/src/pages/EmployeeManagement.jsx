@@ -145,7 +145,7 @@ const EmployeeManagement = () => {
     setModalType('driver');
     setDriverForm({
       name: '', phone: '', password: '', role: 'Driver',
-      salary: 12000, dailyWage: 0, commissionPerUnit: 0, commissionSaleSource: 'both', creditLimit: 0
+      salary: 12000, dailyWage: 0, commissionPerUnit: 0, commissionSaleSource: 'both', creditLimit: 0, mgr: ''
     });
     setShowModal(true);
   };
@@ -162,7 +162,8 @@ const EmployeeManagement = () => {
       dailyWage: driver.dailyWage || 0,
       commissionPerUnit: driver.commissionPerUnit || 0,
       commissionSaleSource: driver.commissionSaleSource || 'both',
-      creditLimit: driver.creditLimit || 0
+      creditLimit: driver.creditLimit || 0,
+      mgr: driver.mgr || ''
     });
     setShowModal(true);
   };
@@ -431,6 +432,7 @@ const EmployeeManagement = () => {
                 <tr className="bg-blue-50 border-b border-blue-200">
                   <th className="px-3 py-2.5 text-left font-semibold text-blue-800">#</th>
                   <th className="px-3 py-2.5 text-left font-semibold text-blue-800">Name</th>
+                  <th className="px-3 py-2.5 text-left font-semibold text-blue-800">MGR / Route</th>
                   <th className="px-3 py-2.5 text-left font-semibold text-blue-800">Phone</th>
                   <th className="px-3 py-2.5 text-center font-semibold text-blue-800">Role</th>
                   <th className="px-3 py-2.5 text-right font-semibold text-blue-800">Salary</th>
@@ -443,12 +445,17 @@ const EmployeeManagement = () => {
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {filteredDrivers.length === 0 ? (
-                  <tr><td colSpan={10} className="px-4 py-8 text-center text-gray-400">No drivers found</td></tr>
+                  <tr><td colSpan={11} className="px-4 py-8 text-center text-gray-400">No drivers found</td></tr>
                 ) : filteredDrivers.map((driver, idx) => (
                   <tr key={driver._id} className={`hover:bg-blue-50/50 transition-colors ${driver.active === false ? 'opacity-50' : ''}`}>
                     <td className="px-3 py-2.5 text-gray-500">{idx + 1}</td>
                     <td className="px-3 py-2.5">
                       <div className="font-bold text-gray-900">{driver.name}</div>
+                    </td>
+                    <td className="px-3 py-2.5">
+                      <span className="text-[10px] font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded px-1.5 py-0.5">
+                        {driver.mgr || <span className="text-gray-400 italic font-normal">—</span>}
+                      </span>
                     </td>
                     <td className="px-3 py-2.5 text-gray-600">{driver.phone}</td>
                     <td className="px-3 py-2.5 text-center">
@@ -805,6 +812,18 @@ const EmployeeManagement = () => {
                         <option value="counter">Counter Sale Only</option>
                       </select>
                     </div>
+                  </div>
+
+                  {/* MGR / Route */}
+                  <div>
+                    <label className="block text-[10px] font-semibold text-indigo-600 uppercase mb-1">MGR / Route Name</label>
+                    <input
+                      type="text"
+                      value={driverForm.mgr}
+                      onChange={e => setDriverForm(f => ({ ...f, mgr: e.target.value }))}
+                      className="w-full px-3 py-2 text-xs border border-indigo-300 rounded-lg focus:ring-1 focus:ring-indigo-400 focus:border-indigo-400 bg-indigo-50"
+                      placeholder="e.g. MGR AJAY-MARINE DRIVE"
+                    />
                   </div>
 
                   {/* Credit Limit */}

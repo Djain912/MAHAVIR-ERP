@@ -33,6 +33,7 @@ import { getAllWholesalers, createWholesaler } from '../services/wholesalerServi
 import { createCheque, searchBouncedCheques, recordBounceRecovery } from '../services/chequeService';
 import { createExpense } from '../services/expenseService';
 import { createLedgerEntry, searchInvoices } from '../services/creditLedgerService';
+import { getAllDrivers } from '../services/driverService';
 import { getAllProducts } from '../services/productService';
 import { getCounterSaleOrders } from '../services/counterSaleService';
 
@@ -121,6 +122,9 @@ const CollectionDetails = () => {
   // Driver credit limit info (for non-premium store enforcement)
   const [driverCreditInfo, setDriverCreditInfo] = useState(null);
   
+  // All drivers (for MGR → salesman lookup)
+  const [allDrivers, setAllDrivers] = useState([]);
+  
   // Cash allocations
   const [cashAllocations, setCashAllocations] = useState([]);
   const [showAddCashModal, setShowAddCashModal] = useState(false);
@@ -179,6 +183,8 @@ const CollectionDetails = () => {
     invoiceNumber: '',
     creditDate: new Date().toISOString().split('T')[0], // Today's date auto
     driverName: '', // Driver dropdown selection
+    salesmanDriverId: '', // Resolved salesman driver ID (from MGR lookup)
+    salesmanDriverName: '', // Resolved salesman driver name
     mgr: '', // MGR from Route
     remarks: ''
   });
@@ -377,7 +383,29 @@ const CollectionDetails = () => {
     fetchCollectionDetails();
     fetchShops();
     fetchProducts();
+    fetchAllDrivers();
   }, [collectionId]);
+  
+  // Fetch all drivers for MGR → salesman resolution
+  const fetchAllDrivers = async () => {
+    try {
+      const drivers = await getAllDrivers();
+      setAllDrivers(Array.isArray(drivers) ? drivers.filter(d => d.active !== false) : []);
+    } catch (error) {
+      console.error('Failed to fetch drivers:', error);
+    }
+  };
+
+  // Resolve MGR name → salesman driver (partial/contains match)
+  const resolveSalesmanFromMGR = (mgrName) => {
+    if (!mgrName || allDrivers.length === 0) return null;
+    const mgrLower = mgrName.toLowerCase().trim();
+    // Find driver whose mgr field contains the MGR name (supports combined MGR like "A / B")
+    const matched = allDrivers.find(d => 
+      d.mgr && d.mgr.toLowerCase().includes(mgrLower)
+    );
+    return matched || null;
+  };
   
   // Fetch all products for bill cancel item search
   const fetchProducts = async () => {
@@ -615,7 +643,7 @@ const CollectionDetails = () => {
         billType: 'Picklist', counterSaleOrderId: '',
         creditAmount: '', receivedAmount: '', invoiceNumber: '',
         creditDate: new Date().toISOString().split('T')[0],
-        driverName: '', mgr: '', remarks: ''
+        driverName: '', salesmanDriverId: '', salesmanDriverName: '', mgr: '', remarks: ''
       });
     } else if (activeTab === 'creditReceived') {
       setCreditReceivedForm({
@@ -1737,9 +1765,18 @@ const CollectionDetails = () => {
       dispatchId: collection.dispatchId?._id || collection.dispatchId
     };
 
+    // Resolve salesman from MGR
+    const mgrVal = creditForm.mgr || collection?.driverLoadId?.route || collection?.driverLoadId?.pickListId?.route || collection?.picklistCollection?.route || collection?.dispatchId?.routeName || '';
+    const resolvedSalesman = resolveSalesmanFromMGR(mgrVal);
+    const salesmanId = creditForm.salesmanDriverId || resolvedSalesman?._id || '';
+    const salesmanName = creditForm.salesmanDriverName || resolvedSalesman?.name || '';
+
     setCreditAllocations([...creditAllocations, { 
       ...creditForm, 
-      mgr: creditForm.mgr || collection?.driverLoadId?.route || collection?.driverLoadId?.pickListId?.route || collection?.picklistCollection?.route || collection?.dispatchId?.routeName || '',
+      mgr: mgrVal,
+      salesmanDriverId: salesmanId,
+      salesmanDriverName: salesmanName,
+      driverName: salesmanName || creditForm.driverName || collection?.driverId?.name || '',
       shopType, // Use the determined shopType
       isPremium: isShopPremium,
       creditAmount, 
@@ -1760,6 +1797,8 @@ const CollectionDetails = () => {
       invoiceNumber: '',
       creditDate: new Date().toISOString().split('T')[0],
       driverName: '',
+      salesmanDriverId: '',
+      salesmanDriverName: '',
       mgr: '',
       remarks: '' 
     });
@@ -3580,13 +3619,16 @@ const CollectionDetails = () => {
                 </thead>
                 <tbody>
                   {uniqueItems.map((item, index) => (
-                    <tr key={index} className="border-b border-slate-100 hover:bg-slate-50">
+                    <tr key={index} className={`border-b border-slate-100 hover:bg-slate-50 ${(item.quantity < 0 || item.total < 0) ? 'bg-amber-50' : ''}`}>
                       <td className="p-1.5 text-slate-500">{index + 1}</td>
                       <td className="p-1.5 font-mono text-xs text-blue-600 font-semibold">{item.orderNumber || item.billNumber || '-'}</td>
-                      <td className="p-1.5 font-medium text-slate-700">{item.productName || 'Unknown Product'}</td>
-                      <td className="p-1.5 text-right text-slate-600">{item.quantity || 0}</td>
+                      <td className="p-1.5 font-medium text-slate-700">
+                        {item.productName || 'Unknown Product'}
+                        {(item.quantity < 0 || item.total < 0) && <span className="ml-1 text-[10px] bg-amber-200 text-amber-800 px-1 rounded">REVERSE</span>}
+                      </td>
+                      <td className={`p-1.5 text-right ${item.quantity < 0 ? 'text-red-600 font-semibold' : 'text-slate-600'}`}>{item.quantity || 0}</td>
                       <td className="p-1.5 text-right text-slate-600">{formatCurrency(item.price || ((item.total && item.quantity) ? item.total / item.quantity : 0))}</td>
-                      <td className="p-1.5 text-right font-bold text-slate-800">{formatCurrency(item.total || (item.quantity || 0) * (item.price || 0))}</td>
+                      <td className={`p-1.5 text-right font-bold ${item.total < 0 ? 'text-red-600' : 'text-slate-800'}`}>{formatCurrency(item.total || (item.quantity || 0) * (item.price || 0))}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -4343,19 +4385,45 @@ const CollectionDetails = () => {
                   </div>
                 </div>
 
-                {/* Row 2: Driver, MGR */}
+                {/* Row 2: Salesman (auto-resolved from MGR), MGR */}
                 <div className="grid grid-cols-12 gap-2">
-                  {/* Driver (who submitted collection) */}
+                  {/* Salesman (resolved from MGR lookup in Driver table) */}
                   <div className="col-span-3">
-                    <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Driver (Submitter)</label>
-                    <input
-                      type="text"
-                      value={creditForm.driverName || collection?.driverId?.name || collection?.driverName || ''}
-                      onChange={(e) => setCreditForm({ ...creditForm, driverName: e.target.value })}
-                      onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddCredit)}
-                      className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-slate-50"
-                      placeholder="Driver who submitted"
-                    />
+                    <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Salesman</label>
+                    {(() => {
+                      const mgrVal = creditForm.mgr || collection?.driverLoadId?.route || collection?.driverLoadId?.pickListId?.route || collection?.picklistCollection?.route || collection?.dispatchId?.routeName || '';
+                      const resolved = resolveSalesmanFromMGR(mgrVal);
+                      const currentSalesman = creditForm.salesmanDriverName || (resolved ? resolved.name : '');
+                      if (currentSalesman && !creditForm.salesmanDriverName && resolved) {
+                        // Auto-set on first render if not already set
+                        setTimeout(() => setCreditForm(f => ({ ...f, salesmanDriverId: resolved._id, salesmanDriverName: resolved.name })), 0);
+                      }
+                      return resolved && !creditForm.salesmanDriverName ? (
+                        <div className="w-full border border-emerald-300 rounded-lg px-2 py-1.5 text-xs bg-emerald-50 text-emerald-800 font-bold">
+                          {resolved.name} <span className="text-[9px] text-emerald-500 font-normal">(auto from MGR)</span>
+                        </div>
+                      ) : creditForm.salesmanDriverName ? (
+                        <div className="flex items-center gap-1">
+                          <div className="flex-1 border border-emerald-300 rounded-lg px-2 py-1.5 text-xs bg-emerald-50 text-emerald-800 font-bold">
+                            {creditForm.salesmanDriverName}
+                          </div>
+                          <button onClick={() => setCreditForm(f => ({ ...f, salesmanDriverId: '', salesmanDriverName: '' }))} className="text-red-400 hover:text-red-600 text-xs">✕</button>
+                        </div>
+                      ) : (
+                        <select
+                          value={creditForm.salesmanDriverId}
+                          onChange={(e) => {
+                            const d = allDrivers.find(dr => dr._id === e.target.value);
+                            setCreditForm({ ...creditForm, salesmanDriverId: e.target.value, salesmanDriverName: d?.name || '' });
+                          }}
+                          onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddCredit)}
+                          className="w-full border border-amber-300 rounded-lg px-2 py-1.5 text-xs focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 bg-amber-50"
+                        >
+                          <option value="">-- Select Salesman --</option>
+                          {allDrivers.map(d => <option key={d._id} value={d._id}>{d.name}</option>)}
+                        </select>
+                      );
+                    })()}
                   </div>
                   {/* MGR (Route) */}
                   <div className="col-span-3">
@@ -4363,11 +4431,22 @@ const CollectionDetails = () => {
                     <input
                       type="text"
                       value={creditForm.mgr || collection?.driverLoadId?.route || collection?.driverLoadId?.pickListId?.route || collection?.picklistCollection?.route || collection?.dispatchId?.routeName || ''}
-                      onChange={(e) => setCreditForm({ ...creditForm, mgr: e.target.value })}
+                      onChange={(e) => {
+                        const newMgr = e.target.value;
+                        const resolved = resolveSalesmanFromMGR(newMgr);
+                        setCreditForm({ ...creditForm, mgr: newMgr, salesmanDriverId: resolved?._id || '', salesmanDriverName: resolved?.name || '' });
+                      }}
                       onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddCredit)}
                       className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-slate-50"
                       placeholder="Auto-fetch from picklist"
                     />
+                  </div>
+                  {/* Submitter (read-only) */}
+                  <div className="col-span-3">
+                    <label className="block text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Submitter</label>
+                    <div className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs bg-slate-100 text-slate-500">
+                      {collection?.driverId?.name || collection?.driverName || '-'}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -6070,27 +6149,64 @@ const CollectionDetails = () => {
                 </div>
               </div>
 
-              {/* Driver and MGR */}
+              {/* Salesman (auto-resolved from MGR) and MGR */}
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Driver (Submitter)</label>
-                  <input
-                    type="text"
-                    value={creditForm.driverName || collection?.driverId?.name || collection?.driverName || ''}
-                    onChange={(e) => setCreditForm({ ...creditForm, driverName: e.target.value })}
-                    className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs bg-slate-50"
-                    placeholder="Driver/Salesman name"
-                  />
+                  <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Salesman</label>
+                  {(() => {
+                    const mgrVal = creditForm.mgr || collection?.driverLoadId?.route || collection?.driverLoadId?.pickListId?.route || collection?.picklistCollection?.route || collection?.dispatchId?.routeName || '';
+                    const resolved = resolveSalesmanFromMGR(mgrVal);
+                    const currentSalesman = creditForm.salesmanDriverName || (resolved ? resolved.name : '');
+                    if (currentSalesman && !creditForm.salesmanDriverName && resolved) {
+                      setTimeout(() => setCreditForm(f => ({ ...f, salesmanDriverId: resolved._id, salesmanDriverName: resolved.name })), 0);
+                    }
+                    return resolved && !creditForm.salesmanDriverName ? (
+                      <div className="w-full border border-emerald-300 rounded-lg px-2 py-1.5 text-xs bg-emerald-50 text-emerald-800 font-bold">
+                        {resolved.name} <span className="text-[9px] text-emerald-500 font-normal">(auto from MGR)</span>
+                      </div>
+                    ) : creditForm.salesmanDriverName ? (
+                      <div className="flex items-center gap-1">
+                        <div className="flex-1 border border-emerald-300 rounded-lg px-2 py-1.5 text-xs bg-emerald-50 text-emerald-800 font-bold">
+                          {creditForm.salesmanDriverName}
+                        </div>
+                        <button onClick={() => setCreditForm(f => ({ ...f, salesmanDriverId: '', salesmanDriverName: '' }))} className="text-red-400 hover:text-red-600 text-xs">\u2715</button>
+                      </div>
+                    ) : (
+                      <select
+                        value={creditForm.salesmanDriverId}
+                        onChange={(e) => {
+                          const d = allDrivers.find(dr => dr._id === e.target.value);
+                          setCreditForm({ ...creditForm, salesmanDriverId: e.target.value, salesmanDriverName: d?.name || '' });
+                        }}
+                        className="w-full border border-amber-300 rounded-lg px-2 py-1.5 text-xs focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 bg-amber-50"
+                      >
+                        <option value="">-- Select Salesman --</option>
+                        {allDrivers.map(d => <option key={d._id} value={d._id}>{d.name}</option>)}
+                      </select>
+                    );
+                  })()}
                 </div>
                 <div>
                   <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">MGR (Route)</label>
                   <input
                     type="text"
                     value={creditForm.mgr || collection?.driverLoadId?.route || collection?.driverLoadId?.pickListId?.route || collection?.picklistCollection?.route || collection?.dispatchId?.routeName || ''}
-                    onChange={(e) => setCreditForm({ ...creditForm, mgr: e.target.value })}
+                    onChange={(e) => {
+                      const newMgr = e.target.value;
+                      const resolved = resolveSalesmanFromMGR(newMgr);
+                      setCreditForm({ ...creditForm, mgr: newMgr, salesmanDriverId: resolved?._id || '', salesmanDriverName: resolved?.name || '' });
+                    }}
                     className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs bg-slate-50"
                     placeholder="MGR/Route"
                   />
+                </div>
+              </div>
+
+              {/* Submitter (read-only) */}
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Submitter</label>
+                <div className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs bg-slate-100 text-slate-500">
+                  {collection?.driverId?.name || collection?.driverName || '-'}
                 </div>
               </div>
 

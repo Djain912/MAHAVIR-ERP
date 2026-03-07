@@ -66,6 +66,12 @@ const driverSchema = new mongoose.Schema({
     default: 0,
     min: [0, 'Credit limit cannot be negative']
   },
+  // Manager / Route name assigned to this driver
+  mgr: {
+    type: String,
+    default: '',
+    trim: true
+  },
   // RGB Bottle Variance Tracking (Cumulative)
   bottleVariance: {
     type: Number,

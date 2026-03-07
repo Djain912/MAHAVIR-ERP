@@ -1353,13 +1353,17 @@ export const getDayWiseInvoiceReport = async (filters = {}) => {
       invoiceNumber: { $exists: true, $nin: [null, ''] }
     };
     
+    // IST offset: +5:30 = 5.5 hours in ms
+    const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+
     if (startDate || endDate) {
       query.createdAt = {};
-      if (startDate) query.createdAt.$gte = new Date(startDate);
+      // Convert IST date boundaries to UTC for MongoDB query
+      if (startDate) query.createdAt.$gte = new Date(new Date(startDate).getTime() - IST_OFFSET_MS);
       if (endDate) {
         const end = new Date(endDate);
         end.setHours(23, 59, 59, 999);
-        query.createdAt.$lte = end;
+        query.createdAt.$lte = new Date(end.getTime() - IST_OFFSET_MS);
       }
     }
     if (partyType) query.customerType = partyType;
@@ -1476,8 +1480,10 @@ export const getDayWiseInvoiceReport = async (filters = {}) => {
       if (invoiceMap.has(invoiceNumber)) continue;
       
       const balance = balanceMap.get(invoiceNumber);
+      // Convert createdAt from UTC to IST before extracting date
+      const istCreatedAt = new Date(new Date(entry.createdAt).getTime() + IST_OFFSET_MS);
       invoiceMap.set(invoiceNumber, {
-        date: new Date(entry.createdAt).toISOString().split('T')[0],
+        date: istCreatedAt.toISOString().split('T')[0],
         invoiceNumber,
         customerName: entry.customerName,
         customerType: entry.customerType,

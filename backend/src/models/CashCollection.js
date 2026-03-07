@@ -140,8 +140,7 @@ const billCancelItemSchema = new mongoose.Schema({
   },
   quantity: {
     type: Number,
-    required: true,
-    min: [0, 'Quantity cannot be negative']
+    required: true
   },
   maxQuantity: {  // Max qty from the original bill (for validation)
     type: Number,
@@ -149,13 +148,11 @@ const billCancelItemSchema = new mongoose.Schema({
   },
   price: {
     type: Number,
-    default: 0,
-    min: [0, 'Price cannot be negative']
+    default: 0
   },
   total: {
     type: Number,
-    default: 0,
-    min: [0, 'Total cannot be negative']
+    default: 0
   },
   // Counter Sale Order reference (for bill-based cancellation)
   orderId: {
@@ -249,8 +246,7 @@ const counterSaleCollectionSchema = new mongoose.Schema({
   billCancelItems: [billCancelItemSchema],
   totalBillCancelAmount: {
     type: Number,
-    default: 0,
-    min: 0
+    default: 0
   },
   
   // Products Added for this order
@@ -519,7 +515,7 @@ const cashCollectionSchema = new mongoose.Schema({
   combinedCollection: {
     // All Bill Cancel Items (from all dispatch types)
     billCancelItems: [billCancelItemSchema],
-    totalBillCancelAmount: { type: Number, default: 0, min: 0 },
+    totalBillCancelAmount: { type: Number, default: 0 },
     
     // All Products Added (from all dispatch types)
     productsAdded: [productAddedSchema],
@@ -722,6 +718,8 @@ const cashCollectionSchema = new mongoose.Schema({
     invoiceNumber: String, // Invoice number for this credit
     mgr: String, // Manager/Route name
     driverName: String,
+    salesmanDriverId: { type: mongoose.Schema.Types.ObjectId, ref: 'Driver', default: null },
+    salesmanDriverName: String,
     remarks: String,
     billReference: {
       type: { type: String, enum: ['Picklist', 'Manual', 'Counter'] },

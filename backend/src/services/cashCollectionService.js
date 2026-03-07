@@ -102,8 +102,8 @@ const cleanBillCancelItems = (items) => {
     orderId: extractObjectId(item.orderId),
     productId: extractObjectId(item.productId),
   })).filter(item => {
-    // Only include items that have valid data
-    return item.productName && item.quantity >= 0;
+    // Only include items that have valid data (allow negative qty/total for reverse bill cancel)
+    return item.productName && item.quantity !== 0;
   });
 };
 
@@ -545,7 +545,19 @@ export const submitCashCollection = async (collectionData) => {
     combinedCashTotal: cashCollection.commonCollection?.combinedCashTotal
   }, null, 2));
 
+  // DEBUG: Log bill cancel items before save to trace negative values
+  console.log('🔍 [BILL CANCEL DEBUG] Before save:');
+  console.log('  Top-level billCancelItems:', JSON.stringify(cashCollection.billCancelItems, null, 2));
+  console.log('  Picklist billCancelItems:', JSON.stringify(cashCollection.picklistCollection?.billCancelItems, null, 2));
+  console.log('  Counter billCancelItems:', JSON.stringify(cashCollection.counterSalesCollection?.billCancelItems, null, 2));
+
   await cashCollection.save();
+
+  // DEBUG: Log bill cancel items after save to verify they persisted
+  console.log('🔍 [BILL CANCEL DEBUG] After save:');
+  console.log('  Top-level billCancelItems count:', cashCollection.billCancelItems?.length);
+  console.log('  Picklist billCancelItems count:', cashCollection.picklistCollection?.billCancelItems?.length);
+  console.log('  Picklist billCancelItems:', JSON.stringify(cashCollection.picklistCollection?.billCancelItems, null, 2));
 
   // ========== UPDATE DRIVER LOAD WITH COLLECTION ID ==========
   // This links the settlement to the driver load so we know settlement is saved
@@ -1307,8 +1319,10 @@ export const updateCashCollection = async (collectionId, updateData) => {
     collection.markModified('grandTotals');
   }
 
-  // ========== ADD BACK BILL CANCEL ITEMS TO INVENTORY ==========
-  // Stock is added back when admin saves collection details (after potential editing)
+  // ========== BILL CANCEL STOCK ADJUSTMENT ==========
+  // Positive qty: stock added back (returned goods)
+  // Negative qty: stock deducted (extra goods given out)
+  // Stock is adjusted when admin saves collection details (after potential editing)
   // Uses boxes.pieces arithmetic for proper stock calculation
   // Check if this collection has bill cancel items that haven't been processed yet
   const allBillCancelItems = [
@@ -1324,29 +1338,40 @@ export const updateCashCollection = async (collectionId, updateData) => {
   // Only process if there are bill cancel items AND stock hasn't been added back yet
   if (allBillCancelItems.length > 0 && !collection.billCancelStockProcessed) {
     const Product = (await import('../models/Product.js')).default;
-    const { addBoxesPieces, extractPackSize } = await import('./stockService.js');
+    const { addBoxesPieces, subtractBoxesPieces, extractPackSize } = await import('./stockService.js');
     
-    console.log(`📦 Adding back ${allBillCancelItems.length} bill cancel items to inventory (boxes.pieces format)...`);
+    console.log(`📦 Processing ${allBillCancelItems.length} bill cancel items for inventory (boxes.pieces format)...`);
     
     // Accumulate quantities per productId (handles same product appearing in multiple items)
+    // Separate positive (add back) and negative (deduct) quantities
     const addByProductId = new Map();
+    const deductByProductId = new Map();
     for (const item of allBillCancelItems) {
-      if (item.productId && item.quantity > 0) {
+      if (item.productId && item.quantity !== 0) {
         const pid = item.productId.toString();
-        if (!addByProductId.has(pid)) {
-          addByProductId.set(pid, { qty: 0, labels: [] });
+        if (item.quantity > 0) {
+          // Positive qty: add back to stock (returned goods)
+          if (!addByProductId.has(pid)) {
+            addByProductId.set(pid, { qty: 0, labels: [] });
+          }
+          const entry = addByProductId.get(pid);
+          entry.qty += item.quantity;
+          entry.labels.push(`${item.productName || item.productCode} x${item.quantity}`);
+        } else {
+          // Negative qty: deduct from stock (extra goods given out)
+          if (!deductByProductId.has(pid)) {
+            deductByProductId.set(pid, { qty: 0, labels: [] });
+          }
+          const entry = deductByProductId.get(pid);
+          entry.qty += Math.abs(item.quantity); // Store as positive for subtraction
+          entry.labels.push(`${item.productName || item.productCode} x${item.quantity}`);
         }
-        const entry = addByProductId.get(pid);
-        entry.qty += item.quantity;
-        entry.labels.push(`${item.productName || item.productCode} x${item.quantity}`);
       }
     }
     
+    // Process positive qty items (add back to stock)
     if (addByProductId.size > 0) {
-      // Single batch fetch — replaces N sequential Product.findById calls
       const productDocs = await Product.find({ _id: { $in: [...addByProductId.keys()] } });
-      
-      // Calculate new quantities and save all products in parallel
       await Promise.all(productDocs.map(async (product) => {
         const { qty: addQty, labels } = addByProductId.get(product._id.toString());
         const previousQty = product.quantity || 0;
@@ -1358,9 +1383,23 @@ export const updateCashCollection = async (collectionId, updateData) => {
       }));
     }
     
-    // Mark as processed so stock isn't added again on future updates
+    // Process negative qty items (deduct from stock)
+    if (deductByProductId.size > 0) {
+      const productDocs = await Product.find({ _id: { $in: [...deductByProductId.keys()] } });
+      await Promise.all(productDocs.map(async (product) => {
+        const { qty: deductQty, labels } = deductByProductId.get(product._id.toString());
+        const previousQty = product.quantity || 0;
+        const packSize = extractPackSize(product.packSize);
+        const newQty = subtractBoxesPieces(previousQty, deductQty, packSize);
+        product.quantity = newQty;
+        await product.save();
+        console.log(`  🟡 ${labels.join(', ')}: Deducted ${deductQty} (negative cancel) (Pack: ${packSize}) → ${previousQty} → ${newQty}`);
+      }));
+    }
+    
+    // Mark as processed so stock isn't adjusted again on future updates
     collection.billCancelStockProcessed = true;
-    console.log(`✅ Bill cancel items restored to inventory (boxes.pieces format). Marked as processed.`);
+    console.log(`✅ Bill cancel items processed for inventory (boxes.pieces format). Marked as processed.`);
   }
   
   // ========== COUNTER SALE BILL CANCEL: UPDATE ORDER AMOUNTS & CREDIT LEDGER ==========
@@ -2238,9 +2277,11 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
   }
 
   // ============================
-  // ADD BACK BILL CANCEL ITEMS TO INVENTORY
+  // BILL CANCEL STOCK ADJUSTMENT
   // ============================
-  // Stock is added back when admin bifurcates collection (after potential editing)
+  // Positive qty: stock added back (returned goods)
+  // Negative qty: stock deducted (extra goods given out)
+  // Stock is adjusted when admin bifurcates collection (after potential editing)
   // Uses boxes.pieces arithmetic for proper stock calculation
   try {
     const allBillCancelItems = [
@@ -2255,31 +2296,39 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
     // Only process if there are bill cancel items AND stock hasn't been added back yet
     if (allBillCancelItems.length > 0 && !updatedCollection.billCancelStockProcessed) {
       const Product = (await import('../models/Product.js')).default;
-      const { addBoxesPieces, extractPackSize } = await import('./stockService.js');
+      const { addBoxesPieces, subtractBoxesPieces, extractPackSize } = await import('./stockService.js');
       
-      console.log(`📦 Adding back ${allBillCancelItems.length} bill cancel items to inventory (boxes.pieces format)...`);
+      console.log(`📦 Processing ${allBillCancelItems.length} bill cancel items for inventory (boxes.pieces format)...`);
       
       for (const item of allBillCancelItems) {
-        if (item.productId && item.quantity > 0) {
+        if (item.productId && item.quantity !== 0) {
           const product = await Product.findById(item.productId);
           if (product) {
             const previousQty = product.quantity || 0;
             const packSize = extractPackSize(product.packSize);
             
-            // Use boxes.pieces arithmetic for adding stock back
-            const newQty = addBoxesPieces(previousQty, item.quantity, packSize);
-            product.quantity = newQty;
-            await product.save();
-            
-            console.log(`  ✅ ${item.productName || item.productCode || product.productCode}: Added ${item.quantity} back (Pack: ${packSize}) → ${previousQty} → ${newQty}`);
+            if (item.quantity > 0) {
+              // Positive qty: add back to stock (returned goods)
+              const newQty = addBoxesPieces(previousQty, item.quantity, packSize);
+              product.quantity = newQty;
+              await product.save();
+              console.log(`  ✅ ${item.productName || item.productCode || product.productCode}: Added ${item.quantity} back (Pack: ${packSize}) → ${previousQty} → ${newQty}`);
+            } else {
+              // Negative qty: deduct from stock (extra goods given out)
+              const deductQty = Math.abs(item.quantity);
+              const newQty = subtractBoxesPieces(previousQty, deductQty, packSize);
+              product.quantity = newQty;
+              await product.save();
+              console.log(`  🟡 ${item.productName || item.productCode || product.productCode}: Deducted ${deductQty} (negative cancel) (Pack: ${packSize}) → ${previousQty} → ${newQty}`);
+            }
           }
         }
       }
       
-      // Mark as processed so stock isn't added again on future updates
+      // Mark as processed so stock isn't adjusted again on future updates
       updatedCollection.billCancelStockProcessed = true;
       await updatedCollection.save();
-      console.log(`✅ Bill cancel items restored to inventory (boxes.pieces format). Marked as processed.`);
+      console.log(`✅ Bill cancel items processed for inventory (boxes.pieces format). Marked as processed.`);
     } else if (allBillCancelItems.length === 0) {
       console.log('ℹ️ No bill cancel items to process');
     } else {
@@ -2490,7 +2539,8 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
             managerName: allocation.mgr || '',
             source: 'COLLECTION_BIFURCATION',
             collectionId: updatedCollection._id,
-            driverId: updatedCollection.driverId,
+            driverId: allocation.salesmanDriverId || updatedCollection.driverId,
+            driverName: allocation.salesmanDriverName || '',
             description: `Credit given - ${allocation.remarks || 'Collection bifurcation'}`,
             createdBy: updatedBy
           });

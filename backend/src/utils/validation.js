@@ -16,7 +16,8 @@ export const driverValidation = {
     dailyWage: Joi.number().min(0).optional(),
     commissionPerUnit: Joi.number().min(0).optional(),
     commissionSaleSource: Joi.string().valid('both', 'picklist', 'counter').optional(),
-    creditLimit: Joi.number().min(0).optional()
+    creditLimit: Joi.number().min(0).optional(),
+    mgr: Joi.string().allow('').max(200).optional()
   }),
   
   update: Joi.object({
@@ -29,7 +30,8 @@ export const driverValidation = {
     dailyWage: Joi.number().min(0),
     commissionPerUnit: Joi.number().min(0),
     commissionSaleSource: Joi.string().valid('both', 'picklist', 'counter'),
-    creditLimit: Joi.number().min(0)
+    creditLimit: Joi.number().min(0),
+    mgr: Joi.string().allow('').max(200)
   }).min(1),
   
   updatePassword: Joi.object({

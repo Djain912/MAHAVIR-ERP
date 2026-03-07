@@ -1,7 +1,7 @@
 const http = require('http');
 
 const options = {
-  hostname: '192.168.29.6',
+  hostname: '192.168.0.155',
   port: 5000,
   path: '/api/health',
   method: 'GET'

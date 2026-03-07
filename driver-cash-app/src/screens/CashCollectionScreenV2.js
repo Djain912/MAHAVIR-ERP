@@ -58,8 +58,8 @@ const DENOMINATIONS = [
 
 const DISPATCH_TABS = [
   { key: 'Picklist', label: 'Picklist', color: '#000000' },
-  { key: 'CounterSales', label: 'Counter', color: '#000000' },
   { key: 'Common', label: 'Common', color: '#000000' },
+  { key: 'CounterSales', label: 'Counter', color: '#000000' },
 ];
 
 // Expense Categories (same as admin dashboard)
@@ -797,15 +797,18 @@ export default function CashCollectionScreenV2({ route, navigation }) {
     // Only validate/clamp when the value is a complete number
     const updated = counterSalesCollection.billCancelItems.map(item => {
       if (item.id === id) {
-        // If still typing decimal (ends with '.' or is empty), store raw string
-        if (value === '' || value === '.' || value.endsWith('.')) {
+        // If still typing decimal or negative (ends with '.' or '-' or is empty), store raw string
+        if (value === '' || value === '.' || value === '-' || value === '-.' || value.endsWith('.')) {
           return { ...item, quantity: value };
         }
         const qty = parseFloat(value) || 0;
-        const maxQty = item.maxQuantity || qty;
-        if (qty > maxQty) {
-          Alert.alert('Invalid Quantity', `Maximum quantity for this product is ${item.maxQuantity}`);
-          return { ...item, quantity: maxQty.toString() };
+        // Allow negative qty (reverse bill cancel: deduct stock, add to expected)
+        if (qty >= 0) {
+          const maxQty = item.maxQuantity || qty;
+          if (qty > maxQty) {
+            Alert.alert('Invalid Quantity', `Maximum quantity for this product is ${item.maxQuantity}`);
+            return { ...item, quantity: maxQty.toString() };
+          }
         }
         return { ...item, quantity: value }; // Keep raw string so "5.06" stays as-is
       }
@@ -947,14 +950,14 @@ export default function CashCollectionScreenV2({ route, navigation }) {
           // Derive price from total/qty when price is missing.
           billCancelItems: section.billCancelItems.filter(item => item.productId && item.quantity).map(item => {
             const qty = parseFloat(item.quantity) || 0;
-            const hasDirectTotal = item.total !== undefined && item.total !== '' && parseFloat(item.total) > 0;
-            const hasPrice = item.price !== undefined && item.price !== '' && parseFloat(item.price) > 0;
+            const hasDirectTotal = item.total !== undefined && item.total !== '' && parseFloat(item.total) !== 0;
+            const hasPrice = item.price !== undefined && item.price !== '' && parseFloat(item.price) !== 0;
             const itemTotal = hasDirectTotal
               ? parseFloat(item.total)
               : qty * (parseFloat(item.price) || 0);
             const itemPrice = hasPrice
               ? parseFloat(item.price)
-              : (qty > 0 && itemTotal > 0 ? itemTotal / qty : 0);
+              : (qty !== 0 && itemTotal !== 0 ? itemTotal / qty : 0);
             return {
               productId: item.productId,
               productCode: item.productCode || '',
@@ -1192,14 +1195,14 @@ export default function CashCollectionScreenV2({ route, navigation }) {
           ...counterSalesCollection.billCancelItems,
         ].filter(item => item.productId && item.quantity).map(item => {
           const qty = parseFloat(item.quantity) || 0;
-          const hasDirectTotal = item.total !== undefined && item.total !== '' && parseFloat(item.total) > 0;
-          const hasPrice = item.price !== undefined && item.price !== '' && parseFloat(item.price) > 0;
+          const hasDirectTotal = item.total !== undefined && item.total !== '' && parseFloat(item.total) !== 0;
+          const hasPrice = item.price !== undefined && item.price !== '' && parseFloat(item.price) !== 0;
           const itemTotal = hasDirectTotal
             ? parseFloat(item.total)
             : qty * (parseFloat(item.price) || 0);
           const itemPrice = hasPrice
             ? parseFloat(item.price)
-            : (qty > 0 && itemTotal > 0 ? itemTotal / qty : 0);
+            : (qty !== 0 && itemTotal !== 0 ? itemTotal / qty : 0);
           return {
             productId: item.productId,
             productName: item.productName,
@@ -1302,6 +1305,8 @@ export default function CashCollectionScreenV2({ route, navigation }) {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: '#FFFFFF' }} edges={['bottom']}>
     <Animated.View style={[styles.container, { opacity: fadeAnim, transform: [{ translateY: slideAnim }] }]}>
+      {/* Top Tab Bar */}
+      {renderTabBar()}
       <Animated.View 
         style={[styles.swipeContainer, { transform: [{ translateX: swipeAnim }] }]}
         {...panResponder.panHandlers}
@@ -1338,7 +1343,157 @@ export default function CashCollectionScreenV2({ route, navigation }) {
           </View>
         )}
 
-        {/* Bill Cancel Items - DIFFERENT UI FOR PICKLIST vs COUNTER SALES */}
+        {/* Cash Denominations - Hidden for Counter tab (only bill cancel matters) */}
+        {!isCommonTab && activeTab !== 'CounterSales' && (
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Cash Denominations</Text>
+          
+          {DENOMINATIONS.map((denom, index) => {
+            const denominationData = section.denominations[index];
+            return (
+              <View key={denom.value} style={styles.denominationRow}>
+                <View style={styles.denominationLabel}>
+                  <Text style={styles.denominationText}>{denom.label}</Text>
+                </View>
+                <TextInput
+                  style={styles.denominationInput}
+                  placeholder="0"
+                  keyboardType="number-pad"
+                  value={denominationData?.count > 0 ? denominationData.count.toString() : ''}
+                  onChangeText={(text) => updateDenomination(index, text)}
+                />
+                <Text style={styles.denominationTotal}>
+                  ₹{formatCurrency(denominationData?.total || 0)}
+                </Text>
+              </View>
+            );
+          })}
+          
+          {/* Coins */}
+          <View style={styles.coinsSection}>
+            <Text style={styles.coinsLabel}>Coins (₹1 + ₹2 + ₹5)</Text>
+            <TextInput
+              style={styles.coinsInput}
+              placeholder="Enter total coins amount"
+              keyboardType="numeric"
+              value={section.coins?.toString() || ''}
+              onChangeText={updateCoins}
+            />
+          </View>
+          
+          <View style={styles.totalRow}>
+            <Text style={styles.totalLabel}>Total Cash:</Text>
+            <Text style={styles.totalValue}>₹{formatCurrency(sectionTotals.cashTotal)}</Text>
+          </View>
+        </View>
+        )}
+
+        {/* Add Expense - Picklist tab only */}
+        {activeTab === 'Picklist' && (
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>💸 Daily Expenses</Text>
+          <TouchableOpacity 
+            onPress={() => setShowAddExpenseModal(true)}
+            style={{ backgroundColor: '#3B82F6', paddingVertical: 14, borderRadius: 8, alignItems: 'center', marginBottom: 12 }}
+          >
+            <Text style={{ color: '#fff', fontSize: 15, fontWeight: '700' }}>+ Add Expense</Text>
+          </TouchableOpacity>
+          {expenses.length > 0 ? (
+            <View style={{ marginBottom: 8 }}>
+              {expenses.map((expense, index) => (
+                <View 
+                  key={expense.id} 
+                  style={{ 
+                    flexDirection: 'row', 
+                    justifyContent: 'space-between', 
+                    alignItems: 'center',
+                    backgroundColor: '#F3F4F6',
+                    padding: 10,
+                    marginBottom: 6,
+                    borderRadius: 6,
+                    borderLeftWidth: 3,
+                    borderLeftColor: '#DC2626'
+                  }}
+                >
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 13, fontWeight: '600', color: '#000' }}>{expense.category}</Text>
+                    {expense.description ? (
+                      <Text style={{ fontSize: 11, color: '#666', marginTop: 2 }}>{expense.description}</Text>
+                    ) : null}
+                  </View>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                    <Text style={{ fontSize: 14, fontWeight: '700', color: '#DC2626' }}>₹{formatCurrency(expense.amount)}</Text>
+                    <TouchableOpacity 
+                      onPress={() => handleRemoveExpense(expense.id)}
+                      style={{ padding: 4 }}
+                    >
+                      <Text style={{ color: '#EF4444', fontSize: 16, fontWeight: '700' }}>✕</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              ))}
+              <View style={{ flexDirection: 'row', justifyContent: 'flex-end', paddingTop: 8, borderTopWidth: 1, borderTopColor: '#E5E7EB' }}>
+                <Text style={{ fontSize: 14, fontWeight: '700', color: '#000' }}>
+                  Total: ₹{formatCurrency(getTotalExpenseAmount())}
+                </Text>
+              </View>
+            </View>
+          ) : (
+            <View style={{ backgroundColor: '#F9FAFB', padding: 16, borderRadius: 8, alignItems: 'center' }}>
+              {/* <Text style={{ color: '#9CA3AF', fontSize: 13 }}>No expenses added yet</Text> */}
+              {/* <Text style={{ color: '#9CA3AF', fontSize: 11, marginTop: 4 }}>Tap "+ Add Expense" to add</Text> */}
+            </View>
+          )}
+        </View>
+        )}
+
+        {/* Cheque Amount (SIMPLIFIED - only amount) - Hidden for Counter tab */}
+        {!isCommonTab && activeTab !== 'CounterSales' && (
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Settlement Cheque</Text>
+          <Text style={styles.subtitle}>Enter total settlement cheque amount</Text>
+          
+          <TextInput
+            style={styles.input}
+            placeholder="₹0"
+            keyboardType="numeric"
+            value={section.chequeAmount > 0 ? section.chequeAmount.toString() : ''}
+            onChangeText={updateChequeAmount}
+          />
+          
+          {sectionTotals.chequeTotal > 0 && (
+            <View style={styles.totalRow}>
+              <Text style={styles.totalLabel}>Cheque Total:</Text>
+              <Text style={[styles.totalValue, { color: '#3B82F6' }]}>₹{formatCurrency(sectionTotals.chequeTotal)}</Text>
+            </View>
+          )}
+        </View>
+        )}
+
+        {/* Credit Amount (SIMPLIFIED - only amount) - Only for Picklist tab */}
+        {activeTab === 'Picklist' && (
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Credit Given</Text>
+          <Text style={styles.subtitle}>Enter total credit amount given</Text>
+          
+          <TextInput
+            style={styles.input}
+            placeholder="₹0"
+            keyboardType="numeric"
+            value={section.creditAmount > 0 ? section.creditAmount.toString() : ''}
+            onChangeText={updateCreditAmount}
+          />
+          
+          {sectionTotals.creditTotal > 0 && (
+            <View style={styles.totalRow}>
+              <Text style={styles.totalLabel}>Credit Total:</Text>
+              <Text style={[styles.totalValue, { color: '#F59E0B' }]}>₹{formatCurrency(sectionTotals.creditTotal)}</Text>
+            </View>
+          )}
+        </View>
+        )}
+
+        {/* Bill Cancel Items - Picklist */}
         {!isCommonTab && activeTab === 'Picklist' && (
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Bill Cancelled Items</Text>
@@ -1366,9 +1521,9 @@ export default function CashCollectionScreenV2({ route, navigation }) {
                 <View style={styles.inputGroup}>
                   <Text style={styles.inputLabel}>Qty (Boxes.Pcs)</Text>
                   <TextInput
-                    style={styles.smallInput}
+                    style={[styles.smallInput, parseFloat(item.quantity) < 0 && { color: '#DC2626' }]}
                     placeholder="0.00"
-                    keyboardType="decimal-pad"
+                    keyboardType="numbers-and-punctuation"
                     value={item.quantity?.toString() || ''}
                     onChangeText={(val) => updateBillCancelItem(item.id, 'quantity', val)}
                   />
@@ -1376,9 +1531,9 @@ export default function CashCollectionScreenV2({ route, navigation }) {
                 <View style={styles.inputGroup}>
                   <Text style={styles.inputLabel}>Total Amt</Text>
                   <TextInput
-                    style={styles.smallInput}
+                    style={[styles.smallInput, parseFloat(item.total) < 0 && { color: '#DC2626' }]}
                     placeholder="₹0"
-                    keyboardType="decimal-pad"
+                    keyboardType="numbers-and-punctuation"
                     value={item.total?.toString() || ''}
                     onChangeText={(val) => updateBillCancelItem(item.id, 'total', val)}
                   />
@@ -1387,15 +1542,17 @@ export default function CashCollectionScreenV2({ route, navigation }) {
             </View>
           ))}
 
-          {sectionTotals.cancelTotal > 0 && (
+          {sectionTotals.cancelTotal !== 0 && (
             <View style={styles.totalRow}>
               <Text style={styles.totalLabel}>Total Cancelled:</Text>
-              <Text style={[styles.totalValue, { color: '#DC2626' }]}>₹{formatCurrency(sectionTotals.cancelTotal)}</Text>
+              <Text style={[styles.totalValue, { color: sectionTotals.cancelTotal < 0 ? '#F59E0B' : '#DC2626' }]}>
+                {sectionTotals.cancelTotal < 0 ? '-' : ''}₹{formatCurrency(Math.abs(sectionTotals.cancelTotal))}
+              </Text>
             </View>
           )}
         </View>
         )}
-        
+
         {/* Counter Sales Bill Cancel - Bill-based selection */}
         {!isCommonTab && activeTab === 'CounterSales' && (
         <View style={styles.card}>
@@ -1421,7 +1578,6 @@ export default function CashCollectionScreenV2({ route, navigation }) {
                 Products in {selectedBillForCancel.orderNumber}:
               </Text>
               {getProductsFromSelectedBill().map((product, idx) => {
-                // Check if already added to cancel list (convert to strings for comparison)
                 const productIdStr = product.productId?.toString() || product.productId;
                 const orderIdStr = selectedBillForCancel.counterSaleOrderId?.toString() || selectedBillForCancel.counterSaleOrderId;
                 const alreadyAdded = counterSalesCollection.billCancelItems.find(
@@ -1492,9 +1648,9 @@ export default function CashCollectionScreenV2({ route, navigation }) {
                     <View style={styles.inputGroup}>
                       <Text style={styles.inputLabel}>Qty (Max: {item.maxQuantity})</Text>
                       <TextInput
-                        style={styles.smallInput}
+                        style={[styles.smallInput, parseFloat(item.quantity) < 0 && { color: '#DC2626' }]}
                         placeholder="0"
-                        keyboardType="decimal-pad"
+                        keyboardType="numbers-and-punctuation"
                         value={item.quantity?.toString() || ''}
                         onChangeText={(val) => updateCounterSaleBillCancelQty(item.id, val)}
                       />
@@ -1517,101 +1673,12 @@ export default function CashCollectionScreenV2({ route, navigation }) {
             </View>
           )}
 
-          {sectionTotals.cancelTotal > 0 && (
+          {sectionTotals.cancelTotal !== 0 && (
             <View style={styles.totalRow}>
               <Text style={styles.totalLabel}>Total Cancelled:</Text>
-              <Text style={[styles.totalValue, { color: '#DC2626' }]}>₹{formatCurrency(sectionTotals.cancelTotal)}</Text>
-            </View>
-          )}
-        </View>
-        )}
-
-        {/* Cash Denominations - Hidden for Counter tab (only bill cancel matters) */}
-        {!isCommonTab && activeTab !== 'CounterSales' && (
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Cash Denominations</Text>
-          
-          {DENOMINATIONS.map((denom, index) => {
-            const denominationData = section.denominations[index];
-            return (
-              <View key={denom.value} style={styles.denominationRow}>
-                <View style={styles.denominationLabel}>
-                  <Text style={styles.denominationText}>{denom.label}</Text>
-                </View>
-                <TextInput
-                  style={styles.denominationInput}
-                  placeholder="0"
-                  keyboardType="number-pad"
-                  value={denominationData?.count > 0 ? denominationData.count.toString() : ''}
-                  onChangeText={(text) => updateDenomination(index, text)}
-                />
-                <Text style={styles.denominationTotal}>
-                  ₹{formatCurrency(denominationData?.total || 0)}
-                </Text>
-              </View>
-            );
-          })}
-          
-          {/* Coins */}
-          <View style={styles.coinsSection}>
-            <Text style={styles.coinsLabel}>Coins (₹1 + ₹2 + ₹5)</Text>
-            <TextInput
-              style={styles.coinsInput}
-              placeholder="Enter total coins amount"
-              keyboardType="numeric"
-              value={section.coins?.toString() || ''}
-              onChangeText={updateCoins}
-            />
-          </View>
-          
-          <View style={styles.totalRow}>
-            <Text style={styles.totalLabel}>Total Cash:</Text>
-            <Text style={styles.totalValue}>₹{formatCurrency(sectionTotals.cashTotal)}</Text>
-          </View>
-        </View>
-        )}
-
-        {/* Cheque Amount (SIMPLIFIED - only amount) - Hidden for Counter tab */}
-        {!isCommonTab && activeTab !== 'CounterSales' && (
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Settlement Cheque</Text>
-          <Text style={styles.subtitle}>Enter total settlement cheque amount</Text>
-          
-          <TextInput
-            style={styles.input}
-            placeholder="₹0"
-            keyboardType="numeric"
-            value={section.chequeAmount > 0 ? section.chequeAmount.toString() : ''}
-            onChangeText={updateChequeAmount}
-          />
-          
-          {sectionTotals.chequeTotal > 0 && (
-            <View style={styles.totalRow}>
-              <Text style={styles.totalLabel}>Cheque Total:</Text>
-              <Text style={[styles.totalValue, { color: '#3B82F6' }]}>₹{formatCurrency(sectionTotals.chequeTotal)}</Text>
-            </View>
-          )}
-        </View>
-        )}
-
-        {/* Credit Amount (SIMPLIFIED - only amount) - Only for Picklist tab */}
-        {activeTab === 'Picklist' && (
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Credit Given</Text>
-          <Text style={styles.subtitle}>Enter total credit amount given</Text>
-          
-          <TextInput
-            style={styles.input}
-            placeholder="₹0"
-            keyboardType="numeric"
-            value={section.creditAmount > 0 ? section.creditAmount.toString() : ''}
-            onChangeText={updateCreditAmount}
-          />
-          
-          {sectionTotals.creditTotal > 0 && (
-            <View style={styles.totalRow}>
-              <Text style={styles.totalLabel}>Credit Total:</Text>
-              <Text style={[styles.totalValue, { color: '#F59E0B' }]}>₹{formatCurrency(sectionTotals.creditTotal)}</Text>
+              <Text style={[styles.totalValue, { color: sectionTotals.cancelTotal < 0 ? '#F59E0B' : '#DC2626' }]}>
+                {sectionTotals.cancelTotal < 0 ? '-' : ''}₹{formatCurrency(Math.abs(sectionTotals.cancelTotal))}
+              </Text>
             </View>
           )}
         </View>
@@ -1628,7 +1695,9 @@ export default function CashCollectionScreenV2({ route, navigation }) {
               </View>
               <View style={styles.summaryRow}>
                 <Text style={styles.summaryLabel}>Cancelled:</Text>
-                <Text style={[styles.summaryValue, { color: '#16A34A' }]}>+₹{formatCurrency(sectionTotals.cancelTotal)}</Text>
+                <Text style={[styles.summaryValue, { color: sectionTotals.cancelTotal < 0 ? '#F59E0B' : '#16A34A' }]}>
+                  {sectionTotals.cancelTotal < 0 ? '-' : '+'}₹{formatCurrency(Math.abs(sectionTotals.cancelTotal))}
+                </Text>
               </View>
               {activeTab !== 'CounterSales' && (
                 <View style={styles.summaryRow}>
@@ -1832,69 +1901,8 @@ export default function CashCollectionScreenV2({ route, navigation }) {
           </View>
           )}
 
-          {/* Daily Expenses - Multiple with Categories */}
-          <View style={styles.commonFieldGroup}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-              <Text style={styles.commonFieldLabel}>Daily Expenses</Text>
-              <TouchableOpacity 
-                onPress={() => setShowAddExpenseModal(true)}
-                style={{ backgroundColor: '#000', paddingHorizontal: 20, paddingVertical: 12, borderRadius: 8 }}
-              >
-                <Text style={{ color: '#fff', fontSize: 15, fontWeight: '700' }}>+ Add Expense</Text>
-              </TouchableOpacity>
-            </View>
-            
-            {/* Expense List */}
-            {expenses.length > 0 ? (
-              <View style={{ marginBottom: 8 }}>
-                {expenses.map((expense, index) => (
-                  <View 
-                    key={expense.id} 
-                    style={{ 
-                      flexDirection: 'row', 
-                      justifyContent: 'space-between', 
-                      alignItems: 'center',
-                      backgroundColor: '#F3F4F6',
-                      padding: 10,
-                      marginBottom: 6,
-                      borderRadius: 6,
-                      borderLeftWidth: 3,
-                      borderLeftColor: '#DC2626'
-                    }}
-                  >
-                    <View style={{ flex: 1 }}>
-                      <Text style={{ fontSize: 13, fontWeight: '600', color: '#000' }}>{expense.category}</Text>
-                      {expense.description ? (
-                        <Text style={{ fontSize: 11, color: '#666', marginTop: 2 }}>{expense.description}</Text>
-                      ) : null}
-                    </View>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                      <Text style={{ fontSize: 14, fontWeight: '700', color: '#DC2626' }}>₹{formatCurrency(expense.amount)}</Text>
-                      <TouchableOpacity 
-                        onPress={() => handleRemoveExpense(expense.id)}
-                        style={{ padding: 4 }}
-                      >
-                        <Text style={{ color: '#EF4444', fontSize: 16, fontWeight: '700' }}>✕</Text>
-                      </TouchableOpacity>
-                    </View>
-                  </View>
-                ))}
-                <View style={{ flexDirection: 'row', justifyContent: 'flex-end', paddingTop: 8, borderTopWidth: 1, borderTopColor: '#E5E7EB' }}>
-                  <Text style={{ fontSize: 14, fontWeight: '700', color: '#000' }}>
-                    Total: ₹{formatCurrency(getTotalExpenseAmount())}
-                  </Text>
-                </View>
-              </View>
-            ) : (
-              <View style={{ backgroundColor: '#F9FAFB', padding: 16, borderRadius: 8, alignItems: 'center' }}>
-                <Text style={{ color: '#9CA3AF', fontSize: 13 }}>No expenses added yet</Text>
-                <Text style={{ color: '#9CA3AF', fontSize: 11, marginTop: 4 }}>Tap "+ Add Expense" to add</Text>
-              </View>
-            )}
-          </View>
-
           {/* Empty Bottles */}
-          <View style={styles.commonFieldGroup}>
+          {/* <View style={styles.commonFieldGroup}>
             <Text style={styles.commonFieldLabel}>Empty Bottles Received</Text>
             <TextInput
               style={styles.input}
@@ -1903,7 +1911,7 @@ export default function CashCollectionScreenV2({ route, navigation }) {
               value={emptyBottlesReceived}
               onChangeText={handleSetEmptyBottlesReceived}
             />
-          </View>
+          </View> */}
         </View>
         )}
 
@@ -1951,8 +1959,8 @@ export default function CashCollectionScreenV2({ route, navigation }) {
         </>
         )}
 
-        {/* Next Button - Only on Picklist and CounterSales tabs */}
-        {activeTab !== 'Common' && (
+        {/* Next Button - On Picklist and Common tabs */}
+        {activeTab !== 'CounterSales' && (
         <TouchableOpacity
           style={styles.nextButton}
           onPress={() => {
@@ -1963,7 +1971,7 @@ export default function CashCollectionScreenV2({ route, navigation }) {
           }}
         >
           <Text style={styles.nextButtonText}>
-            Next: {activeTab === 'Picklist' ? 'Counter Sales' : 'Common'}
+            Next: {activeTab === 'Picklist' ? 'Common' : 'Counter Sales'}
           </Text>
           <ChevronRight size={20} color="#FFFFFF" strokeWidth={2} />
         </TouchableOpacity>
@@ -1972,9 +1980,6 @@ export default function CashCollectionScreenV2({ route, navigation }) {
         <View style={{ height: 100 }} />
       </ScrollView>
       </Animated.View>
-
-      {/* Bottom Tab Bar */}
-      {renderTabBar()}
 
       {/* Product Search Modal */}
       <Modal visible={showProductSearch} animationType="slide" transparent>
@@ -2188,8 +2193,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 8,
     gap: 6,
-    borderTopWidth: 2,
-    borderTopColor: '#000000',
+    borderBottomWidth: 2,
+    borderBottomColor: '#000000',
   },
   tab: {
     flex: 1,
