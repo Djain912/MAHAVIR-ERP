@@ -125,6 +125,8 @@ export const submitCashCollection = async (collectionData) => {
     creditReceivedCheque,
     bounceReceivedCash,
     bounceReceivedCheque,
+    counterSalesCash,
+    counterSalesCheque,
     emptyBottlesReceived,
     returnedFullCrates,
     returnedEmptyCrates,
@@ -289,6 +291,8 @@ export const submitCashCollection = async (collectionData) => {
     creditReceivedCheque: creditReceivedCheque || commonCollection?.creditReceivedCheque || 0,
     bounceReceivedCash: bounceReceivedCash || commonCollection?.bounceReceivedCash || 0,
     bounceReceivedCheque: bounceReceivedCheque || commonCollection?.bounceReceivedCheque || 0,
+    counterSalesCash: counterSalesCash || commonCollection?.counterSalesCash || 0,
+    counterSalesCheque: counterSalesCheque || commonCollection?.counterSalesCheque || 0,
     emptyBottlesReceived: emptyBottlesReceived || commonCollection?.emptyBottlesReceived || 0,
     returnedFullCrates: returnedFullCrates || 0,
     returnedEmptyCrates: returnedEmptyCrates || 0,
@@ -1003,6 +1007,14 @@ export const updateCashCollection = async (collectionId, updateData) => {
     }
     
     collection.markModified('commonCollection');
+  }
+  
+  // ✅ UPDATE counterSalesCash/counterSalesCheque (from admin edit form)
+  if (updateData.counterSalesCash !== undefined) {
+    collection.counterSalesCash = updateData.counterSalesCash;
+  }
+  if (updateData.counterSalesCheque !== undefined) {
+    collection.counterSalesCheque = updateData.counterSalesCheque;
   }
   
   // ✅ UPDATE picklistCollection (Cash, Cheque, Credit from Picklist)

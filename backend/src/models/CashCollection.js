@@ -500,6 +500,11 @@ const cashCollectionSchema = new mongoose.Schema({
     bounceReceivedCashCoins: { type: Number, default: 0, min: 0 },
     bounceReceivedAt: { type: Date, default: Date.now },
     
+    // Counter Sales Collection
+    counterSalesCash: { type: Number, default: 0, min: 0 },
+    counterSalesCheque: { type: Number, default: 0, min: 0 },
+    totalCounterSales: { type: Number, default: 0, min: 0 },
+    
     // Combined Cash Denominations (Credit + Bounce together)
     combinedCashDenominations: [denominationSchema],
     combinedCashCoins: { type: Number, default: 0, min: 0 },
@@ -613,6 +618,7 @@ const cashCollectionSchema = new mongoose.Schema({
     totalOnlineCollected: { type: Number, default: 0 },
     totalCreditReceived: { type: Number, default: 0 },
     totalBounceReceived: { type: Number, default: 0 },
+    totalCounterSalesCollected: { type: Number, default: 0 },
     totalCollected: { type: Number, default: 0 },
     variance: { type: Number, default: 0 },
     cumulativeVariance: { type: Number, default: 0 }
@@ -643,6 +649,8 @@ const cashCollectionSchema = new mongoose.Schema({
   creditReceivedCheque: { type: Number, default: 0 },
   bounceReceivedCash: { type: Number, default: 0 },
   bounceReceivedCheque: { type: Number, default: 0 },
+  counterSalesCash: { type: Number, default: 0 },
+  counterSalesCheque: { type: Number, default: 0 },
   bounceChequeNumber: String,
   bounceDate: Date,
   bounceReason: String,

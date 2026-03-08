@@ -313,6 +313,8 @@ const CollectionDetails = () => {
     netBottles: 0,
     calculated: false
   });
+  const [inlineEmptyBottles, setInlineEmptyBottles] = useState('');
+  const [savingEmptyBottles, setSavingEmptyBottles] = useState(false);
 
   // ============================================
   // RGB PCS FORMAT HELPERS (pack size = 24)
@@ -1816,7 +1818,10 @@ const CollectionDetails = () => {
   };
 
   const getRemainingCreditReceived = () => {
-    const total = collection?.commonCollection?.totalCreditReceived || 0;
+    const creditTotal = collection?.commonCollection?.totalCreditReceived || 0;
+    const counterSalesTotal = collection?.commonCollection?.totalCounterSales ||
+      ((collection?.commonCollection?.counterSalesCash || 0) + (collection?.commonCollection?.counterSalesCheque || 0));
+    const total = creditTotal + counterSalesTotal;
     return total - getTotalAllocatedCreditReceived();
   };
 
@@ -2074,6 +2079,32 @@ const CollectionDetails = () => {
     toast.success('Bill cancellation removed');
   };
 
+  const handleSaveInlineEmptyBottles = async () => {
+    const val = parseFloat(inlineEmptyBottles);
+    if (isNaN(val)) { toast.error('Enter a valid number'); return; }
+    try {
+      setSavingEmptyBottles(true);
+      await updateCashCollection(collection._id, {
+        emptyBottlesReceived: val,
+        commonCollection: {
+          ...(collection.commonCollection || {}),
+          emptyBottlesReceived: val
+        }
+      });
+      setCollection(prev => ({
+        ...prev,
+        emptyBottlesReceived: val,
+        commonCollection: { ...(prev.commonCollection || {}), emptyBottlesReceived: val }
+      }));
+      setInlineEmptyBottles('');
+      toast.success('Empty bottles updated!');
+    } catch (e) {
+      toast.error('Failed to update empty bottles');
+    } finally {
+      setSavingEmptyBottles(false);
+    }
+  };
+
   // Credit Received handlers
   const handleAddCreditReceived = () => {
     // Strict validation to prevent mismatch
@@ -2149,26 +2180,45 @@ const CollectionDetails = () => {
       return;
     }
 
-    // Calculate remaining cash and cheque separately
-    const totalCreditReceivedCash = collection?.creditReceivedCash || collection?.commonCollection?.creditReceivedCash || 0;
-    const totalCreditReceivedCheque = collection?.creditReceivedCheque || collection?.commonCollection?.creditReceivedCheque || 0;
-    
-    // Calculate already allocated cash and cheque
-    const allocatedCash = creditReceivedAllocations.reduce((sum, item) => sum + parseFloat(item.cashAmount || 0), 0);
-    const allocatedCheque = creditReceivedAllocations.reduce((sum, item) => sum + parseFloat(item.chequeAmount || 0), 0);
-    
-    const remainingCash = totalCreditReceivedCash - allocatedCash;
-    const remainingCheque = totalCreditReceivedCheque - allocatedCheque;
+    // Calculate remaining cash and cheque separately based on search mode
+    let totalSourceCash, totalSourceCheque, sourceLabel;
 
-    // Validate cash doesn't exceed remaining cash
-    if (cashAmount > remainingCash) {
-      toast.error(`Cash amount (₹${cashAmount.toLocaleString()}) exceeds remaining credit cash (₹${remainingCash.toLocaleString()})`);
+    if (useCounterSaleBillSearch) {
+      // Counter Bill mode: pool is Counter Sales Collection cash/cheque
+      totalSourceCash = collection?.commonCollection?.counterSalesCash || 0;
+      totalSourceCheque = collection?.commonCollection?.counterSalesCheque || 0;
+      sourceLabel = 'counter sales';
+    } else {
+      // Invoice mode: pool is Credit Received + Bounce Received cash/cheque
+      const creditCash = collection?.commonCollection?.creditReceivedCash || collection?.creditReceivedCash || 0;
+      const bounceCash = collection?.commonCollection?.bounceReceivedCash || collection?.bounceReceivedCash || 0;
+      const creditCheque = collection?.commonCollection?.creditReceivedCheque || collection?.creditReceivedCheque || 0;
+      const bounceCheque = collection?.commonCollection?.bounceReceivedCheque || collection?.bounceReceivedCheque || 0;
+      totalSourceCash = creditCash + bounceCash;
+      totalSourceCheque = creditCheque + bounceCheque;
+      sourceLabel = 'credit + bounce';
+    }
+
+    // Only count allocations from the same pool
+    const samePoolAllocations = useCounterSaleBillSearch
+      ? creditReceivedAllocations.filter(a => a.searchMode === 'counterSale')
+      : creditReceivedAllocations.filter(a => a.searchMode !== 'counterSale');
+
+    const allocatedCash = samePoolAllocations.reduce((sum, item) => sum + parseFloat(item.cashAmount || 0), 0);
+    const allocatedCheque = samePoolAllocations.reduce((sum, item) => sum + parseFloat(item.chequeAmount || 0), 0);
+
+    const remainingCash = totalSourceCash - allocatedCash;
+    const remainingCheque = totalSourceCheque - allocatedCheque;
+
+    // Validate cash doesn't exceed remaining cash in this pool
+    if (cashAmount > remainingCash + 0.01) {
+      toast.error(`Cash amount (₹${cashAmount.toLocaleString()}) exceeds remaining ${sourceLabel} cash (₹${remainingCash.toLocaleString()})`);
       return;
     }
 
-    // Validate cheque doesn't exceed remaining cheque
-    if (chequeAmount > remainingCheque) {
-      toast.error(`Cheque amount (₹${chequeAmount.toLocaleString()}) exceeds remaining credit cheque (₹${remainingCheque.toLocaleString()})`);
+    // Validate cheque doesn't exceed remaining cheque in this pool
+    if (chequeAmount > remainingCheque + 0.01) {
+      toast.error(`Cheque amount (₹${chequeAmount.toLocaleString()}) exceeds remaining ${sourceLabel} cheque (₹${remainingCheque.toLocaleString()})`);
       return;
     }
 
@@ -2482,6 +2532,9 @@ const CollectionDetails = () => {
       creditReceivedCheque: collection?.commonCollection?.creditReceivedCheque || collection?.creditReceivedCheque || 0,
       bounceReceivedCash: collection?.commonCollection?.bounceReceivedCash || collection?.bounceReceivedCash || 0,
       bounceReceivedCheque: collection?.commonCollection?.bounceReceivedCheque || collection?.bounceReceivedCheque || 0,
+      // Counter Sales Collection (common section)
+      counterSalesCollectionCash: collection?.commonCollection?.counterSalesCash ?? collection?.counterSalesCash ?? 0,
+      counterSalesCollectionCheque: collection?.commonCollection?.counterSalesCheque ?? collection?.counterSalesCheque ?? 0,
       // Multiple expenses array (NEW structure)
       expenses: collection?.commonCollection?.expenses || [],
       // Legacy single expense (for backward compatibility)
@@ -2523,6 +2576,9 @@ const CollectionDetails = () => {
       const counterSalesCheque = parseFloat(editSourceForm.counterSalesCheque) || 0;
       const counterSalesCredit = parseFloat(editSourceForm.counterSalesCredit) || 0;
       const counterSalesBillCancel = parseFloat(editSourceForm.counterSalesBillCancel) || 0;
+      // Parse counter sales collection fields
+      const counterSalesCollectionCash = parseFloat(editSourceForm.counterSalesCollectionCash) || 0;
+      const counterSalesCollectionCheque = parseFloat(editSourceForm.counterSalesCollectionCheque) || 0;
       const creditReceivedCash = parseFloat(editSourceForm.creditReceivedCash) || 0;
       const creditReceivedCheque = parseFloat(editSourceForm.creditReceivedCheque) || 0;
       const bounceReceivedCash = parseFloat(editSourceForm.bounceReceivedCash) || 0;
@@ -2563,6 +2619,9 @@ const CollectionDetails = () => {
           creditReceivedCheque,
           bounceReceivedCash,
           bounceReceivedCheque,
+          counterSalesCash: counterSalesCollectionCash,
+          counterSalesCheque: counterSalesCollectionCheque,
+          totalCounterSales: counterSalesCollectionCash + counterSalesCollectionCheque,
           dailyExpenseAmount,
           totalExpenseAmount: dailyExpenseAmount, // Keep in sync
           emptyBottlesReceived,
@@ -2645,7 +2704,10 @@ const CollectionDetails = () => {
           totalVariance: counterVariance
         },
         // Flag to recalculate grand totals on backend
-        recalculateGrandTotals: true
+        recalculateGrandTotals: true,
+        // Counter Sales Collection (common section)
+        counterSalesCash: counterSalesCollectionCash,
+        counterSalesCheque: counterSalesCollectionCheque,
       };
 
       // Update using API
@@ -2668,6 +2730,8 @@ const CollectionDetails = () => {
         creditReceivedCheque,
         bounceReceivedCash,
         bounceReceivedCheque,
+        counterSalesCash: counterSalesCollectionCash,
+        counterSalesCheque: counterSalesCollectionCheque,
         dailyExpenseAmount,
         emptyBottlesReceived,
         // Calculated variance
@@ -3338,25 +3402,27 @@ const CollectionDetails = () => {
           </div>
         </div>
         
-        <div className={`bg-white border border-slate-200 rounded-lg shadow-sm p-2.5 ${getRemainingCreditReceived() === 0 ? 'text-slate-600' : 'text-slate-600'}`}>
+        <div className={`bg-white border border-slate-200 rounded-lg shadow-sm p-2.5 ${(getRemainingCreditReceived() + getRemainingBounceReceived()) === 0 ? 'text-slate-600' : 'text-slate-600'}`}>
           <div className="flex items-center justify-between">
             <div>
               <div className="text-xs text-slate-400 font-bold mb-0.5">CREDIT RECV</div>
-              <div className="text-sm font-bold">{formatCurrency((collection.creditReceivedCash || 0) + (collection.creditReceivedCheque || 0))}</div>
+              <div className="text-sm font-bold">{formatCurrency((collection.creditReceivedCash || 0) + (collection.creditReceivedCheque || 0) + (collection.bounceReceivedCash || 0) + (collection.bounceReceivedCheque || 0))}</div>
             </div>
             <FaCoins className="text-sm" />
           </div>
         </div>
         
-        <div className={`bg-white border border-slate-200 rounded-lg shadow-sm p-2.5 ${getRemainingBounceReceived() === 0 ? 'text-slate-600' : 'text-slate-600'}`}>
-          <div className="flex items-center justify-between">
-            <div>
-              <div className="text-xs text-slate-400 font-bold mb-0.5">BOUNCE RECV</div>
-              <div className="text-sm font-bold">{formatCurrency((collection.bounceReceivedCash || 0) + (collection.bounceReceivedCheque || 0))}</div>
+        {((collection?.counterSalesCash || 0) + (collection?.counterSalesCheque || 0) > 0) && (
+          <div className="bg-white border border-indigo-200 rounded-lg shadow-sm p-2.5 text-indigo-600">
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="text-xs text-indigo-400 font-bold mb-0.5">CTR SALES</div>
+                <div className="text-sm font-bold">{formatCurrency((collection.counterSalesCash || 0) + (collection.counterSalesCheque || 0))}</div>
+              </div>
+              <FaStore className="text-sm" />
             </div>
-            <FaBan className="text-sm" />
           </div>
-        </div>
+        )}
       </div>
        {/* Denomination Summary with Edit Option */}
       {(() => {
@@ -3774,43 +3840,57 @@ const CollectionDetails = () => {
             </div>
           )}
 
-          {/* Common Section - Credit Received & Bounce Received */}
+          {/* Common Section - Credit+Bounce Received & Counter Sales Collection */}
           {((collection?.creditReceivedCash || 0) + (collection?.creditReceivedCheque || 0) > 0 || 
-            (collection?.bounceReceivedCash || 0) + (collection?.bounceReceivedCheque || 0) > 0) && (
+            (collection?.bounceReceivedCash || 0) + (collection?.bounceReceivedCheque || 0) > 0 ||
+            (collection?.counterSalesCash || 0) + (collection?.counterSalesCheque || 0) > 0) && (
             <div className="mb-3 pb-3 border-b border-slate-200">
               <div className="flex items-center gap-2 mb-2">
                 <span className="text-xs font-bold text-slate-700 bg-slate-200 px-2 py-0.5 rounded">📋 COMMON</span>
               </div>
               <div className="grid grid-cols-2 gap-3">
-                {/* Credit Received */}
-                {(collection?.creditReceivedCash || 0) + (collection?.creditReceivedCheque || 0) > 0 && (
-                  <div className="bg-slate-50 border border-slate-200 rounded p-2">
-                    <div className="text-xs font-bold text-slate-700 mb-1">💳 CREDIT RECEIVED</div>
+                {/* Box 1: Credit Received (Picklist Credit + Bounce combined) */}
+                {((collection?.creditReceivedCash || 0) + (collection?.creditReceivedCheque || 0) + (collection?.bounceReceivedCash || 0) + (collection?.bounceReceivedCheque || 0)) > 0 && (() => {
+                  const creditCash = (collection?.creditReceivedCash || 0);
+                  const creditCheque = (collection?.creditReceivedCheque || 0);
+                  const bounceCash = (collection?.bounceReceivedCash || 0);
+                  const bounceCheque = (collection?.bounceReceivedCheque || 0);
+                  const totalCash = creditCash + bounceCash;
+                  const totalCheque = creditCheque + bounceCheque;
+                  const grandTotal = totalCash + totalCheque;
+                  return (
+                    <div className="bg-slate-50 border border-slate-200 rounded p-2">
+                      <div className="text-xs font-bold text-slate-700 mb-1">💳 CREDIT RECEIVED</div>
+                      <div className="text-[10px] text-slate-400 mb-1">(Picklist Credit + Bounce Recovery)</div>
+                      <div className="grid grid-cols-2 gap-2 text-xs">
+                        <div>Cash: <span className="font-bold">{formatCurrency(totalCash)}</span></div>
+                        <div>Cheque: <span className="font-bold">{formatCurrency(totalCheque)}</span></div>
+                      </div>
+                      {(creditCash + creditCheque > 0 && bounceCash + bounceCheque > 0) && (
+                        <div className="grid grid-cols-2 gap-2 text-[10px] text-slate-400 mt-0.5">
+                          <div>Credit: {formatCurrency(creditCash + creditCheque)}</div>
+                          <div>Bounce: {formatCurrency(bounceCash + bounceCheque)}</div>
+                        </div>
+                      )}
+                      <div className="flex justify-between items-center mt-1 pt-1 border-t border-slate-200">
+                        <span className="text-xs font-bold">Total: {formatCurrency(grandTotal)}</span>
+                        <span className={`text-xs font-bold ${(getRemainingCreditReceived() + getRemainingBounceReceived()) === 0 ? 'text-green-600' : 'text-orange-600'}`}>
+                          {(getRemainingCreditReceived() + getRemainingBounceReceived()) === 0 ? '✓ Done' : `${formatCurrency(getRemainingCreditReceived() + getRemainingBounceReceived())} left`}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })()}
+                {/* Box 2: Counter Sales Collection */}
+                {(collection?.counterSalesCash || 0) + (collection?.counterSalesCheque || 0) > 0 && (
+                  <div className="bg-indigo-50 border border-indigo-200 rounded p-2">
+                    <div className="text-xs font-bold text-indigo-700 mb-1">🏪 COUNTER SALES COLLECTION</div>
                     <div className="grid grid-cols-2 gap-2 text-xs">
-                      <div>Cash: <span className="font-bold">{formatCurrency(collection?.creditReceivedCash || 0)}</span></div>
-                      <div>Cheque: <span className="font-bold">{formatCurrency(collection?.creditReceivedCheque || 0)}</span></div>
+                      <div>Cash: <span className="font-bold">{formatCurrency(collection?.counterSalesCash || 0)}</span></div>
+                      <div>Cheque: <span className="font-bold">{formatCurrency(collection?.counterSalesCheque || 0)}</span></div>
                     </div>
-                    <div className="flex justify-between items-center mt-1 pt-1 border-t border-slate-200">
-                      <span className="text-xs font-bold">Total: {formatCurrency((collection?.creditReceivedCash || 0) + (collection?.creditReceivedCheque || 0))}</span>
-                      <span className={`text-xs font-bold ${getRemainingCreditReceived() === 0 ? 'text-green-600' : 'text-orange-600'}`}>
-                        {getRemainingCreditReceived() === 0 ? '✓ Done' : `${formatCurrency(getRemainingCreditReceived())} left`}
-                      </span>
-                    </div>
-                  </div>
-                )}
-                {/* Bounce Received */}
-                {(collection?.bounceReceivedCash || 0) + (collection?.bounceReceivedCheque || 0) > 0 && (
-                  <div className="bg-slate-50 border border-slate-200 rounded p-2">
-                    <div className="text-xs font-bold text-slate-700 mb-1">🔄 BOUNCE RECEIVED</div>
-                    <div className="grid grid-cols-2 gap-2 text-xs">
-                      <div>Cash: <span className="font-bold">{formatCurrency(collection?.bounceReceivedCash || 0)}</span></div>
-                      <div>Cheque: <span className="font-bold">{formatCurrency(collection?.bounceReceivedCheque || 0)}</span></div>
-                    </div>
-                    <div className="flex justify-between items-center mt-1 pt-1 border-t border-slate-200">
-                      <span className="text-xs font-bold">Total: {formatCurrency((collection?.bounceReceivedCash || 0) + (collection?.bounceReceivedCheque || 0))}</span>
-                      <span className={`text-xs font-bold ${getRemainingBounceReceived() === 0 ? 'text-green-600' : 'text-orange-600'}`}>
-                        {getRemainingBounceReceived() === 0 ? '✓ Done' : `${formatCurrency(getRemainingBounceReceived())} left`}
-                      </span>
+                    <div className="mt-1 pt-1 border-t border-indigo-200">
+                      <span className="text-xs font-bold">Total: {formatCurrency((collection?.counterSalesCash || 0) + (collection?.counterSalesCheque || 0))}</span>
                     </div>
                   </div>
                 )}
@@ -4498,7 +4578,7 @@ const CollectionDetails = () => {
               <div>
                 <div className="text-sm font-bold text-slate-800"><span className="text-indigo-600 mr-1.5">&#9632;</span> Credit Received</div>
                 <div className="text-xs text-slate-400 flex items-center gap-2">
-                  <span>Total: {formatCurrency(collection?.commonCollection?.totalCreditReceived || 0)}</span>
+                  <span>Total: {formatCurrency((collection?.commonCollection?.totalCreditReceived || 0) + (collection?.commonCollection?.totalCounterSales || (collection?.commonCollection?.counterSalesCash || 0) + (collection?.commonCollection?.counterSalesCheque || 0)))}</span>
                   <span className="text-slate-200">│</span>
                   {getRemainingCreditReceived() > 0 ? (
                     <span className="px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 font-medium">
@@ -5643,8 +5723,25 @@ const CollectionDetails = () => {
                     <div className="bg-slate-50 border border-slate-200 rounded p-3">
                       <div className="flex items-center gap-2 mb-3">
                         <FaWineBottle className="text-slate-600" />
-                        <span className="text-xs font-bold text-slate-700">RGB Preview (Before Save)</span>
-                        <span className="text-xs text-slate-500 bg-slate-200 px-2 py-0.5 rounded ml-auto">Effects run after saving</span>
+                        <span className="text-sm font-bold text-slate-700">RGB Preview</span>
+                        <div className="flex items-center gap-2 ml-auto">
+                          <span className="text-sm text-slate-500 font-medium">Edit Empty Received:</span>
+                          <input
+                            type="number"
+                            value={inlineEmptyBottles}
+                            onChange={e => setInlineEmptyBottles(e.target.value)}
+                            placeholder={String(previewEmptyReceived)}
+                            className="w-24 border border-slate-300 rounded px-2 py-1.5 text-sm text-center focus:ring-1 focus:ring-indigo-400 focus:outline-none"
+                            onKeyDown={e => { if (e.key === 'Enter') handleSaveInlineEmptyBottles(); if (e.key === 'Escape') setInlineEmptyBottles(''); }}
+                          />
+                          <button
+                            onClick={handleSaveInlineEmptyBottles}
+                            disabled={savingEmptyBottles || inlineEmptyBottles === ''}
+                            className="px-3 py-1.5 bg-indigo-600 text-white text-sm font-semibold rounded hover:bg-indigo-700 disabled:opacity-40"
+                          >
+                            {savingEmptyBottles ? '...' : 'Save'}
+                          </button>
+                        </div>
                       </div>
                       
                       {/* Main Metrics Grid - Preview */}
@@ -6864,13 +6961,13 @@ const CollectionDetails = () => {
                                 value={item.quantity}
                                 onChange={(e) => {
                                   const newItems = [...editSourceForm.picklistBillCancelItems];
-                                  const qty = parseFloat(e.target.value) || 0;
-                                  newItems[idx] = { ...newItems[idx], quantity: qty, total: qty * (item.price || 0) };
+                                  const rawQty = e.target.value;
+                                  const numQty = parseFloat(rawQty) || 0;
+                                  newItems[idx] = { ...newItems[idx], quantity: rawQty, total: numQty * (parseFloat(item.price) || 0) };
                                   const total = newItems.reduce((sum, i) => sum + (i.total || 0), 0);
                                   setEditSourceForm({ ...editSourceForm, picklistBillCancelItems: newItems, picklistBillCancel: total });
                                 }}
                                 className="w-full border-0 bg-transparent text-xs text-right"
-                                min="0"
                               />
                             </td>
                             <td className="border border-slate-200 px-1 py-1">
@@ -6879,17 +6976,17 @@ const CollectionDetails = () => {
                                 value={item.price}
                                 onChange={(e) => {
                                   const newItems = [...editSourceForm.picklistBillCancelItems];
-                                  const price = parseFloat(e.target.value) || 0;
-                                  newItems[idx] = { ...newItems[idx], price, total: (item.quantity || 0) * price };
+                                  const rawPrice = e.target.value;
+                                  const numPrice = parseFloat(rawPrice) || 0;
+                                  newItems[idx] = { ...newItems[idx], price: rawPrice, total: (parseFloat(item.quantity) || 0) * numPrice };
                                   const total = newItems.reduce((sum, i) => sum + (i.total || 0), 0);
                                   setEditSourceForm({ ...editSourceForm, picklistBillCancelItems: newItems, picklistBillCancel: total });
                                 }}
                                 className="w-full border-0 bg-transparent text-xs text-right"
-                                min="0"
                               />
                             </td>
                             <td className="border border-slate-200 px-2 py-1 text-right font-bold">
-                              ₹{((item.quantity || 0) * (item.price || 0)).toLocaleString()}
+                              ₹{((parseFloat(item.quantity) || 0) * (parseFloat(item.price) || 0)).toLocaleString()}
                             </td>
                             <td className="border border-slate-200 px-1 py-1 text-center">
                               <button
@@ -6910,7 +7007,7 @@ const CollectionDetails = () => {
                         <tr>
                           <td colSpan="3" className="border border-slate-200 px-2 py-1 font-bold text-right">Total:</td>
                           <td className="border border-slate-200 px-2 py-1 text-right font-bold">
-                            ₹{editSourceForm.picklistBillCancelItems.reduce((sum, i) => sum + ((i.quantity || 0) * (i.price || 0)), 0).toLocaleString()}
+                            ₹{editSourceForm.picklistBillCancelItems.reduce((sum, i) => sum + ((parseFloat(i.quantity) || 0) * (parseFloat(i.price) || 0)), 0).toLocaleString()}
                           </td>
                           <td className="border border-slate-200"></td>
                         </tr>
@@ -7081,13 +7178,13 @@ const CollectionDetails = () => {
                                 value={item.quantity}
                                 onChange={(e) => {
                                   const newItems = [...editSourceForm.counterBillCancelItems];
-                                  const qty = parseFloat(e.target.value) || 0;
-                                  newItems[idx] = { ...newItems[idx], quantity: qty, total: qty * (item.price || 0) };
+                                  const rawQty = e.target.value;
+                                  const numQty = parseFloat(rawQty) || 0;
+                                  newItems[idx] = { ...newItems[idx], quantity: rawQty, total: numQty * (parseFloat(item.price) || 0) };
                                   const total = newItems.reduce((sum, i) => sum + (i.total || 0), 0);
                                   setEditSourceForm({ ...editSourceForm, counterBillCancelItems: newItems, counterSalesBillCancel: total });
                                 }}
                                 className="w-full border-0 bg-transparent text-xs text-right"
-                                min="0"
                               />
                             </td>
                             <td className="border border-slate-200 px-1 py-1">
@@ -7096,17 +7193,17 @@ const CollectionDetails = () => {
                                 value={item.price}
                                 onChange={(e) => {
                                   const newItems = [...editSourceForm.counterBillCancelItems];
-                                  const price = parseFloat(e.target.value) || 0;
-                                  newItems[idx] = { ...newItems[idx], price, total: (item.quantity || 0) * price };
+                                  const rawPrice = e.target.value;
+                                  const numPrice = parseFloat(rawPrice) || 0;
+                                  newItems[idx] = { ...newItems[idx], price: rawPrice, total: (parseFloat(item.quantity) || 0) * numPrice };
                                   const total = newItems.reduce((sum, i) => sum + (i.total || 0), 0);
                                   setEditSourceForm({ ...editSourceForm, counterBillCancelItems: newItems, counterSalesBillCancel: total });
                                 }}
                                 className="w-full border-0 bg-transparent text-xs text-right"
-                                min="0"
                               />
                             </td>
                             <td className="border border-slate-200 px-2 py-1 text-right font-bold">
-                              ₹{((item.quantity || 0) * (item.price || 0)).toLocaleString()}
+                              ₹{((parseFloat(item.quantity) || 0) * (parseFloat(item.price) || 0)).toLocaleString()}
                             </td>
                             <td className="border border-slate-200 px-1 py-1 text-center">
                               <button
@@ -7127,7 +7224,7 @@ const CollectionDetails = () => {
                         <tr>
                           <td colSpan="3" className="border border-slate-200 px-2 py-1 font-bold text-right">Total:</td>
                           <td className="border border-slate-200 px-2 py-1 text-right font-bold">
-                            ₹{editSourceForm.counterBillCancelItems.reduce((sum, i) => sum + ((i.quantity || 0) * (i.price || 0)), 0).toLocaleString()}
+                            ₹{editSourceForm.counterBillCancelItems.reduce((sum, i) => sum + ((parseFloat(i.quantity) || 0) * (parseFloat(i.price) || 0)), 0).toLocaleString()}
                           </td>
                           <td className="border border-slate-200"></td>
                         </tr>
@@ -7213,6 +7310,44 @@ const CollectionDetails = () => {
                 </div>
                 <div className="mt-2 text-xs text-slate-600">
                   Total Bounce Received: <span className="font-bold">₹{((parseFloat(editSourceForm.bounceReceivedCash) || 0) + (parseFloat(editSourceForm.bounceReceivedCheque) || 0)).toLocaleString()}</span>
+                </div>
+              </div>
+
+              {/* Counter Sales Collection Section */}
+              <div className="border border-slate-200 rounded p-3 bg-slate-50">
+                <h4 className="text-xs font-bold text-slate-700 mb-2 flex items-center gap-2">
+                  <FaStore className="text-slate-600" /> COUNTER SALES COLLECTION
+                </h4>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Cash Amount</label>
+                    <input
+                      type="number"
+                      value={editSourceForm.counterSalesCollectionCash}
+                      onChange={(e) => setEditSourceForm({
+                        ...editSourceForm,
+                        counterSalesCollectionCash: e.target.value
+                      })}
+                      className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                      min="0"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Cheque Amount</label>
+                    <input
+                      type="number"
+                      value={editSourceForm.counterSalesCollectionCheque}
+                      onChange={(e) => setEditSourceForm({
+                        ...editSourceForm,
+                        counterSalesCollectionCheque: e.target.value
+                      })}
+                      className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                      min="0"
+                    />
+                  </div>
+                </div>
+                <div className="mt-2 text-xs text-slate-600">
+                  Total Counter Sales: <span className="font-bold">₹{((parseFloat(editSourceForm.counterSalesCollectionCash) || 0) + (parseFloat(editSourceForm.counterSalesCollectionCheque) || 0)).toLocaleString()}</span>
                 </div>
               </div>
 

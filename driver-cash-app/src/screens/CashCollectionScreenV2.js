@@ -147,6 +147,9 @@ export default function CashCollectionScreenV2({ route, navigation }) {
   // Bounce Received - Cash and Cheque separately (amounts only - user enters these first)
   const [bounceReceivedCash, setBounceReceivedCash] = useState('');
   const [bounceReceivedCheque, setBounceReceivedCheque] = useState('');
+  // Counter Sales Collection - Cash and Cheque (common section)
+  const [counterSalesCollCash, setCounterSalesCollCash] = useState('');
+  const [counterSalesCollCheque, setCounterSalesCollCheque] = useState('');
   
   // ========== COMBINED CASH DENOMINATIONS (for Credit Cash + Bounce Cash) ==========
   // Single denomination form for combined cash amount (entered after amounts)
@@ -187,6 +190,8 @@ export default function CashCollectionScreenV2({ route, navigation }) {
         creditReceivedCheque,
         bounceReceivedCash,
         bounceReceivedCheque,
+        counterSalesCollCash,
+        counterSalesCollCheque,
         // Combined cash denominations (new approach)
         combinedCashDenominations,
         combinedCashCoins,
@@ -259,6 +264,8 @@ export default function CashCollectionScreenV2({ route, navigation }) {
       if (draftData.creditReceivedCheque) setCreditReceivedCheque(draftData.creditReceivedCheque);
       if (draftData.bounceReceivedCash) setBounceReceivedCash(draftData.bounceReceivedCash);
       if (draftData.bounceReceivedCheque) setBounceReceivedCheque(draftData.bounceReceivedCheque);
+      if (draftData.counterSalesCollCash) setCounterSalesCollCash(draftData.counterSalesCollCash);
+      if (draftData.counterSalesCollCheque) setCounterSalesCollCheque(draftData.counterSalesCollCheque);
       // Restore combined cash denominations (new approach)
       if (draftData.combinedCashDenominations) setCombinedCashDenominations(draftData.combinedCashDenominations);
       if (draftData.combinedCashCoins !== undefined) setCombinedCashCoins(draftData.combinedCashCoins);
@@ -437,9 +444,9 @@ export default function CashCollectionScreenV2({ route, navigation }) {
     return calculateDenominationTotal(combinedCashDenominations, combinedCashCoins);
   };
 
-  // Get expected combined cash total (Credit Cash + Bounce Cash)
+  // Get expected combined cash total (Credit Cash + Bounce Cash + Counter Sales Cash)
   const getExpectedCombinedCashTotal = () => {
-    return (parseFloat(creditReceivedCash) || 0) + (parseFloat(bounceReceivedCash) || 0);
+    return (parseFloat(creditReceivedCash) || 0) + (parseFloat(bounceReceivedCash) || 0) + (parseFloat(counterSalesCollCash) || 0);
   };
 
   // Check if combined denominations match the expected total
@@ -905,11 +912,13 @@ export default function CashCollectionScreenV2({ route, navigation }) {
     const totalCreditReceived = (parseFloat(creditReceivedCash) || 0) + (parseFloat(creditReceivedCheque) || 0);
     const totalBounceReceived = (parseFloat(bounceReceivedCash) || 0) + (parseFloat(bounceReceivedCheque) || 0);
 
-    const variance = grandTotals.totalExpected - (grandTotals.totalCancelled + finalTotalCollected + finalTotalCredit);
+    const picklistTotals = calculateSectionTotals(picklistCollection);
+    const picklistExpected = picklistCollection.expectedAmount || 0;
+    const picklistVariance = picklistExpected - (picklistTotals.cancelTotal + picklistTotals.totalCollected + picklistTotals.creditTotal + (parseFloat(dailyExpenseAmount) || 0));
 
     Alert.alert(
       'Confirm Submission',
-      `Picklist: ₹${formatCurrency(calculateSectionTotals(picklistCollection).totalCollected)}\n` +
+      `Picklist Expected: ₹${formatCurrency(picklistExpected)}\n` +
       `Counter: ₹${formatCurrency(calculateSectionTotals(counterSalesCollection).totalCollected)}\n\n` +
       `Total Cash: ₹${formatCurrency(grandTotals.totalCash)}\n` +
       `Total Cheque: ₹${formatCurrency(grandTotals.totalCheque)}\n` +
@@ -917,9 +926,10 @@ export default function CashCollectionScreenV2({ route, navigation }) {
       `Total Cancelled: ₹${formatCurrency(grandTotals.totalCancelled)}\n\n` +
       `Credit Received: ₹${formatCurrency(totalCreditReceived)} (Cash: ₹${formatCurrency(creditReceivedCash)}, Cheque: ₹${formatCurrency(creditReceivedCheque)})\n` +
       `Bounce Received: ₹${formatCurrency(totalBounceReceived)} (Cash: ₹${formatCurrency(bounceReceivedCash)}, Cheque: ₹${formatCurrency(bounceReceivedCheque)})\n` +
+      `Counter Sales: ₹${formatCurrency((parseFloat(counterSalesCollCash) || 0) + (parseFloat(counterSalesCollCheque) || 0))} (Cash: ₹${formatCurrency(counterSalesCollCash || 0)}, Cheque: ₹${formatCurrency(counterSalesCollCheque || 0)})\n` +
       `Daily Expense: ₹${formatCurrency(dailyExpenseAmount || 0)}\n` +
       `Empty Bottles: ${emptyBottlesReceived || 0}\n\n` +
-      `Variance: ₹${formatCurrency(variance)}\n\n` +
+      `Variance: ₹${formatCurrency(picklistVariance)}\n\n` +
       `Do you want to submit?`,
       [
         { text: 'Cancel', style: 'cancel' },
@@ -1141,6 +1151,10 @@ export default function CashCollectionScreenV2({ route, navigation }) {
           totalBounceReceived: (parseFloat(bounceReceivedCash) || 0) + (parseFloat(bounceReceivedCheque) || 0),
           bounceReceivedCashDenominations: [],
           bounceReceivedCashCoins: 0,
+          // Counter Sales Collection
+          counterSalesCash: parseFloat(counterSalesCollCash) || 0,
+          counterSalesCheque: parseFloat(counterSalesCollCheque) || 0,
+          totalCounterSales: (parseFloat(counterSalesCollCash) || 0) + (parseFloat(counterSalesCollCheque) || 0),
           creditReceivedAt: new Date().toISOString(),
           bounceReceivedAt: new Date().toISOString(),
           expenseAddedAt: new Date().toISOString(),
@@ -1186,6 +1200,8 @@ export default function CashCollectionScreenV2({ route, navigation }) {
         creditReceivedCheque: parseFloat(creditReceivedCheque) || 0,
         bounceReceivedCash: parseFloat(bounceReceivedCash) || 0,
         bounceReceivedCheque: parseFloat(bounceReceivedCheque) || 0,
+        counterSalesCash: parseFloat(counterSalesCollCash) || 0,
+        counterSalesCheque: parseFloat(counterSalesCollCheque) || 0,
         // ✅ FIX: Same logic as formatSection - use driver-entered total for picklist items
         billCancelItems: [
           ...picklistCollection.billCancelItems,
@@ -1630,12 +1646,13 @@ export default function CashCollectionScreenV2({ route, navigation }) {
                 <Text style={styles.summaryLabel}>Cancelled:</Text>
                 <Text style={[styles.summaryValue, { color: '#16A34A' }]}>+₹{formatCurrency(sectionTotals.cancelTotal)}</Text>
               </View>
-              {activeTab !== 'CounterSales' && (
+      
+              {/* {activeTab !== 'CounterSales' && (
                 <View style={styles.summaryRow}>
                   <Text style={styles.summaryLabel}>Net Expected:</Text>
                   <Text style={styles.summaryValue}>₹{formatCurrency(sectionTotals.netExpected)}</Text>
                 </View>
-              )}
+              )} */}
               <View style={[styles.summaryRow, styles.summaryDivider]} />
             </>
           )}
@@ -1684,6 +1701,42 @@ export default function CashCollectionScreenV2({ route, navigation }) {
           <Text style={styles.subtitle}>Credit/Bounce Received, Expenses, Bottles</Text>
 
           {/* ========== STEP 1: Enter Amount Inputs ========== */}
+          {/* Counter Sales Collection */}
+          <View style={[styles.commonFieldGroup, { backgroundColor: '#F9FAFB', borderRadius: 8, padding: 12, marginBottom: 16, borderWidth: 1, borderColor: '#D1D5DB' }]}>
+            <Text style={[styles.commonFieldLabel, { color: '#000000', marginBottom: 12 }]}>
+              🏪 Counter Sales Collection
+            </Text>
+            
+            {/* Counter Sales Cash */}
+            <View style={{ marginBottom: 12 }}>
+              <Text style={{ fontSize: 13, fontWeight: '600', color: '#374151', marginBottom: 6 }}>Cash Amount</Text>
+              <TextInput
+                style={[styles.input, { borderColor: '#D1D5DB', backgroundColor: '#fff' }]}
+                placeholder="₹0"
+                keyboardType="numeric"
+                value={counterSalesCollCash}
+                onChangeText={setCounterSalesCollCash}
+              />
+            </View>
+            
+            {/* Counter Sales Cheque */}
+            <View>
+              <Text style={{ fontSize: 13, fontWeight: '600', color: '#374151', marginBottom: 6 }}>Cheque Amount</Text>
+              <TextInput
+                style={[styles.input, { borderColor: '#D1D5DB', backgroundColor: '#fff' }]}
+                placeholder="₹0"
+                keyboardType="numeric"
+                value={counterSalesCollCheque}
+                onChangeText={setCounterSalesCollCheque}
+              />
+            </View>
+            
+            <View style={[styles.totalRow, { backgroundColor: '#000000', padding: 10, borderRadius: 6, borderTopWidth: 0, marginTop: 12 }]}>
+              <Text style={[styles.totalLabel, { color: '#FFFFFF', fontSize: 13 }]}>Total Counter Sales:</Text>
+              <Text style={[styles.totalValue, { color: '#FFFFFF', fontSize: 15 }]}>₹{formatCurrency((parseFloat(counterSalesCollCash) || 0) + (parseFloat(counterSalesCollCheque) || 0))}</Text>
+            </View>
+          </View>
+
           {/* Credit Received - Amount Inputs Only */}
           <View style={[styles.commonFieldGroup, { backgroundColor: '#F9FAFB', borderRadius: 8, padding: 12, marginBottom: 16, borderWidth: 1, borderColor: '#D1D5DB' }]}>
             <Text style={[styles.commonFieldLabel, { color: '#000000', marginBottom: 12 }]}>
@@ -1758,13 +1811,13 @@ export default function CashCollectionScreenV2({ route, navigation }) {
 
           {/* ========== STEP 2: Combined Cash Denominations ========== */}
           {/* Only show if any cash amount is entered */}
-          {(parseFloat(creditReceivedCash) > 0 || parseFloat(bounceReceivedCash) > 0) && (
+          {(parseFloat(creditReceivedCash) > 0 || parseFloat(bounceReceivedCash) > 0 || parseFloat(counterSalesCollCash) > 0) && (
           <View style={[styles.commonFieldGroup, { backgroundColor: '#F9FAFB', borderRadius: 8, padding: 12, marginBottom: 16, borderWidth: 2, borderColor: '#000000' }]}>
             <Text style={[styles.commonFieldLabel, { color: '#000000', marginBottom: 8 }]}>
               💵 Cash Denominations (Combined)
             </Text>
             <Text style={{ fontSize: 12, color: '#374151', marginBottom: 12 }}>
-              Total cash from Credit + Bounce = ₹{formatCurrency(getExpectedCombinedCashTotal())}
+              Total cash from Credit + Bounce + Counter Sales = ₹{formatCurrency(getExpectedCombinedCashTotal())}
             </Text>
             
             {/* Denomination Inputs */}
@@ -1923,8 +1976,8 @@ export default function CashCollectionScreenV2({ route, navigation }) {
         </View>
         )}
 
-        {/* Submit Button - Only on Common Tab */}
-        {activeTab === 'Common' && (
+        {/* Submit Button - Only on Counter Sales Tab */}
+        {activeTab === 'CounterSales' && (
         <>
           {/* Check if collection already submitted */}
           {(driverLoad?.collectionId || driverLoad?.collectionStatus === 'Complete' || driverLoad?.status === 'Completed') ? (

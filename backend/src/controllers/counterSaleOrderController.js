@@ -717,7 +717,7 @@ export const getCustomerOrders = async (req, res) => {
   try {
     const { customerId } = req.params;
 
-    const orders = await CounterSaleOrder.find({ customerId })
+    const orders = await CounterSaleOrder.find({ customerId, status: { $nin: ['Cancelled', 'Deleted'] } })
       .populate('items.productId', 'name code brandName brandFullName')
       .sort({ createdAt: -1 })
       .lean();
@@ -823,8 +823,9 @@ export const cancelOrder = async (req, res) => {
       });
     }
 
-    order.status = 'Cancelled';
-    await order.save();
+    // Hard-delete Pending orders on cancel — stock is only deducted on approval,
+    // so there is nothing to restore. This removes the order from all views.
+    await CounterSaleOrder.findByIdAndDelete(id);
 
     res.json({
       success: true,
@@ -849,7 +850,7 @@ export const getAllOrders = async (req, res) => {
 
     const query = {};
     if (status) query.status = status;
-    else query.status = { $ne: 'Deleted' }; // never show deleted orders unless explicitly requested
+    else query.status = { $nin: ['Deleted', 'Cancelled'] }; // never show deleted/cancelled orders unless explicitly requested
     if (paymentStatus) query.paymentStatus = paymentStatus;
     if (whoCreated) query.whoCreated = whoCreated;
 

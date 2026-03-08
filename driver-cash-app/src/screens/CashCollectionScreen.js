@@ -45,6 +45,8 @@ export default function CashCollectionScreen({ route, navigation }) {
   const [creditReceivedCheque, setCreditReceivedCheque] = useState('');
   const [bounceReceivedCash, setBounceReceivedCash] = useState('');
   const [bounceReceivedCheque, setBounceReceivedCheque] = useState('');
+  const [counterSalesCash, setCounterSalesCash] = useState('');
+  const [counterSalesCheque, setCounterSalesCheque] = useState('');
   const [emptyBottlesReceived, setEmptyBottlesReceived] = useState('');
   const [coins, setCoins] = useState(''); // Single field for all coins (₹1, ₹2, ₹5)
   
@@ -236,6 +238,7 @@ export default function CashCollectionScreen({ route, navigation }) {
     // Confirmation alert with summary
     const creditRecTotal = parseFloat(creditReceivedCash || 0) + parseFloat(creditReceivedCheque || 0);
     const bounceRecTotal = parseFloat(bounceReceivedCash || 0) + parseFloat(bounceReceivedCheque || 0);
+    const counterSalesTotal = parseFloat(counterSalesCash || 0) + parseFloat(counterSalesCheque || 0);
     const expCash = parseFloat(expectedCash || 0);
     
     Alert.alert(
@@ -246,6 +249,7 @@ export default function CashCollectionScreen({ route, navigation }) {
       `Credit Given: ₹${totalCreditGiven.toLocaleString()}\n\n` +
       `Credit Received: ₹${creditRecTotal.toLocaleString()}\n` +
       `Bounce Received: ₹${bounceRecTotal.toLocaleString()}\n` +
+      `Counter Sales: ₹${counterSalesTotal.toLocaleString()}\n` +
       `Empty Bottles: ${emptyBottlesReceived || 0} bottles\n\n` +
       `Total Received: ₹${totalReceived.toLocaleString()}\n` +
       (expCash > 0 ? `Expected: ₹${expCash.toLocaleString()}\nVariance: ₹${variance.toLocaleString()}\n\n` : '') +
@@ -291,6 +295,8 @@ export default function CashCollectionScreen({ route, navigation }) {
         creditReceivedCheque: parseFloat(creditReceivedCheque || 0),
         bounceReceivedCash: parseFloat(bounceReceivedCash || 0),
         bounceReceivedCheque: parseFloat(bounceReceivedCheque || 0),
+        counterSalesCash: parseFloat(counterSalesCash || 0),
+        counterSalesCheque: parseFloat(counterSalesCheque || 0),
         emptyBottlesReceived: parseFloat(emptyBottlesReceived || 0),
         // NEW FIELDS - Daily Expense
         dailyExpenseAmount: parseFloat(dailyExpenseAmount || 0),
@@ -707,6 +713,43 @@ export default function CashCollectionScreen({ route, navigation }) {
         )}
       </View>
 
+      {/* Counter Sales Collection Section */}
+      <View style={styles.card}>
+        <Text style={styles.cardTitle}>🏪 Counter Sales Collection</Text>
+        <Text style={styles.subtitle}>Amount collected from counter sales</Text>
+        
+        <View style={styles.inputGroup}>
+          <Text style={styles.inputLabel}>Counter Sales Cash</Text>
+          <TextInput
+            style={styles.input}
+            placeholder="₹0"
+            keyboardType="numeric"
+            value={counterSalesCash}
+            onChangeText={setCounterSalesCash}
+          />
+        </View>
+
+        <View style={styles.inputGroup}>
+          <Text style={styles.inputLabel}>Counter Sales Cheque</Text>
+          <TextInput
+            style={styles.input}
+            placeholder="₹0"
+            keyboardType="numeric"
+            value={counterSalesCheque}
+            onChangeText={setCounterSalesCheque}
+          />
+        </View>
+
+        {(parseFloat(counterSalesCash || 0) + parseFloat(counterSalesCheque || 0)) > 0 && (
+          <View style={styles.totalRow}>
+            <Text style={styles.totalLabel}>Total Counter Sales:</Text>
+            <Text style={styles.totalValue}>
+              ₹{(parseFloat(counterSalesCash || 0) + parseFloat(counterSalesCheque || 0)).toLocaleString()}
+            </Text>
+          </View>
+        )}
+      </View>
+
       {/* Empty Bottles Section */}
       <View style={styles.card}>
         <Text style={styles.cardTitle}>🍾 Empty Bottles Received</Text>
@@ -890,6 +933,10 @@ export default function CashCollectionScreen({ route, navigation }) {
           <View style={styles.summaryRow}>
             <Text style={styles.summaryLabel}>Bounce Received:</Text>
             <Text style={[styles.summaryValue, {color: '#10B981'}]}>₹{parseFloat(bounceReceived || 0).toLocaleString()}</Text>
+          </View>
+          <View style={styles.summaryRow}>
+            <Text style={styles.summaryLabel}>Counter Sales:</Text>
+            <Text style={[styles.summaryValue, {color: '#6366F1'}]}>₹{(parseFloat(counterSalesCash || 0) + parseFloat(counterSalesCheque || 0)).toLocaleString()}</Text>
           </View>
           <View style={[styles.summaryRow, styles.summaryDivider]}>
             <Text style={styles.summaryTotalLabel}>Total Collected:</Text>
