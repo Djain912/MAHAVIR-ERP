@@ -512,7 +512,21 @@ export const quickApproveAndAssign = async (req, res, next) => {
       rgbTotalSellQty: pickList.rgbTotalSellQty || 0
     };
 
-    await driverLoad.save();
+    // Retry up to 5 times on loadNumber duplicate key collision
+    let saveRetries = 5;
+    while (true) {
+      try {
+        await driverLoad.save();
+        break;
+      } catch (err) {
+        if (err.code === 11000 && err.message.includes('loadNumber') && saveRetries > 1) {
+          saveRetries--;
+          driverLoad.loadNumber = undefined; // trigger pre-save regeneration
+        } else {
+          throw err;
+        }
+      }
+    }
 
     console.log(`[FAST] Driver ${driver.name} assigned to ${pickList.pickListNumber} (DRAFT)`);
 

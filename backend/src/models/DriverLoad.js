@@ -258,27 +258,28 @@ const driverLoadSchema = new mongoose.Schema({
   timestamps: true
 });
 
-// Auto-generate load number based on scheduled date
+// Auto-generate load number based on scheduled date.
+// Uses findOne+sort on the loadNumber regex pattern instead of countDocuments
+// to avoid race conditions where two concurrent saves both see the same count.
 driverLoadSchema.pre('save', async function(next) {
   if (this.isNew && !this.loadNumber) {
     try {
       const schedDate = this.scheduledDate || new Date();
       const dateStr = schedDate.toISOString().split('T')[0].replace(/-/g, '');
-      
-      // Get count for scheduled date
-      const startOfDay = new Date(schedDate);
-      startOfDay.setHours(0, 0, 0, 0);
-      const endOfDay = new Date(schedDate);
-      endOfDay.setHours(23, 59, 59, 999);
-      
-      const count = await mongoose.model('DriverLoad').countDocuments({
-        scheduledDate: {
-          $gte: startOfDay,
-          $lt: endOfDay
-        }
-      });
-      
-      this.loadNumber = `DL-${dateStr}-${String(count + 1).padStart(3, '0')}`;
+
+      // Find the highest existing loadNumber for this date by sorting descending
+      const lastLoad = await mongoose.model('DriverLoad').findOne(
+        { loadNumber: { $regex: `^DL-${dateStr}-` } },
+        { loadNumber: 1 }
+      ).sort({ loadNumber: -1 }).lean();
+
+      let seq = 1;
+      if (lastLoad) {
+        const parts = lastLoad.loadNumber.split('-');
+        seq = (parseInt(parts[parts.length - 1], 10) || 0) + 1;
+      }
+
+      this.loadNumber = `DL-${dateStr}-${String(seq).padStart(3, '0')}`;
     } catch (error) {
       console.error('Error generating load number:', error);
       this.loadNumber = `DL-${Date.now()}`;

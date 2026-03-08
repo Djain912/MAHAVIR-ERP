@@ -900,7 +900,23 @@ export const createDriverLoad = async (req, res) => {
       createdBy: req.user?._id
     });
 
-    await driverLoad.save();
+    // Retry up to 5 times on loadNumber duplicate key — can happen when two loads
+    // are created at the exact same moment causing the pre-save hook to pick the
+    // same sequence number before either document has been written.
+    let saveRetries = 5;
+    while (true) {
+      try {
+        await driverLoad.save();
+        break;
+      } catch (err) {
+        if (err.code === 11000 && err.message.includes('loadNumber') && saveRetries > 1) {
+          saveRetries--;
+          driverLoad.loadNumber = undefined; // trigger pre-save regeneration
+        } else {
+          throw err;
+        }
+      }
+    }
 
     console.log(`✅ Created load ${driverLoad.loadNumber} scheduled for ${schedDateUTC.toISOString()}`);
 
