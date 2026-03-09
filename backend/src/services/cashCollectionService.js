@@ -355,9 +355,13 @@ export const submitCashCollection = async (collectionData) => {
   const billCancel = totalBillCancelAmount || 0;
   const dailyExpenseForCalc = dailyExpenseAmount || (commonCollection?.dailyExpenseAmount || 0);
   
-  // DIFF AMOUNT FORMULA: Expected - (Cash + Cheque + Credit + BillCancel + DailyExpense)
-  // Driver accounts for: money collected + credit given + bill cancel items + daily expenses
-  const totalAccountedFor = totalCash + totalCheque + totalCredit + billCancel + dailyExpenseForCalc;
+  // Counter sales cash/cheque from Common tab
+  const counterCashCommon = parseFloat(counterSalesCash || commonCollection?.counterSalesCash || 0);
+  const counterChequeCommon = parseFloat(commonCollection?.counterSalesCheque || 0);
+
+  // DIFF AMOUNT FORMULA: Expected - (Cash + Cheque + Credit + BillCancel + DailyExpense + CounterSalesCommon)
+  // Driver accounts for: money collected + credit given + bill cancel items + daily expenses + counter sales cash
+  const totalAccountedFor = totalCash + totalCheque + totalCredit + billCancel + dailyExpenseForCalc + counterCashCommon + counterChequeCommon;
   const diffAmount = expectedCollection - totalAccountedFor;
   
   cashCollection.expectedCollection = expectedCollection;
@@ -369,6 +373,8 @@ export const submitCashCollection = async (collectionData) => {
     totalCredit,
     billCancelAmount: billCancel,
     dailyExpense: dailyExpenseForCalc,
+    counterCashCommon,
+    counterChequeCommon,
     diffAmount
   };
   
@@ -379,6 +385,8 @@ export const submitCashCollection = async (collectionData) => {
     totalCredit,
     billCancel,
     dailyExpense: dailyExpenseForCalc,
+    counterCashCommon,
+    counterChequeCommon,
     diffAmount: diffAmount >= 0 ? `+${diffAmount} EXTRA` : `${diffAmount} SHORT`
   });
   
@@ -4335,8 +4343,14 @@ export const getCashAllocations = async (filters = {}) => {
     const combinedCoins = collection.commonCollection?.combinedCashCoins || 0;
     let combinedDenomsUsed = false; // Track to avoid double-counting
     
-    // ===== SOURCE 4: CREDIT RECEIVED CASH =====
+    // ===== SOURCE 4: CREDIT RECEIVED CASH + COUNTER SALES CASH (merged into one row) =====
+    // The driver enters one combined denomination set covering creditReceivedCash + bounceReceivedCash
+    // + counterSalesCash together. We merge counterSalesCash into this row so the displayed amount
+    // matches the denomination total the driver actually handed over.
     const creditReceivedCash = collection.commonCollection?.creditReceivedCash || collection.creditReceivedCash || 0;
+    const counterSalesCashCommon = collection.commonCollection?.counterSalesCash || collection.counterSalesCash || 0;
+    const creditRowTotal = creditReceivedCash + counterSalesCashCommon;
+
     // Fall back to combined denominations if individual ones are empty (driver app sends combined)
     const creditReceivedIndividualDenoms = collection.commonCollection?.creditReceivedCashDenominations || [];
     const useCombinedForCredit = creditReceivedIndividualDenoms.length === 0 && combinedDenoms.length > 0;
@@ -4344,9 +4358,9 @@ export const getCashAllocations = async (filters = {}) => {
     const creditReceivedIndividualCoins = collection.commonCollection?.creditReceivedCashCoins || 0;
     const creditReceivedCoins = creditReceivedIndividualCoins > 0 ? creditReceivedIndividualCoins : combinedCoins;
     
-    if (creditReceivedCash > 0) {
+    if (creditRowTotal > 0) {
       if (useCombinedForCredit) combinedDenomsUsed = true;
-      console.log(`   [Credit Received] Collection ${collectionId}: ₹${creditReceivedCash}, denoms=${JSON.stringify(creditReceivedDenoms)}, usedCombined=${useCombinedForCredit}`);
+      console.log(`   [Credit+Counter Received] Collection ${collectionId}: credit=₹${creditReceivedCash} counter=₹${counterSalesCashCommon} total=₹${creditRowTotal}, denoms=${JSON.stringify(creditReceivedDenoms)}, usedCombined=${useCombinedForCredit}`);
       allCashItems.push({
         id: `credit-received-${collectionId}`,
         collectionId,
@@ -4354,23 +4368,25 @@ export const getCashAllocations = async (filters = {}) => {
         driverName,
         date: collectionDate,
         collectionDate,
-        customerName: 'Credit Received (Old Dues)',
+        customerName: 'Credit Received',
         customerPhone: '',
         customerType: 'Credit Received',
-        amount: creditReceivedCash,
+        amount: creditRowTotal,
         denominations: normalizeDenominations(creditReceivedDenoms),
         coins: creditReceivedCoins,
-        isCombinedDenominations: useCombinedForCredit, // Flag so frontend can label it
+        isCombinedDenominations: useCombinedForCredit,
         billNumber: '',
         pickListNumber: '',
         loadNumber: loadNum || '',
-        remarks: 'Credit Received - Previous Dues Collection',
+        remarks: counterSalesCashCommon > 0
+          ? `Credit: ₹${creditReceivedCash} + Counter Sales: ₹${counterSalesCashCommon}`
+          : 'Credit Received - Previous Dues Collection',
         isSegregated: true,
         status: 'Credit Received',
         isCreditReceived: true,
         source: 'CreditReceived'
       });
-      totalCashAllocated += creditReceivedCash;
+      totalCashAllocated += creditRowTotal;
       segregatedCount++;
     }
     
@@ -4416,6 +4432,7 @@ export const getCashAllocations = async (filters = {}) => {
       totalCashAllocated += bounceReceivedCash;
       segregatedCount++;
     }
+
   }
   
   // Calculate denomination totals from all items
@@ -4817,6 +4834,148 @@ export const getDriverWiseRGBStats = async (startDate, endDate) => {
     totals,
     count: driverStats.length
   };
+};
+
+/**
+ * Get Driver Monthly Stats
+ * Returns per-driver, per-day RGB short/more and Cash short/more for a given month.
+ * Used by the "Monthly View" tab in RGB Reconciliation admin page.
+ */
+export const getDriverMonthlyStats = async (year, month) => {
+  // month is 1-indexed (1=Jan, 12=Dec)
+  const monthStart = new Date(year, month - 1, 1, 0, 0, 0, 0);
+  const monthEnd = new Date(year, month, 0, 23, 59, 59, 999); // last day of month
+  const daysInMonth = new Date(year, month, 0).getDate();
+
+  // Also fetch the most recent collection before this month's start to get opening cumulative values
+  const prevPeriodQuery = {
+    segregationStatus: 'Fully Segregated',
+    collectionDate: { $lt: monthStart }
+  };
+
+  // Fetch the month's collections
+  const collections = await CashCollection.find({
+    segregationStatus: 'Fully Segregated',
+    collectionDate: { $gte: monthStart, $lte: monthEnd }
+  })
+    .populate('driverId', 'name phone')
+    .sort({ collectionDate: 1 })
+    .lean();
+
+  // Build a set of unique drivers from collections this month
+  const driverIds = [...new Set(collections.map(c => c.driverId?._id?.toString()).filter(Boolean))];
+
+  // For each driver, get the latest collection BEFORE this month to get opening cumulative values
+  const openingCumulativeMap = {}; // driverId -> { cumulativeShort, cashShortMore }
+  if (driverIds.length > 0) {
+    const prevCollections = await CashCollection.find({
+      ...prevPeriodQuery,
+      driverId: { $in: driverIds }
+    })
+      .sort({ collectionDate: -1 })
+      .select('driverId rgbCalculation totalCashShortMore totalCashCollected diffAmount commonCollection picklistCollection')
+      .lean();
+
+    // For each driver take the most recent previous collection
+    for (const pc of prevCollections) {
+      const did = pc.driverId?.toString();
+      if (did && !openingCumulativeMap[did]) {
+        const openingRGB = pc.rgbCalculation?.cumulativeShort || 0;
+        // Compute opening cash short: same formula as main service
+        const plExp = pc.picklistCollection?.expectedAmount || 0;
+        const plCash = pc.picklistCollection?.cashCollection?.totalCash || 0;
+        const plCheque = pc.picklistCollection?.chequeAmount || 0;
+        const plCredit = pc.picklistCollection?.creditAmount || 0;
+        const plBCamt = pc.picklistCollection?.totalBillCancelAmount || pc.picklistCollection?.billCancelAmount || 0;
+        const plExpense = pc.commonCollection?.dailyExpenseAmount || 0;
+        const openingCash = plExp - (plBCamt + plCash + plCheque + plCredit + plExpense);
+        openingCumulativeMap[did] = { cumulativeRGB: openingRGB, cumulativeCash: openingCash };
+      }
+    }
+  }
+
+  // Organize data: driverId -> day -> { dayWiseShort, cashShortMore }
+  const driverDayMap = new Map(); // driverId -> { name, phone, days: { dayNum: { rgb, cash } } }
+
+  for (const col of collections) {
+    const driverId = col.driverId?._id?.toString();
+    if (!driverId) continue;
+
+    if (!driverDayMap.has(driverId)) {
+      driverDayMap.set(driverId, {
+        driverId,
+        driverName: col.driverId?.name || 'Unknown',
+        driverPhone: col.driverId?.phone || '',
+        days: {}
+      });
+    }
+
+    const entry = driverDayMap.get(driverId);
+    const dayNum = new Date(col.collectionDate).getDate();
+
+    // RGB Short for this day
+    const rgb = col.rgbCalculation;
+    let dayWiseShort = 0;
+    if (rgb) {
+      const sellQty = rgb.sellQty || 0;
+      const actualReturn = (rgb.actualReturn !== undefined && rgb.actualReturn !== null && rgb.actualReturn !== 0)
+        ? rgb.actualReturn
+        : (col.emptyBottlesReceived ?? 0);
+      const _sp = boxesPiecesToTotalPieces(sellQty, 24);
+      const _rp = actualReturn < 0
+        ? -boxesPiecesToTotalPieces(Math.abs(actualReturn), 24)
+        : boxesPiecesToTotalPieces(actualReturn, 24);
+      const _dp = _sp - _rp;
+      dayWiseShort = _dp >= 0 ? totalPiecesToBoxesPieces(_dp, 24) : -totalPiecesToBoxesPieces(Math.abs(_dp), 24);
+    }
+
+    // Cash Short/More for this day (same formula as main service)
+    const plExp = col.picklistCollection?.expectedAmount || 0;
+    const plCash = col.picklistCollection?.cashCollection?.totalCash || 0;
+    const plCheque = col.picklistCollection?.chequeAmount || 0;
+    const plCredit = col.picklistCollection?.creditAmount || 0;
+    const plBCamt = col.picklistCollection?.totalBillCancelAmount || col.picklistCollection?.billCancelAmount || 0;
+    const plExpense = col.commonCollection?.dailyExpenseAmount || col.dailyExpenseAmount || 0;
+    const cashShortMore = plExp - (plBCamt + plCash + plCheque + plCredit + plExpense);
+
+    // If multiple collections on same day, sum them
+    if (!entry.days[dayNum]) {
+      entry.days[dayNum] = { rgb: 0, cash: 0 };
+    }
+    entry.days[dayNum].rgb += dayWiseShort;
+    entry.days[dayNum].cash += cashShortMore;
+  }
+
+  // Build final driver array with monthly totals and cumulative
+  const drivers = [];
+  for (const [driverId, data] of driverDayMap.entries()) {
+    const opening = openingCumulativeMap[driverId] || { cumulativeRGB: 0, cumulativeCash: 0 };
+
+    let monthlyRGBTotal = 0;
+    let monthlyCashTotal = 0;
+    for (const day of Object.values(data.days)) {
+      monthlyRGBTotal += day.rgb;
+      monthlyCashTotal += day.cash;
+    }
+
+    drivers.push({
+      driverId,
+      driverName: data.driverName,
+      driverPhone: data.driverPhone,
+      openingRGBCumulative: opening.cumulativeRGB,   // Closing of previous period (RGB)
+      openingCashCumulative: opening.cumulativeCash, // Closing of previous period (Cash)
+      closingRGBCumulative: opening.cumulativeRGB + monthlyRGBTotal,   // = opening + month total
+      closingCashCumulative: opening.cumulativeCash + monthlyCashTotal,
+      monthlyRGBTotal,
+      monthlyCashTotal,
+      days: data.days, // { 1: {rgb, cash}, 2: {rgb, cash}, ... }
+    });
+  }
+
+  // Sort by driver name
+  drivers.sort((a, b) => a.driverName.localeCompare(b.driverName));
+
+  return { drivers, daysInMonth, year, month };
 };
 
 /**

@@ -1317,8 +1317,12 @@ export const getCustomerOutstandingInvoices = async (customerId, customerType) =
     });
   }
 
-  // Sort by pending amount (highest first)
-  outstandingInvoices.sort((a, b) => b.pendingAmount - a.pendingAmount);
+  // Sort oldest invoice first (FIFO — pay off the oldest dues first)
+  outstandingInvoices.sort((a, b) => {
+    const dateA = new Date(a.invoiceDate || 0);
+    const dateB = new Date(b.invoiceDate || 0);
+    return dateA - dateB;
+  });
 
   // Compute advance balance (already fetched in parallel above)
   const [unallocatedEntries, advanceAppliedEntries] = advanceData;

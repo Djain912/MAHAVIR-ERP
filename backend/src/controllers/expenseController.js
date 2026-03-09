@@ -475,6 +475,36 @@ export const getAvailableDenominations = async (req, res) => {
       }
     }
     
+    // ===== ACTUAL CASH TOTAL (sum of real amount fields, not denomination counts) =====
+    // Denomination-based total misses collections where denomination breakdown was not entered.
+    // This loop mirrors getCashAllocations 5-source logic so the total matches Cash Collections page.
+    let actualTotalCollected = 0;
+    for (const col of collections) {
+      // Source 1: Picklist cash
+      const plCash = col.picklistCollection?.cashCollection?.totalCash ||
+                     col.grandTotals?.totalCashCollected ||
+                     col.totalCashCollected || 0;
+      actualTotalCollected += plCash;
+
+      // Source 2: Manual products cash
+      actualTotalCollected += col.manualProductsCollection?.cashCollection?.totalCash || 0;
+
+      // Source 3: Counter sale orders cash (per-order amounts)
+      if (col.counterSalesCollection?.orders?.length > 0) {
+        for (const order of col.counterSalesCollection.orders) {
+          actualTotalCollected += order.cashCollection?.totalCash || order.totalCollected || 0;
+        }
+      }
+
+      // Source 4: Credit received cash + counter sales cash (from common collection)
+      const creditRcvCash = col.commonCollection?.creditReceivedCash || col.creditReceivedCash || 0;
+      const ctrSalesCashCommon = col.commonCollection?.counterSalesCash || col.counterSalesCash || 0;
+      actualTotalCollected += creditRcvCash + ctrSalesCashCommon;
+
+      // Source 5: Bounce received cash
+      actualTotalCollected += col.commonCollection?.bounceReceivedCash || col.bounceReceivedCash || 0;
+    }
+
     // Get cash expenses (filtered by date if provided)
     const cashExpenses = await Expense.find({
       paymentMode: 'Cash',
@@ -535,11 +565,15 @@ export const getAvailableDenominations = async (req, res) => {
     totalUsedAmount += totalCoinsUsed;
     totalAvailableAmount += totalCoinsAvailable;
     
+    // Actual totals using real amount fields (accurate regardless of denomination entry)
+    const actualTotalExpenses = cashExpenses.reduce((sum, e) => sum + (parseFloat(e.amount) || 0), 0);
+    const actualTotalAvailable = Math.max(0, actualTotalCollected - actualTotalExpenses);
+
     const rangeLabel = (startDate || endDate) ? `(${startDate || 'any'} to ${endDate || 'any'})` : '(All Time)';
     console.log(`📊 Denominations Summary ${rangeLabel}:`);
-    console.log(`   Collected: ₹${totalCollectedAmount}`);
-    console.log(`   Used: ₹${totalUsedAmount}`);
-    console.log(`   Available: ₹${totalAvailableAmount}`);
+    console.log(`   Collected (actual amounts): ₹${actualTotalCollected}`);
+    console.log(`   Used (actual amounts): ₹${actualTotalExpenses}`);
+    console.log(`   Available (actual): ₹${actualTotalAvailable}`);
     
     return successResponse(res, 200, 'Available denominations retrieved successfully', {
       collected: { ...collected, coins: totalCoinsCollected },
@@ -547,9 +581,9 @@ export const getAvailableDenominations = async (req, res) => {
       available: { ...available, coins: totalCoinsAvailable },
       expenseCount: cashExpenses.length,
       totals: {
-        totalCollected: totalCollectedAmount,
-        totalUsed: totalUsedAmount,
-        totalAvailable: totalAvailableAmount
+        totalCollected: actualTotalCollected,
+        totalUsed: actualTotalExpenses,
+        totalAvailable: actualTotalAvailable
       }
     });
   } catch (error) {

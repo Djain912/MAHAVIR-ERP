@@ -78,3 +78,19 @@ export const isAuthenticated = async () => {
     return false;
   }
 };
+
+/**
+ * Fetch all active driver names + phone numbers for login screen dropdown
+ */
+export const getDriverPhones = async () => {
+  try {
+    const response = await api.get('/auth/driver-phones');
+    if (response.data && response.data.success && response.data.data) {
+      return response.data.data; // [{ _id, name, phone }]
+    }
+    return [];
+  } catch (error) {
+    console.error('Error fetching driver phones:', error.message);
+    return [];
+  }
+};

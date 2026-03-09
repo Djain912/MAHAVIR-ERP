@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { getAllPickLists, getPickListById, getRGBTracking, getRGBItemsForReconciliation } from '../services/pickListExtractedService';
 import api from '../services/api';
-import { FaUser, FaRecycle, FaChartBar, FaExclamationTriangle, FaSearch, FaFilter, FaSync, FaTimes, FaSort, FaSortUp, FaSortDown, FaMoneyBillWave } from 'react-icons/fa';
+import { FaUser, FaRecycle, FaChartBar, FaExclamationTriangle, FaSearch, FaFilter, FaSync, FaTimes, FaSort, FaSortUp, FaSortDown, FaMoneyBillWave, FaCalendarAlt } from 'react-icons/fa';
+import DriverMonthlyView from '../components/DriverMonthlyView';
 
 const RGBReconciliation = () => {
   const [pickLists, setPickLists] = useState([]);
@@ -238,6 +239,16 @@ const RGBReconciliation = () => {
           >
             Driver-wise
           </button>
+          <button
+            onClick={() => setActiveView('monthly')}
+            className={`px-3 py-1.5 text-xs font-bold border transition-colors flex items-center gap-1 ${
+              activeView === 'monthly'
+                ? 'bg-indigo-600 text-white border-indigo-600 rounded-lg shadow-sm'
+                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50 rounded-lg'
+            }`}
+          >
+            <FaCalendarAlt className="text-xs" /> Monthly View
+          </button>
           {/* <button
             onClick={() => setActiveView('picklists')}
             className={`px-3 py-1.5 text-xs font-bold border transition-colors ${
@@ -251,7 +262,8 @@ const RGBReconciliation = () => {
         </div>
       </div>
 
-      {/* Filters */}
+      {/* Filters — hidden in Monthly View (which has its own month/year selector) */}
+      {activeView !== 'monthly' && (
       <div className="bg-white border border-slate-200 rounded-lg shadow-sm px-4 py-2 mb-3 flex items-center gap-3 flex-wrap">
         <div className="flex items-center gap-1.5">
           <FaFilter className="text-slate-500 text-xs" />
@@ -291,6 +303,7 @@ const RGBReconciliation = () => {
           </button>
         </div>
       </div>
+      )}
 
       {/* ========== DRIVER-WISE VIEW ========== */}
       {activeView === 'drivers' && (
@@ -707,6 +720,11 @@ const RGBReconciliation = () => {
             </div>
           </div>
         </div>
+      )}
+
+      {/* ========== MONTHLY VIEW ========== */}
+      {activeView === 'monthly' && (
+        <DriverMonthlyView />
       )}
     </div>
   );

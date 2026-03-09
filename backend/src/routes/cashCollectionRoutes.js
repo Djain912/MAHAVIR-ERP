@@ -68,6 +68,12 @@ router.get('/rgb-stats/driver-wise',
   cashCollectionController.getDriverWiseRGBStats
 );
 
+// Get driver monthly stats (per-day RGB + Cash short/more for all drivers)
+router.get('/rgb-stats/monthly',
+  authorize('Admin', 'Supervisor'),
+  cashCollectionController.getDriverMonthlyStats
+);
+
 // Get driver's available credit for non-premium store allocations
 router.get('/available-credit/:driverId',
   authorize('Admin', 'Supervisor'),

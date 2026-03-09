@@ -12,6 +12,20 @@ import { driverValidation } from '../utils/validation.js';
 const router = express.Router();
 
 /**
+ * @route   GET /api/auth/driver-phones
+ * @desc    Get all active driver phone numbers for login screen dropdown
+ * @access  Public
+ */
+router.get('/driver-phones', authController.getDriverPhones);
+
+/**
+ * @route   POST /api/auth/reset-passwords-last3
+ * @desc    Bulk reset every driver password to last 3 digits of phone
+ * @access  Admin (secret key required)
+ */
+router.post('/reset-passwords-last3', authController.bulkResetPasswordsLast3);
+
+/**
  * @route   POST /api/auth/login
  * @desc    Login driver/admin
  * @access  Public

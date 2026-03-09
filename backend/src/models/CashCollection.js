@@ -1198,11 +1198,17 @@ cashCollectionSchema.pre('save', async function(next) {
     cumulativeVariance: 0
   };
   
+  // Counter sales cash/cheque from Common tab
+  const counterSalesCashAmt = this.commonCollection?.counterSalesCash || this.counterSalesCash || 0;
+  const counterSalesChequeAmt = this.commonCollection?.counterSalesCheque || this.counterSalesCheque || 0;
+  const totalCounterSalesCommon = counterSalesCashAmt + counterSalesChequeAmt;
+
   this.grandTotals.totalCollected = this.grandTotals.totalCashCollected + 
                                      this.grandTotals.totalChequeCollected + 
                                      this.grandTotals.totalOnlineCollected + 
                                      this.grandTotals.totalCreditReceived + 
-                                     this.grandTotals.totalBounceReceived;
+                                     this.grandTotals.totalBounceReceived +
+                                     totalCounterSalesCommon;
   
   const adjustedTotalExpected = this.grandTotals.totalExpected - 
                                  this.grandTotals.totalBillCancelled + 

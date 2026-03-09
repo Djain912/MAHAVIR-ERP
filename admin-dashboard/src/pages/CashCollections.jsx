@@ -490,6 +490,8 @@ const CashCollections = () => {
                         <span className="ml-1 text-[8px] text-amber-500 font-medium">(Combined)</span>
                       )}
                     </>
+                  ) : cash.isCombinedDenominations ? (
+                    <span className="text-[8px] text-amber-500 font-medium">(Combined)</span>
                   ) : (
                     '-'
                   )}

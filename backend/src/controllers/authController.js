@@ -4,6 +4,8 @@
  */
 
 import * as driverService from '../services/driverService.js';
+import Driver from '../models/Driver.js';
+import bcrypt from 'bcrypt';
 import { successResponse, errorResponse } from '../utils/response.js';
 
 /**
@@ -58,6 +60,49 @@ export const logout = async (req, res, next) => {
     // With JWT, logout is handled client-side by removing the token
     // This endpoint exists for consistency and future stateful session management
     return successResponse(res, 200, 'Logout successful');
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Get all active driver phone numbers (public — used by login screen dropdown)
+ * GET /api/auth/driver-phones
+ */
+export const getDriverPhones = async (req, res, next) => {
+  try {
+    const drivers = await Driver.find({ active: true, role: 'Driver' })
+      .select('name phone')
+      .sort({ name: 1 })
+      .lean();
+    return successResponse(res, 200, 'Driver phones retrieved', drivers);
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Bulk reset every driver's password to the last 3 digits of their phone number.
+ * POST /api/auth/reset-passwords-last3
+ * Body: { secret: 'reset-last3-2026' }
+ */
+export const bulkResetPasswordsLast3 = async (req, res, next) => {
+  try {
+    const { secret } = req.body;
+    if (secret !== 'reset-last3-2026') {
+      return errorResponse(res, 401, 'Invalid secret');
+    }
+    const drivers = await Driver.find({ active: true }).select('+password phone name');
+    const results = [];
+    for (const driver of drivers) {
+      const newPwd = driver.phone.slice(-3);
+      // Hash directly with bcrypt and use updateOne to bypass Mongoose minlength validation
+      const salt = await bcrypt.genSalt(10);
+      const hashed = await bcrypt.hash(newPwd, salt);
+      await Driver.updateOne({ _id: driver._id }, { $set: { password: hashed } });
+      results.push({ name: driver.name, phone: driver.phone, password: newPwd });
+    }
+    return successResponse(res, 200, `Reset passwords for ${results.length} users`, results);
   } catch (error) {
     next(error);
   }

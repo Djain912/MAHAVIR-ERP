@@ -631,6 +631,26 @@ const CreditManagement = () => {
   // NEW: Calculate total allocated
   const totalAllocated = invoiceAllocations.reduce((sum, a) => sum + (parseFloat(a.amount) || 0), 0);
 
+  // Auto-allocate entered amount across invoices FIFO (oldest first)
+  const autoAllocate = (amountStr) => {
+    const total = parseFloat(amountStr);
+    if (!total || total <= 0 || pendingInvoices.length === 0) {
+      setInvoiceAllocations([]);
+      return;
+    }
+    let remaining = total;
+    const allocations = [];
+    for (const invoice of pendingInvoices) {
+      if (remaining <= 0) break;
+      const pending = parseFloat(invoice.pendingAmount) || 0;
+      if (pending <= 0) continue;
+      const allocate = Math.min(pending, remaining);
+      allocations.push({ invoiceNumber: invoice.invoiceNumber, amount: allocate });
+      remaining -= allocate;
+    }
+    setInvoiceAllocations(allocations);
+  };
+
   // Filtered invoices: apply client-side filters and derive live summary
   const filteredInvoices = useMemo(() => {
     const list = invoiceReportData?.invoices || [];
@@ -2320,7 +2340,7 @@ const CreditManagement = () => {
                   <input
                     type="number"
                     value={paymentAmount}
-                    onChange={(e) => setPaymentAmount(e.target.value)}
+                    onChange={(e) => { setPaymentAmount(e.target.value); autoAllocate(e.target.value); }}
                     placeholder="Enter amount"
                     className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                   />

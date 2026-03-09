@@ -413,6 +413,23 @@ export const getDriverWiseRGBStats = async (req, res, next) => {
 };
 
 /**
+ * Get driver monthly stats (per-day RGB + Cash short/more for all drivers)
+ */
+export const getDriverMonthlyStats = async (req, res, next) => {
+  try {
+    const year = parseInt(req.query.year) || new Date().getFullYear();
+    const month = parseInt(req.query.month) || (new Date().getMonth() + 1);
+    if (month < 1 || month > 12) {
+      return res.status(400).json({ success: false, message: 'Month must be 1-12' });
+    }
+    const data = await cashCollectionService.getDriverMonthlyStats(year, month);
+    res.status(200).json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
  * Get Invoice-wise Credit Report for Driver
  * Shows all invoices with credit for this driver with payment ledger
  */
