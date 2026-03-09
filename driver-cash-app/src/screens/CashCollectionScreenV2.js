@@ -58,8 +58,8 @@ const DENOMINATIONS = [
 
 const DISPATCH_TABS = [
   { key: 'Picklist', label: 'Picklist', color: '#000000' },
-  { key: 'CounterSales', label: 'Counter', color: '#000000' },
   { key: 'Common', label: 'Common', color: '#000000' },
+  { key: 'CounterSales', label: 'Counter', color: '#000000' },
 ];
 
 // Expense Categories (same as admin dashboard)
@@ -1316,8 +1316,10 @@ export default function CashCollectionScreenV2({ route, navigation }) {
   );
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: '#FFFFFF' }} edges={['bottom']}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: '#FFFFFF' }} edges={['top', 'bottom']}>
     <Animated.View style={[styles.container, { opacity: fadeAnim, transform: [{ translateY: slideAnim }] }]}>
+      {/* Top Tab Bar */}
+      {renderTabBar()}
       <Animated.View 
         style={[styles.swipeContainer, { transform: [{ translateX: swipeAnim }] }]}
         {...panResponder.panHandlers}
@@ -1946,17 +1948,7 @@ export default function CashCollectionScreenV2({ route, navigation }) {
             )}
           </View>
 
-          {/* Empty Bottles */}
-          <View style={styles.commonFieldGroup}>
-            <Text style={styles.commonFieldLabel}>Empty Bottles Received</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="0 bottles"
-              keyboardType="decimal-pad"
-              value={emptyBottlesReceived}
-              onChangeText={handleSetEmptyBottlesReceived}
-            />
-          </View>
+
         </View>
         )}
 
@@ -2004,8 +1996,8 @@ export default function CashCollectionScreenV2({ route, navigation }) {
         </>
         )}
 
-        {/* Next Button - Only on Picklist and CounterSales tabs */}
-        {activeTab !== 'Common' && (
+        {/* Next Button - Only on Picklist and Common tabs */}
+        {activeTab !== 'CounterSales' && (
         <TouchableOpacity
           style={styles.nextButton}
           onPress={() => {
@@ -2016,7 +2008,7 @@ export default function CashCollectionScreenV2({ route, navigation }) {
           }}
         >
           <Text style={styles.nextButtonText}>
-            Next: {activeTab === 'Picklist' ? 'Counter Sales' : 'Common'}
+            Next: {activeTab === 'Picklist' ? 'Common' : 'Counter'}
           </Text>
           <ChevronRight size={20} color="#FFFFFF" strokeWidth={2} />
         </TouchableOpacity>
@@ -2025,9 +2017,6 @@ export default function CashCollectionScreenV2({ route, navigation }) {
         <View style={{ height: 100 }} />
       </ScrollView>
       </Animated.View>
-
-      {/* Bottom Tab Bar */}
-      {renderTabBar()}
 
       {/* Product Search Modal */}
       <Modal visible={showProductSearch} animationType="slide" transparent>
