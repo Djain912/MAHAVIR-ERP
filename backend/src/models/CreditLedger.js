@@ -197,7 +197,7 @@ creditLedgerSchema.statics.getCurrentBalance = async function(customerId) {
 creditLedgerSchema.statics.getInvoiceBalance = async function(invoiceNumber) {
   const entries = await this.find({ invoiceNumber })
     .sort({ createdAt: 1 })
-    .select('transactionType amount createdAt invoiceNumber')
+    .select('transactionType amount createdAt invoiceNumber paymentMode source description remarks transactionDate')
     .lean();
   
   if (entries.length === 0) return null;

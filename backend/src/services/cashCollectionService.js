@@ -1969,9 +1969,15 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
   const cashTotal = collection.grandTotals?.totalCashCollected || collection.totalCashCollected || 0;
   const chequeTotal = collection.grandTotals?.totalChequeCollected || collection.totalChequeReceived || 0;
   const creditTotal = collection.grandTotals?.totalCreditGiven || collection.totalCreditGiven || 0;
-  const creditReceivedTotal = collection.grandTotals?.totalCreditReceived || 
+  const creditReceivedBase = collection.grandTotals?.totalCreditReceived || 
     (collection.commonCollection?.totalCreditReceived) ||
     ((collection.creditReceivedCash || 0) + (collection.creditReceivedCheque || 0));
+  // FIX: Include counter sales from commonCollection — matches frontend getRemainingCreditReceived() logic
+  // Without this, editing source data sets commonCollection.counterSalesCash/Cheque but backend
+  // didn't count them in the segregation total, causing status to revert to Partially Segregated.
+  const counterSalesFromCommon = (collection.commonCollection?.counterSalesCash || 0) +
+    (collection.commonCollection?.counterSalesCheque || 0);
+  const creditReceivedTotal = creditReceivedBase + counterSalesFromCommon;
   const bounceReceivedTotal = collection.grandTotals?.totalBounceReceived ||
     (collection.commonCollection?.totalBounceReceived) ||
     ((collection.bounceReceivedCash || 0) + (collection.bounceReceivedCheque || 0));
