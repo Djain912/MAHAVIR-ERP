@@ -128,15 +128,15 @@ export const getAllCheques = async (filters = {}) => {
     if (endDate) query.depositDate.$lte = new Date(endDate);
   }
 
-  // Filter by submit date (createdAt)
+  // Filter by submit date (depositDate reflects the original collection/submission date)
   const { submitStartDate, submitEndDate } = filters;
   if (submitStartDate || submitEndDate) {
-    query.createdAt = {};
-    if (submitStartDate) query.createdAt.$gte = new Date(submitStartDate);
+    if (!query.depositDate) query.depositDate = {};
+    if (submitStartDate) query.depositDate.$gte = new Date(submitStartDate);
     if (submitEndDate) {
       const end = new Date(submitEndDate);
       end.setHours(23, 59, 59, 999);
-      query.createdAt.$lte = end;
+      query.depositDate.$lte = end;
     }
   }
 

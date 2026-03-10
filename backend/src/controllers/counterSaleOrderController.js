@@ -163,16 +163,21 @@ const generateCounterSaleBillPDF = async (order, customer, companyName = 'MAHAVI
 
       // Regular items
       order.items.forEach((item) => {
-        const qty    = item.quantity || 0;
+        const qty    = parseFloat(item.quantity) || 0;
         const price  = item.pricePerUnit || 0;
-        const amount = qty * price;
+        const packSz = item.packSize || 12;
+        const boxes  = Math.floor(qty);
+        const pieces = Math.round((qty - boxes) * 100);
+        const amount = boxes * price + pieces * (price / packSz);
         totalQty += qty;
+        // Display qty: whole boxes as integer, fractional as 2 decimal places
+        const qtyStr = qty % 1 === 0 ? qty.toString() : qty.toFixed(2);
 
         doc.fontSize(8).font('Helvetica').fillColor('#000');
         doc.text((rowIdx + 1).toString(),                       tc.sno + 3,  y + 3);
         doc.text((item.productCode || '-').substring(0, 14),    tc.code,     y + 3);
         doc.text((item.productName || '-').substring(0, 38),    tc.name,     y + 3);
-        doc.text(qty.toString(),                                 tc.qty,      y + 3);
+        doc.text(qtyStr,                                         tc.qty,      y + 3);
         doc.text(fmtAmt(price),                                  tc.price,    y + 3);
         doc.font('Helvetica-Bold').text(fmtAmt(amount),         tc.amount,   y + 3);
         doc.font('Helvetica');
@@ -215,8 +220,9 @@ const generateCounterSaleBillPDF = async (order, customer, companyName = 'MAHAVI
 
       // ============ SUMMARY ============
       doc.fontSize(7.5).font('Helvetica').fillColor('#000');
+      const totalQtyStr = totalQty % 1 === 0 ? totalQty.toString() : totalQty.toFixed(2);
       doc.text(`Total Items: ${order.items.length}`, LM, y);
-      doc.text(`Total Qty: ${totalQty}`, LM + 110, y);
+      doc.text(`Total Qty: ${totalQtyStr}`, LM + 110, y);
       if (hasCancellations) {
         const cancelQty = cancelledItems.reduce((s, i) => s + (i.quantity || 0), 0);
         const cancelAmt = cancelledItems.reduce((s, i) => s + ((i.quantity || 0) * (i.pricePerUnit || i.price || 0)), 0);
@@ -244,6 +250,15 @@ const generateCounterSaleBillPDF = async (order, customer, companyName = 'MAHAVI
         doc.fontSize(8).font('Helvetica-Bold').fillColor('#000').text('  CREDIT - UNPAID', LM + 12, y + 3);
       }
       y += 22;
+
+      // Description / Note (if present)
+      if (order.description && order.description.trim()) {
+        doc.moveTo(LM, y).lineTo(RM, y).stroke('#ccc');
+        y += 5;
+        doc.fontSize(7.5).font('Helvetica-Bold').fillColor('#000').text('Note: ', LM, y, { continued: true });
+        doc.font('Helvetica').text(order.description.trim(), { width: CW - 30 });
+        y += 14;
+      }
 
       // ============ FOOTER ============
       doc.moveTo(LM, y).lineTo(RM, y).stroke('#000');
@@ -592,7 +607,7 @@ export const getAvailableProducts = async (req, res) => {
     
     // Get products with only required fields and lean() for faster response
     const products = await Product.find({})
-      .select('code name brandFullName brandName category mrp quantity availableQuantity active')
+      .select('code name brandFullName brandName category mrp quantity availableQuantity active packSize')
       .lean();  // OPTIMIZATION: Use lean() for faster read-only query
     
     console.log(`[counterSaleOrder] Products after query: ${products.length}`);
@@ -797,6 +812,47 @@ export const updateOrder = async (req, res) => {
       success: false,
       message: error.message
     });
+  }
+};
+
+/**
+ * ADMIN: Update items of a pending order (add / remove / reorder products)
+ * PUT /api/counter-sale/admin/orders/:id/items
+ */
+export const adminUpdateOrderItems = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { items } = req.body; // [{ productId, quantity, pricePerUnit }]
+
+    const order = await CounterSaleOrder.findById(id);
+    if (!order) {
+      return res.status(404).json({ success: false, message: 'Order not found' });
+    }
+    if (order.status !== 'Pending') {
+      return res.status(400).json({ success: false, message: 'Order is not pending' });
+    }
+
+    const updatedItems = [];
+    for (const item of items) {
+      const product = await Product.findById(item.productId).lean();
+      if (!product) continue;
+      updatedItems.push({
+        productId: product._id,
+        productCode: product.code,
+        productName: product.name || product.brandFullName || product.brandName || 'Unnamed Product',
+        packSize: product.packSize,
+        quantity: item.quantity || 1,
+        pricePerUnit: item.pricePerUnit || 0
+      });
+    }
+
+    order.items = updatedItems;
+    await order.save();
+
+    res.json({ success: true, order });
+  } catch (error) {
+    console.error('adminUpdateOrderItems error:', error);
+    res.status(500).json({ success: false, message: error.message });
   }
 };
 
@@ -1021,19 +1077,24 @@ export const approveOrder = async (req, res) => {
 
     // Update items with prices and quantities
     let totalAmount = 0;
-    const updatedItems = items.map(item => {
+    const updatedItems = [];
+    for (const item of items) {
       const pricePerUnit = item.pricePerUnit || 0;
-      const quantity = item.quantity || 1;
-      totalAmount += pricePerUnit * quantity;
-
-      return {
+      const quantity = item.quantity || 0.01;
+      const product = await Product.findById(item.productId).select('packSize').lean();
+      const packSize = product ? extractPackSize(product.packSize) : 12;
+      const boxes = Math.floor(parseFloat(quantity) || 0);
+      const pieces = Math.round(((parseFloat(quantity) || 0) - boxes) * 100);
+      totalAmount += boxes * pricePerUnit + pieces * (pricePerUnit / packSize);
+      updatedItems.push({
         productId: item.productId,
         productCode: item.productCode,
         productName: item.productName,
         quantity: quantity,
-        pricePerUnit: pricePerUnit
-      };
-    });
+        pricePerUnit: pricePerUnit,
+        packSize: packSize
+      });
+    }
 
     order.items = updatedItems;
     order.totalAmount = totalAmount;
@@ -1984,7 +2045,7 @@ export const regenerateBillPdf = async (req, res) => {
  */
 export const adminCreateOrder = async (req, res) => {
   try {
-    const { customer, items, totalAmount, paymentMode, payment, whoCreated } = req.body;
+    const { customer, items, totalAmount, paymentMode, payment, whoCreated, description } = req.body;
 
     // Validate input
     if (!customer || !items || items.length === 0) {
@@ -2083,7 +2144,8 @@ export const adminCreateOrder = async (req, res) => {
       }
     }
 
-    // Validate stock availability
+    // Validate stock availability and build product map (used for packSize in amount calc)
+    const productMap = {};
     for (const item of items) {
       const product = await Product.findById(item.productId);
       if (!product) {
@@ -2092,6 +2154,7 @@ export const adminCreateOrder = async (req, res) => {
           message: `Product not found: ${item.productName || item.productCode}`
         });
       }
+      productMap[item.productId.toString()] = product;
       
       const available = product.quantity || 0;
       if (available < item.quantity) {
@@ -2102,8 +2165,25 @@ export const adminCreateOrder = async (req, res) => {
       }
     }
 
-    // Calculate total amount from items
-    const calculatedTotal = items.reduce((sum, item) => sum + (item.quantity * item.pricePerUnit), 0);
+    // Calculate total amount using boxes.pieces arithmetic (0.2 = 20 pieces, not 0.2 boxes)
+    let calculatedTotal = 0;
+    const orderItems = items.map(item => {
+      const product = productMap[item.productId.toString()];
+      const packSize = product ? extractPackSize(product.packSize) : 12;
+      const qty = parseFloat(item.quantity) || 0;
+      const price = item.pricePerUnit || 0;
+      const boxes = Math.floor(qty);
+      const pieces = Math.round((qty - boxes) * 100);
+      calculatedTotal += boxes * price + pieces * (price / packSize);
+      return {
+        productId: item.productId,
+        productCode: item.productCode,
+        productName: item.productName,
+        quantity: item.quantity,
+        pricePerUnit: price,
+        packSize: packSize
+      };
+    });
 
     // Create order with pre-approved status
     const order = await CounterSaleOrder.create({
@@ -2111,19 +2191,14 @@ export const adminCreateOrder = async (req, res) => {
       customerName: customerRecord.name,
       customerPhone: customerRecord.phone,
       customerType: customerRecord.customerType,
-      items: items.map(item => ({
-        productId: item.productId,
-        productCode: item.productCode,
-        productName: item.productName,
-        quantity: item.quantity,
-        pricePerUnit: item.pricePerUnit
-      })),
+      items: orderItems,
       totalAmount: calculatedTotal,
       status: 'Approved', // Auto-approved since admin is creating
       paymentStatus: paymentMode === 'Credit' ? 'Credited' : 'Pending',
       approvedBy: req.user._id,
       approvedAt: new Date(),
       whoCreated: whoCreated || null,
+      description: description || null,
       notes: `Order created by admin${customer.isNew ? ' (New Customer)' : ''}${whoCreated ? ` - By ${whoCreated}` : ''}`
     });
 
@@ -2138,9 +2213,9 @@ export const adminCreateOrder = async (req, res) => {
         const itemQuantity = parseFloat(item.quantity) || 0;
         if (itemQuantity <= 0) continue;
 
-        const product = await Product.findById(item.productId);
+        const product = productMap[item.productId.toString()] || await Product.findById(item.productId);
         if (product) {
-          const packSize = extractPackSize(product.packSize);
+          const packSize = item.packSize || extractPackSize(product.packSize);
           const previousQty = parseFloat(product.quantity) || 0;
           const newQty = subtractBoxesPieces(previousQty, itemQuantity, packSize);
           const deductPieces = boxesPiecesToTotalPieces(itemQuantity, packSize);
@@ -2375,11 +2450,11 @@ export const getAllCustomers = async (req, res) => {
         .sort({ name: 1 })
         .select('name phone customerType originalCustomerId')
         .lean(),
-      Retailer.find({ isActive: { $ne: false } })
-        .sort({ retailerName: 1 })
-        .select('retailerName phone retailerCode')
+      Retailer.find({ active: { $ne: false } })
+        .sort({ name: 1 })
+        .select('name phone')
         .lean(),
-      Wholesaler.find({ isActive: { $ne: false } })
+      Wholesaler.find({ active: { $ne: false } })
         .sort({ name: 1 })
         .select('name phone code')
         .lean()
@@ -2409,11 +2484,10 @@ export const getAllCustomers = async (req, res) => {
         .filter(r => !linkedOriginalIds.has(r._id.toString()))
         .map(r => ({
           _id: r._id,
-          name: r.retailerName,
+          name: r.name,
           phone: r.phone,
           customerType: 'Retailer',
           originalCustomerId: r._id,
-          retailerCode: r.retailerCode,
           source: 'Retailer'
         })),
       // Wholesalers - only if NOT already linked as a CounterSaleCustomer

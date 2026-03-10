@@ -13,34 +13,53 @@ const DENOMINATION_FIELDS = [
 ];
 
 // Helper: Check if input is valid partial decimal (allows "5.", "5.0", etc. while typing)
+// Limits to max 2 decimal digits since all pack sizes are < 100 (pieces are at most 2 digits)
 const isValidDecimalInput = (value) => {
   if (value === '' || value === '.') return true;
-  return /^\d*\.?\d*$/.test(value);
+  return /^\d*\.?\d{0,2}$/.test(value);
 };
 
-// Helper: Parse boxes.pieces format to ensure pieces don't exceed pack size
-const parseBoxesPieces = (value, packSize = 12) => {
-  const num = parseFloat(value);
-  if (isNaN(num)) return 0;
-  
-  const boxes = Math.floor(num);
-  const pieces = Math.round((num - boxes) * 100); // Get pieces from decimal
-  
-  // If pieces exceed pack size, convert to boxes
-  if (pieces >= packSize) {
-    const extraBoxes = Math.floor(pieces / packSize);
-    const remainingPieces = pieces % packSize;
-    return boxes + extraBoxes + (remainingPieces / 100);
-  }
-  
-  return num;
+// Helper: Parse pack size string "Pack of 40" → 40
+const parsePackSize = (packSizeStr) => {
+  if (typeof packSizeStr === 'number') return packSizeStr;
+  const match = String(packSizeStr || '').match(/\d+/);
+  return match ? parseInt(match[0], 10) : 12;
+};
+
+// Helper: Parse "boxes.pieces" string → { boxes, pieces }
+// Always pads decimal to 2 digits to match backend convention:
+// "0.2" → 20 pieces, "0.04" → 4 pieces, "1.08" → 8 pieces
+const parseBoxesPieces = (value) => {
+  const str = String(value ?? '0');
+  const parts = str.split('.');
+  const boxes = parseInt(parts[0], 10) || 0;
+  // Pad to 2 decimal digits so "2" → "20" and "04" stays "04"
+  const decStr = parts[1] !== undefined ? parts[1].padEnd(2, '0').slice(0, 2) : '';
+  const pieces = decStr ? parseInt(decStr, 10) || 0 : 0;
+  return { boxes, pieces };
+};
+
+// Helper: Calculate line amount = boxes * price + pieces * (price / packSize)
+const calcLineAmount = (qty, price, packSizeStr) => {
+  const ps = parsePackSize(packSizeStr);
+  const { boxes, pieces } = parseBoxesPieces(qty);
+  return boxes * price + pieces * (price / ps);
 };
 
 // Helper: Validate and auto-correct boxes.pieces on blur
-const validateBoxesPieces = (value, packSize = 12) => {
-  if (!value || value === '') return 0;
-  const corrected = parseBoxesPieces(parseFloat(value) || 0, packSize);
-  return corrected;
+// If pieces ≥ packSize, carry over to next box
+const validateBoxesPieces = (value, packSizeStr) => {
+  if (value === '' || value === null || value === undefined) return '';
+  const ps = parsePackSize(packSizeStr);
+  const { boxes, pieces } = parseBoxesPieces(value);
+  if (pieces >= ps) {
+    const extraBoxes = Math.floor(pieces / ps);
+    const remaining = pieces % ps;
+    const newBoxes = boxes + extraBoxes;
+  // Pad remainder to 2 digits so "1.1" isn't misread as 10 pieces
+    return remaining > 0 ? `${newBoxes}.${String(remaining).padStart(2, '0')}` : String(newBoxes);
+  }
+  return String(value);
 };
 
 const CREATOR_NAMES = ['VIPUL', 'TUSHAR', 'KAMLESH', 'DINESH', 'MAHAVIR', 'ASHOK', 'ACCOUNTANT'];
@@ -98,6 +117,7 @@ const AdminCreateOrder = ({ admin }) => {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [whoCreated, setWhoCreated] = useState('');
+  const [description, setDescription] = useState('');
 
   // Fetch customers and products on mount
   useEffect(() => {
@@ -236,7 +256,7 @@ const AdminCreateOrder = ({ admin }) => {
           quantity: '',
           pricePerUnit: customRate !== undefined ? String(customRate) : '',
           availableQuantity: product.quantity || 0,
-          packSize: product.packSize || 12
+          packSize: product.packSize || 'Pack of 12'
         }
       };
     });
@@ -258,10 +278,10 @@ const AdminCreateOrder = ({ admin }) => {
         }
         return;
       }
-      const numValue = parseFloat(value) || 0;
+      // Store as string to preserve decimal digits ("3.10" must stay "3.10", not 3.1)
       setSelectedProducts(prev => ({
         ...prev,
-        [productId]: { ...prev[productId], [field]: numValue }
+        [productId]: { ...prev[productId], [field]: String(value) }
       }));
     } else {
       // Store raw string — '0' stays '0', '' stays blank (avoids JS falsy-zero issues)
@@ -288,9 +308,8 @@ const AdminCreateOrder = ({ admin }) => {
 
   const calculateTotal = () => {
     return Object.values(selectedProducts).reduce((sum, item) => {
-      const qty = parseFloat(item.quantity) || 0;
       const price = parseFloat(item.pricePerUnit) || 0;
-      return sum + (qty * price);
+      return sum + calcLineAmount(item.quantity, price, item.packSize);
     }, 0);
   };
 
@@ -430,6 +449,7 @@ const AdminCreateOrder = ({ admin }) => {
         totalAmount,
         paymentMode,
         whoCreated: whoCreated || null,
+        description: description.trim() || null,
         payment: paymentMode === 'Cash' ? {
           type: 'Cash',
           amount: cashPayment.amount,
@@ -828,7 +848,7 @@ const AdminCreateOrder = ({ admin }) => {
                         <div className="flex-1 text-right">
                           <label className="block text-[10px] text-gray-500 mb-0.5">Amount</label>
                           <div className="py-1.5 font-medium text-gray-900 text-sm">
-                            ₹{((parseFloat(item.quantity) || 0) * (parseFloat(item.pricePerUnit) || 0)).toFixed(0)}
+                            ₹{calcLineAmount(item.quantity, parseFloat(item.pricePerUnit) || 0, item.packSize).toFixed(0)}
                           </div>
                         </div>
                       </div>
@@ -852,6 +872,26 @@ const AdminCreateOrder = ({ admin }) => {
           <div className="bg-white rounded-xl border border-gray-100 overflow-hidden">
             <div className="px-4 py-3 border-b border-gray-100 flex items-center gap-2">
               <svg className="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+              </svg>
+              <h2 className="text-sm font-semibold text-gray-900">Description</h2>
+              <span className="text-[10px] text-gray-400 ml-auto">Optional</span>
+            </div>
+            <div className="p-4">
+              <textarea
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Add a note or description for this order (will appear on the bill)..."
+                rows={3}
+                className="w-full px-3 py-2.5 bg-gray-100 border-0 rounded-lg text-sm text-gray-900 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-gray-900/10 resize-none"
+              />
+            </div>
+          </div>
+
+          {/* Order Summary Card */}
+          <div className="bg-white rounded-xl border border-gray-100 overflow-hidden">
+            <div className="px-4 py-3 border-b border-gray-100 flex items-center gap-2">
+              <svg className="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
               </svg>
               <h2 className="text-sm font-semibold text-gray-900">Summary</h2>
@@ -864,7 +904,7 @@ const AdminCreateOrder = ({ admin }) => {
               </div>
               <div className="flex justify-between text-sm">
                 <span className="text-gray-500">Total Units</span>
-                <span className="text-gray-900">{Object.values(selectedProducts).reduce((sum, p) => sum + p.quantity, 0)}</span>
+                <span className="text-gray-900">{Object.values(selectedProducts).reduce((sum, p) => sum + (parseFloat(p.quantity) || 0), 0).toFixed(2).replace(/\.00$/, '')}</span>
               </div>
               <hr className="border-gray-100" />
               <div className="flex justify-between">

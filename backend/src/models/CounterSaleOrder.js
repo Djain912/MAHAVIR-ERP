@@ -28,11 +28,15 @@ const counterSaleOrderSchema = new mongoose.Schema({
     quantity: {
       type: Number,
       required: true,
-      min: 1
+      min: 0.01
     },
     pricePerUnit: {
       type: Number,
       default: 0
+    },
+    packSize: {
+      type: Number,
+      default: 12
     }
   }],
   totalAmount: {
@@ -105,6 +109,11 @@ const counterSaleOrderSchema = new mongoose.Schema({
   notes: String,
   // Who created this bill (person name from dropdown)
   whoCreated: {
+    type: String,
+    default: null
+  },
+  // Optional description/remark for the order (shown on bill and order views)
+  description: {
     type: String,
     default: null
   },

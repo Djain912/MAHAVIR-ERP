@@ -1,4 +1,5 @@
 import * as cashCollectionService from '../services/cashCollectionService.js';
+import ManualCashEntry from '../models/ManualCashEntry.js';
 
 /**
  * Submit a new cash collection
@@ -389,6 +390,54 @@ export const getCashAllocations = async (req, res, next) => {
       success: true,
       data
     });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Create a manual cash entry (admin-added counter cash)
+ */
+export const createManualCashEntry = async (req, res, next) => {
+  try {
+    const {
+      customerName,
+      customerType,
+      driverId,
+      driverName,
+      date,
+      billNumber,
+      loadNumber,
+      amount,
+      denominations,
+      coins,
+      remarks
+    } = req.body;
+
+    if (!customerName || !date || amount === undefined || amount === null) {
+      return res.status(400).json({ success: false, message: 'customerName, date, and amount are required' });
+    }
+
+    const entry = await ManualCashEntry.create({
+      customerName,
+      customerType: customerType || 'Retailer',
+      driverId: driverId || null,
+      driverName: driverName || '',
+      date: new Date(date),
+      billNumber: billNumber || '',
+      loadNumber: loadNumber || '',
+      amount: Number(amount),
+      denominations: (denominations || []).map(d => ({
+        noteValue: Number(d.noteValue),
+        noteCount: Number(d.noteCount),
+        totalAmount: Number(d.noteValue) * Number(d.noteCount)
+      })).filter(d => d.noteValue > 0 && d.noteCount > 0),
+      coins: Number(coins) || 0,
+      remarks: remarks || '',
+      createdBy: req.user?.name || 'Admin'
+    });
+
+    res.status(201).json({ success: true, data: entry, message: 'Manual cash entry created' });
   } catch (error) {
     next(error);
   }

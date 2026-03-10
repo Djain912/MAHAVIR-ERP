@@ -67,6 +67,10 @@ const CreditManagement = () => {
   const [invoiceViewMode, setInvoiceViewMode] = useState('all'); // 'all' | 'daywise'
   const [editingAmtKey, setEditingAmtKey] = useState(null); // invoiceNumber being edited
   const [editingAmtValue, setEditingAmtValue] = useState('');
+  // Generic inline field editor (for non-amount fields)
+  const [editingField, setEditingField] = useState({ key: null, field: null, value: '' });
+  // Party ledger inline editor
+  const [editingPartyField, setEditingPartyField] = useState({ id: null, field: null, value: '' });
 
   // NEW: All Ledger Tab state
   const [allLedgerEntries, setAllLedgerEntries] = useState([]);
@@ -815,6 +819,136 @@ const CreditManagement = () => {
     }
   };
 
+  // Generic field double-click edit
+  const handleFieldDblClick = (e, inv, field, currentValue) => {
+    e.stopPropagation();
+    const pwd = window.prompt('Enter password to edit this field:');
+    if (pwd === null) return;
+    if (pwd !== 'xx') { toast.error('Incorrect password'); return; }
+    setEditingField({ key: inv.invoiceNumber, field, value: String(currentValue || '') });
+  };
+
+  const handleFieldSave = async (inv, apiField) => {
+    const { value } = editingField;
+    if (!String(value).trim()) {
+      toast.error('Value cannot be empty');
+      setEditingField({ key: null, field: null, value: '' });
+      return;
+    }
+    try {
+      await api.patch('/credit-ledger/update-invoice-field', {
+        invoiceNumber: inv.invoiceNumber,
+        field: apiField,
+        value: value.trim(),
+        password: 'xx',
+      });
+      toast.success('Field updated');
+      setEditingField({ key: null, field: null, value: '' });
+      fetchInvoiceReport();
+    } catch (err) {
+      toast.error(err?.response?.data?.message || 'Failed to update field');
+      setEditingField({ key: null, field: null, value: '' });
+    }
+  };
+
+  // Helper: renders an editable cell — shows input when active, otherwise a double-click span
+  const renderEditableCell = (inv, field, displayValue, apiField, inputType = 'text', inputWidth = 'w-28') => {
+    const isEditing = editingField.key === inv.invoiceNumber && editingField.field === field;
+    if (isEditing) {
+      return (
+        <div className="flex items-center gap-1">
+          <input
+            autoFocus
+            type={inputType}
+            value={editingField.value}
+            onChange={e => setEditingField(prev => ({ ...prev, value: e.target.value }))}
+            onKeyDown={e => { if (e.key === 'Enter') handleFieldSave(inv, apiField); if (e.key === 'Escape') setEditingField({ key: null, field: null, value: '' }); }}
+            onClick={e => e.stopPropagation()}
+            className={`${inputWidth} text-xs border border-indigo-400 rounded px-1 py-0.5 focus:outline-none focus:ring-1 focus:ring-indigo-500`}
+          />
+          <button onClick={e => { e.stopPropagation(); handleFieldSave(inv, apiField); }} className="text-green-600 font-bold text-sm hover:text-green-800" title="Save">✓</button>
+          <button onClick={e => { e.stopPropagation(); setEditingField({ key: null, field: null, value: '' }); }} className="text-red-500 font-bold text-sm hover:text-red-700" title="Cancel">✗</button>
+        </div>
+      );
+    }
+    return (
+      <span
+        onDoubleClick={e => handleFieldDblClick(e, inv, field, displayValue)}
+        title="Double-click to edit"
+        className="cursor-pointer hover:bg-yellow-100 rounded px-0.5"
+      >{displayValue || '-'}</span>
+    );
+  };
+
+  // ── Party Ledger inline-edit handlers ──────────────────────────────────────
+  const handlePartyDblClick = (e, record, field, currentValue) => {
+    e.stopPropagation();
+    const pwd = window.prompt('Enter password to edit this field:');
+    if (pwd === null) return;
+    if (pwd !== 'xx') { toast.error('Incorrect password'); return; }
+    setEditingPartyField({ id: record._id, field, value: String(currentValue ?? '') });
+  };
+
+  const handlePartyFieldSave = async (record, field) => {
+    const { value } = editingPartyField;
+    if (!String(value).trim()) {
+      toast.error('Value cannot be empty');
+      setEditingPartyField({ id: null, field: null, value: '' });
+      return;
+    }
+    try {
+      await api.patch(`/credit-management/${record._id}/admin-update`, { field, value: value.trim(), password: 'xx' });
+      toast.success('Updated successfully');
+      setEditingPartyField({ id: null, field: null, value: '' });
+      fetchCreditRecords();
+    } catch (err) {
+      toast.error(err?.response?.data?.message || 'Failed to update');
+      setEditingPartyField({ id: null, field: null, value: '' });
+    }
+  };
+
+  const renderPartyCell = (record, field, displayValue, inputType = 'text', inputWidth = 'w-28', options = null) => {
+    const isEditing = editingPartyField.id === record._id && editingPartyField.field === field;
+    if (isEditing) {
+      return (
+        <div className="flex items-center gap-1">
+          {options ? (
+            <select
+              autoFocus
+              value={editingPartyField.value}
+              onChange={e => setEditingPartyField(prev => ({ ...prev, value: e.target.value }))}
+              onKeyDown={e => { if (e.key === 'Enter') handlePartyFieldSave(record, field); if (e.key === 'Escape') setEditingPartyField({ id: null, field: null, value: '' }); }}
+              onClick={e => e.stopPropagation()}
+              className="text-xs border border-indigo-400 rounded px-1 py-0.5 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+            >
+              {options.map(o => <option key={o} value={o}>{o}</option>)}
+            </select>
+          ) : (
+            <input
+              autoFocus
+              type={inputType}
+              value={editingPartyField.value}
+              onChange={e => setEditingPartyField(prev => ({ ...prev, value: e.target.value }))}
+              onKeyDown={e => { if (e.key === 'Enter') handlePartyFieldSave(record, field); if (e.key === 'Escape') setEditingPartyField({ id: null, field: null, value: '' }); }}
+              onClick={e => e.stopPropagation()}
+              className={`${inputWidth} text-xs border border-indigo-400 rounded px-1 py-0.5 focus:outline-none focus:ring-1 focus:ring-indigo-500`}
+            />
+          )}
+          <button onClick={e => { e.stopPropagation(); handlePartyFieldSave(record, field); }} className="text-green-600 font-bold text-sm hover:text-green-800" title="Save">✓</button>
+          <button onClick={e => { e.stopPropagation(); setEditingPartyField({ id: null, field: null, value: '' }); }} className="text-red-500 font-bold text-sm hover:text-red-700" title="Cancel">✗</button>
+        </div>
+      );
+    }
+    return (
+      <span
+        onDoubleClick={e => handlePartyDblClick(e, record, field, displayValue)}
+        title="Double-click to edit"
+        className="cursor-pointer hover:bg-yellow-100 rounded px-0.5"
+      >{displayValue ?? '-'}</span>
+    );
+  };
+  // ── End Party Ledger inline-edit handlers ────────────────────────────────────
+
   // NEW: Process payment
   const handleProcessPayment = async () => {
     try {
@@ -1236,7 +1370,7 @@ const CreditManagement = () => {
                                   title="View invoice ledger"
                                 >{inv.invoiceNumber} →</button>
                               </td>
-                              <td className="px-2 py-1.5 text-xs font-medium">{inv.customerName}</td>
+                              <td className="px-2 py-1.5 text-xs font-medium">{renderEditableCell(inv, 'customerName', inv.customerName, 'customerName', 'text', 'w-24')}</td>
                               <td className="px-2 py-1.5 text-xs text-right text-slate-600 font-bold">
                                 {editingAmtKey === inv.invoiceNumber ? (
                                   <div className="flex items-center justify-end gap-1">
@@ -1272,7 +1406,7 @@ const CreditManagement = () => {
                                   <span className="px-1.5 py-0.5 text-[10px] font-bold bg-red-100 text-red-800">DUE</span>
                                 )}
                               </td>
-                              <td className="px-2 py-1.5 text-xs text-center text-slate-600">{inv.salesmanName}</td>
+                              <td className="px-2 py-1.5 text-xs text-center text-slate-600">{renderEditableCell(inv, 'salesmanName', inv.salesmanName, 'driverName', 'text', 'w-20')}</td>
                               <td className="px-2 py-1.5 text-center">
                                 {(parseFloat(inv.balanceAmount) || 0) > 0 && (
                                   <button
@@ -1283,7 +1417,7 @@ const CreditManagement = () => {
                                   </button>
                                 )}
                               </td>
-                              <td className="px-2 py-1.5 text-xs text-center text-slate-600">{inv.managerName || '-'}</td>
+                              <td className="px-2 py-1.5 text-xs text-center text-slate-600">{renderEditableCell(inv, 'managerName', inv.managerName || '-', 'managerName', 'text', 'w-24')}</td>
                               <td className="px-2 py-1.5 text-center">
                                 <button
                                   onClick={(e) => { e.stopPropagation(); navigator.clipboard.writeText(`${inv.customerName}\t${inv.salesmanName || ''}\t${inv.managerName || ''}\t${inv.invoiceNumber || ''}`); }}
@@ -1335,7 +1469,7 @@ const CreditManagement = () => {
                           className={`border-b border-slate-200 ${idx % 2 === 0 ? 'bg-white' : 'bg-slate-50'}`}
                         >
                           <td className="px-3 py-2 text-xs text-slate-600">
-                            {inv.date ? new Date(inv.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '-'}
+                            {renderEditableCell(inv, 'date', inv.date ? new Date(inv.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '-', 'createdAt', 'date', 'w-28')}
                           </td>
                           <td className="px-3 py-2 text-xs font-mono font-bold text-blue-600">
                             <button
@@ -1344,7 +1478,7 @@ const CreditManagement = () => {
                               title="View invoice ledger"
                             >{inv.invoiceNumber} →</button>
                           </td>
-                          <td className="px-3 py-2 text-xs font-medium text-slate-700">{inv.customerName}</td>
+                          <td className="px-3 py-2 text-xs font-medium text-slate-700">{renderEditableCell(inv, 'customerName', inv.customerName, 'customerName')}</td>
                           <td className="px-3 py-2 text-xs text-right font-bold text-slate-600">
                             {editingAmtKey === inv.invoiceNumber ? (
                               <div className="flex items-center justify-end gap-1">
@@ -1380,15 +1514,9 @@ const CreditManagement = () => {
                               <span className="px-2 py-0.5 text-xs font-bold bg-red-100 text-red-800 border border-red-300">DUE</span>
                             )}
                           </td>
-                          <td className="px-3 py-2 text-xs text-center text-slate-600">{inv.salesmanName}</td>
-                          <td className="px-3 py-2 text-xs text-center text-slate-600">{inv.managerName || '-'}</td>
-                          <td className="px-3 py-2 text-center">
-                            <span className={`px-2 py-0.5 text-xs font-bold ${
-                              inv.customerType === 'Retailer' ? 'bg-slate-100 text-slate-700 border border-slate-200' : 'bg-slate-100 text-slate-800 border border-slate-200 rounded'
-                            }`}>
-                              {inv.customerType}
-                            </span>
-                          </td>
+                          <td className="px-3 py-2 text-xs text-center text-slate-600">{renderEditableCell(inv, 'salesmanName', inv.salesmanName, 'driverName')}</td>
+                          <td className="px-3 py-2 text-xs text-center text-slate-600">{renderEditableCell(inv, 'managerName', inv.managerName || '-', 'managerName')}</td>
+                          <td className="px-3 py-2 text-center">{renderEditableCell(inv, 'customerType', inv.customerType, 'customerType', 'text', 'w-20')}</td>
                           <td className="px-3 py-2 text-center">
                             {(parseFloat(inv.balanceAmount) || 0) > 0 && (
                               <button
@@ -1567,30 +1695,41 @@ const CreditManagement = () => {
                   <tr key={record._id} className="border-b border-slate-200 hover:bg-indigo-50 transition-colors">
                     <td className="px-3 py-2">
                       <div>
-                        <p className="text-xs font-bold text-slate-700">{record.partyName}</p>
+                        <p className="text-xs font-bold text-slate-700">
+                          {renderPartyCell(record, 'partyName', record.partyName, 'text', 'w-36')}
+                        </p>
                         <p className="text-xs text-slate-500">{record.partyCode}</p>
                       </div>
                     </td>
                     <td className="px-3 py-2">
-                      <span className={`px-2 py-0.5 text-xs font-bold ${
-                        record.partyType === 'Retailer' 
-                          ? 'bg-slate-100 text-slate-700 border border-slate-200' 
-                          : record.partyType === 'Counter Sale'
-                            ? 'bg-orange-100 text-orange-800 border border-orange-300'
-                            : 'bg-slate-100 text-slate-800 border border-slate-200 rounded'
-                      }`}>
-                        {record.partyType}
-                      </span>
+                      {editingPartyField.id === record._id && editingPartyField.field === 'partyType'
+                        ? renderPartyCell(record, 'partyType', record.partyType, 'text', 'w-28', ['Retailer', 'Wholesaler', 'Other'])
+                        : <span
+                            onDoubleClick={e => handlePartyDblClick(e, record, 'partyType', record.partyType)}
+                            title="Double-click to edit"
+                            className={`cursor-pointer px-2 py-0.5 text-xs font-bold hover:bg-yellow-100 rounded ${
+                              record.partyType === 'Retailer'
+                                ? 'bg-slate-100 text-slate-700 border border-slate-200'
+                                : record.partyType === 'Counter Sale'
+                                  ? 'bg-orange-100 text-orange-800 border border-orange-300'
+                                  : 'bg-slate-100 text-slate-800 border border-slate-200'
+                            }`}
+                          >{record.partyType}</span>
+                      }
                     </td>
                     {/* <td className="px-3 py-2 text-xs text-right text-gray-700">₹{(record.creditLimit || 0).toLocaleString('en-IN')}</td> */}
-                    <td className="px-3 py-2 text-xs font-bold text-right text-slate-600 whitespace-nowrap">₹{(record.totalCreditGiven || 0).toLocaleString('en-IN')}</td>
-                    <td className="px-3 py-2 text-xs font-bold text-right text-slate-800 whitespace-nowrap">₹{(record.totalPaymentReceived || 0).toLocaleString('en-IN')}</td>
+                    <td className="px-3 py-2 text-xs font-bold text-right text-slate-600 whitespace-nowrap">
+                      ₹{renderPartyCell(record, 'totalCreditGiven', (record.totalCreditGiven || 0).toLocaleString('en-IN'), 'number', 'w-24')}
+                    </td>
+                    <td className="px-3 py-2 text-xs font-bold text-right text-slate-800 whitespace-nowrap">
+                      ₹{renderPartyCell(record, 'totalPaymentReceived', (record.totalPaymentReceived || 0).toLocaleString('en-IN'), 'number', 'w-24')}
+                    </td>
                     <td className="px-3 py-2 text-right">
                       <div className="inline-flex flex-col items-end">
                         <span className={`text-sm font-bold whitespace-nowrap ${
                           record.outstandingBalance > 0 ? 'text-red-600' : 'text-emerald-600'
                         }`}>
-                          ₹{(record.outstandingBalance || 0).toLocaleString('en-IN')}
+                          ₹{renderPartyCell(record, 'outstandingBalance', (record.outstandingBalance || 0).toLocaleString('en-IN'), 'number', 'w-24')}
                         </span>
                         {(record.advanceBalance || 0) > 0 && (
                           <div className="text-[10px] font-bold text-emerald-600 bg-emerald-50 border border-emerald-300 px-1 py-0.5 mt-0.5 rounded whitespace-nowrap">

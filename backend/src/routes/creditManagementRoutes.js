@@ -26,5 +26,6 @@ router.post('/get-or-create', authorize('Admin', 'Supervisor', 'Driver'), credit
 router.get('/', authorize('Admin', 'Supervisor', 'Driver'), creditController.getAllCreditRecords);
 router.get('/:id', authorize('Admin', 'Supervisor', 'Driver'), creditController.getCreditRecordById);
 router.put('/:id/credit-limit', authorize('Admin', 'Supervisor'), creditController.updateCreditLimit);
+router.patch('/:id/admin-update', authorize('Admin', 'Supervisor'), creditController.adminUpdateCreditRecord);
 
 export default router;

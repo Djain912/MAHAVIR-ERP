@@ -50,6 +50,12 @@ router.get('/cash-allocations',
   cashCollectionController.getCashAllocations
 );
 
+// Create a manual cash entry (admin counter cash)
+router.post('/manual-cash-entry',
+  authorize('Admin', 'Supervisor'),
+  cashCollectionController.createManualCashEntry
+);
+
 // Denomination adjustment (swap notes, same total)
 router.post('/denomination-adjustment',
   authorize('Admin', 'Supervisor'),

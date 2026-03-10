@@ -17,6 +17,7 @@ import * as creditManagementService from './creditManagementService.js';
 import { createLedgerEntry } from './creditLedgerService.js';
 import { boxesPiecesToTotalPieces, totalPiecesToBoxesPieces } from './stockService.js';
 import DenominationAdjustment from '../models/DenominationAdjustment.js';
+import ManualCashEntry from '../models/ManualCashEntry.js';
 
 /**
  * Generate a unique auto-invoice number in the format INV-DDMMYY-NNN.
@@ -2031,7 +2032,10 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
         isCreditReceivedFullySegregated && isBounceReceivedFullySegregated) {
       updateData.segregationStatus = 'Fully Segregated';
       updateData.segregatedBy = updatedBy;
-      updateData.segregatedAt = new Date();
+      // Preserve the original segregatedAt date — only set it if this is the first time
+      if (!collection.segregatedAt) {
+        updateData.segregatedAt = new Date();
+      }
       console.log('✅ Setting status to: Fully Segregated');
     } else if (cashAllocated > 0 || chequeAllocated > 0 || creditAllocated > 0 || 
                creditReceivedAllocated > 0 || bounceReceivedAllocated > 0) {
@@ -4441,6 +4445,55 @@ export const getCashAllocations = async (filters = {}) => {
 
   }
   
+  // ===== MANUAL CASH ENTRIES (admin-added counter cash) =====
+  try {
+    const manualQuery = {};
+    if (filters.driverId) manualQuery.driverId = filters.driverId;
+    if (filters.startDate || filters.endDate) {
+      manualQuery.date = {};
+      if (filters.startDate) manualQuery.date.$gte = new Date(filters.startDate);
+      if (filters.endDate) {
+        const ed = new Date(filters.endDate);
+        ed.setHours(23, 59, 59, 999);
+        manualQuery.date.$lte = ed;
+      }
+    }
+    const manualEntries = await ManualCashEntry.find(manualQuery).lean();
+    for (const entry of manualEntries) {
+      allCashItems.push({
+        id: `manual-entry-${entry._id}`,
+        collectionId: entry._id.toString(),
+        driverId: entry.driverId?.toString() || null,
+        driverName: entry.driverName || 'Admin',
+        date: entry.date,
+        collectionDate: entry.date,
+        customerName: entry.customerName,
+        customerPhone: '',
+        customerType: entry.customerType || 'Counter',
+        amount: entry.amount,
+        denominations: (entry.denominations || []).map(d => ({
+          noteValue: d.noteValue,
+          noteCount: d.noteCount,
+          totalAmount: d.noteValue * d.noteCount
+        })),
+        coins: entry.coins || 0,
+        billNumber: entry.billNumber || '',
+        pickListNumber: '',
+        loadNumber: entry.loadNumber || '',
+        remarks: entry.remarks || 'Manual Counter Cash Entry',
+        isSegregated: true,
+        status: 'Manual Entry',
+        isManualEntry: true,
+        source: 'ManualEntry'
+      });
+      totalCashAllocated += entry.amount;
+      segregatedCount++;
+    }
+    console.log(`📊 getCashAllocations: +${manualEntries.length} manual cash entries`);
+  } catch (manualErr) {
+    console.error('⚠️ Error fetching manual cash entries:', manualErr.message);
+  }
+
   // Calculate denomination totals from all items
   const denominationTotals = {};
   let totalCoins = 0;

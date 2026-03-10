@@ -10,6 +10,7 @@ import {
   cancelOrder,
   getAllOrders,
   approveOrder,
+  adminUpdateOrderItems,
   markOrderPaid,
   getCounterSaleStats,
   adminLogin,
@@ -40,6 +41,7 @@ router.get('/admin/orders', authenticate, authorize('Admin', 'Supervisor'), getA
 router.get('/admin/orders/:id', authenticate, authorize('Admin', 'Supervisor'), getOrderById);
 router.post('/admin/orders/create', authenticate, authorize('Admin', 'Supervisor'), adminCreateOrder);
 router.post('/admin/orders/:id/approve', authenticate, authorize('Admin', 'Supervisor'), approveOrder);
+router.put('/admin/orders/:id/items', authenticate, authorize('Admin', 'Supervisor'), adminUpdateOrderItems);
 router.post('/admin/orders/:id/payment', authenticate, authorize('Admin', 'Supervisor', 'Cashier'), markOrderPaid);
 // Credit payment uses the same markOrderPaid function - it handles both initial payments and credit recovery
 router.post('/admin/orders/:id/credit-payment', authenticate, authorize('Admin', 'Supervisor', 'Cashier'), markOrderPaid);

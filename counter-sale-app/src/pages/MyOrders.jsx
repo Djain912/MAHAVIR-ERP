@@ -137,7 +137,8 @@ const MyOrders = ({ user, onLogout }) => {
             {filteredOrders.map(order => {
               const status = getStatusConfig(order);
               const isExpanded = expandedOrder === order._id;
-              const totalItems = order.items.reduce((sum, item) => sum + item.quantity, 0);
+              const totalItems = order.items.reduce((sum, item) => sum + (parseFloat(item.quantity) || 0), 0);
+              const totalItemsDisplay = totalItems % 1 === 0 ? String(totalItems) : totalItems.toFixed(2);
               
               return (
                 <div 
@@ -164,7 +165,7 @@ const MyOrders = ({ user, onLogout }) => {
                             })}
                           </span>
                           <span>•</span>
-                          <span>{totalItems} item{totalItems !== 1 ? 's' : ''}</span>
+                          <span>{totalItemsDisplay} item{totalItems !== 1 ? 's' : ''}</span>
                         </div>
                       </div>
                       <div className="flex items-center gap-2">
@@ -184,6 +185,15 @@ const MyOrders = ({ user, onLogout }) => {
                   {/* Expanded Content */}
                   {isExpanded && (
                     <div className="border-t border-gray-100">
+                      {/* Description (if any) */}
+                      {order.description && (
+                        <div className="px-3.5 py-2.5 bg-amber-50 flex items-start gap-2 border-b border-gray-100">
+                          <svg className="w-3.5 h-3.5 text-amber-500 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                          </svg>
+                          <p className="text-xs text-gray-700">{order.description}</p>
+                        </div>
+                      )}
                       {/* Items List */}
                       <div className="px-3.5 py-2.5 bg-gray-50/50">
                         {order.items.map((item, idx) => (
@@ -195,13 +205,22 @@ const MyOrders = ({ user, onLogout }) => {
                               )}
                             </div>
                             <div className="text-right flex-shrink-0">
-                              {order.status === 'Approved' && item.pricePerUnit ? (
-                                <>
-                                  <p className="text-sm font-medium text-gray-900">₹{(item.pricePerUnit * item.quantity).toFixed(0)}</p>
-                                  <p className="text-[10px] text-gray-400">₹{item.pricePerUnit} × {item.quantity}</p>
-                                </>
-                              ) : (
-                                <p className="text-sm text-gray-600">×{item.quantity}</p>
+                              {order.status === 'Approved' && item.pricePerUnit ? (() => {
+                                const qty = parseFloat(item.quantity) || 0;
+                                const price = item.pricePerUnit || 0;
+                                const packSz = item.packSize || 12;
+                                const boxes = Math.floor(qty);
+                                const pieces = Math.round((qty - boxes) * 100);
+                                const amount = boxes * price + pieces * (price / packSz);
+                                const qtyDisplay = qty % 1 === 0 ? String(qty) : qty.toFixed(2);
+                                return (
+                                  <>
+                                    <p className="text-sm font-medium text-gray-900">₹{amount.toFixed(0)}</p>
+                                    <p className="text-[10px] text-gray-400">₹{price} × {qtyDisplay}</p>
+                                  </>
+                                );
+                              })() : (
+                                <p className="text-sm text-gray-600">×{(() => { const q = parseFloat(item.quantity) || 0; return q % 1 === 0 ? String(q) : q.toFixed(2); })()}</p>
                               )}
                             </div>
                           </div>

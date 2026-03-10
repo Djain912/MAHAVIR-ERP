@@ -73,6 +73,7 @@ const BANK_NAMES = [
   'HDFC Bank',
   'ICICI Bank',
   'Indian Bank',
+  'Indian Overseas Bank',
   'Kotak Mahindra Bank',
   'Mumbai District Central Co-op Bank Ltd.',
   'Punjab National Bank',
@@ -2144,6 +2145,17 @@ const CollectionDetails = () => {
       return;
     }
 
+    // Validate amount does not exceed the invoice/bill balance
+    const invoiceMax = !useCounterSaleBillSearch && selectedInvoice
+      ? selectedInvoice.balanceAmount
+      : useCounterSaleBillSearch && selectedCounterSaleBill
+        ? selectedCounterSaleBill.totalAmount
+        : null;
+    if (invoiceMax !== null && totalAmount > invoiceMax) {
+      toast.error(`Amount ₹${totalAmount.toLocaleString()} exceeds invoice balance ₹${invoiceMax.toLocaleString()}`);
+      return;
+    }
+
     // Auto-set shopType if not set (for manually typed shop names)
     // Default to Retailer for credit recovery
     let shopType = creditReceivedForm.shopType;
@@ -2200,9 +2212,13 @@ const CollectionDetails = () => {
     }
 
     // Only count allocations from the same pool
+    // For legacy entries without searchMode, fall back to billReference.section to determine pool
+    const isCounterSaleAllocation = (a) =>
+      a.searchMode === 'counterSale' ||
+      (!a.searchMode && (a.billReference?.section === 'counterSales' || a.billReference?.type === 'Counter'));
     const samePoolAllocations = useCounterSaleBillSearch
-      ? creditReceivedAllocations.filter(a => a.searchMode === 'counterSale')
-      : creditReceivedAllocations.filter(a => a.searchMode !== 'counterSale');
+      ? creditReceivedAllocations.filter(a => isCounterSaleAllocation(a))
+      : creditReceivedAllocations.filter(a => !isCounterSaleAllocation(a));
 
     const allocatedCash = samePoolAllocations.reduce((sum, item) => sum + parseFloat(item.cashAmount || 0), 0);
     const allocatedCheque = samePoolAllocations.reduce((sum, item) => sum + parseFloat(item.chequeAmount || 0), 0);
@@ -3079,7 +3095,11 @@ const CollectionDetails = () => {
         // Show confirmation that draft was cleared
         console.log('[ServerDraft] All data saved and draft cleared - ready for new settlement');
         
-        navigate('/driver-collections');
+        // Navigate back preserving the original collection date so the list filter stays on the right day
+        const originalDate = collection.collectionDate
+          ? new Date(collection.collectionDate).toLocaleDateString('en-CA')
+          : new Date().toLocaleDateString('en-CA');
+        navigate('/driver-collections', { state: { filterDate: originalDate } });
       } else {
         toast.error(response.message || 'Failed to save allocations');
       }
@@ -3674,13 +3694,15 @@ const CollectionDetails = () => {
       <div className="mb-3 bg-white border border-slate-200 rounded-lg shadow-sm overflow-hidden">
         <div className="bg-slate-800 text-white px-3 py-1.5 text-xs font-bold flex justify-between items-center">
           <span>COLLECTION BREAKDOWN & BIFURCATION STATUS</span>
-          <button
-            onClick={initializeEditSourceForm}
-            className="flex items-center gap-1 px-2 py-0.5 bg-white text-slate-800 text-xs rounded hover:bg-slate-100"
-            title="Edit source amounts"
-          >
-            <FaEdit className="text-xs" /> Edit Source
-          </button>
+          {!isAlreadySegregated && (
+            <button
+              onClick={initializeEditSourceForm}
+              className="flex items-center gap-1 px-2 py-0.5 bg-white text-slate-800 text-xs rounded hover:bg-slate-100"
+              title="Edit source amounts"
+            >
+              <FaEdit className="text-xs" /> Edit Source
+            </button>
+          )}
         </div>
         <div className="p-2">
           {/* Picklist Section */}
@@ -4728,7 +4750,14 @@ const CollectionDetails = () => {
                         <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Cash Amount *</label>
                         <input type="number" min="0" step="0.01"
                           value={creditReceivedForm.cashAmount || ''}
-                          onChange={(e) => setCreditReceivedForm({ ...creditReceivedForm, cashAmount: e.target.value, chequeAmount: '', chequeNumber: '', chequeDate: '', bankName: '' })}
+                          onChange={(e) => {
+                            const maxVal = !useCounterSaleBillSearch && selectedInvoice ? selectedInvoice.balanceAmount
+                              : useCounterSaleBillSearch && selectedCounterSaleBill ? selectedCounterSaleBill.totalAmount
+                              : undefined;
+                            const val = e.target.value;
+                            if (maxVal !== undefined && parseFloat(val) > maxVal) return;
+                            setCreditReceivedForm({ ...creditReceivedForm, cashAmount: val, chequeAmount: '', chequeNumber: '', chequeDate: '', bankName: '' });
+                          }}
                           onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddCreditReceived)}
                           className="w-full border border-green-300 rounded-lg px-2 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                           placeholder="₹ Amount" autoFocus />
@@ -4779,7 +4808,14 @@ const CollectionDetails = () => {
                         <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Amount *</label>
                         <input type="number" min="0" step="0.01"
                           value={creditReceivedForm.chequeAmount}
-                          onChange={(e) => setCreditReceivedForm({ ...creditReceivedForm, chequeAmount: e.target.value, cashAmount: '' })}
+                          onChange={(e) => {
+                            const maxVal = !useCounterSaleBillSearch && selectedInvoice ? selectedInvoice.balanceAmount
+                              : useCounterSaleBillSearch && selectedCounterSaleBill ? selectedCounterSaleBill.totalAmount
+                              : undefined;
+                            const val = e.target.value;
+                            if (maxVal !== undefined && parseFloat(val) > maxVal) return;
+                            setCreditReceivedForm({ ...creditReceivedForm, chequeAmount: val, cashAmount: '' });
+                          }}
                           onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddCreditReceived)}
                           className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                           placeholder="₹" />

@@ -1356,6 +1356,154 @@ export default function CashCollectionScreenV2({ route, navigation }) {
           </View>
         )}
 
+        {/* Cash Denominations - Hidden for Counter tab (only bill cancel matters) */}
+        {!isCommonTab && activeTab !== 'CounterSales' && (
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Cash Denominations</Text>
+          
+          {DENOMINATIONS.map((denom, index) => {
+            const denominationData = section.denominations[index];
+            return (
+              <View key={denom.value} style={styles.denominationRow}>
+                <View style={styles.denominationLabel}>
+                  <Text style={styles.denominationText}>{denom.label}</Text>
+                </View>
+                <TextInput
+                  style={styles.denominationInput}
+                  placeholder="0"
+                  keyboardType="number-pad"
+                  value={denominationData?.count > 0 ? denominationData.count.toString() : ''}
+                  onChangeText={(text) => updateDenomination(index, text)}
+                />
+                <Text style={styles.denominationTotal}>
+                  ₹{formatCurrency(denominationData?.total || 0)}
+                </Text>
+              </View>
+            );
+          })}
+          
+          {/* Coins */}
+          <View style={styles.coinsSection}>
+            <Text style={styles.coinsLabel}>Coins (₹1 + ₹2 + ₹5)</Text>
+            <TextInput
+              style={styles.coinsInput}
+              placeholder="Enter total coins amount"
+              keyboardType="numeric"
+              value={section.coins?.toString() || ''}
+              onChangeText={updateCoins}
+            />
+          </View>
+          
+          <View style={styles.totalRow}>
+            <Text style={styles.totalLabel}>Total Cash:</Text>
+            <Text style={styles.totalValue}>₹{formatCurrency(sectionTotals.cashTotal)}</Text>
+          </View>
+        </View>
+        )}
+
+        {/* Daily Expenses - Picklist tab */}
+        {activeTab === 'Picklist' && (
+        <View style={[styles.card, { borderLeftColor: '#DC2626', borderLeftWidth: 4 }]}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+            <Text style={styles.cardTitle}>Daily Expenses</Text>
+            <TouchableOpacity
+              onPress={() => setShowAddExpenseModal(true)}
+              style={{ backgroundColor: '#DC2626', paddingHorizontal: 24, paddingVertical: 14, borderRadius: 8 }}
+            >
+              <Text style={{ color: '#fff', fontSize: 16, fontWeight: '800' }}>+ Add Expense</Text>
+            </TouchableOpacity>
+          </View>
+          {expenses.length > 0 ? (
+            <View>
+              {expenses.map((expense) => (
+                <View
+                  key={expense.id}
+                  style={{
+                    flexDirection: 'row',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    backgroundColor: '#FEF2F2',
+                    padding: 10,
+                    marginBottom: 6,
+                    borderRadius: 6,
+                    borderLeftWidth: 3,
+                    borderLeftColor: '#DC2626'
+                  }}
+                >
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 13, fontWeight: '600', color: '#000' }}>{expense.category}</Text>
+                    {expense.description ? (
+                      <Text style={{ fontSize: 11, color: '#666', marginTop: 2 }}>{expense.description}</Text>
+                    ) : null}
+                  </View>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                    <Text style={{ fontSize: 14, fontWeight: '700', color: '#DC2626' }}>₹{formatCurrency(expense.amount)}</Text>
+                    <TouchableOpacity onPress={() => handleRemoveExpense(expense.id)} style={{ padding: 4 }}>
+                      <Text style={{ color: '#EF4444', fontSize: 16, fontWeight: '700' }}>✕</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              ))}
+              <View style={styles.totalRow}>
+                <Text style={styles.totalLabel}>Total Expenses:</Text>
+                <Text style={[styles.totalValue, { color: '#DC2626' }]}>₹{formatCurrency(getTotalExpenseAmount())}</Text>
+              </View>
+            </View>
+          ) : (
+            <View style={{ backgroundColor: '#FEF2F2', padding: 16, borderRadius: 8, alignItems: 'center', borderWidth: 1, borderColor: '#FECACA' }}>
+              <Text style={{ color: '#DC2626', fontSize: 13 }}>No expenses added yet</Text>
+              <Text style={{ color: '#9CA3AF', fontSize: 11, marginTop: 4 }}>Tap "+ Add Expense" above to record daily expenses</Text>
+            </View>
+          )}
+        </View>
+        )}
+
+        {/* Cheque Amount (SIMPLIFIED - only amount) - Hidden for Counter tab */}
+        {!isCommonTab && activeTab !== 'CounterSales' && (
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Settlement Cheque</Text>
+          <Text style={styles.subtitle}>Enter total settlement cheque amount</Text>
+          
+          <TextInput
+            style={styles.input}
+            placeholder="₹0"
+            keyboardType="numeric"
+            value={section.chequeAmount > 0 ? section.chequeAmount.toString() : ''}
+            onChangeText={updateChequeAmount}
+          />
+          
+          {sectionTotals.chequeTotal > 0 && (
+            <View style={styles.totalRow}>
+              <Text style={styles.totalLabel}>Cheque Total:</Text>
+              <Text style={[styles.totalValue, { color: '#3B82F6' }]}>₹{formatCurrency(sectionTotals.chequeTotal)}</Text>
+            </View>
+          )}
+        </View>
+        )}
+
+        {/* Credit Amount (SIMPLIFIED - only amount) - Only for Picklist tab */}
+        {activeTab === 'Picklist' && (
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Credit Given</Text>
+          <Text style={styles.subtitle}>Enter total credit amount given</Text>
+          
+          <TextInput
+            style={styles.input}
+            placeholder="₹0"
+            keyboardType="numeric"
+            value={section.creditAmount > 0 ? section.creditAmount.toString() : ''}
+            onChangeText={updateCreditAmount}
+          />
+          
+          {sectionTotals.creditTotal > 0 && (
+            <View style={styles.totalRow}>
+              <Text style={styles.totalLabel}>Credit Total:</Text>
+              <Text style={[styles.totalValue, { color: '#F59E0B' }]}>₹{formatCurrency(sectionTotals.creditTotal)}</Text>
+            </View>
+          )}
+        </View>
+        )}
+
         {/* Bill Cancel Items - DIFFERENT UI FOR PICKLIST vs COUNTER SALES */}
         {!isCommonTab && activeTab === 'Picklist' && (
         <View style={styles.card}>
@@ -1539,97 +1687,6 @@ export default function CashCollectionScreenV2({ route, navigation }) {
             <View style={styles.totalRow}>
               <Text style={styles.totalLabel}>Total Cancelled:</Text>
               <Text style={[styles.totalValue, { color: '#DC2626' }]}>₹{formatCurrency(sectionTotals.cancelTotal)}</Text>
-            </View>
-          )}
-        </View>
-        )}
-
-        {/* Cash Denominations - Hidden for Counter tab (only bill cancel matters) */}
-        {!isCommonTab && activeTab !== 'CounterSales' && (
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Cash Denominations</Text>
-          
-          {DENOMINATIONS.map((denom, index) => {
-            const denominationData = section.denominations[index];
-            return (
-              <View key={denom.value} style={styles.denominationRow}>
-                <View style={styles.denominationLabel}>
-                  <Text style={styles.denominationText}>{denom.label}</Text>
-                </View>
-                <TextInput
-                  style={styles.denominationInput}
-                  placeholder="0"
-                  keyboardType="number-pad"
-                  value={denominationData?.count > 0 ? denominationData.count.toString() : ''}
-                  onChangeText={(text) => updateDenomination(index, text)}
-                />
-                <Text style={styles.denominationTotal}>
-                  ₹{formatCurrency(denominationData?.total || 0)}
-                </Text>
-              </View>
-            );
-          })}
-          
-          {/* Coins */}
-          <View style={styles.coinsSection}>
-            <Text style={styles.coinsLabel}>Coins (₹1 + ₹2 + ₹5)</Text>
-            <TextInput
-              style={styles.coinsInput}
-              placeholder="Enter total coins amount"
-              keyboardType="numeric"
-              value={section.coins?.toString() || ''}
-              onChangeText={updateCoins}
-            />
-          </View>
-          
-          <View style={styles.totalRow}>
-            <Text style={styles.totalLabel}>Total Cash:</Text>
-            <Text style={styles.totalValue}>₹{formatCurrency(sectionTotals.cashTotal)}</Text>
-          </View>
-        </View>
-        )}
-
-        {/* Cheque Amount (SIMPLIFIED - only amount) - Hidden for Counter tab */}
-        {!isCommonTab && activeTab !== 'CounterSales' && (
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Settlement Cheque</Text>
-          <Text style={styles.subtitle}>Enter total settlement cheque amount</Text>
-          
-          <TextInput
-            style={styles.input}
-            placeholder="₹0"
-            keyboardType="numeric"
-            value={section.chequeAmount > 0 ? section.chequeAmount.toString() : ''}
-            onChangeText={updateChequeAmount}
-          />
-          
-          {sectionTotals.chequeTotal > 0 && (
-            <View style={styles.totalRow}>
-              <Text style={styles.totalLabel}>Cheque Total:</Text>
-              <Text style={[styles.totalValue, { color: '#3B82F6' }]}>₹{formatCurrency(sectionTotals.chequeTotal)}</Text>
-            </View>
-          )}
-        </View>
-        )}
-
-        {/* Credit Amount (SIMPLIFIED - only amount) - Only for Picklist tab */}
-        {activeTab === 'Picklist' && (
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Credit Given</Text>
-          <Text style={styles.subtitle}>Enter total credit amount given</Text>
-          
-          <TextInput
-            style={styles.input}
-            placeholder="₹0"
-            keyboardType="numeric"
-            value={section.creditAmount > 0 ? section.creditAmount.toString() : ''}
-            onChangeText={updateCreditAmount}
-          />
-          
-          {sectionTotals.creditTotal > 0 && (
-            <View style={styles.totalRow}>
-              <Text style={styles.totalLabel}>Credit Total:</Text>
-              <Text style={[styles.totalValue, { color: '#F59E0B' }]}>₹{formatCurrency(sectionTotals.creditTotal)}</Text>
             </View>
           )}
         </View>
@@ -1886,67 +1943,6 @@ export default function CashCollectionScreenV2({ route, navigation }) {
             )}
           </View>
           )}
-
-          {/* Daily Expenses - Multiple with Categories */}
-          <View style={styles.commonFieldGroup}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-              <Text style={styles.commonFieldLabel}>Daily Expenses</Text>
-              <TouchableOpacity 
-                onPress={() => setShowAddExpenseModal(true)}
-                style={{ backgroundColor: '#000', paddingHorizontal: 20, paddingVertical: 12, borderRadius: 8 }}
-              >
-                <Text style={{ color: '#fff', fontSize: 15, fontWeight: '700' }}>+ Add Expense</Text>
-              </TouchableOpacity>
-            </View>
-            
-            {/* Expense List */}
-            {expenses.length > 0 ? (
-              <View style={{ marginBottom: 8 }}>
-                {expenses.map((expense, index) => (
-                  <View 
-                    key={expense.id} 
-                    style={{ 
-                      flexDirection: 'row', 
-                      justifyContent: 'space-between', 
-                      alignItems: 'center',
-                      backgroundColor: '#F3F4F6',
-                      padding: 10,
-                      marginBottom: 6,
-                      borderRadius: 6,
-                      borderLeftWidth: 3,
-                      borderLeftColor: '#DC2626'
-                    }}
-                  >
-                    <View style={{ flex: 1 }}>
-                      <Text style={{ fontSize: 13, fontWeight: '600', color: '#000' }}>{expense.category}</Text>
-                      {expense.description ? (
-                        <Text style={{ fontSize: 11, color: '#666', marginTop: 2 }}>{expense.description}</Text>
-                      ) : null}
-                    </View>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                      <Text style={{ fontSize: 14, fontWeight: '700', color: '#DC2626' }}>₹{formatCurrency(expense.amount)}</Text>
-                      <TouchableOpacity 
-                        onPress={() => handleRemoveExpense(expense.id)}
-                        style={{ padding: 4 }}
-                      >
-                        <Text style={{ color: '#EF4444', fontSize: 16, fontWeight: '700' }}>✕</Text>
-                      </TouchableOpacity>
-                    </View>
-                  </View>
-                ))}
-                <View style={{ flexDirection: 'row', justifyContent: 'flex-end', paddingTop: 8, borderTopWidth: 1, borderTopColor: '#E5E7EB' }}>
-                  <Text style={{ fontSize: 14, fontWeight: '700', color: '#000' }}>
-                    Total: ₹{formatCurrency(getTotalExpenseAmount())}
-                  </Text>
-                </View>
-              </View>
-            ) : (
-              <View style={{ backgroundColor: '#F9FAFB', padding: 16, borderRadius: 8, alignItems: 'center' }}>
-                <Text style={{ color: '#9CA3AF', fontSize: 13 }}>No expenses added yet</Text>
-                <Text style={{ color: '#9CA3AF', fontSize: 11, marginTop: 4 }}>Tap "+ Add Expense" to add</Text>
-              </View>
-            )}
-          </View>
 
 
         </View>

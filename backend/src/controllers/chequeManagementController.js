@@ -287,84 +287,84 @@ export const generateChequePDF = async (req, res) => {
     // NOTE: PDFKit's built-in Helvetica font does not support the Rs. (rupee) Unicode symbol (U+20B9).
     // We use "Rs." as the currency prefix throughout the PDF to avoid rendering as "1".
     const fmtAmt = (n) => `Rs.${(n || 0).toLocaleString('en-IN')}`;
-    const pageW  = doc.page.width;   // 595
-    const margin = 50;
+    const pageW    = doc.page.width;   // 595
+    const margin   = 50;
     const contentW = pageW - margin * 2; // 495
 
     // ══════════════════════════════════════════════════════════════════
-    // HEADER BANNER — dark background with company name
+    // HEADER — thick border box with company name (B&W)
     // ══════════════════════════════════════════════════════════════════
-    const bannerH = 70;
-    doc.rect(0, 0, pageW, bannerH).fill('#1A1A2E');
+    const bannerH = 68;
+    // Outer border box
+    doc.rect(margin, 20, contentW, bannerH).lineWidth(2).stroke('#000000');
+    // Horizontal divider inside box
+    doc.moveTo(margin, 20 + 38).lineTo(margin + contentW, 20 + 38).lineWidth(0.5).stroke('#000000');
 
-    // Company name
-    doc.fontSize(22).font('Helvetica-Bold').fillColor('#FFFFFF')
-       .text('MAHAVIR ENTERPRISES', 0, 14, { align: 'center', width: pageW });
+    // Company name (top half of box)
+    doc.fontSize(20).font('Helvetica-Bold').fillColor('#000000')
+       .text('MAHAVIR ENTERPRISES', margin, 28, { align: 'center', width: contentW });
 
-    // Sub-title in banner
-    doc.fontSize(10).font('Helvetica').fillColor('#AAAACC')
-       .text('Cheque Management Report', 0, 42, { align: 'center', width: pageW });
-
-    // Accent line below banner
-    doc.rect(0, bannerH, pageW, 4).fill('#C0392B');
+    // Sub-title (bottom half of box)
+    doc.fontSize(10).font('Helvetica').fillColor('#000000')
+       .text('Cheque Management Report', margin, 48, { align: 'center', width: contentW });
 
     // ══════════════════════════════════════════════════════════════════
-    // INFO BLOCK — date on left, bank details on right
+    // INFO BLOCK — date on left, bank details on right (below header box)
     // ══════════════════════════════════════════════════════════════════
     const downloadDate = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric' });
-    const infoTop = bannerH + 4 + 14;  // start below accent line
+    const infoTop = 20 + bannerH + 12;
 
-    // Left column — print date
-    doc.fontSize(8).font('Helvetica-Bold').fillColor('#888888')
-       .text('PRINT DATE', margin, infoTop, { lineBreak: false });
-    doc.fontSize(12).font('Helvetica-Bold').fillColor('#1A1A2E')
-       .text(downloadDate, margin, infoTop + 13, { lineBreak: false });
+    // Left: print date — boxed
+    doc.rect(margin, infoTop, 120, 36).lineWidth(0.5).stroke('#000000');
+    doc.fontSize(7).font('Helvetica-Bold').fillColor('#555555')
+       .text('PRINT DATE', margin + 6, infoTop + 5, { lineBreak: false });
+    doc.fontSize(11).font('Helvetica-Bold').fillColor('#000000')
+       .text(downloadDate, margin + 6, infoTop + 17, { lineBreak: false });
 
-    // Right column — bank details, each field on its own line
-    const rightColW = 245;
+    // Right: bank details — boxed
+    const rightColW = 260;
     const rightColX = pageW - margin - rightColW;
+    doc.rect(rightColX, infoTop, rightColW, 36).lineWidth(0.5).stroke('#000000');
+    doc.fontSize(7).font('Helvetica-Bold').fillColor('#555555')
+       .text('BANK DETAILS', rightColX + 6, infoTop + 5, { lineBreak: false });
+    doc.fontSize(9).font('Helvetica-Bold').fillColor('#000000')
+       .text('ICICI BANK  |  Fort Branch', rightColX + 6, infoTop + 17, { lineBreak: false });
+    doc.fontSize(8).font('Helvetica').fillColor('#000000')
+       .text('A/c: 037605004433', rightColX + 6, infoTop + 28, { lineBreak: false });
 
-    doc.fontSize(8).font('Helvetica-Bold').fillColor('#888888')
-       .text('BANK NAME', rightColX, infoTop, { width: rightColW, align: 'right', lineBreak: false });
-    doc.fontSize(11).font('Helvetica-Bold').fillColor('#1A1A2E')
-       .text('ICICI BANK  —  Fort Branch', rightColX, infoTop + 13, { width: rightColW, align: 'right', lineBreak: false });
-    doc.fontSize(9).font('Helvetica').fillColor('#444444')
-       .text('A/c: 037605004433', rightColX, infoTop + 27, { width: rightColW, align: 'right', lineBreak: false });
-
-    // Divider under info block
+    // Thin rule under info block
     const dividerY = infoTop + 44;
-    doc.moveTo(margin, dividerY).lineTo(pageW - margin, dividerY).lineWidth(1).stroke('#DDDDDD');
+    doc.moveTo(margin, dividerY).lineTo(pageW - margin, dividerY).lineWidth(0.5).stroke('#000000');
 
     doc.y = dividerY + 10;
 
     // ══════════════════════════════════════════════════════════════════
-    // TABLE HELPERS
+    // TABLE HELPERS (B&W — header row is black fill, white text)
     // ══════════════════════════════════════════════════════════════════
     const cols = { srNo: 30, date: 80, cheque: 95, bank: 185, amount: 105 };
     const tableRight = margin + cols.srNo + cols.date + cols.cheque + cols.bank + cols.amount;
 
     const drawTableHeader = (y) => {
-      // Header row background
-      doc.rect(margin, y, tableRight - margin, 18).fill('#1A1A2E');
+      doc.rect(margin, y, tableRight - margin, 18).fill('#000000');
       doc.fontSize(8).font('Helvetica-Bold').fillColor('#FFFFFF');
       let x = margin;
-      doc.text('SR',        x, y + 5, { width: cols.srNo });   x += cols.srNo;
-      doc.text('DATE',      x, y + 5, { width: cols.date });   x += cols.date;
-      doc.text('CHEQUE #',  x, y + 5, { width: cols.cheque }); x += cols.cheque;
-      doc.text('BANK',      x, y + 5, { width: cols.bank });   x += cols.bank;
-      doc.text('AMOUNT',    x, y + 5, { width: cols.amount, align: 'right' });
-      doc.font('Helvetica').fillColor('#000');
+      doc.text('SR',       x, y + 5, { width: cols.srNo });                           x += cols.srNo;
+      doc.text('DATE',     x, y + 5, { width: cols.date });                           x += cols.date;
+      doc.text('CHEQUE #', x, y + 5, { width: cols.cheque });                         x += cols.cheque;
+      doc.text('BANK',     x, y + 5, { width: cols.bank });                           x += cols.bank;
+      doc.text('AMOUNT',   x, y + 5, { width: cols.amount, align: 'right' });
+      doc.font('Helvetica').fillColor('#000000');
       return y + 18;
     };
 
-    // Renders a group of cheques with heading, styled table, sub-total
+    // Renders a group of cheques with heading, table, sub-total
     const renderSection = (sectionCheques, sectionTitle) => {
       if (sectionCheques.length === 0) return;
       if (doc.y > 680) doc.addPage();
 
-      // Section heading pill
-      doc.rect(margin, doc.y, contentW, 20).fill('#F0F0F5');
-      doc.fontSize(10).font('Helvetica-Bold').fillColor('#1A1A2E')
+      // Section heading — bordered box, no fill
+      doc.rect(margin, doc.y, contentW, 20).lineWidth(1).stroke('#000000');
+      doc.fontSize(10).font('Helvetica-Bold').fillColor('#000000')
          .text(sectionTitle, margin + 8, doc.y + 5, { width: contentW - 16 });
       doc.y += 24;
 
@@ -379,37 +379,37 @@ export const generateChequePDF = async (req, res) => {
           y = drawTableHeader(y);
         }
 
-        // Alternating row background
+        // Alternating rows: light grey fill for even rows (no colour)
         if (idx % 2 === 0) {
-          doc.rect(margin, y, tableRight - margin, rowH).fill('#FAFAFA').stroke('#EEEEEE');
+          doc.rect(margin, y, tableRight - margin, rowH).fill('#F2F2F2').stroke('#CCCCCC');
         } else {
-          doc.rect(margin, y, tableRight - margin, rowH).fill('#FFFFFF').stroke('#EEEEEE');
+          doc.rect(margin, y, tableRight - margin, rowH).fill('#FFFFFF').stroke('#CCCCCC');
         }
 
-        doc.fontSize(8).font('Helvetica').fillColor('#222222');
+        doc.fontSize(8).font('Helvetica').fillColor('#000000');
         let x = margin;
-        doc.text(String(idx + 1),                                                          x, y + 5, { width: cols.srNo });   x += cols.srNo;
-        doc.text(cheque.depositDate ? new Date(cheque.depositDate).toLocaleDateString('en-IN') : '-', x, y + 5, { width: cols.date });   x += cols.date;
-        doc.text(cheque.chequeNumber || '-',                                               x, y + 5, { width: cols.cheque }); x += cols.cheque;
-        doc.text(cheque.bankName || '-',                                                   x, y + 5, { width: cols.bank });   x += cols.bank;
-        doc.fontSize(8).font('Helvetica-Bold').fillColor('#1A1A2E')
+        doc.text(String(idx + 1),                                                                    x, y + 5, { width: cols.srNo });                x += cols.srNo;
+        doc.text(cheque.depositDate ? new Date(cheque.depositDate).toLocaleDateString('en-IN') : '-', x, y + 5, { width: cols.date });                x += cols.date;
+        doc.text(cheque.chequeNumber || '-',                                                          x, y + 5, { width: cols.cheque });              x += cols.cheque;
+        doc.text(cheque.bankName || '-',                                                              x, y + 5, { width: cols.bank });                x += cols.bank;
+        doc.font('Helvetica-Bold')
            .text(fmtAmt(cheque.amount), x, y + 5, { width: cols.amount, align: 'right' });
         y += rowH;
       });
 
       // Bottom border
-      doc.moveTo(margin, y).lineTo(tableRight, y).lineWidth(1).stroke('#AAAAAA');
+      doc.moveTo(margin, y).lineTo(tableRight, y).lineWidth(1).stroke('#000000');
 
-      // Sub-total box
+      // Sub-total — bordered box, no fill
       const secTotal = sectionCheques.reduce((sum, c) => sum + (c.amount || 0), 0);
-      doc.rect(margin, y + 6, contentW, 24).fill('#1A1A2E');
-      doc.fontSize(10).font('Helvetica-Bold').fillColor('#FFFFFF')
+      doc.rect(margin, y + 6, contentW, 22).lineWidth(1).stroke('#000000');
+      doc.fontSize(10).font('Helvetica-Bold').fillColor('#000000')
          .text(
            `Total Cheques: ${sectionCheques.length}          Total Amount: ${fmtAmt(secTotal)}`,
            margin + 8, y + 12,
            { width: contentW - 16, align: 'right' }
          );
-      doc.y = y + 36;
+      doc.y = y + 34;
       doc.moveDown(1);
     };
 
@@ -418,40 +418,30 @@ export const generateChequePDF = async (req, res) => {
     if (hasBothGroups) {
       renderSection(otherCheques, 'Cheque Details — Other Banks');
 
-      // ── Section divider ──────────────────────────────────────────────
+      // Section divider — double line
       if (doc.y > 700) doc.addPage();
       const sepY = doc.y + 4;
-      doc.rect(margin, sepY, contentW, 2).fill('#C0392B');
-      doc.y = sepY + 10;
-      // ────────────────────────────────────────────────────────────────
+      doc.moveTo(margin, sepY).lineTo(pageW - margin, sepY).lineWidth(2).stroke('#000000');
+      doc.moveTo(margin, sepY + 4).lineTo(pageW - margin, sepY + 4).lineWidth(0.5).stroke('#000000');
+      doc.y = sepY + 14;
 
       renderSection(iciciBankCheques, 'ICICI Bank Cheques');
 
-      // Grand total banner
+      // Grand total — thick-bordered box
       if (doc.y > 730) doc.addPage();
-      doc.rect(margin, doc.y, contentW, 28).fill('#C0392B');
-      doc.fontSize(12).font('Helvetica-Bold').fillColor('#FFFFFF')
+      doc.rect(margin, doc.y, contentW, 26).lineWidth(2).stroke('#000000');
+      doc.fontSize(12).font('Helvetica-Bold').fillColor('#000000')
          .text(
            `GRAND TOTAL  —  ${cheques.length} Cheques  |  ${fmtAmt(totalAmount)}`,
-           margin + 8, doc.y + 8,
+           margin + 8, doc.y + 7,
            { width: contentW - 16, align: 'center' }
          );
-      doc.y += 36;
+      doc.y += 34;
     } else {
       renderSection(cheques, 'Cheque Details');
     }
 
-    // ── Footer on every page ──────────────────────────────────────────
-    const range = doc.bufferedPageRange();
-    for (let i = range.start; i < range.start + range.count; i++) {
-      doc.switchToPage(i);
-      doc.fontSize(7).font('Helvetica').fillColor('#999999')
-         .text(
-           `Mahavir Enterprises  |  Confidential  |  Generated: ${downloadDate}  |  Page ${i - range.start + 1} of ${range.count}`,
-           margin, doc.page.height - 30,
-           { width: contentW, align: 'center' }
-         );
-    }
+
 
     doc.end();
   } catch (error) {

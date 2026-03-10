@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { getCashCollections, updateCollectionDetails, deleteCashCollection } from '../services/cashCollectionService';
 import { createCheque } from '../services/chequeService';
 import { getAllRetailers } from '../services/retailerService';
@@ -9,6 +9,8 @@ import Input from '../components/Input';
 
 export default function DriverCollectionsManagement() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const defaultDate = location?.state?.filterDate || new Date().toLocaleDateString('en-CA');
   const [collections, setCollections] = useState([]);
   const [filteredCollections, setFilteredCollections] = useState([]);
   const [retailers, setRetailers] = useState([]);
@@ -16,8 +18,8 @@ export default function DriverCollectionsManagement() {
   const [filters, setFilters] = useState({
     driverId: '',
     status: '',
-    startDate: new Date().toLocaleDateString('en-CA'),
-    endDate: new Date().toLocaleDateString('en-CA'),
+    startDate: defaultDate,
+    endDate: defaultDate,
     searchTerm: ''
   });
 

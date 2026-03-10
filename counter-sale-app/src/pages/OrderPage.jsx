@@ -45,7 +45,7 @@ const OrderPage = ({ user, onLogout }) => {
             productId: productId,
             code: product.code || item.productCode,
             name: product.brandFullName || product.name || item.productName,
-            quantity: item.quantity || 1,
+            quantity: item.quantity || 0.01,
             availableQuantity: product.availableQuantity
           };
         } else {
@@ -54,7 +54,7 @@ const OrderPage = ({ user, onLogout }) => {
             productId: productId,
             code: item.productCode || (item.productId?.code) || 'N/A',
             name: item.productName || (item.productId?.brandFullName) || (item.productId?.name) || 'Unknown Product',
-            quantity: item.quantity || 1,
+            quantity: item.quantity || 0.01,
             availableQuantity: 0
           };
         }
@@ -99,24 +99,16 @@ const OrderPage = ({ user, onLogout }) => {
   };
 
   // Parse boxes.pieces format - e.g., "5.06" means 5 boxes + 6 pieces
-  // Format: The whole number is boxes, decimal is pieces (max 2 digits)
+  // Uses Math.round(*100) to match backend stock convention: 0.2 = 20 pieces
   const parseBoxesPieces = (value) => {
-    if (typeof value === 'number') return value;
+    if (typeof value === 'number') {
+      if (isNaN(value) || value < 0) return 0;
+      return value;
+    }
     const str = String(value).trim();
     if (str === '' || str === '.') return 0;
-    
-    // Parse as float to preserve decimal (pieces) portion
     const parsed = parseFloat(str);
-    if (isNaN(parsed) || parsed < 0) return 0;
-    
-    // Ensure pieces don't exceed 99 (2 decimal digits max)
-    const parts = str.split('.');
-    if (parts[1] && parts[1].length > 2) {
-      // Truncate to 2 decimal places
-      return parseFloat(parsed.toFixed(2));
-    }
-    
-    return parsed;
+    return isNaN(parsed) || parsed < 0 ? 0 : parsed;
   };
 
   // Allow decimal input while typing (e.g., "5." or "5.0")
@@ -125,23 +117,24 @@ const OrderPage = ({ user, onLogout }) => {
     return /^\d*\.?\d{0,2}$/.test(value);
   };
 
-  // Validate that pieces don't exceed pack size (max 24 for most products)
-  const validateBoxesPieces = (value) => {
+  // Validate that pieces don't exceed pack size for the product
+  const validateBoxesPieces = (value, packSize = 24) => {
     const num = parseFloat(value);
     if (isNaN(num)) return { valid: true, value: 0 };
     
     const boxes = Math.floor(num);
-    const piecesDecimal = num - boxes;
-    const pieces = Math.round(piecesDecimal * 100);
+    const pieces = Math.round((num - boxes) * 100);
     
-    // Warning: pieces shouldn't exceed pack size (typically 24)
-    // Auto-correct if needed: convert excess pieces to boxes
-    if (pieces >= 24) {
-      const totalPieces = (boxes * 24) + pieces;
-      const correctedBoxes = Math.floor(totalPieces / 24);
-      const correctedPieces = totalPieces % 24;
-      const corrected = correctedBoxes + (correctedPieces / 100);
-      return { valid: false, value: corrected, message: `${value} auto-corrected to ${corrected.toFixed(2)} (pieces can't exceed 23)` };
+    // Auto-correct if pieces >= packSize: carry over to next box(es)
+    if (pieces >= packSize) {
+      const extraBoxes = Math.floor(pieces / packSize);
+      const remaining = pieces % packSize;
+      const correctedBoxes = boxes + extraBoxes;
+      // Pad remainder to 2 digits so display/parsing is unambiguous
+      const corrected = remaining > 0
+        ? parseFloat(`${correctedBoxes}.${String(remaining).padStart(2, '0')}`)
+        : correctedBoxes;
+      return { valid: false, value: corrected, message: `Auto-corrected to ${corrected} (pieces can't exceed ${packSize - 1})` };
     }
     
     return { valid: true, value: num };
@@ -150,6 +143,9 @@ const OrderPage = ({ user, onLogout }) => {
   const updateQuantity = (productId, quantity, isTyping = false) => {
     const product = products.find(p => p._id === productId);
     const maxQty = parseBoxesPieces(product?.availableQuantity) || 0;
+    const packSize = product?.packSize
+      ? (typeof product.packSize === 'number' ? product.packSize : parseInt(String(product.packSize).match(/\d+/)?.[0] || '24', 10))
+      : 24;
     
     // If typing, allow partial decimal input like "5." or empty
     if (isTyping) {
@@ -165,14 +161,15 @@ const OrderPage = ({ user, onLogout }) => {
           code: product.code,
           name: product.brandFullName || product.name,
           quantity: strValue, // Store raw string while typing (can be empty)
-          availableQuantity: maxQty
+          availableQuantity: maxQty,
+          packSize
         }
       });
       return;
     }
     
     // Final parse for button clicks or onBlur - validate boxes.pieces format
-    const validation = validateBoxesPieces(quantity);
+    const validation = validateBoxesPieces(quantity, packSize);
     if (!validation.valid) {
       // Show warning and use corrected value
       setError(validation.message);
@@ -193,7 +190,8 @@ const OrderPage = ({ user, onLogout }) => {
           code: product.code,
           name: product.brandFullName || product.name,
           quantity: Math.min(qty, maxQty),
-          availableQuantity: maxQty
+          availableQuantity: maxQty,
+          packSize
         }
       });
     }
@@ -254,12 +252,13 @@ const OrderPage = ({ user, onLogout }) => {
     }
   };
 
-  // Format boxes.pieces for display (e.g., 5.06 shows as "5.06")
+  // Format boxes.pieces for display: whole numbers shown as-is, fractional always 2 decimal places
+  // so 0.2 (= 20 pieces) displays as "0.20", not the ambiguous "0.2"
   const formatBoxesPieces = (value) => {
-    if (!value || value === 0) return '0';
+    if (value === null || value === undefined || value === '') return '0';
     const num = parseFloat(value);
-    // Show up to 2 decimal places, but remove trailing zeros
-    return num.toFixed(2).replace(/\.?0+$/, '') || '0';
+    if (isNaN(num) || num === 0) return '0';
+    return num % 1 === 0 ? String(num) : num.toFixed(2);
   };
 
   // Calculate total quantity in boxes.pieces format
@@ -433,7 +432,7 @@ const OrderPage = ({ user, onLogout }) => {
                       </div>
                     ) : (
                       <button
-                        onClick={() => updateQuantity(product._id, '', true)}
+                        onClick={() => updateQuantity(product._id, 0.01, false)}
                         disabled={product.availableQuantity === 0}
                         className="w-8 h-8 bg-gray-900 text-white rounded-lg flex items-center justify-center hover:bg-gray-800 active:scale-95 transition-all disabled:opacity-30 disabled:cursor-not-allowed"
                       >

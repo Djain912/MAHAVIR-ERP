@@ -1734,6 +1734,50 @@ router.post('/seed-icici-payments-04mar', async (req, res) => {
 });
 
 /**
+ * @route   PATCH /api/credit-ledger/update-invoice-field
+ * @desc    Update any whitelisted field on a CREDIT_GIVEN ledger entry (password protected)
+ * @access  Private/Admin
+ */
+router.patch('/update-invoice-field', async (req, res) => {
+  try {
+    const { invoiceNumber, field, value, password } = req.body;
+
+    if (password !== 'xx') {
+      return res.status(401).json({ success: false, message: 'Incorrect password' });
+    }
+
+    const ALLOWED_FIELDS = ['customerName', 'managerName', 'driverName', 'createdAt', 'customerType'];
+    if (!ALLOWED_FIELDS.includes(field)) {
+      return res.status(400).json({ success: false, message: `Field '${field}' is not editable` });
+    }
+
+    if (!invoiceNumber || value === undefined || value === null || String(value).trim() === '') {
+      return res.status(400).json({ success: false, message: 'invoiceNumber and value are required' });
+    }
+
+    const entry = await CreditLedger.findOne({ invoiceNumber, transactionType: 'CREDIT_GIVEN' });
+    if (!entry) {
+      return res.status(404).json({ success: false, message: `No CREDIT_GIVEN entry found for invoice ${invoiceNumber}` });
+    }
+
+    if (field === 'createdAt') {
+      const parsed = new Date(value);
+      if (isNaN(parsed.getTime())) return res.status(400).json({ success: false, message: 'Invalid date value' });
+      entry.createdAt = parsed;
+    } else {
+      entry[field] = String(value).trim();
+    }
+
+    await entry.save();
+
+    res.json({ success: true, message: 'Field updated successfully', invoiceNumber, field });
+  } catch (error) {
+    console.error('Error updating invoice field:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+/**
  * @route   PATCH /api/credit-ledger/update-invoice-amount
  * @desc    Update the amount on a CREDIT_GIVEN ledger entry (password protected)
  * @access  Private/Admin

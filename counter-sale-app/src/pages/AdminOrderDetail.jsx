@@ -2,6 +2,50 @@ import { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import axios from 'axios';
 
+// Helper: Check if input is valid partial decimal (allows "5.", "5.0", etc. while typing)
+const isValidDecimalInput = (value) => {
+  if (value === '' || value === '.') return true;
+  return /^\d*\.?\d{0,2}$/.test(value);
+};
+
+// Helper: Parse pack size string "Pack of 40" → 40
+const parsePackSize = (packSizeStr) => {
+  if (typeof packSizeStr === 'number') return packSizeStr;
+  const match = String(packSizeStr || '').match(/\d+/);
+  return match ? parseInt(match[0], 10) : 12;
+};
+
+// Helper: Parse "boxes.pieces" string → { boxes, pieces }
+const parseBoxesPieces = (value) => {
+  const str = String(value ?? '0');
+  const parts = str.split('.');
+  const boxes = parseInt(parts[0], 10) || 0;
+  const decStr = parts[1] !== undefined ? parts[1].padEnd(2, '0').slice(0, 2) : '';
+  const pieces = decStr ? parseInt(decStr, 10) || 0 : 0;
+  return { boxes, pieces };
+};
+
+// Helper: Calculate line amount = boxes * price + pieces * (price / packSize)
+const calcLineAmount = (qty, price, packSizeStr) => {
+  const ps = parsePackSize(packSizeStr);
+  const { boxes, pieces } = parseBoxesPieces(qty);
+  return boxes * price + pieces * (price / ps);
+};
+
+// Helper: Validate and auto-correct boxes.pieces on blur
+const validateBoxesPieces = (value, packSizeStr) => {
+  if (value === '' || value === null || value === undefined) return '';
+  const ps = parsePackSize(packSizeStr);
+  const { boxes, pieces } = parseBoxesPieces(value);
+  if (pieces >= ps) {
+    const extraBoxes = Math.floor(pieces / ps);
+    const remaining = pieces % ps;
+    const newBoxes = boxes + extraBoxes;
+    return remaining > 0 ? `${newBoxes}.${String(remaining).padStart(2, '0')}` : String(newBoxes);
+  }
+  return String(value);
+};
+
 const DENOMINATION_FIELDS = [
   { key: 'note2000', label: '₹2000', value: 2000 },
   { key: 'note500', label: '₹500', value: 500 },
@@ -32,6 +76,12 @@ const AdminOrderDetail = ({ admin }) => {
   const [prices, setPrices] = useState({});
   const [quantities, setQuantities] = useState({});
 
+  // Add-product states
+  const [allProducts, setAllProducts] = useState([]);
+  const [addSearch, setAddSearch] = useState('');
+  const [showAddDropdown, setShowAddDropdown] = useState(false);
+  const [savingItems, setSavingItems] = useState(false);
+
   // Payment states
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [cashPayment, setCashPayment] = useState({ 
@@ -55,7 +105,17 @@ const AdminOrderDetail = ({ admin }) => {
 
   useEffect(() => {
     fetchOrderDetails();
+    fetchAllProducts();
   }, [orderId]);
+
+  const fetchAllProducts = async () => {
+    try {
+      const res = await axios.get('/api/counter-sale/products');
+      setAllProducts(res.data.products || []);
+    } catch (err) {
+      console.error('Failed to fetch products', err);
+    }
+  };
 
   const fetchOrderDetails = async () => {
     try {
@@ -82,7 +142,8 @@ const AdminOrderDetail = ({ admin }) => {
       const initialQuantities = {};
       orderData.items.forEach(item => {
         initialPrices[item.productId] = item.pricePerUnit || 0;
-        initialQuantities[item.productId] = item.quantity;
+        // Keep as string to preserve decimals (boxes.pieces format)
+        initialQuantities[item.productId] = String(item.quantity ?? '1');
       });
       setPrices(initialPrices);
       setQuantities(initialQuantities);
@@ -104,14 +165,84 @@ const AdminOrderDetail = ({ admin }) => {
   };
 
   const handleQuantityChange = (productId, value) => {
-    setQuantities({ ...quantities, [productId]: parseInt(value) || 0 });
+    if (!isValidDecimalInput(value)) return;
+    setQuantities({ ...quantities, [productId]: value });
+  };
+
+  const handleQuantityBlur = (productId, packSizeStr) => {
+    const corrected = validateBoxesPieces(quantities[productId], packSizeStr);
+    setQuantities({ ...quantities, [productId]: corrected || '1' });
+  };
+
+  // Save current items list to backend (used when adding/removing products)
+  const saveItemsToBackend = async (items, curPrices, curQtys) => {
+    setSavingItems(true);
+    try {
+      await axios.put(
+        `/api/counter-sale/admin/orders/${orderId}/items`,
+        {
+          items: items.map(item => ({
+            productId: item.productId,
+            quantity: curQtys[item.productId] ?? item.quantity,
+            pricePerUnit: curPrices[item.productId] ?? item.pricePerUnit ?? 0
+          }))
+        },
+        { headers: { Authorization: `Bearer ${admin.token}` } }
+      );
+    } catch (err) {
+      setError('Failed to save product changes');
+      console.error(err);
+    } finally {
+      setSavingItems(false);
+    }
+  };
+
+  const handleAddProduct = async (product) => {
+    const pid = product._id;
+    // Prevent duplicate
+    if (order.items.some(i => i.productId === pid || i.productId?.toString() === pid?.toString())) {
+      setAddSearch('');
+      setShowAddDropdown(false);
+      return;
+    }
+    const newItem = {
+      productId: pid,
+      productCode: product.code,
+      productName: product.name || product.brandFullName || product.brandName || 'Unnamed',
+      packSize: product.packSize,
+      quantity: '1',
+      pricePerUnit: 0
+    };
+    const newItems = [...order.items, newItem];
+    const newPrices = { ...prices, [pid]: 0 };
+    const newQtys = { ...quantities, [pid]: '1' };
+    setOrder({ ...order, items: newItems });
+    setPrices(newPrices);
+    setQuantities(newQtys);
+    setAddSearch('');
+    setShowAddDropdown(false);
+    await saveItemsToBackend(newItems, newPrices, newQtys);
+  };
+
+  const handleRemoveProduct = async (productId) => {
+    const newItems = order.items.filter(
+      i => i.productId !== productId && i.productId?.toString() !== productId?.toString()
+    );
+    const newPrices = { ...prices };
+    const newQtys = { ...quantities };
+    delete newPrices[productId];
+    delete newQtys[productId];
+    setOrder({ ...order, items: newItems });
+    setPrices(newPrices);
+    setQuantities(newQtys);
+    await saveItemsToBackend(newItems, newPrices, newQtys);
   };
 
   const calculateTotal = () => {
     return order.items.reduce((sum, item) => {
       const price = prices[item.productId] || 0;
-      const qty = quantities[item.productId] || 0;
-      return sum + (price * qty);
+      const qty = quantities[item.productId] ?? item.quantity ?? '0';
+      return sum + calcLineAmount(qty, price, item.packSize);
     }, 0);
   };
 
@@ -461,16 +592,31 @@ const AdminOrderDetail = ({ admin }) => {
             </div>
           </div>
 
+          {/* Description Card */}
+          {order.description && (
+            <div className="bg-amber-50 border border-amber-100 rounded-xl p-4 flex items-start gap-3">
+              <svg className="w-4 h-4 text-amber-500 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+              </svg>
+              <div>
+                <p className="text-[10px] font-semibold text-amber-600 mb-0.5 uppercase tracking-wide">Note</p>
+                <p className="text-sm text-gray-800">{order.description}</p>
+              </div>
+            </div>
+          )}
+
           {/* Order Items Card */}
-          <div className="bg-white rounded-xl border border-gray-100 overflow-hidden">
-            <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between">
+          <div className="bg-white rounded-xl border border-gray-100">
+            <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between rounded-t-xl overflow-hidden">
               <h2 className="text-sm font-semibold text-gray-900">Items</h2>
               {order.status === 'Pending' && (
-                <span className="text-[10px] text-amber-600 font-medium">Set prices to approve</span>
+                <span className="text-[10px] text-amber-600 font-medium">
+                  {savingItems ? 'Saving…' : 'Set prices to approve'}
+                </span>
               )}
             </div>
 
-            <div className="divide-y divide-gray-100">
+            <div className="divide-y divide-gray-100 overflow-hidden">
               {order.items.map((item, idx) => (
                 <div key={idx} className="p-4">
                   <div className="flex items-start justify-between gap-2 mb-2">
@@ -478,10 +624,21 @@ const AdminOrderDetail = ({ admin }) => {
                       <h4 className="font-medium text-gray-900 text-sm truncate">{item.productName}</h4>
                       <p className="text-[10px] text-gray-400 font-mono">{item.productCode}</p>
                     </div>
-                    <div className="text-right">
-                      <div className="font-bold text-gray-900 text-sm">
-                        ₹{((prices[item.productId] || 0) * (quantities[item.productId] || 0)).toFixed(0)}
+                    <div className="flex items-center gap-2">
+                      <div className="font-bold text-gray-900 text-sm text-right">
+                        ₹{calcLineAmount(quantities[item.productId] ?? item.quantity, prices[item.productId] || 0, item.packSize).toFixed(0)}
                       </div>
+                      {order.status === 'Pending' && (
+                        <button
+                          onClick={() => handleRemoveProduct(item.productId)}
+                          className="w-5 h-5 flex items-center justify-center text-gray-400 hover:text-red-500 hover:bg-red-50 rounded transition-colors flex-shrink-0"
+                          title="Remove product"
+                        >
+                          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M6 18L18 6M6 6l12 12" />
+                          </svg>
+                        </button>
+                      )}
                     </div>
                   </div>
 
@@ -490,11 +647,13 @@ const AdminOrderDetail = ({ admin }) => {
                       <label className="block text-[10px] text-gray-500 mb-0.5">Qty</label>
                       {editMode ? (
                         <input
-                          type="number"
-                          value={quantities[item.productId]}
+                          type="text"
+                          inputMode="decimal"
+                          value={quantities[item.productId] ?? ''}
                           onChange={(e) => handleQuantityChange(item.productId, e.target.value)}
-                          min="1"
+                          onBlur={() => handleQuantityBlur(item.productId, item.packSize)}
                           className="w-full px-2 py-1.5 text-center bg-gray-100 border-0 rounded text-sm font-medium focus:outline-none focus:ring-1 focus:ring-gray-900/20"
+                          placeholder="0"
                         />
                       ) : (
                         <div className="px-2 py-1.5 text-center text-sm font-medium text-gray-900">{item.quantity}</div>
@@ -520,7 +679,69 @@ const AdminOrderDetail = ({ admin }) => {
                 </div>
               ))}
             </div>
+
+            {/* Add Product Search — only when Pending */}
+            {order.status === 'Pending' && (
+              <div className="border-t border-gray-100 p-3 relative">
+                <div className="relative">
+                  <svg className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+                  </svg>
+                  <input
+                    type="text"
+                    value={addSearch}
+                    onChange={e => {
+                      setAddSearch(e.target.value);
+                      setShowAddDropdown(e.target.value.trim().length > 0);
+                    }}
+                    onFocus={() => { if (addSearch.trim()) setShowAddDropdown(true); }}
+                    onBlur={() => setTimeout(() => setShowAddDropdown(false), 150)}
+                    placeholder="Add product by name or code…"
+                    className="w-full pl-9 pr-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-gray-900/20 focus:border-gray-300"
+                  />
+                </div>
+                {showAddDropdown && addSearch.trim() && (
+                  <div className="absolute left-3 right-3 top-full mt-1 bg-white border border-gray-200 rounded-xl shadow-lg z-30 max-h-48 overflow-y-auto">
+                    {allProducts
+                      .filter(p => {
+                        const term = addSearch.toLowerCase();
+                        return (
+                          (p.name || p.brandFullName || '').toLowerCase().includes(term) ||
+                          (p.code || '').toLowerCase().includes(term) ||
+                          (p.brandName || '').toLowerCase().includes(term)
+                        );
+                      })
+                      .slice(0, 15)
+                      .map(p => (
+                        <button
+                          key={p._id}
+                          onMouseDown={() => handleAddProduct(p)}
+                          className="w-full px-3 py-2.5 text-left hover:bg-gray-50 flex items-start gap-2 border-b border-gray-50 last:border-0"
+                        >
+                          <div className="flex-1 min-w-0">
+                            <div className="text-sm font-medium text-gray-900 truncate">
+                              {p.name || p.brandFullName || p.brandName}
+                            </div>
+                            <div className="text-[10px] text-gray-400 font-mono">{p.code}</div>
+                          </div>
+                          {order.items.some(i => i.productId === p._id || i.productId?.toString() === p._id?.toString()) && (
+                            <span className="text-[10px] text-emerald-600 font-medium flex-shrink-0 mt-0.5">Added</span>
+                          )}
+                        </button>
+                      ))
+                    }
+                    {allProducts.filter(p => {
+                      const term = addSearch.toLowerCase();
+                      return (p.name || p.brandFullName || '').toLowerCase().includes(term) || (p.code || '').toLowerCase().includes(term);
+                    }).length === 0 && (
+                      <div className="px-3 py-3 text-sm text-gray-400 text-center">No products found</div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
+
 
           {/* Total & Credit Card */}
           <div className="bg-gray-900 rounded-xl p-4 text-white">

@@ -117,6 +117,53 @@ export const updateCreditLimit = async (req, res) => {
 };
 
 /**
+ * Admin update any field on a credit management record (password protected)
+ * PATCH /api/credit-management/:id/admin-update
+ */
+export const adminUpdateCreditRecord = async (req, res) => {
+  try {
+    const { field, value, password } = req.body;
+
+    if (password !== 'xx') {
+      return res.status(401).json({ success: false, message: 'Incorrect password' });
+    }
+
+    const ALLOWED_FIELDS = ['partyName', 'partyType', 'totalCreditGiven', 'totalPaymentReceived', 'outstandingBalance'];
+    if (!ALLOWED_FIELDS.includes(field)) {
+      return res.status(400).json({ success: false, message: `Field '${field}' is not editable` });
+    }
+
+    if (value === undefined || value === null || String(value).trim() === '') {
+      return res.status(400).json({ success: false, message: 'Value is required' });
+    }
+
+    const CreditManagement = (await import('../models/CreditManagement.js')).default;
+    const record = await CreditManagement.findById(req.params.id);
+    if (!record) {
+      return res.status(404).json({ success: false, message: 'Credit record not found' });
+    }
+
+    if (['totalCreditGiven', 'totalPaymentReceived', 'outstandingBalance'].includes(field)) {
+      const num = parseFloat(value);
+      if (isNaN(num)) return res.status(400).json({ success: false, message: 'Value must be a number' });
+      record[field] = num;
+      // Recalculate outstanding when given or received changes
+      if (field === 'totalCreditGiven' || field === 'totalPaymentReceived') {
+        record.outstandingBalance = record.totalCreditGiven - record.totalPaymentReceived;
+      }
+    } else {
+      record[field] = String(value).trim();
+    }
+
+    await record.save();
+    res.json({ success: true, message: 'Updated successfully', record });
+  } catch (error) {
+    console.error('Error in adminUpdateCreditRecord:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/**
  * Get credit summary
  * GET /api/credit-management/summary
  */

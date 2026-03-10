@@ -1664,6 +1664,16 @@ export default function CounterSales() {
               </div>
             </div>
 
+            {/* Description */}
+            {selectedOrder.description && (
+              <div>
+                <h3 className="text-sm font-semibold text-gray-700 mb-2">Note / Description</h3>
+                <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-sm text-gray-800">
+                  {selectedOrder.description}
+                </div>
+              </div>
+            )}
+
             {/* Order Timeline */}
             <div>
               <h3 className="text-sm font-semibold text-gray-700 mb-2">Order Timeline</h3>
