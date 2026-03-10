@@ -13,7 +13,7 @@ import {
   Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Clock, CheckCircle, AlertCircle, ChevronRight, Package, Banknote, TrendingUp, TrendingDown } from '../components/Icons';
+import { Clock, CheckCircle, AlertCircle, ChevronRight, Package, Banknote, Wine } from '../components/Icons';
 import { getStoredUser } from '../services/authService';
 import { getDriverCollections } from '../services/cashCollectionService';
 
@@ -139,10 +139,10 @@ export default function CollectionHistoryScreen({ navigation }) {
     return mapped.reverse(); // back to newest-first for display
   }, [collections]);
 
+  // + displayed (variance < 0 = extra) → RED, - displayed (variance > 0 = short) → GREEN
   const getVarianceColor = (variance) => {
     if (variance === 0) return '#10B981';
-    if (Math.abs(variance) < 100) return '#F59E0B';
-    return variance > 0 ? '#EF4444' : '#10B981'; // positive (short) = red, negative (extra) = green
+    return variance > 0 ? '#10B981' : '#EF4444';
   };
 
   const renderItem = ({ item, index }) => {
@@ -214,11 +214,6 @@ export default function CollectionHistoryScreen({ navigation }) {
             <View style={styles.varianceItem}>
               <Text style={styles.varianceLabel}>Day Variance</Text>
               <View style={styles.varianceValueRow}>
-                {dayVariance > 0 ? (
-                  <TrendingDown size={14} color={getVarianceColor(dayVariance)} strokeWidth={1.5} />
-                ) : dayVariance < 0 ? (
-                  <TrendingUp size={14} color={getVarianceColor(dayVariance)} strokeWidth={1.5} />
-                ) : null}
                 <Text style={[styles.varianceValue, { color: getVarianceColor(dayVariance) }]}>
                   {dayVariance > 0 ? '-' : dayVariance < 0 ? '+' : ''}₹{Math.abs(dayVariance).toLocaleString()}
                 </Text>
@@ -232,6 +227,44 @@ export default function CollectionHistoryScreen({ navigation }) {
               </Text>
             </View>
           </View>
+
+          {/* Bottle Collection: Day-Wise & Cumulative */}
+          {item.rgbCalculation && item.segregationStatus !== 'Pending' && (
+            <View style={styles.bottleSection}>
+              <View style={styles.bottleSectionHeader}>
+                <Wine size={13} color="#6B7280" strokeWidth={1.75} />
+                <Text style={styles.bottleSectionTitle}>Bottle Collection</Text>
+              </View>
+              <View style={styles.bottleRow}>
+                <View style={[
+                  styles.bottleBox,
+                  { backgroundColor: (item.rgbCalculation.dayWiseShort || 0) > 0 ? '#FEF2F2' : '#EFF6FF' }
+                ]}>
+                  <Text style={styles.bottleBoxLabel}>Day-Wise</Text>
+                  <Text style={[styles.bottleBoxValue, { color: (item.rgbCalculation.dayWiseShort || 0) > 0 ? '#DC2626' : '#2563EB' }]}>
+                    {(item.rgbCalculation.dayWiseShort || 0) > 0 ? '-' : (item.rgbCalculation.dayWiseShort || 0) < 0 ? '+' : ''}
+                    {Math.abs(item.rgbCalculation.dayWiseShort || 0)}
+                  </Text>
+                  <Text style={styles.bottleBoxNote}>
+                    {(item.rgbCalculation.dayWiseShort || 0) > 0 ? 'Short' : (item.rgbCalculation.dayWiseShort || 0) < 0 ? 'More' : 'Balanced'}
+                  </Text>
+                </View>
+                <View style={[
+                  styles.bottleBox,
+                  { backgroundColor: (item.rgbCalculation.cumulativeShort || 0) > 0 ? '#FEF2F2' : '#F0FDF4' }
+                ]}>
+                  <Text style={styles.bottleBoxLabel}>Cumulative</Text>
+                  <Text style={[styles.bottleBoxValue, { color: (item.rgbCalculation.cumulativeShort || 0) > 0 ? '#DC2626' : '#16A34A' }]}>
+                    {(item.rgbCalculation.cumulativeShort || 0) > 0 ? '+' : ''}
+                    {item.rgbCalculation.cumulativeShort || 0}
+                  </Text>
+                  <Text style={styles.bottleBoxNote}>
+                    {(item.rgbCalculation.cumulativeShort || 0) > 0 ? 'Pending' : (item.rgbCalculation.cumulativeShort || 0) < 0 ? 'Excess' : 'Clear'}
+                  </Text>
+                </View>
+              </View>
+            </View>
+          )}
 
           {/* Verified Badge */}
           {item.verifiedBy && (
@@ -537,6 +570,56 @@ const styles = StyleSheet.create({
   tapHintText: {
     fontSize: 12,
     color: '#9CA3AF',
+    fontWeight: '500',
+  },
+  // Bottle Collection Section
+  bottleSection: {
+    marginTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: '#F3F4F6',
+    paddingTop: 10,
+  },
+  bottleSectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginBottom: 8,
+  },
+  bottleSectionTitle: {
+    fontSize: 10,
+    color: '#6B7280',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+    fontWeight: '600',
+  },
+  bottleRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  bottleBox: {
+    flex: 1,
+    borderRadius: 10,
+    padding: 10,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+  },
+  bottleBoxLabel: {
+    fontSize: 10,
+    color: '#6B7280',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+    fontWeight: '600',
+    marginBottom: 4,
+  },
+  bottleBoxValue: {
+    fontSize: 18,
+    fontWeight: '700',
+  },
+  bottleBoxNote: {
+    fontSize: 10,
+    color: '#9CA3AF',
+    marginTop: 2,
     fontWeight: '500',
   },
   // Empty State

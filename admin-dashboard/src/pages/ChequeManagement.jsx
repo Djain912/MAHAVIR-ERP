@@ -47,7 +47,7 @@ const ChequeManagement = () => {
     amountMin: '',
     amountMax: '',
     page: 1,
-    limit: 50
+    limit: 10000
   });
 
   // Selection
@@ -796,7 +796,7 @@ const ChequeManagement = () => {
                 amountMin: '',
                 amountMax: '',
                 page: 1,
-                limit: 50
+                limit: 10000
               })}
               className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm text-slate-700 hover:bg-slate-50 bg-white"
             >
@@ -1066,37 +1066,7 @@ const ChequeManagement = () => {
           </table>
         </div>
 
-        {/* Pagination */}
-        {pagination.pages > 1 && (
-          <div className="px-4 py-3 border-t border-slate-200 flex justify-between items-center">
-            <div className="text-sm text-slate-600">
-              Showing {((pagination.page - 1) * pagination.limit) + 1} to{' '}
-              {Math.min(pagination.page * pagination.limit, pagination.total)} of{' '}
-              {pagination.total} results
-            </div>
-            <div className="space-x-2">
-              <Button
-                onClick={() => handleFilterChange('page', filters.page - 1)}
-                disabled={filters.page === 1}
-                size="sm"
-                variant="secondary"
-              >
-                Previous
-              </Button>
-              <span className="px-3 py-1">
-                Page {pagination.page} of {pagination.pages}
-              </span>
-              <Button
-                onClick={() => handleFilterChange('page', filters.page + 1)}
-                disabled={filters.page === pagination.pages}
-                size="sm"
-                variant="secondary"
-              >
-                Next
-              </Button>
-            </div>
-          </div>
-        )}
+
         </div>
       )}
 

@@ -288,32 +288,31 @@ export const generateChequePDF = async (req, res) => {
     // We use "Rs." as the currency prefix throughout the PDF to avoid rendering as "1".
     const fmtAmt = (n) => `Rs.${(n || 0).toLocaleString('en-IN')}`;
 
-    // ── Fixed top header block ────────────────────────────────────────────────
+    // ── Title at the very top ───────────────────────────────────────────────
+    doc.fontSize(18).font('Helvetica-Bold').fillColor('#000')
+       .text('Cheque Management Report', 50, 40, { align: 'center', width: doc.page.width - 100 });
+
+    // ── Header info block (plain, no box) ──────────────────────────────────
     const downloadDate = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric' });
-    const headerBoxTop = 50;
-    const headerBoxH   = 76;
-    doc.rect(50, headerBoxTop, doc.page.width - 100, headerBoxH).fillAndStroke('#FFF9C4', '#E0C800');
-    doc.fillColor('#000');
-
     const hLabelX = 60, hValueX = 175, hLineGap = 18;
-    let hY = headerBoxTop + 10;
+    let hY = 72;
 
-    doc.fontSize(10).font('Helvetica-Bold').text('DATE :-', hLabelX, hY, { continued: false });
+    doc.fontSize(10).font('Helvetica-Bold').fillColor('#000').text('DATE :-',           hLabelX, hY, { continued: false });
     doc.fontSize(10).font('Helvetica').text(downloadDate, hValueX, hY);
     hY += hLineGap;
-    doc.fontSize(10).font('Helvetica-Bold').text('Bank Name :', hLabelX, hY);
-    doc.fontSize(10).font('Helvetica').text('ICICI BANK', hValueX, hY);
+    doc.fontSize(10).font('Helvetica-Bold').text('Bank Name :',         hLabelX, hY);
+    doc.fontSize(10).font('Helvetica').text('ICICI BANK',               hValueX, hY);
     hY += hLineGap;
-    doc.fontSize(10).font('Helvetica-Bold').text('Branch :', hLabelX, hY);
-    doc.fontSize(10).font('Helvetica').text('Fort', hValueX, hY);
+    doc.fontSize(10).font('Helvetica-Bold').text('Branch :',            hLabelX, hY);
+    doc.fontSize(10).font('Helvetica').text('Fort',                     hValueX, hY);
     hY += hLineGap;
-    doc.fontSize(10).font('Helvetica-Bold').text('Bank Account No :', hLabelX, hY);
-    doc.fontSize(10).font('Helvetica').text('037605004433', hValueX, hY);
+    doc.fontSize(10).font('Helvetica-Bold').text('Bank Account No :',   hLabelX, hY);
+    doc.fontSize(10).font('Helvetica').text('037605004433',             hValueX, hY);
 
-    // Title below header box
-    const titleY = headerBoxTop + headerBoxH + 14;
-    doc.fontSize(16).font('Helvetica-Bold').fillColor('#000')
-       .text('Cheque Management Report', 50, titleY, { align: 'center' });
+    // Thin separator line under header info
+    const afterHeaderY = hY + 22;
+    doc.moveTo(50, afterHeaderY).lineTo(doc.page.width - 50, afterHeaderY).lineWidth(0.5).stroke('#AAAAAA');
+    doc.y = afterHeaderY + 8;
 
     // ── Column definitions: Sr.No | Date | Cheque # | Bank | Amount  (Status removed) ──
     const cols = { srNo: 35, date: 85, cheque: 90, bank: 185, amount: 100 };
@@ -379,13 +378,19 @@ export const generateChequePDF = async (req, res) => {
       doc.moveDown(2);
     };
 
-    // Space between main title and first section
-    doc.moveDown(1);
-
     const hasBothGroups = iciciBankCheques.length > 0 && otherCheques.length > 0;
 
     if (hasBothGroups) {
       renderSection(otherCheques, 'Cheque Details (Other Banks)');
+
+      // ── Divider between Other Banks and ICICI ───────────────────────────
+      if (doc.y > 700) doc.addPage();
+      const divY = doc.y + 4;
+      doc.moveTo(50, divY).lineTo(doc.page.width - 50, divY).lineWidth(2).stroke('#000000');
+      doc.moveTo(50, divY + 4).lineTo(doc.page.width - 50, divY + 4).lineWidth(0.5).stroke('#555555');
+      doc.y = divY + 16;
+      // ──────────────────────────────────────────────────────────────────────
+
       renderSection(iciciBankCheques, 'ICICI Bank Cheques');
       // Grand total when both groups are present
       if (doc.y > 730) doc.addPage();

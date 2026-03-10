@@ -43,7 +43,6 @@ const expenseSchema = new mongoose.Schema({
   // Description of expense
   description: {
     type: String,
-    required: true,
     trim: true
   },
   

@@ -598,6 +598,7 @@ export default function ExpenseTracking() {
             label="Description"
             value={formData.description}
             onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+            placeholder="Enter expense description"
           />
 
           <Select
