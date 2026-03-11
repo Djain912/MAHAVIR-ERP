@@ -2611,17 +2611,26 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
                   }, updatedBy
                 );
                 try {
-                  await createLedgerEntry({
-                    customerId: actualCustomerId, customerName: actualCustomerName, customerType,
-                    transactionType: 'CREDIT_RECEIVED', amount: -parseFloat(totalPayment),
-                    invoiceNumber: counterOrder.orderNumber, invoiceDate: counterOrder.createdAt,
-                    paymentMode: allocation.chequeAmount > 0 ? 'CHEQUE' : 'CASH',
-                    chequeNumber: allocation.chequeNumber, chequeDate: allocation.chequeDate, bankName: allocation.bankName,
-                    managerName: allocation.mgr || '',
-                    source: 'COUNTER_SALE_BIFURCATION', collectionId: updatedCollection._id,
-                    driverId: updatedCollection.driverId,
-                    description: `Counter Sale Credit Received - ${counterOrder.orderNumber}`, createdBy: updatedBy
+                  // ── Dedup guard: skip if a CREDIT_RECEIVED entry already exists for this invoice ──
+                  const existingCREntry = await CreditLedger.findOne({
+                    invoiceNumber: counterOrder.orderNumber,
+                    transactionType: 'CREDIT_RECEIVED'
                   });
+                  if (existingCREntry) {
+                    console.warn(`⚠️ Skipping duplicate COUNTER_SALE_BIFURCATION CREDIT_RECEIVED for ${counterOrder.orderNumber} — entry already exists (source: ${existingCREntry.source})`);
+                  } else {
+                    await createLedgerEntry({
+                      customerId: actualCustomerId, customerName: actualCustomerName, customerType,
+                      transactionType: 'CREDIT_RECEIVED', amount: -parseFloat(totalPayment),
+                      invoiceNumber: counterOrder.orderNumber, invoiceDate: counterOrder.createdAt,
+                      paymentMode: allocation.chequeAmount > 0 ? 'CHEQUE' : 'CASH',
+                      chequeNumber: allocation.chequeNumber, chequeDate: allocation.chequeDate, bankName: allocation.bankName,
+                      managerName: allocation.mgr || '',
+                      source: 'COUNTER_SALE_BIFURCATION', collectionId: updatedCollection._id,
+                      driverId: updatedCollection.driverId,
+                      description: `Counter Sale Credit Received - ${counterOrder.orderNumber}`, createdBy: updatedBy
+                    });
+                  }
                 } catch (ledgerError) {
                   console.error(`❌ Failed to create CreditLedger for ${counterOrder.orderNumber}:`, ledgerError.message);
                 }
@@ -2667,26 +2676,49 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
               invoiceNum = await generateAutoInvoiceNumber(autoInvBatchCounter);
               console.log(`🔢 Auto-generated invoice number for credit received: ${invoiceNum}`);
             }
-            
-            await createLedgerEntry({
-              customerId: allocation.shopId,
-              customerName: allocation.shopName,
-              customerType: allocation.shopType || 'Retailer',
-              transactionType: 'CREDIT_RECEIVED',
-              amount: -parseFloat(totalPayment), // Negative = payment received
+
+            // ── Dedup guard: skip if a CREDIT_RECEIVED entry from a counter-sale source already
+            //    exists for this invoice — prevents double-counting when a counter-sale credit
+            //    was already recorded via COUNTER_SALE_BIFURCATION / COUNTER_SALE_PAYMENT.
+            const counterSaleEntry = invoiceNum ? await CreditLedger.findOne({
               invoiceNumber: invoiceNum,
-              paymentMode: allocation.chequeAmount > 0 ? 'CHEQUE' : 'CASH',
-              chequeNumber: allocation.chequeNumber,
-              chequeDate: allocation.chequeDate,
-              bankName: allocation.bankName,
-              managerName: allocation.mgr || '',
-              source: 'COLLECTION_BIFURCATION',
-              collectionId: updatedCollection._id,
-              driverId: updatedCollection.driverId,
-              description: `Credit recovered: Cash ₹${allocation.cashAmount || 0}, Cheque ₹${allocation.chequeAmount || 0}`,
-              createdBy: updatedBy
-            });
-            console.log(`✅ Created ledger entry for credit received: ${allocation.shopName} - ₹${totalPayment}${invoiceNum ? ' (Invoice: ' + invoiceNum + ')' : ''}`);
+              transactionType: 'CREDIT_RECEIVED',
+              source: { $in: ['COUNTER_SALE_BIFURCATION', 'COUNTER_SALE_PAYMENT'] }
+            }) : null;
+            if (counterSaleEntry) {
+              console.warn(`⚠️ Skipping COLLECTION_BIFURCATION CREDIT_RECEIVED for invoice ${invoiceNum} (${allocation.shopName}) — already recorded as ${counterSaleEntry.source}`);
+            } else {
+              // Also skip if an identical entry (same collectionId + invoiceNumber) already exists
+              // (handles re-submission after unlock)
+              const dupeEntry = invoiceNum ? await CreditLedger.findOne({
+                collectionId: updatedCollection._id,
+                invoiceNumber: invoiceNum,
+                transactionType: 'CREDIT_RECEIVED'
+              }) : null;
+              if (dupeEntry) {
+                console.warn(`⚠️ Skipping duplicate COLLECTION_BIFURCATION CREDIT_RECEIVED for invoice ${invoiceNum} collectionId ${updatedCollection._id} — already recorded`);
+              } else {
+                await createLedgerEntry({
+                  customerId: allocation.shopId,
+                  customerName: allocation.shopName,
+                  customerType: allocation.shopType || 'Retailer',
+                  transactionType: 'CREDIT_RECEIVED',
+                  amount: -parseFloat(totalPayment), // Negative = payment received
+                  invoiceNumber: invoiceNum,
+                  paymentMode: allocation.chequeAmount > 0 ? 'CHEQUE' : 'CASH',
+                  chequeNumber: allocation.chequeNumber,
+                  chequeDate: allocation.chequeDate,
+                  bankName: allocation.bankName,
+                  managerName: allocation.mgr || '',
+                  source: 'COLLECTION_BIFURCATION',
+                  collectionId: updatedCollection._id,
+                  driverId: updatedCollection.driverId,
+                  description: `Credit recovered: Cash ₹${allocation.cashAmount || 0}, Cheque ₹${allocation.chequeAmount || 0}`,
+                  createdBy: updatedBy
+                });
+                console.log(`✅ Created ledger entry for credit received: ${allocation.shopName} - ₹${totalPayment}${invoiceNum ? ' (Invoice: ' + invoiceNum + ')' : ''}`);
+              }
+            }
           } catch (ledgerError) {
             console.error(`❌ Failed to create ledger entry for ${allocation.shopName}:`, ledgerError.message);
           }

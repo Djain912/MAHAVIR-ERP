@@ -210,6 +210,15 @@ export const deleteLedgerEntry = async (entryId) => {
   return response.data;
 };
 
+/**
+ * Delete all CREDIT_RECEIVED entries for a payment group (same collectionId).
+ * Returns deleted entries so caller can pre-fill an edit modal.
+ */
+export const deletePaymentGroup = async (collectionId) => {
+  const response = await api.delete(`${CREDIT_LEDGER_API}/payment-group/${collectionId}`);
+  return response.data;
+};
+
 export default {
   createLedgerEntry,
   getCustomerLedger,
@@ -224,5 +233,6 @@ export default {
   getDayWiseInvoiceReport,
   searchInvoices,
   getAllLedgerEntries,
-  deleteLedgerEntry
+  deleteLedgerEntry,
+  deletePaymentGroup
 };

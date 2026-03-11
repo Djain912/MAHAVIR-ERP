@@ -1130,6 +1130,120 @@ router.delete('/entry/:id', async (req, res) => {
 });
 
 /**
+ * @route   DELETE /api/credit-ledger/payment-group/:collectionId
+ * @desc    Delete all CREDIT_RECEIVED entries sharing a collectionId (i.e. one full payment event).
+ *          Running balances are recalculated and the deleted entries are returned so the
+ *          caller can re-open the payment modal pre-filled (edit flow).
+ * @access  Private
+ */
+router.delete('/payment-group/:collectionId', async (req, res) => {
+  try {
+    const { collectionId } = req.params;
+
+    // 1. Find all CREDIT_RECEIVED entries that belong to this payment group
+    const entries = await CreditLedger.find({
+      collectionId,
+      transactionType: 'CREDIT_RECEIVED'
+    }).sort({ createdAt: 1 });
+
+    if (!entries.length) {
+      return res.status(404).json({ success: false, message: 'No entries found for this payment group' });
+    }
+
+    const { customerId, customerType } = entries[0];
+    const earliestCreatedAt = entries[0].createdAt;
+    const startingBalance = entries[0].previousBalance; // balance before first deleted entry
+
+    // 2. For each entry, try to revert creditAllocation receivedAmount (same logic as single delete)
+    for (const entry of entries) {
+      if (entry.amount < 0 && entry.invoiceNumber) {
+        try {
+          const receivedAmount = Math.abs(entry.amount);
+          const collections = await CashCollection.find({
+            'creditAllocations.shopId': customerId,
+            $or: [
+              { 'creditAllocations.invoiceNumber': entry.invoiceNumber },
+              { 'creditAllocations.billReference.billNumber': entry.invoiceNumber }
+            ]
+          });
+          for (const col of collections) {
+            let updated = false;
+            for (const creditAlloc of col.creditAllocations) {
+              const shopIdMatch = creditAlloc.shopId?.toString() === customerId?.toString();
+              const invoiceMatch = creditAlloc.invoiceNumber === entry.invoiceNumber ||
+                                   creditAlloc.billReference?.billNumber === entry.invoiceNumber;
+              if (shopIdMatch && invoiceMatch) {
+                creditAlloc.receivedAmount = Math.max(0, (creditAlloc.receivedAmount || 0) - receivedAmount);
+                updated = true;
+              }
+            }
+            if (updated) await col.save();
+          }
+        } catch (revertErr) {
+          console.error(`⚠️ Failed to revert receivedAmount for ${entry.invoiceNumber}:`, revertErr.message);
+        }
+      }
+    }
+
+    // 3. Delete all entries in the group
+    await CreditLedger.deleteMany({ collectionId, transactionType: 'CREDIT_RECEIVED' });
+    console.log(`🗑️ Deleted ${entries.length} entries for payment group ${collectionId}`);
+
+    // 4. Recalculate running balances for subsequent entries of this customer
+    if (customerId) {
+      const subsequent = await CreditLedger.find({
+        customerId,
+        createdAt: { $gt: earliestCreatedAt }
+      }).sort({ createdAt: 1 });
+
+      let runBal = startingBalance;
+      for (const e of subsequent) {
+        e.previousBalance = runBal;
+        e.runningBalance = runBal + e.amount;
+        runBal = e.runningBalance;
+        await e.save();
+      }
+
+      // Update customer's totalCreditBalance
+      const finalBalance = subsequent.length > 0 ? subsequent[subsequent.length - 1].runningBalance : startingBalance;
+      if (customerType === 'Retailer' || customerType === 'Wholesaler') {
+        const CustomerModel = customerType === 'Retailer' ? Retailer : Wholesaler;
+        await CustomerModel.findByIdAndUpdate(customerId, {
+          totalCreditBalance: finalBalance,
+          lastCreditUpdate: new Date()
+        });
+      }
+
+      console.log(`📊 Recalculated ${subsequent.length} subsequent entries. Restored balance: ₹${finalBalance}`);
+    }
+
+    // 5. Return deleted entries so frontend can pre-fill edit modal
+    res.json({
+      success: true,
+      message: `Payment group deleted: ${entries.length} entr${entries.length === 1 ? 'y' : 'ies'} removed`,
+      data: {
+        deletedCount: entries.length,
+        entries: entries.map(e => ({
+          invoiceNumber: e.invoiceNumber,
+          amount: Math.abs(e.amount),
+          paymentMode: e.paymentMode,
+          transactionDate: e.transactionDate,
+          description: e.description
+        })),
+        totalAmount: entries.filter(e => e.invoiceNumber).reduce((s, e) => s + Math.abs(e.amount), 0),
+        paymentMode: entries[0].paymentMode,
+        customerId,
+        customerType
+      }
+    });
+
+  } catch (error) {
+    console.error('Error deleting payment group:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+/**
  * @route   POST /api/credit-ledger/fix-na-invoices
  * @desc    One-time migration: Replace N/A invoice numbers with proper INV-DDMMYY-NNN
  * @access  Private

@@ -594,76 +594,53 @@ const ChequeManagement = () => {
     return `₹${(amount || 0).toLocaleString('en-IN')}`;
   };
 
-  // ── Inline field editing (double-click) ──────────────────────────────────
-  const [editingCheque, setEditingCheque] = useState({ id: null, field: null, value: '' });
+  // ── Cheque Edit Modal ──────────────────────────────────────────────────────
+  const [chequeEditModal, setChequeEditModal] = useState(null); // null | { cheque, form: {...} }
+  const [chequeEditSaving, setChequeEditSaving] = useState(false);
 
-  const handleChequeDblClick = (cheque, field, currentValue) => {
-    const pwd = window.prompt('Enter password to edit this field:');
+  const openChequeEditModal = (cheque) => {
+    const pwd = window.prompt('Enter password to edit this cheque:');
     if (pwd === null) return;
     if (pwd !== 'xx') { alert('Incorrect password'); return; }
-    // Format dates for <input type="date">
-    let val = String(currentValue || '');
-    if ((field === 'depositDate' || field === 'createdAt') && currentValue) {
-      val = new Date(currentValue).toLocaleDateString('en-CA');
-    }
-    setEditingCheque({ id: cheque._id, field, value: val });
+    setChequeEditModal({
+      cheque,
+      form: {
+        depositDate: cheque.depositDate ? new Date(cheque.depositDate).toLocaleDateString('en-CA') : '',
+        createdAt: cheque.createdAt ? new Date(cheque.createdAt).toLocaleDateString('en-CA') : '',
+        chequeNumber: cheque.chequeNumber || '',
+        bankName: cheque.bankName || '',
+        amount: String(cheque.amount || ''),
+      },
+    });
   };
 
-  const handleChequeFieldSave = async (chequeId) => {
-    const { field, value } = editingCheque;
-    if (!value.toString().trim()) {
-      setEditingCheque({ id: null, field: null, value: '' });
-      return;
-    }
+  const handleChequeEditSave = async () => {
+    if (!chequeEditModal) return;
+    const { cheque, form } = chequeEditModal;
+    setChequeEditSaving(true);
     try {
       const updateData = {};
-      if (field === 'depositDate' || field === 'createdAt') {
-        const parsed = new Date(value);
-        if (isNaN(parsed.getTime())) { alert('Invalid date'); return; }
-        updateData[field] = parsed;
-      } else if (field === 'amount') {
-        const num = parseFloat(value);
-        if (isNaN(num) || num <= 0) { alert('Invalid amount'); return; }
-        updateData[field] = num;
-      } else {
-        updateData[field] = value.trim();
+      if (form.depositDate) {
+        const d = new Date(form.depositDate);
+        if (!isNaN(d.getTime())) updateData.depositDate = d;
       }
-      await chequeService.updateCheque(chequeId, updateData);
-      setEditingCheque({ id: null, field: null, value: '' });
+      if (form.createdAt) {
+        const d = new Date(form.createdAt);
+        if (!isNaN(d.getTime())) updateData.createdAt = d;
+      }
+      if (form.chequeNumber.trim()) updateData.chequeNumber = form.chequeNumber.trim();
+      if (form.bankName.trim()) updateData.bankName = form.bankName.trim();
+      const amt = parseFloat(form.amount);
+      if (!isNaN(amt) && amt > 0) updateData.amount = amt;
+
+      await chequeService.updateCheque(cheque._id, updateData);
+      setChequeEditModal(null);
       loadCheques();
     } catch (err) {
       alert(err?.response?.data?.error || err?.message || 'Failed to update');
-      setEditingCheque({ id: null, field: null, value: '' });
+    } finally {
+      setChequeEditSaving(false);
     }
-  };
-
-  // Renders an inline-editable cell for a cheque row
-  const renderChequeCell = (cheque, field, displayValue, inputType = 'text', inputWidth = 'w-24') => {
-    const isEditing = editingCheque.id === cheque._id && editingCheque.field === field;
-    if (isEditing) {
-      return (
-        <div className="flex items-center gap-1">
-          <input
-            autoFocus
-            type={inputType}
-            value={editingCheque.value}
-            onChange={e => setEditingCheque(prev => ({ ...prev, value: e.target.value }))}
-            onKeyDown={e => { if (e.key === 'Enter') handleChequeFieldSave(cheque._id); if (e.key === 'Escape') setEditingCheque({ id: null, field: null, value: '' }); }}
-            onClick={e => e.stopPropagation()}
-            className={`${inputWidth} text-xs border border-indigo-400 rounded px-1 py-0.5 focus:outline-none focus:ring-1 focus:ring-indigo-500`}
-          />
-          <button onClick={e => { e.stopPropagation(); handleChequeFieldSave(cheque._id); }} className="text-green-600 font-bold text-sm hover:text-green-800" title="Save">✓</button>
-          <button onClick={e => { e.stopPropagation(); setEditingCheque({ id: null, field: null, value: '' }); }} className="text-red-500 font-bold text-sm hover:text-red-700" title="Cancel">✗</button>
-        </div>
-      );
-    }
-    return (
-      <span
-        onDoubleClick={() => handleChequeDblClick(cheque, field, field === 'depositDate' || field === 'createdAt' ? cheque[field] : (field === 'amount' ? cheque.amount : cheque[field]))}
-        title="Double-click to edit"
-        className="cursor-pointer hover:bg-yellow-100 rounded px-0.5"
-      >{displayValue}</span>
-    );
   };
 
   const getRecoveryCheques = (parentChequeId) => {
@@ -1035,30 +1012,26 @@ const ChequeManagement = () => {
                         </div>
                       </td>
                       <td className="px-3 py-2 text-sm text-slate-700 border-r border-slate-200">
-                        {renderChequeCell(cheque, 'depositDate',
-                          cheque.collectionDate ? new Date(cheque.collectionDate).toLocaleDateString() : new Date(cheque.depositDate).toLocaleDateString(),
-                          'date', 'w-28')}
+                        {cheque.collectionDate ? new Date(cheque.collectionDate).toLocaleDateString() : new Date(cheque.depositDate).toLocaleDateString()}
                         {cheque.source && (
                           <div className="text-[10px] text-slate-400">{cheque.source}</div>
                         )}
                       </td>
                       <td className="px-3 py-2 text-sm text-slate-700 border-r border-slate-200">
-                        {renderChequeCell(cheque, 'createdAt',
-                          cheque.createdAt ? new Date(cheque.createdAt).toLocaleDateString() : '-',
-                          'date', 'w-28')}
+                        {cheque.createdAt ? new Date(cheque.createdAt).toLocaleDateString() : '-'}
                       </td>
                       <td className="px-3 py-2 text-sm font-semibold text-slate-700 border-r border-slate-200">
-                        {renderChequeCell(cheque, 'chequeNumber', cheque.chequeNumber, 'text', 'w-24')}
+                        {cheque.chequeNumber}
                       </td>
                       <td className="px-3 py-2 text-sm text-slate-700 border-r border-slate-200">
                         <div className="font-medium">{cheque.retailerName || cheque.retailerId?.name || '-'}</div>
                       </td>
                       <td className="px-3 py-2 text-sm text-slate-700 border-r border-slate-200">
-                        {renderChequeCell(cheque, 'bankName', cheque.bankName || '-', 'text', 'w-24')}
+                        {cheque.bankName || '-'}
                       </td>
                       <td className="px-3 py-2 text-sm text-right border-r border-slate-200">
                         <div className="font-semibold text-slate-700">
-                          {renderChequeCell(cheque, 'amount', `₹${cheque.amount.toLocaleString()}`, 'number', 'w-20')}
+                          ₹{cheque.amount.toLocaleString()}
                         </div>
                         {cheque.status === 'Bounced' && cheque.bounceFine > 0 && (
                           <div className="text-[10px] text-orange-600">
@@ -1085,22 +1058,31 @@ const ChequeManagement = () => {
                         <div>{cheque.driverId?.name || cheque.driverName || '-'}</div>
                       </td>
                       <td className="px-3 py-2 text-center">
-                        {cheque.status === 'Pending' || cheque.status === 'Deposited' ? (
+                        <div className="flex flex-col gap-1 items-center">
+                          {cheque.status === 'Pending' || cheque.status === 'Deposited' ? (
+                            <button
+                              onClick={() => handleBounceClick(cheque)}
+                              className="px-2 py-1 text-[10px] font-bold bg-red-50 text-red-600 border border-red-200 rounded hover:bg-red-100 transition-colors"
+                            >
+                              Bounce
+                            </button>
+                          ) : null}
+                          {cheque.status === 'Bounced' && outstandingAmount > 0 && (
+                            <button
+                              onClick={() => handleRecordRecovery(cheque)}
+                              className="px-2 py-1 text-[10px] font-bold bg-green-50 text-green-600 border border-green-200 rounded hover:bg-green-100 transition-colors"
+                            >
+                              Recover
+                            </button>
+                          )}
                           <button
-                            onClick={() => handleBounceClick(cheque)}
-                            className="px-2 py-1 text-[10px] font-bold bg-red-50 text-red-600 border border-red-200 rounded hover:bg-red-100 transition-colors"
+                            onClick={() => openChequeEditModal(cheque)}
+                            title="Edit cheque details"
+                            className="px-2 py-1 text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200 rounded hover:bg-amber-100 transition-colors"
                           >
-                            Bounce
+                            ✏️ Edit
                           </button>
-                        ) : null}
-                        {cheque.status === 'Bounced' && outstandingAmount > 0 && (
-                          <button
-                            onClick={() => handleRecordRecovery(cheque)}
-                            className="px-2 py-1 text-[10px] font-bold bg-green-50 text-green-600 border border-green-200 rounded hover:bg-green-100 transition-colors"
-                          >
-                            Recover
-                          </button>
-                        )}
+                        </div>
                       </td>
                     </tr>
                     
@@ -1814,6 +1796,67 @@ const ChequeManagement = () => {
                 </Button>
               </div>
             </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Cheque Edit Modal */}
+      {chequeEditModal && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4" onClick={() => setChequeEditModal(null)}>
+          <div className="bg-white border border-slate-200 rounded-xl shadow-2xl w-full max-w-md" onClick={e => e.stopPropagation()}>
+            {/* Header */}
+            <div className="bg-gradient-to-r from-amber-500 to-amber-600 px-4 py-3 rounded-t-xl flex justify-between items-center">
+              <h3 className="text-sm font-bold text-white">✏️ Edit Cheque — {chequeEditModal.cheque.chequeNumber}</h3>
+              <button onClick={() => setChequeEditModal(null)} className="text-white/80 hover:text-white text-lg font-bold leading-none">✕</button>
+            </div>
+            {/* Last Updated */}
+            <div className="px-4 py-2 bg-slate-50 border-b border-slate-200 text-xs text-slate-500">
+              Last Updated: {chequeEditModal.cheque.updatedAt ? new Date(chequeEditModal.cheque.updatedAt).toLocaleString('en-IN') : 'Unknown'}
+            </div>
+            {/* Fields */}
+            <div className="px-4 py-4 grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Deposit Date</label>
+                <input type="date" value={chequeEditModal.form.depositDate}
+                  onChange={e => setChequeEditModal(prev => ({ ...prev, form: { ...prev.form, depositDate: e.target.value } }))}
+                  className="w-full text-xs border border-slate-300 rounded-lg px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-amber-500" />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Created Date</label>
+                <input type="date" value={chequeEditModal.form.createdAt}
+                  onChange={e => setChequeEditModal(prev => ({ ...prev, form: { ...prev.form, createdAt: e.target.value } }))}
+                  className="w-full text-xs border border-slate-300 rounded-lg px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-amber-500" />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Cheque Number</label>
+                <input type="text" value={chequeEditModal.form.chequeNumber}
+                  onChange={e => setChequeEditModal(prev => ({ ...prev, form: { ...prev.form, chequeNumber: e.target.value } }))}
+                  className="w-full text-xs border border-slate-300 rounded-lg px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-amber-500" />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Amount (₹)</label>
+                <input type="number" value={chequeEditModal.form.amount}
+                  onChange={e => setChequeEditModal(prev => ({ ...prev, form: { ...prev.form, amount: e.target.value } }))}
+                  className="w-full text-xs border border-slate-300 rounded-lg px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-amber-500" />
+              </div>
+              <div className="col-span-2">
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Bank Name</label>
+                <input type="text" value={chequeEditModal.form.bankName}
+                  onChange={e => setChequeEditModal(prev => ({ ...prev, form: { ...prev.form, bankName: e.target.value } }))}
+                  className="w-full text-xs border border-slate-300 rounded-lg px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-amber-500" />
+              </div>
+            </div>
+            {/* Footer */}
+            <div className="px-4 py-3 border-t border-slate-200 flex justify-end gap-2">
+              <button onClick={() => setChequeEditModal(null)}
+                className="px-3 py-1.5 text-xs font-semibold text-slate-600 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors">
+                Cancel
+              </button>
+              <button onClick={handleChequeEditSave} disabled={chequeEditSaving}
+                className="px-4 py-1.5 text-xs font-bold text-white bg-amber-600 rounded-lg hover:bg-amber-700 transition-colors disabled:opacity-50">
+                {chequeEditSaving ? 'Saving…' : 'Save Changes'}
+              </button>
             </div>
           </div>
         </div>

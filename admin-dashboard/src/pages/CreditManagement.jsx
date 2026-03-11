@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import api from '../services/api';
 import * as XLSX from 'xlsx';
 import { toast } from 'react-toastify';
-import { getCustomerLedger, getOutstandingInvoices, getPaidInvoices, getCustomerOutstandingInvoices, allocatePaymentToInvoices, getDayWiseInvoiceReport, getInvoiceDetails, getAllLedgerEntries, downloadAllLedgerPDF, deleteLedgerEntry } from '../services/creditLedgerService';
+import { getCustomerLedger, getOutstandingInvoices, getPaidInvoices, getCustomerOutstandingInvoices, allocatePaymentToInvoices, getDayWiseInvoiceReport, getInvoiceDetails, getAllLedgerEntries, downloadAllLedgerPDF, deleteLedgerEntry, deletePaymentGroup } from '../services/creditLedgerService';
 
 // ── MGR (Route) → Salesman mapping ──────────────────────────────────────────
 // Keys are lowercase MGR/route names for case-insensitive lookup.
@@ -65,12 +65,12 @@ const CreditManagement = () => {
     paymentStatus: '' // 'outstanding' | 'paid' | '' (all)
   });
   const [invoiceViewMode, setInvoiceViewMode] = useState('all'); // 'all' | 'daywise'
-  const [editingAmtKey, setEditingAmtKey] = useState(null); // invoiceNumber being edited
-  const [editingAmtValue, setEditingAmtValue] = useState('');
-  // Generic inline field editor (for non-amount fields)
-  const [editingField, setEditingField] = useState({ key: null, field: null, value: '' });
-  // Party ledger inline editor
-  const [editingPartyField, setEditingPartyField] = useState({ id: null, field: null, value: '' });
+  // Invoice Edit Modal
+  const [invoiceEditModal, setInvoiceEditModal] = useState(null); // null | { inv, form: {...} }
+  const [invoiceEditSaving, setInvoiceEditSaving] = useState(false);
+  // Party Edit Modal
+  const [partyEditModal, setPartyEditModal] = useState(null); // null | { record, form: {...} }
+  const [partyEditSaving, setPartyEditSaving] = useState(false);
 
   // NEW: All Ledger Tab state
   const [allLedgerEntries, setAllLedgerEntries] = useState([]);
@@ -104,7 +104,9 @@ const CreditManagement = () => {
   const [customerLedger, setCustomerLedger] = useState(null);
   const [outstandingInvoices, setOutstandingInvoices] = useState([]);
   const [paidInvoices, setPaidInvoices] = useState([]);
-  const [ledgerView, setLedgerView] = useState('transactions'); // 'transactions' | 'outstanding' | 'paid'
+  const [ledgerView, setLedgerView] = useState('transactions'); // 'transactions' | 'outstanding' | 'paid' | 'payments'
+  const [expandedPayments, setExpandedPayments] = useState(new Set());
+  const [paymentGroupWorking, setPaymentGroupWorking] = useState(null); // collectionId currently being deleted/edited
   const [loadingLedger, setLoadingLedger] = useState(false);
   
   // NEW: Payment allocation state
@@ -137,6 +139,9 @@ const CreditManagement = () => {
   
   // Bank payment date state (for ICICI/UNION - allows recording payment with specific date)
   const [bankPaymentDate, setBankPaymentDate] = useState(new Date().toISOString().split('T')[0]);
+
+  // Remarks for payment (shown on each invoice entry in ledger)
+  const [paymentRemarks, setPaymentRemarks] = useState('');
   
   // Denomination field configuration - notes only
   const DENOMINATION_FIELDS = [
@@ -530,6 +535,7 @@ const CreditManagement = () => {
     setBankPaymentDate(new Date().toISOString().split('T')[0]);
     setBankPassword('');
     setPendingInvoiceSearch('');
+    setPaymentRemarks('');
     setShowPaymentModal(true);
     
     // Load pending invoices for this customer
@@ -593,6 +599,7 @@ const CreditManagement = () => {
     setBankPaymentDate(new Date().toISOString().split('T')[0]);
     setBankPassword('');
     setPendingInvoiceSearch('');
+    setPaymentRemarks('');
     setShowPaymentModal(true);
     
     // Load pending invoices for this customer
@@ -781,173 +788,178 @@ const CreditManagement = () => {
   };
 
   // Invoice Amount inline edit handlers
-  const handleInvoiceAmtDblClick = (e, inv) => {
+  // ── Invoice Edit Modal handlers ──────────────────────────────────────────────
+  const openInvoiceEditModal = (e, inv) => {
     e.stopPropagation();
-    const pwd = window.prompt('Enter password to edit invoice amount:');
-    if (pwd === null) return;
-    if (pwd !== 'xx') {
-      toast.error('Incorrect password');
-      return;
-    }
-    setEditingAmtKey(inv.invoiceNumber);
-    setEditingAmtValue(String(inv.invoiceAmount));
-  };
-
-  const handleInvoiceAmtSave = async (inv) => {
-    const newAmount = parseFloat(editingAmtValue);
-    if (isNaN(newAmount) || newAmount <= 0) {
-      toast.error('Invalid amount — must be a positive number');
-      setEditingAmtKey(null);
-      return;
-    }
-    if (newAmount === parseFloat(inv.invoiceAmount)) {
-      setEditingAmtKey(null);
-      return;
-    }
-    try {
-      await api.patch('/credit-ledger/update-invoice-amount', {
-        invoiceNumber: inv.invoiceNumber,
-        newAmount,
-        password: 'xx',
-      });
-      toast.success(`Invoice amount updated to ₹${newAmount.toLocaleString('en-IN')}`);
-      setEditingAmtKey(null);
-      fetchInvoiceReport();
-    } catch (err) {
-      toast.error(err?.response?.data?.message || 'Failed to update invoice amount');
-      setEditingAmtKey(null);
-    }
-  };
-
-  // Generic field double-click edit
-  const handleFieldDblClick = (e, inv, field, currentValue) => {
-    e.stopPropagation();
-    const pwd = window.prompt('Enter password to edit this field:');
+    const pwd = window.prompt('Enter password to edit invoice:');
     if (pwd === null) return;
     if (pwd !== 'xx') { toast.error('Incorrect password'); return; }
-    setEditingField({ key: inv.invoiceNumber, field, value: String(currentValue || '') });
+    setInvoiceEditModal({
+      inv,
+      form: {
+        createdAt: inv.createdAt ? new Date(inv.createdAt).toLocaleDateString('en-CA') : '',
+        customerName: inv.customerName || '',
+        invoiceAmount: String(inv.invoiceAmount || ''),
+        driverName: inv.salesmanName || inv.driverName || '',
+        managerName: inv.managerName || '',
+        customerType: inv.customerType || '',
+      },
+    });
   };
 
-  const handleFieldSave = async (inv, apiField) => {
-    const { value } = editingField;
-    if (!String(value).trim()) {
-      toast.error('Value cannot be empty');
-      setEditingField({ key: null, field: null, value: '' });
-      return;
-    }
+  const handleInvoiceEditSave = async () => {
+    if (!invoiceEditModal) return;
+    const { inv, form } = invoiceEditModal;
+    setInvoiceEditSaving(true);
     try {
-      await api.patch('/credit-ledger/update-invoice-field', {
-        invoiceNumber: inv.invoiceNumber,
-        field: apiField,
-        value: value.trim(),
-        password: 'xx',
-      });
-      toast.success('Field updated');
-      setEditingField({ key: null, field: null, value: '' });
+      const newAmount = parseFloat(form.invoiceAmount);
+      if (isNaN(newAmount) || newAmount <= 0) { toast.error('Invalid amount'); setInvoiceEditSaving(false); return; }
+
+      const tasks = [];
+      // Update amount if changed
+      if (newAmount !== parseFloat(inv.invoiceAmount)) {
+        tasks.push(api.patch('/credit-ledger/update-invoice-amount', { invoiceNumber: inv.invoiceNumber, newAmount, password: 'xx' }));
+      }
+      // Update other fields
+      const fieldMap = { createdAt: form.createdAt, customerName: form.customerName, driverName: form.driverName, managerName: form.managerName, customerType: form.customerType };
+      for (const [apiField, rawValue] of Object.entries(fieldMap)) {
+        const value = String(rawValue || '').trim();
+        if (!value) continue;
+        const origMap = { createdAt: inv.createdAt ? new Date(inv.createdAt).toLocaleDateString('en-CA') : '', customerName: inv.customerName, driverName: inv.salesmanName || inv.driverName || '', managerName: inv.managerName, customerType: inv.customerType };
+        if (value !== String(origMap[apiField] || '').trim()) {
+          tasks.push(api.patch('/credit-ledger/update-invoice-field', { invoiceNumber: inv.invoiceNumber, field: apiField, value, password: 'xx' }));
+        }
+      }
+      if (tasks.length === 0) { toast('No changes to save'); setInvoiceEditModal(null); setInvoiceEditSaving(false); return; }
+      await Promise.all(tasks);
+      toast.success('Invoice updated');
+      setInvoiceEditModal(null);
       fetchInvoiceReport();
     } catch (err) {
-      toast.error(err?.response?.data?.message || 'Failed to update field');
-      setEditingField({ key: null, field: null, value: '' });
+      toast.error(err?.response?.data?.message || 'Failed to update invoice');
+    } finally {
+      setInvoiceEditSaving(false);
     }
   };
 
-  // Helper: renders an editable cell — shows input when active, otherwise a double-click span
-  const renderEditableCell = (inv, field, displayValue, apiField, inputType = 'text', inputWidth = 'w-28') => {
-    const isEditing = editingField.key === inv.invoiceNumber && editingField.field === field;
-    if (isEditing) {
-      return (
-        <div className="flex items-center gap-1">
-          <input
-            autoFocus
-            type={inputType}
-            value={editingField.value}
-            onChange={e => setEditingField(prev => ({ ...prev, value: e.target.value }))}
-            onKeyDown={e => { if (e.key === 'Enter') handleFieldSave(inv, apiField); if (e.key === 'Escape') setEditingField({ key: null, field: null, value: '' }); }}
-            onClick={e => e.stopPropagation()}
-            className={`${inputWidth} text-xs border border-indigo-400 rounded px-1 py-0.5 focus:outline-none focus:ring-1 focus:ring-indigo-500`}
-          />
-          <button onClick={e => { e.stopPropagation(); handleFieldSave(inv, apiField); }} className="text-green-600 font-bold text-sm hover:text-green-800" title="Save">✓</button>
-          <button onClick={e => { e.stopPropagation(); setEditingField({ key: null, field: null, value: '' }); }} className="text-red-500 font-bold text-sm hover:text-red-700" title="Cancel">✗</button>
-        </div>
-      );
+  // ── Payment Group Edit / Delete (Payment History tab) ────────────────────
+  const handleDeletePaymentGroup = async (collectionId, groupLabel) => {
+    const confirmed = window.confirm(`Delete payment of ${groupLabel}?\nThis will reverse all bill allocations from this payment.`);
+    if (!confirmed) return;
+    const pass = window.prompt('Enter password to confirm:');
+    if (pass !== 'xx') { if (pass !== null) toast.error('Incorrect password'); return; }
+    try {
+      setPaymentGroupWorking(collectionId);
+      const result = await deletePaymentGroup(collectionId);
+      if (result.success) {
+        toast.success(`Payment deleted: ${result.data.deletedCount} entr${result.data.deletedCount === 1 ? 'y' : 'ies'} removed`);
+        // Refresh ledger
+        const customerId = typeof selectedRecord.partyId === 'object' ? selectedRecord.partyId._id : selectedRecord.partyId;
+        await loadCustomerLedger(customerId, selectedRecord.partyType);
+      } else {
+        toast.error(result.message || 'Failed to delete payment');
+      }
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to delete payment');
+    } finally {
+      setPaymentGroupWorking(null);
     }
-    return (
-      <span
-        onDoubleClick={e => handleFieldDblClick(e, inv, field, displayValue)}
-        title="Double-click to edit"
-        className="cursor-pointer hover:bg-yellow-100 rounded px-0.5"
-      >{displayValue || '-'}</span>
-    );
   };
 
-  // ── Party Ledger inline-edit handlers ──────────────────────────────────────
-  const handlePartyDblClick = (e, record, field, currentValue) => {
+  const handleEditPaymentGroup = async (collectionId, group) => {
+    const confirmed = window.confirm(`Edit payment of ₹${group.totalPaid.toLocaleString('en-IN')}?\nThe existing payment will be deleted so you can re-enter the corrected amount.`);
+    if (!confirmed) return;
+    const pass = window.prompt('Enter password to confirm:');
+    if (pass !== 'xx') { if (pass !== null) toast.error('Incorrect password'); return; }
+    try {
+      setPaymentGroupWorking(collectionId);
+      const result = await deletePaymentGroup(collectionId);
+      if (!result.success) { toast.error(result.message || 'Failed to delete payment'); return; }
+
+      toast.success('Old payment removed — re-enter the corrected amount below');
+
+      // Pre-fill data from deleted group
+      const prefillAllocations = result.data.entries
+        .filter(e => e.invoiceNumber)
+        .map(e => ({ invoiceNumber: e.invoiceNumber, amount: e.amount }));
+      const prefillAmount = result.data.totalAmount;
+      const prefillMode = result.data.paymentMode;
+
+      // Reload ledger so outstanding invoices reflect the reversal
+      const customerId = typeof selectedRecord.partyId === 'object' ? selectedRecord.partyId._id : selectedRecord.partyId;
+      await loadCustomerLedger(customerId, selectedRecord.partyType);
+
+      // Open payment modal with old values pre-filled
+      setPaymentMode(prefillMode || 'CASH');
+      setPaymentAmount(String(prefillAmount));
+      setInvoiceAllocations(prefillAllocations);
+      setChequeDetails({ chequeNumber: '', chequeDate: '', bankName: '' });
+      setAdvanceToUse(0);
+      setDenominations({ note500: 0, note200: 0, note100: 0, note50: 0, note20: 0, note10: 0, totalCoins: 0 });
+      setBankPaymentDate(new Date().toISOString().split('T')[0]);
+      setBankPassword('');
+      setPendingInvoiceSearch('');
+      setPaymentRemarks('');
+      setShowPaymentModal(true);
+      // Load latest outstanding invoices (freed-up invoices will now show)
+      try {
+        setLoadingPendingInvoices(true);
+        const inv = await getCustomerOutstandingInvoices(customerId, selectedRecord.partyType);
+        if (inv.success) {
+          setPendingInvoices(inv.data?.invoices || []);
+          if (typeof inv.data?.advanceBalance === 'number') setAvailableAdvance(inv.data.advanceBalance);
+        }
+      } catch (e) { console.error('[EditGroup] invoice load error', e); }
+      finally { setLoadingPendingInvoices(false); }
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to edit payment');
+    } finally {
+      setPaymentGroupWorking(null);
+    }
+  };
+
+  // ── Party Edit Modal handlers ──────────────────────────────────────────────
+  const openPartyEditModal = (e, record) => {
     e.stopPropagation();
-    const pwd = window.prompt('Enter password to edit this field:');
+    const pwd = window.prompt('Enter password to edit party:');
     if (pwd === null) return;
     if (pwd !== 'xx') { toast.error('Incorrect password'); return; }
-    setEditingPartyField({ id: record._id, field, value: String(currentValue ?? '') });
+    setPartyEditModal({
+      record,
+      form: {
+        partyName: record.partyName || '',
+        partyType: record.partyType || 'Retailer',
+        totalCreditGiven: String(record.totalCreditGiven || 0),
+        totalPaymentReceived: String(record.totalPaymentReceived || 0),
+        outstandingBalance: String(record.outstandingBalance || 0),
+      },
+    });
   };
 
-  const handlePartyFieldSave = async (record, field) => {
-    const { value } = editingPartyField;
-    if (!String(value).trim()) {
-      toast.error('Value cannot be empty');
-      setEditingPartyField({ id: null, field: null, value: '' });
-      return;
-    }
+  const handlePartyEditSave = async () => {
+    if (!partyEditModal) return;
+    const { record, form } = partyEditModal;
+    setPartyEditSaving(true);
     try {
-      await api.patch(`/credit-management/${record._id}/admin-update`, { field, value: value.trim(), password: 'xx' });
-      toast.success('Updated successfully');
-      setEditingPartyField({ id: null, field: null, value: '' });
+      const tasks = [];
+      const origFields = { partyName: record.partyName || '', partyType: record.partyType || '', totalCreditGiven: String(record.totalCreditGiven || 0), totalPaymentReceived: String(record.totalPaymentReceived || 0), outstandingBalance: String(record.outstandingBalance || 0) };
+      for (const [field, value] of Object.entries(form)) {
+        if (String(value).trim() !== String(origFields[field]).trim()) {
+          tasks.push(api.patch(`/credit-management/${record._id}/admin-update`, { field, value: String(value).trim(), password: 'xx' }));
+        }
+      }
+      if (tasks.length === 0) { toast('No changes to save'); setPartyEditModal(null); setPartyEditSaving(false); return; }
+      await Promise.all(tasks);
+      toast.success('Party updated');
+      setPartyEditModal(null);
       fetchCreditRecords();
     } catch (err) {
-      toast.error(err?.response?.data?.message || 'Failed to update');
-      setEditingPartyField({ id: null, field: null, value: '' });
+      toast.error(err?.response?.data?.message || 'Failed to update party');
+    } finally {
+      setPartyEditSaving(false);
     }
   };
-
-  const renderPartyCell = (record, field, displayValue, inputType = 'text', inputWidth = 'w-28', options = null) => {
-    const isEditing = editingPartyField.id === record._id && editingPartyField.field === field;
-    if (isEditing) {
-      return (
-        <div className="flex items-center gap-1">
-          {options ? (
-            <select
-              autoFocus
-              value={editingPartyField.value}
-              onChange={e => setEditingPartyField(prev => ({ ...prev, value: e.target.value }))}
-              onKeyDown={e => { if (e.key === 'Enter') handlePartyFieldSave(record, field); if (e.key === 'Escape') setEditingPartyField({ id: null, field: null, value: '' }); }}
-              onClick={e => e.stopPropagation()}
-              className="text-xs border border-indigo-400 rounded px-1 py-0.5 focus:outline-none focus:ring-1 focus:ring-indigo-500"
-            >
-              {options.map(o => <option key={o} value={o}>{o}</option>)}
-            </select>
-          ) : (
-            <input
-              autoFocus
-              type={inputType}
-              value={editingPartyField.value}
-              onChange={e => setEditingPartyField(prev => ({ ...prev, value: e.target.value }))}
-              onKeyDown={e => { if (e.key === 'Enter') handlePartyFieldSave(record, field); if (e.key === 'Escape') setEditingPartyField({ id: null, field: null, value: '' }); }}
-              onClick={e => e.stopPropagation()}
-              className={`${inputWidth} text-xs border border-indigo-400 rounded px-1 py-0.5 focus:outline-none focus:ring-1 focus:ring-indigo-500`}
-            />
-          )}
-          <button onClick={e => { e.stopPropagation(); handlePartyFieldSave(record, field); }} className="text-green-600 font-bold text-sm hover:text-green-800" title="Save">✓</button>
-          <button onClick={e => { e.stopPropagation(); setEditingPartyField({ id: null, field: null, value: '' }); }} className="text-red-500 font-bold text-sm hover:text-red-700" title="Cancel">✗</button>
-        </div>
-      );
-    }
-    return (
-      <span
-        onDoubleClick={e => handlePartyDblClick(e, record, field, displayValue)}
-        title="Double-click to edit"
-        className="cursor-pointer hover:bg-yellow-100 rounded px-0.5"
-      >{displayValue ?? '-'}</span>
-    );
-  };
-  // ── End Party Ledger inline-edit handlers ────────────────────────────────────
+  // ── End Edit Modal handlers ──────────────────────────────────────────────────
 
   // NEW: Process payment
   const handleProcessPayment = async () => {
@@ -1022,6 +1034,10 @@ const CreditManagement = () => {
         const formattedDate = new Date(bankPaymentDate).toLocaleDateString('en-IN');
         description = `Union Bank payment received for Invoice ${invoiceNumbers} (Date: ${formattedDate})`;
       }
+      // Append user remarks if provided
+      if (paymentRemarks.trim()) {
+        description += ` | Remarks: ${paymentRemarks.trim()}`;
+      }
       
       const paymentData = {
         customerId,
@@ -1044,6 +1060,8 @@ const CreditManagement = () => {
         } : null,
         // Include payment date for ICICI/UNION bank payments
         paymentDate: (paymentMode === 'ICICI' || paymentMode === 'UNION') ? bankPaymentDate : null,
+        // Generate a shared group ID so all invoices paid in this single action are linked
+        collectionId: Array.from(crypto.getRandomValues(new Uint8Array(12))).map(b => b.toString(16).padStart(2, '0')).join(''),
         source: 'MANUAL_ADJUSTMENT',
         description
       };
@@ -1370,30 +1388,8 @@ const CreditManagement = () => {
                                   title="View invoice ledger"
                                 >{inv.invoiceNumber} →</button>
                               </td>
-                              <td className="px-2 py-1.5 text-xs font-medium">{renderEditableCell(inv, 'customerName', inv.customerName, 'customerName', 'text', 'w-24')}</td>
-                              <td className="px-2 py-1.5 text-xs text-right text-slate-600 font-bold">
-                                {editingAmtKey === inv.invoiceNumber ? (
-                                  <div className="flex items-center justify-end gap-1">
-                                    <input
-                                      autoFocus
-                                      type="number"
-                                      value={editingAmtValue}
-                                      onChange={e => setEditingAmtValue(e.target.value)}
-                                      onKeyDown={e => { if (e.key === 'Enter') handleInvoiceAmtSave(inv); if (e.key === 'Escape') setEditingAmtKey(null); }}
-                                      onClick={e => e.stopPropagation()}
-                                      className="w-20 text-xs text-right border border-indigo-400 rounded px-1 py-0.5 focus:outline-none focus:ring-1 focus:ring-indigo-500"
-                                    />
-                                    <button onClick={e => { e.stopPropagation(); handleInvoiceAmtSave(inv); }} className="text-green-600 font-bold text-sm hover:text-green-800" title="Save">✓</button>
-                                    <button onClick={e => { e.stopPropagation(); setEditingAmtKey(null); }} className="text-red-500 font-bold text-sm hover:text-red-700" title="Cancel">✗</button>
-                                  </div>
-                                ) : (
-                                  <span
-                                    onDoubleClick={e => handleInvoiceAmtDblClick(e, inv)}
-                                    title="Double-click to edit invoice amount"
-                                    className="cursor-pointer hover:bg-yellow-100 rounded px-0.5"
-                                  >₹{inv.invoiceAmount.toLocaleString('en-IN')}</span>
-                                )}
-                              </td>
+                              <td className="px-2 py-1.5 text-xs font-medium">{inv.customerName || '-'}</td>
+                              <td className="px-2 py-1.5 text-xs text-right text-slate-600 font-bold">₹{inv.invoiceAmount.toLocaleString('en-IN')}</td>
                               <td className="px-2 py-1.5 text-xs text-right text-slate-800 font-bold">₹{inv.creditReceivedAmount.toLocaleString('en-IN')}</td>
                               <td className="px-2 py-1.5 text-xs text-center text-slate-500">
                                 {inv.creditReceivedDate ? new Date(inv.creditReceivedDate).toLocaleDateString('en-IN') : '-'}
@@ -1406,7 +1402,7 @@ const CreditManagement = () => {
                                   <span className="px-1.5 py-0.5 text-[10px] font-bold bg-red-100 text-red-800">DUE</span>
                                 )}
                               </td>
-                              <td className="px-2 py-1.5 text-xs text-center text-slate-600">{renderEditableCell(inv, 'salesmanName', inv.salesmanName, 'driverName', 'text', 'w-20')}</td>
+                              <td className="px-2 py-1.5 text-xs text-center text-slate-600">{inv.salesmanName || '-'}</td>
                               <td className="px-2 py-1.5 text-center">
                                 {(parseFloat(inv.balanceAmount) || 0) > 0 && (
                                   <button
@@ -1417,13 +1413,20 @@ const CreditManagement = () => {
                                   </button>
                                 )}
                               </td>
-                              <td className="px-2 py-1.5 text-xs text-center text-slate-600">{renderEditableCell(inv, 'managerName', inv.managerName || '-', 'managerName', 'text', 'w-24')}</td>
+                              <td className="px-2 py-1.5 text-xs text-center text-slate-600">{inv.managerName || '-'}</td>
                               <td className="px-2 py-1.5 text-center">
-                                <button
-                                  onClick={(e) => { e.stopPropagation(); navigator.clipboard.writeText(`${inv.customerName}\t${inv.salesmanName || ''}\t${inv.managerName || ''}\t${inv.invoiceNumber || ''}`); }}
-                                  title="Copy: Customer | Salesman | MGR | Invoice #"
-                                  className="px-1.5 py-0.5 bg-amber-100 text-amber-800 text-[10px] font-bold hover:bg-amber-200 transition-colors rounded border border-amber-300"
-                                >📋</button>
+                                <div className="flex items-center gap-1 justify-center">
+                                  <button
+                                    onClick={(e) => { e.stopPropagation(); navigator.clipboard.writeText(`${inv.customerName}\t${inv.salesmanName || ''}\t${inv.managerName || ''}\t${inv.invoiceNumber || ''}`); }}
+                                    title="Copy: Customer | Salesman | MGR | Invoice #"
+                                    className="px-1.5 py-0.5 bg-amber-100 text-amber-800 text-[10px] font-bold hover:bg-amber-200 transition-colors rounded border border-amber-300"
+                                  >📋</button>
+                                  <button
+                                    onClick={(e) => openInvoiceEditModal(e, {...inv, date: day.date})}
+                                    title="Edit this invoice"
+                                    className="px-1.5 py-0.5 bg-indigo-100 text-indigo-700 text-[10px] font-bold hover:bg-indigo-200 transition-colors rounded border border-indigo-300"
+                                  >✏️</button>
+                                </div>
                               </td>
                             </tr>
                           ))}
@@ -1469,7 +1472,7 @@ const CreditManagement = () => {
                           className={`border-b border-slate-200 ${idx % 2 === 0 ? 'bg-white' : 'bg-slate-50'}`}
                         >
                           <td className="px-3 py-2 text-xs text-slate-600">
-                            {renderEditableCell(inv, 'date', inv.date ? new Date(inv.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '-', 'createdAt', 'date', 'w-28')}
+                            {inv.date ? new Date(inv.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '-'}
                           </td>
                           <td className="px-3 py-2 text-xs font-mono font-bold text-blue-600">
                             <button
@@ -1478,30 +1481,8 @@ const CreditManagement = () => {
                               title="View invoice ledger"
                             >{inv.invoiceNumber} →</button>
                           </td>
-                          <td className="px-3 py-2 text-xs font-medium text-slate-700">{renderEditableCell(inv, 'customerName', inv.customerName, 'customerName')}</td>
-                          <td className="px-3 py-2 text-xs text-right font-bold text-slate-600">
-                            {editingAmtKey === inv.invoiceNumber ? (
-                              <div className="flex items-center justify-end gap-1">
-                                <input
-                                  autoFocus
-                                  type="number"
-                                  value={editingAmtValue}
-                                  onChange={e => setEditingAmtValue(e.target.value)}
-                                  onKeyDown={e => { if (e.key === 'Enter') handleInvoiceAmtSave(inv); if (e.key === 'Escape') setEditingAmtKey(null); }}
-                                  onClick={e => e.stopPropagation()}
-                                  className="w-20 text-xs text-right border border-indigo-400 rounded px-1 py-0.5 focus:outline-none focus:ring-1 focus:ring-indigo-500"
-                                />
-                                <button onClick={e => { e.stopPropagation(); handleInvoiceAmtSave(inv); }} className="text-green-600 font-bold text-sm hover:text-green-800" title="Save">✓</button>
-                                <button onClick={e => { e.stopPropagation(); setEditingAmtKey(null); }} className="text-red-500 font-bold text-sm hover:text-red-700" title="Cancel">✗</button>
-                              </div>
-                            ) : (
-                              <span
-                                onDoubleClick={e => handleInvoiceAmtDblClick(e, inv)}
-                                title="Double-click to edit invoice amount"
-                                className="cursor-pointer hover:bg-yellow-100 rounded px-0.5"
-                              >₹{inv.invoiceAmount.toLocaleString('en-IN')}</span>
-                            )}
-                          </td>
+                          <td className="px-3 py-2 text-xs font-medium text-slate-700">{inv.customerName || '-'}</td>
+                          <td className="px-3 py-2 text-xs text-right font-bold text-slate-600">₹{inv.invoiceAmount.toLocaleString('en-IN')}</td>
                           <td className="px-3 py-2 text-xs text-right font-bold text-slate-800">₹{inv.creditReceivedAmount.toLocaleString('en-IN')}</td>
                           <td className="px-3 py-2 text-xs text-center text-slate-500">
                             {inv.creditReceivedDate ? new Date(inv.creditReceivedDate).toLocaleDateString('en-IN') : '-'}
@@ -1514,9 +1495,9 @@ const CreditManagement = () => {
                               <span className="px-2 py-0.5 text-xs font-bold bg-red-100 text-red-800 border border-red-300">DUE</span>
                             )}
                           </td>
-                          <td className="px-3 py-2 text-xs text-center text-slate-600">{renderEditableCell(inv, 'salesmanName', inv.salesmanName, 'driverName')}</td>
-                          <td className="px-3 py-2 text-xs text-center text-slate-600">{renderEditableCell(inv, 'managerName', inv.managerName || '-', 'managerName')}</td>
-                          <td className="px-3 py-2 text-center">{renderEditableCell(inv, 'customerType', inv.customerType, 'customerType', 'text', 'w-20')}</td>
+                          <td className="px-3 py-2 text-xs text-center text-slate-600">{inv.salesmanName || '-'}</td>
+                          <td className="px-3 py-2 text-xs text-center text-slate-600">{inv.managerName || '-'}</td>
+                          <td className="px-3 py-2 text-center text-xs text-slate-600">{inv.customerType || '-'}</td>
                           <td className="px-3 py-2 text-center">
                             {(parseFloat(inv.balanceAmount) || 0) > 0 && (
                               <button
@@ -1528,11 +1509,18 @@ const CreditManagement = () => {
                             )}
                           </td>
                           <td className="px-3 py-2 text-center">
-                            <button
-                              onClick={(e) => { e.stopPropagation(); navigator.clipboard.writeText(`${inv.customerName}\t${inv.salesmanName || ''}\t${inv.managerName || ''}\t${inv.invoiceNumber || ''}`); }}
-                              title="Copy: Customer | Salesman | MGR | Invoice #"
-                              className="px-1.5 py-0.5 bg-amber-100 text-amber-800 text-[10px] font-bold hover:bg-amber-200 transition-colors rounded border border-amber-300"
-                            >📋</button>
+                            <div className="flex items-center gap-1 justify-center">
+                              <button
+                                onClick={(e) => { e.stopPropagation(); navigator.clipboard.writeText(`${inv.customerName}\t${inv.salesmanName || ''}\t${inv.managerName || ''}\t${inv.invoiceNumber || ''}`); }}
+                                title="Copy: Customer | Salesman | MGR | Invoice #"
+                                className="px-1.5 py-0.5 bg-amber-100 text-amber-800 text-[10px] font-bold hover:bg-amber-200 transition-colors rounded border border-amber-300"
+                              >📋</button>
+                              <button
+                                onClick={(e) => openInvoiceEditModal(e, inv)}
+                                title="Edit this invoice"
+                                className="px-1.5 py-0.5 bg-indigo-100 text-indigo-700 text-[10px] font-bold hover:bg-indigo-200 transition-colors rounded border border-indigo-300"
+                              >✏️</button>
+                            </div>
                           </td>
                         </tr>
                       ))
@@ -1695,41 +1683,32 @@ const CreditManagement = () => {
                   <tr key={record._id} className="border-b border-slate-200 hover:bg-indigo-50 transition-colors">
                     <td className="px-3 py-2">
                       <div>
-                        <p className="text-xs font-bold text-slate-700">
-                          {renderPartyCell(record, 'partyName', record.partyName, 'text', 'w-36')}
-                        </p>
+                        <p className="text-xs font-bold text-slate-700">{record.partyName || '-'}</p>
                         <p className="text-xs text-slate-500">{record.partyCode}</p>
                       </div>
                     </td>
                     <td className="px-3 py-2">
-                      {editingPartyField.id === record._id && editingPartyField.field === 'partyType'
-                        ? renderPartyCell(record, 'partyType', record.partyType, 'text', 'w-28', ['Retailer', 'Wholesaler', 'Other'])
-                        : <span
-                            onDoubleClick={e => handlePartyDblClick(e, record, 'partyType', record.partyType)}
-                            title="Double-click to edit"
-                            className={`cursor-pointer px-2 py-0.5 text-xs font-bold hover:bg-yellow-100 rounded ${
-                              record.partyType === 'Retailer'
-                                ? 'bg-slate-100 text-slate-700 border border-slate-200'
-                                : record.partyType === 'Counter Sale'
-                                  ? 'bg-orange-100 text-orange-800 border border-orange-300'
-                                  : 'bg-slate-100 text-slate-800 border border-slate-200'
-                            }`}
-                          >{record.partyType}</span>
-                      }
+                      <span className={`px-2 py-0.5 text-xs font-bold rounded ${
+                        record.partyType === 'Retailer'
+                          ? 'bg-slate-100 text-slate-700 border border-slate-200'
+                          : record.partyType === 'Counter Sale'
+                            ? 'bg-orange-100 text-orange-800 border border-orange-300'
+                            : 'bg-slate-100 text-slate-800 border border-slate-200'
+                      }`}>{record.partyType}</span>
                     </td>
                     {/* <td className="px-3 py-2 text-xs text-right text-gray-700">₹{(record.creditLimit || 0).toLocaleString('en-IN')}</td> */}
                     <td className="px-3 py-2 text-xs font-bold text-right text-slate-600 whitespace-nowrap">
-                      ₹{renderPartyCell(record, 'totalCreditGiven', (record.totalCreditGiven || 0).toLocaleString('en-IN'), 'number', 'w-24')}
+                      ₹{(record.totalCreditGiven || 0).toLocaleString('en-IN')}
                     </td>
                     <td className="px-3 py-2 text-xs font-bold text-right text-slate-800 whitespace-nowrap">
-                      ₹{renderPartyCell(record, 'totalPaymentReceived', (record.totalPaymentReceived || 0).toLocaleString('en-IN'), 'number', 'w-24')}
+                      ₹{(record.totalPaymentReceived || 0).toLocaleString('en-IN')}
                     </td>
                     <td className="px-3 py-2 text-right">
                       <div className="inline-flex flex-col items-end">
                         <span className={`text-sm font-bold whitespace-nowrap ${
                           record.outstandingBalance > 0 ? 'text-red-600' : 'text-emerald-600'
                         }`}>
-                          ₹{renderPartyCell(record, 'outstandingBalance', (record.outstandingBalance || 0).toLocaleString('en-IN'), 'number', 'w-24')}
+                          ₹{(record.outstandingBalance || 0).toLocaleString('en-IN')}
                         </span>
                         {(record.advanceBalance || 0) > 0 && (
                           <div className="text-[10px] font-bold text-emerald-600 bg-emerald-50 border border-emerald-300 px-1 py-0.5 mt-0.5 rounded whitespace-nowrap">
@@ -1751,7 +1730,7 @@ const CreditManagement = () => {
                       )}
                     </td> */}
                     <td className="px-3 py-2 text-center">
-                      <div className="flex gap-1 justify-center">
+                      <div className="flex gap-1 justify-center flex-wrap">
                         <button
                           onClick={() => handleViewLedger(record)}
                           className="px-2 py-1 bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 transition-colors border border-slate-200 rounded-lg shadow-sm"
@@ -1766,6 +1745,7 @@ const CreditManagement = () => {
                             Receive ₹
                           </button>
                         )}
+
                       </div>
                     </td>
                   </tr>
@@ -2126,26 +2106,16 @@ const CreditManagement = () => {
               >
                 📖 Transaction Ledger
               </button>
-              {/* <button
-                onClick={() => setLedgerView('outstanding')}
+              <button
+                onClick={() => { setLedgerView('payments'); setExpandedPayments(new Set()); }}
                 className={`px-4 py-1.5 text-xs font-bold transition-colors ${
-                  ledgerView === 'outstanding'
-                    ? 'bg-gray-900 text-white border border-gray-300 rounded'
-                    : 'bg-white text-gray-700 border border-gray-300 hover:bg-gray-50'
+                  ledgerView === 'payments'
+                    ? 'bg-emerald-600 text-white border border-emerald-700 rounded-lg'
+                    : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
                 }`}
               >
-                📋 Outstanding Invoices
-              </button> */}
-              {/* <button
-                onClick={() => setLedgerView('paid')}
-                className={`px-4 py-1.5 text-xs font-bold transition-colors ${
-                  ledgerView === 'paid'
-                    ? 'bg-gray-800 text-white border border-gray-300 rounded'
-                    : 'bg-white text-gray-700 border border-gray-300 hover:bg-gray-50'
-                }`}
-              >
-                ✅ Paid Bills
-              </button> */}
+                💳 Payment History
+              </button>
             </div>
             {/* Summary Cards in Modal */}
             <div className="p-4 border-b border-slate-200 bg-slate-50">
@@ -2277,7 +2247,21 @@ const CreditManagement = () => {
                                 <td className="px-2 py-2 text-slate-500">
                                   {isCheque && `Cheque: ${entry.chequeNumber} (${entry.bankName})`}
                                   {isBounce && `Bounce: ${entry.description}`}
-                                  {!isCheque && !isBounce && (entry.description || entry.source)}
+                                  {!isCheque && !isBounce && (() => {
+                                    const desc = entry.description || entry.source || '';
+                                    const remarkMatch = desc.match(/\|\s*Remarks:\s*(.+)$/);
+                                    const baseDesc = remarkMatch ? desc.slice(0, desc.indexOf(' | Remarks:')) : desc;
+                                    return (
+                                      <>
+                                        <span>{baseDesc}</span>
+                                        {remarkMatch && (
+                                          <div className="mt-0.5 inline-flex items-center gap-1 bg-amber-50 border border-amber-200 rounded px-1.5 py-0.5 text-[10px] font-bold text-amber-700">
+                                            💬 {remarkMatch[1]}
+                                          </div>
+                                        )}
+                                      </>
+                                    );
+                                  })()}
                                   {entry.driverName && <div className="text-xs text-gray-500">Driver: {entry.driverName}</div>}
                                 </td>
                                 <td className="px-2 py-2 text-right">
@@ -2298,6 +2282,220 @@ const CreditManagement = () => {
                     </div>
                   )}
                 </>
+              ) : ledgerView === 'payments' ? (
+                (() => {
+                  // Group CREDIT_RECEIVED entries by collectionId (or _id as fallback)
+                  const crEntries = customerLedger?.ledger
+                    ? [...customerLedger.ledger]
+                        .filter(e => e.transactionType === 'CREDIT_RECEIVED')
+                        .sort((a, b) => new Date(a.transactionDate || a.createdAt) - new Date(b.transactionDate || b.createdAt))
+                    : [];
+
+                  // Group by collectionId when present (new entries, one row per submission).
+                  // Old entries without collectionId → group by date + paymentMode (all same-day same-mode = 1 row).
+                  const groupMap = new Map();
+                  crEntries.forEach(e => {
+                    let key;
+                    if (e.collectionId) {
+                      key = 'col:' + String(e.collectionId);
+                    } else {
+                      const d = new Date(e.transactionDate || e.createdAt);
+                      const dateStr = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+                      key = 'dt:' + dateStr + ':' + (e.paymentMode || 'CASH');
+                    }
+                    if (!groupMap.has(key)) groupMap.set(key, []);
+                    groupMap.get(key).push(e);
+                  });
+                  const groups = Array.from(groupMap.entries()); // [ [key, entries[]] ]
+
+                  // Total given = sum of all CREDIT_GIVEN
+                  const totalGiven = (customerLedger?.totalCreditGiven || 0);
+
+                  // Compute running outstanding balance per payment event
+                  let runningOutstanding = totalGiven;
+                  const groupsWithBalance = groups.map(([key, entries]) => {
+                    const totalPaid = entries.reduce((s, e) => s + Math.abs(e.amount || 0), 0);
+                    const beforeBalance = runningOutstanding;
+                    runningOutstanding = Math.max(0, runningOutstanding - totalPaid);
+                    // Use earliest date in the group
+                    const date = entries.reduce((min, e) => {
+                      const d = new Date(e.transactionDate || e.createdAt);
+                      return d < min ? d : min;
+                    }, new Date(entries[0].transactionDate || entries[0].createdAt));
+                    const mode = entries[0].paymentMode || 'CASH';
+                    return { key, entries, totalPaid, beforeBalance, afterBalance: runningOutstanding, date, mode };
+                  });
+
+                  const totalReceived = crEntries.reduce((s, e) => s + Math.abs(e.amount || 0), 0);
+                  const currentOutstanding = Math.max(0, totalGiven - totalReceived);
+
+                  const modeColor = (mode) => ({
+                    CASH: 'bg-amber-100 text-amber-800 border-amber-300',
+                    CHEQUE: 'bg-blue-100 text-blue-800 border-blue-300',
+                    ICICI: 'bg-sky-100 text-sky-800 border-sky-300',
+                    UNION: 'bg-violet-100 text-violet-800 border-violet-300',
+                    GPAY: 'bg-green-100 text-green-800 border-green-300',
+                  }[mode] || 'bg-slate-100 text-slate-700 border-slate-300');
+
+                  return (
+                    <div>
+                      {/* Passbook Header */}
+                      <div className="flex items-center justify-between mb-4 pb-3 border-b-2 border-slate-200">
+                        <div>
+                          <h3 className="text-sm font-bold text-slate-800 uppercase tracking-wide">💳 Payment History</h3>
+                          <p className="text-xs text-slate-500 mt-0.5">{groups.length} payment batch{groups.length !== 1 ? 'es' : ''} · ₹{totalReceived.toLocaleString('en-IN')} total received</p>
+                        </div>
+                        <div className="text-right bg-slate-800 text-white rounded-lg px-3 py-2">
+                          <p className="text-[10px] uppercase tracking-wide opacity-70">Outstanding</p>
+                          <p className="text-base font-bold">₹{currentOutstanding.toLocaleString('en-IN')}</p>
+                        </div>
+                      </div>
+
+                      {groups.length === 0 ? (
+                        <div className="py-12 text-center">
+                          <p className="text-3xl mb-2">💰</p>
+                          <p className="text-sm font-bold text-slate-600">No payments received yet</p>
+                          <p className="text-xs text-slate-400 mt-1">Payments will appear here once recorded</p>
+                        </div>
+                      ) : (
+                        <div className="space-y-3">
+                          {groupsWithBalance.map(({ key, entries, totalPaid, beforeBalance, afterBalance, date, mode }, idx) => {
+                            const isExpanded = expandedPayments.has(key);
+                            const toggleExpand = () => setExpandedPayments(prev => {
+                              const next = new Set(prev);
+                              isExpanded ? next.delete(key) : next.add(key);
+                              return next;
+                            });
+                            const hasMultipleInvoices = entries.some(e => e.invoiceNumber);
+                            const isBankPayment = mode === 'ICICI' || mode === 'UNION';
+                            const billCount = entries.filter(e => e.invoiceNumber).length;
+
+                            return (
+                              <div key={key} className="border border-slate-200 rounded-xl overflow-hidden shadow-sm">
+                                {/* Payment Row — always visible */}
+                                <div
+                                  className={`flex items-center gap-3 px-4 py-3 cursor-pointer select-none ${
+                                    idx % 2 === 0 ? 'bg-white' : 'bg-slate-50/60'
+                                  } hover:bg-emerald-50/50 transition-colors`}
+                                  onClick={toggleExpand}
+                                >
+                                  {/* Serial */}
+                                  <div className="w-6 h-6 rounded-full bg-slate-200 text-slate-600 text-[10px] font-bold flex items-center justify-center flex-shrink-0">
+                                    {idx + 1}
+                                  </div>
+
+                                  {/* Date */}
+                                  <div className="w-20 flex-shrink-0">
+                                    <p className="text-xs font-bold text-slate-700">{new Date(date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: '2-digit' })}</p>
+                                    {isBankPayment && <p className="text-[10px] text-sky-600">🏦 {mode}</p>}
+                                  </div>
+
+                                  {/* Mode badge */}
+                                  <span className={`px-2 py-0.5 text-[10px] font-bold border rounded-full flex-shrink-0 ${modeColor(mode)}`}>
+                                    {mode}
+                                  </span>
+
+                                  {/* Description */}
+                                  <div className="flex-1 min-w-0">
+                                    <p className="text-xs font-bold text-slate-700">
+                                      {billCount === 0
+                                        ? 'Advance payment'
+                                        : billCount === 1
+                                          ? entries.find(e => e.invoiceNumber)?.invoiceNumber
+                                          : `${billCount} bills paid`}
+                                    </p>
+                                    {billCount > 1 && (
+                                      <p className="text-[10px] text-slate-400">Click to see breakdown ▾</p>
+                                    )}
+                                  </div>
+
+                                  {/* Before → After */}
+                                  <div className="hidden sm:flex items-center gap-1 flex-shrink-0 text-[10px] text-slate-400">
+                                    <span>₹{beforeBalance.toLocaleString('en-IN')}</span>
+                                    <span>→</span>
+                                    <span className={afterBalance === 0 ? 'text-emerald-600 font-bold' : 'text-slate-600'}>₹{afterBalance.toLocaleString('en-IN')}</span>
+                                  </div>
+
+                                  {/* Amount */}
+                                  <div className="text-right flex-shrink-0">
+                                    <p className="text-sm font-bold text-emerald-700">+₹{totalPaid.toLocaleString('en-IN')}</p>
+                                    {afterBalance === 0 && <p className="text-[10px] text-emerald-600 font-bold">✓ CLEARED</p>}
+                                  </div>
+
+                                  {/* Edit / Delete — only for new entries (have real collectionId, key starts with col:) */}
+                                  {key.startsWith('col:') && (
+                                    <div className="flex gap-1 flex-shrink-0" onClick={e => e.stopPropagation()}>
+                                      <button
+                                        disabled={paymentGroupWorking === key.slice(4)}
+                                        onClick={() => handleEditPaymentGroup(key.slice(4), { totalPaid, mode, entries })}
+                                        title="Edit this payment"
+                                        className="px-2 py-1 text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200 rounded-lg hover:bg-amber-100 disabled:opacity-40"
+                                      >
+                                        ✏️
+                                      </button>
+                                      <button
+                                        disabled={paymentGroupWorking === key.slice(4)}
+                                        onClick={() => handleDeletePaymentGroup(key.slice(4), `₹${totalPaid.toLocaleString('en-IN')}`)}
+                                        title="Delete this payment"
+                                        className="px-2 py-1 text-[10px] font-bold bg-red-50 text-red-600 border border-red-200 rounded-lg hover:bg-red-100 disabled:opacity-40"
+                                      >
+                                        🗑️
+                                      </button>
+                                    </div>
+                                  )}
+
+                                  {/* Expand chevron */}
+                                  {hasMultipleInvoices || entries.length > 0 ? (
+                                    <span className="text-slate-400 text-xs ml-1">{isExpanded ? '▲' : '▼'}</span>
+                                  ) : null}
+                                </div>
+
+                                {/* Expanded: invoice breakdown */}
+                                {isExpanded && (
+                                  <div className="border-t border-slate-100 bg-slate-50/80 px-4 py-3">
+                                    <p className="text-[10px] uppercase tracking-wider text-slate-400 font-bold mb-2">Bills settled in this payment</p>
+                                    {entries.filter(e => e.invoiceNumber).length === 0 ? (
+                                      <p className="text-xs text-slate-500 italic">Advance — applied to future invoices automatically</p>
+                                    ) : (
+                                      <div className="space-y-1.5">
+                                        {entries.filter(e => e.invoiceNumber).map((e, i) => (
+                                          <div key={e._id || i} className="flex items-center justify-between bg-white border border-slate-200 rounded-lg px-3 py-2">
+                                            <div className="flex items-center gap-2">
+                                              <span className="text-emerald-500 text-sm">✓</span>
+                                              <div>
+                                                <p className="text-xs font-bold text-slate-700">{e.invoiceNumber}</p>
+                                                {(() => {
+                                                  const desc = e.description || '';
+                                                  const remarkMatch = desc.match(/\|\s*Remarks:\s*(.+)$/);
+                                                  return remarkMatch ? (
+                                                    <span className="inline-flex items-center gap-1 bg-amber-50 border border-amber-200 rounded px-1.5 py-0.5 text-[10px] font-bold text-amber-700 mt-0.5">
+                                                      💬 {remarkMatch[1]}
+                                                    </span>
+                                                  ) : e.description ? (
+                                                    <p className="text-[10px] text-slate-400 truncate max-w-xs">{e.description}</p>
+                                                  ) : null;\n                                                })()\n                                                }\n                                              </div>\n                                            </div>\n                                            <p className=\"text-sm font-bold text-emerald-700\">\u20b9{Math.abs(e.amount || 0).toLocaleString('en-IN')}</p>\n                                          </div>
+                                        ))}
+                                        {/* Total row */}
+                                        <div className="flex items-center justify-between bg-slate-800 text-white rounded-lg px-3 py-2 mt-2">
+                                          <span className="text-xs font-bold">Total Paid</span>
+                                          <span className="text-sm font-bold">₹{totalPaid.toLocaleString('en-IN')}</span>
+                                        </div>
+                                        <div className="flex items-center justify-between bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2">
+                                          <span className="text-xs font-bold text-emerald-700">Outstanding After</span>
+                                          <span className="text-sm font-bold text-emerald-700">₹{afterBalance.toLocaleString('en-IN')}</span>
+                                        </div>
+                                      </div>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()
               ) : ledgerView === 'outstanding' ? (
                 <>
                   <h3 className="text-sm font-bold uppercase text-gray-900 mb-3 border-b border-slate-200 pb-2">Outstanding Invoices</h3>
@@ -2585,6 +2783,18 @@ const CreditManagement = () => {
                   )}
                 </div>
               )}
+
+              {/* Remarks */}
+              <div className="mt-3">
+                <label className="block text-xs font-bold text-slate-600 mb-1">Remarks <span className="font-normal text-slate-400">(optional — shown on all paid invoice entries)</span></label>
+                <textarea
+                  rows={2}
+                  value={paymentRemarks}
+                  onChange={e => setPaymentRemarks(e.target.value)}
+                  placeholder="e.g. Received via driver, partial settlement, etc."
+                  className="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-400 resize-none"
+                />
+              </div>
               
               {/* ICICI/Union Bank Payment - Password Protected + Date Selection */}
               {(paymentMode === 'ICICI' || paymentMode === 'UNION') && (() => {
@@ -2783,6 +2993,136 @@ const CreditManagement = () => {
                   {processingPayment ? 'Processing...' : 'Process Payment'}
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Invoice Edit Modal */}
+      {invoiceEditModal && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4" onClick={() => setInvoiceEditModal(null)}>
+          <div className="bg-white border border-slate-200 rounded-xl shadow-2xl w-full max-w-lg" onClick={e => e.stopPropagation()}>
+            {/* Header */}
+            <div className="bg-gradient-to-r from-indigo-600 to-indigo-700 px-4 py-3 rounded-t-xl flex justify-between items-center">
+              <h3 className="text-sm font-bold text-white">✏️ Edit Invoice — {invoiceEditModal.inv.invoiceNumber}</h3>
+              <button onClick={() => setInvoiceEditModal(null)} className="text-white/80 hover:text-white text-lg font-bold leading-none">✕</button>
+            </div>
+            {/* Last Updated */}
+            <div className="px-4 py-2 bg-slate-50 border-b border-slate-200 text-xs text-slate-500">
+              Last Updated: {invoiceEditModal.inv.updatedAt ? new Date(invoiceEditModal.inv.updatedAt).toLocaleString('en-IN') : 'Unknown'}
+            </div>
+            {/* Fields */}
+            <div className="px-4 py-4 grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Date</label>
+                <input type="date" value={invoiceEditModal.form.createdAt}
+                  onChange={e => setInvoiceEditModal(prev => ({ ...prev, form: { ...prev.form, createdAt: e.target.value } }))}
+                  className="w-full text-xs border border-slate-300 rounded-lg px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Invoice Amount (₹)</label>
+                <input type="number" value={invoiceEditModal.form.invoiceAmount}
+                  onChange={e => setInvoiceEditModal(prev => ({ ...prev, form: { ...prev.form, invoiceAmount: e.target.value } }))}
+                  className="w-full text-xs border border-slate-300 rounded-lg px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Customer Name</label>
+                <input type="text" value={invoiceEditModal.form.customerName}
+                  onChange={e => setInvoiceEditModal(prev => ({ ...prev, form: { ...prev.form, customerName: e.target.value } }))}
+                  className="w-full text-xs border border-slate-300 rounded-lg px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Customer Type</label>
+                <input type="text" value={invoiceEditModal.form.customerType}
+                  onChange={e => setInvoiceEditModal(prev => ({ ...prev, form: { ...prev.form, customerType: e.target.value } }))}
+                  className="w-full text-xs border border-slate-300 rounded-lg px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Salesman Name</label>
+                <input type="text" value={invoiceEditModal.form.driverName}
+                  onChange={e => setInvoiceEditModal(prev => ({ ...prev, form: { ...prev.form, driverName: e.target.value } }))}
+                  className="w-full text-xs border border-slate-300 rounded-lg px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Manager Name</label>
+                <input type="text" value={invoiceEditModal.form.managerName}
+                  onChange={e => setInvoiceEditModal(prev => ({ ...prev, form: { ...prev.form, managerName: e.target.value } }))}
+                  className="w-full text-xs border border-slate-300 rounded-lg px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              </div>
+            </div>
+            {/* Footer */}
+            <div className="px-4 py-3 border-t border-slate-200 flex justify-end gap-2">
+              <button onClick={() => setInvoiceEditModal(null)}
+                className="px-3 py-1.5 text-xs font-semibold text-slate-600 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors">
+                Cancel
+              </button>
+              <button onClick={handleInvoiceEditSave} disabled={invoiceEditSaving}
+                className="px-4 py-1.5 text-xs font-bold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 transition-colors disabled:opacity-50">
+                {invoiceEditSaving ? 'Saving…' : 'Save Changes'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Party Edit Modal */}
+      {partyEditModal && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4" onClick={() => setPartyEditModal(null)}>
+          <div className="bg-white border border-slate-200 rounded-xl shadow-2xl w-full max-w-md" onClick={e => e.stopPropagation()}>
+            {/* Header */}
+            <div className="bg-gradient-to-r from-emerald-600 to-emerald-700 px-4 py-3 rounded-t-xl flex justify-between items-center">
+              <h3 className="text-sm font-bold text-white">✏️ Edit Party — {partyEditModal.record.partyName}</h3>
+              <button onClick={() => setPartyEditModal(null)} className="text-white/80 hover:text-white text-lg font-bold leading-none">✕</button>
+            </div>
+            {/* Last Updated */}
+            <div className="px-4 py-2 bg-slate-50 border-b border-slate-200 text-xs text-slate-500">
+              Last Updated: {partyEditModal.record.updatedAt ? new Date(partyEditModal.record.updatedAt).toLocaleString('en-IN') : 'Unknown'}
+            </div>
+            {/* Fields */}
+            <div className="px-4 py-4 grid grid-cols-2 gap-3">
+              <div className="col-span-2">
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Party Name</label>
+                <input type="text" value={partyEditModal.form.partyName}
+                  onChange={e => setPartyEditModal(prev => ({ ...prev, form: { ...prev.form, partyName: e.target.value } }))}
+                  className="w-full text-xs border border-slate-300 rounded-lg px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+              </div>
+              <div className="col-span-2">
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Party Type</label>
+                <select value={partyEditModal.form.partyType}
+                  onChange={e => setPartyEditModal(prev => ({ ...prev, form: { ...prev.form, partyType: e.target.value } }))}
+                  className="w-full text-xs border border-slate-300 rounded-lg px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                  {['Retailer', 'Wholesaler', 'Other'].map(o => <option key={o} value={o}>{o}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Total Credit Given (₹)</label>
+                <input type="number" value={partyEditModal.form.totalCreditGiven}
+                  onChange={e => setPartyEditModal(prev => ({ ...prev, form: { ...prev.form, totalCreditGiven: e.target.value } }))}
+                  className="w-full text-xs border border-slate-300 rounded-lg px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Total Payment Received (₹)</label>
+                <input type="number" value={partyEditModal.form.totalPaymentReceived}
+                  onChange={e => setPartyEditModal(prev => ({ ...prev, form: { ...prev.form, totalPaymentReceived: e.target.value } }))}
+                  className="w-full text-xs border border-slate-300 rounded-lg px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+              </div>
+              <div className="col-span-2">
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Outstanding Balance (₹)</label>
+                <input type="number" value={partyEditModal.form.outstandingBalance}
+                  onChange={e => setPartyEditModal(prev => ({ ...prev, form: { ...prev.form, outstandingBalance: e.target.value } }))}
+                  className="w-full text-xs border border-slate-300 rounded-lg px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+              </div>
+            </div>
+            {/* Footer */}
+            <div className="px-4 py-3 border-t border-slate-200 flex justify-end gap-2">
+              <button onClick={() => setPartyEditModal(null)}
+                className="px-3 py-1.5 text-xs font-semibold text-slate-600 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors">
+                Cancel
+              </button>
+              <button onClick={handlePartyEditSave} disabled={partyEditSaving}
+                className="px-4 py-1.5 text-xs font-bold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 transition-colors disabled:opacity-50">
+                {partyEditSaving ? 'Saving…' : 'Save Changes'}
+              </button>
             </div>
           </div>
         </div>
