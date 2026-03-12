@@ -696,7 +696,7 @@ const autoCreateChequesFromAllocations = async (collection, allocations, source)
         remarks: allocation.remarks || `Auto-created from ${source}`,
         
         // Tracking
-        createdAt: new Date(),
+        createdAt: collection.collectionDate || new Date(),
         updatedAt: new Date()
       };
 
@@ -1454,11 +1454,12 @@ export const updateCashCollection = async (collectionId, updateData) => {
               transactionType: 'BILL_CANCELLED',
               amount: -totalCancelAmount, // Negative = reduces outstanding credit
               invoiceNumber: order.orderNumber,
-              invoiceDate: new Date(),
+              invoiceDate: collection.collectionDate || new Date(),
               driverId: collection.driverId,
               driverName: collection.driverName,
               source: 'COUNTER_SALE',
               collectionId: collection._id,
+              createdAt: collection.collectionDate,
               description: `Bill cancellation for order ${order.orderNumber}. Items: ${items.map(i => `${i.productName} x${i.quantity}`).join(', ')}`
             });
             console.log(`  💳 Credit Ledger updated: -₹${totalCancelAmount} for ${order.customerName}`);
@@ -2394,11 +2395,12 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
                 transactionType: 'BILL_CANCELLED',
                 amount: -totalCancelAmount, // Negative = reduces outstanding credit
                 invoiceNumber: order.orderNumber,
-                invoiceDate: new Date(),
+                invoiceDate: updatedCollection.collectionDate || new Date(),
                 driverId: updatedCollection.driverId,
                 driverName: updatedCollection.driverName,
                 source: 'COUNTER_SALE',
                 collectionId: updatedCollection._id,
+                createdAt: updatedCollection.collectionDate,
                 description: `Bill cancellation for order ${order.orderNumber}. Items: ${items.map(i => `${i.productName} x${i.quantity}`).join(', ')}`
               });
               console.log(`  💳 Credit Ledger updated: -₹${totalCancelAmount} for ${order.customerName}`);
@@ -2522,7 +2524,8 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
             collectionId: updatedCollection._id,
             driverId: updatedCollection.driverId,
             description: `Credit given - ${allocation.remarks || 'Collection bifurcation'}`,
-            createdBy: updatedBy
+            createdBy: updatedBy,
+            createdAt: updatedCollection.collectionDate
           });
           console.log(`✅ Created ledger entry for credit given: ${allocation.shopName} - ₹${allocation.creditAmount} (Invoice: ${invoiceNum})`);
         } catch (ledgerError) {
@@ -2628,7 +2631,8 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
                       managerName: allocation.mgr || '',
                       source: 'COUNTER_SALE_BIFURCATION', collectionId: updatedCollection._id,
                       driverId: updatedCollection.driverId,
-                      description: `Counter Sale Credit Received - ${counterOrder.orderNumber}`, createdBy: updatedBy
+                      description: `Counter Sale Credit Received - ${counterOrder.orderNumber}`, createdBy: updatedBy,
+                      createdAt: updatedCollection.collectionDate
                     });
                   }
                 } catch (ledgerError) {
@@ -2714,7 +2718,8 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
                   collectionId: updatedCollection._id,
                   driverId: updatedCollection.driverId,
                   description: `Credit recovered: Cash ₹${allocation.cashAmount || 0}, Cheque ₹${allocation.chequeAmount || 0}`,
-                  createdBy: updatedBy
+                  createdBy: updatedBy,
+                  createdAt: updatedCollection.collectionDate
                 });
                 console.log(`✅ Created ledger entry for credit received: ${allocation.shopName} - ₹${totalPayment}${invoiceNum ? ' (Invoice: ' + invoiceNum + ')' : ''}`);
               }
@@ -2850,7 +2855,8 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
                   collectionId: updatedCollection._id,
                   driverId: updatedCollection.driverId,
                   description: `Counter Sale Bounce Recovery - ${counterOrder.orderNumber}`,
-                  createdBy: updatedBy
+                  createdBy: updatedBy,
+                  createdAt: updatedCollection.collectionDate
                 });
                 console.log(`✅ Created Credit Ledger entry for bounce recovery: ${counterOrder.orderNumber} (Customer: ${actualCustomerId}, Type: ${customerType})`);
               } catch (ledgerError) {
@@ -2908,7 +2914,8 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
               collectionId: updatedCollection._id,
               driverId: updatedCollection.driverId,
               description: `Bounce recovery: Cash ₹${allocation.cashAmount || 0}, Cheque ₹${allocation.chequeAmount || 0}`,
-              createdBy: updatedBy
+              createdBy: updatedBy,
+              createdAt: updatedCollection.collectionDate
             });
             console.log(`✅ Created ledger entry for bounce recovery: ${allocation.shopName} - ₹${totalPayment}${invoiceNum ? ' (Invoice: ' + invoiceNum + ')' : ''}`);
           } catch (ledgerError) {
@@ -3054,7 +3061,8 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
                 collectionId: updatedCollection._id,
                 driverId: updatedCollection.driverId,
                 description: `Bill Cancelled - ${counterOrder.orderNumber} - ${allocation.remarks || 'Partial cancellation'}`,
-                createdBy: updatedBy
+                createdBy: updatedBy,
+                createdAt: updatedCollection.collectionDate
               });
               console.log(`✅ Created Credit Ledger entry for bill cancellation: ${counterOrder.orderNumber} (Customer: ${actualCustomerId}, Type: ${customerType})`);
             } catch (ledgerError) {

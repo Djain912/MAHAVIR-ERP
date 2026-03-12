@@ -39,7 +39,8 @@ export const createLedgerEntry = async (data) => {
       collectionId,
       managerName,
       description,
-      createdBy
+      createdBy,
+      createdAt: createdAtOverride
     } = data;
 
     // Validate required fields
@@ -87,7 +88,7 @@ export const createLedgerEntry = async (data) => {
     previousBalance,
     description,
     createdBy,
-    createdAt: new Date()
+    createdAt: createdAtOverride || new Date()
   });
 
   // Update customer's total credit balance
