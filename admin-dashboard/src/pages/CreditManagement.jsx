@@ -1601,7 +1601,7 @@ const CreditManagement = () => {
               type="text"
               value={filters.search}
               onChange={(e) => setFilters({ ...filters, search: e.target.value })}
-              placeholder="Search..."
+              placeholder="Search by outlet name..."
               className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-indigo-500"
             />
           </div>
@@ -2328,6 +2328,9 @@ const CreditManagement = () => {
 
                   const totalReceived = crEntries.reduce((s, e) => s + Math.abs(e.amount || 0), 0);
                   const currentOutstanding = Math.max(0, totalGiven - totalReceived);
+
+                  // Reverse to show newest payments first
+                  groupsWithBalance.reverse();
 
                   const modeColor = (mode) => ({
                     CASH: 'bg-amber-100 text-amber-800 border-amber-300',
