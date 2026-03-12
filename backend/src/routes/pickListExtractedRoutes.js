@@ -7,10 +7,17 @@
 import express from 'express';
 import multer from 'multer';
 import path from 'path';
+import fs from 'fs';
 import { authenticate } from '../middlewares/auth.js';
 import * as pickListExtractedController from '../controllers/pickListExtractedController.js';
 
 const router = express.Router();
+
+// Ensure upload directory exists
+const uploadDir = 'uploads/picklists';
+if (!fs.existsSync(uploadDir)) {
+  fs.mkdirSync(uploadDir, { recursive: true });
+}
 
 // Configure multer for PDF uploads
 const storage = multer.diskStorage({
