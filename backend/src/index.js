@@ -86,9 +86,27 @@ app.use(compression({
 }));
 
 // Middleware
-// Allow all origins for easy development and mobile app access
+const ALLOWED_ORIGINS = [
+  // Local development
+  'http://localhost:3000',
+  'http://localhost:5173',
+  'http://localhost:4173',
+  'http://localhost:8081',
+  // Admin dashboard (Netlify)
+  'https://adminmahveer1.netlify.app',
+  // Counter sale app (Netlify)
+  'https://countererp1.netlify.app',
+  // Render backend (self, for health checks)
+  'https://mahvirbackend.onrender.com',
+];
+
 app.use(cors({
-  origin: '*', // Allow all origins
+  origin: (origin, callback) => {
+    // Allow requests with no origin (mobile apps, Postman, server-to-server)
+    if (!origin) return callback(null, true);
+    if (ALLOWED_ORIGINS.includes(origin)) return callback(null, true);
+    callback(new Error(`CORS: Origin ${origin} not allowed`));
+  },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization']

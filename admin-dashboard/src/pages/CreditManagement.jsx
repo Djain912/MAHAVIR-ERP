@@ -2473,7 +2473,13 @@ const CreditManagement = () => {
                                                     </span>
                                                   ) : e.description ? (
                                                     <p className="text-[10px] text-slate-400 truncate max-w-xs">{e.description}</p>
-                                                  ) : null;\n                                                })()\n                                                }\n                                              </div>\n                                            </div>\n                                            <p className=\"text-sm font-bold text-emerald-700\">\u20b9{Math.abs(e.amount || 0).toLocaleString('en-IN')}</p>\n                                          </div>
+                                                  ) : null;
+                                                })()
+                                                }
+                                              </div>
+                                            </div>
+                                            <p className="text-sm font-bold text-emerald-700">₹{Math.abs(e.amount || 0).toLocaleString('en-IN')}</p>
+                                          </div>
                                         ))}
                                         {/* Total row */}
                                         <div className="flex items-center justify-between bg-slate-800 text-white rounded-lg px-3 py-2 mt-2">
