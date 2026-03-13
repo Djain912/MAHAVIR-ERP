@@ -701,9 +701,10 @@ export default function CashCollectionScreenV2({ route, navigation }) {
     const chequeTotal = parseFloat(section.chequeAmount) || 0;
     const creditTotal = parseFloat(section.creditAmount) || 0;
     const cancelTotal = section.billCancelItems.reduce((sum, item) => {
-      // Picklist items have 'total' field (driver enters directly), Counter items use qty × price
-      if (item.total !== undefined) {
-        return sum + (parseFloat(item.total) || 0);
+      // Use driver-entered total if present; fallback to qty × price (e.g. when total auto-fills after price is pre-populated)
+      const hasEnteredTotal = item.total !== undefined && item.total !== '' && parseFloat(item.total) !== 0;
+      if (hasEnteredTotal) {
+        return sum + parseFloat(item.total);
       }
       return sum + ((parseFloat(item.quantity) || 0) * (parseFloat(item.price) || 0));
     }, 0);
@@ -752,6 +753,7 @@ export default function CashCollectionScreenV2({ route, navigation }) {
       id: Date.now(),
       productId: product._id,
       productName: product.brandFullName || product.brand || product.name,
+      price: product.purchaseRate || 0,  // Pre-populate price so total auto-calculates from qty × price
       quantity: '',
       total: '',
     };
@@ -840,7 +842,16 @@ export default function CashCollectionScreenV2({ route, navigation }) {
     const section = getCurrentSection();
     const updated = section.billCancelItems.map(item => {
       if (item.id === id) {
-        return { ...item, [field]: value };
+        const updatedItem = { ...item, [field]: value };
+        // Auto-calculate total when quantity changes and price is set
+        if (field === 'quantity') {
+          const qty = parseFloat(value) || 0;
+          const price = parseFloat(updatedItem.price) || 0;
+          if (price > 0) {
+            updatedItem.total = (qty * price).toString();
+          }
+        }
+        return updatedItem;
       }
       return item;
     });
@@ -955,9 +966,10 @@ export default function CashCollectionScreenV2({ route, navigation }) {
           // ✅ FIX: For picklist items, driver enters total directly (no price field).
           // Use item.total if available, otherwise compute from qty × price.
           // Derive price from total/qty when price is missing.
+          // NOTE: total can be negative (e.g. crate returns) – use !== 0, not > 0.
           billCancelItems: section.billCancelItems.filter(item => item.productId && item.quantity).map(item => {
             const qty = parseFloat(item.quantity) || 0;
-            const hasDirectTotal = item.total !== undefined && item.total !== '' && parseFloat(item.total) > 0;
+            const hasDirectTotal = item.total !== undefined && item.total !== '' && parseFloat(item.total) !== 0;
             const hasPrice = item.price !== undefined && item.price !== '' && parseFloat(item.price) > 0;
             const itemTotal = hasDirectTotal
               ? parseFloat(item.total)
@@ -1203,12 +1215,13 @@ export default function CashCollectionScreenV2({ route, navigation }) {
         counterSalesCash: parseFloat(counterSalesCollCash) || 0,
         counterSalesCheque: parseFloat(counterSalesCollCheque) || 0,
         // ✅ FIX: Same logic as formatSection - use driver-entered total for picklist items
+        // NOTE: total can be negative (e.g. crate returns) – use !== 0, not > 0.
         billCancelItems: [
           ...picklistCollection.billCancelItems,
           ...counterSalesCollection.billCancelItems,
         ].filter(item => item.productId && item.quantity).map(item => {
           const qty = parseFloat(item.quantity) || 0;
-          const hasDirectTotal = item.total !== undefined && item.total !== '' && parseFloat(item.total) > 0;
+          const hasDirectTotal = item.total !== undefined && item.total !== '' && parseFloat(item.total) !== 0;
           const hasPrice = item.price !== undefined && item.price !== '' && parseFloat(item.price) > 0;
           const itemTotal = hasDirectTotal
             ? parseFloat(item.total)

@@ -2106,15 +2106,21 @@ export const adminCreateOrder = async (req, res) => {
           // Use the existing linked CounterSaleCustomer to keep credit unified
           customerRecord = existingCSC;
         } else {
+          if (!retailer.phone || !/^[6-9]\d{9}$/.test(retailer.phone)) {
+            return res.status(400).json({
+              success: false,
+              message: `Retailer "${retailer.name}" does not have a valid 10-digit phone number. Please update the retailer's phone number before creating an order.`
+            });
+          }
           // Create a linked CounterSaleCustomer so credit is tracked in one place
           customerRecord = await CounterSaleCustomer.create({
-            name: retailer.retailerName,
+            name: retailer.name,
             phone: retailer.phone,
             customerType: 'Retailer',
             originalCustomerId: retailer._id,
             isActive: true
           });
-          console.log(`✅ Auto-linked Retailer "${retailer.retailerName}" as CounterSaleCustomer`);
+          console.log(`✅ Auto-linked Retailer "${retailer.name}" as CounterSaleCustomer`);
         }
       } else if (source === 'Wholesaler') {
         const wholesaler = await Wholesaler.findById(customer.customerId).lean();

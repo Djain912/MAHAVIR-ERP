@@ -154,8 +154,8 @@ const billCancelItemSchema = new mongoose.Schema({
   },
   total: {
     type: Number,
-    default: 0,
-    min: [0, 'Total cannot be negative']
+    default: 0
+    // Allow negative values — crate returns have negative totals (they add to driver's expected collection)
   },
   // Counter Sale Order reference (for bill-based cancellation)
   orderId: {

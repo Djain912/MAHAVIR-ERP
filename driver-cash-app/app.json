@@ -19,6 +19,9 @@
       "bundleIdentifier": "com.mahavir.drivermahaveer",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
+      },
+      "runtimeVersion": {
+        "policy": "appVersion"
       }
     },
     "android": {
@@ -31,8 +34,13 @@
         "android.permission.ACCESS_FINE_LOCATION",
         "android.permission.CAMERA",
         "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.CAMERA",
+        "android.permission.ACCESS_COARSE_LOCATION",
         "android.permission.RECORD_AUDIO"
-      ]
+      ],
+      "runtimeVersion": "1.0.0"
     },
     "web": {},
     "plugins": [
@@ -54,6 +62,9 @@
         "projectId": "f377454b-4c92-4099-acac-e70b4e3691e5"
       }
     },
-    "owner": "shivansh2207"
+    "owner": "shivansh2207",
+    "updates": {
+      "url": "https://u.expo.dev/f377454b-4c92-4099-acac-e70b4e3691e5"
+    }
   }
 }
