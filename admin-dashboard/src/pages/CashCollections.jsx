@@ -579,6 +579,7 @@ const CashCollections = () => {
           <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Total Cash Collected</div>
           <div className="text-xl font-bold text-emerald-600">{formatCurrency(summary.totalCashAllocated)}</div>
         </div>
+        {/*
         {expenseDeductions && expenseDeductions.totalAmount > 0 && (
           <div className="bg-white border border-slate-200 rounded-lg p-3.5 shadow-sm">
             <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Expenses Deducted</div>
@@ -586,9 +587,13 @@ const CashCollections = () => {
             <div className="text-[10px] text-slate-500">{expenseDeductions.cashExpenseCount} cash expenses</div>
           </div>
         )}
+        */}
         <div className="bg-white border border-slate-200 rounded-lg p-3.5 shadow-sm">
           <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Net Cash Available</div>
-          <div className="text-xl font-bold text-indigo-600">{formatCurrency((summary.totalCashAllocated || 0) - (expenseDeductions?.totalAmount || 0))}</div>
+          <div className="text-xl font-bold text-indigo-600">
+            {formatCurrency(summary.totalFromDenominations || summary.totalCashAllocated || 0)}
+            {/* Previous logic (kept commented): formatCurrency((summary.totalCashAllocated || 0) - (expenseDeductions?.totalAmount || 0)) */}
+          </div>
         </div>
         <div className="bg-white border border-slate-200 rounded-lg p-3.5 shadow-sm">
           <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Total Allocations</div>
@@ -617,12 +622,15 @@ const CashCollections = () => {
             <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider flex items-center gap-1">
               <FaMoneyBillWave className="text-indigo-500" />
               Denomination Breakdown
+              {/*
               {expenseDeductions && expenseDeductions.totalAmount > 0 && (
                 <span className="ml-2 text-slate-500 normal-case">(After expense deductions: -₹{expenseDeductions.totalAmount.toLocaleString('en-IN')})</span>
               )}
+              */}
             </div>
             <div className="text-xs text-slate-700 flex items-center gap-2">
-              Net Available: <span className="font-bold">{formatCurrency((summary.totalFromDenominations || 0) - (expenseDeductions?.totalAmount || 0))}</span>
+              Net Available: <span className="font-bold">{formatCurrency(summary.totalFromDenominations || 0)}</span>
+              {/* Previous logic (kept commented): formatCurrency((summary.totalFromDenominations || 0) - (expenseDeductions?.totalAmount || 0)) */}
               <button
                 onClick={openDenomEditModal}
                 className="ml-2 px-2.5 py-1 bg-indigo-50 text-indigo-600 border border-indigo-200 rounded-lg text-[11px] font-semibold hover:bg-indigo-100 transition-colors flex items-center gap-1"

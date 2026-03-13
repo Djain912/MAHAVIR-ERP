@@ -130,11 +130,22 @@ export default function CollectionHistoryScreen({ navigation }) {
   const enrichedCollections = useMemo(() => {
     if (!collections.length) return [];
     const sorted = [...collections].reverse(); // oldest first
-    let running = 0;
+    let runningCash = 0;
+    let runningRGB = 0;
     const mapped = sorted.map(c => {
       const v = computePicklistVariance(c);
-      running += v;
-      return { ...c, _variance: v, _cumulative: running };
+      const rgbDay = Number(c?.rgbCalculation?.dayWiseShort ?? c?.totalDayWiseShort ?? 0) || 0;
+
+      runningCash += v;
+      runningRGB += rgbDay;
+
+      return {
+        ...c,
+        _variance: v,
+        _cumulative: runningCash,
+        _rgbDay: rgbDay,
+        _rgbCumulative: runningRGB,
+      };
     });
     return mapped.reverse(); // back to newest-first for display
   }, [collections]);
@@ -215,7 +226,7 @@ export default function CollectionHistoryScreen({ navigation }) {
               <Text style={styles.varianceLabel}>Day Variance</Text>
               <View style={styles.varianceValueRow}>
                 <Text style={[styles.varianceValue, { color: getVarianceColor(dayVariance) }]}>
-                  {dayVariance > 0 ? '-' : dayVariance < 0 ? '+' : ''}₹{Math.abs(dayVariance).toLocaleString()}
+                  ₹{Math.abs(dayVariance).toLocaleString()}
                 </Text>
               </View>
             </View>
@@ -223,7 +234,7 @@ export default function CollectionHistoryScreen({ navigation }) {
             <View style={styles.varianceItem}>
               <Text style={styles.varianceLabel}>Running Total</Text>
               <Text style={[styles.varianceValue, styles.runningTotal, { color: getVarianceColor(runningTotal) }]}>
-                {runningTotal > 0 ? '-' : runningTotal < 0 ? '+' : ''}₹{Math.abs(runningTotal).toLocaleString()}
+                ₹{Math.abs(runningTotal).toLocaleString()}
               </Text>
             </View>
           </View>
@@ -231,6 +242,12 @@ export default function CollectionHistoryScreen({ navigation }) {
           {/* Bottle Collection: Day-Wise & Cumulative */}
           {item.rgbCalculation && item.segregationStatus !== 'Pending' && (
             <View style={styles.bottleSection}>
+              {(() => {
+                const rgbDay = item._rgbDay ?? 0;
+                const rgbCumulative = item._rgbCumulative ?? 0;
+
+                return (
+                  <>
               <View style={styles.bottleSectionHeader}>
                 <Wine size={13} color="#6B7280" strokeWidth={1.75} />
                 <Text style={styles.bottleSectionTitle}>Bottle Collection</Text>
@@ -238,31 +255,32 @@ export default function CollectionHistoryScreen({ navigation }) {
               <View style={styles.bottleRow}>
                 <View style={[
                   styles.bottleBox,
-                  { backgroundColor: (item.rgbCalculation.dayWiseShort || 0) > 0 ? '#FEF2F2' : '#EFF6FF' }
+                  { backgroundColor: rgbDay > 0 ? '#FEF2F2' : '#EFF6FF' }
                 ]}>
                   <Text style={styles.bottleBoxLabel}>Day-Wise</Text>
-                  <Text style={[styles.bottleBoxValue, { color: (item.rgbCalculation.dayWiseShort || 0) > 0 ? '#DC2626' : '#2563EB' }]}>
-                    {(item.rgbCalculation.dayWiseShort || 0) > 0 ? '-' : (item.rgbCalculation.dayWiseShort || 0) < 0 ? '+' : ''}
-                    {Math.abs(item.rgbCalculation.dayWiseShort || 0)}
+                  <Text style={[styles.bottleBoxValue, { color: rgbDay > 0 ? '#DC2626' : '#2563EB' }]}>
+                    {Math.abs(rgbDay)}
                   </Text>
                   <Text style={styles.bottleBoxNote}>
-                    {(item.rgbCalculation.dayWiseShort || 0) > 0 ? 'Short' : (item.rgbCalculation.dayWiseShort || 0) < 0 ? 'More' : 'Balanced'}
+                    {rgbDay > 0 ? 'Short' : rgbDay < 0 ? 'More' : 'Balanced'}
                   </Text>
                 </View>
                 <View style={[
                   styles.bottleBox,
-                  { backgroundColor: (item.rgbCalculation.cumulativeShort || 0) > 0 ? '#FEF2F2' : '#F0FDF4' }
+                  { backgroundColor: rgbCumulative > 0 ? '#FEF2F2' : '#F0FDF4' }
                 ]}>
                   <Text style={styles.bottleBoxLabel}>Cumulative</Text>
-                  <Text style={[styles.bottleBoxValue, { color: (item.rgbCalculation.cumulativeShort || 0) > 0 ? '#DC2626' : '#16A34A' }]}>
-                    {(item.rgbCalculation.cumulativeShort || 0) > 0 ? '+' : ''}
-                    {item.rgbCalculation.cumulativeShort || 0}
+                  <Text style={[styles.bottleBoxValue, { color: rgbCumulative > 0 ? '#DC2626' : '#16A34A' }]}>
+                    {Math.abs(rgbCumulative)}
                   </Text>
                   <Text style={styles.bottleBoxNote}>
-                    {(item.rgbCalculation.cumulativeShort || 0) > 0 ? 'Pending' : (item.rgbCalculation.cumulativeShort || 0) < 0 ? 'Excess' : 'Clear'}
+                    {rgbCumulative > 0 ? 'Pending' : rgbCumulative < 0 ? 'Excess' : 'Clear'}
                   </Text>
                 </View>
               </View>
+                  </>
+                );
+              })()}
             </View>
           )}
 

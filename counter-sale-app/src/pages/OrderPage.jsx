@@ -366,7 +366,6 @@ const OrderPage = ({ user, onLogout }) => {
             {filteredProducts.map(product => {
               const isSelected = selectedProducts[product._id];
               const quantity = selectedProducts[product._id]?.quantity ?? '';
-              const numericQty = parseFloat(quantity) || 0;
               const productName = product.brandFullName || product.name || 'Unnamed Product';
               
               return (
@@ -400,39 +399,22 @@ const OrderPage = ({ user, onLogout }) => {
                       </div>
                     </div>
 
-                    {/* Quantity Controls - supports boxes.pieces format (e.g., 5.06 = 5 boxes + 6 pieces) */}
+                    {/* Quantity Input - supports boxes.pieces format (e.g., 5.06 = 5 boxes + 6 pieces) */}
                     {isSelected ? (
-                      <div className="flex items-center bg-gray-100 rounded-lg">
-                        <button
-                          onClick={() => updateQuantity(product._id, Math.max(0, numericQty - 1))}
-                          className="w-8 h-8 flex items-center justify-center text-gray-600 hover:bg-gray-200 rounded-l-lg transition-colors"
-                        >
-                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M20 12H4" />
-                          </svg>
-                        </button>
+                      <div className="bg-gray-100 rounded-lg px-2 py-1.5">
                         <input
                           type="text"
                           inputMode="decimal"
                           value={quantity}
                           onChange={(e) => updateQuantity(product._id, e.target.value, true)}
                           onBlur={(e) => updateQuantity(product._id, e.target.value, false)}
-                          placeholder="0.00"
-                          className="w-14 h-8 text-center bg-transparent border-0 font-semibold text-gray-900 text-sm focus:outline-none"
+                          placeholder="0.01"
+                          className="w-20 h-8 text-center bg-transparent border-0 font-semibold text-gray-900 text-sm focus:outline-none"
                         />
-                        <button
-                          onClick={() => updateQuantity(product._id, Math.floor(numericQty) + 1)}
-                          disabled={numericQty >= product.availableQuantity}
-                          className="w-8 h-8 flex items-center justify-center text-gray-600 hover:bg-gray-200 rounded-r-lg transition-colors disabled:opacity-30"
-                        >
-                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 4v16m8-8H4" />
-                          </svg>
-                        </button>
                       </div>
                     ) : (
                       <button
-                        onClick={() => updateQuantity(product._id, 0.01, false)}
+                        onClick={() => updateQuantity(product._id, '', true)}
                         disabled={product.availableQuantity === 0}
                         className="w-8 h-8 bg-gray-900 text-white rounded-lg flex items-center justify-center hover:bg-gray-800 active:scale-95 transition-all disabled:opacity-30 disabled:cursor-not-allowed"
                       >

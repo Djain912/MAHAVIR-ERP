@@ -11,7 +11,7 @@ const RGBReconciliation = () => {
   const [showDetails, setShowDetails] = useState(false);
   const [rgbTracking, setRgbTracking] = useState(null);
   const [loadingRGB, setLoadingRGB] = useState(false);
-  const [activeView, setActiveView] = useState('drivers');
+  const [activeView, setActiveView] = useState('monthly');
   const [driverRGBStats, setDriverRGBStats] = useState(null);
   
   const [filters, setFilters] = useState({
@@ -132,6 +132,8 @@ const RGBReconciliation = () => {
   };
 
   // Filtered driver stats
+  const isSingleDayFilter = !!driverRGBStats?.isSingleDayFilter;
+
   const filteredDriverStats = useMemo(() => {
     if (!driverRGBStats?.drivers || !Array.isArray(driverRGBStats.drivers)) return [];
     
@@ -400,7 +402,7 @@ const RGBReconciliation = () => {
                             <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-bold ${
                               dayShort > 0 ? 'bg-red-100 text-red-700' : dayShort < 0 ? 'bg-green-100 text-green-700' : 'text-slate-500'
                             }`}>
-                              {dayShort !== 0 ? formatQty(dayShort) : '0'}
+                              {isSingleDayFilter ? (dayShort !== 0 ? formatQty(dayShort) : '0') : '-'}
                             </span>
                           </td>
                           <td className="px-2 py-1.5 text-right border-r border-slate-200">
@@ -414,7 +416,7 @@ const RGBReconciliation = () => {
                             <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-bold ${
                               cashSM > 0 ? 'bg-red-100 text-red-700' : cashSM < 0 ? 'bg-green-100 text-green-700' : 'text-slate-500'
                             }`}>
-                              {formatCurrency(cashSM)}
+                              {isSingleDayFilter ? formatCurrency(cashSM) : '-'}
                             </span>
                           </td>
                           <td className="px-2 py-1.5 text-right border-r border-slate-200">
@@ -456,7 +458,7 @@ const RGBReconciliation = () => {
                         <td className="px-2 py-2 text-right border-r border-slate-200">
                           <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] ${
                             calculatedTotals.totalDayWiseShort > 0 ? 'bg-red-200 text-red-800' : 'bg-green-200 text-green-800'
-                          }`}>{formatQty(calculatedTotals.totalDayWiseShort)}</span>
+                          }`}>{isSingleDayFilter ? formatQty(calculatedTotals.totalDayWiseShort) : '-'}</span>
                         </td>
                         <td className="px-2 py-2 text-right border-r border-slate-200">
                           <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] ${
@@ -467,7 +469,7 @@ const RGBReconciliation = () => {
                           <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] ${
                             calculatedTotals.totalCashShortMore > 0 ? 'bg-red-200 text-red-800' : 'bg-green-200 text-green-800'
                           }`}>
-                            {formatCurrency(calculatedTotals.totalCashShortMore)}
+                            {isSingleDayFilter ? formatCurrency(calculatedTotals.totalCashShortMore) : '-'}
                           </span>
                         </td>
                         <td className="px-2 py-2 text-right border-r border-slate-200">

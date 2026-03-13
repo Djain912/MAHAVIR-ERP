@@ -199,13 +199,13 @@ const RGBTrackingTab = ({ selectedDate }) => {
                   <p className={`text-2xl font-bold ${driverRGBStats.totals.totalDayWiseShort > 0 ? 'text-black' : 'text-gray-600'}`}>
                     {driverRGBStats.totals.totalDayWiseShort > 0 ? '+' : ''}{driverRGBStats.totals.totalDayWiseShort}
                   </p>
-                  <p className={`text-xs ${driverRGBStats.totals.totalDayWiseShort > 0 ? 'text-black' : 'text-gray-700'}`}>Day-wise Short</p>
+                  <p className={`text-xs ${driverRGBStats.totals.totalDayWiseShort > 0 ? 'text-black' : 'text-gray-700'}`}>Day Short (Selected Date)</p>
                 </div>
                 <div className={`p-3 text-center ${driverRGBStats.totals.totalCumulativeShort > 0 ? 'bg-gray-200' : 'bg-gray-50'}`}>
                   <p className={`text-2xl font-bold ${driverRGBStats.totals.totalCumulativeShort > 0 ? 'text-black' : 'text-gray-600'}`}>
                     {driverRGBStats.totals.totalCumulativeShort > 0 ? '+' : ''}{driverRGBStats.totals.totalCumulativeShort}
                   </p>
-                  <p className={`text-xs ${driverRGBStats.totals.totalCumulativeShort > 0 ? 'text-black' : 'text-gray-700'}`}>Cumulative Short</p>
+                  <p className={`text-xs ${driverRGBStats.totals.totalCumulativeShort > 0 ? 'text-black' : 'text-gray-700'}`}>Cumulative (Month to Date)</p>
                 </div>
               </div>
             )}
@@ -221,7 +221,7 @@ const RGBTrackingTab = ({ selectedDate }) => {
                     <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Sold</th>
                     <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Returned</th>
                     <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Day Short</th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Cumulative Short</th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Cumulative (Month to Date)</th>
                     <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Collections</th>
                   </tr>
                 </thead>

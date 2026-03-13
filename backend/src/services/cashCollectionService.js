@@ -104,7 +104,8 @@ const cleanBillCancelItems = (items) => {
     productId: extractObjectId(item.productId),
   })).filter(item => {
     // Only include items that have valid data
-    return item.productName && item.quantity >= 0;
+    // Allow negative quantity for crate returns (quantity can be negative when returning crates)
+    return item.productName && item.quantity !== undefined && item.quantity !== null && item.quantity !== 0;
   });
 };
 
@@ -1352,7 +1353,8 @@ export const updateCashCollection = async (collectionId, updateData) => {
     // Accumulate quantities per productId (handles same product appearing in multiple items)
     const addByProductId = new Map();
     for (const item of allBillCancelItems) {
-      if (item.productId && item.quantity > 0) {
+      const isCrateItem = /crate/i.test(item.productName || item.productCode || '');
+      if (item.productId && item.quantity > 0 && !isCrateItem) {
         const pid = item.productId.toString();
         if (!addByProductId.has(pid)) {
           addByProductId.set(pid, { qty: 0, labels: [] });
@@ -2291,7 +2293,8 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
       console.log(`📦 Adding back ${allBillCancelItems.length} bill cancel items to inventory (boxes.pieces format)...`);
       
       for (const item of allBillCancelItems) {
-        if (item.productId && item.quantity > 0) {
+        const isCrate = /crate/i.test(item.productName || item.productCode || '');
+        if (item.productId && item.quantity > 0 && !isCrate) {
           const product = await Product.findById(item.productId);
           if (product) {
             const previousQty = product.quantity || 0;
@@ -2304,6 +2307,8 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
             
             console.log(`  ✅ ${item.productName || item.productCode || product.productCode}: Added ${item.quantity} back (Pack: ${packSize}) → ${previousQty} → ${newQty}`);
           }
+        } else if (isCrate) {
+          console.log(`  ⏭️ Skipping crate item: ${item.productName} x${item.quantity} (crates don't affect stock)`);
         }
       }
       
@@ -4638,6 +4643,14 @@ export const getCashAllocations = async (filters = {}) => {
  * Enhanced with: Cash Short/More, Sale Details (Picklist, Counter Sales, Bill Cancel)
  */
 export const getDriverWiseRGBStats = async (startDate, endDate) => {
+  const normalizedStartDate = startDate ? new Date(startDate) : null;
+  const normalizedEndDate = endDate ? new Date(endDate) : null;
+  const isSingleDayFilter = !!(
+    normalizedStartDate &&
+    normalizedEndDate &&
+    normalizedStartDate.toDateString() === normalizedEndDate.toDateString()
+  );
+
   const query = {};
   
   if (startDate || endDate) {
@@ -4675,8 +4688,154 @@ export const getDriverWiseRGBStats = async (startDate, endDate) => {
     .populate('driverLoadId', 'pickListTotals pickListItems counterSalesTotals counterSalesOrders loadNumber')
     .sort({ collectionDate: -1 })
     .lean();  // OPTIMIZATION: Use lean() for read-only queries
+
+  let cumulativeCollections = collections;
+  if (isSingleDayFilter) {
+    const monthStart = new Date(normalizedEndDate.getFullYear(), normalizedEndDate.getMonth(), 1, 0, 0, 0, 0);
+    const cumulativeQuery = {
+      segregationStatus: 'Fully Segregated',
+      collectionDate: {
+        $gte: monthStart,
+        $lte: new Date(normalizedEndDate.getFullYear(), normalizedEndDate.getMonth(), normalizedEndDate.getDate(), 23, 59, 59, 999)
+      }
+    };
+
+    cumulativeCollections = await CashCollection.find(cumulativeQuery)
+      .populate('driverId', 'name phone')
+      .populate('driverLoadId', 'pickListTotals pickListItems counterSalesTotals counterSalesOrders loadNumber')
+      .sort({ collectionDate: -1 })
+      .lean();
+  }
   
   console.log(`[RGB Stats] Found ${collections.length} collections`);
+
+  const calculateCollectionMetrics = (collection) => {
+    const rgb = collection.rgbCalculation;
+    let sellQty = 0;
+    let totalLoaded = 0;
+    let actualReturn = 0;
+    let dayWiseShort = 0;
+
+    if (rgb) {
+      sellQty = rgb.sellQty || 0;
+      totalLoaded = rgb.totalRGBLoaded || 0;
+      actualReturn = (rgb.actualReturn !== undefined && rgb.actualReturn !== null && rgb.actualReturn !== 0)
+        ? rgb.actualReturn
+        : (collection.emptyBottlesReceived ?? rgb.actualReturn ?? 0);
+
+      if (sellQty === 0 && collection.driverLoadId) {
+        sellQty = collection.driverLoadId.pickListTotals?.rgbTotalSellQty || 0;
+        totalLoaded = collection.driverLoadId.pickListTotals?.rgbTotalLoQty || 0;
+
+        if (sellQty === 0 && collection.driverLoadId.pickListItems?.length > 0) {
+          const rgbItems = collection.driverLoadId.pickListItems.filter(item => {
+            const cat1 = (item.category1 || '').toUpperCase();
+            const cat2 = (item.category2 || '').toUpperCase();
+            return cat1.includes('RGB') || cat2.includes('RGB');
+          });
+          const totalSellPieces = rgbItems.reduce((sum, item) => sum + boxesPiecesToTotalPieces(item.sellQty || 0, 24), 0);
+          sellQty = totalPiecesToBoxesPieces(totalSellPieces, 24);
+          const totalLoadPieces = rgbItems.reduce((sum, item) => sum + boxesPiecesToTotalPieces(item.loQty || 0, 24), 0);
+          totalLoaded = totalPiecesToBoxesPieces(totalLoadPieces, 24);
+        }
+      }
+
+      const _sp = boxesPiecesToTotalPieces(sellQty, 24);
+      const _rp = actualReturn < 0
+        ? -boxesPiecesToTotalPieces(Math.abs(actualReturn), 24)
+        : boxesPiecesToTotalPieces(actualReturn, 24);
+      const _dp = _sp - _rp;
+      dayWiseShort = _dp >= 0 ? totalPiecesToBoxesPieces(_dp, 24) : -totalPiecesToBoxesPieces(Math.abs(_dp), 24);
+    }
+
+    const picklistSale = collection.grandTotals?.totalExpected || 
+                         collection.picklistCollection?.expectedAmount ||
+                         collection.driverLoadId?.pickListTotals?.totalCollected || 0;
+    const counterSale = collection.counterSalesCollection?.totalExpected ||
+                        collection.driverLoadId?.counterSalesTotals?.totalAmount || 0;
+    const billCancelAmount = collection.totalBillCancelAmount || 
+                             collection.grandTotals?.totalBillCancelAmount || 0;
+
+    const picklistLoadedQty = collection.driverLoadId?.pickListTotals?.totalLoQty || 0;
+    const picklistSellQty = collection.driverLoadId?.pickListTotals?.totalSellQty || 0;
+    const picklistReturnQty = collection.driverLoadId?.pickListTotals?.totalLoadInQty || 0;
+    const counterSaleItemCount = collection.driverLoadId?.counterSalesTotals?.totalItems || 
+                                  collection.counterSalesCollection?.orders?.reduce((sum, o) => sum + (o.items?.length || 0), 0) || 0;
+    const plBCItems = collection.picklistCollection?.billCancelItems || [];
+    const csBCItems = collection.counterSalesCollection?.billCancelItems || [];
+    const topLevelBCItems = collection.billCancelItems || [];
+    const nonCrateQty = (items = []) => items
+      .filter(item => !/crate/i.test(String(item?.productName || item?.productCode || '')))
+      .reduce((sum, item) => sum + (item.quantity || 0), 0);
+    let picklistBillCancelQty, csBillCancelQty;
+    if (plBCItems.length > 0 || csBCItems.length > 0) {
+      picklistBillCancelQty = nonCrateQty(plBCItems);
+      csBillCancelQty = nonCrateQty(csBCItems);
+    } else {
+      picklistBillCancelQty = nonCrateQty(topLevelBCItems);
+      csBillCancelQty = 0;
+    }
+    const billCancelItemCount = picklistBillCancelQty + csBillCancelQty;
+
+    const netPicklistSale = picklistSale - billCancelAmount;
+    const netCounterSale = counterSale;
+    const totalSaleAmount = picklistSale + counterSale;
+    const netTotalSale = totalSaleAmount - billCancelAmount;
+
+    const plExpected = collection.picklistCollection?.expectedAmount || 0;
+    const plCash = collection.picklistCollection?.cashCollection?.totalCash || 0;
+    const plCheque = collection.picklistCollection?.chequeAmount || 0;
+    const plCredit = collection.picklistCollection?.creditAmount || 0;
+    const plBillCancelAmt = collection.picklistCollection?.totalBillCancelAmount || collection.picklistCollection?.billCancelAmount || 0;
+    const plDailyExpense = collection.commonCollection?.dailyExpenseAmount || collection.dailyExpenseAmount || 0;
+    const cashShortMore = plExpected - (plBillCancelAmt + plCash + plCheque + plCredit + plDailyExpense);
+
+    const expectedCash = totalSaleAmount;
+    const cashCollected = collection.grandTotals?.totalCashCollected || collection.totalCashCollected || 0;
+    const chequeCollected = collection.grandTotals?.totalChequeCollected || collection.totalChequeReceived || 0;
+    const creditGiven = collection.grandTotals?.totalCreditGiven || collection.totalCreditGiven || 0;
+
+    return {
+      rgb,
+      totalLoaded,
+      sellQty,
+      actualReturn,
+      dayWiseShort,
+      picklistSale,
+      counterSale,
+      billCancelAmount,
+      picklistLoadedQty,
+      picklistSellQty,
+      picklistReturnQty,
+      counterSaleItemCount,
+      billCancelItemCount,
+      picklistBillCancelQty,
+      csBillCancelQty,
+      netPicklistSale,
+      netCounterSale,
+      totalSaleAmount,
+      netTotalSale,
+      cashShortMore,
+      expectedCash,
+      cashCollected,
+      chequeCollected,
+      creditGiven
+    };
+  };
+
+  const cumulativeStatsMap = new Map();
+  for (const collection of cumulativeCollections) {
+    const driverId = collection.driverId?._id?.toString();
+    if (!driverId) continue;
+
+    const metrics = calculateCollectionMetrics(collection);
+    if (!cumulativeStatsMap.has(driverId)) {
+      cumulativeStatsMap.set(driverId, { rgb: 0, cash: 0 });
+    }
+    const entry = cumulativeStatsMap.get(driverId);
+    entry.rgb += metrics.dayWiseShort;
+    entry.cash += metrics.cashShortMore;
+  }
   
   // Group by driver
   const driverStatsMap = new Map();
@@ -4685,120 +4844,7 @@ export const getDriverWiseRGBStats = async (startDate, endDate) => {
     const driverId = collection.driverId?._id?.toString();
     if (!driverId) continue;
     
-    // ========== RGB CALCULATION ==========
-    const rgb = collection.rgbCalculation;
-    let sellQty = 0;
-    let totalLoaded = 0;
-    let actualReturn = 0;
-    let dayWiseShort = 0;
-    
-    if (rgb) {
-      sellQty = rgb.sellQty || 0;
-      totalLoaded = rgb.totalRGBLoaded || 0;
-      // Use saved actualReturn; fall back to root-level emptyBottlesReceived which preserves
-      // negative values entered by the driver (excess crates scenario).
-      // NOTE: rgb.actualReturn may be 0 for old records where the pre-save hook clobbered
-      // emptyBottlesReceived to 0 before our fix — root level is the reliable fallback.
-      actualReturn = (rgb.actualReturn !== undefined && rgb.actualReturn !== null && rgb.actualReturn !== 0)
-        ? rgb.actualReturn
-        : (collection.emptyBottlesReceived ?? rgb.actualReturn ?? 0);
-      
-      // FALLBACK: If sellQty is 0, calculate from driverLoad
-      if (sellQty === 0 && collection.driverLoadId) {
-        sellQty = collection.driverLoadId.pickListTotals?.rgbTotalSellQty || 0;
-        totalLoaded = collection.driverLoadId.pickListTotals?.rgbTotalLoQty || 0;
-        
-        // If still 0, calculate from pickListItems
-        if (sellQty === 0 && collection.driverLoadId.pickListItems?.length > 0) {
-          const rgbItems = collection.driverLoadId.pickListItems.filter(item => {
-            const cat1 = (item.category1 || '').toUpperCase();
-            const cat2 = (item.category2 || '').toUpperCase();
-            return cat1.includes('RGB') || cat2.includes('RGB');
-          });
-          // Sum in pcs format
-          const totalSellPieces = rgbItems.reduce((sum, item) => sum + boxesPiecesToTotalPieces(item.sellQty || 0, 24), 0);
-          sellQty = totalPiecesToBoxesPieces(totalSellPieces, 24);
-          const totalLoadPieces = rgbItems.reduce((sum, item) => sum + boxesPiecesToTotalPieces(item.loQty || 0, 24), 0);
-          totalLoaded = totalPiecesToBoxesPieces(totalLoadPieces, 24);
-        }
-      }
-      
-      // PCS FORMAT subtraction — handle negative actualReturn (driver entered excess/negative)
-      // boxesPiecesToTotalPieces clips negatives to 0, so handle sign manually.
-      const _sp = boxesPiecesToTotalPieces(sellQty, 24);
-      const _rp = actualReturn < 0
-        ? -boxesPiecesToTotalPieces(Math.abs(actualReturn), 24)
-        : boxesPiecesToTotalPieces(actualReturn, 24);
-      const _dp = _sp - _rp;
-      dayWiseShort = _dp >= 0 ? totalPiecesToBoxesPieces(_dp, 24) : -totalPiecesToBoxesPieces(Math.abs(_dp), 24);
-    }
-    
-    // ========== SALE DETAILS CALCULATION ==========
-    // Picklist Sale (from grandTotals or picklistCollection)
-    const picklistSale = collection.grandTotals?.totalExpected || 
-                         collection.picklistCollection?.expectedAmount ||
-                         collection.driverLoadId?.pickListTotals?.totalCollected || 0;
-    
-    // Counter Sale (from counterSalesCollection or grandTotals)
-    const counterSale = collection.counterSalesCollection?.totalExpected ||
-                        collection.driverLoadId?.counterSalesTotals?.totalAmount || 0;
-    
-    // Bill Cancel Amount
-    const billCancelAmount = collection.totalBillCancelAmount || 
-                             collection.grandTotals?.totalBillCancelAmount || 0;
-    
-    // ========== QUANTITY CALCULATIONS ==========
-    // Picklist Loaded Qty (from DriverLoad pickListTotals)
-    const picklistLoadedQty = collection.driverLoadId?.pickListTotals?.totalLoQty || 0;
-    // Picklist Sell Qty
-    const picklistSellQty = collection.driverLoadId?.pickListTotals?.totalSellQty || 0;
-    // Picklist Return (Load-In) Qty
-    const picklistReturnQty = collection.driverLoadId?.pickListTotals?.totalLoadInQty || 0;
-    // Counter Sale Items count
-    const counterSaleItemCount = collection.driverLoadId?.counterSalesTotals?.totalItems || 
-                                  collection.counterSalesCollection?.orders?.reduce((sum, o) => sum + (o.items?.length || 0), 0) || 0;
-    // Bill Cancel Items qty - SPLIT by picklist vs counter sale
-    const plBCItems = collection.picklistCollection?.billCancelItems || [];
-    const csBCItems = collection.counterSalesCollection?.billCancelItems || [];
-    const topLevelBCItems = collection.billCancelItems || [];
-    let picklistBillCancelQty, csBillCancelQty;
-    if (plBCItems.length > 0 || csBCItems.length > 0) {
-      // New schema: separate PL and CS bill cancel items
-      picklistBillCancelQty = plBCItems.reduce((sum, item) => sum + (item.quantity || 0), 0);
-      csBillCancelQty = csBCItems.reduce((sum, item) => sum + (item.quantity || 0), 0);
-    } else {
-      // Legacy: only top-level, attribute all to PL
-      picklistBillCancelQty = topLevelBCItems.reduce((sum, item) => sum + (item.quantity || 0), 0);
-      csBillCancelQty = 0;
-    }
-    const billCancelItemCount = picklistBillCancelQty + csBillCancelQty;
-    
-    // Net Sales (after bill cancel)
-    const netPicklistSale = picklistSale - billCancelAmount;
-    const netCounterSale = counterSale; // Bill cancel is usually from picklist
-    const totalSaleAmount = picklistSale + counterSale;
-    const netTotalSale = totalSaleAmount - billCancelAmount;
-    
-    // ========== CASH SHORT/MORE CALCULATION ==========
-    // Same formula as CollectionDetails Variance:
-    // Variance = Expected - (BillCancel + Cash + Cheque + Credit + DailyExpense)
-    // Positive = Short (driver owes), Negative = More (excess)
-    const plExpected = collection.picklistCollection?.expectedAmount || 0;
-    const plCash = collection.picklistCollection?.cashCollection?.totalCash || 0;
-    const plCheque = collection.picklistCollection?.chequeAmount || 0;
-    const plCredit = collection.picklistCollection?.creditAmount || 0;
-    const plBillCancelAmt = collection.picklistCollection?.totalBillCancelAmount || collection.picklistCollection?.billCancelAmount || 0;
-    const plDailyExpense = collection.commonCollection?.dailyExpenseAmount || collection.dailyExpenseAmount || 0;
-    const cashShortMore = plExpected - (plBillCancelAmt + plCash + plCheque + plCredit + plDailyExpense);
-    
-    // Keep these for other calculations
-    const expectedCash = totalSaleAmount;
-    const cashCollected = collection.grandTotals?.totalCashCollected || 
-                          collection.totalCashCollected || 0;
-    const chequeCollected = collection.grandTotals?.totalChequeCollected || 
-                            collection.totalChequeReceived || 0;
-    const creditGiven = collection.grandTotals?.totalCreditGiven || 
-                        collection.totalCreditGiven || 0;
+    const metrics = calculateCollectionMetrics(collection);
     
     // Initialize driver stats if not exists
     if (!driverStatsMap.has(driverId)) {
@@ -4844,45 +4890,53 @@ export const getDriverWiseRGBStats = async (startDate, endDate) => {
     const stats = driverStatsMap.get(driverId);
     
     // RGB Stats
-    if (rgb) {
-      stats.totalLoaded += totalLoaded;
-      stats.totalSold += sellQty;
-      stats.totalReturned += actualReturn;
-      stats.totalDayWiseShort += dayWiseShort;
+    if (metrics.rgb) {
+      stats.totalLoaded += metrics.totalLoaded;
+      stats.totalSold += metrics.sellQty;
+      stats.totalReturned += metrics.actualReturn;
+      stats.totalDayWiseShort += metrics.dayWiseShort;
     }
     
     // Cash Stats
-    stats.totalExpectedCash += expectedCash;
-    stats.totalCashCollected += cashCollected;
-    stats.totalChequeCollected += chequeCollected;
-    stats.totalCreditGiven += creditGiven;
-    stats.totalBillCancel += billCancelAmount;
-    stats.totalCashShortMore += cashShortMore;
+    stats.totalExpectedCash += metrics.expectedCash;
+    stats.totalCashCollected += metrics.cashCollected;
+    stats.totalChequeCollected += metrics.chequeCollected;
+    stats.totalCreditGiven += metrics.creditGiven;
+    stats.totalBillCancel += metrics.billCancelAmount;
+    stats.totalCashShortMore += metrics.cashShortMore;
     
     // Sale Details
-    stats.totalPicklistSale += picklistSale;
-    stats.totalCounterSale += counterSale;
-    stats.netPicklistSale += netPicklistSale;
-    stats.netCounterSale += netCounterSale;
-    stats.totalSaleAmount += totalSaleAmount;
-    stats.netTotalSale += netTotalSale;
+    stats.totalPicklistSale += metrics.picklistSale;
+    stats.totalCounterSale += metrics.counterSale;
+    stats.netPicklistSale += metrics.netPicklistSale;
+    stats.netCounterSale += metrics.netCounterSale;
+    stats.totalSaleAmount += metrics.totalSaleAmount;
+    stats.netTotalSale += metrics.netTotalSale;
     
     // Qty Details 
-    stats.totalPicklistLoadedQty += picklistLoadedQty;
-    stats.totalPicklistSellQty += picklistSellQty;
-    stats.totalPicklistReturnQty += picklistReturnQty;
-    stats.totalCounterSaleItems += counterSaleItemCount;
-    stats.totalBillCancelItems += billCancelItemCount;
-    stats.picklistBillCancelItems += picklistBillCancelQty;
-    stats.csBillCancelItems += csBillCancelQty;
+    stats.totalPicklistLoadedQty += metrics.picklistLoadedQty;
+    stats.totalPicklistSellQty += metrics.picklistSellQty;
+    stats.totalPicklistReturnQty += metrics.picklistReturnQty;
+    stats.totalCounterSaleItems += metrics.counterSaleItemCount;
+    stats.totalBillCancelItems += metrics.billCancelItemCount;
+    stats.picklistBillCancelItems += metrics.picklistBillCancelQty;
+    stats.csBillCancelItems += metrics.csBillCancelQty;
     
     stats.collectionsCount++;
     
     // Keep the latest cumulative values from the most recent collection
     if (!stats.latestCollectionDate || new Date(collection.collectionDate) > new Date(stats.latestCollectionDate)) {
-      stats.latestCumulativeShort = rgb?.cumulativeShort || stats.totalDayWiseShort;
-      stats.cumulativeCashShortMore = stats.totalCashShortMore; // Cumulative cash short is sum of all
+      const cumulative = cumulativeStatsMap.get(driverId) || { rgb: 0, cash: 0 };
+      stats.latestCumulativeShort = cumulative.rgb;
+      stats.cumulativeCashShortMore = cumulative.cash;
       stats.latestCollectionDate = collection.collectionDate;
+    }
+  }
+
+  if (!isSingleDayFilter) {
+    for (const stats of driverStatsMap.values()) {
+      stats.totalDayWiseShort = null;
+      stats.totalCashShortMore = null;
     }
   }
   
@@ -4931,7 +4985,8 @@ export const getDriverWiseRGBStats = async (startDate, endDate) => {
   return {
     drivers: driverStats,
     totals,
-    count: driverStats.length
+    count: driverStats.length,
+    isSingleDayFilter
   };
 };
 
