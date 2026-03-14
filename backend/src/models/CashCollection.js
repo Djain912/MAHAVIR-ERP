@@ -149,8 +149,8 @@ const billCancelItemSchema = new mongoose.Schema({
   },
   price: {
     type: Number,
-    default: 0,
-    min: [0, 'Price cannot be negative']
+    default: 0
+    // Allow negative values — crate bill-cancel can be entered as negative adjustment
   },
   total: {
     type: Number,
@@ -191,12 +191,24 @@ const productAddedSchema = new mongoose.Schema({
   price: {
     type: Number,
     required: true,
-    min: [0, 'Price cannot be negative']
+    validate: {
+      validator: function(v) {
+        const name = (this.productName || '').toLowerCase();
+        return v >= 0 || name.includes('crate');
+      },
+      message: 'Price cannot be negative'
+    }
   },
   total: {
     type: Number,
     required: true,
-    min: [0, 'Total cannot be negative']
+    validate: {
+      validator: function(v) {
+        const name = (this.productName || '').toLowerCase();
+        return v >= 0 || name.includes('crate');
+      },
+      message: 'Total cannot be negative'
+    }
   },
   addedAt: {
     type: Date,

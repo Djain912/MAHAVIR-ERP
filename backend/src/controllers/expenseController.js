@@ -4,8 +4,9 @@
  */
 
 import Expense from '../models/Expense.js';
+import Driver from '../models/Driver.js';
 import CashManagement from '../models/CashManagement.js';
-import CashCollection from '../models/CashCollection.js';
+import { getCashAllocations } from '../services/cashCollectionService.js';
 import { successResponse, errorResponse } from '../utils/response.js';
 
 /**
@@ -348,26 +349,22 @@ export const rejectExpense = async (req, res) => {
  */
 export const getAvailableDenominations = async (req, res) => {
   try {
-    const { startDate, endDate } = req.query;
+    const { startDate, endDate, driverId } = req.query;
     
-    // Build date filter if provided
-    let collectionDateFilter = {};
+    // Build expense date filter if provided
     let expenseDateFilter = {};
     
     if (startDate || endDate) {
-      collectionDateFilter.collectionDate = {};
       expenseDateFilter.date = {};
       
       if (startDate) {
         const start = new Date(startDate);
         start.setHours(0, 0, 0, 0);
-        collectionDateFilter.collectionDate.$gte = start;
         expenseDateFilter.date.$gte = start;
       }
       if (endDate) {
         const end = new Date(endDate);
         end.setHours(23, 59, 59, 999);
-        collectionDateFilter.collectionDate.$lte = end;
         expenseDateFilter.date.$lte = end;
       }
     }
@@ -385,13 +382,19 @@ export const getAvailableDenominations = async (req, res) => {
       coin10: 0, coin5: 0, coin2: 0, coin1: 0
     };
     
-    // Get cash collections (filtered by date if provided)
-    const collections = await CashCollection.find(collectionDateFilter).lean();
-    
-    console.log(`📊 Found ${collections.length} collections for denomination calculation${startDate || endDate ? ` (filtered: ${startDate || 'any'} to ${endDate || 'any'})` : ' (ALL TIME)'}`);
-    
-    
-    // Map noteValue to denomination key
+    // Use the SAME source-of-truth aggregation as Cash Collections page
+    // so Total Cash Collected / Net Available / Denomination cards never drift.
+    const allocations = await getCashAllocations({
+      ...(driverId ? { driverId } : {}),
+      ...(startDate ? { startDate } : {}),
+      ...(endDate ? { endDate } : {})
+    });
+
+    const allocationSummary = allocations?.summary || {};
+    const allocationDenoms = Array.isArray(allocationSummary.denominationBreakdown)
+      ? allocationSummary.denominationBreakdown
+      : [];
+
     const noteValueToKey = {
       2000: 'note2000',
       500: 'note500',
@@ -401,114 +404,31 @@ export const getAvailableDenominations = async (req, res) => {
       20: 'note20',
       10: 'note10'
     };
-    
-    // Helper to process denominations array
-    const processDenominations = (denominations, coins) => {
-      if (denominations && denominations.length > 0) {
-        for (const d of denominations) {
-          const key = noteValueToKey[d.noteValue];
-          if (key && d.noteCount > 0) {
-            collected[key] += d.noteCount;
-          }
-        }
-      }
-      if (coins && coins > 0) {
-        totalCoinsCollected += coins;
-      }
-    };
-    
-    // Aggregate denominations from all collections (same logic as getCashAllocations)
-    for (const collection of collections) {
-      // Get root-level denominations as fallback
-      const rootDenoms = collection.denominations || [];
-      const rootCoins = collection.coins || 0;
-      
-      // ===== SOURCE 1: PICKLIST CASH =====
-      const picklistDenoms = (collection.picklistCollection?.cashCollection?.denominations?.length > 0 
-                            ? collection.picklistCollection.cashCollection.denominations 
-                            : rootDenoms) || [];
-      const picklistCoins = (collection.picklistCollection?.cashCollection?.coins !== undefined 
-                            ? collection.picklistCollection.cashCollection.coins 
-                            : rootCoins) || 0;
-      const picklistCash = collection.picklistCollection?.cashCollection?.totalCash || 
-                           collection.grandTotals?.totalCashCollected || 
-                           collection.totalCashCollected || 0;
-      
-      if (picklistCash > 0) {
-        processDenominations(picklistDenoms, picklistCoins);
-      }
-      
-      // ===== SOURCE 2: MANUAL PRODUCTS CASH =====
-      const manualCash = collection.manualProductsCollection?.cashCollection?.totalCash || 0;
-      const manualDenoms = collection.manualProductsCollection?.cashCollection?.denominations || [];
-      const manualCoins = collection.manualProductsCollection?.cashCollection?.coins || 0;
-      
-      if (manualCash > 0) {
-        processDenominations(manualDenoms, manualCoins);
-      }
-      
-      // ===== SOURCE 3: COUNTER SALE ORDERS CASH =====
-      if (collection.counterSalesCollection?.orders && collection.counterSalesCollection.orders.length > 0) {
-        for (const order of collection.counterSalesCollection.orders) {
-          const orderCash = order.cashCollection?.totalCash || order.totalCollected || 0;
-          if (orderCash > 0) {
-            processDenominations(order.cashCollection?.denominations, order.cashCollection?.coins);
-          }
-        }
-      }
-      
-      // ===== SOURCE 4: CREDIT PAYMENTS (from credit ledger) =====
-      if (collection.creditPayments && collection.creditPayments.length > 0) {
-        for (const payment of collection.creditPayments) {
-          if (payment.denominations) {
-            collected.note500 += payment.denominations.note500 || 0;
-            collected.note200 += payment.denominations.note200 || 0;
-            collected.note100 += payment.denominations.note100 || 0;
-            collected.note50 += payment.denominations.note50 || 0;
-            collected.note20 += payment.denominations.note20 || 0;
-            collected.note10 += payment.denominations.note10 || 0;
-          }
-          if (payment.coins && payment.coins > 0) {
-            totalCoinsCollected += payment.coins;
-          }
-        }
-      }
+
+    for (const denom of allocationDenoms) {
+      const key = noteValueToKey[Number(denom.noteValue)];
+      if (key) collected[key] = Number(denom.noteCount) || 0;
     }
-    
-    // ===== ACTUAL CASH TOTAL (sum of real amount fields, not denomination counts) =====
-    // Denomination-based total misses collections where denomination breakdown was not entered.
-    // This loop mirrors getCashAllocations 5-source logic so the total matches Cash Collections page.
-    let actualTotalCollected = 0;
-    for (const col of collections) {
-      // Source 1: Picklist cash
-      const plCash = col.picklistCollection?.cashCollection?.totalCash ||
-                     col.grandTotals?.totalCashCollected ||
-                     col.totalCashCollected || 0;
-      actualTotalCollected += plCash;
+    totalCoinsCollected = Number(allocationSummary.totalCoins) || 0;
+    const actualTotalCollected = Number(allocationSummary.totalCashAllocated) || 0;
 
-      // Source 2: Manual products cash
-      actualTotalCollected += col.manualProductsCollection?.cashCollection?.totalCash || 0;
+    console.log(`📊 Cash source totals${startDate || endDate ? ` (filtered: ${startDate || 'any'} to ${endDate || 'any'})` : ' (ALL TIME)'}: collected=₹${actualTotalCollected}, items=${allocationSummary.totalItems || 0}`);
 
-      // Source 3: Counter sale orders cash (per-order amounts)
-      if (col.counterSalesCollection?.orders?.length > 0) {
-        for (const order of col.counterSalesCollection.orders) {
-          actualTotalCollected += order.cashCollection?.totalCash || order.totalCollected || 0;
-        }
-      }
-
-      // Source 4: Credit received cash + counter sales cash (from common collection)
-      const creditRcvCash = col.commonCollection?.creditReceivedCash || col.creditReceivedCash || 0;
-      const ctrSalesCashCommon = col.commonCollection?.counterSalesCash || col.counterSalesCash || 0;
-      actualTotalCollected += creditRcvCash + ctrSalesCashCommon;
-
-      // Source 5: Bounce received cash
-      actualTotalCollected += col.commonCollection?.bounceReceivedCash || col.bounceReceivedCash || 0;
-    }
+    // Map noteValue to denomination key
+    // Exclude driver/settlement expenses (already removed before cash reaches cash collections).
+    // Deduct only true admin cash expenses from Net Available.
+    const driverIds = await Driver.distinct('_id', { role: 'Driver' });
 
     // Get cash expenses (filtered by date if provided)
     const cashExpenses = await Expense.find({
       paymentMode: 'Cash',
-      ...expenseDateFilter
+      status: { $ne: 'Rejected' },
+      ...expenseDateFilter,
+      $and: [
+        { createdBy: { $nin: driverIds } },
+        { remarks: { $not: /auto-created from cash collection bifurcation/i } },
+        { description: { $not: /from driver collection/i } }
+      ]
     }).select('denominations amount').lean();
     
     console.log(`💸 Found ${cashExpenses.length} cash expenses${startDate || endDate ? ` (filtered: ${startDate || 'any'} to ${endDate || 'any'})` : ' (ALL TIME)'}`);

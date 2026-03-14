@@ -201,6 +201,7 @@ const CashCollections = () => {
     try {
       // Build query params to match current date filter
       const params = new URLSearchParams();
+      if (filters.driverId) params.append('driverId', filters.driverId);
       if (filters.startDate) params.append('startDate', filters.startDate);
       if (filters.endDate) params.append('endDate', filters.endDate);
       
@@ -226,7 +227,8 @@ const CashCollections = () => {
         
         setExpenseDeductions({
           totalAmount: data.totals.totalUsed || totalExpenseAmount,
-          cashExpenseCount: cashExpenseCount,
+          netAvailable: data.totals.totalAvailable,
+          cashExpenseCount,
           denominationsUsed: {
             ...data.used,
             coins: data.used.coinsTotal || 0  // Map coinsTotal to coins for display
@@ -591,7 +593,7 @@ const CashCollections = () => {
         <div className="bg-white border border-slate-200 rounded-lg p-3.5 shadow-sm">
           <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Net Cash Available</div>
           <div className="text-xl font-bold text-indigo-600">
-            {formatCurrency(summary.totalFromDenominations || summary.totalCashAllocated || 0)}
+            {formatCurrency(expenseDeductions?.netAvailable ?? summary.totalFromDenominations ?? summary.totalCashAllocated ?? 0)}
             {/* Previous logic (kept commented): formatCurrency((summary.totalCashAllocated || 0) - (expenseDeductions?.totalAmount || 0)) */}
           </div>
         </div>
@@ -629,7 +631,7 @@ const CashCollections = () => {
               */}
             </div>
             <div className="text-xs text-slate-700 flex items-center gap-2">
-              Net Available: <span className="font-bold">{formatCurrency(summary.totalFromDenominations || 0)}</span>
+              Net Available: <span className="font-bold">{formatCurrency(expenseDeductions?.netAvailable ?? summary.totalFromDenominations ?? 0)}</span>
               {/* Previous logic (kept commented): formatCurrency((summary.totalFromDenominations || 0) - (expenseDeductions?.totalAmount || 0)) */}
               <button
                 onClick={openDenomEditModal}
