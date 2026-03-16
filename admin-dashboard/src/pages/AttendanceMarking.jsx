@@ -20,7 +20,7 @@ const AttendanceMarking = () => {
   const [attendanceData, setAttendanceData] = useState({}); // Format: { employeeId: { shift1: {...}, shift2: {...} } }
   const [markedAttendance, setMarkedAttendance] = useState([]);
   const [summary, setSummary] = useState(null);
-  const [typeFilter, setTypeFilter] = useState('all'); // 'all', 'drivers', 'loaders'
+  const [typeFilter, setTypeFilter] = useState('all'); // 'all', 'drivers', 'loaders', 'loader-shift1', 'loader-shift2'
   
   // New state for tabs and employee-wise view
   const [activeTab, setActiveTab] = useState('daily'); // 'daily' or 'employee' or 'monthly'
@@ -51,12 +51,22 @@ const AttendanceMarking = () => {
     }
   }, [typeFilter]);
 
+  const isLoaderShift1 = (employee) =>
+    employee?.employeeType === 'Loader' && Number(employee?.shiftCount || 1) < 2;
+
+  const isLoaderShift2 = (employee) =>
+    employee?.employeeType === 'Loader' && Number(employee?.shiftCount || 1) >= 2;
+
   const applyFilterLocally = (allEmps, markedData) => {
     let displayEmployees = allEmps;
     if (typeFilter === 'drivers') {
       displayEmployees = allEmps.filter(e => e.employeeType === 'Driver');
     } else if (typeFilter === 'loaders') {
       displayEmployees = allEmps.filter(e => e.employeeType === 'Loader');
+    } else if (typeFilter === 'loader-shift1') {
+      displayEmployees = allEmps.filter(isLoaderShift1);
+    } else if (typeFilter === 'loader-shift2') {
+      displayEmployees = allEmps.filter(isLoaderShift2);
     }
     if (displayEmployees.length > 0) {
       setEmployees(displayEmployees);
@@ -82,6 +92,10 @@ const AttendanceMarking = () => {
         displayEmployees = allEmps.filter(e => e.employeeType === 'Driver');
       } else if (typeFilter === 'loaders') {
         displayEmployees = allEmps.filter(e => e.employeeType === 'Loader');
+      } else if (typeFilter === 'loader-shift1') {
+        displayEmployees = allEmps.filter(isLoaderShift1);
+      } else if (typeFilter === 'loader-shift2') {
+        displayEmployees = allEmps.filter(isLoaderShift2);
       }
       
       if (displayEmployees.length > 0) {
@@ -349,7 +363,9 @@ const AttendanceMarking = () => {
               {[
                 { key: 'all', label: 'All', icon: null },
                 { key: 'drivers', label: 'Drivers', icon: <FaTruck className="text-[10px]" /> },
-                { key: 'loaders', label: 'Loaders', icon: <FaBoxes className="text-[10px]" /> }
+                { key: 'loaders', label: 'Loaders', icon: <FaBoxes className="text-[10px]" /> },
+                { key: 'loader-shift1', label: 'Loader Shift 1', icon: <FaBoxes className="text-[10px]" /> },
+                { key: 'loader-shift2', label: 'Loader Shift 2', icon: <FaBoxes className="text-[10px]" /> }
               ].map(f => (
                 <button
                   key={f.key}
@@ -442,15 +458,29 @@ const AttendanceMarking = () => {
               </tr>
             </thead>
             <tbody className="bg-white divide-y divide-gray-200">
+              {(() => {
+                const isSundaySelected = new Date(selectedDate).getDay() === 0;
+                const eligibleEmployees = employees.filter(e => {
+                  if (e.employeeType !== 'Loader') return true;
+                  if (!isSundaySelected) return true;
+                  return e.sundayWorking === true;
+                });
+
+                const driverEmployees = eligibleEmployees.filter(e => e.employeeType === 'Driver');
+                const loaderShift1Employees = eligibleEmployees.filter(isLoaderShift1);
+                const loaderShift2Employees = eligibleEmployees.filter(isLoaderShift2);
+
+                return (
+                  <>
               {/* Render Drivers section */}
-              {employees.filter(e => e.employeeType === 'Driver').length > 0 && typeFilter !== 'loaders' && (
+              {driverEmployees.length > 0 && !['loaders', 'loader-shift1', 'loader-shift2'].includes(typeFilter) && (
                 <tr className="bg-indigo-50">
                   <td colSpan="8" className="px-3 py-1.5 text-xs font-bold text-indigo-800 uppercase flex items-center gap-1">
-                    <FaTruck /> Drivers ({employees.filter(e => e.employeeType === 'Driver').length})
+                    <FaTruck /> Drivers ({driverEmployees.length})
                   </td>
                 </tr>
               )}
-              {employees.filter(e => e.employeeType === 'Driver').map((employee, index) => {
+              {driverEmployees.map((employee, index) => {
                 const empData = attendanceData[employee._id] || {};
                 return (
                   <tr key={employee._id} className="hover:bg-blue-50 transition-colors">
@@ -504,22 +534,15 @@ const AttendanceMarking = () => {
                 );
               })}
 
-              {/* Render Loaders section */}
-              {(() => {
-                const isSundaySelected = new Date(selectedDate).getDay() === 0;
-                const filteredLoaders = employees.filter(e => 
-                  e.employeeType === 'Loader' && (!isSundaySelected || e.sundayWorking === true)
-                );
-                return (
-                  <>
-                    {filteredLoaders.length > 0 && typeFilter !== 'drivers' && (
+              {/* Render Loader Shift-1 section */}
+                    {loaderShift1Employees.length > 0 && !['drivers', 'loader-shift2'].includes(typeFilter) && (
                       <tr className="bg-violet-50">
                         <td colSpan="8" className="px-3 py-1.5 text-xs font-bold text-violet-800 uppercase flex items-center gap-1">
-                          <FaBoxes /> Loaders ({filteredLoaders.length})
+                          <FaBoxes /> Loaders Shift-1 ({loaderShift1Employees.length})
                         </td>
                       </tr>
                     )}
-                    {filteredLoaders.map((employee, index) => {
+                    {loaderShift1Employees.map((employee, index) => {
                 const empData = attendanceData[employee._id] || {};
                 const has2Shifts = employee.shiftCount >= 2;
                 return (
@@ -609,6 +632,94 @@ const AttendanceMarking = () => {
                             className="px-2 py-1 text-xs border rounded w-full"
                           />
                         </td> */}
+                      </>
+                    ) : (
+                      <td className="px-2 py-2 bg-gray-100 text-center border-l border-gray-200" colSpan="2">
+                        <span className="text-[10px] text-gray-400 font-bold">N/A (1 Shift)</span>
+                      </td>
+                    )}
+                  </tr>
+                );
+              })}
+
+              {/* Render Loader Shift-2 section */}
+                    {loaderShift2Employees.length > 0 && !['drivers', 'loader-shift1'].includes(typeFilter) && (
+                      <tr className="bg-purple-50">
+                        <td colSpan="8" className="px-3 py-1.5 text-xs font-bold text-purple-800 uppercase flex items-center gap-1">
+                          <FaBoxes /> Loaders Shift-2 ({loaderShift2Employees.length})
+                        </td>
+                      </tr>
+                    )}
+                    {loaderShift2Employees.map((employee, index) => {
+                const empData = attendanceData[employee._id] || {};
+                const has2Shifts = employee.shiftCount >= 2;
+                return (
+                  <tr key={employee._id} className="hover:bg-purple-50 transition-colors">
+                    <td className="px-3 py-2 text-xs">{index + 1}</td>
+                    <td className="px-3 py-2">
+                      <div className="font-bold text-xs text-gray-900">{employee.name}</div>
+                      <label className="flex items-center gap-1 cursor-pointer mt-0.5">
+                        <input
+                          type="checkbox"
+                          checked={employee.sundayWorking || false}
+                          onChange={async (e) => {
+                            try {
+                              await loaderService.updateLoader(employee._id, { sundayWorking: e.target.checked });
+                              setEmployees(prev => prev.map(emp => emp._id === employee._id ? { ...emp, sundayWorking: e.target.checked } : emp));
+                            } catch (err) { console.error(err); }
+                          }}
+                          className="w-3 h-3 text-violet-600 rounded"
+                        />
+                        <span className="text-[9px] text-gray-500">Sun Work</span>
+                      </label>
+                    </td>
+                    <td className="px-3 py-2 text-center">
+                      <span className="px-2 py-0.5 text-[10px] rounded bg-purple-100 text-purple-800 border border-purple-300 font-bold">
+                        Loader (2S)
+                      </span>
+                    </td>
+                    <td className="px-3 py-2 text-right text-xs">
+                      {employee.salaryType === 'daily' ? (
+                        <div className="text-gray-900 font-bold">₹{employee.dailyWage || 0}/day</div>
+                      ) : (
+                        <div>
+                          <div className="text-gray-900 font-bold">₹{(employee.monthlySalary || employee.salary || 0).toLocaleString()}/mo</div>
+                          <div className="text-[10px] text-gray-500">Monthly</div>
+                        </div>
+                      )}
+                    </td>
+                    
+                    {/* Shift-1 Status */}
+                    <td className="px-2 py-2 bg-blue-50 border-l border-blue-200">
+                      <select
+                        value={empData.shift1?.status || 'Present'}
+                        onChange={(e) => handleStatusChange(employee._id, 'shift1', e.target.value)}
+                        className={`px-2 py-1 text-xs rounded w-full ${getStatusColor(empData.shift1?.status || 'Present')}`}
+                      >
+                        <option value="Present">Present</option>
+                        <option value="Absent">Absent</option>
+                        <option value="Half-Day">Half Day</option>
+                        <option value="Leave">Leave</option>
+                        <option value="Holiday">Holiday</option>
+                      </select>
+                    </td>
+                    
+                    {/* Shift-2 - conditional based on shiftCount */}
+                    {has2Shifts ? (
+                      <>
+                        <td className="px-2 py-2 bg-emerald-50 border-l border-emerald-200">
+                          <select
+                            value={empData.shift2?.status || 'Present'}
+                            onChange={(e) => handleStatusChange(employee._id, 'shift2', e.target.value)}
+                            className={`px-2 py-1 text-xs rounded w-full ${getStatusColor(empData.shift2?.status || 'Present')}`}
+                          >
+                            <option value="Present">Present</option>
+                            <option value="Absent">Absent</option>
+                            <option value="Half-Day">Half Day</option>
+                            <option value="Leave">Leave</option>
+                            <option value="Holiday">Holiday</option>
+                          </select>
+                        </td>
                       </>
                     ) : (
                       <td className="px-2 py-2 bg-gray-100 text-center border-l border-gray-200" colSpan="2">

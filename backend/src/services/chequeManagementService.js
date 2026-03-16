@@ -6,6 +6,7 @@
 import ChequeManagement from '../models/ChequeManagement.js';
 import Sale from '../models/Sale.js';
 import Retailer from '../models/Retailer.js';
+import Wholesaler from '../models/Wholesaler.js';
 import Driver from '../models/Driver.js';
 import CounterSaleOrder from '../models/CounterSaleOrder.js';
 import * as creditService from './creditManagementService.js';
@@ -74,8 +75,10 @@ export const getAllCheques = async (filters = {}) => {
     status,
     bankName,
     retailerId,
+    customerName,
     driverId,
     chequeNumber,
+    amount,
     amountMin,
     amountMax,
     parentChequeId,
@@ -154,12 +157,40 @@ export const getAllCheques = async (filters = {}) => {
 
   if (retailerId) query.retailerId = retailerId;
   if (driverId) query.driverId = driverId;
+
+  if (customerName && customerName.trim()) {
+    const searchRegex = new RegExp(customerName.trim(), 'i');
+    const [matchedRetailers, matchedWholesalers] = await Promise.all([
+      Retailer.find({ $or: [{ name: searchRegex }, { shopName: searchRegex }] }).select('_id').lean(),
+      Wholesaler.find({ $or: [{ name: searchRegex }, { businessName: searchRegex }] }).select('_id').lean()
+    ]);
+
+    const retailerIds = matchedRetailers.map(r => r._id);
+    const wholesalerIds = matchedWholesalers.map(w => w._id);
+
+    query.$and = query.$and || [];
+    query.$and.push({
+      $or: [
+        { retailerName: searchRegex },
+        { retailerId: { $in: retailerIds } },
+        { wholesalerId: { $in: wholesalerIds } }
+      ]
+    });
+  }
+
   if (chequeNumber) {
     query.chequeNumber = new RegExp(chequeNumber, 'i');
   }
 
+  if (amount !== undefined && amount !== null && amount !== '') {
+    const parsedAmount = parseFloat(amount);
+    if (!isNaN(parsedAmount)) {
+      query.amount = parsedAmount;
+    }
+  }
+
   // Amount range filter
-  if (amountMin || amountMax) {
+  if ((amountMin || amountMax) && query.amount === undefined) {
     query.amount = {};
     if (amountMin) query.amount.$gte = parseFloat(amountMin);
     if (amountMax) query.amount.$lte = parseFloat(amountMax);
@@ -708,6 +739,18 @@ export const bulkUpdateChequeStatus = async (chequeIds, status, userId, remarks 
  * Create new cheque entry
  */
 export const createCheque = async (chequeData) => {
+  // Normalize source values to schema enum
+  const sourceMap = {
+    Manual: 'Manual Entry',
+    manual: 'Manual Entry',
+    MANUAL: 'Manual Entry',
+    manual_entry: 'Manual Entry',
+    manualentry: 'Manual Entry'
+  };
+  if (chequeData.source && sourceMap[chequeData.source]) {
+    chequeData.source = sourceMap[chequeData.source];
+  }
+
   // Validate cheque number
   const chequeNum = String(chequeData.chequeNumber || '').trim();
   if (!chequeNum || /^0+$/.test(chequeNum)) {

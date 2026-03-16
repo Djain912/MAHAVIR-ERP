@@ -20,8 +20,10 @@ export const getAllCheques = async (req, res) => {
       status: req.query.status,
       bankName: req.query.bankName,
       retailerId: req.query.retailerId,
+      customerName: req.query.customerName,
       driverId: req.query.driverId,
       chequeNumber: req.query.chequeNumber,
+      amount: req.query.amount,
       amountMin: req.query.amountMin,
       amountMax: req.query.amountMax,
       parentChequeId: req.query.parentChequeId,
@@ -247,7 +249,9 @@ export const generateChequePDF = async (req, res) => {
       status: req.query.status,
       bankName: req.query.bankName,
       retailerId: req.query.retailerId,
+      customerName: req.query.customerName,
       driverId: req.query.driverId,
+      amount: req.query.amount,
       amountMin: req.query.amountMin,
       amountMax: req.query.amountMax
     };

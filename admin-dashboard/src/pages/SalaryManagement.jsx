@@ -12,6 +12,28 @@ import {
   FaInfoCircle, FaSort, FaSortUp, FaSortDown
 } from 'react-icons/fa';
 import { calculateAllSalaries, markSalaryPaid, createAdvance, getAllAdvances, approveAdvance, rejectAdvance, deleteAdvance } from '../services/salaryService';
+import { getAvailableDenominations } from '../services/expenseService';
+
+const DENOMINATION_FIELDS = [
+  { key: 'note2000', label: '₹2000', value: 2000 },
+  { key: 'note500', label: '₹500', value: 500 },
+  { key: 'note200', label: '₹200', value: 200 },
+  { key: 'note100', label: '₹100', value: 100 },
+  { key: 'note50', label: '₹50', value: 50 },
+  { key: 'note20', label: '₹20', value: 20 },
+  { key: 'note10', label: '₹10', value: 10 }
+];
+
+const EMPTY_CASH_DENOMINATIONS = {
+  note2000: 0,
+  note500: 0,
+  note200: 0,
+  note100: 0,
+  note50: 0,
+  note20: 0,
+  note10: 0,
+  coins: 0
+};
 
 const SalaryManagement = () => {
   const now = new Date();
@@ -34,6 +56,9 @@ const SalaryManagement = () => {
   // Pay modal
   const [payModal, setPayModal] = useState(null);
   const [payForm, setPayForm] = useState({ paymentMode: 'Cash', paymentReference: '', deductAdvance: false });
+  const [salaryCashDenominations, setSalaryCashDenominations] = useState(EMPTY_CASH_DENOMINATIONS);
+  const [availableSalaryCash, setAvailableSalaryCash] = useState(EMPTY_CASH_DENOMINATIONS);
+  const [cashAvailabilityLoading, setCashAvailabilityLoading] = useState(false);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [showSlipModal, setShowSlipModal] = useState(false);
   // Toast
@@ -76,7 +101,15 @@ const SalaryManagement = () => {
   const filteredEmployees = useMemo(() => {
     if (!salaryData?.employees) return [];
     let list = salaryData.employees;
-    if (typeFilter !== 'all') list = list.filter(e => e.employeeType === typeFilter);
+    if (typeFilter === 'Driver') {
+      list = list.filter(e => e.employeeType === 'Driver');
+    } else if (typeFilter === 'Loader') {
+      list = list.filter(e => e.employeeType === 'Loader');
+    } else if (typeFilter === 'loader-shift1') {
+      list = list.filter(e => e.employeeType === 'Loader' && (e.shiftCount || 2) === 1);
+    } else if (typeFilter === 'loader-shift2') {
+      list = list.filter(e => e.employeeType === 'Loader' && (e.shiftCount || 2) === 2);
+    }
     if (searchText) {
       const s = searchText.toLowerCase();
       list = list.filter(e => e.employeeName?.toLowerCase().includes(s) || e.employeePhone?.includes(s));
@@ -107,12 +140,59 @@ const SalaryManagement = () => {
     return Number(v).toLocaleString('en-IN', { maximumFractionDigits: 2 });
   };
 
+  const getDisplayGross = (emp) => {
+    if ((emp.grossSalary || 0) > 0) return emp.grossSalary;
+    return emp.paidAmount || 0;
+  };
+
+  const getDisplayNet = (emp) => {
+    if ((emp.netSalary || 0) > 0) return emp.netSalary;
+    return emp.paidAmount || 0;
+  };
+
+  const getSalaryCashDenominationTotal = (denominations) => {
+    const notesTotal = DENOMINATION_FIELDS.reduce((sum, field) => {
+      return sum + ((denominations[field.key] || 0) * field.value);
+    }, 0);
+    return notesTotal + (parseFloat(denominations.coins) || 0);
+  };
+
+  const loadSalaryCashAvailability = useCallback(async () => {
+    setCashAvailabilityLoading(true);
+    try {
+      const data = await getAvailableDenominations();
+      setAvailableSalaryCash({
+        note2000: data?.available?.note2000 || 0,
+        note500: data?.available?.note500 || 0,
+        note200: data?.available?.note200 || 0,
+        note100: data?.available?.note100 || 0,
+        note50: data?.available?.note50 || 0,
+        note20: data?.available?.note20 || 0,
+        note10: data?.available?.note10 || 0,
+        coins: data?.available?.coins || 0
+      });
+    } catch (err) {
+      showToast('Failed to load available cash notes', 'error');
+    } finally {
+      setCashAvailabilityLoading(false);
+    }
+  }, []);
+
   // Mark as paid
   const handleMarkPaid = async (emp) => {
     try {
+      const displayNetSalary = getDisplayNet(emp);
       const netAfterAdvance = payForm.deductAdvance && emp.pendingAdvance
-        ? emp.netSalary - emp.pendingAdvance.remainingAmount
-        : emp.netSalary;
+        ? displayNetSalary - emp.pendingAdvance.remainingAmount
+        : displayNetSalary;
+
+      if (payForm.paymentMode === 'Cash') {
+        const denominationTotal = getSalaryCashDenominationTotal(salaryCashDenominations);
+        if (Math.round(denominationTotal) !== Math.round(netAfterAdvance)) {
+          showToast(`Cash denominations total ${fmt(denominationTotal)} must match final pay ${fmt(netAfterAdvance)}`, 'error');
+          return;
+        }
+      }
 
       await markSalaryPaid({
         employeeId: emp.employeeId,
@@ -121,12 +201,14 @@ const SalaryManagement = () => {
         paymentMode: payForm.paymentMode,
         paymentReference: payForm.paymentReference,
         paidAmount: netAfterAdvance,
+        cashDenominations: payForm.paymentMode === 'Cash' ? salaryCashDenominations : undefined,
         deductAdvance: payForm.deductAdvance,
         advanceId: payForm.deductAdvance ? emp.pendingAdvance?._id : undefined
       });
       showToast(`${emp.employeeName} salary marked as paid`);
       setPayModal(null);
       setPayForm({ paymentMode: 'Cash', paymentReference: '', deductAdvance: false });
+      setSalaryCashDenominations(EMPTY_CASH_DENOMINATIONS);
       loadSalaries();
     } catch (err) {
       showToast(err.message || 'Failed to mark as paid', 'error');
@@ -218,6 +300,8 @@ const SalaryManagement = () => {
               <option value="all">All Employees</option>
               <option value="Driver">Drivers</option>
               <option value="Loader">Loaders</option>
+              <option value="loader-shift1">Loader Shift 1</option>
+              <option value="loader-shift2">Loader Shift 2</option>
             </select>
             <div className="relative flex-1 max-w-[180px]">
               <FaSearch className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-400 text-xs" />
@@ -331,14 +415,14 @@ const SalaryManagement = () => {
                             <td className="px-2 py-1.5 text-right text-red-600 font-medium border-r border-slate-200">{emp.attendance.absentDays}</td>
                             <td className="px-2 py-1.5 text-right text-amber-600 font-medium border-r border-slate-200">{emp.attendance.leaveDays}</td>
                             <td className="px-2 py-1.5 text-right text-slate-700 border-r border-slate-200">{fmt(emp.dailyWage)}</td>
-                            <td className="px-2 py-1.5 text-right font-bold text-slate-800 border-r border-slate-200">{fmt(emp.grossSalary)}</td>
+                            <td className="px-2 py-1.5 text-right font-bold text-slate-800 border-r border-slate-200">{fmt(getDisplayGross(emp))}</td>
                             <td className="px-2 py-1.5 text-right text-red-600 font-medium border-r border-slate-200">{emp.totalDeductions > 0 ? `-${fmt(emp.totalDeductions)}` : '—'}</td>
                             <td className="px-2 py-1.5 text-right border-r border-slate-200">
                               {emp.pendingAdvance ? (
                                 <span className="text-orange-600 font-bold text-[10px]">{fmt(emp.pendingAdvance.remainingAmount)}</span>
                               ) : <span className="text-slate-400">—</span>}
                             </td>
-                            <td className="px-2 py-1.5 text-right font-bold text-indigo-700 border-r border-slate-200">{fmt(emp.netSalary)}</td>
+                            <td className="px-2 py-1.5 text-right font-bold text-indigo-700 border-r border-slate-200">{fmt(getDisplayNet(emp))}</td>
                             <td className="px-2 py-1.5 text-center">
                               {isPaid ? (
                                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-green-100 text-green-700 text-[10px] font-bold">
@@ -346,7 +430,13 @@ const SalaryManagement = () => {
                                 </span>
                               ) : (
                                 <button
-                                  onClick={(e) => { e.stopPropagation(); setPayModal(emp); setPayForm({ paymentMode: 'Cash', paymentReference: '', deductAdvance: false }); }}
+                                  onClick={async (e) => {
+                                    e.stopPropagation();
+                                    setPayModal(emp);
+                                    setPayForm({ paymentMode: 'Cash', paymentReference: '', deductAdvance: false });
+                                    setSalaryCashDenominations(EMPTY_CASH_DENOMINATIONS);
+                                    await loadSalaryCashAvailability();
+                                  }}
                                   className="px-2 py-1 bg-indigo-600 text-white text-[10px] font-bold rounded-lg hover:bg-indigo-700 shadow-sm">
                                   Mark Paid
                                 </button>
@@ -442,12 +532,12 @@ const SalaryManagement = () => {
                       <td className="px-2 py-2 text-right text-red-600 border-r border-slate-200">{filteredEmployees.reduce((s, e) => s + (e.attendance?.absentDays || 0), 0)}</td>
                       <td className="px-2 py-2 text-right text-amber-600 border-r border-slate-200">{filteredEmployees.reduce((s, e) => s + (e.attendance?.leaveDays || 0), 0)}</td>
                       <td className="border-r border-slate-200" />
-                      <td className="px-2 py-2 text-right border-r border-slate-200">{fmt(filteredEmployees.reduce((s, e) => s + (e.grossSalary || 0), 0))}</td>
+                      <td className="px-2 py-2 text-right border-r border-slate-200">{fmt(filteredEmployees.reduce((s, e) => s + getDisplayGross(e), 0))}</td>
                       <td className="px-2 py-2 text-right text-red-600 border-r border-slate-200">{fmt(filteredEmployees.reduce((s, e) => s + (e.totalDeductions || 0), 0))}</td>
                       <td className="px-2 py-2 text-right text-orange-600 border-r border-slate-200">
                         {fmt(filteredEmployees.reduce((s, e) => s + (e.pendingAdvance?.remainingAmount || 0), 0))}
                       </td>
-                      <td className="px-2 py-2 text-right text-indigo-700 border-r border-slate-200">{fmt(filteredEmployees.reduce((s, e) => s + (e.netSalary || 0), 0))}</td>
+                      <td className="px-2 py-2 text-right text-indigo-700 border-r border-slate-200">{fmt(filteredEmployees.reduce((s, e) => s + getDisplayNet(e), 0))}</td>
                       <td className="px-2 py-2 text-center">
                         <span className="text-green-700 text-[10px]">{filteredEmployees.filter(e => e.paymentStatus === 'Paid').length} Paid</span>
                       </td>
@@ -599,9 +689,9 @@ const SalaryManagement = () => {
               <div className="bg-slate-50 rounded-lg p-3 text-xs space-y-1">
                 <div className="flex justify-between"><span className="text-slate-500">Employee:</span><span className="font-bold">{payModal.employeeName}</span></div>
                 <div className="flex justify-between"><span className="text-slate-500">Type:</span><span className="font-bold">{payModal.employeeType}</span></div>
-                <div className="flex justify-between"><span className="text-slate-500">Gross Salary:</span><span className="font-bold">{fmt(payModal.grossSalary)}</span></div>
+                <div className="flex justify-between"><span className="text-slate-500">Gross Salary:</span><span className="font-bold">{fmt(getDisplayGross(payModal))}</span></div>
                 <div className="flex justify-between"><span className="text-slate-500">Deductions:</span><span className="font-bold text-red-600">{fmt(payModal.totalDeductions)}</span></div>
-                <div className="flex justify-between border-t pt-1"><span className="text-indigo-700 font-bold">Net Salary:</span><span className="font-bold text-indigo-700">{fmt(payModal.netSalary)}</span></div>
+                <div className="flex justify-between border-t pt-1"><span className="text-indigo-700 font-bold">Net Salary:</span><span className="font-bold text-indigo-700">{fmt(getDisplayNet(payModal))}</span></div>
               </div>
 
               {/* Advance Checkbox */}
@@ -618,7 +708,7 @@ const SalaryManagement = () => {
                   </label>
                   {payForm.deductAdvance && (
                     <div className="mt-2 text-xs font-bold text-orange-800 bg-orange-100 rounded p-1.5 text-center">
-                      Final Pay: {fmt(payModal.netSalary - payModal.pendingAdvance.remainingAmount)}
+                      Final Pay: {fmt(getDisplayNet(payModal) - payModal.pendingAdvance.remainingAmount)}
                     </div>
                   )}
                 </div>
@@ -626,7 +716,11 @@ const SalaryManagement = () => {
 
               <div>
                 <label className="text-[10px] font-bold text-slate-600 uppercase block mb-1">Payment Mode</label>
-                <select value={payForm.paymentMode} onChange={e => setPayForm(f => ({ ...f, paymentMode: e.target.value }))}
+                <select value={payForm.paymentMode} onChange={async e => {
+                  const value = e.target.value;
+                  setPayForm(f => ({ ...f, paymentMode: value }));
+                  if (value === 'Cash') await loadSalaryCashAvailability();
+                }}
                   className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs">
                   <option value="Cash">Cash</option>
                   <option value="Bank Transfer">Bank Transfer</option>
@@ -634,6 +728,66 @@ const SalaryManagement = () => {
                   <option value="Cheque">Cheque</option>
                 </select>
               </div>
+
+              {payForm.paymentMode === 'Cash' && (
+                <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-bold text-amber-700 uppercase">Cash Denominations</span>
+                    <button
+                      type="button"
+                      onClick={loadSalaryCashAvailability}
+                      className="px-2 py-0.5 bg-amber-100 text-amber-700 text-[9px] font-bold rounded hover:bg-amber-200"
+                    >
+                      Refresh Available
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    {DENOMINATION_FIELDS.map((field) => (
+                      <div key={field.key} className="bg-white border border-amber-200 rounded p-2">
+                        <div className="flex items-center justify-between mb-1">
+                          <span className="text-[10px] font-bold text-slate-700">{field.label}</span>
+                          <span className="text-[9px] text-amber-700">Avail: {cashAvailabilityLoading ? '...' : (availableSalaryCash[field.key] || 0)}</span>
+                        </div>
+                        <input
+                          type="number"
+                          min="0"
+                          value={salaryCashDenominations[field.key] || ''}
+                          onChange={(e) => {
+                            const value = Math.max(0, parseInt(e.target.value, 10) || 0);
+                            setSalaryCashDenominations((prev) => ({ ...prev, [field.key]: value }));
+                          }}
+                          className="w-full px-2 py-1 border border-slate-200 rounded text-xs"
+                          placeholder="0"
+                        />
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="bg-white border border-amber-200 rounded p-2">
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="text-[10px] font-bold text-slate-700">Coins (₹ total)</span>
+                      <span className="text-[9px] text-amber-700">Avail: ₹{cashAvailabilityLoading ? '...' : (availableSalaryCash.coins || 0)}</span>
+                    </div>
+                    <input
+                      type="number"
+                      min="0"
+                      value={salaryCashDenominations.coins || ''}
+                      onChange={(e) => {
+                        const value = Math.max(0, parseFloat(e.target.value) || 0);
+                        setSalaryCashDenominations((prev) => ({ ...prev, coins: value }));
+                      }}
+                      className="w-full px-2 py-1 border border-slate-200 rounded text-xs"
+                      placeholder="0"
+                    />
+                  </div>
+
+                  <div className="text-[11px] font-bold text-slate-700 bg-white border border-amber-200 rounded p-2 flex justify-between">
+                    <span>Denomination Total</span>
+                    <span>{fmt(getSalaryCashDenominationTotal(salaryCashDenominations))}</span>
+                  </div>
+                </div>
+              )}
               <div>
                 <label className="text-[10px] font-bold text-slate-600 uppercase block mb-1">Reference (Optional)</label>
                 <input type="text" value={payForm.paymentReference} onChange={e => setPayForm(f => ({ ...f, paymentReference: e.target.value }))}

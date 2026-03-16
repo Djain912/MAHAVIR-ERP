@@ -11,6 +11,191 @@ import Loader from '../models/Loader.js';
 import Attendance from '../models/Attendance.js';
 import CashCollection from '../models/CashCollection.js';
 import DriverLoad from '../models/DriverLoad.js';
+import Expense from '../models/Expense.js';
+import CashManagement from '../models/CashManagement.js';
+import { getCashAllocations } from '../services/cashCollectionService.js';
+
+const NOTE_DENOMINATION_KEYS = ['note2000', 'note500', 'note200', 'note100', 'note50', 'note20', 'note10'];
+const NOTE_DENOMINATION_VALUES = {
+  note2000: 2000,
+  note500: 500,
+  note200: 200,
+  note100: 100,
+  note50: 50,
+  note20: 20,
+  note10: 10
+};
+
+const normalizeDenominations = (input = {}) => {
+  const normalized = {
+    note2000: 0,
+    note500: 0,
+    note200: 0,
+    note100: 0,
+    note50: 0,
+    note20: 0,
+    note10: 0,
+    coins: 0
+  };
+
+  NOTE_DENOMINATION_KEYS.forEach((key) => {
+    normalized[key] = Math.max(0, parseInt(input[key], 10) || 0);
+  });
+
+  normalized.coins = Math.max(0, parseFloat(input.coins) || 0);
+  return normalized;
+};
+
+const calculateDenominationTotal = (denominations = {}) => {
+  const notesTotal = NOTE_DENOMINATION_KEYS.reduce((sum, key) => {
+    return sum + ((denominations[key] || 0) * NOTE_DENOMINATION_VALUES[key]);
+  }, 0);
+
+  return notesTotal + (parseFloat(denominations.coins) || 0);
+};
+
+const buildCashManagementDenominations = (denominations = {}) => {
+  return NOTE_DENOMINATION_KEYS
+    .filter((key) => (denominations[key] || 0) > 0)
+    .map((key) => ({
+      note: NOTE_DENOMINATION_VALUES[key],
+      count: denominations[key],
+      amount: denominations[key] * NOTE_DENOMINATION_VALUES[key]
+    }));
+};
+
+const getAvailableCashDenominations = async () => {
+  const collected = {
+    note2000: 0, note500: 0, note200: 0, note100: 0,
+    note50: 0, note20: 0, note10: 0
+  };
+
+  const used = {
+    note2000: 0, note500: 0, note200: 0, note100: 0,
+    note50: 0, note20: 0, note10: 0
+  };
+
+  const allocations = await getCashAllocations({});
+  const allocationSummary = allocations?.summary || {};
+  const allocationDenoms = Array.isArray(allocationSummary.denominationBreakdown)
+    ? allocationSummary.denominationBreakdown
+    : [];
+
+  const noteValueToKey = {
+    2000: 'note2000',
+    500: 'note500',
+    200: 'note200',
+    100: 'note100',
+    50: 'note50',
+    20: 'note20',
+    10: 'note10'
+  };
+
+  allocationDenoms.forEach((denom) => {
+    const key = noteValueToKey[denom.noteValue];
+    if (!key) return;
+    collected[key] += (denom.noteCount || denom.count || 0);
+  });
+
+  const totalCoinsCollected = parseFloat(allocationSummary.totalCoins || 0);
+
+  const cashExpenses = await Expense.find({
+    paymentMode: 'Cash',
+    status: { $ne: 'Rejected' }
+  }).select('denominations').lean();
+
+  let totalCoinsUsed = 0;
+  for (const expense of cashExpenses) {
+    const denominationData = expense.denominations || {};
+
+    NOTE_DENOMINATION_KEYS.forEach((key) => {
+      used[key] += denominationData[key] || 0;
+    });
+
+    if (denominationData.coins !== undefined && denominationData.coins > 0) {
+      totalCoinsUsed += parseFloat(denominationData.coins) || 0;
+    } else {
+      totalCoinsUsed += (denominationData.coin10 || 0) * 10;
+      totalCoinsUsed += (denominationData.coin5 || 0) * 5;
+      totalCoinsUsed += (denominationData.coin2 || 0) * 2;
+      totalCoinsUsed += (denominationData.coin1 || 0) * 1;
+    }
+  }
+
+  const available = {};
+  NOTE_DENOMINATION_KEYS.forEach((key) => {
+    available[key] = Math.max(0, (collected[key] || 0) - (used[key] || 0));
+  });
+  available.coins = Math.max(0, totalCoinsCollected - totalCoinsUsed);
+
+  return available;
+};
+
+const validateCashDenominations = async (cashDenominations, amount) => {
+  const normalized = normalizeDenominations(cashDenominations);
+  const denominationsTotal = calculateDenominationTotal(normalized);
+  if (Math.round(denominationsTotal) !== Math.round(amount)) {
+    throw new Error(`Cash denominations total (₹${denominationsTotal}) must match paid amount (₹${amount})`);
+  }
+
+  const available = await getAvailableCashDenominations();
+
+  for (const key of NOTE_DENOMINATION_KEYS) {
+    if ((normalized[key] || 0) > (available[key] || 0)) {
+      throw new Error(`Insufficient ${key.replace('note', '₹')} notes. Available: ${available[key] || 0}`);
+    }
+  }
+
+  if ((normalized.coins || 0) > (available.coins || 0)) {
+    throw new Error(`Insufficient coins. Available: ₹${available.coins || 0}`);
+  }
+
+  return normalized;
+};
+
+const createSalaryExpenseEntry = async ({
+  amount,
+  paymentMode,
+  paymentReference,
+  employeeName,
+  employeeType,
+  month,
+  year,
+  cashDenominations,
+  userId
+}) => {
+  const expense = await Expense.create({
+    date: new Date(),
+    category: 'Salary',
+    subCategory: `${employeeType || 'Employee'} Salary`,
+    description: `Salary paid to ${employeeName || 'Employee'} for ${month}/${year}`,
+    amount,
+    paymentMode,
+    paymentReference: paymentReference || '',
+    paidTo: employeeName || 'Employee',
+    remarks: `Auto-created from salary payment (${month}/${year})`,
+    status: 'Approved',
+    denominations: paymentMode === 'Cash' ? cashDenominations : undefined,
+    createdBy: userId
+  });
+
+  if (paymentMode === 'Cash' && amount > 0) {
+    await CashManagement.create({
+      expenseId: expense._id,
+      transactionType: 'Expense',
+      amount,
+      collectionDate: new Date(),
+      source: 'Expense Deduction',
+      reconciliationStatus: 'Verified',
+      denominations: buildCashManagementDenominations(cashDenominations),
+      coins: cashDenominations?.coins || 0,
+      remarks: `Salary payment: ${employeeName || 'Employee'} (${month}/${year})`,
+      createdBy: userId
+    });
+  }
+
+  return expense;
+};
 
 // ============= SALARY SLIP OPERATIONS =============
 
@@ -365,7 +550,7 @@ export const updateSalarySlip = async (req, res) => {
  */
 export const markSalaryAsPaid = async (req, res) => {
   try {
-    const { paymentMode, paymentReference, paidAmount } = req.body;
+    const { paymentMode, paymentReference, paidAmount, cashDenominations } = req.body;
     
     if (!paymentMode || !paidAmount) {
       return res.status(400).json({
@@ -383,8 +568,37 @@ export const markSalaryAsPaid = async (req, res) => {
         message: 'Salary slip not found'
       });
     }
+
+    if (salarySlip.paymentStatus === 'Paid' || salarySlip.status === 'Paid') {
+      return res.status(400).json({
+        success: false,
+        message: 'Salary is already marked as paid'
+      });
+    }
     
-    await salarySlip.markAsPaid(paymentMode, paymentReference, parseFloat(paidAmount));
+    const amount = parseFloat(paidAmount);
+    let normalizedCashDenominations = null;
+
+    if (paymentMode === 'Cash') {
+      normalizedCashDenominations = await validateCashDenominations(cashDenominations, amount);
+    }
+
+    const employeeName = salarySlip.employeeId?.name || 'Employee';
+    const employeeType = salarySlip.employeeType || salarySlip.employeeId?.role || 'Employee';
+
+    await createSalaryExpenseEntry({
+      amount,
+      paymentMode,
+      paymentReference,
+      employeeName,
+      employeeType,
+      month: salarySlip.month,
+      year: salarySlip.year,
+      cashDenominations: normalizedCashDenominations,
+      userId: req.user?._id || req.user?.id
+    });
+
+    await salarySlip.markAsPaid(paymentMode, paymentReference, amount);
     
     // Update advance recovery records
     if (salarySlip.advancePayments && salarySlip.advancePayments.length > 0) {
@@ -1516,7 +1730,7 @@ export const calculateAllSalaries = async (req, res) => {
  */
 export const markSalaryPaid = async (req, res) => {
   try {
-    const { employeeId, employeeType, month, year, paymentMode, paymentReference, paidAmount, deductAdvance, advanceId } = req.body;
+    const { employeeId, employeeType, month, year, paymentMode, paymentReference, paidAmount, deductAdvance, advanceId, cashDenominations } = req.body;
 
     if (!employeeId || !month || !year) {
       return res.status(400).json({ success: false, message: 'employeeId, month, year required' });
@@ -1538,6 +1752,13 @@ export const markSalaryPaid = async (req, res) => {
       
       const generated = await SalarySlip.generateSlip(employeeId, m, y, 0, req.user._id, empType, 0);
       slip = await SalarySlip.findById(generated._id);
+    }
+
+    if (slip.paymentStatus === 'Paid' || slip.status === 'Paid') {
+      return res.status(400).json({
+        success: false,
+        message: 'Salary is already marked as paid'
+      });
     }
 
     // Handle advance deduction if requested
@@ -1562,6 +1783,28 @@ export const markSalaryPaid = async (req, res) => {
 
     // Mark as paid
     const amount = parseFloat(paidAmount) || slip.netSalary;
+
+    let normalizedCashDenominations = null;
+    if ((paymentMode || 'Cash') === 'Cash') {
+      normalizedCashDenominations = await validateCashDenominations(cashDenominations, amount);
+    }
+
+    const employee = empType === 'Loader'
+      ? await Loader.findById(employeeId).select('name')
+      : await Driver.findById(employeeId).select('name');
+
+    await createSalaryExpenseEntry({
+      amount,
+      paymentMode: paymentMode || 'Cash',
+      paymentReference: paymentReference || '',
+      employeeName: employee?.name || 'Employee',
+      employeeType: empType,
+      month: m,
+      year: y,
+      cashDenominations: normalizedCashDenominations,
+      userId: req.user?._id || req.user?.id
+    });
+
     await slip.markAsPaid(paymentMode || 'Cash', paymentReference || '', amount);
 
     res.status(200).json({

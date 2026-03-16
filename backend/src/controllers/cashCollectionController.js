@@ -449,8 +449,8 @@ export const createManualCashEntry = async (req, res, next) => {
  */
 export const getDriverWiseRGBStats = async (req, res, next) => {
   try {
-    const { startDate, endDate } = req.query;
-    const data = await cashCollectionService.getDriverWiseRGBStats(startDate, endDate);
+    const { startDate, endDate, driverId } = req.query;
+    const data = await cashCollectionService.getDriverWiseRGBStats(startDate, endDate, driverId);
 
     res.status(200).json({
       success: true,

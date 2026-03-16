@@ -39,6 +39,7 @@ export const createLedgerEntry = async (data) => {
       collectionId,
       managerName,
       description,
+      transactionDate,
       createdBy,
       createdAt: createdAtOverride
     } = data;
@@ -87,6 +88,7 @@ export const createLedgerEntry = async (data) => {
     runningBalance,
     previousBalance,
     description,
+    transactionDate: transactionDate || null,
     createdBy,
     createdAt: createdAtOverride || new Date()
   });

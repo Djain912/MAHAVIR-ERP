@@ -218,11 +218,23 @@ export const updateExpense = async (req, res) => {
  */
 export const deleteExpense = async (req, res) => {
   try {
-    const expense = await Expense.findByIdAndDelete(req.params.id);
+    const expense = await Expense.findById(req.params.id)
+      .populate('createdBy', 'name role');
     
     if (!expense) {
       return errorResponse(res, 404, 'Expense not found');
     }
+
+    const isAdminCreatedExpense = expense.createdBy?.role === 'Admin';
+    if (!isAdminCreatedExpense) {
+      return errorResponse(res, 403, 'Only admin-created expenses can be deleted');
+    }
+
+    if (req.user?.role !== 'Admin') {
+      return errorResponse(res, 403, 'Only admin users can delete expenses');
+    }
+
+    await Expense.findByIdAndDelete(req.params.id);
     
     // Also delete the corresponding CashManagement entry
     try {

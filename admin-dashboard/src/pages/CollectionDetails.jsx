@@ -35,6 +35,7 @@ import { createExpense } from '../services/expenseService';
 import { createLedgerEntry, searchInvoices } from '../services/creditLedgerService';
 import { getAllProducts } from '../services/productService';
 import { getCounterSaleOrders } from '../services/counterSaleService';
+import api from '../services/api';
 
 // Expense Categories - must match backend CashCollection model
 const EXPENSE_CATEGORIES = [
@@ -93,6 +94,7 @@ const CollectionDetails = () => {
   const [loading, setLoading] = useState(false);
   const [activeTab, setActiveTab] = useState('cheque');
   const [collection, setCollection] = useState(null);
+  const [settlementDriverStats, setSettlementDriverStats] = useState(null);
   const [lastAutoSave, setLastAutoSave] = useState(null); // Track last auto-save time
   
   // Keyboard navigation state
@@ -369,6 +371,42 @@ const CollectionDetails = () => {
   // Add two pcs values properly: a + b
   const addPcs = (a, b) => {
     return totalPiecesToPcs(pcsToTotalPieces(a) + pcsToTotalPieces(b));
+  };
+
+  const toLocalISODate = (value) => {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '';
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  };
+
+  const fetchSettlementDriverStats = async (collectionData) => {
+    try {
+      const driverId = collectionData?.driverId?._id || collectionData?.driverId;
+      const dateValue = collectionData?.collectionDate || collectionData?.date;
+      const targetDate = toLocalISODate(dateValue);
+
+      if (!driverId || !targetDate) {
+        setSettlementDriverStats(null);
+        return;
+      }
+
+      const response = await api.get('/cash-collections/rgb-stats/driver-wise', {
+        params: {
+          driverId,
+          startDate: targetDate,
+          endDate: targetDate
+        }
+      });
+
+      const stats = response?.data?.data?.drivers?.[0] || null;
+      setSettlementDriverStats(stats);
+    } catch (error) {
+      console.error('Failed to fetch settlement driver stats:', error);
+      setSettlementDriverStats(null);
+    }
   };
 
   // All existing useEffect hooks and business logic remain exactly the same...
@@ -741,6 +779,7 @@ const CollectionDetails = () => {
         console.log('Bill Cancel Items:', collectionData.billCancelItems);
         console.log('Total Bill Cancel Amount:', collectionData.totalBillCancelAmount);
         setCollection(collectionData);
+        await fetchSettlementDriverStats(collectionData);
         
         // Fetch driver credit limit info for non-premium store enforcement
         const drvId = collectionData.driverId?._id || collectionData.driverId;
@@ -3444,6 +3483,7 @@ const CollectionDetails = () => {
           </div>
         )}
       </div>
+
        {/* Denomination Summary with Edit Option */}
       {(() => {
         // Check if ANY denominations exist (from main collection OR credit/bounce received)
@@ -3928,6 +3968,57 @@ const CollectionDetails = () => {
           </div>
         </div>
       </div>
+
+      {/* Settlement Driver Stats (RGB/Cash Short-More + Sales) */}
+      {(() => {
+        const stats = settlementDriverStats;
+        if (!stats) return null;
+
+        const dayRgb = Number(stats.totalDayWiseShort || 0);
+        const cumulativeRgb = Number(stats.latestCumulativeShort || 0);
+        const dayCash = Number(stats.totalCashShortMore || 0);
+        const cumulativeCash = Number(stats.cumulativeCashShortMore || 0);
+
+        const picklistSold = Number(stats.totalPicklistSellQty || 0);
+        const picklistBillCancel = Number(stats.picklistBillCancelItems || 0);
+        const counterSold = Number(stats.totalCounterSaleItems || 0);
+        const counterBillCancel = Number(stats.csBillCancelItems || 0);
+        const picklistNet = picklistSold - picklistBillCancel;
+        const counterNet = counterSold - counterBillCancel;
+        const totalNet = picklistNet + counterNet;
+
+        const fmtQty = (value) => Number(value || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+        const fmtCash = (value) => {
+          const abs = Math.abs(Number(value || 0));
+          return `${Number(value || 0) < 0 ? '-₹' : '₹'}${abs.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+        };
+
+        return (
+          <div className="mb-3 bg-white border border-slate-200 rounded-lg shadow-sm overflow-hidden">
+            <div className="bg-slate-800 text-white px-3 py-1.5 text-xs font-bold">SETTLEMENT DRIVER STATS (SAME DATE)</div>
+            <div className="p-2 grid grid-cols-3 gap-2">
+              <div className="bg-slate-50 border border-slate-200 rounded p-2 text-xs">
+                <div className="text-slate-500 font-semibold mb-1">RGB SHORT / MORE</div>
+                <div className="flex justify-between"><span>Day</span><span className="font-bold">{fmtQty(dayRgb)}</span></div>
+                <div className="flex justify-between"><span>Cumulative</span><span className="font-bold">{fmtQty(cumulativeRgb)}</span></div>
+              </div>
+              <div className="bg-slate-50 border border-slate-200 rounded p-2 text-xs">
+                <div className="text-slate-500 font-semibold mb-1">CASH SHORT / MORE</div>
+                <div className="flex justify-between"><span>Day</span><span className="font-bold">{fmtCash(dayCash)}</span></div>
+                <div className="flex justify-between"><span>Cumulative</span><span className="font-bold">{fmtCash(cumulativeCash)}</span></div>
+              </div>
+              <div className="bg-slate-50 border border-slate-200 rounded p-2 text-xs">
+                <div className="text-slate-500 font-semibold mb-1">SALES (QTY)</div>
+                <div className="flex justify-between"><span>Picklist</span><span className="font-bold">{fmtQty(picklistSold)}</span></div>
+                <div className="flex justify-between"><span>Picklist BC</span><span className="font-bold">{fmtQty(picklistBillCancel)}</span></div>
+                <div className="flex justify-between"><span>Counter</span><span className="font-bold">{fmtQty(counterSold)}</span></div>
+                <div className="flex justify-between"><span>Counter BC</span><span className="font-bold">{fmtQty(counterBillCancel)}</span></div>
+                <div className="mt-1 pt-1 border-t border-slate-200 flex justify-between"><span className="font-semibold">Net Total</span><span className="font-bold">{fmtQty(totalNet)}</span></div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       
 
@@ -5638,9 +5729,14 @@ const CollectionDetails = () => {
               
               // Recalculate day-wise short/more using PCS format (not direct decimal subtraction)
               const dayWiseShort = subtractPcs(sellQty, actualReturn);
-              // Cumulative also in pcs format
+              // Cumulative: prefer driver-wise stats source (same as Settlement Driver Stats panel)
+              // to keep both sections consistent on settlement page.
               const storedCumulative = collection?.rgbCalculation?.cumulativeShort || 0;
-              const cumulativeShort = storedCumulative !== 0 ? storedCumulative : dayWiseShort;
+              const statsCumulative = settlementDriverStats?.latestCumulativeShort;
+              const hasStatsCumulative = statsCumulative !== null && statsCumulative !== undefined;
+              const cumulativeShort = hasStatsCumulative
+                ? Number(statsCumulative)
+                : (storedCumulative !== 0 ? storedCumulative : dayWiseShort);
               
               return (
             <>

@@ -1753,11 +1753,13 @@ export default function CashCollectionScreenV2({ route, navigation }) {
           )}
           {!isCommonTab && (
             <View style={[styles.summaryRow, styles.varianceRow]}>
-              <Text style={styles.varianceLabel}>Variance:</Text>
+              <Text style={styles.varianceLabel}>{activeTab === 'CounterSales' ? 'Counter Sales Total:' : 'Variance:'}</Text>
               {/* Variance = Expected - (Cancelled + Cash + Cheque + Credit + Expense) */}
               {/* Expense is only added for Picklist section since that's where expected collection comes from */}
               <Text style={[styles.varianceValue, { 
-                color: (section.expectedAmount - (sectionTotals.cancelTotal + sectionTotals.totalCollected + sectionTotals.creditTotal + (activeTab === 'Picklist' ? (parseFloat(dailyExpenseAmount) || 0) : 0))) <= 0 ? '#16A34A' : '#DC2626' 
+                color: activeTab === 'CounterSales'
+                  ? '#16A34A'
+                  : ((section.expectedAmount - (sectionTotals.cancelTotal + sectionTotals.totalCollected + sectionTotals.creditTotal + (activeTab === 'Picklist' ? (parseFloat(dailyExpenseAmount) || 0) : 0))) <= 0 ? '#16A34A' : '#DC2626') 
               }]}>
                 {(section.expectedAmount - (sectionTotals.cancelTotal + sectionTotals.totalCollected + sectionTotals.creditTotal + (activeTab === 'Picklist' ? (parseFloat(dailyExpenseAmount) || 0) : 0))) > 0 && '+'}
                 ₹{formatCurrency(Math.abs(section.expectedAmount - (sectionTotals.cancelTotal + sectionTotals.totalCollected + sectionTotals.creditTotal + (activeTab === 'Picklist' ? (parseFloat(dailyExpenseAmount) || 0) : 0))))}

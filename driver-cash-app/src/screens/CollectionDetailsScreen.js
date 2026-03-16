@@ -14,11 +14,14 @@ import {
   Wine, CheckCircle, Package, Receipt, CreditCard,
   AlertCircle, FileX, Banknote,
 } from 'lucide-react-native';
-import { getCollectionById } from '../services/cashCollectionService';
+import { getCollectionById, getDriverCollections } from '../services/cashCollectionService';
+import { getStoredUser } from '../services/authService';
 
 export default function CollectionDetailsScreen({ route }) {
   const { collectionId } = route.params;
   const [collection, setCollection] = useState(null);
+  const [computedCumulativeVariance, setComputedCumulativeVariance] = useState(null);
+  const [computedRGBCumulative, setComputedRGBCumulative] = useState(null);
   const [loading, setLoading] = useState(true);
   const fadeAnim = useRef(new Animated.Value(0)).current;
 
@@ -30,7 +33,34 @@ export default function CollectionDetailsScreen({ route }) {
   const loadDetails = async () => {
     try {
       const response = await getCollectionById(collectionId);
-      setCollection(response.data);
+      const collectionData = response.data;
+      setCollection(collectionData);
+
+      const userData = await getStoredUser();
+      if (userData?._id) {
+        const historyResponse = await getDriverCollections(userData._id);
+        const history = historyResponse?.data || [];
+
+        if (history.length > 0) {
+          const oldestFirst = [...history].reverse();
+          let runningCash = 0;
+          let runningRGB = 0;
+
+          for (const item of oldestFirst) {
+            const dayVariance = computePicklistVariance(item);
+            const rgbDay = Number(item?.rgbCalculation?.dayWiseShort ?? item?.totalDayWiseShort ?? 0) || 0;
+
+            runningCash += dayVariance;
+            runningRGB += rgbDay;
+
+            if (item?._id === collectionData?._id) {
+              setComputedCumulativeVariance(runningCash);
+              setComputedRGBCumulative(runningRGB);
+              break;
+            }
+          }
+        }
+      }
     } catch (error) {
       console.error('Error loading collection details:', error);
     } finally {
@@ -57,9 +87,8 @@ export default function CollectionDetailsScreen({ route }) {
 
   const getVarianceColor = (v) => {
     if (v === 0) return '#16A34A';
-    return Math.abs(v) < 100 ? '#F59E0B' : v > 0 ? '#DC2626' : '#16A34A';
+    return v > 0 ? '#DC2626' : '#16A34A';
   };
-  const getVarianceSign  = (v) => (v > 0 ? '-' : v < 0 ? '+' : '');
   const getVarianceLabel = (v) => (v > 0 ? 'SHORT' : v < 0 ? 'EXTRA' : 'BALANCED');
 
   const getStatusBadge = (status) => {
@@ -113,8 +142,17 @@ export default function CollectionDetailsScreen({ route }) {
 
   const picklistVariance  = computePicklistVariance(collection);
   const cumulativeVariance =
-    collection.cumulativeVariance ||
-    collection.grandTotals?.cumulativeVariance || 0;
+    computedCumulativeVariance ??
+    collection.cumulativeVariance ??
+    collection.grandTotals?.cumulativeVariance ??
+    0;
+  const rgbDayShort = Number(collection?.rgbCalculation?.dayWiseShort ?? collection?.totalDayWiseShort ?? 0) || 0;
+  const resolvedRgbCumulativeShort = Number(
+    collection?.rgbCalculation?.cumulativeShort ?? collection?.totalCumulativeShort ?? 0
+  );
+  const rgbCumulativeShort =
+    computedRGBCumulative ??
+    (Number.isFinite(resolvedRgbCumulativeShort) ? resolvedRgbCumulativeShort : 0);
 
   // Denominations – prefer picklistCollection, fall back to root
   const denominations = plCash.denominations || collection.denominations || [];
@@ -223,7 +261,7 @@ export default function CollectionDetailsScreen({ route }) {
               Variance  {picklistVariance !== 0 ? `(${getVarianceLabel(picklistVariance)})` : '(BALANCED)'}
             </Text>
             <Text style={[s.varianceStripValue, { color: getVarianceColor(picklistVariance) }]}>
-              {getVarianceSign(picklistVariance)}{fmt(Math.abs(picklistVariance))}
+              {fmt(Math.abs(picklistVariance))}
             </Text>
           </View>
         </View>
@@ -341,12 +379,12 @@ export default function CollectionDetailsScreen({ route }) {
             {
               backgroundColor:
                 getVarianceColor(picklistVariance) === '#16A34A' ? '#F0FDF4'
-                : getVarianceColor(picklistVariance) === '#F59E0B' ? '#FFFBEB' : '#FEF2F2',
+                : '#FEF2F2',
             },
           ]}>
             <Text style={s.vpLabel}>Day Variance</Text>
             <Text style={[s.vpValue, { color: getVarianceColor(picklistVariance) }]}>
-              {getVarianceSign(picklistVariance)}{fmt(Math.abs(picklistVariance))}
+              {fmt(Math.abs(picklistVariance))}
             </Text>
             <Text style={[s.vpNote, { color: getVarianceColor(picklistVariance) }]}>
               {getVarianceLabel(picklistVariance)}
@@ -357,12 +395,12 @@ export default function CollectionDetailsScreen({ route }) {
             {
               backgroundColor:
                 getVarianceColor(cumulativeVariance) === '#16A34A' ? '#F0FDF4'
-                : getVarianceColor(cumulativeVariance) === '#F59E0B' ? '#FFFBEB' : '#FEF2F2',
+                : '#FEF2F2',
             },
           ]}>
             <Text style={s.vpLabel}>Running Total</Text>
             <Text style={[s.vpValue, { color: getVarianceColor(cumulativeVariance) }]}>
-              {getVarianceSign(cumulativeVariance)}{fmt(Math.abs(cumulativeVariance))}
+              {fmt(Math.abs(cumulativeVariance))}
             </Text>
             <Text style={[s.vpNote, { color: getVarianceColor(cumulativeVariance) }]}>
               {getVarianceLabel(cumulativeVariance)}
@@ -435,35 +473,33 @@ export default function CollectionDetailsScreen({ route }) {
             {/* Day-Wise */}
             <View style={[
               s.rgbResultCard,
-              { backgroundColor: (collection.rgbCalculation.dayWiseShort || 0) > 0 ? '#FEF2F2' : '#EFF6FF' },
+              { backgroundColor: rgbDayShort > 0 ? '#FEF2F2' : rgbDayShort < 0 ? '#F0FDF4' : '#EFF6FF' },
             ]}>
               <Text style={s.rgbResultLabel}>Day-Wise</Text>
               <Text style={[
                 s.rgbResultValue,
-                { color: (collection.rgbCalculation.dayWiseShort || 0) > 0 ? '#DC2626' : '#2563EB' },
+                { color: rgbDayShort > 0 ? '#DC2626' : rgbDayShort < 0 ? '#16A34A' : '#2563EB' },
               ]}>
-                {(collection.rgbCalculation.dayWiseShort || 0) > 0 ? '-' : (collection.rgbCalculation.dayWiseShort || 0) < 0 ? '+' : ''}
-                {Math.abs(collection.rgbCalculation.dayWiseShort || 0)}
+                {Math.abs(rgbDayShort)}
               </Text>
               <Text style={s.rgbResultNote}>
-                {(collection.rgbCalculation.dayWiseShort || 0) > 0 ? 'Short' : (collection.rgbCalculation.dayWiseShort || 0) < 0 ? 'More' : 'Balanced'}
+                {rgbDayShort > 0 ? 'Short' : rgbDayShort < 0 ? 'More' : 'Balanced'}
               </Text>
             </View>
             {/* Cumulative */}
             <View style={[
               s.rgbResultCard,
-              { backgroundColor: (collection.rgbCalculation.cumulativeShort || 0) > 0 ? '#FEF2F2' : '#F0FDF4' },
+              { backgroundColor: rgbCumulativeShort > 0 ? '#FEF2F2' : '#F0FDF4' },
             ]}>
               <Text style={s.rgbResultLabel}>Cumulative</Text>
               <Text style={[
                 s.rgbResultValue,
-                { color: (collection.rgbCalculation.cumulativeShort || 0) > 0 ? '#DC2626' : '#16A34A' },
+                { color: rgbCumulativeShort > 0 ? '#DC2626' : '#16A34A' },
               ]}>
-                {(collection.rgbCalculation.cumulativeShort || 0) > 0 ? '+' : ''}
-                {collection.rgbCalculation.cumulativeShort || 0}
+                {Math.abs(rgbCumulativeShort)}
               </Text>
               <Text style={s.rgbResultNote}>
-                {(collection.rgbCalculation.cumulativeShort || 0) > 0 ? 'Pending Recovery' : (collection.rgbCalculation.cumulativeShort || 0) < 0 ? 'Excess' : 'Clear'}
+                {rgbCumulativeShort > 0 ? 'Pending Recovery' : rgbCumulativeShort < 0 ? 'Excess' : 'Clear'}
               </Text>
             </View>
           </View>

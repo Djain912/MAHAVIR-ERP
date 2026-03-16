@@ -4642,7 +4642,7 @@ export const getCashAllocations = async (filters = {}) => {
  * Returns RGB stats grouped by driver for admin dashboard
  * Enhanced with: Cash Short/More, Sale Details (Picklist, Counter Sales, Bill Cancel)
  */
-export const getDriverWiseRGBStats = async (startDate, endDate) => {
+export const getDriverWiseRGBStats = async (startDate, endDate, driverId = null) => {
   const normalizedStartDate = startDate ? new Date(startDate) : null;
   const normalizedEndDate = endDate ? new Date(endDate) : null;
   const isSingleDayFilter = !!(
@@ -4675,6 +4675,10 @@ export const getDriverWiseRGBStats = async (startDate, endDate) => {
   // RGB calculation is now deferred to settlement save, so unsettled collections
   // won't have rgbCalculation and should not appear in RGB stats.
   query.segregationStatus = 'Fully Segregated';
+
+  if (driverId && mongoose.Types.ObjectId.isValid(driverId)) {
+    query.driverId = new mongoose.Types.ObjectId(driverId);
+  }
   
   // First, let's check how many total CashCollections exist
   const totalCollections = await CashCollection.countDocuments({});
@@ -4699,6 +4703,10 @@ export const getDriverWiseRGBStats = async (startDate, endDate) => {
         $lte: new Date(normalizedEndDate.getFullYear(), normalizedEndDate.getMonth(), normalizedEndDate.getDate(), 23, 59, 59, 999)
       }
     };
+
+    if (driverId && mongoose.Types.ObjectId.isValid(driverId)) {
+      cumulativeQuery.driverId = new mongoose.Types.ObjectId(driverId);
+    }
 
     cumulativeCollections = await CashCollection.find(cumulativeQuery)
       .populate('driverId', 'name phone')

@@ -19,8 +19,10 @@ export const getAllCheques = async (filters = {}) => {
     if (filters.status) params.append('status', filters.status);
     if (filters.bankName) params.append('bankName', filters.bankName);
     if (filters.retailerId) params.append('retailerId', filters.retailerId);
+    if (filters.customerName) params.append('customerName', filters.customerName);
     if (filters.driverId) params.append('driverId', filters.driverId);
     if (filters.chequeNumber) params.append('chequeNumber', filters.chequeNumber);
+    if (filters.amount) params.append('amount', filters.amount);
     if (filters.parentChequeId) params.append('parentChequeId', filters.parentChequeId);
     if (filters.isRecoveryCheque) params.append('isRecoveryCheque', filters.isRecoveryCheque);
     if (filters.excludeBounced) params.append('excludeBounced', filters.excludeBounced);
@@ -184,7 +186,9 @@ export const downloadChequePDF = async (filters = {}) => {
   if (filters.status) params.append('status', filters.status);
   if (filters.bankName) params.append('bankName', filters.bankName);
   if (filters.retailerId) params.append('retailerId', filters.retailerId);
+  if (filters.customerName) params.append('customerName', filters.customerName);
   if (filters.driverId) params.append('driverId', filters.driverId);
+  if (filters.amount) params.append('amount', filters.amount);
   if (filters.amountMin) params.append('amountMin', filters.amountMin);
   if (filters.amountMax) params.append('amountMax', filters.amountMax);
 

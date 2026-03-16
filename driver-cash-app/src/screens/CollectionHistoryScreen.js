@@ -150,10 +150,10 @@ export default function CollectionHistoryScreen({ navigation }) {
     return mapped.reverse(); // back to newest-first for display
   }, [collections]);
 
-  // + displayed (variance < 0 = extra) → RED, - displayed (variance > 0 = short) → GREEN
+  // Sign-based color rule: positive = red (short), negative = green (more), zero = balanced green
   const getVarianceColor = (variance) => {
     if (variance === 0) return '#10B981';
-    return variance > 0 ? '#10B981' : '#EF4444';
+    return variance > 0 ? '#EF4444' : '#10B981';
   };
 
   const renderItem = ({ item, index }) => {
@@ -255,10 +255,10 @@ export default function CollectionHistoryScreen({ navigation }) {
               <View style={styles.bottleRow}>
                 <View style={[
                   styles.bottleBox,
-                  { backgroundColor: rgbDay > 0 ? '#FEF2F2' : '#EFF6FF' }
+                  { backgroundColor: rgbDay > 0 ? '#FEF2F2' : rgbDay < 0 ? '#F0FDF4' : '#EFF6FF' }
                 ]}>
                   <Text style={styles.bottleBoxLabel}>Day-Wise</Text>
-                  <Text style={[styles.bottleBoxValue, { color: rgbDay > 0 ? '#DC2626' : '#2563EB' }]}>
+                  <Text style={[styles.bottleBoxValue, { color: rgbDay > 0 ? '#DC2626' : rgbDay < 0 ? '#16A34A' : '#2563EB' }]}>
                     {Math.abs(rgbDay)}
                   </Text>
                   <Text style={styles.bottleBoxNote}>

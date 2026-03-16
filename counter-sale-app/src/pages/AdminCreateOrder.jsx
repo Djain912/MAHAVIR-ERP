@@ -64,6 +64,13 @@ const validateBoxesPieces = (value, packSizeStr) => {
 
 const CREATOR_NAMES = ['VIPUL', 'TUSHAR', 'KAMLESH', 'DINESH', 'MAHAVIR', 'ASHOK', 'ACCOUNTANT'];
 
+const isValidTenDigitPhone = (phone) => /^[6-9]\d{9}$/.test(String(phone || '').trim());
+
+const generateFallbackPhone = () => {
+  const randomPart = Math.floor(Math.random() * 1000000000).toString().padStart(9, '0');
+  return `9${randomPart}`;
+};
+
 const AdminCreateOrder = ({ admin }) => {
   const navigate = useNavigate();
   const searchInputRef = useRef(null);
@@ -466,9 +473,34 @@ const AdminCreateOrder = ({ admin }) => {
         } : null
       };
 
-      const response = await axios.post('/api/counter-sale/admin/orders/create', orderData, {
-        headers: { Authorization: `Bearer ${admin.token}` }
-      });
+      let response;
+      try {
+        response = await axios.post('/api/counter-sale/admin/orders/create', orderData, {
+          headers: { Authorization: `Bearer ${admin.token}` }
+        });
+      } catch (firstError) {
+        const serverMessage = firstError?.response?.data?.message || '';
+        const isPhoneValidationError = /valid\s*10-?digit\s*phone\s*number/i.test(serverMessage);
+        const canRetryAsNewCustomer = !!selectedCustomer && ['Retailer', 'Wholesaler'].includes(selectedCustomer.source);
+
+        if (!isPhoneValidationError || !canRetryAsNewCustomer) {
+          throw firstError;
+        }
+
+        const retryOrderData = {
+          ...orderData,
+          customer: {
+            name: selectedCustomer.name,
+            phone: isValidTenDigitPhone(selectedCustomer.phone) ? selectedCustomer.phone : generateFallbackPhone(),
+            customerType: selectedCustomer.customerType || 'Retailer',
+            isNew: true
+          }
+        };
+
+        response = await axios.post('/api/counter-sale/admin/orders/create', retryOrderData, {
+          headers: { Authorization: `Bearer ${admin.token}` }
+        });
+      }
 
       if (response.data.success) {
         setSuccess(`Order ${response.data.order.orderNumber} created successfully!${paymentMode === 'Credit' ? ' Credit entry created.' : ' Payment recorded.'}`);

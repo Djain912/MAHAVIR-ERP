@@ -41,9 +41,10 @@ const ChequeManagement = () => {
     submitEndDate: new Date().toLocaleDateString('en-CA'),
     status: 'Pending',
     bankName: '',
-    retailerId: '',
+    customerName: '',
     driverId: '',
     chequeNumber: '',
+    amount: '',
     amountMin: '',
     amountMax: '',
     page: 1,
@@ -100,6 +101,7 @@ const ChequeManagement = () => {
     driverName: '',
     remarks: ''
   });
+  const [isManualRetailerEntry, setIsManualRetailerEntry] = useState(false);
   const [addChequeSaving, setAddChequeSaving] = useState(false);
 
   const handleAddCounterCheque = async () => {
@@ -119,11 +121,12 @@ const ChequeManagement = () => {
         driverId: addChequeForm.driverId || null,
         driverName: d?.name || addChequeForm.driverName || '',
         status: addChequeForm.status,
-        source: 'Manual',
+        source: 'Manual Entry',
         remarks: addChequeForm.remarks.trim()
       });
       alert('Counter cheque entry added successfully');
       setShowAddChequeModal(false);
+      setIsManualRetailerEntry(false);
       setAddChequeForm({ chequeNumber: '', collectionDate: new Date().toLocaleDateString('en-CA'), depositDate: new Date().toLocaleDateString('en-CA'), retailerId: '', retailerName: '', bankName: '', amount: '', status: 'Pending', driverId: '', driverName: '', remarks: '' });
       loadCheques();
       loadSummary();
@@ -594,6 +597,34 @@ const ChequeManagement = () => {
     return `₹${(amount || 0).toLocaleString('en-IN')}`;
   };
 
+  const handleDeleteCheque = async (cheque) => {
+    const pwd = window.prompt('Enter password to delete this cheque:');
+    if (pwd === null) return;
+    if (pwd !== 'xx') {
+      alert('Incorrect password');
+      return;
+    }
+
+    if (!window.confirm(`Delete cheque ${cheque.chequeNumber}?`)) {
+      return;
+    }
+
+    try {
+      setLoading(true);
+      await chequeService.deleteCheque(cheque._id);
+      alert('Cheque deleted successfully');
+      loadCheques();
+      loadSummary();
+      if (viewMode === 'bounced') {
+        loadBouncedCheques();
+      }
+    } catch (error) {
+      alert(error?.response?.data?.error || error?.message || 'Failed to delete cheque');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   // ── Cheque Edit Modal ──────────────────────────────────────────────────────
   const [chequeEditModal, setChequeEditModal] = useState(null); // null | { cheque, form: {...} }
   const [chequeEditSaving, setChequeEditSaving] = useState(false);
@@ -843,17 +874,14 @@ const ChequeManagement = () => {
           </div>
           
           <div>
-            <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Retailer</label>
-            <select
-              value={filters.retailerId}
-              onChange={(e) => handleFilterChange('retailerId', e.target.value)}
-              className="w-full px-1.5 py-1 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-white"
-            >
-              <option value="">All Retailers</option>
-              {retailers.map(r => (
-                <option key={r._id} value={r._id}>{r.name}</option>
-              ))}
-            </select>
+            <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Customer Name</label>
+            <input
+              type="text"
+              placeholder="Search retailer/wholesaler..."
+              value={filters.customerName}
+              onChange={(e) => handleFilterChange('customerName', e.target.value)}
+              className="w-full px-1.5 py-1 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+            />
           </div>
           
           <div>
@@ -880,6 +908,17 @@ const ChequeManagement = () => {
               className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
             />
           </div>
+
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Amount</label>
+            <input
+              type="text"
+              placeholder="Search by amount..."
+              value={filters.amount}
+              onChange={(e) => handleFilterChange('amount', e.target.value)}
+              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+            />
+          </div>
           
           <div>
             <label className="block text-[11px] font-semibold text-slate-500 mb-1 invisible">Action</label>
@@ -891,9 +930,10 @@ const ChequeManagement = () => {
                 submitEndDate: '',
                 status: '',
                 bankName: '',
-                retailerId: '',
+                customerName: '',
                 driverId: '',
                 chequeNumber: '',
+                amount: '',
                 amountMin: '',
                 amountMax: '',
                 page: 1,
@@ -1081,6 +1121,13 @@ const ChequeManagement = () => {
                             className="px-2 py-1 text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200 rounded hover:bg-amber-100 transition-colors"
                           >
                             ✏️ Edit
+                          </button>
+                          <button
+                            onClick={() => handleDeleteCheque(cheque)}
+                            title="Delete cheque"
+                            className="px-2 py-1 text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200 rounded hover:bg-rose-100 transition-colors"
+                          >
+                            Delete
                           </button>
                         </div>
                       </td>
@@ -2172,7 +2219,7 @@ const ChequeManagement = () => {
             {/* Header */}
             <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200">
               <h2 className="text-sm font-bold text-slate-800">Add Counter Cheque</h2>
-              <button onClick={() => setShowAddChequeModal(false)} className="text-slate-400 hover:text-slate-700 text-lg">&times;</button>
+              <button onClick={() => { setShowAddChequeModal(false); setIsManualRetailerEntry(false); }} className="text-slate-400 hover:text-slate-700 text-lg">&times;</button>
             </div>
 
             {/* Body */}
@@ -2212,6 +2259,7 @@ const ChequeManagement = () => {
                   value={addChequeForm.retailerId}
                   onChange={e => {
                     const r = retailers.find(rt => rt._id === e.target.value);
+                    setIsManualRetailerEntry(false);
                     setAddChequeForm({ ...addChequeForm, retailerId: e.target.value, retailerName: r?.shopName || r?.name || '' });
                   }}
                   className="w-full border border-slate-200 rounded-lg px-2 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-green-500/20 focus:border-green-500"
@@ -2219,6 +2267,30 @@ const ChequeManagement = () => {
                   <option value="">— Select Retailer —</option>
                   {retailers.map(r => <option key={r._id} value={r._id}>{r.shopName || r.name}</option>)}
                 </select>
+                <input
+                  type="text"
+                  value={addChequeForm.retailerName}
+                  onDoubleClick={() => setIsManualRetailerEntry(true)}
+                  onChange={e => {
+                    if (!isManualRetailerEntry) return;
+                    setAddChequeForm({ ...addChequeForm, retailerId: '', retailerName: e.target.value });
+                  }}
+                  readOnly={!isManualRetailerEntry}
+                  placeholder={isManualRetailerEntry ? 'Type retailer name manually' : 'Double-click to type retailer name manually'}
+                  className={`mt-2 w-full border rounded-lg px-2 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-green-500/20 ${isManualRetailerEntry ? 'border-green-500 focus:border-green-500 bg-white' : 'border-slate-200 bg-slate-50 text-slate-500 cursor-text'}`}
+                />
+                <div className="mt-1 flex items-center justify-between">
+                  <span className="text-[10px] text-slate-400">Double-click the box above to type retailer manually.</span>
+                  {isManualRetailerEntry && (
+                    <button
+                      type="button"
+                      onClick={() => setIsManualRetailerEntry(false)}
+                      className="text-[10px] font-semibold text-green-700 hover:text-green-800"
+                    >
+                      Use dropdown
+                    </button>
+                  )}
+                </div>
               </div>
 
               {/* Bank + Amount */}
@@ -2275,7 +2347,7 @@ const ChequeManagement = () => {
             {/* Footer */}
             <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2 rounded-b-xl">
               <button
-                onClick={() => setShowAddChequeModal(false)}
+                onClick={() => { setShowAddChequeModal(false); setIsManualRetailerEntry(false); }}
                 className="px-4 py-1.5 bg-white text-slate-600 text-xs font-bold border border-slate-200 rounded-lg hover:bg-slate-100 transition-colors"
               >
                 Cancel

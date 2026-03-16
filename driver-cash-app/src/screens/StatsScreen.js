@@ -52,7 +52,7 @@ export default function StatsScreen({ navigation }) {
   const findMyStats = (res, uid) => {
     if (res.status !== 'fulfilled') return null;
     const arr = res.value.data?.drivers || [];
-    return arr.find((d) => d.driverId === uid) || arr[0] || null;
+    return arr.find((d) => String(d.driverId) === String(uid)) || null;
   };
 
   const loadData = useCallback(async (date, u) => {

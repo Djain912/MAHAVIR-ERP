@@ -10,9 +10,30 @@ const isValidDecimalInput = (value) => {
 
 // Helper: Parse pack size string "Pack of 40" → 40
 const parsePackSize = (packSizeStr) => {
+  if (packSizeStr && typeof packSizeStr === 'object') {
+    const candidates = [
+      packSizeStr.packSize,
+      packSizeStr.value,
+      packSizeStr.size,
+      packSizeStr.piecesPerCase,
+      packSizeStr.label,
+      packSizeStr.name,
+    ];
+    for (const candidate of candidates) {
+      const parsed = parsePackSize(candidate);
+      if (Number.isFinite(parsed) && parsed > 0) return parsed;
+    }
+  }
   if (typeof packSizeStr === 'number') return packSizeStr;
-  const match = String(packSizeStr || '').match(/\d+/);
-  return match ? parseInt(match[0], 10) : 12;
+  const raw = String(packSizeStr || '');
+  const packOfMatch = raw.match(/pack\s*of\s*(\d+)/i);
+  if (packOfMatch) {
+    const parsed = parseInt(packOfMatch[1], 10);
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  }
+  const match = raw.match(/\d+/);
+  const parsed = match ? parseInt(match[0], 10) : NaN;
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 12;
 };
 
 // Helper: Parse "boxes.pieces" string → { boxes, pieces }
@@ -239,10 +260,35 @@ const AdminOrderDetail = ({ admin }) => {
   };
 
   const calculateTotal = () => {
+    const resolvePackSizeForItem = (item) => {
+      const product = allProducts.find(
+        (p) => String(p._id) === String(item.productId)
+      );
+
+      const candidates = [
+        product?.packSize,
+        product?.piecesPerCase,
+        product?.pack,
+        product?.name,
+        item.packSize,
+        item.piecesPerCase,
+        item.pack,
+        item.productName,
+      ];
+
+      for (const candidate of candidates) {
+        const parsed = parsePackSize(candidate);
+        if (Number.isFinite(parsed) && parsed > 0) return parsed;
+      }
+
+      return 12;
+    };
+
     return order.items.reduce((sum, item) => {
       const price = prices[item.productId] || 0;
       const qty = quantities[item.productId] ?? item.quantity ?? '0';
-      return sum + calcLineAmount(qty, price, item.packSize);
+      const packSize = resolvePackSizeForItem(item);
+      return sum + calcLineAmount(qty, price, packSize);
     }, 0);
   };
 
@@ -511,6 +557,30 @@ const AdminOrderDetail = ({ admin }) => {
 
   const totalAmount = calculateTotal();
 
+  const resolvePackSizeForItem = (item) => {
+    const product = allProducts.find(
+      (p) => String(p._id) === String(item.productId)
+    );
+
+    const candidates = [
+      product?.packSize,
+      product?.piecesPerCase,
+      product?.pack,
+      product?.name,
+      item.packSize,
+      item.piecesPerCase,
+      item.pack,
+      item.productName,
+    ];
+
+    for (const candidate of candidates) {
+      const parsed = parsePackSize(candidate);
+      if (Number.isFinite(parsed) && parsed > 0) return parsed;
+    }
+
+    return 12;
+  };
+
   return (
     <div className="min-h-screen bg-gray-50 pb-24">
       {/* Minimal Header */}
@@ -626,7 +696,11 @@ const AdminOrderDetail = ({ admin }) => {
                     </div>
                     <div className="flex items-center gap-2">
                       <div className="font-bold text-gray-900 text-sm text-right">
-                        ₹{calcLineAmount(quantities[item.productId] ?? item.quantity, prices[item.productId] || 0, item.packSize).toFixed(0)}
+                        ₹{calcLineAmount(
+                          quantities[item.productId] ?? item.quantity,
+                          prices[item.productId] || 0,
+                          resolvePackSizeForItem(item)
+                        ).toFixed(0)}
                       </div>
                       {order.status === 'Pending' && (
                         <button
@@ -651,7 +725,7 @@ const AdminOrderDetail = ({ admin }) => {
                           inputMode="decimal"
                           value={quantities[item.productId] ?? ''}
                           onChange={(e) => handleQuantityChange(item.productId, e.target.value)}
-                          onBlur={() => handleQuantityBlur(item.productId, item.packSize)}
+                          onBlur={() => handleQuantityBlur(item.productId, resolvePackSizeForItem(item))}
                           className="w-full px-2 py-1.5 text-center bg-gray-100 border-0 rounded text-sm font-medium focus:outline-none focus:ring-1 focus:ring-gray-900/20"
                           placeholder="0"
                         />

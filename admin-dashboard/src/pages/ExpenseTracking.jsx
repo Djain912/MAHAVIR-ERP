@@ -60,11 +60,13 @@ const DENOMINATION_FIELDS = [
 ];
 
 export default function ExpenseTracking() {
+  const today = new Date().toISOString().split('T')[0];
   const [loading, setLoading] = useState(false);
   const [expenses, setExpenses] = useState([]);
   const [dailySummary, setDailySummary] = useState(null);
   const [showModal, setShowModal] = useState(false);
-  const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
+  const [fromDate, setFromDate] = useState(today);
+  const [toDate, setToDate] = useState(today);
   const [filterStatus, setFilterStatus] = useState('All');
   const [filterCategory, setFilterCategory] = useState('All');
   const [filterDriver, setFilterDriver] = useState('All');
@@ -93,7 +95,7 @@ export default function ExpenseTracking() {
   useEffect(() => {
     fetchExpenses();
     fetchDailySummary();
-  }, [selectedDate, filterStatus, filterCategory, filterDriver]);
+  }, [fromDate, toDate, filterStatus, filterCategory, filterDriver]);
 
   // Fetch drivers list on mount
   useEffect(() => {
@@ -137,9 +139,11 @@ export default function ExpenseTracking() {
   const fetchExpenses = async () => {
     try {
       setLoading(true);
+      const effectiveFromDate = fromDate <= toDate ? fromDate : toDate;
+      const effectiveToDate = fromDate <= toDate ? toDate : fromDate;
       const filters = {
-        startDate: selectedDate,
-        endDate: selectedDate
+        startDate: effectiveFromDate,
+        endDate: effectiveToDate
       };
       if (filterStatus !== 'All') filters.status = filterStatus;
       if (filterCategory !== 'All') filters.category = filterCategory;
@@ -162,7 +166,8 @@ export default function ExpenseTracking() {
 
   const fetchDailySummary = async () => {
     try {
-      const summary = await getDailySummary(selectedDate);
+      const effectiveToDate = fromDate <= toDate ? toDate : fromDate;
+      const summary = await getDailySummary(effectiveToDate);
       console.log('Daily summary:', summary);
       setDailySummary(summary);
     } catch (error) {
@@ -342,6 +347,12 @@ export default function ExpenseTracking() {
     );
   };
 
+  const isAdminCreatedExpense = (expense) => {
+    if (expense?.createdBy?.role === 'Admin') return true;
+    const creatorName = (expense?.createdBy?.name || expense?.createdByName || '').toLowerCase();
+    return creatorName.includes('admin');
+  };
+
   if (loading && !expenses.length) return <Loading />;
 
   return (
@@ -452,13 +463,22 @@ export default function ExpenseTracking() {
 
       {/* Filters */}
       <div className="bg-white border border-slate-200 rounded-lg p-2 mb-2 shadow-sm">
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
           <div>
-            <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Date</label>
+            <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">From Date</label>
             <input
               type="date"
-              value={selectedDate}
-              onChange={(e) => setSelectedDate(e.target.value)}
+              value={fromDate}
+              onChange={(e) => setFromDate(e.target.value)}
+              className="w-full border border-slate-200 rounded-lg px-2 py-1 text-[11px] focus:outline-none"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">To Date</label>
+            <input
+              type="date"
+              value={toDate}
+              onChange={(e) => setToDate(e.target.value)}
               className="w-full border border-slate-200 rounded-lg px-2 py-1 text-[11px] focus:outline-none"
             />
           </div>
@@ -516,13 +536,14 @@ export default function ExpenseTracking() {
                 <th className="px-2 py-1.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Description</th>
                 <th className="px-2 py-1.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Amount</th>
                 <th className="px-2 py-1.5 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Payment</th>
+                <th className="px-2 py-1.5 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Action</th>
                 {/* <th className="px-2 py-1.5 text-center text-[10px] font-bold text-black uppercase">Status</th> */}
               </tr>
             </thead>
             <tbody className="bg-white">
               {!Array.isArray(expenses) || expenses.length === 0 ? (
                 <tr>
-                  <td colSpan="7" className="px-6 py-4 text-center text-slate-500">
+                  <td colSpan="8" className="px-6 py-4 text-center text-slate-500">
                     No expenses found for selected filters
                   </td>
                 </tr>
@@ -546,6 +567,18 @@ export default function ExpenseTracking() {
                     </td>
                     <td className="px-2 py-1.5 whitespace-nowrap text-[11px] text-center">
                       {expense.paymentMode}
+                    </td>
+                    <td className="px-2 py-1.5 whitespace-nowrap text-[11px] text-center">
+                      {isAdminCreatedExpense(expense) ? (
+                        <button
+                          onClick={() => handleDelete(expense._id)}
+                          className="px-2 py-1 bg-red-600 hover:bg-red-700 text-white rounded-lg text-[10px] font-semibold"
+                        >
+                          Delete
+                        </button>
+                      ) : (
+                        <span className="text-slate-400">-</span>
+                      )}
                     </td>
                     {/* <td className="px-2 py-1.5 whitespace-nowrap text-center">
                       {getStatusBadge(expense.status)}

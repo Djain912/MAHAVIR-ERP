@@ -2047,6 +2047,18 @@ export const adminCreateOrder = async (req, res) => {
   try {
     const { customer, items, totalAmount, paymentMode, payment, whoCreated, description } = req.body;
 
+    const isValidCounterCustomerPhone = (phone) => /^[6-9]\d{9}$/.test(String(phone || '').trim());
+    const generateUniqueCounterCustomerPhone = async () => {
+      let attempts = 0;
+      while (attempts < 15) {
+        const candidate = `9${Date.now().toString().slice(-5)}${Math.floor(Math.random() * 10000).toString().padStart(4, '0')}`;
+        const exists = await CounterSaleCustomer.findOne({ phone: candidate }).select('_id').lean();
+        if (!exists) return candidate;
+        attempts++;
+      }
+      throw new Error('Unable to generate fallback customer phone. Please try again.');
+    };
+
     // Validate input
     if (!customer || !items || items.length === 0) {
       return res.status(400).json({
@@ -2106,16 +2118,18 @@ export const adminCreateOrder = async (req, res) => {
           // Use the existing linked CounterSaleCustomer to keep credit unified
           customerRecord = existingCSC;
         } else {
-          if (!retailer.phone || !/^[6-9]\d{9}$/.test(retailer.phone)) {
-            return res.status(400).json({
-              success: false,
-              message: `Retailer "${retailer.name}" does not have a valid 10-digit phone number. Please update the retailer's phone number before creating an order.`
-            });
+          const linkedPhone = isValidCounterCustomerPhone(retailer.phone)
+            ? String(retailer.phone).trim()
+            : await generateUniqueCounterCustomerPhone();
+
+          if (!isValidCounterCustomerPhone(retailer.phone)) {
+            console.warn(`⚠️ Retailer "${retailer.name}" has missing/invalid phone. Using generated fallback phone ${linkedPhone} for CounterSaleCustomer link.`);
           }
+
           // Create a linked CounterSaleCustomer so credit is tracked in one place
           customerRecord = await CounterSaleCustomer.create({
             name: retailer.name,
-            phone: retailer.phone,
+            phone: linkedPhone,
             customerType: 'Retailer',
             originalCustomerId: retailer._id,
             isActive: true
@@ -2132,9 +2146,17 @@ export const adminCreateOrder = async (req, res) => {
         if (existingCSC) {
           customerRecord = existingCSC;
         } else {
+          const linkedPhone = isValidCounterCustomerPhone(wholesaler.phone)
+            ? String(wholesaler.phone).trim()
+            : await generateUniqueCounterCustomerPhone();
+
+          if (!isValidCounterCustomerPhone(wholesaler.phone)) {
+            console.warn(`⚠️ Wholesaler "${wholesaler.name}" has missing/invalid phone. Using generated fallback phone ${linkedPhone} for CounterSaleCustomer link.`);
+          }
+
           customerRecord = await CounterSaleCustomer.create({
             name: wholesaler.name,
-            phone: wholesaler.phone,
+            phone: linkedPhone,
             customerType: 'Wholesaler',
             originalCustomerId: wholesaler._id,
             isActive: true
