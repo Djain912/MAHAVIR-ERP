@@ -16,6 +16,7 @@ import CashManagement from '../models/CashManagement.js';
 import { getCashAllocations } from '../services/cashCollectionService.js';
 
 const NOTE_DENOMINATION_KEYS = ['note2000', 'note500', 'note200', 'note100', 'note50', 'note20', 'note10'];
+const CARRY_FORWARD_REMARK = '__CARRY_FORWARD__';
 const NOTE_DENOMINATION_VALUES = {
   note2000: 2000,
   note500: 500,
@@ -52,6 +53,17 @@ const calculateDenominationTotal = (denominations = {}) => {
   }, 0);
 
   return notesTotal + (parseFloat(denominations.coins) || 0);
+};
+
+const isAdvanceApplicableForPeriod = (advance, month, year) => {
+  if (!advance?.advanceDate) return true;
+
+  const advanceDate = new Date(advance.advanceDate);
+  if (Number.isNaN(advanceDate.getTime())) return true;
+
+  if (advanceDate.getFullYear() < year) return true;
+  if (advanceDate.getFullYear() > year) return false;
+  return (advanceDate.getMonth() + 1) <= month;
 };
 
 const buildCashManagementDenominations = (denominations = {}) => {
@@ -195,6 +207,171 @@ const createSalaryExpenseEntry = async ({
   }
 
   return expense;
+};
+
+const createAdvanceExpenseEntry = async ({
+  amount,
+  paymentMode,
+  paymentReference,
+  employeeName,
+  employeeType,
+  cashDenominations,
+  userId,
+  advanceId
+}) => {
+  const expense = await Expense.create({
+    date: new Date(),
+    category: 'Salary',
+    subCategory: `${employeeType || 'Employee'} Advance`,
+    description: `Advance paid to ${employeeName || 'Employee'}`,
+    amount,
+    paymentMode,
+    paymentReference: paymentReference || '',
+    paidTo: employeeName || 'Employee',
+    remarks: `Auto-created from salary advance (${advanceId})`,
+    status: 'Approved',
+    denominations: paymentMode === 'Cash' ? cashDenominations : undefined,
+    createdBy: userId
+  });
+
+  if (paymentMode === 'Cash' && amount > 0) {
+    await CashManagement.create({
+      expenseId: expense._id,
+      transactionType: 'Expense',
+      amount,
+      collectionDate: new Date(),
+      source: 'Expense Deduction',
+      reconciliationStatus: 'Verified',
+      denominations: buildCashManagementDenominations(cashDenominations),
+      coins: cashDenominations?.coins || 0,
+      remarks: `Salary advance payment: ${employeeName || 'Employee'}`,
+      createdBy: userId
+    });
+  }
+
+  return expense;
+};
+
+const buildSlipFromSettlementSnapshot = ({
+  employeeId,
+  employeeType,
+  month,
+  year,
+  generatedBy,
+  snapshot = {}
+}) => {
+  const attendance = snapshot.attendance || {};
+  const leaveDetails = snapshot.leaveDetails || {};
+  const earnings = snapshot.earnings || {};
+  const deductions = snapshot.deductions || {};
+
+  return new SalarySlip({
+    employeeId,
+    employeeType,
+    month,
+    year,
+    generatedBy,
+    salaryCalcType: snapshot.salaryCalcType || 'monthly',
+    basicSalary: Number(
+      snapshot.basicSalary
+      ?? snapshot.monthlySalary
+      ?? snapshot.dailyWage
+      ?? snapshot.netSalary
+      ?? 0
+    ),
+    attendance: {
+      totalDays: Number(attendance.totalDays || 0),
+      presentDays: Number(attendance.presentDays || 0),
+      absentDays: Number(attendance.absentDays || 0),
+      halfDays: Number(attendance.halfDays || 0),
+      leaveDays: Number(attendance.leaveDays || 0),
+      paidLeaveDays: Number(attendance.paidLeaveDays || 0),
+      workingDays: Number(attendance.workingDays || 0)
+    },
+    leaveDetails: {
+      sickLeave: Number(leaveDetails.sickLeave || 0),
+      casualLeave: Number(leaveDetails.casualLeave || 0),
+      paidLeave: Number(leaveDetails.paidLeave || 0),
+      unpaidLeave: Number(leaveDetails.unpaidLeave || 0),
+      halfDays: Number(leaveDetails.halfDays || 0)
+    },
+    earnings: {
+      basicAmount: Number(earnings.basicAmount || 0),
+      commission: Number(earnings.commission || 0),
+      bonus: Number(earnings.bonus || 0),
+      allowances: Number(earnings.allowances || 0),
+      overtime: Number(earnings.overtime || 0)
+    },
+    deductions: {
+      absentDeduction: Number(deductions.absentDeduction || 0),
+      unpaidLeaveDeduction: Number(deductions.unpaidLeaveDeduction || 0),
+      advanceDeduction: Number(deductions.advanceDeduction || 0),
+      loanDeduction: Number(deductions.loanDeduction || 0),
+      lateFine: Number(deductions.lateFine || 0),
+      other: Number(deductions.other || 0)
+    },
+    grossSalary: Number(snapshot.grossSalary || 0),
+    totalDeductions: Number(snapshot.totalDeductions || 0),
+    netSalary: Number(snapshot.netSalary || 0),
+    status: 'Draft',
+    paymentStatus: 'Pending'
+  });
+};
+
+const applySettlementSnapshotToSlip = (slip, snapshot = {}) => {
+  const attendance = snapshot.attendance || {};
+  const leaveDetails = snapshot.leaveDetails || {};
+  const earnings = snapshot.earnings || {};
+  const deductions = snapshot.deductions || {};
+
+  slip.salaryCalcType = snapshot.salaryCalcType || slip.salaryCalcType || 'monthly';
+  slip.basicSalary = Number(
+    snapshot.basicSalary
+    ?? snapshot.monthlySalary
+    ?? snapshot.dailyWage
+    ?? snapshot.netSalary
+    ?? slip.basicSalary
+    ?? 0
+  );
+
+  slip.attendance = {
+    totalDays: Number(attendance.totalDays || 0),
+    presentDays: Number(attendance.presentDays || 0),
+    absentDays: Number(attendance.absentDays || 0),
+    halfDays: Number(attendance.halfDays || 0),
+    leaveDays: Number(attendance.leaveDays || 0),
+    paidLeaveDays: Number(attendance.paidLeaveDays || 0),
+    workingDays: Number(attendance.workingDays || 0)
+  };
+
+  slip.leaveDetails = {
+    sickLeave: Number(leaveDetails.sickLeave || 0),
+    casualLeave: Number(leaveDetails.casualLeave || 0),
+    paidLeave: Number(leaveDetails.paidLeave || 0),
+    unpaidLeave: Number(leaveDetails.unpaidLeave || 0),
+    halfDays: Number(leaveDetails.halfDays || 0)
+  };
+
+  slip.earnings = {
+    basicAmount: Number(earnings.basicAmount || 0),
+    commission: Number(earnings.commission || 0),
+    bonus: Number(earnings.bonus || 0),
+    allowances: Number(earnings.allowances || 0),
+    overtime: Number(earnings.overtime || 0)
+  };
+
+  slip.deductions = {
+    absentDeduction: Number(deductions.absentDeduction || 0),
+    unpaidLeaveDeduction: Number(deductions.unpaidLeaveDeduction || 0),
+    advanceDeduction: Number(deductions.advanceDeduction || 0),
+    loanDeduction: Number(deductions.loanDeduction || 0),
+    lateFine: Number(deductions.lateFine || 0),
+    other: Number(deductions.other || 0)
+  };
+
+  if (!slip.paymentStatus || slip.paymentStatus === 'Partially-Paid') {
+    slip.paymentStatus = 'Pending';
+  }
 };
 
 // ============= SALARY SLIP OPERATIONS =============
@@ -727,13 +904,80 @@ export const getMonthlySalaryReport = async (req, res) => {
  */
 export const createAdvance = async (req, res) => {
   try {
+    const {
+      employeeId,
+      employeeType,
+      amount,
+      reason,
+      paymentMethod,
+      paymentDetails,
+      paymentReference,
+      cashDenominations,
+      disburseNow,
+      ...restBody
+    } = req.body;
+
+    const amountValue = Math.max(0, Number(amount || 0));
+    if (!employeeId || amountValue <= 0 || !reason) {
+      return res.status(400).json({
+        success: false,
+        message: 'employeeId, amount and reason are required'
+      });
+    }
+
+    const paymentMode = paymentMethod || 'Cash';
+    const shouldDisburseNow = disburseNow !== false;
+    let normalizedCashDenominations = null;
+
+    if (paymentMode === 'Cash') {
+      normalizedCashDenominations = await validateCashDenominations(cashDenominations, amountValue);
+    }
+
+    const empType = employeeType || 'Driver';
+    const employee = empType === 'Loader'
+      ? await Loader.findById(employeeId).select('name')
+      : await Driver.findById(employeeId).select('name');
+
+    if (!employee) {
+      return res.status(404).json({
+        success: false,
+        message: 'Employee not found'
+      });
+    }
+
     const advanceData = {
-      ...req.body,
+      ...restBody,
+      employeeId,
+      employeeType: empType,
+      amount: amountValue,
+      reason,
+      paymentMethod: paymentMode,
+      paymentDetails: {
+        ...(paymentDetails || {}),
+        referenceNumber: paymentReference || paymentDetails?.referenceNumber || ''
+      },
+      cashDenominations: paymentMode === 'Cash' ? normalizedCashDenominations : undefined,
+      status: shouldDisburseNow ? 'Approved' : 'Pending',
+      approvedBy: shouldDisburseNow ? req.user._id : undefined,
+      approvedAt: shouldDisburseNow ? new Date() : undefined,
       createdBy: req.user._id
     };
-    
+
     const advance = new SalaryAdvance(advanceData);
     await advance.save();
+
+    if (shouldDisburseNow) {
+      await createAdvanceExpenseEntry({
+        amount: amountValue,
+        paymentMode,
+        paymentReference: paymentReference || paymentDetails?.referenceNumber || '',
+        employeeName: employee.name,
+        employeeType: empType,
+        cashDenominations: normalizedCashDenominations,
+        userId: req.user._id,
+        advanceId: advance._id
+      });
+    }
     
     const populatedAdvance = await SalaryAdvance.findById(advance._id)
       .populate('employeeId', 'name phone role salary')
@@ -741,7 +985,7 @@ export const createAdvance = async (req, res) => {
     
     res.status(201).json({
       success: true,
-      message: 'Advance request created successfully',
+      message: shouldDisburseNow ? 'Advance created and disbursed successfully' : 'Advance request created successfully',
       data: populatedAdvance
     });
   } catch (error) {
@@ -1420,7 +1664,8 @@ export const calculateAllSalaries = async (req, res) => {
     // Get all pending advances
     const allAdvances = await SalaryAdvance.find({
       status: { $in: ['Approved', 'Recovering'] },
-      'recovery.remainingAmount': { $gt: 0 }
+      'recovery.remainingAmount': { $gt: 0 },
+      advanceDate: { $lte: endDate }
     }).sort({ advanceDate: -1 }).lean();
 
     // Get existing salary slips for this month (to check paid status)
@@ -1428,10 +1673,30 @@ export const calculateAllSalaries = async (req, res) => {
     const slipMap = {};
     existingSlips.forEach(s => { slipMap[s.employeeId.toString()] = s; });
 
+    // Get all unpaid prior slips to compute carry forward directly in backend
+    const priorSlips = await SalarySlip.find({
+      $or: [
+        { year: { $lt: y } },
+        { year: y, month: { $lt: m } }
+      ],
+      paymentStatus: { $ne: 'Paid' }
+    }).lean();
+    const carryForwardMap = {};
+    priorSlips.forEach((slip) => {
+      const employeeKey = slip.employeeId?.toString();
+      if (!employeeKey) return;
+
+      const pendingForSlip = Math.max(0, Number(slip.netSalary || 0) - Number(slip.paidAmount || 0));
+      if (pendingForSlip <= 0) return;
+
+      carryForwardMap[employeeKey] = (carryForwardMap[employeeKey] || 0) + pendingForSlip;
+    });
+
     // Get driver RGB sale quantities from CashCollections for the month
     // Uses same formula as RGB Reconciliation: totalPicklistSellQty - picklistBillCancelItems + totalCounterSaleItems - csBillCancelItems
     // Batch lookup: fetch collections first, then batch-fetch DriverLoads (avoids N populate sub-queries)
     const cashCollections = await CashCollection.find({
+      segregationStatus: 'Fully Segregated',
       collectionDate: { $gte: startDate, $lte: endDate }
     }).lean();
 
@@ -1451,6 +1716,10 @@ export const calculateAllSalaries = async (req, res) => {
     // so per-driver commissionSaleSource ('both'|'picklist'|'counter') can pick the right qty
     const driverPicklistQtyMap = {};
     const driverCounterQtyMap = {};
+    const nonCrateQty = (items = []) => items
+      .filter(item => !/crate/i.test(String(item?.productName || item?.productCode || '')))
+      .reduce((sum, item) => sum + (item.quantity || 0), 0);
+
     cashCollections.forEach(cc => {
       const dId = cc.driverId?.toString();
       if (!dId) return;
@@ -1466,16 +1735,16 @@ export const calculateAllSalaries = async (req, res) => {
       const topLevelBCItems = cc.billCancelItems || [];
       let picklistBillCancelQty, csBillCancelQty;
       if (plBCItems.length > 0 || csBCItems.length > 0) {
-        picklistBillCancelQty = plBCItems.reduce((sum, item) => sum + (item.quantity || 0), 0);
-        csBillCancelQty = csBCItems.reduce((sum, item) => sum + (item.quantity || 0), 0);
+        picklistBillCancelQty = nonCrateQty(plBCItems);
+        csBillCancelQty = nonCrateQty(csBCItems);
       } else {
-        picklistBillCancelQty = topLevelBCItems.reduce((sum, item) => sum + (item.quantity || 0), 0);
+        picklistBillCancelQty = nonCrateQty(topLevelBCItems);
         csBillCancelQty = 0;
       }
 
       // Net quantities per sale type (same RGB formula, split)
-      const netPicklistQty = Math.floor(picklistSellQty) - Math.floor(picklistBillCancelQty);
-      const netCounterQty = Math.floor(counterSaleItemCount) - Math.floor(csBillCancelQty);
+      const netPicklistQty = picklistSellQty - picklistBillCancelQty;
+      const netCounterQty = counterSaleItemCount - csBillCancelQty;
 
       if (!driverPicklistQtyMap[dId]) driverPicklistQtyMap[dId] = 0;
       if (!driverCounterQtyMap[dId]) driverCounterQtyMap[dId] = 0;
@@ -1603,6 +1872,8 @@ export const calculateAllSalaries = async (req, res) => {
           advanceDate: latestAdvance.advanceDate,
           reason: latestAdvance.reason
         } : null,
+        carryForwardSalary: Number(carryForwardMap[empId] || 0),
+        carryForwarded: existingSlip?.remarks === CARRY_FORWARD_REMARK,
         paymentStatus: existingSlip?.paymentStatus || 'Pending',
         paidAmount: existingSlip?.paidAmount || 0,
         paymentDate: existingSlip?.paymentDate || null,
@@ -1680,6 +1951,8 @@ export const calculateAllSalaries = async (req, res) => {
           advanceDate: latestAdvance.advanceDate,
           reason: latestAdvance.reason
         } : null,
+        carryForwardSalary: Number(carryForwardMap[empId] || 0),
+        carryForwarded: existingSlip?.remarks === CARRY_FORWARD_REMARK,
         paymentStatus: existingSlip?.paymentStatus || 'Pending',
         paidAmount: existingSlip?.paidAmount || 0,
         paymentDate: existingSlip?.paymentDate || null,
@@ -1730,7 +2003,7 @@ export const calculateAllSalaries = async (req, res) => {
  */
 export const markSalaryPaid = async (req, res) => {
   try {
-    const { employeeId, employeeType, month, year, paymentMode, paymentReference, paidAmount, deductAdvance, advanceId, cashDenominations } = req.body;
+    const { employeeId, employeeType, month, year, paymentMode, paymentReference, paidAmount, deductAdvance, advanceId, advanceDeductionAmount, cashDenominations, carryForwardOnly, salarySnapshot } = req.body;
 
     if (!employeeId || !month || !year) {
       return res.status(400).json({ success: false, message: 'employeeId, month, year required' });
@@ -1744,14 +2017,26 @@ export const markSalaryPaid = async (req, res) => {
     let slip = await SalarySlip.findOne({ employeeId, month: m, year: y });
     
     if (!slip) {
-      // Only generate if slip doesn't exist yet (rare case)
-      const employee = empType === 'Loader'
-        ? await Loader.findById(employeeId)
-        : await Driver.findById(employeeId);
-      if (!employee) return res.status(404).json({ success: false, message: 'Employee not found' });
-      
-      const generated = await SalarySlip.generateSlip(employeeId, m, y, 0, req.user._id, empType, 0);
-      slip = await SalarySlip.findById(generated._id);
+      if (salarySnapshot && Number(salarySnapshot.netSalary || 0) > 0) {
+        slip = buildSlipFromSettlementSnapshot({
+          employeeId,
+          employeeType: empType,
+          month: m,
+          year: y,
+          generatedBy: req.user._id,
+          snapshot: salarySnapshot
+        });
+        await slip.save();
+      } else {
+        // Fallback for flows that don't send settlement data
+        const employee = empType === 'Loader'
+          ? await Loader.findById(employeeId)
+          : await Driver.findById(employeeId);
+        if (!employee) return res.status(404).json({ success: false, message: 'Employee not found' });
+
+        const generated = await SalarySlip.generateSlip(employeeId, m, y, 0, req.user._id, empType, 0);
+        slip = await SalarySlip.findById(generated._id);
+      }
     }
 
     if (slip.paymentStatus === 'Paid' || slip.status === 'Paid') {
@@ -1761,28 +2046,114 @@ export const markSalaryPaid = async (req, res) => {
       });
     }
 
-    // Handle advance deduction if requested
-    let advanceDeducted = null;
-    if (deductAdvance && advanceId) {
-      const advance = await SalaryAdvance.findById(advanceId);
-      if (advance && advance.recovery.remainingAmount > 0) {
-        const deductionAmount = advance.recovery.remainingAmount;
-        await advance.recordRecovery(m, y, deductionAmount, slip._id);
-        advanceDeducted = { advanceId: advance._id, amount: deductionAmount };
+    if (salarySnapshot) {
+      applySettlementSnapshotToSlip(slip, salarySnapshot);
+    }
 
-        slip.deductions.advanceDeduction = deductionAmount;
-        slip.advancePayments = [{
+    let advanceDeducted = null;
+    const applyAdvanceDeduction = async () => {
+      let pendingAdvances = [];
+      if (advanceId) {
+        const selectedAdvance = await SalaryAdvance.findById(advanceId);
+        if (selectedAdvance && selectedAdvance.recovery?.remainingAmount > 0 && isAdvanceApplicableForPeriod(selectedAdvance, m, y)) {
+          pendingAdvances = [selectedAdvance];
+        }
+      } else {
+        pendingAdvances = await SalaryAdvance.find({
+          employeeId,
+          employeeType: empType,
+          status: { $in: ['Approved', 'Recovering'] },
+          'recovery.remainingAmount': { $gt: 0 },
+          advanceDate: { $lte: new Date(y, m, 0, 23, 59, 59, 999) }
+        }).sort({ advanceDate: 1 });
+      }
+
+      const totalPendingAdvance = pendingAdvances.reduce(
+        (sum, advance) => sum + (advance.recovery?.remainingAmount || 0),
+        0
+      );
+
+      let deductionToApply = Math.max(0, Number(advanceDeductionAmount || 0));
+      if (deductionToApply <= 0) {
+        deductionToApply = totalPendingAdvance;
+      }
+      deductionToApply = Math.min(deductionToApply, totalPendingAdvance);
+
+      let remainingToRecover = deductionToApply;
+      const appliedRecoveries = [];
+      for (const advance of pendingAdvances) {
+        if (remainingToRecover <= 0) break;
+        const remainingAmount = advance.recovery?.remainingAmount || 0;
+        if (remainingAmount <= 0) continue;
+
+        const recoveryAmount = Math.min(remainingAmount, remainingToRecover);
+        await advance.recordRecovery(m, y, recoveryAmount, slip._id);
+
+        appliedRecoveries.push({
           advanceId: advance._id,
-          amount: deductionAmount,
+          amount: recoveryAmount,
           recoveryMonth: m,
           recoveryYear: y
-        }];
+        });
+
+        remainingToRecover -= recoveryAmount;
+      }
+
+      const recoveredNow = appliedRecoveries.reduce((sum, rec) => sum + rec.amount, 0);
+      if (recoveredNow > 0) {
+        advanceDeducted = { amount: recoveredNow, count: appliedRecoveries.length };
+        slip.deductions.advanceDeduction = recoveredNow;
+        slip.advancePayments = appliedRecoveries;
         await slip.save();
       }
+    };
+
+    if (carryForwardOnly) {
+      if (slip.remarks === CARRY_FORWARD_REMARK) {
+        return res.status(200).json({
+          success: true,
+          message: 'Salary already moved to carry forward',
+          data: {
+            slip,
+            advanceDeducted: null,
+            paymentAllocations: [],
+            unallocatedAmount: 0,
+            carryForwardOnly: true
+          }
+        });
+      }
+
+      if (deductAdvance) {
+        await applyAdvanceDeduction();
+      }
+
+      if (!slip.paymentStatus) {
+        slip.paymentStatus = 'Pending';
+      }
+      slip.status = 'Approved';
+      slip.remarks = CARRY_FORWARD_REMARK;
+      await slip.save();
+
+      return res.status(200).json({
+        success: true,
+        message: 'Salary moved to carry forward',
+        data: {
+          slip,
+          advanceDeducted,
+          paymentAllocations: [],
+          unallocatedAmount: 0,
+          carryForwardOnly: true
+        }
+      });
+    }
+
+    // Handle advance deduction if requested (single or multiple pending advances)
+    if (deductAdvance) {
+      await applyAdvanceDeduction();
     }
 
     // Mark as paid
-    const amount = parseFloat(paidAmount) || slip.netSalary;
+    const amount = Math.max(0, parseFloat(paidAmount) || slip.netSalary);
 
     let normalizedCashDenominations = null;
     if ((paymentMode || 'Cash') === 'Cash') {
@@ -1805,12 +2176,51 @@ export const markSalaryPaid = async (req, res) => {
       userId: req.user?._id || req.user?.id
     });
 
-    await slip.markAsPaid(paymentMode || 'Cash', paymentReference || '', amount);
+    // Allocate payment across previous unpaid months + current month
+    const previousUnpaidSlips = await SalarySlip.find({
+      employeeId,
+      employeeType: empType,
+      $or: [
+        { year: { $lt: y } },
+        { year: y, month: { $lt: m } }
+      ],
+      paymentStatus: { $ne: 'Paid' }
+    }).sort({ year: 1, month: 1 });
+
+    const slipsToSettle = [...previousUnpaidSlips, slip];
+    let remainingPayment = amount;
+    const paymentAllocations = [];
+
+    for (const targetSlip of slipsToSettle) {
+      if (remainingPayment <= 0) break;
+
+      const alreadyPaid = targetSlip.paidAmount || 0;
+      const pendingForSlip = Math.max(0, (targetSlip.netSalary || 0) - alreadyPaid);
+      if (pendingForSlip <= 0) continue;
+
+      const payForThisSlip = Math.min(remainingPayment, pendingForSlip);
+      targetSlip.remarks = undefined;
+      await targetSlip.markAsPaid(paymentMode || 'Cash', paymentReference || '', payForThisSlip);
+
+      paymentAllocations.push({
+        salarySlipId: targetSlip._id,
+        month: targetSlip.month,
+        year: targetSlip.year,
+        amount: payForThisSlip
+      });
+
+      remainingPayment -= payForThisSlip;
+    }
 
     res.status(200).json({
       success: true,
       message: 'Salary marked as paid',
-      data: { slip, advanceDeducted }
+      data: {
+        slip,
+        advanceDeducted,
+        paymentAllocations,
+        unallocatedAmount: remainingPayment
+      }
     });
   } catch (error) {
     console.error('Error marking salary paid:', error);

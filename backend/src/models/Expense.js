@@ -74,7 +74,7 @@ const expenseSchema = new mongoose.Schema({
   // Payment mode
   paymentMode: {
     type: String,
-    enum: ['Cash', 'Bank Transfer', 'UPI', 'Cheque', 'Card'],
+    enum: ['Cash', 'Bank Transfer', 'UPI', 'Cheque', 'Card', 'Other'],
     default: 'Cash'
   },
   

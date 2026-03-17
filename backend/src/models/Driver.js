@@ -34,6 +34,11 @@ const driverSchema = new mongoose.Schema({
     default: 'Driver',
     required: true
   },
+  mgr: {
+    type: String,
+    trim: true,
+    default: ''
+  },
   salary: {
     type: Number,
     default: 12000,

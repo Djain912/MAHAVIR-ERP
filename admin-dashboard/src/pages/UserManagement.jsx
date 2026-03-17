@@ -13,6 +13,8 @@ import Modal from '../components/Modal';
 import { FaPlus, FaEdit, FaTrash, FaUsers, FaUserShield, FaUserTie, FaTruck } from 'react-icons/fa';
 import * as driverService from '../services/driverService';
 
+const NEW_MGR_OPTION = '__NEW_MGR__';
+
 const UserManagement = () => {
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -24,9 +26,11 @@ const UserManagement = () => {
     name: '',
     phone: '',
     password: '',
-    role: 'Driver'
+    role: 'Driver',
+    mgr: ''
   });
   const [errors, setErrors] = useState({});
+  const [mgrSelection, setMgrSelection] = useState('');
 
   useEffect(() => {
     loadUsers();
@@ -92,7 +96,8 @@ const UserManagement = () => {
         const updateData = {
           name: formData.name,
           phone: formData.phone,
-          role: formData.role
+          role: formData.role,
+          mgr: formData.mgr
         };
         
         if (formData.password) {
@@ -118,13 +123,18 @@ const UserManagement = () => {
   };
 
   const handleEdit = (user) => {
+    const currentMgr = (user.mgr || '').trim();
+    const mgrExists = existingMgrOptions.some(opt => opt.value === currentMgr);
+
     setEditingUser(user);
     setFormData({
       name: user.name,
       phone: user.phone,
       password: '',
-      role: user.role
+      role: user.role,
+      mgr: currentMgr
     });
+    setMgrSelection(currentMgr ? (mgrExists ? currentMgr : NEW_MGR_OPTION) : '');
     setShowModal(true);
   };
 
@@ -159,10 +169,34 @@ const UserManagement = () => {
       name: '',
       phone: '',
       password: '',
-      role: 'Driver'
+      role: 'Driver',
+      mgr: ''
     });
+    setMgrSelection('');
     setEditingUser(null);
     setErrors({});
+  };
+
+  const existingMgrOptions = Array.from(
+    new Set(
+      users
+        .map((u) => (u.mgr || '').trim())
+        .filter(Boolean)
+    )
+  )
+    .sort((a, b) => a.localeCompare(b))
+    .map((mgr) => ({ value: mgr, label: mgr }));
+
+  const handleMgrSelectionChange = (e) => {
+    const value = e.target.value;
+    setMgrSelection(value);
+
+    if (value === NEW_MGR_OPTION) {
+      setFormData(prev => ({ ...prev, mgr: '' }));
+      return;
+    }
+
+    setFormData(prev => ({ ...prev, mgr: value }));
   };
 
   const filteredUsers = users.filter(user => {
@@ -316,6 +350,9 @@ const UserManagement = () => {
                 <th className="px-6 py-3 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
                   Role
                 </th>
+                <th className="px-6 py-3 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                  MGR
+                </th>
                 {/* <th className="px-6 py-3 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
                   Status
                 </th> */}
@@ -327,13 +364,13 @@ const UserManagement = () => {
             <tbody className="bg-white divide-y divide-slate-200">
               {loading ? (
                 <tr>
-                  <td colSpan="5" className="px-6 py-4 text-center text-slate-500">
+                  <td colSpan="6" className="px-6 py-4 text-center text-slate-500">
                     Loading users...
                   </td>
                 </tr>
               ) : filteredUsers.length === 0 ? (
                 <tr>
-                  <td colSpan="5" className="px-6 py-4 text-center text-slate-500">
+                  <td colSpan="6" className="px-6 py-4 text-center text-slate-500">
                     No users found
                   </td>
                 </tr>
@@ -355,6 +392,9 @@ const UserManagement = () => {
                         <span className={`px-2.5 py-1 inline-flex text-xs leading-5 font-semibold rounded-full ${getRoleBadgeColor(user.role)}`}>
                           {user.role}
                         </span>
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        <div className="text-sm text-slate-600">{user.mgr || '-'}</div>
                       </td>
                       {/* <td className="px-6 py-4 whitespace-nowrap">
                         <button
@@ -448,6 +488,29 @@ const UserManagement = () => {
               { value: 'Admin', label: 'Admin' }
             ]}
           />
+
+          <Select
+            label="MGR"
+            name="mgrSelect"
+            value={mgrSelection}
+            onChange={handleMgrSelectionChange}
+            options={[
+              { value: '', label: 'No MGR' },
+              ...existingMgrOptions,
+              { value: NEW_MGR_OPTION, label: '+ Create New MGR' }
+            ]}
+          />
+
+          {mgrSelection === NEW_MGR_OPTION && (
+            <Input
+              label="New MGR"
+              type="text"
+              name="mgr"
+              value={formData.mgr}
+              onChange={handleInputChange}
+              placeholder="Enter new manager name"
+            />
+          )}
           
           <div className="flex justify-end gap-3 mt-6">
             <Button

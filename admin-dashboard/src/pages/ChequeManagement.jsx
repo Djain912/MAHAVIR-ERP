@@ -1098,7 +1098,7 @@ const ChequeManagement = () => {
                         <div>{cheque.driverId?.name || cheque.driverName || '-'}</div>
                       </td>
                       <td className="px-3 py-2 text-center">
-                        <div className="flex flex-col gap-1 items-center">
+                        <div className="flex flex-row flex-wrap gap-1 items-center justify-center">
                           {cheque.status === 'Pending' || cheque.status === 'Deposited' ? (
                             <button
                               onClick={() => handleBounceClick(cheque)}

@@ -44,7 +44,7 @@ const salaryAdvanceSchema = new mongoose.Schema({
   // Payment method
   paymentMethod: {
     type: String,
-    enum: ['Cash', 'Bank Transfer', 'Cheque', 'UPI'],
+    enum: ['Cash', 'Bank Transfer', 'Cheque', 'UPI', 'Other'],
     required: true,
     default: 'Cash'
   },
@@ -57,6 +57,18 @@ const salaryAdvanceSchema = new mongoose.Schema({
     chequeDate: { type: Date },
     upiId: { type: String, trim: true },
     transactionId: { type: String, trim: true }
+  },
+
+  // Cash denomination breakdown when payment method is Cash
+  cashDenominations: {
+    note2000: { type: Number, default: 0 },
+    note500: { type: Number, default: 0 },
+    note200: { type: Number, default: 0 },
+    note100: { type: Number, default: 0 },
+    note50: { type: Number, default: 0 },
+    note20: { type: Number, default: 0 },
+    note10: { type: Number, default: 0 },
+    coins: { type: Number, default: 0 }
   },
   
   // Recovery plan

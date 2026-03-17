@@ -127,7 +127,7 @@ const salarySlipSchema = new mongoose.Schema({
   
   paymentMode: {
     type: String,
-    enum: ['Cash', 'Bank Transfer', 'Cheque', 'UPI']
+    enum: ['Cash', 'Bank Transfer', 'Cheque', 'UPI', 'Other']
   },
   
   paymentReference: {

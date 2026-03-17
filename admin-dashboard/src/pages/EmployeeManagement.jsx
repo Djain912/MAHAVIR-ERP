@@ -3,7 +3,6 @@
  * Admin can manage Loaders & Drivers:
  *  - Create / Edit / Deactivate
  *  - Change salary type (monthly ↔ daily), wages, commission
- *  - Toggle Sunday Working for loaders
  *  - Change shift count, role, etc.
  */
 
@@ -16,7 +15,7 @@ import * as driverService from '../services/driverService';
 import {
   FaBoxes, FaTruck, FaPlus, FaEdit, FaSave, FaTimes, FaTrash, FaSearch,
   FaToggleOn, FaToggleOff, FaUserPlus, FaSync, FaCheck, FaRupeeSign,
-  FaSun, FaMoon, FaFilter, FaUsers
+  FaFilter, FaUsers
 } from 'react-icons/fa';
 
 const EmployeeManagement = () => {
@@ -36,7 +35,7 @@ const EmployeeManagement = () => {
   // Loader form
   const [loaderForm, setLoaderForm] = useState({
     name: '', phone: '', shiftCount: 2, salaryType: 'monthly',
-    monthlySalary: 8000, dailyWage: 0, sundayWorking: true,
+    monthlySalary: 8000, dailyWage: 0,
     address: '', emergencyContact: '', remarks: ''
   });
 
@@ -85,16 +84,6 @@ const EmployeeManagement = () => {
   });
 
   // ───── Quick inline toggles ─────
-  const toggleSundayWorking = async (loader) => {
-    try {
-      const updated = await loaderService.updateLoader(loader._id, { sundayWorking: !loader.sundayWorking });
-      setLoaders(prev => prev.map(l => l._id === loader._id ? { ...l, sundayWorking: !l.sundayWorking } : l));
-    } catch (err) {
-      console.error(err);
-      alert('Failed to update Sunday Working');
-    }
-  };
-
   const toggleActive = async (employee, type) => {
     try {
       if (type === 'loader') {
@@ -116,7 +105,7 @@ const EmployeeManagement = () => {
     setModalType('loader');
     setLoaderForm({
       name: '', phone: '', shiftCount: 2, salaryType: 'monthly',
-      monthlySalary: 8000, dailyWage: 0, sundayWorking: true,
+      monthlySalary: 8000, dailyWage: 0,
       address: '', emergencyContact: '', remarks: ''
     });
     setShowModal(true);
@@ -132,7 +121,6 @@ const EmployeeManagement = () => {
       salaryType: loader.salaryType || 'monthly',
       monthlySalary: loader.monthlySalary || loader.salary || 8000,
       dailyWage: loader.dailyWage || 0,
-      sundayWorking: loader.sundayWorking !== false,
       address: loader.address || '',
       emergencyContact: loader.emergencyContact || '',
       remarks: loader.remarks || ''
@@ -343,14 +331,13 @@ const EmployeeManagement = () => {
                   <th className="px-3 py-2.5 text-center font-semibold text-violet-800">Shifts</th>
                   <th className="px-3 py-2.5 text-center font-semibold text-violet-800">Salary Type</th>
                   <th className="px-3 py-2.5 text-right font-semibold text-violet-800">Monthly / Daily</th>
-                  <th className="px-3 py-2.5 text-center font-semibold text-violet-800">Sun Work</th>
                   <th className="px-3 py-2.5 text-center font-semibold text-violet-800">Status</th>
                   <th className="px-3 py-2.5 text-center font-semibold text-violet-800">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {filteredLoaders.length === 0 ? (
-                  <tr><td colSpan={9} className="px-4 py-8 text-center text-gray-400">No loaders found</td></tr>
+                  <tr><td colSpan={8} className="px-4 py-8 text-center text-gray-400">No loaders found</td></tr>
                 ) : filteredLoaders.map((loader, idx) => (
                   <tr key={loader._id} className={`hover:bg-violet-50/50 transition-colors ${loader.active === false ? 'opacity-50' : ''}`}>
                     <td className="px-3 py-2.5 text-gray-500">{idx + 1}</td>
@@ -380,19 +367,6 @@ const EmployeeManagement = () => {
                         ? <span>₹{(loader.dailyWage || 0).toLocaleString()}<span className="text-[10px] text-gray-400 font-normal">/day</span></span>
                         : <span>₹{(loader.monthlySalary || loader.salary || 0).toLocaleString()}<span className="text-[10px] text-gray-400 font-normal">/mo</span></span>
                       }
-                    </td>
-                    <td className="px-3 py-2.5 text-center">
-                      <button
-                        onClick={() => toggleSundayWorking(loader)}
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold transition-all ${
-                          loader.sundayWorking
-                            ? 'bg-yellow-100 text-yellow-800 border border-yellow-300 hover:bg-yellow-200'
-                            : 'bg-gray-100 text-gray-500 border border-gray-300 hover:bg-gray-200'
-                        }`}
-                        title={loader.sundayWorking ? 'Click to mark NOT working on Sunday' : 'Click to mark working on Sunday'}
-                      >
-                        {loader.sundayWorking ? <><FaSun size={9} /> YES</> : <><FaMoon size={9} /> NO</>}
-                      </button>
                     </td>
                     <td className="px-3 py-2.5 text-center">
                       <button
@@ -508,16 +482,11 @@ const EmployeeManagement = () => {
       )}
 
       {/* Summary Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
         <div className="bg-white rounded-lg border border-gray-200 p-3">
           <div className="text-[10px] text-gray-500 uppercase font-semibold">Total Loaders</div>
           <div className="text-lg font-bold text-violet-700">{loaders.length}</div>
           <div className="text-[10px] text-gray-400">{loaders.filter(l => l.active !== false).length} active</div>
-        </div>
-        <div className="bg-white rounded-lg border border-gray-200 p-3">
-          <div className="text-[10px] text-gray-500 uppercase font-semibold">Sunday Workers</div>
-          <div className="text-lg font-bold text-yellow-600">{loaders.filter(l => l.sundayWorking && l.active !== false).length}</div>
-          <div className="text-[10px] text-gray-400">of {loaders.filter(l => l.active !== false).length} active</div>
         </div>
         <div className="bg-white rounded-lg border border-gray-200 p-3">
           <div className="text-[10px] text-gray-500 uppercase font-semibold">Total Drivers</div>
@@ -646,21 +615,6 @@ const EmployeeManagement = () => {
                         />
                       </div>
                     )}
-                  </div>
-
-                  {/* Sunday Working */}
-                  <div>
-                    <label className="block text-[10px] font-semibold text-gray-600 uppercase mb-1">Sunday Working</label>
-                    <button
-                      onClick={() => setLoaderForm(f => ({ ...f, sundayWorking: !f.sundayWorking }))}
-                      className={`w-full py-2 rounded-lg text-xs font-bold border transition-all flex items-center justify-center gap-2 ${
-                        loaderForm.sundayWorking
-                          ? 'bg-yellow-100 text-yellow-800 border-yellow-300 hover:bg-yellow-200'
-                          : 'bg-gray-100 text-gray-500 border-gray-300 hover:bg-gray-200'
-                      }`}
-                    >
-                      {loaderForm.sundayWorking ? <><FaSun /> Works on Sunday — YES</> : <><FaMoon /> Sunday Off — NO</>}
-                    </button>
                   </div>
 
                   {/* Optional fields */}
