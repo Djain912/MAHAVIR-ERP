@@ -115,6 +115,37 @@ const salaryAdvanceSchema = new mongoose.Schema({
         type: mongoose.Schema.Types.ObjectId,
         ref: 'SalarySlip'
       },
+      source: {
+        type: String,
+        enum: ['SalaryDeduction', 'ManualReturn'],
+        default: 'SalaryDeduction'
+      },
+      reason: {
+        type: String,
+        trim: true,
+        maxlength: [500, 'Reason cannot exceed 500 characters']
+      },
+      paymentMode: {
+        type: String,
+        enum: ['Cash', 'Bank Transfer', 'Cheque', 'UPI', 'Other']
+      },
+      paymentReference: {
+        type: String,
+        trim: true
+      },
+      cashDenominations: {
+        note2000: { type: Number, default: 0 },
+        note500: { type: Number, default: 0 },
+        note200: { type: Number, default: 0 },
+        note100: { type: Number, default: 0 },
+        note50: { type: Number, default: 0 },
+        note20: { type: Number, default: 0 },
+        note10: { type: Number, default: 0 },
+        coins: { type: Number, default: 0 }
+      },
+      returnDate: {
+        type: Date
+      },
       recoveredAt: {
         type: Date,
         default: Date.now
@@ -210,12 +241,18 @@ salaryAdvanceSchema.methods.reject = async function(approvedBy, reason) {
 };
 
 // Method to record recovery
-salaryAdvanceSchema.methods.recordRecovery = async function(month, year, amount, salarySlipId) {
+salaryAdvanceSchema.methods.recordRecovery = async function(month, year, amount, salarySlipId, metadata = {}) {
   this.recovery.recoveredMonths.push({
     month,
     year,
     amount,
     salarySlipId,
+    source: metadata.source || 'SalaryDeduction',
+    reason: metadata.reason,
+    paymentMode: metadata.paymentMode,
+    paymentReference: metadata.paymentReference,
+    cashDenominations: metadata.cashDenominations,
+    returnDate: metadata.returnDate,
     recoveredAt: new Date()
   });
   

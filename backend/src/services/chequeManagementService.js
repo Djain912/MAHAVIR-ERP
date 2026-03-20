@@ -674,15 +674,31 @@ export const updateChequeStatus = async (chequeId, status, userId, remarks = '',
  * Update cheque data (for bounce recovery tracking)
  */
 export const updateCheque = async (chequeId, updateData) => {
-  const cheque = await ChequeManagement.findByIdAndUpdate(
-    chequeId,
-    { $set: updateData },
-    { new: true, runValidators: true }
-  );
+  const cheque = await ChequeManagement.findById(chequeId);
   
   if (!cheque) {
     throw new Error('Cheque not found');
   }
+
+  Object.entries(updateData || {}).forEach(([key, value]) => {
+    cheque[key] = value;
+  });
+
+  const isBounceFineUpdated = Object.prototype.hasOwnProperty.call(updateData || {}, 'bounceFine');
+  if (isBounceFineUpdated) {
+    const parsedFine = Math.max(0, Number(updateData.bounceFine || 0));
+    cheque.bounceFine = parsedFine;
+
+    const isBouncedFlowCheque = cheque.status === 'Bounced' || cheque.status === 'Cleared' || !!cheque.bouncedAt;
+    if (isBouncedFlowCheque) {
+      const recovered = Math.max(0, Number(cheque.totalRecovered || 0));
+      const outstanding = Math.max(0, (Number(cheque.amount || 0) + parsedFine) - recovered);
+      cheque.outstandingAmount = outstanding;
+      cheque.status = outstanding > 0 ? 'Bounced' : 'Cleared';
+    }
+  }
+
+  await cheque.save();
 
   return cheque;
 };

@@ -11,7 +11,7 @@ import {
   FaFilter, FaRupeeSign, FaExclamationTriangle, FaHandHoldingUsd,
   FaInfoCircle, FaSort, FaSortUp, FaSortDown
 } from 'react-icons/fa';
-import { calculateAllSalaries, markSalaryPaid, createAdvance, getAllAdvances, getAllSalarySlips, approveAdvance, rejectAdvance, deleteAdvance } from '../services/salaryService';
+import { calculateAllSalaries, markSalaryPaid, createAdvance, getAllAdvances, getAllSalarySlips, approveAdvance, rejectAdvance, deleteAdvance, returnAdvance } from '../services/salaryService';
 import { getAvailableDenominations } from '../services/expenseService';
 
 const DENOMINATION_FIELDS = [
@@ -68,6 +68,15 @@ const SalaryManagement = () => {
   const [showAdvanceForm, setShowAdvanceForm] = useState(false);
   const [advanceForm, setAdvanceForm] = useState({ employeeId: '', employeeType: 'Driver', amount: '', reason: '', paymentMethod: 'Cash', paymentReference: '' });
   const [advanceCashDenominations, setAdvanceCashDenominations] = useState(EMPTY_CASH_DENOMINATIONS);
+  const [returnAdvanceModal, setReturnAdvanceModal] = useState(null);
+  const [returnAdvanceForm, setReturnAdvanceForm] = useState({
+    amount: '',
+    reason: '',
+    paymentMode: 'Cash',
+    paymentReference: '',
+    returnDate: new Date().toLocaleDateString('en-CA')
+  });
+  const [returnAdvanceCashDenominations, setReturnAdvanceCashDenominations] = useState(EMPTY_CASH_DENOMINATIONS);
 
   // Pay modal
   const [payModal, setPayModal] = useState(null);
@@ -455,6 +464,77 @@ const SalaryManagement = () => {
       loadAdvances();
     } catch (err) {
       showToast(err.message || 'Failed to create advance', 'error');
+    }
+  };
+
+  const openReturnAdvanceModal = (advance) => {
+    const remainingAmount = Number(advance?.recovery?.remainingAmount ?? advance?.amount ?? 0);
+    if (remainingAmount <= 0) {
+      showToast('This advance is already recovered', 'error');
+      return;
+    }
+
+    setReturnAdvanceModal(advance);
+    setReturnAdvanceForm({
+      amount: String(Math.round(remainingAmount)),
+      reason: '',
+      paymentMode: 'Cash',
+      paymentReference: '',
+      returnDate: new Date().toLocaleDateString('en-CA')
+    });
+    setReturnAdvanceCashDenominations(EMPTY_CASH_DENOMINATIONS);
+  };
+
+  const handleSubmitAdvanceReturn = async () => {
+    try {
+      if (!returnAdvanceModal?._id) {
+        showToast('No advance selected', 'error');
+        return;
+      }
+
+      const remainingAmount = Number(returnAdvanceModal?.recovery?.remainingAmount ?? returnAdvanceModal?.amount ?? 0);
+      const amountValue = Math.max(0, Number(returnAdvanceForm.amount || 0));
+
+      if (amountValue <= 0) {
+        showToast('Enter a valid return amount', 'error');
+        return;
+      }
+
+      if (amountValue > remainingAmount) {
+        showToast(`Return amount cannot exceed remaining ${fmt(remainingAmount)}`, 'error');
+        return;
+      }
+
+      if (!returnAdvanceForm.reason?.trim()) {
+        showToast('Reason is required', 'error');
+        return;
+      }
+
+      if (returnAdvanceForm.paymentMode === 'Cash') {
+        const denominationTotal = getSalaryCashDenominationTotal(returnAdvanceCashDenominations);
+        if (Math.round(denominationTotal) !== Math.round(amountValue)) {
+          showToast(`Cash denominations total ${fmt(denominationTotal)} must match return amount ${fmt(amountValue)}`, 'error');
+          return;
+        }
+      }
+
+      await returnAdvance(returnAdvanceModal._id, {
+        amount: amountValue,
+        reason: returnAdvanceForm.reason.trim(),
+        paymentMode: returnAdvanceForm.paymentMode,
+        paymentReference: returnAdvanceForm.paymentReference,
+        returnDate: returnAdvanceForm.returnDate,
+        cashDenominations: returnAdvanceForm.paymentMode === 'Cash' ? returnAdvanceCashDenominations : undefined
+      });
+
+      showToast('Advance return recorded');
+      setReturnAdvanceModal(null);
+      setReturnAdvanceForm({ amount: '', reason: '', paymentMode: 'Cash', paymentReference: '', returnDate: new Date().toLocaleDateString('en-CA') });
+      setReturnAdvanceCashDenominations(EMPTY_CASH_DENOMINATIONS);
+      loadAdvances();
+      loadAdvanceLedgerData();
+    } catch (err) {
+      showToast(err.response?.data?.message || err.message || 'Failed to return advance', 'error');
     }
   };
 
@@ -910,6 +990,7 @@ const SalaryManagement = () => {
                       <th className="px-3 py-2 text-left text-[10px] font-semibold text-slate-500 uppercase">Employee</th>
                       <th className="px-2 py-2 text-right text-[10px] font-semibold text-slate-500 uppercase">Amount</th>
                       <th className="px-2 py-2 text-right text-[10px] font-semibold text-slate-500 uppercase">Remaining</th>
+                      <th className="px-2 py-2 text-center text-[10px] font-semibold text-slate-500 uppercase">Return Advance</th>
                       <th className="px-2 py-2 text-left text-[10px] font-semibold text-slate-500 uppercase">Reason</th>
                       <th className="px-2 py-2 text-left text-[10px] font-semibold text-slate-500 uppercase">Date</th>
                       <th className="px-2 py-2 text-center text-[10px] font-semibold text-slate-500 uppercase">Status</th>
@@ -933,6 +1014,16 @@ const SalaryManagement = () => {
                           <td className="px-3 py-2 font-bold text-slate-800">{adv.employeeId?.name || 'Unknown'}</td>
                           <td className="px-2 py-2 text-right font-bold">{fmt(adv.amount)}</td>
                           <td className="px-2 py-2 text-right font-bold text-orange-600">{fmt(adv.recovery?.remainingAmount ?? adv.amount)}</td>
+                          <td className="px-2 py-2 text-center">
+                            <button
+                              type="button"
+                              onClick={() => openReturnAdvanceModal(adv)}
+                              disabled={!(adv.status === 'Approved' || adv.status === 'Recovering') || Number(adv.recovery?.remainingAmount ?? adv.amount ?? 0) <= 0}
+                              className="px-2 py-0.5 bg-indigo-600 text-white text-[9px] font-bold rounded hover:bg-indigo-700"
+                            >
+                              Return
+                            </button>
+                          </td>
                           <td className="px-2 py-2 text-slate-600 max-w-[200px] truncate">{adv.reason}</td>
                           <td className="px-2 py-2 text-slate-600">{new Date(adv.advanceDate).toLocaleDateString('en-IN')}</td>
                           <td className="px-2 py-2 text-center">
@@ -969,6 +1060,137 @@ const SalaryManagement = () => {
                 <p className="text-xs mt-1">Click "Give Advance" to create one</p>
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* ========== RETURN ADVANCE MODAL ========== */}
+      {returnAdvanceModal && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" onClick={() => setReturnAdvanceModal(null)}>
+          <div className="bg-white rounded-xl shadow-2xl w-full max-w-md mx-4" onClick={e => e.stopPropagation()}>
+            <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
+              <h3 className="font-bold text-slate-800 text-sm">Return Advance</h3>
+              <button onClick={() => setReturnAdvanceModal(null)} className="text-slate-400 hover:text-slate-600"><FaTimes /></button>
+            </div>
+            <div className="p-4 space-y-3">
+              <div className="bg-slate-50 rounded-lg p-3 text-xs space-y-1">
+                <div className="flex justify-between"><span className="text-slate-500">Employee:</span><span className="font-bold">{returnAdvanceModal.employeeId?.name || 'Unknown'}</span></div>
+                <div className="flex justify-between"><span className="text-slate-500">Total Advance:</span><span className="font-bold">{fmt(returnAdvanceModal.amount)}</span></div>
+                <div className="flex justify-between"><span className="text-slate-500">Remaining:</span><span className="font-bold text-orange-600">{fmt(returnAdvanceModal.recovery?.remainingAmount ?? returnAdvanceModal.amount)}</span></div>
+              </div>
+
+              <div>
+                <label className="text-[10px] font-bold text-slate-600 uppercase block mb-1">Return Amount</label>
+                <input
+                  type="number"
+                  min="0"
+                  max={Number(returnAdvanceModal?.recovery?.remainingAmount ?? returnAdvanceModal?.amount ?? 0)}
+                  value={returnAdvanceForm.amount}
+                  onChange={(e) => setReturnAdvanceForm((prev) => ({ ...prev, amount: e.target.value }))}
+                  className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs"
+                />
+              </div>
+
+              <div>
+                <label className="text-[10px] font-bold text-slate-600 uppercase block mb-1">Reason</label>
+                <input
+                  type="text"
+                  value={returnAdvanceForm.reason}
+                  onChange={(e) => setReturnAdvanceForm((prev) => ({ ...prev, reason: e.target.value }))}
+                  className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs"
+                  placeholder="Why employee returned amount"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="text-[10px] font-bold text-slate-600 uppercase block mb-1">Payment Mode</label>
+                  <select
+                    value={returnAdvanceForm.paymentMode}
+                    onChange={(e) => {
+                      const mode = e.target.value;
+                      setReturnAdvanceForm((prev) => ({ ...prev, paymentMode: mode }));
+                      if (mode !== 'Cash') setReturnAdvanceCashDenominations(EMPTY_CASH_DENOMINATIONS);
+                    }}
+                    className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs"
+                  >
+                    <option value="Cash">Cash</option>
+                    <option value="Bank Transfer">Bank Transfer</option>
+                    <option value="UPI">UPI</option>
+                    <option value="Cheque">Cheque</option>
+                    <option value="Other">Other</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-[10px] font-bold text-slate-600 uppercase block mb-1">Date</label>
+                  <input
+                    type="date"
+                    value={returnAdvanceForm.returnDate}
+                    onChange={(e) => setReturnAdvanceForm((prev) => ({ ...prev, returnDate: e.target.value }))}
+                    className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="text-[10px] font-bold text-slate-600 uppercase block mb-1">Reference (Optional)</label>
+                <input
+                  type="text"
+                  value={returnAdvanceForm.paymentReference}
+                  onChange={(e) => setReturnAdvanceForm((prev) => ({ ...prev, paymentReference: e.target.value }))}
+                  className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs"
+                  placeholder="Txn / Cheque / UPI reference"
+                />
+              </div>
+
+              {returnAdvanceForm.paymentMode === 'Cash' && (
+                <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 space-y-2">
+                  <div className="text-[10px] font-bold text-amber-700 uppercase">Cash Denominations</div>
+                  <div className="grid grid-cols-2 gap-2">
+                    {DENOMINATION_FIELDS.map((field) => (
+                      <div key={field.key} className="bg-white border border-amber-200 rounded p-2">
+                        <div className="text-[10px] font-bold text-slate-700 mb-1">{field.label}</div>
+                        <input
+                          type="number"
+                          min="0"
+                          value={returnAdvanceCashDenominations[field.key] || ''}
+                          onChange={(e) => {
+                            const value = Math.max(0, parseInt(e.target.value, 10) || 0);
+                            setReturnAdvanceCashDenominations((prev) => ({ ...prev, [field.key]: value }));
+                          }}
+                          className="w-full px-2 py-1 border border-slate-200 rounded text-xs"
+                          placeholder="0"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                  <div className="bg-white border border-amber-200 rounded p-2">
+                    <div className="text-[10px] font-bold text-slate-700 mb-1">Coins (₹ total)</div>
+                    <input
+                      type="number"
+                      min="0"
+                      value={returnAdvanceCashDenominations.coins || ''}
+                      onChange={(e) => {
+                        const value = Math.max(0, parseFloat(e.target.value) || 0);
+                        setReturnAdvanceCashDenominations((prev) => ({ ...prev, coins: value }));
+                      }}
+                      className="w-full px-2 py-1 border border-slate-200 rounded text-xs"
+                      placeholder="0"
+                    />
+                  </div>
+                  <div className="text-[11px] font-bold text-slate-700 bg-white border border-amber-200 rounded p-2 flex justify-between">
+                    <span>Denomination Total</span>
+                    <span>{fmt(getSalaryCashDenominationTotal(returnAdvanceCashDenominations))}</span>
+                  </div>
+                </div>
+              )}
+            </div>
+            <div className="px-4 py-3 border-t border-slate-200 flex justify-end gap-2">
+              <button onClick={() => setReturnAdvanceModal(null)} className="px-4 py-1.5 bg-slate-200 text-slate-700 text-xs font-bold rounded-lg">Cancel</button>
+              <button onClick={handleSubmitAdvanceReturn} className="px-4 py-1.5 bg-indigo-600 text-white text-xs font-bold rounded-lg hover:bg-indigo-700">
+                Save Return
+              </button>
+            </div>
           </div>
         </div>
       )}

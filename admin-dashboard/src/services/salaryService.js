@@ -122,6 +122,14 @@ export const rejectAdvance = async (id, reason) => {
 };
 
 /**
+ * Record advance return (partial/full)
+ */
+export const returnAdvance = async (id, data) => {
+  const response = await api.post(`/salary/advances/${id}/return`, data);
+  return response.data.data || response.data;
+};
+
+/**
  * Get employee's pending advances
  */
 export const getEmployeePendingAdvances = async (employeeId) => {

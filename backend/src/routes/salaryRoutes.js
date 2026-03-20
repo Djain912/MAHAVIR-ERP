@@ -22,6 +22,7 @@ import {
   updateAdvance,
   approveAdvance,
   rejectAdvance,
+  returnAdvance,
   getEmployeePendingAdvances,
   deleteAdvance,
   
@@ -69,6 +70,7 @@ router.get('/advances/:id', getAdvanceById);
 router.put('/advances/:id', updateAdvance);
 router.post('/advances/:id/approve', approveAdvance);
 router.post('/advances/:id/reject', rejectAdvance);
+router.post('/advances/:id/return', returnAdvance);
 router.get('/advances/employee/:employeeId/pending', getEmployeePendingAdvances);
 router.delete('/advances/:id', deleteAdvance);
 

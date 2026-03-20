@@ -543,6 +543,7 @@ const SalaryManagement = () => {
 
   const renderAdvancesTab = () => (
     <div>
+      {/* Salary Advances Section */}
       <div className="border border-gray-300 rounded mb-3">
         <div className="flex justify-between items-center p-3 border-b border-gray-300 bg-gray-50">
           <h2 className="text-xs font-bold text-gray-900 uppercase">Salary Advances</h2>

@@ -32,6 +32,9 @@ const ChequeManagement = () => {
   const [expandedBouncedRows, setExpandedBouncedRows] = useState(new Set());
   const [recoveryCheques, setRecoveryCheques] = useState({}); // Map of parentId -> recovery cheques
   const [bouncedFilter, setBouncedFilter] = useState('all'); // 'all', 'pending', 'recovered'
+  const [editingFineChequeId, setEditingFineChequeId] = useState(null);
+  const [editingFineValue, setEditingFineValue] = useState('');
+  const [editingFineSaving, setEditingFineSaving] = useState(false);
   
   // Filters
   const [filters, setFilters] = useState({
@@ -549,6 +552,36 @@ const ChequeManagement = () => {
       alert('Failed to record recovery: ' + (error.response?.data?.error || error.message || 'Unknown error'));
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleStartEditFine = (cheque) => {
+    setEditingFineChequeId(cheque._id);
+    setEditingFineValue(String(cheque.bounceFine || 0));
+  };
+
+  const handleCancelEditFine = () => {
+    setEditingFineChequeId(null);
+    setEditingFineValue('');
+  };
+
+  const handleSaveEditFine = async (cheque) => {
+    const nextFine = Math.max(0, Number(editingFineValue || 0));
+    if (Number.isNaN(nextFine)) {
+      alert('Please enter a valid fine amount');
+      return;
+    }
+
+    try {
+      setEditingFineSaving(true);
+      await chequeService.updateCheque(cheque._id, { bounceFine: nextFine });
+      handleCancelEditFine();
+      await Promise.all([loadBouncedCheques(), loadCheques(), loadSummary()]);
+    } catch (error) {
+      console.error('Error updating bounce fine:', error);
+      alert(error?.response?.data?.error || 'Failed to update fine amount');
+    } finally {
+      setEditingFineSaving(false);
     }
   };
 
@@ -1391,7 +1424,41 @@ const ChequeManagement = () => {
                             ₹{(cheque.amount || 0).toLocaleString('en-IN')}
                           </td>
                           <td className="px-3 py-2 text-sm text-right text-rose-600 font-medium border-r border-slate-200">
-                            {bounceFine > 0 ? `₹${bounceFine}` : '-'}
+                            {editingFineChequeId === cheque._id ? (
+                              <div className="flex items-center justify-end gap-1">
+                                <input
+                                  type="number"
+                                  min="0"
+                                  value={editingFineValue}
+                                  onChange={(e) => setEditingFineValue(e.target.value)}
+                                  className="w-20 px-1 py-0.5 text-xs border border-slate-200 rounded text-right"
+                                />
+                                <button
+                                  onClick={() => handleSaveEditFine(cheque)}
+                                  disabled={editingFineSaving}
+                                  className="px-1.5 py-0.5 text-[9px] font-bold bg-green-50 text-green-700 border border-green-200 rounded hover:bg-green-100 disabled:opacity-50"
+                                >
+                                  Save
+                                </button>
+                                <button
+                                  onClick={handleCancelEditFine}
+                                  disabled={editingFineSaving}
+                                  className="px-1.5 py-0.5 text-[9px] font-bold bg-slate-50 text-slate-600 border border-slate-200 rounded hover:bg-slate-100 disabled:opacity-50"
+                                >
+                                  ✕
+                                </button>
+                              </div>
+                            ) : (
+                              <div className="flex items-center justify-end gap-1">
+                                <span>{bounceFine > 0 ? `₹${bounceFine}` : '-'}</span>
+                                <button
+                                  onClick={() => handleStartEditFine(cheque)}
+                                  className="px-1.5 py-0.5 text-[9px] font-bold bg-amber-50 text-amber-700 border border-amber-200 rounded hover:bg-amber-100"
+                                >
+                                  Edit
+                                </button>
+                              </div>
+                            )}
                           </td>
                           <td className="px-3 py-2 text-sm text-right text-blue-600 font-semibold border-r border-slate-200">
                             ₹{(cheque.totalRecovered || 0).toLocaleString('en-IN')}
@@ -1458,8 +1525,42 @@ const ChequeManagement = () => {
                                 ₹{(recovery.amount || recovery.recoveryAmount || 0).toLocaleString('en-IN')}
                               </td>
                               <td className="px-3 py-1.5 text-xs text-right border-r border-slate-200">
-                                {recovery.status === 'Bounced' && rcvBounceFine > 0 ? (
-                                  <span className="text-rose-600 font-medium">₹{rcvBounceFine.toLocaleString('en-IN')}</span>
+                                {recovery.status === 'Bounced' ? (
+                                  editingFineChequeId === recovery._id ? (
+                                    <div className="flex items-center justify-end gap-1">
+                                      <input
+                                        type="number"
+                                        min="0"
+                                        value={editingFineValue}
+                                        onChange={(e) => setEditingFineValue(e.target.value)}
+                                        className="w-16 px-1 py-0.5 text-[10px] border border-slate-200 rounded text-right"
+                                      />
+                                      <button
+                                        onClick={() => handleSaveEditFine(recovery)}
+                                        disabled={editingFineSaving}
+                                        className="px-1 py-0.5 text-[8px] font-bold bg-green-50 text-green-700 border border-green-200 rounded hover:bg-green-100 disabled:opacity-50"
+                                      >
+                                        Save
+                                      </button>
+                                      <button
+                                        onClick={handleCancelEditFine}
+                                        disabled={editingFineSaving}
+                                        className="px-1 py-0.5 text-[8px] font-bold bg-slate-50 text-slate-600 border border-slate-200 rounded hover:bg-slate-100 disabled:opacity-50"
+                                      >
+                                        ✕
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    <div className="flex items-center justify-end gap-1">
+                                      <span className="text-rose-600 font-medium">₹{rcvBounceFine.toLocaleString('en-IN')}</span>
+                                      <button
+                                        onClick={() => handleStartEditFine(recovery)}
+                                        className="px-1 py-0.5 text-[8px] font-bold bg-amber-50 text-amber-700 border border-amber-200 rounded hover:bg-amber-100"
+                                      >
+                                        Edit
+                                      </button>
+                                    </div>
+                                  )
                                 ) : '-'}
                               </td>
                               <td className="px-3 py-1.5 text-xs text-right border-r border-slate-200">
@@ -1528,8 +1629,42 @@ const ChequeManagement = () => {
                                   ₹{(subRecovery.amount || 0).toLocaleString('en-IN')}
                                 </td>
                                 <td className="px-3 py-1 text-[10px] text-right border-r border-slate-200">
-                                  {subRecovery.status === 'Bounced' && subFine > 0 ? (
-                                    <span className="text-rose-600 font-medium">₹{subFine.toLocaleString('en-IN')}</span>
+                                  {subRecovery.status === 'Bounced' ? (
+                                    editingFineChequeId === subRecovery._id ? (
+                                      <div className="flex items-center justify-end gap-1">
+                                        <input
+                                          type="number"
+                                          min="0"
+                                          value={editingFineValue}
+                                          onChange={(e) => setEditingFineValue(e.target.value)}
+                                          className="w-14 px-1 py-0.5 text-[9px] border border-slate-200 rounded text-right"
+                                        />
+                                        <button
+                                          onClick={() => handleSaveEditFine(subRecovery)}
+                                          disabled={editingFineSaving}
+                                          className="px-1 py-0.5 text-[8px] font-bold bg-green-50 text-green-700 border border-green-200 rounded hover:bg-green-100 disabled:opacity-50"
+                                        >
+                                          Save
+                                        </button>
+                                        <button
+                                          onClick={handleCancelEditFine}
+                                          disabled={editingFineSaving}
+                                          className="px-1 py-0.5 text-[8px] font-bold bg-slate-50 text-slate-600 border border-slate-200 rounded hover:bg-slate-100 disabled:opacity-50"
+                                        >
+                                          ✕
+                                        </button>
+                                      </div>
+                                    ) : (
+                                      <div className="flex items-center justify-end gap-1">
+                                        <span className="text-rose-600 font-medium">₹{subFine.toLocaleString('en-IN')}</span>
+                                        <button
+                                          onClick={() => handleStartEditFine(subRecovery)}
+                                          className="px-1 py-0.5 text-[8px] font-bold bg-amber-50 text-amber-700 border border-amber-200 rounded hover:bg-amber-100"
+                                        >
+                                          Edit
+                                        </button>
+                                      </div>
+                                    )
                                   ) : '-'}
                                 </td>
                                 <td className="px-3 py-1 text-[10px] text-right border-r border-slate-200">

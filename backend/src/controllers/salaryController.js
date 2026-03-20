@@ -13,6 +13,7 @@ import CashCollection from '../models/CashCollection.js';
 import DriverLoad from '../models/DriverLoad.js';
 import Expense from '../models/Expense.js';
 import CashManagement from '../models/CashManagement.js';
+import ManualCashEntry from '../models/ManualCashEntry.js';
 import { getCashAllocations } from '../services/cashCollectionService.js';
 
 const NOTE_DENOMINATION_KEYS = ['note2000', 'note500', 'note200', 'note100', 'note50', 'note20', 'note10'];
@@ -163,6 +164,27 @@ const validateCashDenominations = async (cashDenominations, amount) => {
   }
 
   return normalized;
+};
+
+const validateIncomingCashDenominations = (cashDenominations, amount) => {
+  const normalized = normalizeDenominations(cashDenominations);
+  const denominationsTotal = calculateDenominationTotal(normalized);
+
+  if (Math.round(denominationsTotal) !== Math.round(amount)) {
+    throw new Error(`Cash denominations total (₹${denominationsTotal}) must match amount (₹${amount})`);
+  }
+
+  return normalized;
+};
+
+const buildManualEntryDenominations = (denominations = {}) => {
+  return NOTE_DENOMINATION_KEYS
+    .filter((key) => (denominations[key] || 0) > 0)
+    .map((key) => ({
+      noteValue: NOTE_DENOMINATION_VALUES[key],
+      noteCount: denominations[key],
+      totalAmount: denominations[key] * NOTE_DENOMINATION_VALUES[key]
+    }));
 };
 
 const createSalaryExpenseEntry = async ({
@@ -1019,6 +1041,7 @@ export const getAllAdvances = async (req, res) => {
       .populate('employeeId', 'name phone role salary')
       .populate('createdBy', 'name')
       .populate('approvedBy', 'name')
+      .populate('recovery.recoveredMonths.salarySlipId')
       .sort({ advanceDate: -1 });
     
     res.status(200).json({
@@ -1189,6 +1212,130 @@ export const rejectAdvance = async (req, res) => {
     res.status(500).json({
       success: false,
       message: 'Failed to reject advance'
+    });
+  }
+};
+
+/**
+ * Return advance amount manually (partial or full)
+ * POST /api/salary/advances/:id/return
+ */
+export const returnAdvance = async (req, res) => {
+  try {
+    const {
+      amount,
+      reason,
+      paymentMode = 'Cash',
+      paymentReference,
+      cashDenominations,
+      returnDate
+    } = req.body;
+
+    const returnAmount = Math.max(0, Number(amount || 0));
+    if (returnAmount <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Return amount must be greater than 0'
+      });
+    }
+
+    if (!reason || !String(reason).trim()) {
+      return res.status(400).json({
+        success: false,
+        message: 'Reason is required'
+      });
+    }
+
+    const advance = await SalaryAdvance.findById(req.params.id)
+      .populate('employeeId', 'name phone role');
+
+    if (!advance) {
+      return res.status(404).json({
+        success: false,
+        message: 'Advance not found'
+      });
+    }
+
+    const remainingAmount = Number(advance?.recovery?.remainingAmount ?? advance?.amount ?? 0);
+    if (remainingAmount <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Advance is already fully recovered'
+      });
+    }
+
+    if (!['Approved', 'Recovering'].includes(advance.status)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Only approved/recovering advances can be returned'
+      });
+    }
+
+    if (returnAmount > remainingAmount) {
+      return res.status(400).json({
+        success: false,
+        message: `Return amount cannot exceed remaining amount ₹${remainingAmount}`
+      });
+    }
+
+    const normalizedReturnDate = returnDate ? new Date(returnDate) : new Date();
+    const recoveryMonth = normalizedReturnDate.getMonth() + 1;
+    const recoveryYear = normalizedReturnDate.getFullYear();
+
+    let normalizedCashDenominations;
+    if (paymentMode === 'Cash') {
+      normalizedCashDenominations = validateIncomingCashDenominations(cashDenominations, returnAmount);
+    }
+
+    await advance.recordRecovery(
+      recoveryMonth,
+      recoveryYear,
+      returnAmount,
+      null,
+      {
+        source: 'ManualReturn',
+        reason: String(reason).trim(),
+        paymentMode,
+        paymentReference: paymentReference || '',
+        cashDenominations: normalizedCashDenominations,
+        returnDate: normalizedReturnDate
+      }
+    );
+
+    // For cash returns, create a ManualCashEntry so it appears in Cash Collections.
+    if (paymentMode === 'Cash') {
+      await ManualCashEntry.create({
+        customerName: advance.employeeId?.name || 'Employee Advance Return',
+        customerType: 'Other',
+        driverId: null,
+        driverName: '',
+        date: normalizedReturnDate,
+        billNumber: `ADV-RET-${advance._id.toString().slice(-6).toUpperCase()}`,
+        loadNumber: '',
+        amount: returnAmount,
+        denominations: buildManualEntryDenominations(normalizedCashDenominations),
+        coins: normalizedCashDenominations?.coins || 0,
+        remarks: `Advance return by ${advance.employeeId?.name || 'Employee'}: ${String(reason).trim()}`,
+        createdBy: req.user?.name || 'Admin'
+      });
+    }
+
+    const updatedAdvance = await SalaryAdvance.findById(advance._id)
+      .populate('employeeId', 'name phone role salary')
+      .populate('createdBy', 'name')
+      .populate('approvedBy', 'name')
+      .populate('recovery.recoveredMonths.salarySlipId');
+
+    return res.status(200).json({
+      success: true,
+      message: 'Advance return recorded successfully',
+      data: updatedAdvance
+    });
+  } catch (error) {
+    console.error('Error returning advance:', error);
+    return res.status(500).json({
+      success: false,
+      message: error.message || 'Failed to record advance return'
     });
   }
 };

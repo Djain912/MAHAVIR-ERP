@@ -288,7 +288,12 @@ const CollectionDetails = () => {
     counterSalesCash: 0,
     counterSalesCredit: 0,
     counterSalesCheque: 0,
-    counterSalesBillCancel: 0
+    counterSalesBillCancel: 0,
+    // Sales Qty overrides
+    salesPicklist: 0,
+    salesPicklistBillCancel: 0,
+    salesCounter: 0,
+    salesCounterBillCancel: 0
   });
 
   // Expense tracking state
@@ -407,6 +412,53 @@ const CollectionDetails = () => {
       console.error('Failed to fetch settlement driver stats:', error);
       setSettlementDriverStats(null);
     }
+  };
+
+  const getSalesQtyBreakdown = (collectionData = collection, statsData = settlementDriverStats) => {
+    const override = collectionData?.salesQtyOverrides || {};
+    const hasOverride = ['picklistSold', 'picklistBillCancel', 'counterSold', 'counterBillCancel']
+      .some((key) => override?.[key] !== undefined && override?.[key] !== null);
+
+    const toNum = (value) => Number(value || 0);
+    const nonCrateQty = (items = []) => (items || [])
+      .filter(item => !/crate/i.test(String(item?.productName || item?.productCode || '')))
+      .reduce((sum, item) => sum + (Number(item?.quantity) || 0), 0);
+
+    const picklistSoldFallback = toNum(statsData?.totalPicklistSellQty ?? collectionData?.driverLoadId?.pickListTotals?.totalSellQty ?? 0);
+    const picklistBillCancelFallback = toNum(
+      statsData?.picklistBillCancelItems ??
+      nonCrateQty(collectionData?.picklistCollection?.billCancelItems || [])
+    );
+    const counterSoldFallback = toNum(
+      statsData?.totalCounterSaleItems ??
+      collectionData?.driverLoadId?.counterSalesTotals?.totalItems ??
+      collectionData?.counterSalesCollection?.orders?.reduce((sum, order) => sum + (order?.items?.length || 0), 0) ??
+      0
+    );
+    const counterBillCancelFallback = toNum(
+      statsData?.csBillCancelItems ??
+      nonCrateQty(collectionData?.counterSalesCollection?.billCancelItems || [])
+    );
+
+    const picklistSold = hasOverride ? toNum(override.picklistSold) : picklistSoldFallback;
+    const picklistBillCancel = hasOverride ? toNum(override.picklistBillCancel) : picklistBillCancelFallback;
+    const counterSold = hasOverride ? toNum(override.counterSold) : counterSoldFallback;
+    const counterBillCancel = hasOverride ? toNum(override.counterBillCancel) : counterBillCancelFallback;
+
+    const picklistNet = picklistSold - picklistBillCancel;
+    const counterNet = counterSold - counterBillCancel;
+    const totalNet = picklistNet + counterNet;
+
+    return {
+      hasOverride,
+      picklistSold,
+      picklistBillCancel,
+      counterSold,
+      counterBillCancel,
+      picklistNet,
+      counterNet,
+      totalNet
+    };
   };
 
   // All existing useEffect hooks and business logic remain exactly the same...
@@ -2581,6 +2633,8 @@ const CollectionDetails = () => {
 
   // Initialize Edit Source Form when opening the modal
   const initializeEditSourceForm = () => {
+    const salesQty = getSalesQtyBreakdown(collection, settlementDriverStats);
+
     setEditSourceForm({
       // Common Collection fields (editable)
       creditReceivedCash: collection?.commonCollection?.creditReceivedCash || collection?.creditReceivedCash || 0,
@@ -2610,7 +2664,12 @@ const CollectionDetails = () => {
       counterSalesCredit: collection?.counterSalesCollection?.creditAmount || collection?.counterSalesCollection?.totalCreditGiven || 0,
       counterSalesBillCancel: collection?.counterSalesCollection?.totalBillCancelAmount || 0,
       // Counter Sales Bill Cancel Items array
-      counterBillCancelItems: collection?.counterSalesCollection?.billCancelItems || []
+      counterBillCancelItems: collection?.counterSalesCollection?.billCancelItems || [],
+      // Sales Qty overrides
+      salesPicklist: salesQty.picklistSold,
+      salesPicklistBillCancel: salesQty.picklistBillCancel,
+      salesCounter: salesQty.counterSold,
+      salesCounterBillCancel: salesQty.counterBillCancel
     });
     setIsEditingSourceData(true);
   };
@@ -2631,6 +2690,10 @@ const CollectionDetails = () => {
       const counterSalesCheque = parseFloat(editSourceForm.counterSalesCheque) || 0;
       const counterSalesCredit = parseFloat(editSourceForm.counterSalesCredit) || 0;
       const counterSalesBillCancel = parseFloat(editSourceForm.counterSalesBillCancel) || 0;
+      const salesPicklist = parseFloat(editSourceForm.salesPicklist) || 0;
+      const salesPicklistBillCancel = parseFloat(editSourceForm.salesPicklistBillCancel) || 0;
+      const salesCounter = parseFloat(editSourceForm.salesCounter) || 0;
+      const salesCounterBillCancel = parseFloat(editSourceForm.salesCounterBillCancel) || 0;
       // Parse counter sales collection fields
       const counterSalesCollectionCash = parseFloat(editSourceForm.counterSalesCollectionCash) || 0;
       const counterSalesCollectionCheque = parseFloat(editSourceForm.counterSalesCollectionCheque) || 0;
@@ -2763,6 +2826,15 @@ const CollectionDetails = () => {
         // Counter Sales Collection (common section)
         counterSalesCash: counterSalesCollectionCash,
         counterSalesCheque: counterSalesCollectionCheque,
+        // Editable Sales Qty overrides for settlement/short-more calculations
+        salesQtyOverrides: {
+          picklistSold: salesPicklist,
+          picklistBillCancel: salesPicklistBillCancel,
+          counterSold: salesCounter,
+          counterBillCancel: salesCounterBillCancel,
+          totalNet: (salesPicklist - salesPicklistBillCancel) + (salesCounter - salesCounterBillCancel),
+          updatedAt: new Date()
+        }
       };
 
       // Update using API
@@ -2789,6 +2861,7 @@ const CollectionDetails = () => {
         counterSalesCheque: counterSalesCollectionCheque,
         dailyExpenseAmount,
         emptyBottlesReceived,
+        salesQtyOverrides: updateData.salesQtyOverrides,
         // Calculated variance
         diffAmount,
         // Update grandTotals for UI consistency
@@ -2810,6 +2883,17 @@ const CollectionDetails = () => {
         chequeAmount: totalChequeCollected,
         creditAmount: totalCreditGiven
       }));
+
+      setSettlementDriverStats(prev => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          totalPicklistSellQty: salesPicklist,
+          picklistBillCancelItems: salesPicklistBillCancel,
+          totalCounterSaleItems: salesCounter,
+          csBillCancelItems: salesCounterBillCancel
+        };
+      });
 
       setIsEditingSourceData(false);
       toast.success('Collection source data updated successfully!');
@@ -3979,13 +4063,12 @@ const CollectionDetails = () => {
         const dayCash = Number(stats.totalCashShortMore || 0);
         const cumulativeCash = Number(stats.cumulativeCashShortMore || 0);
 
-        const picklistSold = Number(stats.totalPicklistSellQty || 0);
-        const picklistBillCancel = Number(stats.picklistBillCancelItems || 0);
-        const counterSold = Number(stats.totalCounterSaleItems || 0);
-        const counterBillCancel = Number(stats.csBillCancelItems || 0);
-        const picklistNet = picklistSold - picklistBillCancel;
-        const counterNet = counterSold - counterBillCancel;
-        const totalNet = picklistNet + counterNet;
+        const salesQty = getSalesQtyBreakdown(collection, stats);
+        const picklistSold = Number(salesQty.picklistSold || 0);
+        const picklistBillCancel = Number(salesQty.picklistBillCancel || 0);
+        const counterSold = Number(salesQty.counterSold || 0);
+        const counterBillCancel = Number(salesQty.counterBillCancel || 0);
+        const totalNet = Number(salesQty.totalNet || 0);
 
         const fmtQty = (value) => Number(value || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
         const fmtCash = (value) => {
@@ -4009,6 +4092,9 @@ const CollectionDetails = () => {
               </div>
               <div className="bg-slate-50 border border-slate-200 rounded p-2 text-xs">
                 <div className="text-slate-500 font-semibold mb-1">SALES (QTY)</div>
+                {salesQty.hasOverride && (
+                  <div className="mb-1 text-[10px] text-indigo-600 font-semibold">Edited (override)</div>
+                )}
                 <div className="flex justify-between"><span>Picklist</span><span className="font-bold">{fmtQty(picklistSold)}</span></div>
                 <div className="flex justify-between"><span>Picklist BC</span><span className="font-bold">{fmtQty(picklistBillCancel)}</span></div>
                 <div className="flex justify-between"><span>Counter</span><span className="font-bold">{fmtQty(counterSold)}</span></div>
@@ -5699,9 +5785,14 @@ const CollectionDetails = () => {
               let sellQty = collection?.rgbCalculation?.sellQty || 0;
               let rgbLoaded = collection?.rgbCalculation?.totalRGBLoaded || 0;
               const actualReturn = collection?.rgbCalculation?.actualReturn || 0;
+              const salesQty = getSalesQtyBreakdown(collection, settlementDriverStats);
+
+              if (salesQty.hasOverride) {
+                sellQty = salesQty.totalNet;
+              }
               
               // FALLBACK: If sellQty is 0 but we have pickListItems, calculate from RGB items
-              if (sellQty === 0 && collection?.driverLoadId?.pickListItems?.length > 0) {
+              if (!salesQty.hasOverride && sellQty === 0 && collection?.driverLoadId?.pickListItems?.length > 0) {
                 const rgbItems = collection.driverLoadId.pickListItems.filter(item => {
                   const cat1 = (item.category1 || '').toUpperCase();
                   const cat2 = (item.category2 || '').toUpperCase();
@@ -5716,13 +5807,13 @@ const CollectionDetails = () => {
               }
               
               // Also check pickListTotals
-              if (sellQty === 0) {
+              if (!salesQty.hasOverride && sellQty === 0) {
                 sellQty = collection?.driverLoadId?.pickListTotals?.rgbTotalSellQty || 0;
                 rgbLoaded = collection?.driverLoadId?.pickListTotals?.rgbTotalLoQty || 0;
               }
               
               // Also check from populated pickListId
-              if (sellQty === 0) {
+              if (!salesQty.hasOverride && sellQty === 0) {
                 sellQty = collection?.driverLoadId?.pickListId?.rgbTotalSellQty || 0;
                 rgbLoaded = collection?.driverLoadId?.pickListId?.rgbTotalLoQty || 0;
               }
@@ -5816,9 +5907,14 @@ const CollectionDetails = () => {
                 // Calculate preview values from source data
                 let previewSellQty = 0;
                 let previewRgbLoaded = 0;
+                const salesQty = getSalesQtyBreakdown(collection, settlementDriverStats);
+
+                if (salesQty.hasOverride) {
+                  previewSellQty = salesQty.totalNet;
+                }
                 
                 // Try from pickListItems first — sum in pcs format
-                if (collection?.driverLoadId?.pickListItems?.length > 0) {
+                if (!salesQty.hasOverride && collection?.driverLoadId?.pickListItems?.length > 0) {
                   const rgbItems = collection.driverLoadId.pickListItems.filter(item => {
                     const cat1 = (item.category1 || '').toUpperCase();
                     const cat2 = (item.category2 || '').toUpperCase();
@@ -5831,13 +5927,13 @@ const CollectionDetails = () => {
                 }
                 
                 // Fallback to pickListTotals
-                if (previewSellQty === 0) {
+                if (!salesQty.hasOverride && previewSellQty === 0) {
                   previewSellQty = collection?.driverLoadId?.pickListTotals?.rgbTotalSellQty || 0;
                   previewRgbLoaded = collection?.driverLoadId?.pickListTotals?.rgbTotalLoQty || 0;
                 }
                 
                 // Fallback to pickListId
-                if (previewSellQty === 0) {
+                if (!salesQty.hasOverride && previewSellQty === 0) {
                   previewSellQty = collection?.driverLoadId?.pickListId?.rgbTotalSellQty || 0;
                   previewRgbLoaded = collection?.driverLoadId?.pickListId?.rgbTotalLoQty || 0;
                 }
@@ -7366,6 +7462,64 @@ const CollectionDetails = () => {
                   {(!editSourceForm.counterBillCancelItems || editSourceForm.counterBillCancelItems.length === 0) && (
                     <div className="text-xs text-slate-400 italic">No bill cancel items. Use search above to add products.</div>
                   )}
+                </div>
+              </div>
+
+              <div className="border border-slate-200 rounded p-3 bg-slate-50">
+                <h4 className="text-xs font-bold text-slate-700 mb-2">SALES (QTY)</h4>
+                <div className="grid grid-cols-4 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Picklist</label>
+                    <input
+                      type="number"
+                      value={editSourceForm.salesPicklist}
+                      onChange={(e) => setEditSourceForm({ ...editSourceForm, salesPicklist: e.target.value })}
+                      className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                      min="0"
+                      step="0.01"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Picklist BC</label>
+                    <input
+                      type="number"
+                      value={editSourceForm.salesPicklistBillCancel}
+                      onChange={(e) => setEditSourceForm({ ...editSourceForm, salesPicklistBillCancel: e.target.value })}
+                      className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                      min="0"
+                      step="0.01"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Counter</label>
+                    <input
+                      type="number"
+                      value={editSourceForm.salesCounter}
+                      onChange={(e) => setEditSourceForm({ ...editSourceForm, salesCounter: e.target.value })}
+                      className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                      min="0"
+                      step="0.01"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Counter BC</label>
+                    <input
+                      type="number"
+                      value={editSourceForm.salesCounterBillCancel}
+                      onChange={(e) => setEditSourceForm({ ...editSourceForm, salesCounterBillCancel: e.target.value })}
+                      className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                      min="0"
+                      step="0.01"
+                    />
+                  </div>
+                </div>
+                <div className="mt-2 text-xs text-slate-600">
+                  Net Total: <span className="font-bold">{(
+                    (parseFloat(editSourceForm.salesPicklist) || 0) -
+                    (parseFloat(editSourceForm.salesPicklistBillCancel) || 0) +
+                    (parseFloat(editSourceForm.salesCounter) || 0) -
+                    (parseFloat(editSourceForm.salesCounterBillCancel) || 0)
+                  ).toLocaleString('en-IN', { maximumFractionDigits: 2 })}</span>
                 </div>
               </div>
 

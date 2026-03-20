@@ -965,7 +965,7 @@ export const updateCashCollection = async (collectionId, updateData) => {
     throw new Error('Verified collections cannot be updated');
   }
 
-  const { denominations, expectedCash, notes, coins, totalCash, commonCollection, picklistCollection, counterSalesCollection, recalculateGrandTotals, expectedCollection, denominationType } = updateData;
+  const { denominations, expectedCash, notes, coins, totalCash, commonCollection, picklistCollection, counterSalesCollection, recalculateGrandTotals, expectedCollection, denominationType, salesQtyOverrides } = updateData;
 
   console.log('🔵 Destructured values:', {
     hasCounterSalesCollection: !!counterSalesCollection,
@@ -1054,6 +1054,15 @@ export const updateCashCollection = async (collectionId, updateData) => {
     
     collection.markModified('picklistCollection');
     collection.markModified('picklistCollection.billCancelItems');
+  }
+
+  // ✅ UPDATE editable sales quantity overrides (used for settlement stats + short/more)
+  if (salesQtyOverrides) {
+    collection.salesQtyOverrides = {
+      ...(collection.salesQtyOverrides || {}),
+      ...salesQtyOverrides
+    };
+    collection.markModified('salesQtyOverrides');
   }
   
   // ✅ UPDATE counterSalesCollection (Cash, Cheque, Credit from Counter Sales)
@@ -4206,11 +4215,13 @@ export const getCreditCollections = async (filters = {}) => {
 export const getCashAllocations = async (filters = {}) => {
   const { driverId, startDate, endDate } = filters;
   
-  const query = {};
-  
-  // Only show collections that have been settled (admin saved from Collection Details)
-  // Unsettled collections should NOT appear in Cash Collections page
-  query.segregationStatus = 'Fully Segregated';
+  const query = {
+    // Show normal settled collections + cash received via Credit Management/Party-wise Ledger
+    $or: [
+      { segregationStatus: 'Fully Segregated' },
+      { isCreditPaymentCollection: true }
+    ]
+  };
   
   if (driverId) {
     query.driverId = driverId;
@@ -4234,7 +4245,7 @@ export const getCashAllocations = async (filters = {}) => {
     .sort({ collectionDate: -1 })
     .lean();  // OPTIMIZATION: Use lean() for read-only queries
   
-  console.log(`📊 getCashAllocations: Found ${collections.length} settled collections (Fully Segregated only)`);
+  console.log(`📊 getCashAllocations: Found ${collections.length} collections (settled + credit payment collections)`);
   
   const allCashItems = [];
   let totalCashAllocated = 0;
@@ -4268,6 +4279,80 @@ export const getCashAllocations = async (filters = {}) => {
     const rootCoins = collection.coins || 0;
     
     console.log(`📊 Collection ${collectionId} - rootDenoms:`, JSON.stringify(rootDenoms?.slice(0, 2)), 'rootCoins:', rootCoins);
+
+    // ===== CREDIT PAYMENT COLLECTIONS (from Credit Management / Party-wise Ledger) =====
+    // These collections are created by credit ledger payment flow and should appear in Cash Collections
+    // even though they are not part of normal driver segregation workflow.
+    if (collection.isCreditPaymentCollection) {
+      const creditPayments = Array.isArray(collection.creditPayments) ? collection.creditPayments : [];
+
+      if (creditPayments.length > 0) {
+        for (let index = 0; index < creditPayments.length; index++) {
+          const payment = creditPayments[index] || {};
+          const paymentAmount = Number(payment.amount) || 0;
+          if (paymentAmount <= 0) continue;
+
+          allCashItems.push({
+            id: `credit-payment-${collectionId}-${index}`,
+            collectionId,
+            driverId,
+            driverName,
+            date: payment.paymentDate || collectionDate,
+            collectionDate: payment.paymentDate || collectionDate,
+            customerName: payment.customerName || 'Credit Payment',
+            customerPhone: '',
+            customerType: payment.customerType || 'Credit Received',
+            amount: paymentAmount,
+            denominations: normalizeDenominations(payment.denominations || []),
+            coins: Number(payment.coins) || 0,
+            billNumber: payment.invoiceNumber || '',
+            pickListNumber: '',
+            loadNumber: loadNum || '',
+            remarks: payment.description || 'Credit Payment Received',
+            isSegregated: true,
+            status: 'Credit Received',
+            isCreditReceived: true,
+            source: 'CreditReceived'
+          });
+
+          totalCashAllocated += paymentAmount;
+          segregatedCount++;
+        }
+      } else {
+        // Backward compatibility: older credit-payment collections may only have root amount/denominations
+        const fallbackAmount = Number(collection.totalCashCollected || collection.totalCollected || 0);
+        if (fallbackAmount > 0) {
+          allCashItems.push({
+            id: `credit-payment-${collectionId}`,
+            collectionId,
+            driverId,
+            driverName,
+            date: collectionDate,
+            collectionDate,
+            customerName: 'Credit Payment',
+            customerPhone: '',
+            customerType: 'Credit Received',
+            amount: fallbackAmount,
+            denominations: normalizeDenominations(rootDenoms),
+            coins: rootCoins,
+            billNumber: '',
+            pickListNumber: '',
+            loadNumber: loadNum || '',
+            remarks: 'Credit Payment Received',
+            isSegregated: true,
+            status: 'Credit Received',
+            isCreditReceived: true,
+            source: 'CreditReceived'
+          });
+
+          totalCashAllocated += fallbackAmount;
+          segregatedCount++;
+        }
+      }
+
+      // Skip normal source extraction to avoid duplicate rows for credit-payment collections.
+      continue;
+    }
     
     // ===== SOURCE 1: PICKLIST CASH =====
     const picklistCash = collection.picklistCollection?.cashCollection?.totalCash || 
@@ -4719,6 +4804,11 @@ export const getDriverWiseRGBStats = async (startDate, endDate, driverId = null)
 
   const calculateCollectionMetrics = (collection) => {
     const rgb = collection.rgbCalculation;
+    const salesQtyOverrides = collection.salesQtyOverrides || {};
+    const hasSalesQtyOverride = ['picklistSold', 'picklistBillCancel', 'counterSold', 'counterBillCancel']
+      .some((key) => salesQtyOverrides?.[key] !== undefined && salesQtyOverrides?.[key] !== null);
+
+    const toNum = (value) => Number(value || 0);
     let sellQty = 0;
     let totalLoaded = 0;
     let actualReturn = 0;
@@ -4765,10 +4855,10 @@ export const getDriverWiseRGBStats = async (startDate, endDate, driverId = null)
                              collection.grandTotals?.totalBillCancelAmount || 0;
 
     const picklistLoadedQty = collection.driverLoadId?.pickListTotals?.totalLoQty || 0;
-    const picklistSellQty = collection.driverLoadId?.pickListTotals?.totalSellQty || 0;
+    const picklistSellQtyRaw = collection.driverLoadId?.pickListTotals?.totalSellQty || 0;
     const picklistReturnQty = collection.driverLoadId?.pickListTotals?.totalLoadInQty || 0;
-    const counterSaleItemCount = collection.driverLoadId?.counterSalesTotals?.totalItems || 
-                                  collection.counterSalesCollection?.orders?.reduce((sum, o) => sum + (o.items?.length || 0), 0) || 0;
+    const counterSaleItemCountRaw = collection.driverLoadId?.counterSalesTotals?.totalItems || 
+                    collection.counterSalesCollection?.orders?.reduce((sum, o) => sum + (o.items?.length || 0), 0) || 0;
     const plBCItems = collection.picklistCollection?.billCancelItems || [];
     const csBCItems = collection.counterSalesCollection?.billCancelItems || [];
     const topLevelBCItems = collection.billCancelItems || [];
@@ -4782,6 +4872,21 @@ export const getDriverWiseRGBStats = async (startDate, endDate, driverId = null)
     } else {
       picklistBillCancelQty = nonCrateQty(topLevelBCItems);
       csBillCancelQty = 0;
+    }
+
+    const picklistSellQty = hasSalesQtyOverride ? toNum(salesQtyOverrides.picklistSold) : picklistSellQtyRaw;
+    const counterSaleItemCount = hasSalesQtyOverride ? toNum(salesQtyOverrides.counterSold) : counterSaleItemCountRaw;
+    picklistBillCancelQty = hasSalesQtyOverride ? toNum(salesQtyOverrides.picklistBillCancel) : picklistBillCancelQty;
+    csBillCancelQty = hasSalesQtyOverride ? toNum(salesQtyOverrides.counterBillCancel) : csBillCancelQty;
+
+    if (hasSalesQtyOverride && rgb) {
+      sellQty = (picklistSellQty - picklistBillCancelQty) + (counterSaleItemCount - csBillCancelQty);
+      const _sp = boxesPiecesToTotalPieces(sellQty, 24);
+      const _rp = actualReturn < 0
+        ? -boxesPiecesToTotalPieces(Math.abs(actualReturn), 24)
+        : boxesPiecesToTotalPieces(actualReturn, 24);
+      const _dp = _sp - _rp;
+      dayWiseShort = _dp >= 0 ? totalPiecesToBoxesPieces(_dp, 24) : -totalPiecesToBoxesPieces(Math.abs(_dp), 24);
     }
     const billCancelItemCount = picklistBillCancelQty + csBillCancelQty;
 

@@ -987,6 +987,16 @@ const cashCollectionSchema = new mongoose.Schema({
     dayWiseShort: { type: Number, default: 0 },        // This day's shortage
     cumulativeShort: { type: Number, default: 0 }      // Running total
   },
+
+  // Manual override for Sales (Qty) used in settlement edit mode
+  salesQtyOverrides: {
+    picklistSold: { type: Number, default: null },
+    picklistBillCancel: { type: Number, default: null },
+    counterSold: { type: Number, default: null },
+    counterBillCancel: { type: Number, default: null },
+    totalNet: { type: Number, default: null },
+    updatedAt: { type: Date, default: null }
+  },
   
   // ========== TRANSACTION HISTORY (Audit Trail) ==========
   transactionHistory: [{
