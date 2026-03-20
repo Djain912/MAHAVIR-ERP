@@ -81,6 +81,8 @@ export const getAllCheques = async (filters = {}) => {
     amount,
     amountMin,
     amountMax,
+    statusDateFrom,
+    statusDateTo,
     parentChequeId,
     isRecoveryCheque,
     excludeBounced,
@@ -148,6 +150,34 @@ export const getAllCheques = async (filters = {}) => {
       query.status = { $in: status };
     } else {
       query.status = status;
+    }
+  }
+
+  if (statusDateFrom || statusDateTo) {
+    const buildDateRange = () => {
+      const range = {};
+      if (statusDateFrom) range.$gte = new Date(statusDateFrom);
+      if (statusDateTo) {
+        const end = new Date(statusDateTo);
+        end.setHours(23, 59, 59, 999);
+        range.$lte = end;
+      }
+      return range;
+    };
+
+    const dateRange = buildDateRange();
+    if (status === 'Deposited') {
+      query.depositedAt = dateRange;
+    } else if (status === 'Cleared') {
+      query.clearedAt = dateRange;
+    } else {
+      query.$and = query.$and || [];
+      query.$and.push({
+        $or: [
+          { depositedAt: dateRange },
+          { clearedAt: dateRange }
+        ]
+      });
     }
   }
 
@@ -266,7 +296,7 @@ export const getBankWiseSummary = async (startDate, endDate) => {
 /**
  * Update single cheque status
  */
-export const updateChequeStatus = async (chequeId, status, userId, remarks = '', customBounceFine = undefined) => {
+export const updateChequeStatus = async (chequeId, status, userId, remarks = '', customBounceFine = undefined, statusDate = undefined) => {
   const creditWarnings = []; // Collect non-fatal credit/ledger update warnings
 
   const cheque = await ChequeManagement.findById(chequeId);
@@ -644,6 +674,21 @@ export const updateChequeStatus = async (chequeId, status, userId, remarks = '',
   cheque.modifiedBy = userId;
   cheque.statusChangeRemarks = remarks;
   cheque.status = status;
+
+  if (statusDate && (status === 'Deposited' || status === 'Cleared')) {
+    const parsedStatusDate = new Date(statusDate);
+    if (isNaN(parsedStatusDate.getTime())) {
+      throw new Error('Invalid statusDate');
+    }
+
+    cheque._statusChangeDate = parsedStatusDate;
+    if (status === 'Deposited') {
+      cheque.depositedAt = parsedStatusDate;
+    }
+    if (status === 'Cleared') {
+      cheque.clearedAt = parsedStatusDate;
+    }
+  }
   
   // ========== BOUNCE FINE: custom or default ₹590 ==========
   const BOUNCE_FINE = (customBounceFine !== undefined && !isNaN(customBounceFine)) ? customBounceFine : 590;
@@ -706,7 +751,7 @@ export const updateCheque = async (chequeId, updateData) => {
 /**
  * Bulk update cheque status (for select all → mark cleared)
  */
-export const bulkUpdateChequeStatus = async (chequeIds, status, userId, remarks = '') => {
+export const bulkUpdateChequeStatus = async (chequeIds, status, userId, remarks = '', statusDate = undefined) => {
   const session = await mongoose.startSession();
   session.startTransaction();
   
@@ -723,7 +768,7 @@ export const bulkUpdateChequeStatus = async (chequeIds, status, userId, remarks 
     for (const chequeId of chequeIds) {
       try {
         console.log(`  Processing cheque: ${chequeId}`);
-        const result = await updateChequeStatus(chequeId, status, userId, remarks);
+        const result = await updateChequeStatus(chequeId, status, userId, remarks, undefined, statusDate);
         results.success++;
         // Collect any credit warnings from individual updates
         if (result._creditWarnings && result._creditWarnings.length > 0) {

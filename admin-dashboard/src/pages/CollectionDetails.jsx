@@ -5781,15 +5781,16 @@ const CollectionDetails = () => {
             {/* Calculate RGB values with fallback from items if stored value is 0 */}
             {/* ALL arithmetic done in PCS format (boxes.pieces, pack size 24) */}
             {(() => {
-              // Get stored values
+              // Get stored values — NEVER use sales qty override for RGB calculations
+              // rgbCalculation.sellQty is RGB-only and must be preserved for accurate short/more
               let sellQty = collection?.rgbCalculation?.sellQty || 0;
               let rgbLoaded = collection?.rgbCalculation?.totalRGBLoaded || 0;
               const actualReturn = collection?.rgbCalculation?.actualReturn || 0;
               const salesQty = getSalesQtyBreakdown(collection, settlementDriverStats);
 
-              if (salesQty.hasOverride) {
-                sellQty = salesQty.totalNet;
-              }
+              // ⚠️ IMPORTANT: Do NOT use sales qty override for RGB short/more calculations
+              // The override is for settlement display only; RGB uses its own tracked quantities
+              // if (salesQty.hasOverride) { sellQty = salesQty.totalNet; } // ← REMOVED: causes wrong short/more
               
               // FALLBACK: If sellQty is 0 but we have pickListItems, calculate from RGB items
               if (!salesQty.hasOverride && sellQty === 0 && collection?.driverLoadId?.pickListItems?.length > 0) {
@@ -5819,15 +5820,20 @@ const CollectionDetails = () => {
               }
               
               // Recalculate day-wise short/more using PCS format (not direct decimal subtraction)
-              const dayWiseShort = subtractPcs(sellQty, actualReturn);
-              // Cumulative: prefer driver-wise stats source (same as Settlement Driver Stats panel)
-              // to keep both sections consistent on settlement page.
+              // When RGB calc exists, use stored dayWiseShort (already calculated correctly on backend)
+              // Otherwise calculate from sellQty - actualReturn
+              const dayWiseShort = collection?.rgbCalculation?.dayWiseShort !== undefined && collection.rgbCalculation.dayWiseShort !== null
+                ? collection.rgbCalculation.dayWiseShort
+                : subtractPcs(sellQty, actualReturn);
+              
+              // Cumulative: use stored cumulativeShort if available from rgbCalculation
+              // Otherwise use driver-wise stats or fallback to day-wise
               const storedCumulative = collection?.rgbCalculation?.cumulativeShort || 0;
               const statsCumulative = settlementDriverStats?.latestCumulativeShort;
               const hasStatsCumulative = statsCumulative !== null && statsCumulative !== undefined;
-              const cumulativeShort = hasStatsCumulative
-                ? Number(statsCumulative)
-                : (storedCumulative !== 0 ? storedCumulative : dayWiseShort);
+              const cumulativeShort = storedCumulative !== 0
+                ? storedCumulative
+                : (hasStatsCumulative ? Number(statsCumulative) : dayWiseShort);
               
               return (
             <>

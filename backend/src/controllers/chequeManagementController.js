@@ -26,6 +26,8 @@ export const getAllCheques = async (req, res) => {
       amount: req.query.amount,
       amountMin: req.query.amountMin,
       amountMax: req.query.amountMax,
+      statusDateFrom: req.query.statusDateFrom,
+      statusDateTo: req.query.statusDateTo,
       parentChequeId: req.query.parentChequeId,
       isRecoveryCheque: req.query.isRecoveryCheque,
       excludeBounced: req.query.excludeBounced,
@@ -78,7 +80,7 @@ export const createCheque = async (req, res) => {
  */
 export const updateChequeStatus = async (req, res) => {
   try {
-    const { status, remarks, bounceFine } = req.body;
+    const { status, remarks, bounceFine, statusDate } = req.body;
     const userId = req.user?._id; // From auth middleware
     
     const cheque = await chequeService.updateChequeStatus(
@@ -86,7 +88,8 @@ export const updateChequeStatus = async (req, res) => {
       status,
       userId,
       remarks,
-      bounceFine !== undefined ? parseFloat(bounceFine) : undefined
+      bounceFine !== undefined ? parseFloat(bounceFine) : undefined,
+      statusDate
     );
     
     // Extract credit warnings if any
@@ -128,7 +131,7 @@ export const updateCheque = async (req, res) => {
  */
 export const bulkUpdateChequeStatus = async (req, res) => {
   try {
-    const { chequeIds, status, remarks } = req.body;
+    const { chequeIds, status, remarks, statusDate } = req.body;
     const userId = req.user?._id;
     
     console.log('🔵 Bulk update request received:');
@@ -136,6 +139,7 @@ export const bulkUpdateChequeStatus = async (req, res) => {
     console.log('- Status:', status);
     console.log('- User ID:', userId);
     console.log('- Remarks:', remarks);
+    console.log('- Status Date:', statusDate);
     
     if (!chequeIds || !Array.isArray(chequeIds) || chequeIds.length === 0) {
       console.log('❌ Invalid chequeIds');
@@ -151,7 +155,8 @@ export const bulkUpdateChequeStatus = async (req, res) => {
       chequeIds,
       status,
       userId,
-      remarks
+      remarks,
+      statusDate
     );
     
     console.log('✅ Bulk update completed:', results);

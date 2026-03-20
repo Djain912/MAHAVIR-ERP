@@ -17,6 +17,8 @@ export const getAllCheques = async (filters = {}) => {
     if (filters.submitStartDate) params.append('submitStartDate', filters.submitStartDate);
     if (filters.submitEndDate) params.append('submitEndDate', filters.submitEndDate);
     if (filters.status) params.append('status', filters.status);
+    if (filters.statusDateFrom) params.append('statusDateFrom', filters.statusDateFrom);
+    if (filters.statusDateTo) params.append('statusDateTo', filters.statusDateTo);
     if (filters.bankName) params.append('bankName', filters.bankName);
     if (filters.retailerId) params.append('retailerId', filters.retailerId);
     if (filters.customerName) params.append('customerName', filters.customerName);
@@ -59,11 +61,12 @@ export const createCheque = async (chequeData) => {
 /**
  * Update cheque status
  */
-export const updateChequeStatus = async (chequeId, status, remarks = '', bounceFine = undefined) => {
+export const updateChequeStatus = async (chequeId, status, remarks = '', bounceFine = undefined, statusDate = undefined) => {
   const response = await api.put(`/cheques/${chequeId}/status`, {
     status,
     remarks,
-    ...(bounceFine !== undefined ? { bounceFine } : {})
+    ...(bounceFine !== undefined ? { bounceFine } : {}),
+    ...(statusDate ? { statusDate } : {})
   });
   return response.data;
 };
@@ -79,11 +82,12 @@ export const updateCheque = async (chequeId, updateData) => {
 /**
  * Bulk update cheque status
  */
-export const bulkUpdateChequeStatus = async (chequeIds, status, remarks = '') => {
+export const bulkUpdateChequeStatus = async (chequeIds, status, remarks = '', statusDate = '') => {
   const response = await api.put('/cheques/bulk-status', {
     chequeIds,
     status,
-    remarks
+    remarks,
+    ...(statusDate ? { statusDate } : {})
   });
   return response.data;
 };

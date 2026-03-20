@@ -300,22 +300,23 @@ chequeManagementSchema.index({ collectionId: 1, chequeNumber: 1 });
 // Pre-save middleware to add to status history
 chequeManagementSchema.pre('save', function(next) {
   if (this.isModified('status')) {
+    const statusChangedAt = this._statusChangeDate || new Date();
     this.statusHistory.push({
       status: this.status,
-      changedAt: new Date(),
+      changedAt: statusChangedAt,
       changedBy: this.modifiedBy || null,
       remarks: this.statusChangeRemarks || ''
     });
     
     // Update status timestamps
     if (this.status === 'Cleared') {
-      this.clearedAt = new Date();
+      this.clearedAt = this.clearedAt || statusChangedAt;
       this.clearedBy = this.modifiedBy;
     } else if (this.status === 'Bounced') {
-      this.bouncedAt = new Date();
+      this.bouncedAt = this.bouncedAt || statusChangedAt;
       this.bouncedBy = this.modifiedBy;
     } else if (this.status === 'Deposited') {
-      this.depositedAt = new Date();
+      this.depositedAt = this.depositedAt || statusChangedAt;
       this.depositedBy = this.modifiedBy;
     }
   }

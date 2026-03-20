@@ -43,6 +43,8 @@ const ChequeManagement = () => {
     submitStartDate: new Date().toLocaleDateString('en-CA'),
     submitEndDate: new Date().toLocaleDateString('en-CA'),
     status: 'Pending',
+    statusDateFrom: '',
+    statusDateTo: '',
     bankName: '',
     customerName: '',
     driverId: '',
@@ -62,6 +64,7 @@ const ChequeManagement = () => {
   const [showBulkModal, setShowBulkModal] = useState(false);
   const [bulkStatus, setBulkStatus] = useState('Cleared');
   const [bulkRemarks, setBulkRemarks] = useState('');
+  const [bulkStatusDate, setBulkStatusDate] = useState(new Date().toLocaleDateString('en-CA'));
 
   // Bounce modal (NEW)
   const [showBounceModal, setShowBounceModal] = useState(false);
@@ -359,7 +362,8 @@ const ChequeManagement = () => {
       const result = await chequeService.bulkUpdateChequeStatus(
         Array.from(selectedCheques),
         bulkStatus,
-        bulkRemarks
+        bulkRemarks,
+        (bulkStatus === 'Deposited' || bulkStatus === 'Cleared') ? bulkStatusDate : ''
       );
       
       console.log('[BulkUpdate] Result:', result);
@@ -376,6 +380,7 @@ const ChequeManagement = () => {
       
       setShowBulkModal(false);
       setBulkRemarks('');
+      setBulkStatusDate(new Date().toLocaleDateString('en-CA'));
       setSelectedCheques(new Set());
       setSelectAll(false);
       
@@ -737,6 +742,19 @@ const ChequeManagement = () => {
     return colors[status] || 'bg-slate-50 text-slate-600 border border-slate-200';
   };
 
+  const getStatusDateValue = (cheque) => {
+    if (!cheque) return null;
+    if (cheque.status === 'Deposited') return cheque.depositedAt;
+    if (cheque.status === 'Cleared') return cheque.clearedAt;
+    return null;
+  };
+
+  const getStatusLabelWithDate = (cheque) => {
+    const statusDate = getStatusDateValue(cheque);
+    if (!statusDate) return cheque.status;
+    return `${cheque.status} (${new Date(statusDate).toLocaleDateString('en-IN')})`;
+  };
+
   if (loading && cheques.length === 0) {
     return <Loading />;
   }
@@ -894,6 +912,26 @@ const ChequeManagement = () => {
               <option value="Cancelled">Cancelled</option>
             </select>
           </div>
+
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Status Date From</label>
+            <input
+              type="date"
+              value={filters.statusDateFrom}
+              onChange={(e) => handleFilterChange('statusDateFrom', e.target.value)}
+              className="w-full border border-slate-200 rounded-lg px-1.5 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Status Date To</label>
+            <input
+              type="date"
+              value={filters.statusDateTo}
+              onChange={(e) => handleFilterChange('statusDateTo', e.target.value)}
+              className="w-full border border-slate-200 rounded-lg px-1.5 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+            />
+          </div>
           
           <div>
             <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Bank Name</label>
@@ -962,6 +1000,8 @@ const ChequeManagement = () => {
                 submitStartDate: '',
                 submitEndDate: '',
                 status: '',
+                statusDateFrom: '',
+                statusDateTo: '',
                 bankName: '',
                 customerName: '',
                 driverId: '',
@@ -1124,7 +1164,7 @@ const ChequeManagement = () => {
                       </td>
                       <td className="px-3 py-2 text-center border-r border-slate-200">
                         <span className={`px-2 py-0.5 text-[10px] font-bold rounded-full ${getStatusColor(cheque.status)}`}>
-                          {cheque.status}
+                          {getStatusLabelWithDate(cheque)}
                         </span>
                       </td>
                       <td className="px-3 py-2 text-sm text-slate-700 border-r border-slate-200">
@@ -1218,7 +1258,7 @@ const ChequeManagement = () => {
                           <td className="px-3 py-1.5 text-center border-r border-slate-200">
                             {recovery.bounceRecoveryMethod === 'Cheque' ? (
                               <span className={`px-2 py-0.5 text-[10px] font-bold rounded-full ${getStatusColor(recovery.status)}`}>
-                                {recovery.status}
+                                {getStatusLabelWithDate(recovery)}
                               </span>
                             ) : (
                               <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-green-100 text-green-700">
@@ -1578,7 +1618,7 @@ const ChequeManagement = () => {
                                     recovery.status === 'Bounced' ? 'bg-red-50 text-red-700 border-red-200' :
                                     'bg-gray-50 text-gray-700 border-gray-200'
                                   }`}>
-                                    {recovery.status}
+                                    {getStatusLabelWithDate(recovery)}
                                   </span>
                                   {recovery.bounceRecoveryMethod === 'Cheque' && (recovery.status === 'Pending' || recovery.status === 'Deposited') && (
                                     <button
@@ -1682,7 +1722,7 @@ const ChequeManagement = () => {
                                       subRecovery.status === 'Bounced' ? 'bg-red-50 text-red-700 border-red-200' :
                                       'bg-gray-50 text-gray-700 border-gray-200'
                                     }`}>
-                                      {subRecovery.status}
+                                      {getStatusLabelWithDate(subRecovery)}
                                     </span>
                                     {subRecovery.bounceRecoveryMethod === 'Cheque' && (subRecovery.status === 'Pending' || subRecovery.status === 'Deposited') && (
                                       <button
@@ -1788,7 +1828,7 @@ const ChequeManagement = () => {
                               {cheque.retailerName || cheque.retailerId?.name || 'N/A'}
                             </h4>
                             <span className={`px-2 py-1 text-xs font-semibold rounded-full ${getStatusColor(cheque.status)}`}>
-                              {cheque.status}
+                              {getStatusLabelWithDate(cheque)}
                             </span>
                             {cheque.billReference && (
                               <span className="ml-2 text-xs bg-slate-50 text-slate-700 px-2 py-0.5 border border-slate-200 rounded">
@@ -1869,7 +1909,7 @@ const ChequeManagement = () => {
                                         Recovery {recovery.bounceRecoveryMethod}
                                       </span>
                                       <span className={`px-2 py-0.5 text-xs font-bold ${getStatusColor(recovery.status)}`}>
-                                        {recovery.bounceRecoveryMethod !== 'Cheque' ? 'Received' : recovery.status}
+                                        {recovery.bounceRecoveryMethod !== 'Cheque' ? 'Received' : getStatusLabelWithDate(recovery)}
                                       </span>
                                     </div>
                                     <div className="text-xs text-slate-500">
@@ -1961,6 +2001,20 @@ const ChequeManagement = () => {
                   placeholder="Enter remarks..."
                 />
               </div>
+
+              {(bulkStatus === 'Deposited' || bulkStatus === 'Cleared') && (
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">
+                    Status Date
+                  </label>
+                  <input
+                    type="date"
+                    value={bulkStatusDate}
+                    onChange={(e) => setBulkStatusDate(e.target.value)}
+                    className="w-full px-3 py-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                  />
+                </div>
+              )}
               
               <div className="flex gap-2">
                 <Button
@@ -1970,7 +2024,10 @@ const ChequeManagement = () => {
                   Update
                 </Button>
                 <Button
-                  onClick={() => setShowBulkModal(false)}
+                  onClick={() => {
+                    setShowBulkModal(false);
+                    setBulkStatusDate(new Date().toLocaleDateString('en-CA'));
+                  }}
                   variant="secondary"
                   className="flex-1"
                 >
