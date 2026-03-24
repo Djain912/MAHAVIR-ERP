@@ -606,6 +606,10 @@ router.get('/invoice-report', async (req, res) => {
       endDate: req.query.endDate,
       partyType: req.query.partyType,
       search: req.query.search,
+      amountSearch: req.query.amountSearch,
+      salesmanSearch: req.query.salesmanSearch,
+      paymentStatus: req.query.paymentStatus,
+      managerSearch: req.query.managerSearch,
       salesmanId: req.query.salesmanId,
       driverId: req.query.driverId
     };
@@ -713,7 +717,8 @@ router.get('/all-entries-pdf', async (req, res) => {
         cash: entries.filter(e => e.paymentMode === 'CASH').reduce((sum, e) => sum + Math.abs(e.amount), 0),
         cheque: entries.filter(e => e.paymentMode === 'CHEQUE').reduce((sum, e) => sum + Math.abs(e.amount), 0),
         icici: entries.filter(e => e.paymentMode === 'ICICI').reduce((sum, e) => sum + Math.abs(e.amount), 0),
-        union: entries.filter(e => e.paymentMode === 'UNION').reduce((sum, e) => sum + Math.abs(e.amount), 0)
+        union: entries.filter(e => e.paymentMode === 'UNION').reduce((sum, e) => sum + Math.abs(e.amount), 0),
+        other: entries.filter(e => e.paymentMode === 'OTHER').reduce((sum, e) => sum + Math.abs(e.amount), 0)
       }
     };
 

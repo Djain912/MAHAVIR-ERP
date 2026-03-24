@@ -27,8 +27,16 @@ const ROUTE_SALESMAN_MAP = {
 /** Given an MGR/route name, return the mapped salesman name (or empty string). */
 const getMappedSalesman = (mgrName) => ROUTE_SALESMAN_MAP[(mgrName || '').toLowerCase()] || '';
 
+const getLocalISODate = (date = new Date()) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
+
 const CreditManagement = () => {
   const navigate = useNavigate();
+  const todayISO = getLocalISODate();
   const [loading, setLoading] = useState(true);
   const [creditRecords, setCreditRecords] = useState([]);
   const [summary, setSummary] = useState({
@@ -55,8 +63,8 @@ const CreditManagement = () => {
   const [invoiceReportData, setInvoiceReportData] = useState(null);
   const [invoiceReportLoading, setInvoiceReportLoading] = useState(false);
   const [invoiceFilters, setInvoiceFilters] = useState({
-    startDate: new Date().toLocaleDateString('en-CA'),
-    endDate: new Date().toLocaleDateString('en-CA'),
+    startDate: todayISO,
+    endDate: todayISO,
     partyType: '',
     search: '',
     managerSearch: '', // MGR search filter
@@ -77,8 +85,8 @@ const CreditManagement = () => {
   const [allLedgerLoading, setAllLedgerLoading] = useState(false);
   const [allLedgerPagination, setAllLedgerPagination] = useState({ page: 1, limit: 100, total: 0, pages: 0 });
   const [allLedgerFilters, setAllLedgerFilters] = useState({
-    startDate: new Date().toLocaleDateString('en-CA'),
-    endDate: new Date().toLocaleDateString('en-CA'),
+    startDate: todayISO,
+    endDate: todayISO,
     transactionType: '',
     paymentMode: '',
     customerType: '',
@@ -1033,6 +1041,8 @@ const CreditManagement = () => {
       } else if (paymentMode === 'UNION') {
         const formattedDate = new Date(bankPaymentDate).toLocaleDateString('en-IN');
         description = `Union Bank payment received for Invoice ${invoiceNumbers} (Date: ${formattedDate})`;
+      } else if (paymentMode === 'OTHER') {
+        description = `Other mode payment received for Invoice ${invoiceNumbers}`;
       }
       // Append user remarks if provided
       if (paymentRemarks.trim()) {
@@ -1827,6 +1837,7 @@ const CreditManagement = () => {
                   <option value="CHEQUE">Cheque</option>
                   <option value="ICICI">ICICI Bank</option>
                   <option value="UNION">Union Bank</option>
+                  <option value="OTHER">Other</option>
                 </select>
               </div>
               <div>
@@ -2016,6 +2027,7 @@ const CreditManagement = () => {
                                 entry.paymentMode === 'CHEQUE' ? 'bg-yellow-100 text-yellow-800' :
                                 entry.paymentMode === 'ICICI' ? 'bg-blue-100 text-blue-800' :
                                 entry.paymentMode === 'UNION' ? 'bg-purple-100 text-purple-800' :
+                                entry.paymentMode === 'OTHER' ? 'bg-slate-200 text-slate-800' :
                                 'bg-slate-100 text-slate-700'
                               }`}>
                                 {entry.paymentMode}
@@ -2337,6 +2349,7 @@ const CreditManagement = () => {
                     CHEQUE: 'bg-blue-100 text-blue-800 border-blue-300',
                     ICICI: 'bg-sky-100 text-sky-800 border-sky-300',
                     UNION: 'bg-violet-100 text-violet-800 border-violet-300',
+                    OTHER: 'bg-slate-100 text-slate-800 border-slate-300',
                     GPAY: 'bg-green-100 text-green-800 border-green-300',
                   }[mode] || 'bg-slate-100 text-slate-700 border-slate-300');
 
@@ -2679,6 +2692,7 @@ const CreditManagement = () => {
                     <option value="CHEQUE">Cheque</option>
                     <option value="ICICI">ICICI Bank</option>
                     <option value="UNION">Union Bank</option>
+                    <option value="OTHER">Other</option>
                   </select>
                 </div>
                 <div>

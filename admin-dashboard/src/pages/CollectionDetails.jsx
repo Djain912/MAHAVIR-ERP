@@ -5913,14 +5913,8 @@ const CollectionDetails = () => {
                 // Calculate preview values from source data
                 let previewSellQty = 0;
                 let previewRgbLoaded = 0;
-                const salesQty = getSalesQtyBreakdown(collection, settlementDriverStats);
-
-                if (salesQty.hasOverride) {
-                  previewSellQty = salesQty.totalNet;
-                }
-                
                 // Try from pickListItems first — sum in pcs format
-                if (!salesQty.hasOverride && collection?.driverLoadId?.pickListItems?.length > 0) {
+                if (collection?.driverLoadId?.pickListItems?.length > 0) {
                   const rgbItems = collection.driverLoadId.pickListItems.filter(item => {
                     const cat1 = (item.category1 || '').toUpperCase();
                     const cat2 = (item.category2 || '').toUpperCase();
@@ -5933,13 +5927,13 @@ const CollectionDetails = () => {
                 }
                 
                 // Fallback to pickListTotals
-                if (!salesQty.hasOverride && previewSellQty === 0) {
+                if (previewSellQty === 0) {
                   previewSellQty = collection?.driverLoadId?.pickListTotals?.rgbTotalSellQty || 0;
                   previewRgbLoaded = collection?.driverLoadId?.pickListTotals?.rgbTotalLoQty || 0;
                 }
                 
                 // Fallback to pickListId
-                if (!salesQty.hasOverride && previewSellQty === 0) {
+                if (previewSellQty === 0) {
                   previewSellQty = collection?.driverLoadId?.pickListId?.rgbTotalSellQty || 0;
                   previewRgbLoaded = collection?.driverLoadId?.pickListId?.rgbTotalLoQty || 0;
                 }

@@ -742,8 +742,8 @@ export const allocatePaymentToInvoices = async (paymentData) => {
     // allocations can be empty — entire amount goes as advance/unallocated
     const safeAllocations = Array.isArray(allocations) ? allocations : [];
     const advanceApplied = parseFloat(advanceToApply || 0); // existing advance balance consumed
-    if (!paymentMode || !['CASH', 'CHEQUE', 'ONLINE', 'ICICI', 'UNION'].includes(paymentMode)) {
-      throw new Error('Valid payment mode (CASH, CHEQUE, ICICI, UNION) is required');
+    if (!paymentMode || !['CASH', 'CHEQUE', 'ONLINE', 'ICICI', 'UNION', 'OTHER'].includes(paymentMode)) {
+      throw new Error('Valid payment mode (CASH, CHEQUE, ICICI, UNION, OTHER) is required');
     }
     if ((totalAmount || 0) < 0) {
       throw new Error('Payment amount cannot be negative');
@@ -1352,6 +1352,16 @@ export const getCustomerOutstandingInvoices = async (customerId, customerType) =
 export const getDayWiseInvoiceReport = async (filters = {}) => {
   try {
     const { startDate, endDate, partyType, search, salesmanId, driverId, managerSearch } = filters;
+
+    const getLocalStartOfDay = (dateString) => {
+      if (!dateString) return null;
+      return new Date(`${dateString}T00:00:00.000`);
+    };
+
+    const getLocalEndOfDay = (dateString) => {
+      if (!dateString) return null;
+      return new Date(`${dateString}T23:59:59.999`);
+    };
     
     // Build base query for CREDIT_GIVEN (invoice creation) entries
     // NOTE: Use $nin instead of duplicate $ne keys (JS objects override duplicate keys)
@@ -1362,11 +1372,9 @@ export const getDayWiseInvoiceReport = async (filters = {}) => {
     
     if (startDate || endDate) {
       query.createdAt = {};
-      if (startDate) query.createdAt.$gte = new Date(startDate);
+      if (startDate) query.createdAt.$gte = getLocalStartOfDay(startDate);
       if (endDate) {
-        const end = new Date(endDate);
-        end.setHours(23, 59, 59, 999);
-        query.createdAt.$lte = end;
+        query.createdAt.$lte = getLocalEndOfDay(endDate);
       }
     }
     if (partyType) query.customerType = partyType;

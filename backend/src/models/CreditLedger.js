@@ -76,7 +76,7 @@ const creditLedgerSchema = new mongoose.Schema({
   // Payment Details (for CREDIT_RECEIVED transactions)
   paymentMode: {
     type: String,
-    enum: ['CASH', 'CHEQUE', 'ONLINE', 'ICICI', 'UNION', null],
+    enum: ['CASH', 'CHEQUE', 'ONLINE', 'ICICI', 'UNION', 'OTHER', null],
     default: null
   },
   

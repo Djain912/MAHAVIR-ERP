@@ -10,6 +10,32 @@ import Wholesaler from '../models/Wholesaler.js';
 import CounterSaleCustomer from '../models/CounterSaleCustomer.js';
 import mongoose from 'mongoose';
 
+const normalizeTransactionType = (value) => {
+  if (!value || typeof value !== 'string') return value;
+  const normalized = value.trim().toLowerCase().replace(/[_\s]+/g, '_');
+
+  if (normalized === 'credit_given') return 'Credit Given';
+  if (normalized === 'payment_received' || normalized === 'credit_received') return 'Payment Received';
+  if (normalized === 'credit_adjustment') return 'Credit Adjustment';
+  if (normalized === 'discount_given') return 'Discount Given';
+  if (normalized === 'bill_cancelled') return 'bill_cancelled';
+
+  return value;
+};
+
+const normalizePaymentMethod = (value) => {
+  if (!value || typeof value !== 'string') return value;
+  const normalized = value.trim().toLowerCase().replace(/[_\s]+/g, '_');
+
+  if (normalized === 'cash') return 'Cash';
+  if (normalized === 'cheque' || normalized === 'check') return 'Cheque';
+  if (normalized === 'online' || normalized === 'upi' || normalized === 'netbanking' || normalized === 'card') return 'Online';
+  if (normalized === 'credit_adjustment') return 'Credit Adjustment';
+  if (normalized === 'adjustment') return 'Adjustment';
+
+  return value;
+};
+
 /**
  * Initialize or get credit record for a party
  */
@@ -74,29 +100,45 @@ export const addCreditTransaction = async (partyType, partyId, transactionData, 
       return null;
     }
     
+    const normalizedTransactionData = {
+      ...transactionData,
+      transactionType: normalizeTransactionType(transactionData.transactionType),
+      paymentMethod: normalizePaymentMethod(transactionData.paymentMethod)
+    };
+
     // Add transaction to history
     const transaction = {
-      ...transactionData,
+      ...normalizedTransactionData,
       createdBy: userId,
-      date: transactionData.date || new Date()
+      date: normalizedTransactionData.date || new Date()
     };
     
     creditRecord.transactions.push(transaction);
     
     // Update totals based on transaction type
-    if (transactionData.transactionType === 'Credit Given') {
-      creditRecord.totalCreditGiven += transactionData.amount;
+    if (normalizedTransactionData.transactionType === 'Credit Given') {
+      creditRecord.totalCreditGiven += normalizedTransactionData.amount;
       creditRecord.lastCreditDate = transaction.date;
-    } else if (transactionData.transactionType === 'Payment Received') {
-      creditRecord.totalPaymentReceived += transactionData.amount;
+    } else if (normalizedTransactionData.transactionType === 'Payment Received') {
+      creditRecord.totalPaymentReceived += normalizedTransactionData.amount;
       creditRecord.lastPaymentDate = transaction.date;
-    } else if (transactionData.transactionType === 'Credit Adjustment') {
+    } else if (normalizedTransactionData.transactionType === 'Credit Adjustment') {
       // Can be positive or negative
-      creditRecord.totalCreditGiven += transactionData.amount;
-    } else if (transactionData.transactionType === 'bill_cancelled') {
+      creditRecord.totalCreditGiven += normalizedTransactionData.amount;
+    } else if (normalizedTransactionData.transactionType === 'bill_cancelled' || normalizedTransactionData.transactionType === 'Bill Cancelled') {
       // Bill cancellation reduces the outstanding balance (treated as payment)
-      creditRecord.totalPaymentReceived += transactionData.amount;
+      creditRecord.totalPaymentReceived += normalizedTransactionData.amount;
       creditRecord.lastPaymentDate = transaction.date;
+    }
+
+    // Normalize legacy enum values already present in old records to avoid validation failure
+    if (Array.isArray(creditRecord.transactions)) {
+      for (const tx of creditRecord.transactions) {
+        tx.transactionType = normalizeTransactionType(tx.transactionType);
+        if (tx.paymentMethod !== undefined && tx.paymentMethod !== null) {
+          tx.paymentMethod = normalizePaymentMethod(tx.paymentMethod);
+        }
+      }
     }
     
     // Calculate days past due
@@ -117,7 +159,7 @@ export const addCreditTransaction = async (partyType, partyId, transactionData, 
     creditRecord.modifiedBy = userId;
     await creditRecord.save();
     
-    console.log(`✅ Added ${transactionData.transactionType}: ₹${transactionData.amount} for ${creditRecord.partyName}`);
+    console.log(`✅ Added ${normalizedTransactionData.transactionType}: ₹${normalizedTransactionData.amount} for ${creditRecord.partyName}`);
     return creditRecord;
   } catch (error) {
     console.error('Error adding credit transaction:', error);
