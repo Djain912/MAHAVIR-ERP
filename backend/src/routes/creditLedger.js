@@ -4,11 +4,15 @@
  */
 
 import express from 'express';
+import multer from 'multer';
+import XLSX from 'xlsx';
 import CreditLedger from '../models/CreditLedger.js';
+import CreditManagement from '../models/CreditManagement.js';
 import CashCollection from '../models/CashCollection.js';
 import Retailer from '../models/Retailer.js';
 import Wholesaler from '../models/Wholesaler.js';
 import PDFDocument from 'pdfkit';
+import { addCreditTransaction } from '../services/creditManagementService.js';
 import {
   createLedgerEntry,
   getCustomerLedger,
@@ -24,6 +28,431 @@ import {
 } from '../services/creditLedgerService.js';
 
 const router = express.Router();
+const statementUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024 }
+});
+
+const BANK_STATEMENT_IMPORT_TAG = 'BANK_STATEMENT_UI_IMPORT_V1';
+
+const normalizeText = (value) => String(value || '').replace(/\u00a0/g, ' ').trim();
+const normalizeInvoice = (value) => normalizeText(value).replace(/\s+/g, '');
+const parseNumber = (value) => {
+  const cleaned = String(value || '').replace(/[^0-9.-]/g, '');
+  const num = parseFloat(cleaned);
+  return Number.isFinite(num) ? num : 0;
+};
+
+const toDateAtISTMorningUTC = (dateText) => {
+  const normalized = normalizeText(dateText);
+  const base = normalized.split(' ')[0];
+  const slashMatch = base.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (slashMatch) {
+    const [, dd, mm, yyyy] = slashMatch;
+    return new Date(Date.UTC(Number(yyyy), Number(mm) - 1, Number(dd), 6, 0, 0));
+  }
+
+  const dotMatch = base.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
+  if (dotMatch) {
+    const [, dd, mm, yyyy] = dotMatch;
+    return new Date(Date.UTC(Number(yyyy), Number(mm) - 1, Number(dd), 6, 0, 0));
+  }
+
+  const dt = new Date(normalized);
+  if (!Number.isNaN(dt.getTime())) {
+    return new Date(Date.UTC(dt.getUTCFullYear(), dt.getUTCMonth(), dt.getUTCDate(), 6, 0, 0));
+  }
+
+  return null;
+};
+
+const normalizeHeader = (header) => normalizeText(header).toLowerCase().replace(/[^a-z0-9]/g, '');
+
+const findHeaderKey = (headers, candidates) => {
+  const normalizedMap = new Map(headers.map((h) => [normalizeHeader(h), h]));
+  for (const candidate of candidates) {
+    const key = normalizedMap.get(candidate);
+    if (key) return key;
+  }
+  return null;
+};
+
+const formatInr = (value) => `₹${Math.abs(value || 0).toLocaleString('en-IN')}`;
+
+const normalizeImportPaymentMode = (value) => {
+  const v = normalizeText(value).toUpperCase();
+  if (v === 'ICICI') return 'ICICI';
+  if (v === 'UNION' || v === 'UNION BANK') return 'UNION';
+  if (v === 'OTHER') return 'OTHER';
+  return null;
+};
+
+const findInvoiceContext = async (invoiceNumber) => {
+  return await CreditLedger.findOne({
+    invoiceNumber,
+    transactionType: 'CREDIT_GIVEN'
+  })
+    .sort({ createdAt: 1 })
+    .lean();
+};
+
+const alreadyImportedBankStatement = async (invoiceNumber, amount, date, paymentMode) => {
+  const start = new Date(date);
+  start.setUTCHours(0, 0, 0, 0);
+  const end = new Date(date);
+  end.setUTCHours(23, 59, 59, 999);
+
+  const existing = await CreditLedger.findOne({
+    invoiceNumber,
+    transactionType: 'CREDIT_RECEIVED',
+    amount: -Math.abs(amount),
+    paymentMode,
+    transactionDate: { $gte: start, $lte: end },
+    description: { $regex: BANK_STATEMENT_IMPORT_TAG, $options: 'i' }
+  }).lean();
+
+  return !!existing;
+};
+
+const applyBankStatementPayment = async (entry, context, paymentMode, remarkText) => {
+  const txDate = entry.creditReceivedDate;
+  const importDescription = `${BANK_STATEMENT_IMPORT_TAG} | ${paymentMode} | ${remarkText || '-'} | ${entry.invoiceNumber}`;
+
+  await createLedgerEntry({
+    customerId: context.customerId,
+    customerName: context.customerName,
+    customerType: context.customerType,
+    transactionType: 'CREDIT_RECEIVED',
+    amount: -Math.abs(entry.amount),
+    invoiceNumber: entry.invoiceNumber,
+    invoiceDate: context.invoiceDate || txDate,
+    paymentMode,
+    source: 'COLLECTION_BIFURCATION',
+    transactionDate: txDate,
+    createdAt: txDate,
+    description: importDescription
+  });
+
+  if (['Retailer', 'Wholesaler'].includes(context.customerType)) {
+    await addCreditTransaction(
+      context.customerType,
+      context.customerId,
+      {
+        transactionType: 'Payment Received',
+        amount: Math.abs(entry.amount),
+        paymentMethod: 'Online',
+        date: txDate,
+        remarks: `${importDescription} | StatementCustomer: ${entry.customerNameFromSheet || '-'}`
+      },
+      null
+    );
+  } else {
+    const cm = await CreditManagement.findOne({ partyId: context.customerId });
+    if (cm) {
+      cm.transactions.push({
+        transactionType: 'Payment Received',
+        amount: Math.abs(entry.amount),
+        date: txDate,
+        paymentMethod: 'Online',
+        remarks: `${importDescription} | StatementCustomer: ${entry.customerNameFromSheet || '-'}`
+      });
+      cm.totalPaymentReceived += Math.abs(entry.amount);
+      await cm.save();
+    }
+  }
+};
+
+const parseStatementRows = (buffer) => {
+  const workbook = XLSX.read(buffer, { type: 'buffer' });
+  const firstSheetName = workbook.SheetNames[0];
+  if (!firstSheetName) {
+    throw new Error('No worksheet found in uploaded file');
+  }
+
+  const sheet = workbook.Sheets[firstSheetName];
+  const grid = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '', raw: false });
+
+  let headerRowIndex = -1;
+  let headerRow = [];
+
+  for (let i = 0; i < grid.length; i += 1) {
+    const row = Array.isArray(grid[i]) ? grid[i] : [];
+    const rowHeaders = row.map((cell) => normalizeText(cell));
+    const invoiceKey = findHeaderKey(rowHeaders, ['invoice', 'invoice', 'invoice#', 'invoiceno', 'invoicenumber', 'invoiceid']);
+    const amountKey = findHeaderKey(rowHeaders, ['transactionamountinr', 'transactionamount', 'amountinr', 'amount']);
+    const crDrKey = findHeaderKey(rowHeaders, ['crdr', 'crordr', 'drcr', 'creditdebit']);
+
+    if (invoiceKey && amountKey && crDrKey) {
+      headerRowIndex = i;
+      headerRow = rowHeaders;
+      break;
+    }
+  }
+
+  if (headerRowIndex < 0) {
+    throw new Error('Required columns missing. Need Invoice #, Cr/Dr, and Transaction Amount(INR).');
+  }
+
+  const invoiceKey = findHeaderKey(headerRow, ['invoice', 'invoice#', 'invoiceno', 'invoicenumber', 'invoiceid']);
+  const customerNameKey = findHeaderKey(headerRow, ['customername', 'customer', 'outletname', 'partyname', 'shopname']);
+  const amountKey = findHeaderKey(headerRow, ['transactionamountinr', 'transactionamount', 'amountinr', 'amount']);
+  const crDrKey = findHeaderKey(headerRow, ['crdr', 'crordr', 'drcr', 'creditdebit']);
+  const txnIdKey = findHeaderKey(headerRow, ['transactionid', 'txnid', 'utr', 'refno', 'referenceno']);
+  const valueDateKey = findHeaderKey(headerRow, ['valuedate', 'value', 'txndate', 'txnposteddate', 'posteddate']);
+
+  const dataRows = grid.slice(headerRowIndex + 1);
+
+  return dataRows
+    .map((row, index) => {
+      const rowObj = {};
+      headerRow.forEach((header, colIndex) => {
+        if (!header) return;
+        rowObj[header] = row[colIndex];
+      });
+
+      return {
+        rowNumber: headerRowIndex + index + 2,
+        invoiceNumber: normalizeInvoice(rowObj[invoiceKey]),
+        customerNameFromSheet: normalizeText(rowObj[customerNameKey]),
+        amount: parseNumber(rowObj[amountKey]),
+        crDr: normalizeText(rowObj[crDrKey]).toUpperCase(),
+        transactionId: normalizeText(rowObj[txnIdKey]),
+        valueDateText: normalizeText(rowObj[valueDateKey])
+      };
+    })
+    .filter((row) => row.invoiceNumber || row.customerNameFromSheet || row.amount > 0 || row.crDr);
+};
+
+/**
+ * @route   POST /api/credit-ledger/import-bank-statement/preview
+ * @desc    Parse bank statement and show mapping preview for credit received import
+ * @access  Private
+ */
+router.post('/import-bank-statement/preview', statementUpload.single('statement'), async (req, res) => {
+  try {
+    if (!req.file?.buffer) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please upload a statement file (.xlsx/.xls/.csv)'
+      });
+    }
+
+    const paymentMode = normalizeImportPaymentMode(req.body.paymentMode);
+    if (!paymentMode) {
+      return res.status(400).json({
+        success: false,
+        message: 'paymentMode must be ICICI, UNION, or OTHER'
+      });
+    }
+
+    const creditReceivedDate = toDateAtISTMorningUTC(req.body.creditReceivedDate);
+    if (!creditReceivedDate) {
+      return res.status(400).json({
+        success: false,
+        message: 'Valid creditReceivedDate is required (YYYY-MM-DD)'
+      });
+    }
+
+    const remark = normalizeText(req.body.remark);
+    const parsedRows = parseStatementRows(req.file.buffer);
+
+    const summary = {
+      totalRows: parsedRows.length,
+      nonCreditRowsSkipped: 0,
+      invalidRowsSkipped: 0,
+      readyToImport: 0,
+      duplicates: 0,
+      notFound: 0,
+      customerNameMismatches: 0,
+      totalImportAmount: 0
+    };
+
+    const previewRows = [];
+
+    for (const row of parsedRows) {
+      if (row.crDr !== 'CR') {
+        summary.nonCreditRowsSkipped += 1;
+        previewRows.push({ ...row, status: 'SKIPPED', reason: 'Not a CR row' });
+        continue;
+      }
+
+      if (!row.invoiceNumber || row.amount <= 0) {
+        summary.invalidRowsSkipped += 1;
+        previewRows.push({ ...row, status: 'SKIPPED', reason: 'Invoice or amount invalid' });
+        continue;
+      }
+
+      const context = await findInvoiceContext(row.invoiceNumber);
+      if (!context) {
+        summary.notFound += 1;
+        previewRows.push({ ...row, status: 'NOT_FOUND', reason: 'Invoice not found in CREDIT_GIVEN ledger' });
+        continue;
+      }
+
+      const duplicate = await alreadyImportedBankStatement(row.invoiceNumber, row.amount, creditReceivedDate, paymentMode);
+      if (duplicate) {
+        summary.duplicates += 1;
+        previewRows.push({
+          ...row,
+          status: 'DUPLICATE',
+          reason: 'Already imported with same invoice/amount/date/mode',
+          mappedCustomerName: context.customerName,
+          mappedCustomerType: context.customerType
+        });
+        continue;
+      }
+
+      const nameMismatch = row.customerNameFromSheet && context.customerName
+        ? normalizeText(row.customerNameFromSheet).toLowerCase() !== normalizeText(context.customerName).toLowerCase()
+        : false;
+
+      if (nameMismatch) {
+        summary.customerNameMismatches += 1;
+      }
+
+      summary.readyToImport += 1;
+      summary.totalImportAmount += Math.abs(row.amount);
+
+      previewRows.push({
+        ...row,
+        status: 'READY',
+        reason: nameMismatch ? 'Invoice matched, customer name mismatch (allowed)' : 'Ready to import',
+        mappedCustomerId: context.customerId,
+        mappedCustomerName: context.customerName,
+        mappedCustomerType: context.customerType,
+        customerNameMismatch: nameMismatch
+      });
+    }
+
+    res.json({
+      success: true,
+      data: {
+        paymentMode,
+        creditReceivedDate: creditReceivedDate.toISOString(),
+        remark,
+        summary,
+        previewRows,
+        previewMeta: {
+          importTag: BANK_STATEMENT_IMPORT_TAG,
+          fileName: req.file.originalname,
+          detectedAt: new Date().toISOString()
+        }
+      }
+    });
+  } catch (error) {
+    console.error('Error previewing bank statement import:', error);
+    res.status(500).json({
+      success: false,
+      message: error.message
+    });
+  }
+});
+
+/**
+ * @route   POST /api/credit-ledger/import-bank-statement/confirm
+ * @desc    Confirm bank statement mapping and create CREDIT_RECEIVED entries
+ * @access  Private
+ */
+router.post('/import-bank-statement/confirm', async (req, res) => {
+  try {
+    const paymentMode = normalizeImportPaymentMode(req.body.paymentMode);
+    const creditReceivedDate = toDateAtISTMorningUTC(req.body.creditReceivedDate);
+    const remark = normalizeText(req.body.remark);
+    const selectedRows = Array.isArray(req.body.rows) ? req.body.rows : [];
+
+    if (!paymentMode) {
+      return res.status(400).json({
+        success: false,
+        message: 'paymentMode must be ICICI, UNION, or OTHER'
+      });
+    }
+
+    if (!creditReceivedDate) {
+      return res.status(400).json({
+        success: false,
+        message: 'Valid creditReceivedDate is required (YYYY-MM-DD)'
+      });
+    }
+
+    if (!selectedRows.length) {
+      return res.status(400).json({
+        success: false,
+        message: 'No rows selected for import'
+      });
+    }
+
+    const summary = {
+      requestedRows: selectedRows.length,
+      imported: 0,
+      duplicates: 0,
+      notFound: 0,
+      errors: [],
+      importedInvoices: [],
+      totalImportedAmount: 0
+    };
+
+    for (const row of selectedRows) {
+      const invoiceNumber = normalizeInvoice(row.invoiceNumber);
+      const amount = parseNumber(row.amount);
+      const customerNameFromSheet = normalizeText(row.customerNameFromSheet || row.customerName || '');
+
+      if (!invoiceNumber || amount <= 0) {
+        summary.errors.push({
+          invoiceNumber,
+          error: 'Invalid invoice/amount in selected row'
+        });
+        continue;
+      }
+
+      try {
+        const context = await findInvoiceContext(invoiceNumber);
+        if (!context) {
+          summary.notFound += 1;
+          continue;
+        }
+
+        const duplicate = await alreadyImportedBankStatement(invoiceNumber, amount, creditReceivedDate, paymentMode);
+        if (duplicate) {
+          summary.duplicates += 1;
+          continue;
+        }
+
+        await applyBankStatementPayment({
+          invoiceNumber,
+          amount,
+          creditReceivedDate,
+          customerNameFromSheet
+        }, context, paymentMode, remark);
+
+        summary.imported += 1;
+        summary.totalImportedAmount += Math.abs(amount);
+        summary.importedInvoices.push({
+          invoiceNumber,
+          customerName: context.customerName,
+          amount,
+          date: creditReceivedDate.toISOString().slice(0, 10)
+        });
+      } catch (rowError) {
+        summary.errors.push({
+          invoiceNumber,
+          error: rowError.message
+        });
+      }
+    }
+
+    res.json({
+      success: true,
+      message: `Imported ${summary.imported} invoices (${formatInr(summary.totalImportedAmount)})`,
+      data: summary
+    });
+  } catch (error) {
+    console.error('Error confirming bank statement import:', error);
+    res.status(500).json({
+      success: false,
+      message: error.message
+    });
+  }
+});
 
 /**
  * @route   POST /api/credit-ledger/entry

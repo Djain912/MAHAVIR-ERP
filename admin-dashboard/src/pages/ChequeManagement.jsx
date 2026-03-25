@@ -60,6 +60,10 @@ const ChequeManagement = () => {
   const [selectedCheques, setSelectedCheques] = useState(new Set());
   const [selectAll, setSelectAll] = useState(false);
 
+  const selectedChequesTotalAmount = cheques
+    .filter((cheque) => selectedCheques.has(cheque._id))
+    .reduce((sum, cheque) => sum + Number(cheque.amount || 0), 0);
+
   // Bulk update modal
   const [showBulkModal, setShowBulkModal] = useState(false);
   const [bulkStatus, setBulkStatus] = useState('Cleared');
@@ -856,54 +860,54 @@ const ChequeManagement = () => {
 
       {/* Show filters only for list view */}
       {viewMode === 'list' && (
-      <div className="bg-white border border-slate-200 rounded-lg shadow-sm p-2 mb-2">
-        <div className="grid grid-cols-4 gap-2">
+      <div className="bg-white border border-slate-200 rounded-lg shadow-sm p-1.5 mb-2">
+        <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8 gap-1.5">
           <div>
-            <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Cheque Date From</label>
+            <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Cheque Date From</label>
             <input
               type="date"
               value={filters.startDate}
               onChange={(e) => handleFilterChange('startDate', e.target.value)}
-              className="w-full border border-slate-200 rounded-lg px-1.5 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+              className="w-full border border-slate-200 rounded-lg px-1.5 py-0.5 text-[11px] focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
             />
           </div>
           
           <div>
-            <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Cheque Date To</label>
+            <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Cheque Date To</label>
             <input
               type="date"
               value={filters.endDate}
               onChange={(e) => handleFilterChange('endDate', e.target.value)}
-              className="w-full border border-slate-200 rounded-lg px-1.5 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+              className="w-full border border-slate-200 rounded-lg px-1.5 py-0.5 text-[11px] focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
             />
           </div>
 
           <div>
-            <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Submit Date From</label>
+            <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Submit Date From</label>
             <input
               type="date"
               value={filters.submitStartDate}
               onChange={(e) => handleFilterChange('submitStartDate', e.target.value)}
-              className="w-full border border-slate-200 rounded-lg px-1.5 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+              className="w-full border border-slate-200 rounded-lg px-1.5 py-0.5 text-[11px] focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
             />
           </div>
 
           <div>
-            <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Submit Date To</label>
+            <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Submit Date To</label>
             <input
               type="date"
               value={filters.submitEndDate}
               onChange={(e) => handleFilterChange('submitEndDate', e.target.value)}
-              className="w-full border border-slate-200 rounded-lg px-1.5 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+              className="w-full border border-slate-200 rounded-lg px-1.5 py-0.5 text-[11px] focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
             />
           </div>
           
           <div>
-            <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Status</label>
+            <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Status</label>
             <select
               value={filters.status}
               onChange={(e) => handleFilterChange('status', e.target.value)}
-              className="w-full px-1.5 py-1 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-white"
+              className="w-full px-1.5 py-0.5 border border-slate-200 rounded-lg text-[11px] focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-white"
             >
               <option value="">All Statuses</option>
               <option value="Pending">Pending</option>
@@ -914,53 +918,53 @@ const ChequeManagement = () => {
           </div>
 
           <div>
-            <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Status Date From</label>
+            <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Status Date From</label>
             <input
               type="date"
               value={filters.statusDateFrom}
               onChange={(e) => handleFilterChange('statusDateFrom', e.target.value)}
-              className="w-full border border-slate-200 rounded-lg px-1.5 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+              className="w-full border border-slate-200 rounded-lg px-1.5 py-0.5 text-[11px] focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
             />
           </div>
 
           <div>
-            <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Status Date To</label>
+            <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Status Date To</label>
             <input
               type="date"
               value={filters.statusDateTo}
               onChange={(e) => handleFilterChange('statusDateTo', e.target.value)}
-              className="w-full border border-slate-200 rounded-lg px-1.5 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+              className="w-full border border-slate-200 rounded-lg px-1.5 py-0.5 text-[11px] focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
             />
           </div>
           
           <div>
-            <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Bank Name</label>
+            <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Bank Name</label>
             <input
               type="text"
               placeholder="Search by bank..."
               value={filters.bankName}
               onChange={(e) => handleFilterChange('bankName', e.target.value)}
-              className="w-full px-1.5 py-1 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+              className="w-full px-1.5 py-0.5 border border-slate-200 rounded-lg text-[11px] focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
             />
           </div>
           
           <div>
-            <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Customer Name</label>
+            <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Customer Name</label>
             <input
               type="text"
               placeholder="Search retailer/wholesaler..."
               value={filters.customerName}
               onChange={(e) => handleFilterChange('customerName', e.target.value)}
-              className="w-full px-1.5 py-1 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+              className="w-full px-1.5 py-0.5 border border-slate-200 rounded-lg text-[11px] focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
             />
           </div>
           
           <div>
-            <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Driver</label>
+            <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Driver</label>
             <select
               value={filters.driverId}
               onChange={(e) => handleFilterChange('driverId', e.target.value)}
-              className="w-full px-1.5 py-1 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-white"
+              className="w-full px-1.5 py-0.5 border border-slate-200 rounded-lg text-[11px] focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-white"
             >
               <option value="">All Drivers</option>
               {drivers.map(d => (
@@ -970,29 +974,28 @@ const ChequeManagement = () => {
           </div>
           
           <div>
-            <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Cheque Number</label>
+            <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Cheque Number</label>
             <input
               type="text"
               placeholder="Search by number..."
               value={filters.chequeNumber}
               onChange={(e) => handleFilterChange('chequeNumber', e.target.value)}
-              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+              className="w-full px-1.5 py-0.5 border border-slate-200 rounded-lg text-[11px] focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
             />
           </div>
 
           <div>
-            <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Amount</label>
+            <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Amount</label>
             <input
               type="text"
               placeholder="Search by amount..."
               value={filters.amount}
               onChange={(e) => handleFilterChange('amount', e.target.value)}
-              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+              className="w-full px-1.5 py-0.5 border border-slate-200 rounded-lg text-[11px] focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
             />
           </div>
           
-          <div>
-            <label className="block text-[11px] font-semibold text-slate-500 mb-1 invisible">Action</label>
+          <div className="self-end">
             <button
               onClick={() => setFilters({
                 startDate: '',
@@ -1012,7 +1015,7 @@ const ChequeManagement = () => {
                 page: 1,
                 limit: 10000
               })}
-              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm text-slate-700 hover:bg-slate-50 bg-white"
+              className="w-full px-1.5 py-0.5 border border-slate-200 rounded-lg text-[11px] text-slate-700 hover:bg-slate-50 bg-white"
             >
               Clear Filters
             </button>
@@ -1027,6 +1030,8 @@ const ChequeManagement = () => {
           <div className="flex justify-between items-center">
             <div className="text-slate-700">
               <span className="font-semibold text-slate-800">{selectedCheques.size}</span> cheques selected
+              <span className="mx-2 text-slate-300">|</span>
+              Total: <span className="font-semibold text-slate-800">₹{selectedChequesTotalAmount.toLocaleString('en-IN')}</span>
             </div>
             <div className="flex gap-2">
               <Button

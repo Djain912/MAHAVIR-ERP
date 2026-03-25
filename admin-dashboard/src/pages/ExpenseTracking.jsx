@@ -7,7 +7,6 @@ import { useState, useEffect } from 'react';
 import { 
   createExpense, 
   getAllExpenses, 
-  getDailySummary,
   approveExpense,
   rejectExpense,
   deleteExpense,
@@ -59,6 +58,51 @@ const DENOMINATION_FIELDS = [
   { key: 'coin1', label: '₹1 Coins', value: 1 }
 ];
 
+const buildSummaryFromExpenses = (expenseList = []) => {
+  const summary = {
+    totalExpenses: expenseList.length,
+    totalAmount: 0,
+    byCategory: {}
+  };
+
+  const denominationsUsed = {};
+  let cashExpenseCount = 0;
+  let cashAmount = 0;
+
+  expenseList.forEach((expense) => {
+    const amount = parseFloat(expense?.amount) || 0;
+    const category = expense?.category || 'Others';
+
+    summary.totalAmount += amount;
+    if (!summary.byCategory[category]) {
+      summary.byCategory[category] = { amount: 0, count: 0 };
+    }
+    summary.byCategory[category].amount += amount;
+    summary.byCategory[category].count += 1;
+
+    if (expense?.paymentMode === 'Cash') {
+      cashExpenseCount += 1;
+      cashAmount += amount;
+
+      if (expense?.denominations && typeof expense.denominations === 'object') {
+        Object.entries(expense.denominations).forEach(([key, value]) => {
+          const numericValue = parseFloat(value) || 0;
+          if (numericValue > 0) {
+            denominationsUsed[key] = (denominationsUsed[key] || 0) + numericValue;
+          }
+        });
+      }
+    }
+  });
+
+  return {
+    summary,
+    denominationsUsed,
+    cashExpenseCount,
+    cashAmount
+  };
+};
+
 export default function ExpenseTracking() {
   const today = new Date().toISOString().split('T')[0];
   const [loading, setLoading] = useState(false);
@@ -94,7 +138,6 @@ export default function ExpenseTracking() {
 
   useEffect(() => {
     fetchExpenses();
-    fetchDailySummary();
   }, [fromDate, toDate, filterStatus, filterCategory, filterDriver]);
 
   // Fetch drivers list on mount
@@ -156,22 +199,13 @@ export default function ExpenseTracking() {
                          Array.isArray(data?.expenses) ? data.expenses :
                          Array.isArray(data?.data) ? data.data : [];
       setExpenses(expenseList);
+      setDailySummary(buildSummaryFromExpenses(expenseList));
     } catch (error) {
       console.error('Error fetching expenses:', error);
       setExpenses([]);
+      setDailySummary(buildSummaryFromExpenses([]));
     } finally {
       setLoading(false);
-    }
-  };
-
-  const fetchDailySummary = async () => {
-    try {
-      const effectiveToDate = fromDate <= toDate ? toDate : fromDate;
-      const summary = await getDailySummary(effectiveToDate);
-      console.log('Daily summary:', summary);
-      setDailySummary(summary);
-    } catch (error) {
-      console.error('Error fetching summary:', error);
     }
   };
 
@@ -261,7 +295,6 @@ export default function ExpenseTracking() {
       setShowModal(false);
       resetForm();
       fetchExpenses();
-      fetchDailySummary();
     } catch (error) {
       console.error('Error creating expense:', error);
       alert('Failed to create expense');
@@ -277,7 +310,6 @@ export default function ExpenseTracking() {
       await approveExpense(id);
       alert('Expense approved');
       fetchExpenses();
-      fetchDailySummary();
     } catch (error) {
       console.error('Error approving expense:', error);
       alert('Failed to approve expense');
@@ -292,7 +324,6 @@ export default function ExpenseTracking() {
       await rejectExpense(id, remarks);
       alert('Expense rejected');
       fetchExpenses();
-      fetchDailySummary();
     } catch (error) {
       console.error('Error rejecting expense:', error);
       alert('Failed to reject expense');
@@ -306,7 +337,6 @@ export default function ExpenseTracking() {
       await deleteExpense(id);
       alert('Expense deleted');
       fetchExpenses();
-      fetchDailySummary();
     } catch (error) {
       console.error('Error deleting expense:', error);
       alert('Failed to delete expense');
@@ -410,10 +440,7 @@ export default function ExpenseTracking() {
         <div className="border border-slate-200 rounded-lg bg-white p-2 mb-2 shadow-sm">
           <div className="flex items-center justify-between mb-1">
             <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">💸 Cash Used ({dailySummary.cashExpenseCount})</span>
-            <span className="text-[10px] font-bold text-slate-800">₹{Object.entries(dailySummary.denominationsUsed).reduce((sum, [key, count]) => {
-              const field = DENOMINATION_FIELDS.find(f => f.key === key);
-              return sum + (count * (field?.value || 0));
-            }, 0).toLocaleString('en-IN')}</span>
+            <span className="text-[10px] font-bold text-slate-800">₹{(dailySummary.cashAmount || 0).toLocaleString('en-IN')}</span>
           </div>
           <div className="flex flex-wrap gap-1">
             {DENOMINATION_FIELDS.filter(d => d.key.startsWith('note') && (dailySummary.denominationsUsed[d.key] || 0) > 0).map(field => (

@@ -2041,6 +2041,25 @@ const CollectionDetails = () => {
   };
 
   // Invoice Search handler for Credit Received (Retailer/Wholesaler)
+  const rankInvoiceSearchResult = (invoice, normalizedSearch, isNumericSearch) => {
+    const invoiceNumber = String(invoice?.invoiceNumber || '').toLowerCase();
+    const customerName = String(invoice?.customerName || '').toLowerCase();
+    const invoiceAmount = String(invoice?.invoiceAmount ?? '').toLowerCase();
+    const balanceAmount = String(invoice?.balanceAmount ?? '').toLowerCase();
+
+    if (isNumericSearch) {
+      if (balanceAmount.includes(normalizedSearch) || invoiceAmount.includes(normalizedSearch)) return 0;
+      if (invoiceNumber.includes(normalizedSearch)) return 1;
+      if (customerName.includes(normalizedSearch)) return 2;
+      return 3;
+    }
+
+    if (invoiceNumber.includes(normalizedSearch)) return 0;
+    if (customerName.includes(normalizedSearch)) return 1;
+    if (balanceAmount.includes(normalizedSearch) || invoiceAmount.includes(normalizedSearch)) return 2;
+    return 3;
+  };
+
   const handleInvoiceSearch = async (searchTerm) => {
     setInvoiceSearch(searchTerm);
     
@@ -2056,7 +2075,17 @@ const CollectionDetails = () => {
       
       if (response.success && response.data) {
         console.log('[InvoiceSearch] Found:', response.data.length, 'invoices');
-        setInvoiceSearchResults(response.data);
+        const normalizedSearch = searchTerm.trim().toLowerCase();
+        const isNumericSearch = /^\d+(\.\d+)?$/.test(normalizedSearch);
+
+        const prioritizedResults = [...response.data].sort((a, b) => {
+          const rankA = rankInvoiceSearchResult(a, normalizedSearch, isNumericSearch);
+          const rankB = rankInvoiceSearchResult(b, normalizedSearch, isNumericSearch);
+          if (rankA !== rankB) return rankA - rankB;
+          return String(a?.invoiceNumber || '').localeCompare(String(b?.invoiceNumber || ''));
+        });
+
+        setInvoiceSearchResults(prioritizedResults);
         setShowInvoiceDropdown(true);
         setSelectedInvoiceIndex(0);
       } else {

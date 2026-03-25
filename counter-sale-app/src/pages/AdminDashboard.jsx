@@ -88,6 +88,12 @@ const AdminDashboard = ({ admin, onLogout }) => {
     return { label: 'Pending', bg: 'bg-amber-500', icon: '○' };
   };
 
+  const formatItemCount = (value) => {
+    const numericValue = Number(value) || 0;
+    const roundedValue = Math.round(numericValue * 100) / 100;
+    return Number.isInteger(roundedValue) ? String(roundedValue) : roundedValue.toFixed(2);
+  };
+
   return (
     <div className="min-h-screen bg-gray-50">
       {/* Compact Header */}
@@ -221,7 +227,7 @@ const AdminDashboard = ({ admin, onLogout }) => {
                         </span>
                       </div>
                       {order.totalAmount > 0 && (
-                        <span className="font-bold text-gray-900">₹{order.totalAmount.toFixed(0)}</span>
+                        <span className="font-bold text-gray-900">₹{Number(order.totalAmount || 0).toFixed(2)}</span>
                       )}
                     </div>
 
@@ -233,7 +239,7 @@ const AdminDashboard = ({ admin, onLogout }) => {
                         <span className="text-gray-500 flex-shrink-0">{order.customerPhone}</span>
                       </div>
                       <span className="text-xs text-gray-400 flex-shrink-0 ml-2">
-                        {totalItems} items
+                        {formatItemCount(totalItems)} items
                       </span>
                     </div>
 

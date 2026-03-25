@@ -3,7 +3,7 @@
  * On-the-spot sales to wholesalers and walk-in customers
  */
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import {
   createCounterSale,
   getAllCounterSales,
@@ -53,7 +53,7 @@ export default function CounterSales() {
   const [showModal, setShowModal] = useState(false);
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
   const [activeTab, setActiveTab] = useState('orders'); // 'orders' or 'sales'
-  const [orderFilter, setOrderFilter] = useState({ status: '', paymentStatus: '', whoCreated: '', startDate: '', endDate: '' });
+  const [orderFilter, setOrderFilter] = useState({ status: '', paymentStatus: '', whoCreated: '', startDate: '', endDate: '', search: '' });
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [showApproveModal, setShowApproveModal] = useState(false);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
@@ -135,6 +135,25 @@ export default function CounterSales() {
       setLoading(false);
     }
   };
+
+  const filteredOrders = useMemo(() => {
+    const search = (orderFilter.search || '').trim().toLowerCase();
+    if (!search) return orders;
+
+    return orders.filter((order) => {
+      const amountText = String(order.totalAmount ?? '').toLowerCase();
+      const orderNumberText = String(order.orderNumber || order.invoiceNumber || '').toLowerCase();
+      const outletNameText = String(
+        order.outletName || order.customerName || order.shopName || order.storeName || ''
+      ).toLowerCase();
+
+      return (
+        amountText.includes(search) ||
+        orderNumberText.includes(search) ||
+        outletNameText.includes(search)
+      );
+    });
+  }, [orders, orderFilter.search]);
 
   const fetchSales = async () => {
     try {
@@ -640,7 +659,17 @@ export default function CounterSales() {
       {activeTab === 'orders' && (
         <>
           {/* Order Filters */}
-          <div className="bg-white border border-slate-200 rounded-lg shadow-sm p-3 grid grid-cols-2 md:grid-cols-8 gap-2 items-end">
+          <div className="bg-white border border-slate-200 rounded-lg shadow-sm p-3 grid grid-cols-2 md:grid-cols-9 gap-2 items-end">
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Search</label>
+              <input
+                type="text"
+                value={orderFilter.search}
+                onChange={(e) => setOrderFilter({ ...orderFilter, search: e.target.value })}
+                placeholder="Amount / Invoice # / Outlet"
+                className="w-full px-1.5 py-1 text-[11px] border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-white"
+              />
+            </div>
             <div>
               <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Status</label>
               <select
@@ -704,7 +733,7 @@ export default function CounterSales() {
             </div>
             <div className="flex gap-1 items-end">
               <button
-                onClick={() => setOrderFilter({ status: '', paymentStatus: '', whoCreated: '', startDate: '', endDate: '' })}
+                onClick={() => setOrderFilter({ status: '', paymentStatus: '', whoCreated: '', startDate: '', endDate: '', search: '' })}
                 className="px-2 py-1 text-[11px] text-slate-600 border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors shadow-sm"
               >
                 Clear
@@ -736,14 +765,14 @@ export default function CounterSales() {
                   </tr>
                 </thead>
                 <tbody className="bg-white">
-                  {orders.length === 0 ? (
+                  {filteredOrders.length === 0 ? (
                     <tr>
                       <td colSpan="9" className="px-2 py-4 text-center text-gray-500 text-[11px]">
                         No orders found
                       </td>
                     </tr>
                   ) : (
-                    orders.map((order, index) => (
+                    filteredOrders.map((order, index) => (
                       <tr key={order._id} className={`border-b border-slate-100 ${index % 2 === 0 ? 'bg-white' : 'bg-slate-50/50'} hover:bg-indigo-50/40`}>
                         <td className="px-2 py-1 whitespace-nowrap text-[11px] font-bold text-black">
                           {order.orderNumber}

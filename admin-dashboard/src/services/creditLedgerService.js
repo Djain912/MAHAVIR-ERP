@@ -137,6 +137,39 @@ export const getDayWiseInvoiceReport = async (filters = {}) => {
 };
 
 /**
+ * Upload bank statement and get invoice mapping preview
+ */
+export const previewBankStatementImport = async ({ file, creditReceivedDate, paymentMode, remark }) => {
+  const formData = new FormData();
+  formData.append('statement', file);
+  formData.append('creditReceivedDate', creditReceivedDate);
+  formData.append('paymentMode', paymentMode);
+  formData.append('remark', remark || '');
+
+  const response = await api.post(`${CREDIT_LEDGER_API}/import-bank-statement/preview`, formData, {
+    headers: {
+      'Content-Type': 'multipart/form-data'
+    }
+  });
+
+  return response.data;
+};
+
+/**
+ * Confirm and apply selected preview rows
+ */
+export const confirmBankStatementImport = async ({ rows, creditReceivedDate, paymentMode, remark }) => {
+  const response = await api.post(`${CREDIT_LEDGER_API}/import-bank-statement/confirm`, {
+    rows,
+    creditReceivedDate,
+    paymentMode,
+    remark: remark || ''
+  });
+
+  return response.data;
+};
+
+/**
  * Search invoices by invoice number or customer name
  * Used for Credit Received allocation in Collection Details
  * @param {string} search - Search term (invoice number or customer name)
@@ -231,6 +264,8 @@ export default {
   getCustomerOutstandingInvoices,
   allocatePaymentToInvoices,
   getDayWiseInvoiceReport,
+  previewBankStatementImport,
+  confirmBankStatementImport,
   searchInvoices,
   getAllLedgerEntries,
   deleteLedgerEntry,

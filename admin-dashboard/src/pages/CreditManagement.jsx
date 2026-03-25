@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import api from '../services/api';
 import * as XLSX from 'xlsx';
 import { toast } from 'react-toastify';
-import { getCustomerLedger, getOutstandingInvoices, getPaidInvoices, getCustomerOutstandingInvoices, allocatePaymentToInvoices, getDayWiseInvoiceReport, getInvoiceDetails, getAllLedgerEntries, downloadAllLedgerPDF, deleteLedgerEntry, deletePaymentGroup } from '../services/creditLedgerService';
+import { getCustomerLedger, getOutstandingInvoices, getPaidInvoices, getCustomerOutstandingInvoices, allocatePaymentToInvoices, getDayWiseInvoiceReport, getInvoiceDetails, getAllLedgerEntries, downloadAllLedgerPDF, deleteLedgerEntry, deletePaymentGroup, previewBankStatementImport, confirmBankStatementImport } from '../services/creditLedgerService';
 
 // ── MGR (Route) → Salesman mapping ──────────────────────────────────────────
 // Keys are lowercase MGR/route names for case-insensitive lookup.
@@ -73,6 +73,16 @@ const CreditManagement = () => {
     paymentStatus: '' // 'outstanding' | 'paid' | '' (all)
   });
   const [invoiceViewMode, setInvoiceViewMode] = useState('all'); // 'all' | 'daywise'
+  const [statementFile, setStatementFile] = useState(null);
+  const [statementImportForm, setStatementImportForm] = useState({
+    creditReceivedDate: todayISO,
+    paymentMode: 'ICICI',
+    remark: ''
+  });
+  const [statementPreview, setStatementPreview] = useState(null);
+  const [statementPreviewOpen, setStatementPreviewOpen] = useState(false);
+  const [statementPreviewLoading, setStatementPreviewLoading] = useState(false);
+  const [statementConfirmLoading, setStatementConfirmLoading] = useState(false);
   // Invoice Edit Modal
   const [invoiceEditModal, setInvoiceEditModal] = useState(null); // null | { inv, form: {...} }
   const [invoiceEditSaving, setInvoiceEditSaving] = useState(false);
@@ -177,14 +187,14 @@ const CreditManagement = () => {
 
   // Lock background scroll whenever any modal is open
   useEffect(() => {
-    const anyModalOpen = showInvoiceLedgerModal || showTransactionModal || showPaymentModal;
+    const anyModalOpen = showInvoiceLedgerModal || showTransactionModal || showPaymentModal || statementPreviewOpen;
     if (anyModalOpen) {
       document.body.style.overflow = 'hidden';
     } else {
       document.body.style.overflow = '';
     }
     return () => { document.body.style.overflow = ''; };
-  }, [showInvoiceLedgerModal, showTransactionModal, showPaymentModal]);
+  }, [showInvoiceLedgerModal, showTransactionModal, showPaymentModal, statementPreviewOpen]);
 
   // Re-fetch party-wise data when filters change (only if already visible or preloaded)
   useEffect(() => {
@@ -345,6 +355,89 @@ const CreditManagement = () => {
       toast.error('Failed to load invoice report');
     } finally {
       setInvoiceReportLoading(false);
+    }
+  };
+
+  const handlePreviewStatementImport = async () => {
+    if (!statementFile) {
+      toast.error('Please choose a statement file first');
+      return;
+    }
+
+    if (!statementImportForm.creditReceivedDate) {
+      toast.error('Please select Credit Received Date');
+      return;
+    }
+
+    try {
+      setStatementPreviewLoading(true);
+      const result = await previewBankStatementImport({
+        file: statementFile,
+        creditReceivedDate: statementImportForm.creditReceivedDate,
+        paymentMode: statementImportForm.paymentMode,
+        remark: statementImportForm.remark
+      });
+
+      if (result.success) {
+        setStatementPreview(result.data);
+        setStatementPreviewOpen(true);
+        toast.success(`Preview ready: ${result.data.summary.readyToImport} row(s) ready`);
+      }
+    } catch (error) {
+      console.error('[StatementImport Preview] Error:', error);
+      toast.error(error.response?.data?.message || 'Failed to generate preview');
+    } finally {
+      setStatementPreviewLoading(false);
+    }
+  };
+
+  const handleConfirmStatementImport = async () => {
+    const readyRows = (statementPreview?.previewRows || []).filter((row) => row.status === 'READY');
+    if (!readyRows.length) {
+      toast.error('No READY rows to import');
+      return;
+    }
+
+    const proceed = window.confirm(`Import ${readyRows.length} mapped row(s) now?`);
+    if (!proceed) return;
+
+    try {
+      setStatementConfirmLoading(true);
+
+      const result = await confirmBankStatementImport({
+        rows: readyRows.map((row) => ({
+          invoiceNumber: row.invoiceNumber,
+          amount: row.amount,
+          customerNameFromSheet: row.customerNameFromSheet,
+          rowNumber: row.rowNumber
+        })),
+        creditReceivedDate: statementImportForm.creditReceivedDate,
+        paymentMode: statementImportForm.paymentMode,
+        remark: statementImportForm.remark
+      });
+
+      if (result.success) {
+        const imported = result.data?.imported || 0;
+        const duplicates = result.data?.duplicates || 0;
+        const notFound = result.data?.notFound || 0;
+        const errors = result.data?.errors?.length || 0;
+
+        toast.success(`Import done. Imported: ${imported}, Duplicates: ${duplicates}, Not Found: ${notFound}, Errors: ${errors}`);
+
+        setStatementPreviewOpen(false);
+        setStatementPreview(null);
+        setStatementFile(null);
+
+        await fetchInvoiceReport();
+        if (mainTab === 'allLedger') {
+          await fetchAllLedgerEntries(1);
+        }
+      }
+    } catch (error) {
+      console.error('[StatementImport Confirm] Error:', error);
+      toast.error(error.response?.data?.message || 'Failed to confirm import');
+    } finally {
+      setStatementConfirmLoading(false);
     }
   };
 
@@ -1298,6 +1391,70 @@ const CreditManagement = () => {
             </div>
           )}
 
+          {/* Bank Statement Import (Preview + Confirm) */}
+          <div className="bg-white border border-slate-200 rounded-lg p-2 mb-2 shadow-sm">
+            <div className="grid grid-cols-12 gap-2 items-end">
+              <div className="col-span-3">
+                <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Statement File</label>
+                <input
+                  type="file"
+                  accept=".xlsx,.xls,.csv"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0] || null;
+                    setStatementFile(file);
+                    setStatementPreview(null);
+                  }}
+                  className="w-full border border-slate-200 rounded-lg px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                />
+              </div>
+              <div className="col-span-2">
+                <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Credit Received Date</label>
+                <input
+                  type="date"
+                  value={statementImportForm.creditReceivedDate}
+                  onChange={(e) => setStatementImportForm({ ...statementImportForm, creditReceivedDate: e.target.value })}
+                  className="w-full border border-slate-200 rounded-lg px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                />
+              </div>
+              <div className="col-span-2">
+                <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Payment Mode</label>
+                <select
+                  value={statementImportForm.paymentMode}
+                  onChange={(e) => setStatementImportForm({ ...statementImportForm, paymentMode: e.target.value })}
+                  className="w-full border border-slate-200 rounded-lg px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                >
+                  <option value="ICICI">ICICI Bank</option>
+                  <option value="UNION">Union Bank</option>
+                  <option value="OTHER">Other</option>
+                </select>
+              </div>
+              <div className="col-span-3">
+                <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Remark</label>
+                <input
+                  type="text"
+                  value={statementImportForm.remark}
+                  onChange={(e) => setStatementImportForm({ ...statementImportForm, remark: e.target.value })}
+                  placeholder="Optional remark"
+                  className="w-full border border-slate-200 rounded-lg px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                />
+              </div>
+              <div className="col-span-2 flex gap-1">
+                <button
+                  onClick={handlePreviewStatementImport}
+                  disabled={statementPreviewLoading || !statementFile}
+                  className="w-full px-2 py-1 bg-indigo-600 text-white text-[11px] font-bold hover:bg-indigo-700 disabled:opacity-50 rounded-lg shadow-sm border border-indigo-700"
+                >
+                  {statementPreviewLoading ? 'Previewing...' : 'Preview Import'}
+                </button>
+              </div>
+            </div>
+            {statementFile && (
+              <p className="mt-1 text-[11px] text-slate-500">
+                Selected file: <span className="font-semibold text-slate-700">{statementFile.name}</span>
+              </p>
+            )}
+          </div>
+
           {/* Download Excel Button */}
           {invoiceReportData?.invoices && filteredInvoices.length > 0 && (
             <div className="flex justify-end mb-2">
@@ -2081,6 +2238,95 @@ const CreditManagement = () => {
                 </table>
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Bank Statement Preview Modal */}
+      {statementPreviewOpen && statementPreview && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white border border-slate-200 rounded-lg max-w-7xl w-full max-h-[90vh] overflow-hidden shadow-sm flex flex-col">
+            <div className="bg-gradient-to-r from-slate-50 to-slate-100 border-b border-slate-200 p-3 flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-bold text-slate-800">Bank Statement Mapping Preview</h3>
+                <p className="text-[11px] text-slate-500">
+                  Date: {new Date(statementPreview.creditReceivedDate).toLocaleDateString('en-IN')} • Mode: {statementPreview.paymentMode}
+                </p>
+              </div>
+              <button
+                onClick={() => setStatementPreviewOpen(false)}
+                className="text-slate-500 hover:text-slate-700 text-xl font-bold"
+              >
+                ×
+              </button>
+            </div>
+
+            <div className="p-3 border-b border-slate-200 bg-slate-50 grid grid-cols-7 gap-2 text-[11px]">
+              <div className="bg-white border border-slate-200 rounded p-2"><strong>Total:</strong> {statementPreview.summary.totalRows}</div>
+              <div className="bg-white border border-slate-200 rounded p-2"><strong>Ready:</strong> {statementPreview.summary.readyToImport}</div>
+              <div className="bg-white border border-slate-200 rounded p-2"><strong>Duplicates:</strong> {statementPreview.summary.duplicates}</div>
+              <div className="bg-white border border-slate-200 rounded p-2"><strong>Not Found:</strong> {statementPreview.summary.notFound}</div>
+              <div className="bg-white border border-slate-200 rounded p-2"><strong>CR Skipped:</strong> {statementPreview.summary.nonCreditRowsSkipped}</div>
+              <div className="bg-white border border-slate-200 rounded p-2"><strong>Invalid:</strong> {statementPreview.summary.invalidRowsSkipped}</div>
+              <div className="bg-white border border-slate-200 rounded p-2"><strong>Amount:</strong> ₹{(statementPreview.summary.totalImportAmount || 0).toLocaleString('en-IN')}</div>
+            </div>
+
+            <div className="overflow-auto flex-1">
+              <table className="w-full text-[11px]">
+                <thead className="bg-gradient-to-r from-slate-50 to-slate-100 border-b-2 border-slate-200 sticky top-0">
+                  <tr>
+                    <th className="px-2 py-1.5 text-left">Row</th>
+                    <th className="px-2 py-1.5 text-left">Invoice</th>
+                    <th className="px-2 py-1.5 text-left">Sheet Customer</th>
+                    <th className="px-2 py-1.5 text-left">Mapped Customer</th>
+                    <th className="px-2 py-1.5 text-right">Amount</th>
+                    <th className="px-2 py-1.5 text-center">Status</th>
+                    <th className="px-2 py-1.5 text-left">Reason</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {statementPreview.previewRows?.map((row, idx) => (
+                    <tr key={`${row.invoiceNumber}-${row.rowNumber}-${idx}`} className={`${idx % 2 === 0 ? 'bg-white' : 'bg-slate-50'} border-b border-slate-200`}>
+                      <td className="px-2 py-1.5">{row.rowNumber}</td>
+                      <td className="px-2 py-1.5 font-mono text-blue-700">{row.invoiceNumber || '-'}</td>
+                      <td className="px-2 py-1.5">{row.customerNameFromSheet || '-'}</td>
+                      <td className="px-2 py-1.5">{row.mappedCustomerName || '-'}</td>
+                      <td className="px-2 py-1.5 text-right font-bold">₹{Math.abs(row.amount || 0).toLocaleString('en-IN')}</td>
+                      <td className="px-2 py-1.5 text-center">
+                        <span className={`px-1.5 py-0.5 text-[10px] font-bold ${
+                          row.status === 'READY'
+                            ? 'bg-green-100 text-green-800'
+                            : row.status === 'DUPLICATE'
+                              ? 'bg-yellow-100 text-yellow-800'
+                              : row.status === 'NOT_FOUND'
+                                ? 'bg-red-100 text-red-800'
+                                : 'bg-slate-100 text-slate-700'
+                        }`}>
+                          {row.status}
+                        </span>
+                      </td>
+                      <td className="px-2 py-1.5 text-slate-600">{row.reason || '-'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="p-3 border-t border-slate-200 bg-slate-50 flex justify-end gap-2">
+              <button
+                onClick={() => setStatementPreviewOpen(false)}
+                className="px-3 py-1.5 bg-white border border-slate-200 text-slate-700 text-xs font-bold rounded-lg"
+              >
+                Close
+              </button>
+              <button
+                onClick={handleConfirmStatementImport}
+                disabled={statementConfirmLoading || (statementPreview.summary.readyToImport || 0) === 0}
+                className="px-3 py-1.5 bg-indigo-600 text-white text-xs font-bold rounded-lg border border-indigo-700 disabled:opacity-50"
+              >
+                {statementConfirmLoading ? 'Importing...' : `Confirm Import (${statementPreview.summary.readyToImport || 0})`}
+              </button>
+            </div>
           </div>
         </div>
       )}

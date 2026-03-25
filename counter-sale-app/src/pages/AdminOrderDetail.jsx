@@ -737,7 +737,8 @@ const AdminOrderDetail = ({ admin }) => {
                       <label className="block text-[10px] text-gray-500 mb-0.5">Price ₹</label>
                       {editMode ? (
                         <input
-                          type="number"
+                          type="text"
+                          inputMode="decimal"
                           value={prices[item.productId]}
                           onChange={(e) => handlePriceChange(item.productId, e.target.value)}
                           min="0"

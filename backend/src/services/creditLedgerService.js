@@ -812,16 +812,49 @@ export const allocatePaymentToInvoices = async (paymentData) => {
     // If payment is by CASH, record to CashCollection with denominations
     if (paymentMode === 'CASH') {
       try {
+        const mergeDenominations = (existing = [], incoming = []) => {
+          const merged = [...(existing || [])].map(d => ({
+            noteValue: d.noteValue,
+            noteCount: d.noteCount || 0,
+            totalValue: d.totalValue || 0
+          }));
+
+          for (const next of incoming || []) {
+            const match = merged.find(d => d.noteValue === next.noteValue);
+            if (match) {
+              match.noteCount += next.noteCount || 0;
+              match.totalValue += next.totalValue || 0;
+            } else {
+              merged.push({
+                noteValue: next.noteValue,
+                noteCount: next.noteCount || 0,
+                totalValue: next.totalValue || 0
+              });
+            }
+          }
+
+          return merged;
+        };
+
         // Get today's date for collection
         const today = new Date();
         today.setHours(0, 0, 0, 0);
         const tomorrow = new Date(today);
         tomorrow.setDate(tomorrow.getDate() + 1);
 
-        // Find ANY cash collection for today (not just counter sale)
+        // Prefer regular daily collection (visible in Cash Collections), not credit-only collection
         let cashCollection = await CashCollection.findOne({
-          collectionDate: { $gte: today, $lt: tomorrow }
+          collectionDate: { $gte: today, $lt: tomorrow },
+          isCreditPaymentCollection: { $ne: true }
         }).sort({ createdAt: -1 }).session(session);
+
+        // Fallback to credit payment collection if regular one is not present
+        if (!cashCollection) {
+          cashCollection = await CashCollection.findOne({
+            collectionDate: { $gte: today, $lt: tomorrow },
+            isCreditPaymentCollection: true
+          }).sort({ createdAt: -1 }).session(session);
+        }
 
         // Get a driver for association (fallback to any driver)
         let driver = await Driver.findOne({ isActive: true }).session(session);
@@ -863,6 +896,8 @@ export const allocatePaymentToInvoices = async (paymentData) => {
         // Create new collection if none exists
         if (!cashCollection && driver) {
           console.log(`📝 Creating new CashCollection for credit payment`);
+          const safeShopType = ['Retailer', 'Wholesaler', 'Other'].includes(customerType) ? customerType : 'Other';
+
           cashCollection = new CashCollection({
             driverId: driver._id,
             collectionDate: today,
@@ -877,6 +912,26 @@ export const allocatePaymentToInvoices = async (paymentData) => {
               totalCashCollected: denominationTotal || totalAmount,
               totalCollected: totalAmount
             },
+            commonCollection: {
+              creditReceivedCash: totalAmount,
+              creditReceivedCheque: 0,
+              totalCreditReceived: totalAmount,
+              creditReceivedCashDenominations: denominationArray,
+              creditReceivedCashCoins: coinsTotal,
+              combinedCashDenominations: denominationArray,
+              combinedCashCoins: coinsTotal,
+              combinedCashTotal: denominationTotal || totalAmount,
+              notes: description || 'Credit Payment Received'
+            },
+            creditReceivedAllocations: safeAllocations.map((a) => ({
+              shopId: customerId,
+              shopName: customerName,
+              shopType: safeShopType,
+              cashAmount: parseFloat(a.amount || 0),
+              chequeAmount: 0,
+              invoiceNumber: a.invoiceNumber,
+              remarks: description || `Credit cash received for invoice ${a.invoiceNumber}`
+            })),
             // Add credit payment entry
             creditPayments: [{
               invoiceNumber: safeAllocations.map(a => a.invoiceNumber).filter(Boolean).join(', ') || 'Advance Payment',
@@ -939,10 +994,48 @@ export const allocatePaymentToInvoices = async (paymentData) => {
             paymentDate: new Date(),
             description: description || 'Credit Payment Received'
           });
+
+          // Update commonCollection credit-received cash so it appears in cash collection screens
+          if (!cashCollection.commonCollection) {
+            cashCollection.commonCollection = {};
+          }
+
+          cashCollection.commonCollection.creditReceivedCash = (cashCollection.commonCollection.creditReceivedCash || 0) + totalAmount;
+          cashCollection.commonCollection.totalCreditReceived = (cashCollection.commonCollection.totalCreditReceived || 0) + totalAmount;
+          cashCollection.commonCollection.creditReceivedCashCoins = (cashCollection.commonCollection.creditReceivedCashCoins || 0) + coinsTotal;
+          cashCollection.commonCollection.creditReceivedCashDenominations = mergeDenominations(
+            cashCollection.commonCollection.creditReceivedCashDenominations || [],
+            denominationArray
+          );
+          cashCollection.commonCollection.combinedCashCoins = (cashCollection.commonCollection.combinedCashCoins || 0) + coinsTotal;
+          cashCollection.commonCollection.combinedCashDenominations = mergeDenominations(
+            cashCollection.commonCollection.combinedCashDenominations || [],
+            denominationArray
+          );
+          cashCollection.commonCollection.combinedCashTotal = (cashCollection.commonCollection.combinedCashTotal || 0) + (denominationTotal || totalAmount);
+
+          // Keep detailed credit-received allocations for admin visibility
+          if (!cashCollection.creditReceivedAllocations) {
+            cashCollection.creditReceivedAllocations = [];
+          }
+          const safeShopType = ['Retailer', 'Wholesaler', 'Other'].includes(customerType) ? customerType : 'Other';
+          for (const alloc of safeAllocations) {
+            cashCollection.creditReceivedAllocations.push({
+              shopId: customerId,
+              shopName: customerName,
+              shopType: safeShopType,
+              cashAmount: parseFloat(alloc.amount || 0),
+              chequeAmount: 0,
+              invoiceNumber: alloc.invoiceNumber,
+              remarks: description || `Credit cash received for invoice ${alloc.invoiceNumber}`
+            });
+          }
           
           cashCollection.markModified('denominations');
           cashCollection.markModified('grandTotals');
           cashCollection.markModified('creditPayments');
+          cashCollection.markModified('commonCollection');
+          cashCollection.markModified('creditReceivedAllocations');
           await cashCollection.save({ session });
           
           console.log(`✅ Updated CashCollection ${cashCollection._id}:`);
