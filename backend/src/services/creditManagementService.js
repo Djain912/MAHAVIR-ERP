@@ -8,6 +8,16 @@ import CreditLedger from '../models/CreditLedger.js';
 import Retailer from '../models/Retailer.js';
 import Wholesaler from '../models/Wholesaler.js';
 import CounterSaleCustomer from '../models/CounterSaleCustomer.js';
+import Sale from '../models/Sale.js';
+import ChequeManagement from '../models/ChequeManagement.js';
+import CashManagement from '../models/CashManagement.js';
+import RetailerCreditLedger from '../models/RetailerCreditLedger.js';
+import CounterSale from '../models/CounterSale.js';
+import CounterSaleOrder from '../models/CounterSaleOrder.js';
+import DriverLoad from '../models/DriverLoad.js';
+import CashCollection from '../models/CashCollection.js';
+import ManualCashEntry from '../models/ManualCashEntry.js';
+import CustomerPricing from '../models/CustomerPricing.js';
 import mongoose from 'mongoose';
 
 const normalizeTransactionType = (value) => {
@@ -34,6 +44,345 @@ const normalizePaymentMethod = (value) => {
   if (normalized === 'adjustment') return 'Adjustment';
 
   return value;
+};
+
+const escapeRegex = (value = '') => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const nameRegex = (name = '') => new RegExp(`^${escapeRegex(name)}$`, 'i');
+
+const getPartyModel = (partyType) => {
+  if (partyType === 'Retailer') return Retailer;
+  if (partyType === 'Wholesaler') return Wholesaler;
+  return null;
+};
+
+/**
+ * Merge duplicate parties and move all references from source -> target.
+ * source party is deleted after successful reassignment.
+ */
+export const mergeParties = async ({ partyType, sourcePartyId, targetPartyId, remarks }, userId) => {
+  const model = getPartyModel(partyType);
+  if (!model) throw new Error('Only Retailer/Wholesaler merge is supported');
+  if (!sourcePartyId || !targetPartyId) throw new Error('sourcePartyId and targetPartyId are required');
+  if (String(sourcePartyId) === String(targetPartyId)) throw new Error('Source and target party cannot be the same');
+
+  const sourceId = new mongoose.Types.ObjectId(sourcePartyId);
+  const targetId = new mongoose.Types.ObjectId(targetPartyId);
+
+  const sourceParty = await model.findById(sourceId);
+  const targetParty = await model.findById(targetId);
+
+  if (!sourceParty) throw new Error('Source party not found');
+  if (!targetParty) throw new Error('Target party not found');
+
+  const sourceName = sourceParty.name;
+  const targetName = targetParty.name;
+  const sourceNameRx = nameRegex(sourceName);
+
+  const session = await mongoose.startSession();
+  const stats = {
+    sale: 0,
+    cheque: 0,
+    cashManagement: 0,
+    retailerCreditLedger: 0,
+    counterSale: 0,
+    counterSaleOrder: 0,
+    creditLedger: 0,
+    driverLoad: 0,
+    cashCollection: 0,
+    counterSaleCustomer: 0,
+    manualCashEntry: 0,
+    customerPricing: 0,
+    creditManagement: 0
+  };
+
+  try {
+    await session.withTransaction(async () => {
+      // Retailer-specific references
+      if (partyType === 'Retailer') {
+        const saleRes = await Sale.updateMany({ retailerId: sourceId }, { $set: { retailerId: targetId } }, { session });
+        stats.sale += saleRes.modifiedCount || 0;
+
+        const cashMgmtRes = await CashManagement.updateMany({ retailerId: sourceId }, { $set: { retailerId: targetId } }, { session });
+        stats.cashManagement += cashMgmtRes.modifiedCount || 0;
+
+        const rclRes = await RetailerCreditLedger.updateMany(
+          { retailerId: sourceId },
+          { $set: { retailerId: targetId, retailerName: targetName } },
+          { session }
+        );
+        stats.retailerCreditLedger += rclRes.modifiedCount || 0;
+      }
+
+      // Cheque management references
+      const chequeQuery = partyType === 'Retailer'
+        ? { retailerId: sourceId }
+        : { wholesalerId: sourceId };
+      const chequeSet = partyType === 'Retailer'
+        ? { retailerId: targetId, retailerName: targetName, shopType: 'Retailer' }
+        : { wholesalerId: targetId, retailerName: targetName, shopType: 'Wholesaler' };
+
+      const chequeRes = await ChequeManagement.updateMany(chequeQuery, { $set: chequeSet }, { session });
+      stats.cheque += chequeRes.modifiedCount || 0;
+
+      const chequeNameRes = await ChequeManagement.updateMany(
+        { retailerName: sourceNameRx },
+        { $set: { retailerName: targetName } },
+        { session }
+      );
+      stats.cheque += chequeNameRes.modifiedCount || 0;
+
+      const chequeAllocRes = await ChequeManagement.updateMany(
+        {
+          'allocations.customerId': sourceId,
+          'allocations.customerType': partyType
+        },
+        {
+          $set: {
+            'allocations.$[elem].customerId': targetId,
+            'allocations.$[elem].customerName': targetName
+          }
+        },
+        {
+          arrayFilters: [{ 'elem.customerId': sourceId, 'elem.customerType': partyType }],
+          session
+        }
+      );
+      stats.cheque += chequeAllocRes.modifiedCount || 0;
+
+      // Counter Sale references
+      if (partyType === 'Retailer') {
+        const csRes = await CounterSale.updateMany(
+          { retailerId: sourceId },
+          { $set: { retailerId: targetId, customerName: targetName } },
+          { session }
+        );
+        stats.counterSale += csRes.modifiedCount || 0;
+      } else {
+        const csRes = await CounterSale.updateMany(
+          { wholesalerId: sourceId },
+          { $set: { wholesalerId: targetId, customerName: targetName } },
+          { session }
+        );
+        stats.counterSale += csRes.modifiedCount || 0;
+      }
+
+      // Counter sale customer remap (if linked)
+      const sourceCounterCustomerId = sourceParty.counterSaleCustomerId || null;
+      const targetCounterCustomerId = targetParty.counterSaleCustomerId || null;
+
+      const cscRes = await CounterSaleCustomer.updateMany(
+        { originalCustomerId: sourceId, originalCustomerType: partyType },
+        { $set: { originalCustomerId: targetId, originalCustomerType: partyType, name: targetName } },
+        { session }
+      );
+      stats.counterSaleCustomer += cscRes.modifiedCount || 0;
+
+      if (sourceCounterCustomerId && targetCounterCustomerId && String(sourceCounterCustomerId) !== String(targetCounterCustomerId)) {
+        const csoRes = await CounterSaleOrder.updateMany(
+          { customerId: sourceCounterCustomerId },
+          { $set: { customerId: targetCounterCustomerId, customerName: targetName, customerType: partyType } },
+          { session }
+        );
+        stats.counterSaleOrder += csoRes.modifiedCount || 0;
+
+        const clCounterRes = await CreditLedger.updateMany(
+          { customerId: sourceCounterCustomerId, customerType: 'Counter Sale' },
+          { $set: { customerId: targetCounterCustomerId, customerName: targetName } },
+          { session }
+        );
+        stats.creditLedger += clCounterRes.modifiedCount || 0;
+      }
+
+      // Counter sale orders with denormalized names
+      const csoNameRes = await CounterSaleOrder.updateMany(
+        { customerType: partyType, customerName: sourceNameRx },
+        { $set: { customerName: targetName } },
+        { session }
+      );
+      stats.counterSaleOrder += csoNameRes.modifiedCount || 0;
+
+      // Credit ledger references
+      const clIdRes = await CreditLedger.updateMany(
+        { customerId: sourceId, customerType: partyType },
+        { $set: { customerId: targetId, customerName: targetName } },
+        { session }
+      );
+      stats.creditLedger += clIdRes.modifiedCount || 0;
+
+      const clNameRes = await CreditLedger.updateMany(
+        { customerType: partyType, customerName: sourceNameRx },
+        { $set: { customerName: targetName } },
+        { session }
+      );
+      stats.creditLedger += clNameRes.modifiedCount || 0;
+
+      // DriverLoad manualProducts references
+      const dlRes = await DriverLoad.updateMany(
+        { 'manualProducts.partyId': sourceId, 'manualProducts.partyType': partyType },
+        {
+          $set: {
+            'manualProducts.$[elem].partyId': targetId,
+            'manualProducts.$[elem].partyName': targetName
+          }
+        },
+        {
+          arrayFilters: [{ 'elem.partyId': sourceId, 'elem.partyType': partyType }],
+          session
+        }
+      );
+      stats.driverLoad += dlRes.modifiedCount || 0;
+
+      // CashCollection nested references
+      const ccArrays = [
+        'cashAllocations',
+        'chequeAllocations',
+        'creditAllocations',
+        'previousCredits',
+        'creditReceivedAllocations',
+        'bounceReceivedAllocations'
+      ];
+
+      for (const arr of ccArrays) {
+        const byIdRes = await CashCollection.updateMany(
+          { [`${arr}.shopId`]: sourceId },
+          {
+            $set: {
+              [`${arr}.$[elem].shopId`]: targetId,
+              [`${arr}.$[elem].shopName`]: targetName
+            }
+          },
+          {
+            arrayFilters: [{ 'elem.shopId': sourceId }],
+            session
+          }
+        );
+        stats.cashCollection += byIdRes.modifiedCount || 0;
+
+        const byNameRes = await CashCollection.updateMany(
+          { [`${arr}.shopName`]: sourceNameRx },
+          { $set: { [`${arr}.$[elem].shopName`]: targetName } },
+          {
+            arrayFilters: [{ 'elem.shopName': sourceNameRx }],
+            session
+          }
+        );
+        stats.cashCollection += byNameRes.modifiedCount || 0;
+      }
+
+      const ccBounceNameRes = await CashCollection.updateMany(
+        { 'bounceReceivedAllocations.customerName': sourceNameRx },
+        { $set: { 'bounceReceivedAllocations.$[elem].customerName': targetName } },
+        {
+          arrayFilters: [{ 'elem.customerName': sourceNameRx }],
+          session
+        }
+      );
+      stats.cashCollection += ccBounceNameRes.modifiedCount || 0;
+
+      for (const path of ['creditReceived.cheques', 'bounceReceived.cheques']) {
+        const ccChequeRes = await CashCollection.updateMany(
+          { [`${path}.partyName`]: sourceNameRx },
+          { $set: { [`${path}.$[elem].partyName`]: targetName } },
+          {
+            arrayFilters: [{ 'elem.partyName': sourceNameRx }],
+            session
+          }
+        );
+        stats.cashCollection += ccChequeRes.modifiedCount || 0;
+      }
+
+      const ccMpRes = await CashCollection.updateMany(
+        { 'manualProductsCollection.productsDelivered.partyName': sourceNameRx },
+        { $set: { 'manualProductsCollection.productsDelivered.$[elem].partyName': targetName } },
+        {
+          arrayFilters: [{ 'elem.partyName': sourceNameRx }],
+          session
+        }
+      );
+      stats.cashCollection += ccMpRes.modifiedCount || 0;
+
+      const ccPayRes = await CashCollection.updateMany(
+        { 'creditPayments.customerName': sourceNameRx },
+        { $set: { 'creditPayments.$[elem].customerName': targetName } },
+        {
+          arrayFilters: [{ 'elem.customerName': sourceNameRx }],
+          session
+        }
+      );
+      stats.cashCollection += ccPayRes.modifiedCount || 0;
+
+      const ccTopRes = await CashCollection.updateMany(
+        { creditCustomerName: sourceNameRx },
+        { $set: { creditCustomerName: targetName } },
+        { session }
+      );
+      stats.cashCollection += ccTopRes.modifiedCount || 0;
+
+      // Name-only references
+      const mceRes = await ManualCashEntry.updateMany(
+        { customerType: partyType, customerName: sourceNameRx },
+        { $set: { customerName: targetName } },
+        { session }
+      );
+      stats.manualCashEntry += mceRes.modifiedCount || 0;
+
+      const cpRes = await CustomerPricing.updateMany(
+        { customerId: sourceId, customerType: partyType },
+        { $set: { customerId: targetId, customerName: targetName } },
+        { session }
+      );
+      stats.customerPricing += cpRes.modifiedCount || 0;
+
+      // Merge CreditManagement summary records
+      const targetCM = await CreditManagement.findOne({ partyType, partyId: targetId }).session(session);
+      const sourceCM = await CreditManagement.findOne({ partyType, partyId: sourceId }).session(session);
+
+      if (sourceCM && targetCM) {
+        targetCM.totalCreditGiven = (targetCM.totalCreditGiven || 0) + (sourceCM.totalCreditGiven || 0);
+        targetCM.totalPaymentReceived = (targetCM.totalPaymentReceived || 0) + (sourceCM.totalPaymentReceived || 0);
+        targetCM.advanceBalance = (targetCM.advanceBalance || 0) + (sourceCM.advanceBalance || 0);
+        targetCM.transactions = [
+          ...(targetCM.transactions || []),
+          ...(sourceCM.transactions || [])
+        ].sort((a, b) => new Date(a.date || 0) - new Date(b.date || 0));
+        targetCM.partyName = targetName;
+        if (userId) targetCM.modifiedBy = userId;
+        await targetCM.save({ session });
+        await CreditManagement.deleteOne({ _id: sourceCM._id }, { session });
+        stats.creditManagement += 2;
+      } else if (sourceCM && !targetCM) {
+        sourceCM.partyId = targetId;
+        sourceCM.partyName = targetName;
+        if (userId) sourceCM.modifiedBy = userId;
+        await sourceCM.save({ session });
+        stats.creditManagement += 1;
+      }
+
+      // Update target aggregate balance and remove source party
+      const mergedCreditBalance = (targetParty.totalCreditBalance || 0) + (sourceParty.totalCreditBalance || 0);
+      targetParty.totalCreditBalance = mergedCreditBalance;
+
+      if (!targetParty.counterSaleCustomerId && sourceParty.counterSaleCustomerId) {
+        targetParty.counterSaleCustomerId = sourceParty.counterSaleCustomerId;
+      }
+
+      await targetParty.save({ session });
+      await model.deleteOne({ _id: sourceId }, { session });
+    });
+
+    return {
+      success: true,
+      source: { id: String(sourceId), name: sourceName, partyType },
+      target: { id: String(targetId), name: targetName, partyType },
+      remarks: remarks || '',
+      stats
+    };
+  } catch (error) {
+    console.error('Error in mergeParties:', error);
+    throw error;
+  } finally {
+    session.endSession();
+  }
 };
 
 /**
@@ -902,5 +1251,6 @@ export default {
   getCreditSummary,
   getTopDebtors,
   syncAllParties,
+  mergeParties,
   processBillCancellation
 };

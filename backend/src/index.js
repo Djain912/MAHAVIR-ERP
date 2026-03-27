@@ -105,6 +105,8 @@ const ALLOWED_ORIGINS = [
 ];
 
 const ALLOWED_ORIGIN_REGEX = [
+  /^https:\/\/adminmahveer\d+\.netlify\.app$/,
+  /^https:\/\/countererp\d+\.netlify\.app$/,
   /^http:\/\/localhost(?::\d+)?$/,
   /^http:\/\/127\.0\.0\.1(?::\d+)?$/,
   /^http:\/\/192\.168\.\d{1,3}\.\d{1,3}(?::\d+)?$/,
@@ -115,12 +117,14 @@ const ALLOWED_ORIGIN_REGEX = [
 const corsOptions = {
   origin: (origin, callback) => {
     if (!origin) return callback(null, true);
-    if (ALLOWED_ORIGINS.includes(origin)) return callback(null, true);
+    const normalizedOrigin = origin.endsWith('/') ? origin.slice(0, -1) : origin;
 
-    const isRegexAllowed = ALLOWED_ORIGIN_REGEX.some((pattern) => pattern.test(origin));
+    if (ALLOWED_ORIGINS.includes(normalizedOrigin)) return callback(null, true);
+
+    const isRegexAllowed = ALLOWED_ORIGIN_REGEX.some((pattern) => pattern.test(normalizedOrigin));
     if (isRegexAllowed) return callback(null, true);
 
-    callback(new Error(`CORS: Origin ${origin} not allowed`));
+    callback(new Error(`CORS: Origin ${normalizedOrigin} not allowed`));
   },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],

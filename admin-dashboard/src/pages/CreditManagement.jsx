@@ -4,6 +4,7 @@ import api from '../services/api';
 import * as XLSX from 'xlsx';
 import { toast } from 'react-toastify';
 import { getCustomerLedger, getOutstandingInvoices, getPaidInvoices, getCustomerOutstandingInvoices, allocatePaymentToInvoices, getDayWiseInvoiceReport, getInvoiceDetails, getAllLedgerEntries, downloadAllLedgerPDF, deleteLedgerEntry, deletePaymentGroup, previewBankStatementImport, confirmBankStatementImport } from '../services/creditLedgerService';
+import { mergeParties as mergePartiesApi } from '../services/creditManagementService';
 
 // ── MGR (Route) → Salesman mapping ──────────────────────────────────────────
 // Keys are lowercase MGR/route names for case-insensitive lookup.
@@ -89,6 +90,8 @@ const CreditManagement = () => {
   // Party Edit Modal
   const [partyEditModal, setPartyEditModal] = useState(null); // null | { record, form: {...} }
   const [partyEditSaving, setPartyEditSaving] = useState(false);
+  const [partyMergeModal, setPartyMergeModal] = useState(null); // null | { sourceRecord, targetPartyId, remarks }
+  const [partyMergeSaving, setPartyMergeSaving] = useState(false);
 
   // NEW: All Ledger Tab state
   const [allLedgerEntries, setAllLedgerEntries] = useState([]);
@@ -187,14 +190,14 @@ const CreditManagement = () => {
 
   // Lock background scroll whenever any modal is open
   useEffect(() => {
-    const anyModalOpen = showInvoiceLedgerModal || showTransactionModal || showPaymentModal || statementPreviewOpen;
+    const anyModalOpen = showInvoiceLedgerModal || showTransactionModal || showPaymentModal || statementPreviewOpen || !!partyMergeModal;
     if (anyModalOpen) {
       document.body.style.overflow = 'hidden';
     } else {
       document.body.style.overflow = '';
     }
     return () => { document.body.style.overflow = ''; };
-  }, [showInvoiceLedgerModal, showTransactionModal, showPaymentModal, statementPreviewOpen]);
+  }, [showInvoiceLedgerModal, showTransactionModal, showPaymentModal, statementPreviewOpen, partyMergeModal]);
 
   // Re-fetch party-wise data when filters change (only if already visible or preloaded)
   useEffect(() => {
@@ -1060,6 +1063,90 @@ const CreditManagement = () => {
       setPartyEditSaving(false);
     }
   };
+
+  const getPartyId = (record) => (typeof record?.partyId === 'object' ? record?.partyId?._id : record?.partyId);
+
+  const openPartyMergeModal = (e, sourceRecord) => {
+    e.stopPropagation();
+
+    const pwd = window.prompt('Enter password to merge party:');
+    if (pwd === null) return;
+    if (pwd !== 'xx') {
+      toast.error('Incorrect password');
+      return;
+    }
+
+    if (!['Retailer', 'Wholesaler'].includes(sourceRecord.partyType)) {
+      toast.error('Only Retailer and Wholesaler parties can be merged');
+      return;
+    }
+
+    const sourcePartyId = String(getPartyId(sourceRecord) || '');
+    const targetOptions = creditRecords.filter((r) => {
+      const targetPartyId = String(getPartyId(r) || '');
+      return r.partyType === sourceRecord.partyType && targetPartyId && targetPartyId !== sourcePartyId;
+    });
+
+    if (targetOptions.length === 0) {
+      toast.error('No target party available for this type');
+      return;
+    }
+
+    setPartyMergeModal({
+      sourceRecord,
+      targetPartyId: String(getPartyId(targetOptions[0]) || ''),
+      remarks: ''
+    });
+  };
+
+  const handlePartyMergeSave = async () => {
+    if (!partyMergeModal) return;
+
+    const sourceRecord = partyMergeModal.sourceRecord;
+    const sourcePartyId = String(getPartyId(sourceRecord) || '');
+    const targetPartyId = String(partyMergeModal.targetPartyId || '');
+
+    if (!sourcePartyId || !targetPartyId) {
+      toast.error('Please select valid source and target parties');
+      return;
+    }
+
+    if (sourcePartyId === targetPartyId) {
+      toast.error('Source and target party cannot be the same');
+      return;
+    }
+
+    const targetRecord = creditRecords.find((r) => String(getPartyId(r) || '') === targetPartyId);
+    const targetName = targetRecord?.partyName || 'target party';
+    const confirmText = `Merge "${sourceRecord.partyName}" into "${targetName}"?\n\nThis will move ledger/cash/cheque/credit references and delete the source party.`;
+    if (!window.confirm(confirmText)) return;
+
+    try {
+      setPartyMergeSaving(true);
+      const result = await mergePartiesApi({
+        partyType: sourceRecord.partyType,
+        sourcePartyId,
+        targetPartyId,
+        remarks: partyMergeModal.remarks || ''
+      });
+
+      if (result?.success) {
+        const moved = result?.data?.stats
+          ? Object.values(result.data.stats).reduce((sum, v) => sum + (Number(v) || 0), 0)
+          : 0;
+        toast.success(`Party merged successfully${moved ? ` (${moved} record updates)` : ''}`);
+      } else {
+        toast.success('Party merged successfully');
+      }
+
+      setPartyMergeModal(null);
+      await Promise.all([fetchCreditRecords(), fetchSummary()]);
+    } catch (err) {
+      toast.error(err?.response?.data?.message || 'Failed to merge parties');
+    } finally {
+      setPartyMergeSaving(false);
+    }
+  };
   // ── End Edit Modal handlers ──────────────────────────────────────────────────
 
   // NEW: Process payment
@@ -1910,6 +1997,14 @@ const CreditManagement = () => {
                             className="px-2 py-1 bg-white text-slate-700 text-xs font-bold hover:bg-slate-50 transition-colors border border-slate-200 rounded-lg shadow-sm"
                           >
                             Receive ₹
+                          </button>
+                        )}
+                        {isAdmin && ['Retailer', 'Wholesaler'].includes(record.partyType) && (
+                          <button
+                            onClick={(e) => openPartyMergeModal(e, record)}
+                            className="px-2 py-1 bg-amber-50 text-amber-800 text-xs font-bold hover:bg-amber-100 transition-colors border border-amber-300 rounded-lg shadow-sm"
+                          >
+                            Merge
                           </button>
                         )}
 
@@ -3391,6 +3486,85 @@ const CreditManagement = () => {
               <button onClick={handlePartyEditSave} disabled={partyEditSaving}
                 className="px-4 py-1.5 text-xs font-bold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 transition-colors disabled:opacity-50">
                 {partyEditSaving ? 'Saving…' : 'Save Changes'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Party Merge Modal */}
+      {partyMergeModal && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4" onClick={() => setPartyMergeModal(null)}>
+          <div className="bg-white border border-slate-200 rounded-xl shadow-2xl w-full max-w-lg" onClick={e => e.stopPropagation()}>
+            <div className="bg-gradient-to-r from-amber-600 to-amber-700 px-4 py-3 rounded-t-xl flex justify-between items-center">
+              <h3 className="text-sm font-bold text-white">Merge Party Records</h3>
+              <button onClick={() => setPartyMergeModal(null)} className="text-white/80 hover:text-white text-lg font-bold leading-none">✕</button>
+            </div>
+
+            <div className="px-4 py-4 space-y-3">
+              <div className="text-xs text-slate-700 bg-amber-50 border border-amber-200 rounded-lg p-2">
+                Source party will be deleted after all references are moved to target.
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Source Party (Delete)</label>
+                <input
+                  type="text"
+                  value={`${partyMergeModal.sourceRecord.partyName} (${partyMergeModal.sourceRecord.partyType})`}
+                  disabled
+                  className="w-full text-xs border border-slate-300 rounded-lg px-2 py-1.5 bg-slate-100"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Target Party (Keep)</label>
+                <select
+                  value={partyMergeModal.targetPartyId}
+                  onChange={(e) => setPartyMergeModal(prev => ({ ...prev, targetPartyId: e.target.value }))}
+                  className="w-full text-xs border border-slate-300 rounded-lg px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                >
+                  {creditRecords
+                    .filter((r) => {
+                      const srcId = String(getPartyId(partyMergeModal.sourceRecord) || '');
+                      const trgId = String(getPartyId(r) || '');
+                      return r.partyType === partyMergeModal.sourceRecord.partyType && trgId && trgId !== srcId;
+                    })
+                    .map((r) => {
+                      const id = String(getPartyId(r));
+                      return (
+                        <option key={id} value={id}>
+                          {r.partyName} | Outstanding: ₹{(r.outstandingBalance || 0).toLocaleString('en-IN')}
+                        </option>
+                      );
+                    })}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Remarks (optional)</label>
+                <textarea
+                  value={partyMergeModal.remarks}
+                  onChange={(e) => setPartyMergeModal(prev => ({ ...prev, remarks: e.target.value }))}
+                  rows={2}
+                  placeholder="Reason for merge"
+                  className="w-full text-xs border border-slate-300 rounded-lg px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                />
+              </div>
+            </div>
+
+            <div className="px-4 py-3 border-t border-slate-200 flex justify-end gap-2">
+              <button
+                onClick={() => setPartyMergeModal(null)}
+                className="px-3 py-1.5 text-xs font-semibold text-slate-600 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handlePartyMergeSave}
+                disabled={partyMergeSaving}
+                className="px-4 py-1.5 text-xs font-bold text-white bg-amber-600 rounded-lg hover:bg-amber-700 transition-colors disabled:opacity-50"
+              >
+                {partyMergeSaving ? 'Merging…' : 'Merge & Delete Source'}
               </button>
             </div>
           </div>

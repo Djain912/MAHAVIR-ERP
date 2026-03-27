@@ -17,6 +17,7 @@ router.get('/top-debtors', authorize('Admin', 'Supervisor'), creditController.ge
 
 // Sync operation
 router.post('/sync', authorize('Admin'), creditController.syncAllParties);
+router.post('/merge-parties', authorize('Admin', 'Supervisor'), creditController.mergeParties);
 
 // Transaction management
 router.post('/transaction', authorize('Admin', 'Supervisor', 'Driver'), creditController.addCreditTransaction);

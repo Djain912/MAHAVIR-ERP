@@ -229,6 +229,45 @@ export const syncAllParties = async (req, res) => {
   }
 };
 
+/**
+ * Merge duplicate parties (source -> target)
+ * POST /api/credit-management/merge-parties
+ */
+export const mergeParties = async (req, res) => {
+  try {
+    const { partyType, sourcePartyId, targetPartyId, remarks, password } = req.body;
+
+    if (password !== 'xx') {
+      return res.status(401).json({ success: false, message: 'Incorrect password' });
+    }
+
+    if (!partyType || !sourcePartyId || !targetPartyId) {
+      return res.status(400).json({
+        success: false,
+        message: 'partyType, sourcePartyId and targetPartyId are required'
+      });
+    }
+
+    if (!['Retailer', 'Wholesaler'].includes(partyType)) {
+      return res.status(400).json({ success: false, message: 'Only Retailer/Wholesaler merge is allowed' });
+    }
+
+    const result = await creditService.mergeParties(
+      { partyType, sourcePartyId, targetPartyId, remarks },
+      req.user?._id
+    );
+
+    return res.json({
+      success: true,
+      message: 'Parties merged successfully',
+      data: result
+    });
+  } catch (error) {
+    console.error('Error merging parties:', error);
+    return res.status(500).json({ success: false, message: error.message || 'Failed to merge parties' });
+  }
+};
+
 export default {
   addCreditTransaction,
   getAllCreditRecords,
@@ -237,5 +276,6 @@ export default {
   updateCreditLimit,
   getCreditSummary,
   getTopDebtors,
-  syncAllParties
+  syncAllParties,
+  mergeParties
 };

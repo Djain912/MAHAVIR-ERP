@@ -99,6 +99,20 @@ export const syncAllParties = async () => {
 };
 
 /**
+ * Merge duplicate parties (source -> target)
+ */
+export const mergeParties = async ({ partyType, sourcePartyId, targetPartyId, remarks = '' }) => {
+  const response = await api.post('/credit-management/merge-parties', {
+    partyType,
+    sourcePartyId,
+    targetPartyId,
+    remarks,
+    password: 'xx'
+  });
+  return response.data;
+};
+
+/**
  * Get credit history for a party
  */
 export const getPartyHistory = async (partyType, partyId, startDate, endDate) => {
@@ -149,6 +163,7 @@ export default {
   getCreditSummary,
   getOverdueCredits,
   syncAllParties,
+  mergeParties,
   getPartyHistory,
   downloadCreditReport
 };
