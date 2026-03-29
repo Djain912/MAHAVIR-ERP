@@ -2628,19 +2628,28 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
                   }, updatedBy
                 );
                 try {
-                  // ── Dedup guard: skip if a CREDIT_RECEIVED entry already exists for this invoice ──
+                  const paymentMode = allocation.chequeAmount > 0 ? 'CHEQUE' : 'CASH';
+                  const ledgerAmount = -parseFloat(totalPayment);
+
+                  // Dedup only exact re-submit duplicates (same collection + invoice + mode + amount).
+                  // Do NOT block a second entry for same invoice with different mode (cash + cheque split).
                   const existingCREntry = await CreditLedger.findOne({
+                    collectionId: updatedCollection._id,
                     invoiceNumber: counterOrder.orderNumber,
-                    transactionType: 'CREDIT_RECEIVED'
+                    transactionType: 'CREDIT_RECEIVED',
+                    source: 'COUNTER_SALE_BIFURCATION',
+                    paymentMode,
+                    amount: ledgerAmount,
+                    ...(paymentMode === 'CHEQUE' && allocation.chequeNumber ? { chequeNumber: allocation.chequeNumber } : {})
                   });
                   if (existingCREntry) {
-                    console.warn(`⚠️ Skipping duplicate COUNTER_SALE_BIFURCATION CREDIT_RECEIVED for ${counterOrder.orderNumber} — entry already exists (source: ${existingCREntry.source})`);
+                    console.warn(`⚠️ Skipping duplicate COUNTER_SALE_BIFURCATION CREDIT_RECEIVED for ${counterOrder.orderNumber} (${paymentMode}) — identical entry already exists in this collection`);
                   } else {
                     await createLedgerEntry({
                       customerId: actualCustomerId, customerName: actualCustomerName, customerType,
                       transactionType: 'CREDIT_RECEIVED', amount: -parseFloat(totalPayment),
                       invoiceNumber: counterOrder.orderNumber, invoiceDate: counterOrder.createdAt,
-                      paymentMode: allocation.chequeAmount > 0 ? 'CHEQUE' : 'CASH',
+                      paymentMode,
                       chequeNumber: allocation.chequeNumber, chequeDate: allocation.chequeDate, bankName: allocation.bankName,
                       managerName: allocation.mgr || '',
                       source: 'COUNTER_SALE_BIFURCATION', collectionId: updatedCollection._id,
@@ -2708,13 +2717,19 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
             } else {
               // Also skip if an identical entry (same collectionId + invoiceNumber) already exists
               // (handles re-submission after unlock)
+              const paymentMode = allocation.chequeAmount > 0 ? 'CHEQUE' : 'CASH';
+              const ledgerAmount = -parseFloat(totalPayment);
               const dupeEntry = invoiceNum ? await CreditLedger.findOne({
                 collectionId: updatedCollection._id,
                 invoiceNumber: invoiceNum,
-                transactionType: 'CREDIT_RECEIVED'
+                transactionType: 'CREDIT_RECEIVED',
+                source: 'COLLECTION_BIFURCATION',
+                paymentMode,
+                amount: ledgerAmount,
+                ...(paymentMode === 'CHEQUE' && allocation.chequeNumber ? { chequeNumber: allocation.chequeNumber } : {})
               }) : null;
               if (dupeEntry) {
-                console.warn(`⚠️ Skipping duplicate COLLECTION_BIFURCATION CREDIT_RECEIVED for invoice ${invoiceNum} collectionId ${updatedCollection._id} — already recorded`);
+                console.warn(`⚠️ Skipping duplicate COLLECTION_BIFURCATION CREDIT_RECEIVED for invoice ${invoiceNum} (${paymentMode}) collectionId ${updatedCollection._id} — identical entry already recorded`);
               } else {
                 await createLedgerEntry({
                   customerId: allocation.shopId,
@@ -2723,7 +2738,7 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
                   transactionType: 'CREDIT_RECEIVED',
                   amount: -parseFloat(totalPayment), // Negative = payment received
                   invoiceNumber: invoiceNum,
-                  paymentMode: allocation.chequeAmount > 0 ? 'CHEQUE' : 'CASH',
+                  paymentMode,
                   chequeNumber: allocation.chequeNumber,
                   chequeDate: allocation.chequeDate,
                   bankName: allocation.bankName,
@@ -4224,7 +4239,15 @@ export const getCashAllocations = async (filters = {}) => {
   };
   
   if (driverId) {
-    query.driverId = driverId;
+    // Credit-payment collections are admin/manual entries and should not be tied to driver filters.
+    query.$and = [
+      {
+        $or: [
+          { isCreditPaymentCollection: true, _id: null },
+          { isCreditPaymentCollection: { $ne: true }, driverId }
+        ]
+      }
+    ];
   }
   
   if (startDate || endDate) {
@@ -4265,6 +4288,16 @@ export const getCashAllocations = async (filters = {}) => {
       };
     }).filter(d => d.noteValue > 0 && d.noteCount > 0);
   };
+
+  const getDenominationTotal = (denoms = [], coins = 0) => {
+    const notesTotal = (denoms || []).reduce((sum, d) => {
+      const noteValue = Number(d.noteValue || 0);
+      const noteCount = Number(d.noteCount || 0);
+      const explicitTotal = Number(d.totalValue || d.totalAmount || 0);
+      return sum + (explicitTotal > 0 ? explicitTotal : (noteValue * noteCount));
+    }, 0);
+    return notesTotal + (Number(coins) || 0);
+  };
   
   for (const collection of collections) {
     const driverName = collection.driverId?.name || collection.driverName || 'Unknown Driver';
@@ -4285,6 +4318,7 @@ export const getCashAllocations = async (filters = {}) => {
     // even though they are not part of normal driver segregation workflow.
     if (collection.isCreditPaymentCollection) {
       const creditPayments = Array.isArray(collection.creditPayments) ? collection.creditPayments : [];
+      const adminDriverName = 'By Admin';
 
       if (creditPayments.length > 0) {
         for (let index = 0; index < creditPayments.length; index++) {
@@ -4295,22 +4329,22 @@ export const getCashAllocations = async (filters = {}) => {
           allCashItems.push({
             id: `credit-payment-${collectionId}-${index}`,
             collectionId,
-            driverId,
-            driverName,
+            driverId: null,
+            driverName: adminDriverName,
             date: payment.paymentDate || collectionDate,
             collectionDate: payment.paymentDate || collectionDate,
             customerName: payment.customerName || 'Credit Payment',
             customerPhone: '',
-            customerType: payment.customerType || 'Credit Received',
+            customerType: 'By Admin',
             amount: paymentAmount,
             denominations: normalizeDenominations(payment.denominations || []),
             coins: Number(payment.coins) || 0,
             billNumber: payment.invoiceNumber || '',
             pickListNumber: '',
             loadNumber: loadNum || '',
-            remarks: payment.description || 'Credit Payment Received',
+            remarks: payment.description || 'Manual Entry by Admin - Credit Payment Received',
             isSegregated: true,
-            status: 'Credit Received',
+            status: 'Manual Entry',
             isCreditReceived: true,
             source: 'CreditReceived'
           });
@@ -4325,22 +4359,22 @@ export const getCashAllocations = async (filters = {}) => {
           allCashItems.push({
             id: `credit-payment-${collectionId}`,
             collectionId,
-            driverId,
-            driverName,
+            driverId: null,
+            driverName: adminDriverName,
             date: collectionDate,
             collectionDate,
             customerName: 'Credit Payment',
             customerPhone: '',
-            customerType: 'Credit Received',
+            customerType: 'By Admin',
             amount: fallbackAmount,
             denominations: normalizeDenominations(rootDenoms),
             coins: rootCoins,
             billNumber: '',
             pickListNumber: '',
             loadNumber: loadNum || '',
-            remarks: 'Credit Payment Received',
+            remarks: 'Manual Entry by Admin - Credit Payment Received',
             isSegregated: true,
-            status: 'Credit Received',
+            status: 'Manual Entry',
             isCreditReceived: true,
             source: 'CreditReceived'
           });
@@ -4491,12 +4525,33 @@ export const getCashAllocations = async (filters = {}) => {
     const counterSalesCashCommon = collection.commonCollection?.counterSalesCash || collection.counterSalesCash || 0;
     const creditRowTotal = creditReceivedCash + counterSalesCashCommon;
 
-    // Fall back to combined denominations if individual ones are empty (driver app sends combined)
+    // Prefer credit-specific denominations, but if they are stale/mismatched and combined
+    // denominations match the row amount, use combined for consistent display.
     const creditReceivedIndividualDenoms = collection.commonCollection?.creditReceivedCashDenominations || [];
-    const useCombinedForCredit = creditReceivedIndividualDenoms.length === 0 && combinedDenoms.length > 0;
-    const creditReceivedDenoms = creditReceivedIndividualDenoms.length > 0 ? creditReceivedIndividualDenoms : combinedDenoms;
     const creditReceivedIndividualCoins = collection.commonCollection?.creditReceivedCashCoins || 0;
-    const creditReceivedCoins = creditReceivedIndividualCoins > 0 ? creditReceivedIndividualCoins : combinedCoins;
+    const creditIndividualTotal = getDenominationTotal(creditReceivedIndividualDenoms, creditReceivedIndividualCoins);
+    const combinedTotal = getDenominationTotal(combinedDenoms, combinedCoins);
+
+    let useCombinedForCredit = false;
+    let creditReceivedDenoms = creditReceivedIndividualDenoms;
+    let creditReceivedCoins = creditReceivedIndividualCoins;
+
+    if (combinedDenoms.length > 0) {
+      if (creditReceivedIndividualDenoms.length === 0) {
+        useCombinedForCredit = true;
+      } else {
+        const individualMatches = Math.abs(creditIndividualTotal - creditRowTotal) <= 0.5;
+        const combinedMatches = Math.abs(combinedTotal - creditRowTotal) <= 0.5;
+        if (!individualMatches && combinedMatches) {
+          useCombinedForCredit = true;
+        }
+      }
+    }
+
+    if (useCombinedForCredit) {
+      creditReceivedDenoms = combinedDenoms;
+      creditReceivedCoins = combinedCoins;
+    }
     
     if (creditRowTotal > 0) {
       if (useCombinedForCredit) combinedDenomsUsed = true;
@@ -4532,16 +4587,32 @@ export const getCashAllocations = async (filters = {}) => {
     
     // ===== SOURCE 5: BOUNCE RECEIVED CASH =====
     const bounceReceivedCash = collection.commonCollection?.bounceReceivedCash || collection.bounceReceivedCash || 0;
-    // Fall back to combined denominations ONLY if Credit didn't already use them (avoid double-counting)
+    // Fall back to combined denominations ONLY if Credit didn't already use them (avoid double-counting).
+    // Also recover from stale bounce-specific denomination snapshots.
     const bounceReceivedIndividualDenoms = collection.commonCollection?.bounceReceivedCashDenominations || [];
-    const useCombinedForBounce = bounceReceivedIndividualDenoms.length === 0 && combinedDenoms.length > 0 && !combinedDenomsUsed;
-    const bounceReceivedDenoms = bounceReceivedIndividualDenoms.length > 0 
-      ? bounceReceivedIndividualDenoms 
-      : (!combinedDenomsUsed ? combinedDenoms : []);
     const bounceReceivedIndividualCoins = collection.commonCollection?.bounceReceivedCashCoins || 0;
-    const bounceReceivedCoins = bounceReceivedIndividualCoins > 0 
-      ? bounceReceivedIndividualCoins 
-      : (!combinedDenomsUsed ? combinedCoins : 0);
+    const bounceIndividualTotal = getDenominationTotal(bounceReceivedIndividualDenoms, bounceReceivedIndividualCoins);
+
+    let useCombinedForBounce = false;
+    let bounceReceivedDenoms = bounceReceivedIndividualDenoms;
+    let bounceReceivedCoins = bounceReceivedIndividualCoins;
+
+    if (!combinedDenomsUsed && combinedDenoms.length > 0) {
+      if (bounceReceivedIndividualDenoms.length === 0) {
+        useCombinedForBounce = true;
+      } else {
+        const individualMatches = Math.abs(bounceIndividualTotal - bounceReceivedCash) <= 0.5;
+        const combinedMatches = Math.abs(combinedTotal - bounceReceivedCash) <= 0.5;
+        if (!individualMatches && combinedMatches) {
+          useCombinedForBounce = true;
+        }
+      }
+    }
+
+    if (useCombinedForBounce) {
+      bounceReceivedDenoms = combinedDenoms;
+      bounceReceivedCoins = combinedCoins;
+    }
     
     if (bounceReceivedCash > 0) {
       if (useCombinedForBounce) combinedDenomsUsed = true;
@@ -4936,18 +5007,35 @@ export const getDriverWiseRGBStats = async (startDate, endDate, driverId = null)
     };
   };
 
-  const cumulativeStatsMap = new Map();
+  // Build map of latest collection per driver from cumulative period (month start to end date)
+  // This ensures we get the final cumulative values from the database, not summed daily shorts
+  const latestCumulativeMap = new Map(); // driverId -> { rgb: cumulativeShort, cash: lastCashShortMore }
   for (const collection of cumulativeCollections) {
     const driverId = collection.driverId?._id?.toString();
     if (!driverId) continue;
-
+    
     const metrics = calculateCollectionMetrics(collection);
-    if (!cumulativeStatsMap.has(driverId)) {
-      cumulativeStatsMap.set(driverId, { rgb: 0, cash: 0 });
-    }
-    const entry = cumulativeStatsMap.get(driverId);
-    entry.rgb += metrics.dayWiseShort;
-    entry.cash += metrics.cashShortMore;
+    
+    // Always update to the latest (most recent), since cumulativeCollections is sorted by collectionDate
+    // Use stored rgbCalculation.cumulativeShort directly instead of summing daily shorts
+    const rgbCumulativeShort = collection.rgbCalculation?.cumulativeShort !== undefined && collection.rgbCalculation?.cumulativeShort !== null
+      ? collection.rgbCalculation.cumulativeShort
+      : metrics.dayWiseShort; // Fallback if not stored
+    
+    // For cash, compute from this collection's data (since cash cumulative may not be stored the same way)
+    const plExp = collection.picklistCollection?.expectedAmount || 0;
+    const plCash = collection.picklistCollection?.cashCollection?.totalCash || 0;
+    const plCheque = collection.picklistCollection?.chequeAmount || 0;
+    const plCredit = collection.picklistCollection?.creditAmount || 0;
+    const plBCamt = collection.picklistCollection?.totalBillCancelAmount || collection.picklistCollection?.billCancelAmount || 0;
+    const plExpense = collection.commonCollection?.dailyExpenseAmount || collection.dailyExpenseAmount || 0;
+    const cashShortMore = plExp - (plBCamt + plCash + plCheque + plCredit + plExpense);
+    
+    latestCumulativeMap.set(driverId, { 
+      rgb: rgbCumulativeShort,
+      cash: cashShortMore,
+      collectionDate: collection.collectionDate
+    });
   }
   
   // Group by driver
@@ -5038,10 +5126,14 @@ export const getDriverWiseRGBStats = async (startDate, endDate, driverId = null)
     stats.collectionsCount++;
     
     // Keep the latest cumulative values from the most recent collection
+    // Use the stored cumulativeShort from database, NOT the sum of daily shorts
+    // IMPORTANT: Cumulative values must never be recalculated by summing daily values
+    // as this causes double-counting when collections span multiple days or overlap.
+    // Always retrieve the final cumulative value stored in rgbCalculation.cumulativeShort
     if (!stats.latestCollectionDate || new Date(collection.collectionDate) > new Date(stats.latestCollectionDate)) {
-      const cumulative = cumulativeStatsMap.get(driverId) || { rgb: 0, cash: 0 };
-      stats.latestCumulativeShort = cumulative.rgb;
-      stats.cumulativeCashShortMore = cumulative.cash;
+      const cumulativeData = latestCumulativeMap.get(driverId) || { rgb: 0, cash: 0 };
+      stats.latestCumulativeShort = cumulativeData.rgb;
+      stats.cumulativeCashShortMore = cumulativeData.cash;
       stats.latestCollectionDate = collection.collectionDate;
     }
   }

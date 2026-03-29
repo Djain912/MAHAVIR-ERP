@@ -722,6 +722,11 @@ export const allocatePaymentToInvoices = async (paymentData) => {
       createdBy
     } = paymentData;
 
+    // Credit Management / Party-wise payments must never be attributed to a driver.
+    const isManualAdminPayment = (source || 'MANUAL_ADJUSTMENT') === 'MANUAL_ADJUSTMENT';
+    const effectiveDriverId = isManualAdminPayment ? null : driverId;
+    const effectiveDriverName = isManualAdminPayment ? 'Admin Entry' : driverName;
+
     console.log('[allocatePaymentToInvoices] Received paymentData:', {
       customerId, paymentMode, totalAmount,
       allocations: allocations?.length,
@@ -779,6 +784,37 @@ export const allocatePaymentToInvoices = async (paymentData) => {
       }
     }
 
+    // Guard against accidental double-submit from Credit Management/manual payment flow.
+    if ((source || 'MANUAL_ADJUSTMENT') === 'MANUAL_ADJUSTMENT' && safeAllocations.length > 0) {
+      const invoiceNumbers = [...new Set(safeAllocations.map(a => a.invoiceNumber).filter(Boolean))];
+      const recentWindowStart = new Date(Date.now() - (30 * 60 * 1000));
+
+      if (invoiceNumbers.length > 0) {
+        const recentManualReceipts = await CreditLedger.find({
+          customerId,
+          invoiceNumber: { $in: invoiceNumbers },
+          transactionType: 'CREDIT_RECEIVED',
+          source: 'MANUAL_ADJUSTMENT',
+          createdAt: { $gte: recentWindowStart }
+        }).select('invoiceNumber amount createdAt').lean();
+
+        for (const allocation of safeAllocations) {
+          const expectedAbsAmount = Math.abs(parseFloat(allocation.amount || 0));
+          const duplicate = recentManualReceipts.find(entry =>
+            entry.invoiceNumber === allocation.invoiceNumber &&
+            Math.abs(Math.abs(parseFloat(entry.amount || 0)) - expectedAbsAmount) < 0.01
+          );
+
+          if (duplicate) {
+            throw new Error(
+              `Duplicate payment detected for invoice ${allocation.invoiceNumber}. ` +
+              `A recent manual payment of ₹${expectedAbsAmount} already exists.`
+            );
+          }
+        }
+      }
+    }
+
     const createdEntries = [];
     let chequeRecord = null;
 
@@ -793,7 +829,7 @@ export const allocatePaymentToInvoices = async (paymentData) => {
         wholesalerId: customerType === 'Wholesaler' ? customerId : null,
         retailerName: customerName,
         shopType: customerType,
-        driverId,
+        driverId: effectiveDriverId,
         collectionId,
         source: 'Credit Recovery',
         status: 'Pending',
@@ -842,19 +878,12 @@ export const allocatePaymentToInvoices = async (paymentData) => {
         const tomorrow = new Date(today);
         tomorrow.setDate(tomorrow.getDate() + 1);
 
-        // Prefer regular daily collection (visible in Cash Collections), not credit-only collection
+        // Always keep Credit Management cash in a dedicated credit-payment collection
+        // so it never gets merged into a driver's regular collection.
         let cashCollection = await CashCollection.findOne({
           collectionDate: { $gte: today, $lt: tomorrow },
-          isCreditPaymentCollection: { $ne: true }
+          isCreditPaymentCollection: true
         }).sort({ createdAt: -1 }).session(session);
-
-        // Fallback to credit payment collection if regular one is not present
-        if (!cashCollection) {
-          cashCollection = await CashCollection.findOne({
-            collectionDate: { $gte: today, $lt: tomorrow },
-            isCreditPaymentCollection: true
-          }).sort({ createdAt: -1 }).session(session);
-        }
 
         // Get a driver for association (fallback to any driver)
         let driver = await Driver.findOne({ isActive: true }).session(session);
@@ -900,6 +929,7 @@ export const allocatePaymentToInvoices = async (paymentData) => {
 
           cashCollection = new CashCollection({
             driverId: driver._id,
+            driverName: 'Admin Entry',
             collectionDate: today,
             status: 'Submitted',
             isCreditPaymentCollection: true, // ✅ Mark as credit payment collection
@@ -921,7 +951,7 @@ export const allocatePaymentToInvoices = async (paymentData) => {
               combinedCashDenominations: denominationArray,
               combinedCashCoins: coinsTotal,
               combinedCashTotal: denominationTotal || totalAmount,
-              notes: description || 'Credit Payment Received'
+              notes: description || 'Manual Entry by Admin - Credit Payment Received'
             },
             creditReceivedAllocations: safeAllocations.map((a) => ({
               shopId: customerId,
@@ -936,12 +966,12 @@ export const allocatePaymentToInvoices = async (paymentData) => {
             creditPayments: [{
               invoiceNumber: safeAllocations.map(a => a.invoiceNumber).filter(Boolean).join(', ') || 'Advance Payment',
               customerName,
-              customerType,
+              customerType: 'By Admin',
               amount: totalAmount,
               denominations: denominationArray,
               coins: coinsTotal,
               paymentDate: new Date(),
-              description: description || 'Credit Payment Received'
+              description: description || 'Manual Entry by Admin - Credit Payment Received'
             }],
             submittedAt: new Date()
           });
@@ -984,15 +1014,16 @@ export const allocatePaymentToInvoices = async (paymentData) => {
           if (!cashCollection.creditPayments) {
             cashCollection.creditPayments = [];
           }
+          cashCollection.driverName = 'Admin Entry';
           cashCollection.creditPayments.push({
             invoiceNumber: safeAllocations.map(a => a.invoiceNumber).filter(Boolean).join(', ') || 'Advance Payment',
             customerName,
-            customerType,
+            customerType: 'By Admin',
             amount: totalAmount,
             denominations: denominationArray,
             coins: coinsTotal,
             paymentDate: new Date(),
-            description: description || 'Credit Payment Received'
+            description: description || 'Manual Entry by Admin - Credit Payment Received'
           });
 
           // Update commonCollection credit-received cash so it appears in cash collection screens
@@ -1066,8 +1097,8 @@ export const allocatePaymentToInvoices = async (paymentData) => {
         transactionType: 'CREDIT_RECEIVED',
         amount: -parseFloat(allocation.amount), // Negative = payment received
         invoiceNumber: allocation.invoiceNumber,
-        driverId,
-        driverName,
+        driverId: effectiveDriverId,
+        driverName: effectiveDriverName,
         paymentMode,
         chequeId: chequeRecord?._id,
         chequeNumber: chequeDetails?.chequeNumber,
@@ -1105,7 +1136,7 @@ export const allocatePaymentToInvoices = async (paymentData) => {
         transactionType: 'CREDIT_RECEIVED',
         amount: -advanceAmount,
         invoiceNumber: null,
-        driverId, driverName, paymentMode,
+        driverId: effectiveDriverId, driverName: effectiveDriverName, paymentMode,
         chequeId: chequeRecord?._id,
         chequeNumber: chequeDetails?.chequeNumber,
         chequeDate: chequeDetails?.chequeDate,
@@ -1128,7 +1159,7 @@ export const allocatePaymentToInvoices = async (paymentData) => {
         transactionType: 'ADVANCE_APPLIED',
         amount: +advanceApplied, // Positive — offsets the CREDIT_RECEIVED entries above
         invoiceNumber: null,
-        driverId, driverName, paymentMode,
+        driverId: effectiveDriverId, driverName: effectiveDriverName, paymentMode,
         source: source || 'MANUAL_ADJUSTMENT', collectionId,
         runningBalance: 0, previousBalance: 0,
         description: `Advance applied to invoice(s): ${safeAllocations.map(a => a.invoiceNumber).join(', ')}`,
