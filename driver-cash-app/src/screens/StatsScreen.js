@@ -112,21 +112,22 @@ export default function StatsScreen({ navigation }) {
   };
 
   /* ── Data extraction ──────────────────── */
-  const dayShort = dayStats?.totalDayWiseShort || 0;
-  const cumShort = dayStats?.latestCumulativeShort || 0;
-  const cashDay  = dayStats?.totalCashShortMore || 0;
-  const cashCum  = dayStats?.cumulativeCashShortMore || 0;
-  const plSellQty  = dayStats?.totalPicklistSellQty || 0;
-  const plBCItems  = dayStats?.picklistBillCancelItems || 0;
+  const hasAnyStats = !!(dayStats || monthStats);
+  const dayShort = Number(dayStats?.totalDayWiseShort ?? 0) || 0;
+  const cumShort = Number(dayStats?.latestCumulativeShort ?? monthStats?.latestCumulativeShort ?? 0) || 0;
+  const cashDay  = Number(dayStats?.totalCashShortMore ?? 0) || 0;
+  const cashCum  = Number(dayStats?.cumulativeCashShortMore ?? monthStats?.cumulativeCashShortMore ?? 0) || 0;
+  const plSellQty  = Number(dayStats?.totalPicklistSellQty ?? 0) || 0;
+  const plBCItems  = Number(dayStats?.picklistBillCancelItems ?? 0) || 0;
   const plNetQty   = Math.floor(plSellQty) - Math.floor(plBCItems);
-  const csItems    = dayStats?.totalCounterSaleItems || 0;
-  const csBCItems  = dayStats?.csBillCancelItems || 0;
+  const csItems    = Number(dayStats?.totalCounterSaleItems ?? 0) || 0;
+  const csBCItems  = Number(dayStats?.csBillCancelItems ?? 0) || 0;
   const csNetQty   = Math.floor(csItems) - Math.floor(csBCItems);
   const totalQty   = plNetQty + csNetQty;
-  const mPlSellQty = monthStats?.totalPicklistSellQty || 0;
-  const mPlBC      = monthStats?.picklistBillCancelItems || 0;
-  const mCsItems   = monthStats?.totalCounterSaleItems || 0;
-  const mCsBC      = monthStats?.csBillCancelItems || 0;
+  const mPlSellQty = Number(monthStats?.totalPicklistSellQty ?? 0) || 0;
+  const mPlBC      = Number(monthStats?.picklistBillCancelItems ?? 0) || 0;
+  const mCsItems   = Number(monthStats?.totalCounterSaleItems ?? 0) || 0;
+  const mCsBC      = Number(monthStats?.csBillCancelItems ?? 0) || 0;
   const monthlyQty = (Math.floor(mPlSellQty) - Math.floor(mPlBC)) + (Math.floor(mCsItems) - Math.floor(mCsBC));
 
   const smLabel = (v) => (v > 0 ? 'Short' : v < 0 ? 'More' : '\u2014');
@@ -218,14 +219,14 @@ export default function StatsScreen({ navigation }) {
         )}
 
         {/* ── No data ──────────────────────── */}
-        {!dayStats && (
+        {!hasAnyStats && (
           <View style={st.empty}>
             <Wine size={36} color="#D1D5DB" strokeWidth={1} />
             <Text style={st.emptyText}>No data for {fmtDate(selectedDate)}</Text>
           </View>
         )}
 
-        {dayStats && (
+        {hasAnyStats && (
           <Animated.View style={{ opacity: fadeAnim }}>
             {/* ── RGB Short / More ─────────────── */}
             <View style={st.section}>

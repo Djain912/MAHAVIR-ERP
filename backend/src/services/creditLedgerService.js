@@ -1603,7 +1603,8 @@ export const getDayWiseInvoiceReport = async (filters = {}) => {
       balanceMap.set(b._id, {
         totalAmount: b.totalGiven,
         paidAmount: Math.max(0, paidAmount),
-        remainingBalance: Math.max(0, b.totalGiven - paidAmount),
+        // Keep signed balance so overpayments appear as negative values.
+        remainingBalance: b.totalGiven - paidAmount,
         lastPaymentDate: effectiveLastPaymentDate
       });
     }
@@ -1624,7 +1625,7 @@ export const getDayWiseInvoiceReport = async (filters = {}) => {
         invoiceAmount: balance?.totalAmount ?? Math.abs(entry.amount || 0),
         creditReceivedAmount: balance?.paidAmount ?? 0,
         creditReceivedDate: balance?.lastPaymentDate ?? null,
-        balanceAmount: balance?.remainingBalance ?? Math.max(0, (balance?.totalAmount ?? Math.abs(entry.amount || 0)) - (balance?.paidAmount ?? 0)),
+        balanceAmount: balance?.remainingBalance ?? ((balance?.totalAmount ?? Math.abs(entry.amount || 0)) - (balance?.paidAmount ?? 0)),
         remarks: entry.description || '',
         salesmanName: entry.driverName || entry.driverId?.name || '-',
         managerName: entry.managerName || '-',

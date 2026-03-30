@@ -14,14 +14,11 @@ import {
   Wine, CheckCircle, Package, Receipt, CreditCard,
   AlertCircle, FileX, Banknote,
 } from 'lucide-react-native';
-import { getCollectionById, getDriverCollections } from '../services/cashCollectionService';
-import { getStoredUser } from '../services/authService';
+import { getCollectionById } from '../services/cashCollectionService';
 
 export default function CollectionDetailsScreen({ route }) {
   const { collectionId } = route.params;
   const [collection, setCollection] = useState(null);
-  const [computedCumulativeVariance, setComputedCumulativeVariance] = useState(null);
-  const [computedRGBCumulative, setComputedRGBCumulative] = useState(null);
   const [loading, setLoading] = useState(true);
   const fadeAnim = useRef(new Animated.Value(0)).current;
 
@@ -33,34 +30,7 @@ export default function CollectionDetailsScreen({ route }) {
   const loadDetails = async () => {
     try {
       const response = await getCollectionById(collectionId);
-      const collectionData = response.data;
-      setCollection(collectionData);
-
-      const userData = await getStoredUser();
-      if (userData?._id) {
-        const historyResponse = await getDriverCollections(userData._id);
-        const history = historyResponse?.data || [];
-
-        if (history.length > 0) {
-          const oldestFirst = [...history].reverse();
-          let runningCash = 0;
-          let runningRGB = 0;
-
-          for (const item of oldestFirst) {
-            const dayVariance = computePicklistVariance(item);
-            const rgbDay = Number(item?.rgbCalculation?.dayWiseShort ?? item?.totalDayWiseShort ?? 0) || 0;
-
-            runningCash += dayVariance;
-            runningRGB += rgbDay;
-
-            if (item?._id === collectionData?._id) {
-              setComputedCumulativeVariance(runningCash);
-              setComputedRGBCumulative(runningRGB);
-              break;
-            }
-          }
-        }
-      }
+      setCollection(response.data);
     } catch (error) {
       console.error('Error loading collection details:', error);
     } finally {
@@ -142,16 +112,15 @@ export default function CollectionDetailsScreen({ route }) {
 
   const picklistVariance  = computePicklistVariance(collection);
   const cumulativeVariance =
-    computedCumulativeVariance ??
     collection.cumulativeVariance ??
     collection.grandTotals?.cumulativeVariance ??
+    picklistVariance ??
     0;
   const rgbDayShort = Number(collection?.rgbCalculation?.dayWiseShort ?? collection?.totalDayWiseShort ?? 0) || 0;
   const resolvedRgbCumulativeShort = Number(
     collection?.rgbCalculation?.cumulativeShort ?? collection?.totalCumulativeShort ?? 0
   );
   const rgbCumulativeShort =
-    computedRGBCumulative ??
     (Number.isFinite(resolvedRgbCumulativeShort) ? resolvedRgbCumulativeShort : 0);
 
   // Denominations – prefer picklistCollection, fall back to root

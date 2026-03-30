@@ -17,6 +17,7 @@ const ChequeManagement = () => {
   // State
   const [cheques, setCheques] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
   const [summary, setSummary] = useState(null);
   const [drivers, setDrivers] = useState([]);
   const [retailers, setRetailers] = useState([]);
@@ -55,6 +56,7 @@ const ChequeManagement = () => {
     page: 1,
     limit: 10000
   });
+  const [debouncedFilters, setDebouncedFilters] = useState(filters);
 
   // Selection
   const [selectedCheques, setSelectedCheques] = useState(new Set());
@@ -156,9 +158,17 @@ const ChequeManagement = () => {
   }, []);
 
   useEffect(() => {
-    loadCheques();
-    loadSummary();
+    const timer = setTimeout(() => {
+      setDebouncedFilters(filters);
+    }, 500);
+
+    return () => clearTimeout(timer);
   }, [filters]);
+
+  useEffect(() => {
+    loadCheques(debouncedFilters);
+    loadSummary(debouncedFilters);
+  }, [debouncedFilters]);
   
   // Reload bounced cheques when switching to bounced tab
   useEffect(() => {
@@ -248,10 +258,10 @@ const ChequeManagement = () => {
     setExpandedBouncedRows(newExpanded);
   };
 
-  const loadCheques = async () => {
+  const loadCheques = async (activeFilters = filters) => {
     try {
       setLoading(true);
-      const data = await chequeService.getAllCheques({ ...filters, excludeBounced: 'true', sortBy: 'createdAt', sortOrder: 'desc' });
+      const data = await chequeService.getAllCheques({ ...activeFilters, excludeBounced: 'true', sortBy: 'createdAt', sortOrder: 'desc' });
       
       console.log('=== CHEQUE DEBUG ===');
       console.log('API Response:', data);
@@ -280,14 +290,15 @@ const ChequeManagement = () => {
       alert('Failed to load cheques: ' + (error.message || 'Unknown error'));
     } finally {
       setLoading(false);
+      setHasLoadedOnce(true);
     }
   };
 
-  const loadSummary = async () => {
+  const loadSummary = async (activeFilters = filters) => {
     try {
       const data = await chequeService.getChequeSummary(
-        filters.startDate,
-        filters.endDate
+        activeFilters.startDate,
+        activeFilters.endDate
       );
       setSummary(data);
     } catch (error) {
@@ -759,7 +770,7 @@ const ChequeManagement = () => {
     return `${cheque.status} (${new Date(statusDate).toLocaleDateString('en-IN')})`;
   };
 
-  if (loading && cheques.length === 0) {
+  if (loading && !hasLoadedOnce) {
     return <Loading />;
   }
 
@@ -1424,20 +1435,23 @@ const ChequeManagement = () => {
                 <tbody className="bg-white divide-y divide-slate-200">
                   {bouncedCheques.filter(c => {
                     if (c.isRecoveryCheque || c.source === 'Bounce Recovery') return false;
+                    const rowRecoveries = recoveryCheques[c._id] || [];
+                    const hasRebouncedRecovery = rowRecoveries.some(r => r.bounceRecoveryMethod === 'Cheque' && r.status === 'Bounced');
                     const bf = c.bounceFine || 0;
                     const twf = c.amount + bf;
                     const ost = c.outstandingAmount ?? (twf - (c.totalRecovered || 0));
-                    const fullyRecovered = ost <= 0;
+                    const fullyRecovered = ost <= 0 && !hasRebouncedRecovery;
                     if (bouncedFilter === 'pending') return !fullyRecovered;
                     if (bouncedFilter === 'recovered') return fullyRecovered;
                     return true;
                   }).map((cheque) => {
                     const isExpanded = expandedBouncedRows.has(cheque._id);
                     const recoveries = recoveryCheques[cheque._id] || [];
+                    const hasRebouncedRecovery = recoveries.some(r => r.bounceRecoveryMethod === 'Cheque' && r.status === 'Bounced');
                     const bounceFine = cheque.bounceFine || 0;
                     const totalWithFine = cheque.amount + bounceFine;
                     const outstanding = cheque.outstandingAmount ?? (totalWithFine - (cheque.totalRecovered || 0));
-                    const isFullyRecovered = outstanding <= 0;
+                    const isFullyRecovered = outstanding <= 0 && !hasRebouncedRecovery;
                     
                     return (
                       <React.Fragment key={cheque._id}>
@@ -1516,6 +1530,10 @@ const ChequeManagement = () => {
                               {isFullyRecovered ? (
                                 <span className="px-2 py-0.5 bg-green-50 text-green-700 text-[10px] font-bold rounded-full border border-green-200">
                                   RECOVERED
+                                </span>
+                              ) : hasRebouncedRecovery ? (
+                                <span className="px-2 py-0.5 bg-red-50 text-red-700 text-[10px] font-bold rounded-full border border-red-200">
+                                  BOUNCED
                                 </span>
                               ) : (cheque.totalRecovered || 0) > 0 ? (
                                 <span className="px-2 py-0.5 bg-amber-50 text-amber-700 text-[10px] font-bold rounded-full border border-amber-200">

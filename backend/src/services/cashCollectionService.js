@@ -2552,6 +2552,47 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
     
     // Credit received (payments) - use updateData
     const processedCreditReceivedAllocations = updateData.creditReceivedAllocations || [];
+
+    // Count-aware dedupe baseline for idempotent re-submit handling.
+    // Key idea:
+    // - If this save payload has N identical allocation rows, we must allow N rows.
+    // - If previous submits already created K rows for the same key in this collection,
+    //   only (N - K) new rows should be created.
+    const buildCreditReceivedKey = (source, invoiceNumber, paymentMode, amount, chequeNumber = '') => {
+      const normalizedAmount = Number(amount || 0).toFixed(2);
+      const normalizedCheque = paymentMode === 'CHEQUE' ? (chequeNumber || '') : '';
+      return [
+        source,
+        updatedCollection._id?.toString() || '',
+        invoiceNumber || '',
+        paymentMode || '',
+        normalizedAmount,
+        normalizedCheque
+      ].join('|');
+    };
+
+    const existingCreditReceivedEntries = await CreditLedger.find({
+      collectionId: updatedCollection._id,
+      transactionType: 'CREDIT_RECEIVED',
+      source: { $in: ['COUNTER_SALE_BIFURCATION', 'COLLECTION_BIFURCATION'] }
+    })
+      .select('source invoiceNumber paymentMode amount chequeNumber')
+      .lean();
+
+    const existingCreditReceivedKeyCounts = new Map();
+    existingCreditReceivedEntries.forEach((entry) => {
+      const key = buildCreditReceivedKey(
+        entry.source,
+        entry.invoiceNumber,
+        entry.paymentMode,
+        entry.amount,
+        entry.chequeNumber
+      );
+      existingCreditReceivedKeyCounts.set(key, (existingCreditReceivedKeyCounts.get(key) || 0) + 1);
+    });
+
+    const consumedExistingCreditReceivedKeyCounts = new Map();
+
     if (processedCreditReceivedAllocations.length > 0) {
       console.log(`💵 Processing ${processedCreditReceivedAllocations.length} credit received allocations...`);
       for (const allocation of processedCreditReceivedAllocations) {
@@ -2630,19 +2671,19 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
                 try {
                   const paymentMode = allocation.chequeAmount > 0 ? 'CHEQUE' : 'CASH';
                   const ledgerAmount = -parseFloat(totalPayment);
-
-                  // Dedup only exact re-submit duplicates (same collection + invoice + mode + amount).
-                  // Do NOT block a second entry for same invoice with different mode (cash + cheque split).
-                  const existingCREntry = await CreditLedger.findOne({
-                    collectionId: updatedCollection._id,
-                    invoiceNumber: counterOrder.orderNumber,
-                    transactionType: 'CREDIT_RECEIVED',
-                    source: 'COUNTER_SALE_BIFURCATION',
+                  const dedupKey = buildCreditReceivedKey(
+                    'COUNTER_SALE_BIFURCATION',
+                    counterOrder.orderNumber,
                     paymentMode,
-                    amount: ledgerAmount,
-                    ...(paymentMode === 'CHEQUE' && allocation.chequeNumber ? { chequeNumber: allocation.chequeNumber } : {})
-                  });
-                  if (existingCREntry) {
+                    ledgerAmount,
+                    allocation.chequeNumber
+                  );
+                  const existingCount = existingCreditReceivedKeyCounts.get(dedupKey) || 0;
+                  const consumedCount = consumedExistingCreditReceivedKeyCounts.get(dedupKey) || 0;
+
+                  // Count-aware idempotency: skip only against pre-existing rows from previous submit(s).
+                  if (consumedCount < existingCount) {
+                    consumedExistingCreditReceivedKeyCounts.set(dedupKey, consumedCount + 1);
                     console.warn(`⚠️ Skipping duplicate COUNTER_SALE_BIFURCATION CREDIT_RECEIVED for ${counterOrder.orderNumber} (${paymentMode}) — identical entry already exists in this collection`);
                   } else {
                     await createLedgerEntry({
@@ -2657,6 +2698,7 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
                       description: `Counter Sale Credit Received - ${counterOrder.orderNumber}`, createdBy: updatedBy,
                       createdAt: updatedCollection.collectionDate
                     });
+                    consumedExistingCreditReceivedKeyCounts.set(dedupKey, consumedCount + 1);
                   }
                 } catch (ledgerError) {
                   console.error(`❌ Failed to create CreditLedger for ${counterOrder.orderNumber}:`, ledgerError.message);
@@ -2719,16 +2761,14 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
               // (handles re-submission after unlock)
               const paymentMode = allocation.chequeAmount > 0 ? 'CHEQUE' : 'CASH';
               const ledgerAmount = -parseFloat(totalPayment);
-              const dupeEntry = invoiceNum ? await CreditLedger.findOne({
-                collectionId: updatedCollection._id,
-                invoiceNumber: invoiceNum,
-                transactionType: 'CREDIT_RECEIVED',
-                source: 'COLLECTION_BIFURCATION',
-                paymentMode,
-                amount: ledgerAmount,
-                ...(paymentMode === 'CHEQUE' && allocation.chequeNumber ? { chequeNumber: allocation.chequeNumber } : {})
-              }) : null;
-              if (dupeEntry) {
+              const dedupKey = invoiceNum
+                ? buildCreditReceivedKey('COLLECTION_BIFURCATION', invoiceNum, paymentMode, ledgerAmount, allocation.chequeNumber)
+                : null;
+              const existingCount = dedupKey ? (existingCreditReceivedKeyCounts.get(dedupKey) || 0) : 0;
+              const consumedCount = dedupKey ? (consumedExistingCreditReceivedKeyCounts.get(dedupKey) || 0) : 0;
+
+              if (dedupKey && consumedCount < existingCount) {
+                consumedExistingCreditReceivedKeyCounts.set(dedupKey, consumedCount + 1);
                 console.warn(`⚠️ Skipping duplicate COLLECTION_BIFURCATION CREDIT_RECEIVED for invoice ${invoiceNum} (${paymentMode}) collectionId ${updatedCollection._id} — identical entry already recorded`);
               } else {
                 await createLedgerEntry({
@@ -2750,6 +2790,9 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
                   createdBy: updatedBy,
                   createdAt: updatedCollection.collectionDate
                 });
+                if (dedupKey) {
+                  consumedExistingCreditReceivedKeyCounts.set(dedupKey, consumedCount + 1);
+                }
                 console.log(`✅ Created ledger entry for credit received: ${allocation.shopName} - ₹${totalPayment}${invoiceNum ? ' (Invoice: ' + invoiceNum + ')' : ''}`);
               }
             }
@@ -3242,9 +3285,15 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
         : -totalPiecesToBoxesPieces(Math.abs(diffPieces), 24);
 
       const RGBTracking = (await import('../models/RGBTracking.js')).default;
+      const collectionDate = updatedCollection.collectionDate || new Date();
+      const trackingDate = new Date(collectionDate);
+      trackingDate.setHours(0, 0, 0, 0);
+
+      // Important: cumulative baseline must be previous entry before this collection date,
+      // not before "now", otherwise historical saves can produce wrong cumulative values.
       const previousRGBEntry = await RGBTracking.findOne({
         driverId: updatedCollection.driverId?._id || updatedCollection.driverId,
-        date: { $lt: new Date() }
+        date: { $lt: trackingDate }
       }).sort({ date: -1 }).limit(1);
 
       const previousCumulative = previousRGBEntry?.cumulativeShortMore || 0;
@@ -3288,9 +3337,6 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
 
       // --- 2. Upsert RGBTracking ---
       const driverId = updatedCollection.driverId?._id || updatedCollection.driverId;
-      const collectionDate = updatedCollection.collectionDate || new Date();
-      const trackingDate = new Date(collectionDate);
-      trackingDate.setHours(0, 0, 0, 0);
 
       await RGBTracking.findOneAndUpdate(
         { driverId, date: { $gte: trackingDate, $lt: new Date(trackingDate.getTime() + 24 * 60 * 60 * 1000) } },
@@ -4801,6 +4847,9 @@ export const getCashAllocations = async (filters = {}) => {
 export const getDriverWiseRGBStats = async (startDate, endDate, driverId = null) => {
   const normalizedStartDate = startDate ? new Date(startDate) : null;
   const normalizedEndDate = endDate ? new Date(endDate) : null;
+  let cumulativeStartDate = normalizedStartDate
+    ? new Date(normalizedStartDate.getFullYear(), normalizedStartDate.getMonth(), normalizedStartDate.getDate(), 0, 0, 0, 0)
+    : null;
   const isSingleDayFilter = !!(
     normalizedStartDate &&
     normalizedEndDate &&
@@ -4846,12 +4895,13 @@ export const getDriverWiseRGBStats = async (startDate, endDate, driverId = null)
   const collections = await CashCollection.find(query)
     .populate('driverId', 'name phone')
     .populate('driverLoadId', 'pickListTotals pickListItems counterSalesTotals counterSalesOrders loadNumber')
-    .sort({ collectionDate: -1 })
+    .sort({ collectionDate: -1, _id: -1 })
     .lean();  // OPTIMIZATION: Use lean() for read-only queries
 
   let cumulativeCollections = collections;
   if (isSingleDayFilter) {
     const monthStart = new Date(normalizedEndDate.getFullYear(), normalizedEndDate.getMonth(), 1, 0, 0, 0, 0);
+    cumulativeStartDate = monthStart;
     const cumulativeQuery = {
       segregationStatus: 'Fully Segregated',
       collectionDate: {
@@ -4867,7 +4917,7 @@ export const getDriverWiseRGBStats = async (startDate, endDate, driverId = null)
     cumulativeCollections = await CashCollection.find(cumulativeQuery)
       .populate('driverId', 'name phone')
       .populate('driverLoadId', 'pickListTotals pickListItems counterSalesTotals counterSalesOrders loadNumber')
-      .sort({ collectionDate: -1 })
+      .sort({ collectionDate: -1, _id: -1 })
       .lean();
   }
   
@@ -4886,6 +4936,10 @@ export const getDriverWiseRGBStats = async (startDate, endDate, driverId = null)
     let dayWiseShort = 0;
 
     if (rgb) {
+      if (rgb.dayWiseShort !== undefined && rgb.dayWiseShort !== null) {
+        dayWiseShort = Number(rgb.dayWiseShort) || 0;
+      }
+
       sellQty = rgb.sellQty || 0;
       totalLoaded = rgb.totalRGBLoaded || 0;
       actualReturn = (rgb.actualReturn !== undefined && rgb.actualReturn !== null && rgb.actualReturn !== 0)
@@ -4909,12 +4963,14 @@ export const getDriverWiseRGBStats = async (startDate, endDate, driverId = null)
         }
       }
 
-      const _sp = boxesPiecesToTotalPieces(sellQty, 24);
-      const _rp = actualReturn < 0
-        ? -boxesPiecesToTotalPieces(Math.abs(actualReturn), 24)
-        : boxesPiecesToTotalPieces(actualReturn, 24);
-      const _dp = _sp - _rp;
-      dayWiseShort = _dp >= 0 ? totalPiecesToBoxesPieces(_dp, 24) : -totalPiecesToBoxesPieces(Math.abs(_dp), 24);
+      if (rgb.dayWiseShort === undefined || rgb.dayWiseShort === null) {
+        const _sp = boxesPiecesToTotalPieces(sellQty, 24);
+        const _rp = actualReturn < 0
+          ? -boxesPiecesToTotalPieces(Math.abs(actualReturn), 24)
+          : boxesPiecesToTotalPieces(actualReturn, 24);
+        const _dp = _sp - _rp;
+        dayWiseShort = _dp >= 0 ? totalPiecesToBoxesPieces(_dp, 24) : -totalPiecesToBoxesPieces(Math.abs(_dp), 24);
+      }
     }
 
     const picklistSale = collection.grandTotals?.totalExpected || 
@@ -4950,7 +5006,7 @@ export const getDriverWiseRGBStats = async (startDate, endDate, driverId = null)
     picklistBillCancelQty = hasSalesQtyOverride ? toNum(salesQtyOverrides.picklistBillCancel) : picklistBillCancelQty;
     csBillCancelQty = hasSalesQtyOverride ? toNum(salesQtyOverrides.counterBillCancel) : csBillCancelQty;
 
-    if (hasSalesQtyOverride && rgb) {
+    if (hasSalesQtyOverride && rgb && (rgb.dayWiseShort === undefined || rgb.dayWiseShort === null)) {
       sellQty = (picklistSellQty - picklistBillCancelQty) + (counterSaleItemCount - csBillCancelQty);
       const _sp = boxesPiecesToTotalPieces(sellQty, 24);
       const _rp = actualReturn < 0
@@ -5007,35 +5063,70 @@ export const getDriverWiseRGBStats = async (startDate, endDate, driverId = null)
     };
   };
 
-  // Build map of latest collection per driver from cumulative period (month start to end date)
-  // This ensures we get the final cumulative values from the database, not summed daily shorts
+  // Build opening cash map (before cumulative period start) for true cumulative cash calculation.
+  const openingCashMap = new Map(); // driverId -> openingCashShortMore
+  if (cumulativeStartDate) {
+    const cumulativeDriverIds = [...new Set(cumulativeCollections.map(c => c.driverId?._id?.toString()).filter(Boolean))];
+    if (cumulativeDriverIds.length > 0) {
+      const prevCashCollections = await CashCollection.find({
+        segregationStatus: 'Fully Segregated',
+        driverId: { $in: cumulativeDriverIds },
+        collectionDate: { $lt: cumulativeStartDate }
+      })
+        .select('driverId collectionDate picklistCollection commonCollection dailyExpenseAmount')
+        .sort({ collectionDate: -1, _id: -1 })
+        .lean();
+
+      for (const pc of prevCashCollections) {
+        const did = pc.driverId?.toString();
+        if (!did || openingCashMap.has(did)) continue;
+
+        const plExp = pc.picklistCollection?.expectedAmount || 0;
+        const plCash = pc.picklistCollection?.cashCollection?.totalCash || 0;
+        const plCheque = pc.picklistCollection?.chequeAmount || 0;
+        const plCredit = pc.picklistCollection?.creditAmount || 0;
+        const plBCamt = pc.picklistCollection?.totalBillCancelAmount || pc.picklistCollection?.billCancelAmount || 0;
+        const plExpense = pc.commonCollection?.dailyExpenseAmount || pc.dailyExpenseAmount || 0;
+        const openingCash = plExp - (plBCamt + plCash + plCheque + plCredit + plExpense);
+        openingCashMap.set(did, openingCash);
+      }
+    }
+  }
+
+  // Build map of latest RGB cumulative + true cumulative cash for cumulative period.
+  // RGB uses latest stored cumulativeShort from DB; cash uses opening + sum(period day cash shorts).
   const latestCumulativeMap = new Map(); // driverId -> { rgb: cumulativeShort, cash: lastCashShortMore }
+  const cumulativeCashSums = new Map(); // driverId -> sum of cash short/more in cumulative period
   for (const collection of cumulativeCollections) {
     const driverId = collection.driverId?._id?.toString();
     if (!driverId) continue;
-    
+
     const metrics = calculateCollectionMetrics(collection);
+
+    cumulativeCashSums.set(driverId, (cumulativeCashSums.get(driverId) || 0) + metrics.cashShortMore);
+
+    // cumulativeCollections is sorted DESC (latest first), so first occurrence is latest RGB cumulative.
+    if (latestCumulativeMap.has(driverId)) continue;
     
-    // Always update to the latest (most recent), since cumulativeCollections is sorted by collectionDate
+    // Use the first record for each driver (already latest due to DESC sort)
     // Use stored rgbCalculation.cumulativeShort directly instead of summing daily shorts
     const rgbCumulativeShort = collection.rgbCalculation?.cumulativeShort !== undefined && collection.rgbCalculation?.cumulativeShort !== null
       ? collection.rgbCalculation.cumulativeShort
       : metrics.dayWiseShort; // Fallback if not stored
-    
-    // For cash, compute from this collection's data (since cash cumulative may not be stored the same way)
-    const plExp = collection.picklistCollection?.expectedAmount || 0;
-    const plCash = collection.picklistCollection?.cashCollection?.totalCash || 0;
-    const plCheque = collection.picklistCollection?.chequeAmount || 0;
-    const plCredit = collection.picklistCollection?.creditAmount || 0;
-    const plBCamt = collection.picklistCollection?.totalBillCancelAmount || collection.picklistCollection?.billCancelAmount || 0;
-    const plExpense = collection.commonCollection?.dailyExpenseAmount || collection.dailyExpenseAmount || 0;
-    const cashShortMore = plExp - (plBCamt + plCash + plCheque + plCredit + plExpense);
-    
+
     latestCumulativeMap.set(driverId, { 
       rgb: rgbCumulativeShort,
-      cash: cashShortMore,
+      cash: 0,
       collectionDate: collection.collectionDate
     });
+  }
+
+  // Finalize true cumulative cash: opening cash before cumulative start + period sum.
+  for (const [driverId, data] of latestCumulativeMap.entries()) {
+    const openingCash = openingCashMap.get(driverId) || 0;
+    const periodCashSum = cumulativeCashSums.get(driverId) || 0;
+    data.cash = openingCash + periodCashSum;
+    latestCumulativeMap.set(driverId, data);
   }
   
   // Group by driver
@@ -5218,7 +5309,7 @@ export const getDriverMonthlyStats = async (year, month) => {
     collectionDate: { $gte: monthStart, $lte: monthEnd }
   })
     .populate('driverId', 'name phone')
-    .sort({ collectionDate: 1 })
+    .sort({ collectionDate: 1, _id: 1 })
     .lean();
 
   // Build a set of unique drivers from collections this month
@@ -5231,7 +5322,7 @@ export const getDriverMonthlyStats = async (year, month) => {
       ...prevPeriodQuery,
       driverId: { $in: driverIds }
     })
-      .sort({ collectionDate: -1 })
+      .sort({ collectionDate: -1, _id: -1 })
       .select('driverId rgbCalculation totalCashShortMore totalCashCollected diffAmount commonCollection picklistCollection')
       .lean();
 
@@ -5255,6 +5346,7 @@ export const getDriverMonthlyStats = async (year, month) => {
 
   // Organize data: driverId -> day -> { dayWiseShort, cashShortMore }
   const driverDayMap = new Map(); // driverId -> { name, phone, days: { dayNum: { rgb, cash } } }
+  const latestMonthRGBCumulativeMap = {}; // driverId -> latest stored rgbCalculation.cumulativeShort in month
 
   for (const col of collections) {
     const driverId = col.driverId?._id?.toString();
@@ -5272,20 +5364,31 @@ export const getDriverMonthlyStats = async (year, month) => {
     const entry = driverDayMap.get(driverId);
     const dayNum = new Date(col.collectionDate).getDate();
 
+    // Keep latest stored monthly cumulative RGB from DB.
+    // Collections are already sorted by date ascending, so last write is the latest value.
+    if (col.rgbCalculation?.cumulativeShort !== undefined && col.rgbCalculation?.cumulativeShort !== null) {
+      latestMonthRGBCumulativeMap[driverId] = col.rgbCalculation.cumulativeShort;
+    }
+
     // RGB Short for this day
     const rgb = col.rgbCalculation;
     let dayWiseShort = 0;
     if (rgb) {
-      const sellQty = rgb.sellQty || 0;
-      const actualReturn = (rgb.actualReturn !== undefined && rgb.actualReturn !== null && rgb.actualReturn !== 0)
-        ? rgb.actualReturn
-        : (col.emptyBottlesReceived ?? 0);
-      const _sp = boxesPiecesToTotalPieces(sellQty, 24);
-      const _rp = actualReturn < 0
-        ? -boxesPiecesToTotalPieces(Math.abs(actualReturn), 24)
-        : boxesPiecesToTotalPieces(actualReturn, 24);
-      const _dp = _sp - _rp;
-      dayWiseShort = _dp >= 0 ? totalPiecesToBoxesPieces(_dp, 24) : -totalPiecesToBoxesPieces(Math.abs(_dp), 24);
+      // Prefer stored dayWiseShort to stay consistent with settlement-time calculation.
+      if (rgb.dayWiseShort !== undefined && rgb.dayWiseShort !== null) {
+        dayWiseShort = Number(rgb.dayWiseShort) || 0;
+      } else {
+        const sellQty = rgb.sellQty || 0;
+        const actualReturn = (rgb.actualReturn !== undefined && rgb.actualReturn !== null && rgb.actualReturn !== 0)
+          ? rgb.actualReturn
+          : (col.emptyBottlesReceived ?? 0);
+        const _sp = boxesPiecesToTotalPieces(sellQty, 24);
+        const _rp = actualReturn < 0
+          ? -boxesPiecesToTotalPieces(Math.abs(actualReturn), 24)
+          : boxesPiecesToTotalPieces(actualReturn, 24);
+        const _dp = _sp - _rp;
+        dayWiseShort = _dp >= 0 ? totalPiecesToBoxesPieces(_dp, 24) : -totalPiecesToBoxesPieces(Math.abs(_dp), 24);
+      }
     }
 
     // Cash Short/More for this day (same formula as main service)
@@ -5317,15 +5420,21 @@ export const getDriverMonthlyStats = async (year, month) => {
       monthlyCashTotal += day.cash;
     }
 
+    const storedClosingRGBCumulative = latestMonthRGBCumulativeMap[driverId];
+    const closingRGBCumulative = (storedClosingRGBCumulative !== undefined && storedClosingRGBCumulative !== null)
+      ? storedClosingRGBCumulative
+      : (opening.cumulativeRGB + monthlyRGBTotal);
+    const adjustedMonthlyRGBTotal = closingRGBCumulative - opening.cumulativeRGB;
+
     drivers.push({
       driverId,
       driverName: data.driverName,
       driverPhone: data.driverPhone,
       openingRGBCumulative: opening.cumulativeRGB,   // Closing of previous period (RGB)
       openingCashCumulative: opening.cumulativeCash, // Closing of previous period (Cash)
-      closingRGBCumulative: opening.cumulativeRGB + monthlyRGBTotal,   // = opening + month total
+      closingRGBCumulative, // Latest stored cumulative in selected month (fallback: opening + recomputed month total)
       closingCashCumulative: opening.cumulativeCash + monthlyCashTotal,
-      monthlyRGBTotal,
+      monthlyRGBTotal: adjustedMonthlyRGBTotal,
       monthlyCashTotal,
       days: data.days, // { 1: {rgb, cash}, 2: {rgb, cash}, ... }
     });

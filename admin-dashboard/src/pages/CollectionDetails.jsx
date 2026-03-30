@@ -406,7 +406,21 @@ const CollectionDetails = () => {
         }
       });
 
-      const stats = response?.data?.data?.drivers?.[0] || null;
+      let stats = response?.data?.data?.drivers?.[0] || null;
+
+      // Fallback: if same-day lookup returns empty (timezone/data edge), fetch month-to-date cumulative.
+      if (!stats) {
+        const monthStart = `${targetDate.slice(0, 7)}-01`;
+        const mtdResponse = await api.get('/cash-collections/rgb-stats/driver-wise', {
+          params: {
+            driverId,
+            startDate: monthStart,
+            endDate: targetDate
+          }
+        });
+        stats = mtdResponse?.data?.data?.drivers?.[0] || null;
+      }
+
       setSettlementDriverStats(stats);
     } catch (error) {
       console.error('Failed to fetch settlement driver stats:', error);
@@ -4107,7 +4121,7 @@ const CollectionDetails = () => {
 
         return (
           <div className="mb-3 bg-white border border-slate-200 rounded-lg shadow-sm overflow-hidden">
-            <div className="bg-slate-800 text-white px-3 py-1.5 text-xs font-bold">SETTLEMENT DRIVER STATS (SAME DATE)</div>
+            <div className="bg-slate-800 text-white px-3 py-1.5 text-xs font-bold">SETTLEMENT DRIVER STATS (DAY + CUMULATIVE)</div>
             <div className="p-2 grid grid-cols-3 gap-2">
               <div className="bg-slate-50 border border-slate-200 rounded p-2 text-xs">
                 <div className="text-slate-500 font-semibold mb-1">RGB SHORT / MORE</div>
