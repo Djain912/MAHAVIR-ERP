@@ -15,6 +15,19 @@ import mongoose from 'mongoose';
 import CreditLedger from '../models/CreditLedger.js';
 
 const shouldCreateChequeLedgerEntry = async (chequeId, transactionType) => {
+  // Strict guard: never create more than one CREDIT_RECEIVED ledger row per cheque.
+  // Bounce rows may still be created to preserve reversal history.
+  if (transactionType === 'CREDIT_RECEIVED') {
+    const existingClearEntry = await CreditLedger.findOne({
+      chequeId,
+      transactionType: 'CREDIT_RECEIVED'
+    })
+      .select('_id')
+      .lean();
+
+    return !existingClearEntry;
+  }
+
   const latestChequeLedger = await CreditLedger.findOne({
     chequeId,
     transactionType: { $in: ['CREDIT_RECEIVED', 'CHEQUE_BOUNCE'] }
@@ -37,8 +50,7 @@ const hasInvoiceLevelChequeReceiptForParty = async (cheque) => {
     customerId: partyId,
     transactionType: 'CREDIT_RECEIVED',
     paymentMode: 'CHEQUE',
-    chequeNumber,
-    invoiceNumber: { $nin: [null, ''] }
+    chequeNumber
   })
     .select('_id')
     .lean();
