@@ -5181,7 +5181,7 @@ export const getDriverWiseRGBStats = async (startDate, endDate, driverId = null)
 
   // Build cumulative RGB from opening + signed day-wise deltas in the selected cumulative period.
   // This avoids stale/reset cumulative values on later records from overriding arithmetic truth.
-  const latestCashMap = new Map(); // driverId -> { cash, collectionDate }
+  const cumulativeCashDeltaByDriver = new Map(); // driverId -> sum of period day cash short/more
   const cumulativeRgbPiecesByDriver = new Map(); // driverId -> signed total pieces in cumulative period
 
   let cumulativeBaseStart = null;
@@ -5199,6 +5199,7 @@ export const getDriverWiseRGBStats = async (startDate, endDate, driverId = null)
   )];
 
   const openingCumulativeMap = new Map(); // driverId -> opening cumulative RGB (boxes.pieces)
+  const openingCashMap = new Map(); // driverId -> opening cumulative Cash short/more
   if (cumulativeBaseStart && cumulativeDriverIds.length > 0) {
     const prevCollections = await CashCollection.find({
       segregationStatus: 'Fully Segregated',
@@ -5206,13 +5207,23 @@ export const getDriverWiseRGBStats = async (startDate, endDate, driverId = null)
       driverId: { $in: cumulativeDriverIds }
     })
       .sort({ collectionDate: -1 })
-      .select('driverId rgbCalculation.cumulativeShort')
+      .select('driverId rgbCalculation.cumulativeShort picklistCollection commonCollection dailyExpenseAmount')
       .lean();
 
     for (const pc of prevCollections) {
       const did = pc.driverId?.toString();
       if (!did || openingCumulativeMap.has(did)) continue;
       openingCumulativeMap.set(did, Number(pc.rgbCalculation?.cumulativeShort || 0));
+
+      // Opening cash uses the same day cash formula as monthly view.
+      const plExp = pc.picklistCollection?.expectedAmount || 0;
+      const plCash = pc.picklistCollection?.cashCollection?.totalCash || 0;
+      const plCheque = pc.picklistCollection?.chequeAmount || 0;
+      const plCredit = pc.picklistCollection?.creditAmount || 0;
+      const plBCamt = pc.picklistCollection?.totalBillCancelAmount || pc.picklistCollection?.billCancelAmount || 0;
+      const plExpense = pc.commonCollection?.dailyExpenseAmount || pc.dailyExpenseAmount || 0;
+      const openingCash = plExp - (plBCamt + plCash + plCheque + plCredit + plExpense);
+      openingCashMap.set(did, openingCash);
     }
   }
 
@@ -5234,20 +5245,20 @@ export const getDriverWiseRGBStats = async (startDate, endDate, driverId = null)
     const plExpense = collection.commonCollection?.dailyExpenseAmount || collection.dailyExpenseAmount || 0;
     const cashShortMore = plExp - (plBCamt + plCash + plCheque + plCredit + plExpense);
     
-    const existingCash = latestCashMap.get(driverId);
-    if (!existingCash || new Date(collection.collectionDate) > new Date(existingCash.collectionDate)) {
-      latestCashMap.set(driverId, {
-        cash: cashShortMore,
-        collectionDate: collection.collectionDate
-      });
-    }
+    const currentCashDelta = cumulativeCashDeltaByDriver.get(driverId) || 0;
+    cumulativeCashDeltaByDriver.set(driverId, currentCashDelta + cashShortMore);
   }
 
   const calculatedCumulativeMap = new Map(); // driverId -> cumulative RGB (boxes.pieces)
+  const calculatedCashCumulativeMap = new Map(); // driverId -> cumulative cash short/more
   for (const did of cumulativeDriverIds) {
     const opening = openingCumulativeMap.get(did) || 0;
     const cumulativePieces = toSignedPieces(opening) + (cumulativeRgbPiecesByDriver.get(did) || 0);
     calculatedCumulativeMap.set(did, fromSignedPieces(cumulativePieces));
+
+    const openingCash = openingCashMap.get(did) || 0;
+    const cashDelta = cumulativeCashDeltaByDriver.get(did) || 0;
+    calculatedCashCumulativeMap.set(did, openingCash + cashDelta);
   }
   
   // Group by driver
@@ -5340,7 +5351,7 @@ export const getDriverWiseRGBStats = async (startDate, endDate, driverId = null)
     // Keep computed cumulative values from opening + signed day-wise arithmetic.
     if (!stats.latestCollectionDate || new Date(collection.collectionDate) > new Date(stats.latestCollectionDate)) {
       stats.latestCumulativeShort = calculatedCumulativeMap.get(driverId) || 0;
-      stats.cumulativeCashShortMore = (latestCashMap.get(driverId) || { cash: 0 }).cash;
+      stats.cumulativeCashShortMore = calculatedCashCumulativeMap.get(driverId) || 0;
       stats.latestCollectionDate = collection.collectionDate;
     }
   }
@@ -5348,7 +5359,6 @@ export const getDriverWiseRGBStats = async (startDate, endDate, driverId = null)
   if (!isSingleDayFilter) {
     for (const stats of driverStatsMap.values()) {
       stats.totalDayWiseShort = null;
-      stats.totalCashShortMore = null;
     }
   }
   

@@ -203,7 +203,11 @@ const RGBReconciliation = () => {
     return sortConfig.direction === 'asc' ? <FaSortUp className="text-slate-800 inline ml-0.5" /> : <FaSortDown className="text-slate-800 inline ml-0.5" />;
   };
 
-  const formatCurrency = (amount) => `₹${Math.abs(amount || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+  const formatCurrency = (amount) => {
+    const n = Number(amount || 0);
+    const sign = n > 0 ? '+' : n < 0 ? '-' : '';
+    return `${sign}₹${Math.abs(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+  };
   const formatQty = (qty) => {
     if (qty === 0 || qty === null || qty === undefined) return '0';
     const n = Math.abs(Number(qty) || 0);
