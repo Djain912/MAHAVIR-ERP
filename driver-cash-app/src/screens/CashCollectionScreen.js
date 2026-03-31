@@ -478,10 +478,10 @@ export default function CashCollectionScreen({ route, navigation }) {
             </View>
             <View style={styles.billItemInputs}>
               <View style={styles.billItemInputGroup}>
-                <Text style={styles.billItemLabel}>Qty</Text>
+                 <Text style={styles.billItemLabel}>Qty (use - for returns)</Text>
                 <TextInput
                   style={styles.billItemInput}
-                  placeholder="0"
+                   placeholder="-5 or 5"
                   keyboardType="numeric"
                   value={item.quantity}
                   onChangeText={(val) => updateCancelledItem(item.id, 'quantity', val)}

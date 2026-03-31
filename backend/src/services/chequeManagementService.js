@@ -28,6 +28,24 @@ const shouldCreateChequeLedgerEntry = async (chequeId, transactionType) => {
   return !latestChequeLedger || latestChequeLedger.transactionType !== transactionType;
 };
 
+const hasInvoiceLevelChequeReceiptForParty = async (cheque) => {
+  const partyId = cheque?.retailerId || cheque?.wholesalerId;
+  const chequeNumber = String(cheque?.chequeNumber || '').trim();
+  if (!partyId || !chequeNumber) return false;
+
+  const existing = await CreditLedger.findOne({
+    customerId: partyId,
+    transactionType: 'CREDIT_RECEIVED',
+    paymentMode: 'CHEQUE',
+    chequeNumber,
+    invoiceNumber: { $nin: [null, ''] }
+  })
+    .select('_id')
+    .lean();
+
+  return !!existing;
+};
+
 const isSettlementDirectCollectionCheque = (cheque) => {
   return cheque?.source === 'Direct Collection' && cheque?.createdFrom === 'Cash Collection Auto-Sync';
 };
@@ -454,31 +472,35 @@ export const updateChequeStatus = async (chequeId, status, userId, remarks = '',
   if (status === 'Cleared' && !cheque.creditUpdated && cheque.createdFrom === 'Counter Sale') {
     const partyType = cheque.shopType; // 'Retailer' or 'Wholesaler'
     const partyId = cheque.retailerId || cheque.wholesalerId;
+    const shouldCreateCounterSaleCreditReceived = await shouldCreateChequeLedgerEntry(cheque._id, 'CREDIT_RECEIVED');
+    const hasInvoiceChequeReceipt = await hasInvoiceLevelChequeReceiptForParty(cheque);
     
     if (partyType && partyId) {
       try {
-        // Add payment to credit management now that cheque is cleared
-        const updatedCreditRecord = await creditService.addCreditTransaction(
-          partyType,
-          partyId,
-          {
-            transactionType: 'Payment Received',
-            amount: cheque.amount,
-            paymentMethod: 'Cheque',
-            chequeId: cheque._id,
-            remarks: `Cheque ${cheque.chequeNumber} Cleared - Counter Sale Payment`,
-            orderReference: cheque.counterSaleOrderId
-          },
-          userId
-        );
-        
-        // ✅ CREATE CREDIT LEDGER ENTRY for cleared cheque
-        try {
-          const order = cheque.counterSaleOrderId ? await CounterSaleOrder.findById(cheque.counterSaleOrderId) : null;
-          const shouldCreate = await shouldCreateChequeLedgerEntry(cheque._id, 'CREDIT_RECEIVED');
-          if (!shouldCreate) {
-            console.warn(`⚠️ Skipping duplicate cleared ledger entry for cheque ${cheque.chequeNumber}`);
-          } else {
+        // If a same-cheque CREDIT_RECEIVED already exists, skip duplicate clear posting.
+        // This prevents duplicate party-ledger rows when payment was already recorded at receipt time.
+        if (!shouldCreateCounterSaleCreditReceived || hasInvoiceChequeReceipt) {
+          console.warn(`⚠️ Skipping duplicate Counter Sale clear posting for cheque ${cheque.chequeNumber}`);
+          cheque.creditUpdated = true;
+        } else {
+          // Add payment to credit management now that cheque is cleared
+          const updatedCreditRecord = await creditService.addCreditTransaction(
+            partyType,
+            partyId,
+            {
+              transactionType: 'Payment Received',
+              amount: cheque.amount,
+              paymentMethod: 'Cheque',
+              chequeId: cheque._id,
+              remarks: `Cheque ${cheque.chequeNumber} Cleared - Counter Sale Payment`,
+              orderReference: cheque.counterSaleOrderId
+            },
+            userId
+          );
+          
+          // ✅ CREATE CREDIT LEDGER ENTRY for cleared cheque
+          try {
+            const order = cheque.counterSaleOrderId ? await CounterSaleOrder.findById(cheque.counterSaleOrderId) : null;
             await createLedgerEntry({
               customerId: partyId,
               customerName: cheque.retailerName || 'Unknown',
@@ -496,15 +518,15 @@ export const updateChequeStatus = async (chequeId, status, userId, remarks = '',
               createdBy: userId
             });
             console.log(`✅ Credit ledger entry created for cleared cheque ${cheque.chequeNumber}`);
+          } catch (ledgerError) {
+            console.error(`❌ Failed to create ledger entry for cheque ${cheque.chequeNumber}:`, ledgerError);
+            // Continue - credit management already updated
           }
-        } catch (ledgerError) {
-          console.error(`❌ Failed to create ledger entry for cheque ${cheque.chequeNumber}:`, ledgerError);
-          // Continue - credit management already updated
+          
+          // Mark cheque as credit updated
+          cheque.creditUpdated = true;
+          cheque.creditManagementId = updatedCreditRecord?._id;
         }
-        
-        // Mark cheque as credit updated
-        cheque.creditUpdated = true;
-        cheque.creditManagementId = updatedCreditRecord?._id;
         
         console.log(`✅ Cheque ${cheque.chequeNumber} cleared - Credit updated for ${partyType}`);
         
@@ -643,32 +665,36 @@ export const updateChequeStatus = async (chequeId, status, userId, remarks = '',
     console.log('✅ [UNIVERSAL CREDIT] Conditions matched! Processing credit update...');
     console.log('  - Cheque Source:', cheque.source);
     console.log('  - Cheque CreatedFrom:', cheque.createdFrom);
+    const shouldCreateUniversalCreditReceived = await shouldCreateChequeLedgerEntry(cheque._id, 'CREDIT_RECEIVED');
+    const hasInvoiceChequeReceipt = await hasInvoiceLevelChequeReceiptForParty(cheque);
     
     const partyType = cheque.shopType; // 'Retailer' or 'Wholesaler'
     const partyId = cheque.retailerId || cheque.wholesalerId;
     
     if (partyType && partyId) {
       try {
-        // Add payment to credit management - this reduces outstanding balance
-        const updatedCreditRecord = await creditService.addCreditTransaction(
-          partyType,
-          partyId,
-          {
-            transactionType: 'Payment Received',
-            amount: cheque.amount,
-            paymentMethod: 'Cheque',
-            chequeId: cheque._id,
-            remarks: `Cheque ${cheque.chequeNumber} Cleared - ${cheque.source || cheque.createdFrom} Payment`
-          },
-          userId
-        );
-        
-        // ✅ CREATE CREDIT LEDGER ENTRY for cleared cheque (universal)
-        try {
-          const shouldCreate = await shouldCreateChequeLedgerEntry(cheque._id, 'CREDIT_RECEIVED');
-          if (!shouldCreate) {
-            console.warn(`⚠️ Skipping duplicate cleared ledger entry for cheque ${cheque.chequeNumber}`);
-          } else {
+        // Skip duplicate clear posting for same cheque when CREDIT_RECEIVED already exists.
+        if (!shouldCreateUniversalCreditReceived || hasInvoiceChequeReceipt) {
+          console.warn(`⚠️ Skipping duplicate clear posting for cheque ${cheque.chequeNumber}`);
+          cheque.creditUpdated = true;
+          console.log(`✅ Cheque ${cheque.chequeNumber} already posted earlier; no new ledger/credit entry created`);
+        } else {
+          // Add payment to credit management - this reduces outstanding balance
+          const updatedCreditRecord = await creditService.addCreditTransaction(
+            partyType,
+            partyId,
+            {
+              transactionType: 'Payment Received',
+              amount: cheque.amount,
+              paymentMethod: 'Cheque',
+              chequeId: cheque._id,
+              remarks: `Cheque ${cheque.chequeNumber} Cleared - ${cheque.source || cheque.createdFrom} Payment`
+            },
+            userId
+          );
+          
+          // ✅ CREATE CREDIT LEDGER ENTRY for cleared cheque (universal)
+          try {
             await createLedgerEntry({
               customerId: partyId,
               customerName: cheque.retailerName || 'Unknown',
@@ -686,14 +712,14 @@ export const updateChequeStatus = async (chequeId, status, userId, remarks = '',
               createdBy: userId
             });
             console.log(`✅ Credit ledger entry created for cleared cheque ${cheque.chequeNumber}`);
+          } catch (ledgerError) {
+            console.error(`❌ Failed to create ledger entry for cheque ${cheque.chequeNumber}:`, ledgerError);
           }
-        } catch (ledgerError) {
-          console.error(`❌ Failed to create ledger entry for cheque ${cheque.chequeNumber}:`, ledgerError);
+          
+          // Mark cheque as credit updated
+          cheque.creditUpdated = true;
+          cheque.creditManagementId = updatedCreditRecord?._id;
         }
-        
-        // Mark cheque as credit updated
-        cheque.creditUpdated = true;
-        cheque.creditManagementId = updatedCreditRecord?._id;
         
         console.log(`✅ Cheque ${cheque.chequeNumber} (${cheque.source || cheque.createdFrom}) cleared - Outstanding credit reduced for ${partyType}`);
       } catch (error) {

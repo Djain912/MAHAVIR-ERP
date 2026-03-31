@@ -140,8 +140,8 @@ const billCancelItemSchema = new mongoose.Schema({
   },
   quantity: {
     type: Number,
-    required: true,
-    min: [0, 'Quantity cannot be negative']
+    required: true
+    // Allow negative values for crate returns/adjustments
   },
   maxQuantity: {  // Max qty from the original bill (for validation)
     type: Number,
@@ -878,6 +878,22 @@ const cashCollectionSchema = new mongoose.Schema({
   counterSaleBillCancelProcessed: {
     type: Boolean,
     default: false
+  },
+  
+  // Crate Bill Cancel Processing Flag  
+  // When true, crate bill cancels have been extracted for RGB adjustment
+  // Prevents double-processing on multiple saves
+  crateBillCancelProcessed: {
+    type: Boolean,
+    default: false
+  },
+  
+  // Crate Bill Cancel Count
+  // Stores total quantity of crates cancelled (for RGB reconciliation adjustment)
+  crateBillCancelCount: {
+    type: Number,
+    default: 0,
+    min: 0
   },
   
   // Segregation tracking

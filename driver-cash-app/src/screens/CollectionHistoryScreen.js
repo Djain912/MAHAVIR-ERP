@@ -125,24 +125,29 @@ export default function CollectionHistoryScreen({ navigation }) {
         || 0;
   };
 
-  // Compute per-item display values.
-  // Prefer backend-stored cumulative values to avoid drift from partial local history.
+  // Compute per-item variance & cumulative running total (oldest → newest)
+  // collections are sorted newest-first from API, so reverse for accumulation
   const enrichedCollections = useMemo(() => {
     if (!collections.length) return [];
-    return collections.map(c => {
+    const sorted = [...collections].reverse(); // oldest first
+    let runningCash = 0;
+    let runningRGB = 0;
+    const mapped = sorted.map(c => {
       const v = computePicklistVariance(c);
       const rgbDay = Number(c?.rgbCalculation?.dayWiseShort ?? c?.totalDayWiseShort ?? 0) || 0;
-      const cashCumulative = Number(c?.cumulativeVariance ?? c?.grandTotals?.cumulativeVariance ?? v) || 0;
-      const rgbCumulative = Number(c?.rgbCalculation?.cumulativeShort ?? c?.totalCumulativeShort ?? rgbDay) || 0;
+
+      runningCash += v;
+      runningRGB += rgbDay;
 
       return {
         ...c,
         _variance: v,
-        _cumulative: cashCumulative,
+        _cumulative: runningCash,
         _rgbDay: rgbDay,
-        _rgbCumulative: rgbCumulative,
+        _rgbCumulative: runningRGB,
       };
     });
+    return mapped.reverse(); // back to newest-first for display
   }, [collections]);
 
   // Sign-based color rule: positive = red (short), negative = green (more), zero = balanced green

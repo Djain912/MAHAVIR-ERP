@@ -72,6 +72,11 @@ export const getCashCollectionById = async (req, res, next) => {
       });
     }
 
+    // Force no-cache to prevent stale data display
+    res.set('Cache-Control', 'no-cache, no-store, must-revalidate');
+    res.set('Pragma', 'no-cache');
+    res.set('Expires', '0');
+
     res.status(200).json({
       success: true,
       data: collection

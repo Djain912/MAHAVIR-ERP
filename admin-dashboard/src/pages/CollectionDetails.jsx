@@ -406,21 +406,7 @@ const CollectionDetails = () => {
         }
       });
 
-      let stats = response?.data?.data?.drivers?.[0] || null;
-
-      // Fallback: if same-day lookup returns empty (timezone/data edge), fetch month-to-date cumulative.
-      if (!stats) {
-        const monthStart = `${targetDate.slice(0, 7)}-01`;
-        const mtdResponse = await api.get('/cash-collections/rgb-stats/driver-wise', {
-          params: {
-            driverId,
-            startDate: monthStart,
-            endDate: targetDate
-          }
-        });
-        stats = mtdResponse?.data?.data?.drivers?.[0] || null;
-      }
-
+      const stats = response?.data?.data?.drivers?.[0] || null;
       setSettlementDriverStats(stats);
     } catch (error) {
       console.error('Failed to fetch settlement driver stats:', error);
@@ -1321,6 +1307,24 @@ const CollectionDetails = () => {
 
   const getRemainingCredit = () => {
     return (collection?.grandTotals?.totalCreditGiven || collection?.totalCreditGiven || 0) - getTotalAllocatedCredit();
+  };
+
+  const getPicklistBillCancelAmount = () => {
+    const stored = Number(collection?.picklistCollection?.totalBillCancelAmount ?? collection?.picklistCollection?.billCancelAmount ?? 0);
+    if (stored !== 0) return stored;
+
+    const picklistItemsTotal = (collection?.picklistCollection?.billCancelItems || []).reduce(
+      (sum, item) => sum + (item.total || ((item.quantity || 0) * (item.price || 0))),
+      0
+    );
+    if (picklistItemsTotal !== 0) return picklistItemsTotal;
+
+    // Legacy fallback for old records where items were kept only at root.
+    const legacyTopLevelTotal = (collection?.billCancelItems || []).reduce(
+      (sum, item) => sum + (item.total || ((item.quantity || 0) * (item.price || 0))),
+      0
+    );
+    return legacyTopLevelTotal;
   };
 
   // Check if all amounts are fully bifurcated (section-wise validation)
@@ -2697,7 +2701,7 @@ const CollectionDetails = () => {
       picklistCash: collection?.picklistCollection?.cashCollection?.totalCash || collection?.picklistCollection?.totalCashCollected || 0,
       picklistCheque: collection?.picklistCollection?.chequeAmount || collection?.picklistCollection?.chequeCollection?.totalChequeReceived || 0,
       picklistCredit: collection?.picklistCollection?.creditAmount || collection?.picklistCollection?.creditCollection?.totalCreditGiven || 0,
-      picklistBillCancel: collection?.picklistCollection?.totalBillCancelAmount || collection?.picklistCollection?.billCancelAmount || 0,
+      picklistBillCancel: getPicklistBillCancelAmount(),
       // Picklist Bill Cancel Items array
       picklistBillCancelItems: collection?.picklistCollection?.billCancelItems || [],
       // Counter Sales fields - Expected, Cash, Cheque, Credit, Bill Cancel
@@ -3885,7 +3889,7 @@ const CollectionDetails = () => {
                     Rest: {formatCurrency((() => {
                       const cheque = collection.picklistCollection.chequeAmount || 0;
                       const credit = collection.picklistCollection.creditAmount || 0;
-                      const billCancel = collection.picklistCollection.totalBillCancelAmount || collection.picklistCollection.billCancelAmount || 0;
+                      const billCancel = getPicklistBillCancelAmount();
                       const totalExpense = collection.commonCollection?.dailyExpenseAmount || collection.dailyExpenseAmount || 0;
                       return cheque + credit + billCancel + totalExpense;
                     })())}
@@ -3914,7 +3918,7 @@ const CollectionDetails = () => {
                 </div>
                 <div className="bg-slate-50 rounded p-1.5 text-center">
                   <div className="text-slate-400 text-[10px]">Bill Cancel</div>
-                  <div className="font-bold text-slate-700">{formatCurrency(collection.picklistCollection.totalBillCancelAmount || collection.picklistCollection.billCancelAmount || 0)}</div>
+                  <div className="font-bold text-slate-700">{formatCurrency(getPicklistBillCancelAmount())}</div>
                 </div>
                 <div className="bg-slate-50 rounded p-1.5 text-center">
                   <div className="text-slate-400 text-[10px]">Total Expenses</div>
@@ -3926,7 +3930,7 @@ const CollectionDetails = () => {
                   const cash = collection.picklistCollection.cashCollection?.totalCash || 0;
                   const cheque = collection.picklistCollection.chequeAmount || 0;
                   const credit = collection.picklistCollection.creditAmount || 0;
-                  const billCancel = collection.picklistCollection.totalBillCancelAmount || collection.picklistCollection.billCancelAmount || 0;
+                  const billCancel = getPicklistBillCancelAmount();
                   const dailyExpense = collection.commonCollection?.dailyExpenseAmount || collection.dailyExpenseAmount || 0;
                   const calculatedVariance = expected - (billCancel + cash + cheque + credit + dailyExpense);
                   return (
@@ -4121,7 +4125,7 @@ const CollectionDetails = () => {
 
         return (
           <div className="mb-3 bg-white border border-slate-200 rounded-lg shadow-sm overflow-hidden">
-            <div className="bg-slate-800 text-white px-3 py-1.5 text-xs font-bold">SETTLEMENT DRIVER STATS (DAY + CUMULATIVE)</div>
+            <div className="bg-slate-800 text-white px-3 py-1.5 text-xs font-bold">SETTLEMENT DRIVER STATS (SAME DATE)</div>
             <div className="p-2 grid grid-cols-3 gap-2">
               <div className="bg-slate-50 border border-slate-200 rounded p-2 text-xs">
                 <div className="text-slate-500 font-semibold mb-1">RGB SHORT / MORE</div>
