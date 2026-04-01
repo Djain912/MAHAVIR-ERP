@@ -1093,10 +1093,53 @@ export const getAllOrders = async (req, res) => {
     // Count total documents matching filter (separate lightweight query)
     const totalCount = await CounterSaleOrder.countDocuments(matchStage);
 
-    // Execute optimized aggregation (compatible across Mongoose versions)
-    const orders = await CounterSaleOrder.aggregate(aggregationPipeline)
-      .option({ maxTimeMS: 30000, allowDiskUse: true })
-      .exec();
+    // Execute optimized aggregation; if it fails in production, fall back to a safe query
+    let orders = [];
+    try {
+      const aggregateQuery = CounterSaleOrder.aggregate(aggregationPipeline);
+      if (typeof aggregateQuery.option === 'function') {
+        aggregateQuery.option({ maxTimeMS: 30000, allowDiskUse: true });
+      }
+      orders = await aggregateQuery.exec();
+    } catch (aggError) {
+      console.error('getAllOrders aggregation failed, using fallback query:', aggError?.message || aggError);
+
+      let fallbackQuery = CounterSaleOrder.find(matchStage)
+        .populate('customerId', 'name phone customerType')
+        .populate('items.productId', 'name code brandName brandFullName')
+        .sort({ createdAt: -1 });
+
+      if (limit > 0) {
+        fallbackQuery = fallbackQuery.skip((page - 1) * limit).limit(limit);
+      }
+
+      const fallbackOrders = await fallbackQuery.lean();
+      orders = fallbackOrders.map((order) => {
+        const customerData = order.customerId || {};
+        const paymentDetailAmount = (order.paymentDetails || []).reduce((sum, pd) => {
+          const amt = Number(pd?.amount || 0);
+          return sum + (Number.isFinite(amt) ? amt : 0);
+        }, 0);
+
+        let effectivePaymentStatus = order.paymentStatus || 'Credited';
+        if ((order.totalAmount || 0) <= 0) {
+          effectivePaymentStatus = 'Paid';
+        } else if (paymentDetailAmount >= (order.totalAmount || 0)) {
+          effectivePaymentStatus = 'Paid';
+        } else if (paymentDetailAmount > 0) {
+          effectivePaymentStatus = 'Partial';
+        }
+
+        return {
+          ...order,
+          customerName: order.customerName || customerData.name || 'Unknown',
+          customerPhone: order.customerPhone || customerData.phone || 'N/A',
+          customerType: order.customerType || customerData.customerType || 'N/A',
+          paymentStatus: effectivePaymentStatus,
+          totalBillCancelAmount: order.totalBillCancelAmount || 0
+        };
+      });
+    }
 
     res.json({
       success: true,
