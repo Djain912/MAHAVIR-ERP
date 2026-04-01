@@ -180,15 +180,16 @@ counterSaleOrderSchema.pre('save', async function(next) {
   next();
 });
 
-// Indexes
+// Indexes for performance optimization
 // Note: orderNumber already has unique: true in schema, no need for duplicate index
 counterSaleOrderSchema.index({ customerId: 1 });
 counterSaleOrderSchema.index({ status: 1, createdAt: -1 }); // Combined for filtering
 counterSaleOrderSchema.index({ paymentStatus: 1 });
 counterSaleOrderSchema.index({ createdAt: -1 });
 counterSaleOrderSchema.index({ customerId: 1, createdAt: -1 }); // Per-customer order history sorted by date
-// NEW: orderNumber is queried constantly in CreditLedger lookups
-counterSaleOrderSchema.index({ orderNumber: 1 });
+counterSaleOrderSchema.index({ orderNumber: 1 }); // orderNumber is queried constantly in CreditLedger lookups
 counterSaleOrderSchema.index({ whoCreated: 1, createdAt: -1 }); // getAllOrders filter
+counterSaleOrderSchema.index({ approvedAt: 1, status: 1 }); // Date range filtering in getAllOrders
+counterSaleOrderSchema.index({ status: 1, paymentStatus: 1, createdAt: -1 }); // Complex filter queries
 
 export default mongoose.model('CounterSaleOrder', counterSaleOrderSchema);

@@ -173,6 +173,8 @@ creditLedgerSchema.index({ customerId: 1, transactionType: 1 });   // Customer o
 creditLedgerSchema.index({ transactionType: 1, invoiceNumber: 1, createdAt: -1 }); // Day-wise report sort
 // Performance: all-entries-pdf sort uses { customerName: 1, createdAt: 1 }
 creditLedgerSchema.index({ customerName: 1, createdAt: 1 }); // PDF party-wise sort
+// Performance: aggregation lookups by invoiceNumber (no type filter)
+creditLedgerSchema.index({ invoiceNumber: 1 }); // Fast lookup for order payment status aggregation
 
 // Virtual for transaction direction
 creditLedgerSchema.virtual('direction').get(function() {

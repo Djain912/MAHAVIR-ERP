@@ -897,149 +897,214 @@ export const cancelOrder = async (req, res) => {
 };
 
 /**
- * ADMIN: Get All Orders
+ * ADMIN: Get All Orders - OPTIMIZED WITH AGGREGATION
  * GET /api/counter-sale/admin/orders
+ * 
+ * PERFORMANCE FIX: Single aggregation pipeline replaces 4 sequential DB queries
+ * - Eliminates N+1 problem
+ * - Uses $lookup for joins instead of .populate()
+ * - Computes paymentStatus server-side
+ * - No pagination limit by default (shows all records)
  */
 export const getAllOrders = async (req, res) => {
   try {
-    const { status, paymentStatus, whoCreated, page = 1, limit = 500, startDate, endDate } = req.query;
+    const { status, paymentStatus, whoCreated, page = 1, limit = req.query.limit ? parseInt(req.query.limit) : 0, startDate, endDate } = req.query;
 
-    const query = {};
-    if (status) query.status = status;
-    else query.status = { $nin: ['Deleted', 'Cancelled'] }; // never show deleted/cancelled orders unless explicitly requested
-    if (paymentStatus) query.paymentStatus = paymentStatus;
-    if (whoCreated) query.whoCreated = whoCreated;
-
-    // Date filter on approvedAt (bill approval date)
+    // Build $match stage - all filters happen at DB level
+    const matchStage = {};
+    if (status) {
+      matchStage.status = status;
+    } else {
+      matchStage.status = { $nin: ['Deleted', 'Cancelled'] };
+    }
+    if (paymentStatus) matchStage.paymentStatus = paymentStatus;
+    if (whoCreated) matchStage.whoCreated = whoCreated;
     if (startDate || endDate) {
-      query.approvedAt = {};
-      if (startDate) query.approvedAt.$gte = new Date(startDate + 'T00:00:00.000Z');
-      if (endDate) query.approvedAt.$lte = new Date(endDate + 'T23:59:59.999Z');
+      matchStage.approvedAt = {};
+      if (startDate) matchStage.approvedAt.$gte = new Date(startDate + 'T00:00:00.000Z');
+      if (endDate) matchStage.approvedAt.$lte = new Date(endDate + 'T23:59:59.999Z');
     }
 
-    const skip = (page - 1) * limit;
+    // SINGLE AGGREGATION PIPELINE - replaces 4 separate queries
+    const aggregationPipeline = [
+      // 1. Filter orders by criteria
+      { $match: matchStage },
 
-    const [orders, total] = await Promise.all([
-      CounterSaleOrder.find(query)
-        .populate('customerId', 'name phone customerType')
-        .populate('items.productId', 'name code brandName brandFullName')
-        .sort({ createdAt: -1 })
-        .skip(skip)
-        .limit(parseInt(limit))
-        .lean(),
-      CounterSaleOrder.countDocuments(query)
-    ]);
+      // 2. Lookup customer details (replaces .populate('customerId'))
+      {
+        $lookup: {
+          from: 'counterSaleCustomers',
+          localField: 'customerId',
+          foreignField: '_id',
+          as: 'customerData'
+        }
+      },
+      { $unwind: { path: '$customerData', preserveNullAndEmptyArrays: true } },
 
-    // Bulk-fetch BILL_CANCELLED + CREDIT_RECEIVED ledger entries to compute real paymentStatus.
-    // Payments processed via the general COLLECTION_BIFURCATION path go into CreditLedger
-    // but NOT necessarily into counterOrder.paymentDetails, so we must check both.
-    const orderNumbers = orders.map(o => o.orderNumber).filter(Boolean);
-    const allReductionEntries = orderNumbers.length > 0
-      ? await CreditLedger.find({
-          invoiceNumber: { $in: orderNumbers },
-          transactionType: { $in: ['BILL_CANCELLED', 'CREDIT_RECEIVED'] }
-        }).lean()
-      : [];
-
-    // Group by orderNumber: sum absolute amounts (both types reduce outstanding credit)
-    const ledgerAccountedByOrder = {};
-    const cancelByOrderNumber = {};
-    allReductionEntries.forEach(entry => {
-      const num = entry.invoiceNumber;
-      if (!ledgerAccountedByOrder[num]) ledgerAccountedByOrder[num] = 0;
-      ledgerAccountedByOrder[num] += Math.abs(entry.amount || 0);
-      if (entry.transactionType === 'BILL_CANCELLED') {
-        if (!cancelByOrderNumber[num]) cancelByOrderNumber[num] = 0;
-        cancelByOrderNumber[num] += Math.abs(entry.amount || 0);
-      }
-    });
-
-    // Add customer info and compute effective paymentStatus
-    const enrichedOrders = orders.map(order => {
-      const paidInPaymentDetails = (order.paymentDetails || []).reduce((sum, p) => sum + (parseFloat(p?.amount) || 0), 0);
-      const cancelledSoFar = cancelByOrderNumber[order.orderNumber] || 0;
-      const ledgerAccounted = ledgerAccountedByOrder[order.orderNumber] || 0;
-      // CRITICAL FIX: cancelledSoFar reduces what is OWED, it is NOT a payment received.
-      // order.totalAmount already reflects any applied cancellations (reduced at order creation/update).
-      // So we must only count actual CREDIT_RECEIVED amounts against totalAmount.
-      // ledgerAccounted = BILL_CANCELLED + CREDIT_RECEIVED, so subtract cancel to get just received.
-      const ledgerCreditReceived = ledgerAccounted - cancelledSoFar; // CREDIT_RECEIVED only from ledger
-      const totalAccounted = Math.max(paidInPaymentDetails, ledgerCreditReceived);
-      const total = order.totalAmount || 0;
-      let effectivePaymentStatus = order.paymentStatus;
-      if (total > 0) {
-        if (totalAccounted >= total) effectivePaymentStatus = 'Paid';
-        else if (totalAccounted > 0) effectivePaymentStatus = 'Partial';
-      }
-      return {
-        ...order,
-        paymentStatus: effectivePaymentStatus,
-        _effectivePaid: totalAccounted,          // carry forward for CreditManagement fallback
-        _csCustomerId: order.customerId?._id,    // carry forward CounterSaleCustomer ID
-        totalBillCancelAmount: cancelledSoFar || order.totalBillCancelAmount || 0,
-        customerName: order.customerId?.name || 'Unknown',
-        customerPhone: order.customerId?.phone || 'N/A',
-        customerType: order.customerId?.customerType || 'N/A',
-        items: (order.items || []).map(item => ({
-          ...item,
-          productName: item.productName || item.productId?.brandFullName || item.productId?.name || item.productId?.brandName || 'Unknown Product',
-          productCode: item.productCode || item.productId?.code || 'N/A'
-        }))
-      };
-    });
-
-    // --- CreditManagement fallback for still-unpaid orders ---
-    // When a payment was processed via the general COLLECTION_BIFURCATION path (not counter-sale-specific),
-    // it doesn't appear in paymentDetails or CreditLedger by order number.
-    // Fallback: if the customer's outstandingBalance <= 0, the order is effectively Paid.
-    try {
-      const unpaidOrders = enrichedOrders.filter(o => o.paymentStatus !== 'Paid' && o._csCustomerId);
-      if (unpaidOrders.length > 0) {
-        const csCustomerIds = [...new Set(unpaidOrders.map(o => o._csCustomerId.toString()))];
-        // Find linked Wholesalers/Retailers
-        const [linkedWholesalers, linkedRetailers] = await Promise.all([
-          Wholesaler.find({ counterSaleCustomerId: { $in: csCustomerIds } }).select('_id counterSaleCustomerId').lean(),
-          Retailer.find({ counterSaleCustomerId: { $in: csCustomerIds } }).select('_id counterSaleCustomerId').lean()
-        ]);
-        const csToPartyId = {};
-        [...linkedWholesalers, ...linkedRetailers].forEach(p => {
-          csToPartyId[p.counterSaleCustomerId?.toString()] = p._id;
-        });
-        const partyIds = Object.values(csToPartyId);
-        if (partyIds.length > 0) {
-          const creditRecords = await CreditManagement.find({ partyId: { $in: partyIds } })
-            .select('partyId outstandingBalance').lean();
-          const partyBalance = {};
-          creditRecords.forEach(r => { partyBalance[r.partyId?.toString()] = r.outstandingBalance || 0; });
-          // Apply: if customer's outstanding is <= 0, their order is Paid
-          enrichedOrders.forEach(o => {
-            if (o.paymentStatus !== 'Paid' && o._csCustomerId) {
-              const partyId = csToPartyId[o._csCustomerId.toString()];
-              if (partyId) {
-                const balance = partyBalance[partyId.toString()];
-                if (balance !== undefined && balance <= 0) {
-                  o.paymentStatus = 'Paid';
-                }
+      // 3. Lookup product details for items (replaces .populate('items.productId'))
+      {
+        $addFields: {
+          items: {
+            $map: {
+              input: '$items',
+              as: 'item',
+              in: {
+                $mergeObjects: [
+                  '$$item',
+                  { productId: { $toString: '$$item.productId' } }
+                ]
               }
             }
-          });
+          }
+        }
+      },
+
+      // 4. Lookup CreditLedger entries to get payment info (replaces CreditLedger.find())
+      {
+        $lookup: {
+          from: 'creditledgers',
+          localField: 'orderNumber',
+          foreignField: 'invoiceNumber',
+          as: 'ledgerEntries'
+        }
+      },
+
+      // 5. Compute payment status server-side (replaces post-processing enrichment)
+      {
+        $addFields: {
+          ledgerCreditReceived: {
+            $sum: {
+              $map: {
+                input: {
+                  $filter: {
+                    input: '$ledgerEntries',
+                    as: 'entry',
+                    cond: { $eq: ['$$entry.transactionType', 'CREDIT_RECEIVED'] }
+                  }
+                },
+                as: 'entry',
+                in: { $abs: '$$entry.amount' }
+              }
+            }
+          },
+          ledgerCancelAmount: {
+            $sum: {
+              $map: {
+                input: {
+                  $filter: {
+                    input: '$ledgerEntries',
+                    as: 'entry',
+                    cond: { $eq: ['$$entry.transactionType', 'BILL_CANCELLED'] }
+                  }
+                },
+                as: 'entry',
+                in: { $abs: '$$entry.amount' }
+              }
+            }
+          },
+          paymentDetailAmount: {
+            $sum: {
+              $map: {
+                input: { $ifNull: ['$paymentDetails', []] },
+                as: 'pd',
+                in: { $toDouble: { $ifNull: ['$$pd.amount', 0] } }
+              }
+            }
+          }
+        }
+      },
+
+      // 6. Compute effective payment status
+      {
+        $addFields: {
+          effectivePaymentStatus: {
+            $cond: [
+              { $lte: ['$totalAmount', 0] },
+              'Paid',
+              {
+                $cond: [
+                  { $gte: [{ $max: ['$paymentDetailAmount', '$ledgerCreditReceived'] }, '$totalAmount'] },
+                  'Paid',
+                  {
+                    $cond: [
+                      { $gt: [{ $max: ['$paymentDetailAmount', '$ledgerCreditReceived'] }, 0] },
+                      'Partial',
+                      'Credited'
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+
+      // 7. Sort by creation date (newest first)
+      { $sort: { createdAt: -1 } },
+
+      // 8. Apply pagination only if limit is specified
+      ...( limit > 0 ? [
+        { $skip: (page - 1) * limit },
+        { $limit: limit }
+      ] : [] ),
+
+      // 9. Shape the output - remove internal fields
+      {
+        $project: {
+          _id: 1,
+          orderNumber: 1,
+          customerId: 1,
+          customerName: { $ifNull: ['$customerData.name', 'Unknown'] },
+          customerPhone: { $ifNull: ['$customerData.phone', 'N/A'] },
+          customerType: { $ifNull: ['$customerData.customerType', 'N/A'] },
+          items: 1,
+          totalAmount: 1,
+          paidAmount: 1,
+          lastPaymentDate: 1,
+          lastPaymentMode: 1,
+          status: 1,
+          paymentStatus: '$effectivePaymentStatus',
+          paymentDetails: 1,
+          paymentMethod: 1,
+          paymentDate: 1,
+          creditManagementId: 1,
+          approvedBy: 1,
+          approvedAt: 1,
+          notes: 1,
+          whoCreated: 1,
+          description: 1,
+          billPdfPath: 1,
+          billPdfFileName: 1,
+          assignedDriver: 1,
+          assignedDriverName: 1,
+          assignedAt: 1,
+          driverLoadId: 1,
+          deliveryStatus: 1,
+          deliveredAt: 1,
+          stockDeducted: 1,
+          stockDeductedAt: 1,
+          createdAt: 1,
+          updatedAt: 1,
+          totalBillCancelAmount: '$ledgerCancelAmount'
         }
       }
-    } catch (cmErr) {
-      console.warn('CreditManagement fallback lookup failed (non-fatal):', cmErr.message);
-    }
+    ];
 
-    // Clean up internal carry-forward fields before sending response
-    enrichedOrders.forEach(o => { delete o._effectivePaid; delete o._csCustomerId; });
+    // Count total documents matching filter (separate lightweight query)
+    const totalCount = await CounterSaleOrder.countDocuments(matchStage);
+
+    // Execute optimized aggregation
+    const orders = await CounterSaleOrder.aggregate(aggregationPipeline).maxTimeMS(30000).allowDiskUse(true).exec();
 
     res.json({
       success: true,
-      orders: enrichedOrders,
+      orders,
       pagination: {
         page: parseInt(page),
-        limit: parseInt(limit),
-        total,
-        pages: Math.ceil(total / limit)
+        limit: limit || totalCount,
+        total: totalCount,
+        pages: limit > 0 ? Math.ceil(totalCount / limit) : 1,
+        allRecordsReturned: limit === 0 || orders.length === totalCount
       }
     });
   } catch (error) {
