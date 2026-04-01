@@ -1421,14 +1421,20 @@ export const updateCashCollection = async (collectionId, updateData) => {
     });
     
     if (crateItems.length > 0) {
-      // For RGB/CRT adjustment, crate bill-cancel impact is magnitude-based.
-      // Both -3 and +3 cancellation entries mean 3 crates should reduce expected empties.
+      // For RGB/CRT adjustment, crate bill-cancel sign matters:
+      // Negative qty (-3) = fewer expected empties (reduce by 3)
+      // Positive qty (+3) = more expected empties (increase by 3)
       const crateBillCancelQty = crateItems.reduce((sum, item) => {
         const qty = parseFloat(item.quantity) || 0;
-        return sum + Math.abs(qty);
+        return sum + qty;  // Keep the sign!
       }, 0);
-      collection.crateBillCancelCount = (collection.crateBillCancelCount || 0) + crateBillCancelQty;
+      // CRITICAL FIX: On edit, directly assign the new value (not +=)
+      // This ensures that edited bill cancel quantities are properly recalculated
+      collection.crateBillCancelCount = crateBillCancelQty;
       console.log(`🍾 Extracted ${crateBillCancelQty} crate(s) from bill cancels for RGB adjustment`);
+    } else {
+      // No crate items — ensure count is 0
+      collection.crateBillCancelCount = 0;
     }
     
     collection.crateBillCancelProcessed = true;
@@ -2062,6 +2068,15 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
     
     // CRITICAL FIX: Reset the billCancelStockProcessed flag so new/updated items trigger stock update
     updateData.billCancelStockProcessed = false;
+    
+    // CRITICAL FIX: Also reset crateBillCancelProcessed flag so crate bill cancels are recalculated on edit
+    updateData.crateBillCancelProcessed = false;
+    
+    // CRITICAL FIX: Reset crateBillCancelCount so it's recalculated from scratch
+    updateData.crateBillCancelCount = 0;
+    
+    // CRITICAL FIX: Also reset counterSaleBillCancelProcessed flag so counter sale bill cancels are recalculated on edit
+    updateData.counterSaleBillCancelProcessed = false;
     
     console.log(`🚫 Saving ${details.billCancelledAllocations.length} bill cancelled allocations`);
     console.log(`🚫 DEBUG - billCancelItems to save:`, JSON.stringify(details.billCancelledAllocations, null, 2));
@@ -3367,11 +3382,14 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
       }
 
       // ========== ADJUST RGB FOR CRATE BILL CANCELS ==========
-      // When driver cancels crates from the bill, reduce the RGB sell qty accordingly
+      // Crate bill cancel affects RGB sales qty:
+      // Positive (+3) = crates voided, reduce sales by 3
+      // Negative (-3) = crates returned, increase sales by 3
       const crateBillCancelQty = updatedCollection.crateBillCancelCount || 0;
-      if (crateBillCancelQty > 0) {
+      if (crateBillCancelQty !== 0) {
         rgbTotalSellQty = Math.max(0, rgbTotalSellQty - crateBillCancelQty);
-        console.log(`🍾 RGB Adjustment: Reduced sell qty by ${crateBillCancelQty} crate(s) due to bill cancellation → ${rgbTotalSellQty}`);
+        const direction = crateBillCancelQty > 0 ? 'reduced' : 'increased';
+        console.log(`🍾 RGB Adjustment: ${direction} sell qty by ${Math.abs(crateBillCancelQty)} crate(s) due to bill cancellation → ${rgbTotalSellQty}`);
       }
 
       const driverEmptyBottlesReceived = updatedCollection.emptyBottlesReceived
@@ -3462,12 +3480,13 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
     }
 
     // --- 3. CRT Stock Update ---
-    // Get empty bottles received, but subtract any cancelled crates
-    // Cancelled crates are items being returned to stock, not empty bottles returned
+    // Get empty bottles received, adjusted by crate bill cancels:
+    // Negative bill cancel (-3): reduces expected empties (10 - 3 = 7)
+    // Positive bill cancel (+3): increases expected empties (10 + 3 = 13)
     const rawEmptyBottles = updatedCollection.emptyBottlesReceived
       || updatedCollection.commonCollection?.emptyBottlesReceived || 0;
     const crateBillCancelQty = updatedCollection.crateBillCancelCount || 0;
-    const emptyBottlesForCRT = Math.max(0, rawEmptyBottles - crateBillCancelQty);
+    const emptyBottlesForCRT = Math.max(0, rawEmptyBottles + crateBillCancelQty);
     
     console.log(`🍾 CRT Stock Calculation: rawEmptyBottles=${rawEmptyBottles}, crateBillCancels=${crateBillCancelQty}, finalEmptyBottles=${emptyBottlesForCRT}`);
     
