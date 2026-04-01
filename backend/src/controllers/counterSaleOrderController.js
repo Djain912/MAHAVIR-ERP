@@ -936,8 +936,19 @@ export const getAllOrders = async (req, res) => {
       {
         $lookup: {
           from: 'countersalecustomers',
-          localField: 'customerId',
-          foreignField: '_id',
+          let: { orderCustomerId: '$customerId' },
+          pipeline: [
+            {
+              $match: {
+                $expr: {
+                  $eq: [
+                    { $toString: '$_id' },
+                    { $toString: '$$orderCustomerId' }
+                  ]
+                }
+              }
+            }
+          ],
           as: 'customerData'
         }
       },
