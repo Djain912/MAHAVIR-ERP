@@ -1141,6 +1141,35 @@ export const updateCashCollection = async (collectionId, updateData) => {
     if (counterSalesCollection.billCancelItems !== undefined) {
       collection.set('counterSalesCollection.billCancelItems', counterSalesCollection.billCancelItems);
       console.log('📝 Set counterSalesCollection.billCancelItems:', counterSalesCollection.billCancelItems?.length || 0, 'items');
+
+      // Keep order-level billCancelItems in sync with section-level edits.
+      // Settlement details prioritizes order items, so stale order data causes edited values to "come back".
+      const incomingItems = Array.isArray(counterSalesCollection.billCancelItems)
+        ? counterSalesCollection.billCancelItems
+        : [];
+      const orders = collection.counterSalesCollection?.orders || [];
+
+      if (Array.isArray(orders) && orders.length > 0) {
+        const itemTotal = (item) => (item.total || ((item.quantity || 0) * (item.price || 0)));
+
+        for (const order of orders) {
+          const orderId = order?._id?.toString() || order?.counterSaleOrderId?.toString() || '';
+          const orderNumber = order?.orderNumber || '';
+
+          const matchedItems = incomingItems.filter((item) => {
+            const itemOrderId = item?.orderId?.toString() || '';
+            const itemOrderNumber = item?.orderNumber || '';
+            return (orderId && itemOrderId && itemOrderId === orderId) ||
+              (orderNumber && itemOrderNumber && itemOrderNumber === orderNumber);
+          });
+
+          order.billCancelItems = matchedItems;
+          order.totalBillCancelAmount = matchedItems.reduce((sum, item) => sum + itemTotal(item), 0);
+        }
+
+        collection.markModified('counterSalesCollection.orders');
+        console.log('📝 Synced counterSalesCollection.orders billCancelItems from section-level edits');
+      }
     }
     
     // Recalculate totalCollected
