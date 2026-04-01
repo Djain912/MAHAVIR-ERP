@@ -908,7 +908,9 @@ export const cancelOrder = async (req, res) => {
  */
 export const getAllOrders = async (req, res) => {
   try {
-    const { status, paymentStatus, whoCreated, page = 1, limit = req.query.limit ? parseInt(req.query.limit) : 0, startDate, endDate } = req.query;
+    const { status, paymentStatus, whoCreated, startDate, endDate } = req.query;
+    const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
+    const limit = Math.max(parseInt(req.query.limit, 10) || 0, 0);
 
     // Build $match stage - all filters happen at DB level
     const matchStage = {};
@@ -933,7 +935,7 @@ export const getAllOrders = async (req, res) => {
       // 2. Lookup customer details (replaces .populate('customerId'))
       {
         $lookup: {
-          from: 'counterSaleCustomers',
+          from: 'countersalecustomers',
           localField: 'customerId',
           foreignField: '_id',
           as: 'customerData'
@@ -1054,9 +1056,9 @@ export const getAllOrders = async (req, res) => {
           _id: 1,
           orderNumber: 1,
           customerId: 1,
-          customerName: { $ifNull: ['$customerData.name', 'Unknown'] },
-          customerPhone: { $ifNull: ['$customerData.phone', 'N/A'] },
-          customerType: { $ifNull: ['$customerData.customerType', 'N/A'] },
+          customerName: { $ifNull: ['$customerData.name', { $ifNull: ['$customerName', 'Unknown'] }] },
+          customerPhone: { $ifNull: ['$customerData.phone', { $ifNull: ['$customerPhone', 'N/A'] }] },
+          customerType: { $ifNull: ['$customerData.customerType', { $ifNull: ['$customerType', 'N/A'] }] },
           items: 1,
           totalAmount: 1,
           paidAmount: 1,
