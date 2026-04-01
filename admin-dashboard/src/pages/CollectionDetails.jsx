@@ -1327,6 +1327,66 @@ const CollectionDetails = () => {
     return legacyTopLevelTotal;
   };
 
+  const normalizeBillCancelItems = (items = []) => {
+    return (items || [])
+      .filter(item => item && (item.productName || item.productCode))
+      .map(item => {
+        const quantity = parseFloat(item.quantity) || 0;
+        const price = parseFloat(item.price) || 0;
+        const total = parseFloat(item.total);
+
+        return {
+          productId: item.productId || item.product?._id || undefined,
+          productCode: item.productCode || item.product?.code || '',
+          productName: item.productName || item.product?.name || '',
+          quantity,
+          price,
+          total: Number.isFinite(total) ? total : (quantity * price),
+          orderId: item.orderId || undefined,
+          orderNumber: item.orderNumber || item.billNumber || undefined,
+          customerName: item.customerName || undefined
+        };
+      });
+  };
+
+  const getEditSourceBillCancelItems = (collectionData = collection) => {
+    const dedupeItems = (items = []) => {
+      const seen = new Set();
+      return items.filter(item => {
+        const key = `${item.productId || item.productName}-${item.orderId || item.orderNumber || ''}-${item.quantity}-${item.price}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+    };
+
+    const picklistItems = normalizeBillCancelItems(collectionData?.picklistCollection?.billCancelItems || []);
+
+    const counterOrderItems = normalizeBillCancelItems(
+      (collectionData?.counterSalesCollection?.orders || []).flatMap(order =>
+        (order?.billCancelItems || []).map(item => ({
+          ...item,
+          orderNumber: item.orderNumber || order.orderNumber,
+          customerName: item.customerName || order.customerName
+        }))
+      )
+    );
+
+    const counterSectionItems = normalizeBillCancelItems(collectionData?.counterSalesCollection?.billCancelItems || []);
+    const counterItems = counterOrderItems.length > 0 ? counterOrderItems : counterSectionItems;
+
+    const legacyItems = normalizeBillCancelItems(collectionData?.billCancelItems || []);
+
+    const finalPicklistItems = picklistItems.length > 0
+      ? picklistItems
+      : (counterItems.length === 0 ? legacyItems : []);
+
+    return {
+      picklistItems: dedupeItems(finalPicklistItems),
+      counterItems: dedupeItems(counterItems)
+    };
+  };
+
   // Check if all amounts are fully bifurcated (section-wise validation)
   const isFullyBifurcated = () => {
     const remaining = getSectionRemaining;
@@ -2681,6 +2741,11 @@ const CollectionDetails = () => {
   // Initialize Edit Source Form when opening the modal
   const initializeEditSourceForm = () => {
     const salesQty = getSalesQtyBreakdown(collection, settlementDriverStats);
+    const { picklistItems, counterItems } = getEditSourceBillCancelItems(collection);
+    const counterItemsTotal = counterItems.reduce(
+      (sum, item) => sum + (item.total || ((item.quantity || 0) * (item.price || 0))),
+      0
+    );
 
     setEditSourceForm({
       // Common Collection fields (editable)
@@ -2703,15 +2768,15 @@ const CollectionDetails = () => {
       picklistCredit: collection?.picklistCollection?.creditAmount || collection?.picklistCollection?.creditCollection?.totalCreditGiven || 0,
       picklistBillCancel: getPicklistBillCancelAmount(),
       // Picklist Bill Cancel Items array
-      picklistBillCancelItems: collection?.picklistCollection?.billCancelItems || [],
+      picklistBillCancelItems: picklistItems,
       // Counter Sales fields - Expected, Cash, Cheque, Credit, Bill Cancel
       counterSalesExpected: collection?.counterSalesCollection?.expectedAmount || collection?.counterSalesCollection?.totalExpected || 0,
       counterSalesCash: collection?.counterSalesCollection?.cashCollection?.totalCash || collection?.counterSalesCollection?.totalCashCollected || 0,
       counterSalesCheque: collection?.counterSalesCollection?.chequeAmount || collection?.counterSalesCollection?.totalChequeCollected || 0,
       counterSalesCredit: collection?.counterSalesCollection?.creditAmount || collection?.counterSalesCollection?.totalCreditGiven || 0,
-      counterSalesBillCancel: collection?.counterSalesCollection?.totalBillCancelAmount || 0,
+      counterSalesBillCancel: collection?.counterSalesCollection?.totalBillCancelAmount || counterItemsTotal || 0,
       // Counter Sales Bill Cancel Items array
-      counterBillCancelItems: collection?.counterSalesCollection?.billCancelItems || [],
+      counterBillCancelItems: counterItems,
       // Sales Qty overrides
       salesPicklist: salesQty.picklistSold,
       salesPicklistBillCancel: salesQty.picklistBillCancel,
