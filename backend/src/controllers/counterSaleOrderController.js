@@ -1093,8 +1093,10 @@ export const getAllOrders = async (req, res) => {
     // Count total documents matching filter (separate lightweight query)
     const totalCount = await CounterSaleOrder.countDocuments(matchStage);
 
-    // Execute optimized aggregation
-    const orders = await CounterSaleOrder.aggregate(aggregationPipeline).maxTimeMS(30000).allowDiskUse(true).exec();
+    // Execute optimized aggregation (compatible across Mongoose versions)
+    const orders = await CounterSaleOrder.aggregate(aggregationPipeline)
+      .option({ maxTimeMS: 30000, allowDiskUse: true })
+      .exec();
 
     res.json({
       success: true,
