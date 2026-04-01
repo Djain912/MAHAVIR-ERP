@@ -1305,6 +1305,24 @@ export const updateCashCollection = async (collectionId, updateData) => {
   collection.markModified('grandTotals');
   collection.markModified('cashAllocations');
 
+  // Keep legacy root billCancelItems in sync with section-level data.
+  // This prevents deleted items from reappearing via legacy fallback paths in UI.
+  if (picklistCollection !== undefined || counterSalesCollection !== undefined) {
+    const mergedBillCancelItems = [
+      ...(collection.picklistCollection?.billCancelItems || []),
+      ...(collection.counterSalesCollection?.billCancelItems || [])
+    ];
+
+    collection.billCancelItems = mergedBillCancelItems;
+    collection.totalBillCancelAmount = mergedBillCancelItems.reduce(
+      (sum, item) => sum + (item.total || ((item.quantity || 0) * (item.price || 0))),
+      0
+    );
+
+    collection.markModified('billCancelItems');
+    console.log('📝 Synced root billCancelItems from sections:', mergedBillCancelItems.length, 'items');
+  }
+
   // ✅ RECALCULATE GRAND TOTALS: When source data is edited, recalculate everything
   if (recalculateGrandTotals) {
     console.log('📊 Recalculating grand totals from source data...');

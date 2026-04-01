@@ -2949,52 +2949,61 @@ const CollectionDetails = () => {
         }
       };
 
-      // Update using API
-      await updateCashCollection(collection._id, updateData);
+      // Update using API and prefer server-returned collection to avoid stale local order-level bill-cancel data.
+      const updateResponse = await updateCashCollection(collection._id, updateData);
+      const updatedCollectionFromApi = updateResponse?.data || null;
 
-      // Update local state with all changes and recalculated totals
-      setCollection(prev => ({
-        ...prev,
-        commonCollection: updateData.commonCollection,
-        picklistCollection: updateData.picklistCollection,
-        counterSalesCollection: updateData.counterSalesCollection,
-        // Update expected collection
-        expectedCollection,
-        // Also update flat fields for backward compatibility
-        totalCashCollected,
-        totalChequeReceived: totalChequeCollected,
-        totalCreditGiven,
-        totalBillCancelAmount,
-        creditReceivedCash,
-        creditReceivedCheque,
-        bounceReceivedCash,
-        bounceReceivedCheque,
-        counterSalesCash: counterSalesCollectionCash,
-        counterSalesCheque: counterSalesCollectionCheque,
-        dailyExpenseAmount,
-        emptyBottlesReceived,
-        salesQtyOverrides: updateData.salesQtyOverrides,
-        // Calculated variance
-        diffAmount,
-        // Update grandTotals for UI consistency
-        grandTotals: {
-          ...prev.grandTotals,
-          totalExpected: expectedCollection,
+      if (updatedCollectionFromApi) {
+        setCollection(updatedCollectionFromApi);
+      } else {
+        // Fallback: update local state with all changes and recalculated totals
+        setCollection(prev => ({
+          ...prev,
+          commonCollection: updateData.commonCollection,
+          picklistCollection: updateData.picklistCollection,
+          counterSalesCollection: updateData.counterSalesCollection,
+          billCancelItems: [
+            ...(updateData.picklistCollection?.billCancelItems || []),
+            ...(updateData.counterSalesCollection?.billCancelItems || [])
+          ],
+          // Update expected collection
+          expectedCollection,
+          // Also update flat fields for backward compatibility
           totalCashCollected,
-          totalChequeCollected,
+          totalChequeReceived: totalChequeCollected,
           totalCreditGiven,
           totalBillCancelAmount,
-          totalCreditReceived,
-          totalBounceReceived,
-          totalDailyExpense: dailyExpenseAmount,
-          totalCollected,
-          diffAmount
-        },
-        // Also update convenience fields used in UI
-        cashAmount: totalCashCollected,
-        chequeAmount: totalChequeCollected,
-        creditAmount: totalCreditGiven
-      }));
+          creditReceivedCash,
+          creditReceivedCheque,
+          bounceReceivedCash,
+          bounceReceivedCheque,
+          counterSalesCash: counterSalesCollectionCash,
+          counterSalesCheque: counterSalesCollectionCheque,
+          dailyExpenseAmount,
+          emptyBottlesReceived,
+          salesQtyOverrides: updateData.salesQtyOverrides,
+          // Calculated variance
+          diffAmount,
+          // Update grandTotals for UI consistency
+          grandTotals: {
+            ...prev.grandTotals,
+            totalExpected: expectedCollection,
+            totalCashCollected,
+            totalChequeCollected,
+            totalCreditGiven,
+            totalBillCancelAmount,
+            totalCreditReceived,
+            totalBounceReceived,
+            totalDailyExpense: dailyExpenseAmount,
+            totalCollected,
+            diffAmount
+          },
+          // Also update convenience fields used in UI
+          cashAmount: totalCashCollected,
+          chequeAmount: totalChequeCollected,
+          creditAmount: totalCreditGiven
+        }));
+      }
 
       setSettlementDriverStats(prev => {
         if (!prev) return prev;
