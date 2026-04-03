@@ -167,16 +167,27 @@ const resolveAllLinkedCustomerIds = async (customerId) => {
   const addedIdSet = new Set([objectIdCustomerId.toString()]);
 
   try {
-    // Run all three parallel lookups at once instead of sequentially
-    const [csCustomer, retailer, wholesaler] = await Promise.all([
+    // Run all four parallel lookups at once instead of sequentially.
+    // csReverseLinks is the bidirectional lookup: find any CS customer that
+    // declares this ID as their originalCustomerId — this catches cases where
+    // the Retailer/Wholesaler document does NOT have counterSaleCustomerId set
+    // (one-directional / stale link) but the CS customer still points back.
+    const [csCustomer, retailer, wholesaler, csReverseLinks] = await Promise.all([
       CounterSaleCustomer.findById(objectIdCustomerId).lean(),
       Retailer.findById(objectIdCustomerId).lean(),
-      Wholesaler.findById(objectIdCustomerId).lean()
+      Wholesaler.findById(objectIdCustomerId).lean(),
+      CounterSaleCustomer.find({ originalCustomerId: objectIdCustomerId }).select('_id').lean()
     ]);
 
     // CollectIDs or phone numbers that need a second-level lookup
     const directIds = [];
     const phoneQueries = []; // { phone, type }
+
+    // Add all CS customers that claim this party as their original (reverse direction)
+    for (const cs of csReverseLinks) {
+      const idStr = cs._id.toString();
+      if (!addedIdSet.has(idStr)) { allIds.push(cs._id); addedIdSet.add(idStr); }
+    }
 
     if (csCustomer) {
       if (csCustomer.originalCustomerId) {
@@ -272,115 +283,45 @@ export const getCustomerLedger = async (customerId, filters = {}) => {
 
   console.log('[getCustomerLedger] Query:', JSON.stringify(query));
 
-  // Run main ledger fetch and CreditManagement lookup in PARALLEL
-  const [ledger, creditMgmtRecord] = await Promise.all([
-    CreditLedger.find(query)
-      .sort({ createdAt: -1 })
-      .limit(5000)
-      .populate('driverId', 'name phone')
-      .populate('chequeId', 'chequeNumber bankName status')
-      .populate('createdBy', 'name')
-      .lean(),
-    CreditManagement.findOne(
-      allCustomerIds.length > 1
-        ? { partyId: { $in: allCustomerIds } }
-        : (objectIdCustomerId ? { partyId: objectIdCustomerId } : { partyId: customerId })
-    ).populate('transactions.createdBy', 'name').lean()
-  ]);
+  // Single source of truth: CreditLedger ONLY.
+  // No more merging legacy CreditManagement embedded transactions.
+  const ledger = await CreditLedger.find(query)
+    .sort({ createdAt: -1 })
+    .limit(5000)
+    .populate('driverId', 'name phone')
+    .populate('chequeId', 'chequeNumber bankName status')
+    .populate('createdBy', 'name')
+    .lean();
 
   console.log(`[getCustomerLedger] CreditLedger entries found: ${ledger.length}`);
 
-  // Also fetch embedded transactions from CreditManagement model
-  // This covers credit given through dispatch/collection flow which only writes to CreditManagement
-  let cmTransactions = [];
-  try {
-    // creditMgmtRecord already fetched in parallel above
-    console.log(`[getCustomerLedger] CreditManagement record found: ${!!creditMgmtRecord}, transactions: ${creditMgmtRecord?.transactions?.length || 0}`);
-
-    if (creditMgmtRecord && creditMgmtRecord.transactions && creditMgmtRecord.transactions.length > 0) {
-      // Map CreditManagement transactions to CreditLedger format
-      const transactionTypeMap = {
-        'Credit Given': 'CREDIT_GIVEN',
-        'Payment Received': 'CREDIT_RECEIVED',
-        'Credit Adjustment': 'CREDIT_ADJUSTMENT',
-        'Discount Given': 'DISCOUNT_GIVEN',
-        'bill_cancelled': 'BILL_CANCELLED',
-        'Bill Cancelled': 'BILL_CANCELLED'
-      };
-
-      // Collect existing ledger entry identifiers to avoid duplicates
-      const existingKeys = new Set(
-        ledger.map(e => `${e.transactionType}_${Math.abs(e.amount)}_${new Date(e.createdAt).toISOString().slice(0,10)}`)
-      );
-
-      let runningBal = 0;
-      // Sort CM transactions chronologically to calculate running balance
-      const sortedCmTx = [...creditMgmtRecord.transactions].sort((a, b) => new Date(a.date) - new Date(b.date));
-      
-      for (const tx of sortedCmTx) {
-        const mappedType = transactionTypeMap[tx.transactionType] || tx.transactionType;
-        const amount = tx.transactionType === 'Payment Received' || tx.transactionType === 'bill_cancelled' || tx.transactionType === 'Bill Cancelled'
-          ? -Math.abs(tx.amount)
-          : Math.abs(tx.amount);
-        
-        runningBal += amount;
-
-        // Check if this transaction already exists in ledger (deduplicate)
-        const txKey = `${mappedType}_${Math.abs(tx.amount)}_${new Date(tx.date).toISOString().slice(0,10)}`;
-        if (existingKeys.has(txKey)) continue;
-
-        cmTransactions.push({
-          _id: tx._id,
-          customerId: customerId,
-          customerName: creditMgmtRecord.partyName,
-          customerType: creditMgmtRecord.partyType,
-          transactionType: mappedType,
-          amount: amount,
-          invoiceNumber: tx.billReference?.billNumber || null,
-          invoiceDate: tx.date,
-          paymentMode: tx.paymentMethod || null,
-          chequeId: tx.chequeId || null,
-          source: 'CreditManagement',
-          collectionId: tx.collectionId || null,
-          runningBalance: runningBal,
-          previousBalance: runningBal - amount,
-          description: tx.remarks || (tx.billReference?.billNumber ? `Bill: ${tx.billReference.billNumber}` : null),
-          createdBy: tx.createdBy || null,
-          createdAt: tx.date,
-          updatedAt: tx.date,
-          _fromCreditManagement: true
-        });
-      }
-    }
-  } catch (cmError) {
-    console.error('[getCustomerLedger] Error fetching CreditManagement transactions:', cmError.message);
-    // Don't throw - CreditLedger entries are still valid
-  }
-
-  // Merge ledger entries from both sources
-  const combinedLedger = [...ledger, ...cmTransactions].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-
-  // Get current balance — use last ledger entry's runningBalance (already in memory, no extra query)
-  let finalBalance = ledger.length > 0 ? ledger[0].runningBalance : 0;
-  
-  // If no CreditLedger balance but we have CreditManagement data, use CM balance
-  if (finalBalance === 0 && creditMgmtRecord) {
-    finalBalance = creditMgmtRecord.outstandingBalance || (creditMgmtRecord.totalCreditGiven - creditMgmtRecord.totalPaymentReceived) || 0;
-  }
-
-  // Calculate totals from combined ledger entries
-  const totalCreditGiven = combinedLedger
+  // Compute totals from CreditLedger entries — same formula as party list
+  // live reconciliation and invoice report, ensuring all 3 views match.
+  const totalCreditGiven = ledger
     .filter(entry => entry.transactionType === 'CREDIT_GIVEN')
     .reduce((sum, entry) => sum + Math.abs(entry.amount), 0);
 
-  const totalCreditReceived = combinedLedger
+  const totalPayments = ledger
     .filter(entry => entry.transactionType === 'CREDIT_RECEIVED' || entry.transactionType === 'BILL_CANCELLED')
     .reduce((sum, entry) => sum + Math.abs(entry.amount), 0);
 
+  const totalBounced = ledger
+    .filter(entry => entry.transactionType === 'CHEQUE_BOUNCE')
+    .reduce((sum, entry) => sum + Math.abs(entry.amount), 0);
+
+  // ADVANCE_APPLIED entries are positive offsets that cancel out advance-backed CREDIT_RECEIVED
+  // entries to prevent double-counting (advance was already received as unallocated payment).
+  const totalAdvanceApplied = ledger
+    .filter(entry => entry.transactionType === 'ADVANCE_APPLIED')
+    .reduce((sum, entry) => sum + Math.abs(entry.amount), 0);
+
+  const totalCreditReceived = totalPayments - totalBounced - totalAdvanceApplied;
+  const currentBalance = totalCreditGiven - totalCreditReceived;
+
   return {
-    ledger: combinedLedger,
-    currentBalance: finalBalance,
-    totalEntries: combinedLedger.length,
+    ledger,
+    currentBalance,
+    totalEntries: ledger.length,
     totalCreditGiven,
     totalCreditReceived
   };
@@ -923,7 +864,10 @@ export const allocatePaymentToInvoices = async (paymentData) => {
         }
 
         // Create new collection if none exists
-        if (!cashCollection && driver) {
+        if (!cashCollection) {
+          if (!driver) {
+            throw new Error('No driver found to attach credit payment cash collection');
+          }
           console.log(`📝 Creating new CashCollection for credit payment`);
           const safeShopType = ['Retailer', 'Wholesaler', 'Other'].includes(customerType) ? customerType : 'Other';
 
@@ -966,7 +910,7 @@ export const allocatePaymentToInvoices = async (paymentData) => {
             creditPayments: [{
               invoiceNumber: safeAllocations.map(a => a.invoiceNumber).filter(Boolean).join(', ') || 'Advance Payment',
               customerName,
-              customerType: 'By Admin',
+              customerType: ['Retailer', 'Wholesaler', 'Other', 'Counter Sale'].includes(customerType) ? customerType : 'Other',
               amount: totalAmount,
               denominations: denominationArray,
               coins: coinsTotal,
@@ -1018,7 +962,7 @@ export const allocatePaymentToInvoices = async (paymentData) => {
           cashCollection.creditPayments.push({
             invoiceNumber: safeAllocations.map(a => a.invoiceNumber).filter(Boolean).join(', ') || 'Advance Payment',
             customerName,
-            customerType: 'By Admin',
+            customerType: ['Retailer', 'Wholesaler', 'Other', 'Counter Sale'].includes(customerType) ? customerType : 'Other',
             amount: totalAmount,
             denominations: denominationArray,
             coins: coinsTotal,
@@ -1077,7 +1021,9 @@ export const allocatePaymentToInvoices = async (paymentData) => {
       } catch (cashError) {
         console.error('⚠️ Failed to record cash to CashCollection:', cashError);
         console.error('⚠️ Error details:', cashError.message);
-        // Don't fail the transaction for this non-critical operation
+        // CASH payments must always be reflected in Cash Collections.
+        // Abort the full transaction to prevent ledger/cash mismatch.
+        throw new Error(`Failed to record cash payment in Cash Collection: ${cashError.message}`);
       }
     }
 

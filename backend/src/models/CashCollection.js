@@ -871,6 +871,13 @@ const cashCollectionSchema = new mongoose.Schema({
     type: Boolean,
     default: false
   },
+
+  // CRT Stock Applied Qty
+  // Stores the last quantity applied to CRT stock so unlock/edit can apply only the delta
+  crtStockAppliedQty: {
+    type: Number,
+    default: 0
+  },
   
   // Counter Sale Bill Cancel Processing Flag
   // When true, counter sale orders and credit ledger have been updated
@@ -892,8 +899,7 @@ const cashCollectionSchema = new mongoose.Schema({
   // Stores total quantity of crates cancelled (for RGB reconciliation adjustment)
   crateBillCancelCount: {
     type: Number,
-    default: 0,
-    min: 0
+    default: 0
   },
   
   // Segregation tracking

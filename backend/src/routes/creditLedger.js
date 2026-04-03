@@ -11,6 +11,7 @@ import CreditManagement from '../models/CreditManagement.js';
 import CashCollection from '../models/CashCollection.js';
 import Retailer from '../models/Retailer.js';
 import Wholesaler from '../models/Wholesaler.js';
+import CounterSaleCustomer from '../models/CounterSaleCustomer.js';
 import PDFDocument from 'pdfkit';
 import { addCreditTransaction } from '../services/creditManagementService.js';
 import {
@@ -2358,6 +2359,109 @@ router.patch('/update-invoice-amount', async (req, res) => {
     });
   } catch (error) {
     console.error('Error updating invoice amount:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+/**
+ * @route   GET /api/credit-ledger/customer-search
+ * @desc    Search customers (Wholesaler + Retailer) for autocomplete in invoice edit
+ * @access  Private/Admin
+ */
+router.get('/customer-search', async (req, res) => {
+  try {
+    const q = String(req.query.q || '').trim();
+    const limit = 20;
+    const regex = q ? new RegExp(q, 'i') : null;
+    const filter = regex ? { name: regex } : {};
+
+    const [wholesalers, retailers] = await Promise.all([
+      Wholesaler.find(filter).select('_id name').limit(limit).lean(),
+      Retailer.find(filter).select('_id name').limit(limit).lean(),
+    ]);
+
+    const results = [
+      ...wholesalers.map(w => ({ id: w._id, name: w.name, type: 'Wholesaler' })),
+      ...retailers.map(r => ({ id: r._id, name: r.name, type: 'Retailer' })),
+    ];
+
+    // Sort by closest match (exact first, then starts-with, then contains)
+    if (q) {
+      const ql = q.toLowerCase();
+      results.sort((a, b) => {
+        const al = a.name.toLowerCase(), bl = b.name.toLowerCase();
+        if (al === ql && bl !== ql) return -1;
+        if (bl === ql && al !== ql) return 1;
+        if (al.startsWith(ql) && !bl.startsWith(ql)) return -1;
+        if (bl.startsWith(ql) && !al.startsWith(ql)) return 1;
+        return al.localeCompare(bl);
+      });
+    }
+
+    res.json({ success: true, customers: results.slice(0, limit) });
+  } catch (error) {
+    console.error('Error in customer-search:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+/**
+ * @route   PATCH /api/credit-ledger/update-invoice-customer
+ * @desc    Reassign all CreditLedger entries for an invoice to a different customer.
+ *          Also updates the CreditManagement record for the old customer.
+ *          If newCustomerId is omitted, only updates customerName/customerType (text-only change).
+ * @access  Private/Admin
+ */
+router.patch('/update-invoice-customer', async (req, res) => {
+  try {
+    const { invoiceNumber, newCustomerName, newCustomerId, newCustomerType, password } = req.body;
+
+    if (password !== 'xx') {
+      return res.status(401).json({ success: false, message: 'Incorrect password' });
+    }
+    if (!invoiceNumber || !newCustomerName) {
+      return res.status(400).json({ success: false, message: 'invoiceNumber and newCustomerName are required' });
+    }
+
+    // Find ALL ledger entries for this invoice (CREDIT_GIVEN, CREDIT_RECEIVED, ADVANCE_APPLIED…)
+    const entries = await CreditLedger.find({ invoiceNumber });
+    if (!entries.length) {
+      return res.status(404).json({ success: false, message: `No ledger entries found for invoice ${invoiceNumber}` });
+    }
+
+    const updateFields = { customerName: String(newCustomerName).trim() };
+    if (newCustomerType) updateFields.customerType = String(newCustomerType).trim();
+
+    let resolvedCustomerId = null;
+
+    if (newCustomerId) {
+      // Verify the customer exists
+      const w = await Wholesaler.findById(newCustomerId).select('_id name').lean();
+      const r = w ? null : await Retailer.findById(newCustomerId).select('_id name').lean();
+      if (!w && !r) {
+        return res.status(404).json({ success: false, message: `Customer ID ${newCustomerId} not found` });
+      }
+      resolvedCustomerId = newCustomerId;
+      updateFields.customerId = resolvedCustomerId;
+      if (!newCustomerType) updateFields.customerType = w ? 'Wholesaler' : 'Retailer';
+    }
+
+    // Update all ledger entries for this invoice
+    const updateResult = await CreditLedger.updateMany(
+      { invoiceNumber },
+      { $set: updateFields }
+    );
+
+    res.json({
+      success: true,
+      message: `Reassigned ${updateResult.modifiedCount} ledger entries for invoice ${invoiceNumber} to "${newCustomerName}"`,
+      invoiceNumber,
+      modifiedCount: updateResult.modifiedCount,
+      newCustomerName,
+      newCustomerType: updateFields.customerType,
+    });
+  } catch (error) {
+    console.error('Error in update-invoice-customer:', error);
     res.status(500).json({ success: false, message: error.message });
   }
 });

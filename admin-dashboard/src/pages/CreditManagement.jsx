@@ -125,11 +125,22 @@ const CreditManagement = () => {
   // Invoice Edit Modal
   const [invoiceEditModal, setInvoiceEditModal] = useState(null); // null | { inv, form: {...} }
   const [invoiceEditSaving, setInvoiceEditSaving] = useState(false);
+  // Customer autocomplete for invoice edit modal
+  const [custSearchQuery, setCustSearchQuery] = useState('');
+  const [custSearchResults, setCustSearchResults] = useState([]);
+  const [custSearchLoading, setCustSearchLoading] = useState(false);
+  const [custSearchSelected, setCustSearchSelected] = useState(null); // { id, name, type }
+  const [custSearchOpen, setCustSearchOpen] = useState(false);
   // Party Edit Modal
   const [partyEditModal, setPartyEditModal] = useState(null); // null | { record, form: {...} }
   const [partyEditSaving, setPartyEditSaving] = useState(false);
   const [partyMergeModal, setPartyMergeModal] = useState(null); // null | { sourceRecord, targetPartyId, remarks }
   const [partyMergeSaving, setPartyMergeSaving] = useState(false);
+
+  // Party vs Invoice Report comparison
+  const [partyComparisonData, setPartyComparisonData] = useState(null); // null | { parties: [], summary: {} }
+  const [partyComparisonLoading, setPartyComparisonLoading] = useState(false);
+  const [showPartyComparison, setShowPartyComparison] = useState(false); // shows the comparison modal
 
   // NEW: All Ledger Tab state
   const [allLedgerEntries, setAllLedgerEntries] = useState([]);
@@ -229,14 +240,33 @@ const CreditManagement = () => {
 
   // Lock background scroll whenever any modal is open
   useEffect(() => {
-    const anyModalOpen = showInvoiceLedgerModal || showTransactionModal || showPaymentModal || statementPreviewOpen || !!partyMergeModal;
+    const anyModalOpen = showInvoiceLedgerModal || showTransactionModal || showPaymentModal || statementPreviewOpen || !!partyMergeModal || showPartyComparison;
     if (anyModalOpen) {
       document.body.style.overflow = 'hidden';
     } else {
       document.body.style.overflow = '';
     }
     return () => { document.body.style.overflow = ''; };
-  }, [showInvoiceLedgerModal, showTransactionModal, showPaymentModal, statementPreviewOpen, partyMergeModal]);
+  }, [showInvoiceLedgerModal, showTransactionModal, showPaymentModal, statementPreviewOpen, partyMergeModal, showPartyComparison]);
+
+  // Customer autocomplete search for invoice edit modal
+  useEffect(() => {
+    if (!invoiceEditModal) return;
+    const q = custSearchQuery.trim();
+    if (!q) { setCustSearchResults([]); return; }
+    setCustSearchLoading(true);
+    const timer = setTimeout(async () => {
+      try {
+        const res = await api.get(`/credit-ledger/customer-search?q=${encodeURIComponent(q)}`);
+        setCustSearchResults(res.data.customers || []);
+      } catch {
+        setCustSearchResults([]);
+      } finally {
+        setCustSearchLoading(false);
+      }
+    }, 200);
+    return () => clearTimeout(timer);
+  }, [custSearchQuery, invoiceEditModal]);
 
   // Re-fetch party-wise data when filters change (only if already visible or preloaded)
   useEffect(() => {
@@ -286,6 +316,25 @@ const CreditManagement = () => {
       }
     } catch (error) {
       console.error('[ERR] Error fetching summary:', error);
+    }
+  };
+
+  const fetchPartyComparison = async () => {
+    try {
+      setPartyComparisonLoading(true);
+      const params = new URLSearchParams();
+      if (filters.partyType) params.append('partyType', filters.partyType);
+      if (filters.search) params.append('search', filters.search);
+      const response = await api.get(`/credit-management/party-comparison?${params}`);
+      if (response.data.success) {
+        setPartyComparisonData(response.data.data);
+        setShowPartyComparison(true);
+      }
+    } catch (error) {
+      console.error('[ERR] Error fetching party comparison:', error);
+      toast.error('Failed to load comparison data');
+    } finally {
+      setPartyComparisonLoading(false);
     }
   };
 
@@ -957,6 +1006,11 @@ const CreditManagement = () => {
     const pwd = window.prompt('Enter password to edit invoice:');
     if (pwd === null) return;
     if (pwd !== 'xx') { toast.error('Incorrect password'); return; }
+    // Reset autocomplete state
+    setCustSearchQuery(inv.customerName || '');
+    setCustSearchResults([]);
+    setCustSearchSelected(null);
+    setCustSearchOpen(false);
     setInvoiceEditModal({
       inv,
       form: {
@@ -979,25 +1033,45 @@ const CreditManagement = () => {
       if (isNaN(newAmount) || newAmount <= 0) { toast.error('Invalid amount'); setInvoiceEditSaving(false); return; }
 
       const tasks = [];
+
       // Update amount if changed
       if (newAmount !== parseFloat(inv.invoiceAmount)) {
         tasks.push(api.patch('/credit-ledger/update-invoice-amount', { invoiceNumber: inv.invoiceNumber, newAmount, password: 'xx' }));
       }
-      // Update other fields
-      const fieldMap = { createdAt: form.createdAt, customerName: form.customerName, driverName: form.driverName, managerName: form.managerName, customerType: form.customerType };
-      for (const [apiField, rawValue] of Object.entries(fieldMap)) {
-        const value = String(rawValue || '').trim();
-        if (!value) continue;
-        const origMap = { createdAt: inv.createdAt ? new Date(inv.createdAt).toLocaleDateString('en-CA') : '', customerName: inv.customerName, driverName: inv.salesmanName || inv.driverName || '', managerName: inv.managerName, customerType: inv.customerType };
-        if (value !== String(origMap[apiField] || '').trim()) {
-          tasks.push(api.patch('/credit-ledger/update-invoice-field', { invoiceNumber: inv.invoiceNumber, field: apiField, value, password: 'xx' }));
+
+      // Customer reassignment — if a known customer was selected, or name was typed manually
+      const effectiveName = (custSearchSelected ? custSearchSelected.name : form.customerName || '').trim();
+      const effectiveType = (custSearchSelected ? custSearchSelected.type : form.customerType || '').trim();
+      const origName = String(inv.customerName || '').trim();
+      const customerChanged = effectiveName && effectiveName !== origName;
+
+      if (customerChanged) {
+        tasks.push(api.patch('/credit-ledger/update-invoice-customer', {
+          invoiceNumber: inv.invoiceNumber,
+          newCustomerName: effectiveName,
+          newCustomerId: custSearchSelected ? custSearchSelected.id : undefined,
+          newCustomerType: effectiveType || undefined,
+          password: 'xx',
+        }));
+      } else {
+        // Update other non-customer fields individually
+        const fieldMap = { createdAt: form.createdAt, driverName: form.driverName, managerName: form.managerName, customerType: form.customerType };
+        for (const [apiField, rawValue] of Object.entries(fieldMap)) {
+          const value = String(rawValue || '').trim();
+          if (!value) continue;
+          const origMap = { createdAt: inv.createdAt ? new Date(inv.createdAt).toLocaleDateString('en-CA') : '', driverName: inv.salesmanName || inv.driverName || '', managerName: inv.managerName, customerType: inv.customerType };
+          if (value !== String(origMap[apiField] || '').trim()) {
+            tasks.push(api.patch('/credit-ledger/update-invoice-field', { invoiceNumber: inv.invoiceNumber, field: apiField, value, password: 'xx' }));
+          }
         }
       }
+
       if (tasks.length === 0) { toast('No changes to save'); setInvoiceEditModal(null); setInvoiceEditSaving(false); return; }
       await Promise.all(tasks);
       toast.success('Invoice updated');
       setInvoiceEditModal(null);
-      fetchInvoiceReport();
+      // Refresh both invoice report AND party list so changes propagate everywhere
+      await Promise.all([fetchInvoiceReport(), fetchCreditRecords()]);
     } catch (err) {
       toast.error(err?.response?.data?.message || 'Failed to update invoice');
     } finally {
@@ -1244,10 +1318,13 @@ const CreditManagement = () => {
         }
       }
       
-      // Validate denominations for ALL cash payments
-      if (paymentMode === 'CASH' && amount > 0) {
-        if (denominationTotal !== amount) {
-          toast.error(`Denomination total (₹${denominationTotal}) must equal cash payment amount (₹${amount})`);
+      // Effective new cash = total amount minus whatever advance covers
+      const effectiveCashAmount = Math.max(0, amount - advanceUsedFinalValidation);
+
+      // Validate denominations only when new physical cash is being collected
+      if (paymentMode === 'CASH' && effectiveCashAmount > 0) {
+        if (denominationTotal !== effectiveCashAmount) {
+          toast.error(`Denomination total (₹${denominationTotal}) must equal new cash amount (₹${effectiveCashAmount})`);
           return;
         }
       }
@@ -1267,6 +1344,8 @@ const CreditManagement = () => {
       // Get invoice numbers for description
       const invoiceNumbers = invoiceAllocations.map(a => a.invoiceNumber).join(', ');
       const advanceUsedFinal = parseFloat(advanceToUse || 0); // user's explicit choice
+      // Effective new cash after advance coverage — this is what gets recorded in cash collection
+      const effectiveCashAmountFinal = Math.max(0, amount - advanceUsedFinal);
       
       // Build description based on payment mode
       let description = '';
@@ -1293,12 +1372,13 @@ const CreditManagement = () => {
         customerName: selectedRecord.partyName,
         customerType: selectedRecord.partyType,
         paymentMode,
-        totalAmount: amount,
+        // Send only the effective new cash (total minus advance used) so no duplicate cash collection is created
+        totalAmount: effectiveCashAmountFinal,
         allocations: invoiceAllocations,
         advanceToApply: advanceUsedFinal > 0.01 ? advanceUsedFinal : undefined,
         chequeDetails: paymentMode === 'CHEQUE' ? chequeDetails : null,
-        // Include denominations for ALL cash payments
-        denominations: paymentMode === 'CASH' && amount > 0 ? {
+        // Include denominations only when new physical cash is being collected
+        denominations: paymentMode === 'CASH' && effectiveCashAmountFinal > 0 ? {
           note500: denominations.note500 || 0,
           note200: denominations.note200 || 0,
           note100: denominations.note100 || 0,
@@ -1867,7 +1947,14 @@ const CreditManagement = () => {
         <>
       {/* Sync Button */}
       {isAdmin && (
-        <div className="mb-3 flex justify-end">
+        <div className="mb-3 flex justify-end gap-2">
+          <button
+            onClick={fetchPartyComparison}
+            disabled={partyComparisonLoading}
+            className="px-3 py-1.5 bg-white text-slate-700 text-xs font-bold hover:bg-slate-50 transition-colors flex items-center gap-1 border border-slate-200 rounded-lg shadow-sm disabled:opacity-50"
+          >
+            {partyComparisonLoading ? 'LOADING...' : 'COMPARE INVOICE VS LEDGER'}
+          </button>
           <button
             onClick={handleSyncParties}
             disabled={syncing}
@@ -3205,12 +3292,12 @@ const CreditManagement = () => {
                 </div>
               )}
               
-              {/* Cash Denominations - Show for ALL cash payments */}
-              {paymentMode === 'CASH' && (
+              {/* Cash Denominations - Only show when new physical cash is being collected (advance does not need re-entering) */}
+              {paymentMode === 'CASH' && Math.max(0, parseFloat(paymentAmount || 0) - parseFloat(advanceToUse || 0)) > 0 && (
                 <div className="mt-3 p-3 bg-green-50 border border-green-400">
                   <div className="flex justify-between items-center mb-2">
                     <h4 className="text-xs font-bold text-green-800">💵 Cash Denominations</h4>
-                    <div className={`text-sm font-bold px-2 py-1 rounded ${denominationTotal === parseFloat(paymentAmount || 0) ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
+                    <div className={`text-sm font-bold px-2 py-1 rounded ${denominationTotal === Math.max(0, parseFloat(paymentAmount || 0) - parseFloat(advanceToUse || 0)) ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
                       Total: ₹{denominationTotal.toLocaleString('en-IN')}
                     </div>
                   </div>
@@ -3251,9 +3338,12 @@ const CreditManagement = () => {
                       <span className="text-xs font-bold text-green-700">₹{(denominations.totalCoins || 0).toLocaleString('en-IN')}</span>
                     </div>
                   </div>
-                  {denominationTotal !== parseFloat(paymentAmount || 0) && parseFloat(paymentAmount) > 0 && (
-                    <p className="text-xs text-red-600 mt-2">⚠️ Denomination total (₹{denominationTotal.toLocaleString('en-IN')}) doesn't match payment amount (₹{paymentAmount})</p>
-                  )}
+                  {(() => {
+                    const effectiveCash = Math.max(0, parseFloat(paymentAmount || 0) - parseFloat(advanceToUse || 0));
+                    return denominationTotal !== effectiveCash && effectiveCash > 0 ? (
+                      <p className="text-xs text-red-600 mt-2">⚠️ Denomination total (₹{denominationTotal.toLocaleString('en-IN')}) doesn't match cash amount (₹{effectiveCash.toLocaleString('en-IN')})</p>
+                    ) : null;
+                  })()}
                 </div>
               )}
 
@@ -3500,9 +3590,68 @@ const CreditManagement = () => {
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">Customer Name</label>
-                <input type="text" value={invoiceEditModal.form.customerName}
-                  onChange={e => setInvoiceEditModal(prev => ({ ...prev, form: { ...prev.form, customerName: e.target.value } }))}
-                  className="w-full text-xs border border-slate-300 rounded-lg px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                <div className="relative">
+                  <input
+                    type="text"
+                    value={custSearchQuery}
+                    placeholder="Search or type customer name…"
+                    onFocus={() => setCustSearchOpen(true)}
+                    onBlur={() => setTimeout(() => setCustSearchOpen(false), 150)}
+                    onChange={e => {
+                      const val = e.target.value;
+                      setCustSearchQuery(val);
+                      setCustSearchSelected(null);
+                      setInvoiceEditModal(prev => ({ ...prev, form: { ...prev.form, customerName: val } }));
+                      if (val.trim()) setCustSearchOpen(true);
+                    }}
+                    className="w-full text-xs border border-slate-300 rounded-lg px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500 pr-6"
+                  />
+                  {custSearchSelected && (
+                    <span className="absolute right-2 top-1.5 text-green-500 text-xs">✓</span>
+                  )}
+                  {custSearchLoading && (
+                    <span className="absolute right-2 top-1.5 text-slate-400 text-xs">…</span>
+                  )}
+                  {custSearchOpen && custSearchResults.length > 0 && (
+                    <div className="absolute z-50 top-full left-0 right-0 mt-0.5 bg-white border border-slate-200 rounded-lg shadow-xl max-h-44 overflow-y-auto text-xs">
+                      {custSearchResults.map(c => (
+                        <button
+                          key={c.id}
+                          type="button"
+                          className="w-full text-left px-3 py-2 hover:bg-indigo-50 flex items-center justify-between border-b border-slate-100 last:border-0"
+                          onMouseDown={() => {
+                            setCustSearchSelected(c);
+                            setCustSearchQuery(c.name);
+                            setInvoiceEditModal(prev => ({ ...prev, form: { ...prev.form, customerName: c.name, customerType: c.type } }));
+                            setCustSearchOpen(false);
+                          }}
+                        >
+                          <span className="font-medium text-slate-800">{c.name}</span>
+                          <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-semibold ${c.type === 'Wholesaler' ? 'bg-blue-100 text-blue-700' : 'bg-emerald-100 text-emerald-700'}`}>{c.type}</span>
+                        </button>
+                      ))}
+                      {custSearchQuery.trim() && !custSearchResults.some(c => c.name.toLowerCase() === custSearchQuery.trim().toLowerCase()) && (
+                        <button
+                          type="button"
+                          className="w-full text-left px-3 py-2 text-indigo-600 hover:bg-indigo-50 italic border-t border-slate-200"
+                          onMouseDown={() => {
+                            setCustSearchSelected(null);
+                            setInvoiceEditModal(prev => ({ ...prev, form: { ...prev.form, customerName: custSearchQuery.trim() } }));
+                            setCustSearchOpen(false);
+                          }}
+                        >
+                          Use "{custSearchQuery.trim()}" as new name
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+                {custSearchSelected && (
+                  <p className="mt-0.5 text-[10px] text-green-600">✓ Linked to {custSearchSelected.type}: <span className="font-semibold">{custSearchSelected.name}</span></p>
+                )}
+                {!custSearchSelected && custSearchQuery.trim() && custSearchQuery.trim() !== (invoiceEditModal?.inv?.customerName || '') && (
+                  <p className="mt-0.5 text-[10px] text-amber-600">⚠ Name-only change — no ID link. Type to search existing customers.</p>
+                )}
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">Customer Type</label>
@@ -3675,6 +3824,89 @@ const CreditManagement = () => {
               >
                 {partyMergeSaving ? 'Merging…' : 'Merge & Delete Source'}
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Party vs Invoice Comparison Modal */}
+      {showPartyComparison && partyComparisonData && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4" onClick={() => setShowPartyComparison(false)}>
+          <div className="bg-white border border-slate-200 rounded-lg w-full max-w-5xl max-h-[90vh] overflow-hidden flex flex-col" onClick={(e) => e.stopPropagation()}>
+            {/* Header */}
+            <div className="flex items-center justify-between px-4 py-3 bg-gradient-to-r from-indigo-600 to-indigo-700 rounded-t-lg">
+              <div>
+                <h2 className="text-sm font-bold text-white">Invoice Report vs Party Ledger — All-Time Comparison</h2>
+                <p className="text-xs text-indigo-200 mt-0.5">
+                  {partyComparisonData.summary.totalParties} parties &nbsp;·&nbsp;
+                  <span className="text-green-300">{partyComparisonData.summary.matchCount} match</span>
+                  &nbsp;·&nbsp;
+                  <span className="text-red-300">{partyComparisonData.summary.mismatchCount} mismatch</span>
+                </p>
+              </div>
+              <button onClick={() => setShowPartyComparison(false)} className="text-white/80 hover:text-white text-lg font-bold leading-none">✕</button>
+            </div>
+
+            {/* Legend */}
+            <div className="px-4 py-2 bg-slate-50 border-b border-slate-200 flex gap-6 text-xs text-slate-600">
+              <span><span className="font-bold text-slate-700">Ledger:</span> given/received/outstanding from ALL CreditLedger entries</span>
+              <span><span className="font-bold text-slate-700">Invoice:</span> given/received/balance from invoice-linked entries only</span>
+              <span className="text-amber-600 font-bold">⚠ Diff = advance payments or entries without invoice numbers</span>
+            </div>
+
+            {/* Table */}
+            <div className="overflow-auto flex-1">
+              <table className="w-full text-xs">
+                <thead className="bg-slate-100 border-b border-slate-200 sticky top-0">
+                  <tr>
+                    <th className="px-3 py-2 text-left font-semibold text-slate-600">Party</th>
+                    <th className="px-3 py-2 text-left font-semibold text-slate-600">Type</th>
+                    <th className="px-3 py-2 text-right font-semibold text-slate-600">Ledger Given</th>
+                    <th className="px-3 py-2 text-right font-semibold text-slate-600">Inv Given</th>
+                    <th className="px-3 py-2 text-right font-semibold text-amber-700">Given Diff</th>
+                    <th className="px-3 py-2 text-right font-semibold text-slate-600">Ledger Rcvd</th>
+                    <th className="px-3 py-2 text-right font-semibold text-slate-600">Inv Rcvd</th>
+                    <th className="px-3 py-2 text-right font-semibold text-amber-700">Rcvd Diff</th>
+                    <th className="px-3 py-2 text-right font-semibold text-slate-600">Outstanding</th>
+                    <th className="px-3 py-2 text-center font-semibold text-slate-600">Match</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {partyComparisonData.parties.map((p, idx) => (
+                    <tr key={idx} className={`border-b border-slate-100 ${!p.match ? 'bg-red-50' : idx % 2 === 0 ? 'bg-white' : 'bg-slate-50'}`}>
+                      <td className="px-3 py-1.5 font-semibold text-slate-700">{p.customerName}</td>
+                      <td className="px-3 py-1.5 text-slate-500">{p.customerType}</td>
+                      <td className="px-3 py-1.5 text-right text-slate-700">₹{(p.ledger.given || 0).toLocaleString('en-IN')}</td>
+                      <td className="px-3 py-1.5 text-right text-slate-500">₹{(p.invoice.given || 0).toLocaleString('en-IN')}</td>
+                      <td className={`px-3 py-1.5 text-right font-bold ${Math.abs(p.givenDiff) > 1 ? 'text-red-600' : 'text-emerald-600'}`}>
+                        {Math.abs(p.givenDiff) > 0.01 ? (p.givenDiff > 0 ? '+' : '') + p.givenDiff.toLocaleString('en-IN') : '–'}
+                      </td>
+                      <td className="px-3 py-1.5 text-right text-slate-700">₹{(p.ledger.received || 0).toLocaleString('en-IN')}</td>
+                      <td className="px-3 py-1.5 text-right text-slate-500">₹{(p.invoice.received || 0).toLocaleString('en-IN')}</td>
+                      <td className={`px-3 py-1.5 text-right font-bold ${Math.abs(p.receivedDiff) > 1 ? 'text-red-600' : 'text-emerald-600'}`}>
+                        {Math.abs(p.receivedDiff) > 0.01 ? (p.receivedDiff > 0 ? '+' : '') + p.receivedDiff.toLocaleString('en-IN') : '–'}
+                      </td>
+                      <td className={`px-3 py-1.5 text-right font-bold ${p.ledger.outstanding > 0 ? 'text-red-600' : 'text-emerald-600'}`}>
+                        ₹{(p.ledger.outstanding || 0).toLocaleString('en-IN')}
+                      </td>
+                      <td className="px-3 py-1.5 text-center">
+                        {p.match ? <span className="text-emerald-600 font-bold">✓</span> : <span className="text-red-600 font-bold">⚠</span>}
+                      </td>
+                    </tr>
+                  ))}
+                  {partyComparisonData.parties.length === 0 && (
+                    <tr><td colSpan={10} className="px-4 py-6 text-center text-slate-400">No credit data found</td></tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Footer summary */}
+            <div className="px-4 py-2 border-t border-slate-200 bg-slate-50 flex justify-between items-center text-xs">
+              <span className="text-slate-500">
+                Note: "Diff" &gt; 0 means advance/unlinked payments. These reduce real outstanding but don't appear in invoice report.
+              </span>
+              <button onClick={() => setShowPartyComparison(false)} className="px-3 py-1.5 text-xs font-bold bg-slate-700 text-white rounded-lg hover:bg-slate-800">Close</button>
             </div>
           </div>
         </div>

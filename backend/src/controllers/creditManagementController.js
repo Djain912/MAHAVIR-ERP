@@ -268,6 +268,20 @@ export const mergeParties = async (req, res) => {
   }
 };
 
+export const getPartyComparison = async (req, res) => {
+  try {
+    const filters = {
+      partyType: req.query.partyType || '',
+      search: req.query.search || ''
+    };
+    const result = await creditService.getPartyInvoiceTotals(filters);
+    res.json({ success: true, data: result });
+  } catch (error) {
+    console.error('Error getting party comparison:', error);
+    res.status(500).json({ success: false, error: error.message });
+  }
+};
+
 export default {
   addCreditTransaction,
   getAllCreditRecords,
@@ -277,5 +291,6 @@ export default {
   getCreditSummary,
   getTopDebtors,
   syncAllParties,
-  mergeParties
+  mergeParties,
+  getPartyComparison
 };

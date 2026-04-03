@@ -1032,17 +1032,23 @@ export const getAllOrders = async (req, res) => {
         $addFields: {
           effectivePaymentStatus: {
             $cond: [
-              { $lte: ['$totalAmount', 0] },
-              'Paid',
+              { $eq: ['$status', 'Pending'] },
+              'Credited',
               {
                 $cond: [
-                  { $gte: [{ $max: ['$paymentDetailAmount', '$ledgerCreditReceived'] }, '$totalAmount'] },
+                  { $lte: ['$totalAmount', 0] },
                   'Paid',
                   {
                     $cond: [
-                      { $gt: [{ $max: ['$paymentDetailAmount', '$ledgerCreditReceived'] }, 0] },
-                      'Partial',
-                      'Credited'
+                      { $gte: [{ $max: ['$paymentDetailAmount', '$ledgerCreditReceived'] }, '$totalAmount'] },
+                      'Paid',
+                      {
+                        $cond: [
+                          { $gt: [{ $max: ['$paymentDetailAmount', '$ledgerCreditReceived'] }, 0] },
+                          'Partial',
+                          'Credited'
+                        ]
+                      }
                     ]
                   }
                 ]
@@ -1135,7 +1141,9 @@ export const getAllOrders = async (req, res) => {
         }, 0);
 
         let effectivePaymentStatus = order.paymentStatus || 'Credited';
-        if ((order.totalAmount || 0) <= 0) {
+        if (order.status === 'Pending') {
+          effectivePaymentStatus = 'Credited';
+        } else if ((order.totalAmount || 0) <= 0) {
           effectivePaymentStatus = 'Paid';
         } else if (paymentDetailAmount >= (order.totalAmount || 0)) {
           effectivePaymentStatus = 'Paid';

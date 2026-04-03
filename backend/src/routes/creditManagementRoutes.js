@@ -14,6 +14,7 @@ router.use(authenticate);
 // Summary and reports (must be before :id routes)
 router.get('/summary', authorize('Admin', 'Supervisor'), creditController.getCreditSummary);
 router.get('/top-debtors', authorize('Admin', 'Supervisor'), creditController.getTopDebtors);
+router.get('/party-comparison', authorize('Admin', 'Supervisor'), creditController.getPartyComparison);
 
 // Sync operation
 router.post('/sync', authorize('Admin'), creditController.syncAllParties);

@@ -79,6 +79,9 @@ const AdminDashboard = ({ admin, onLogout }) => {
   };
 
   const getStatusConfig = (order) => {
+    if (order.status === 'Pending') {
+      return { label: 'Pending', bg: 'bg-amber-500', icon: '○' };
+    }
     if (order.paymentStatus === 'Paid') {
       return { label: 'Paid', bg: 'bg-emerald-500', icon: '✓' };
     }

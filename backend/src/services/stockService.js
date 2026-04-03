@@ -114,13 +114,17 @@ const findProductByCodeWithMrp = async (code, itemMrp = null, session = null) =>
 export const boxesPiecesToTotalPieces = (boxesPiecesValue, packSize) => {
   // CRITICAL: Ensure input is a number
   const value = parseFloat(boxesPiecesValue) || 0;
-  if (value <= 0) return 0;
+  if (value === 0) return 0;
   if (!packSize || packSize <= 0) packSize = 1;
+
+  // Preserve sign so negative bill-cancel deltas reduce stock correctly.
+  const sign = value < 0 ? -1 : 1;
+  const absValue = Math.abs(value);
   
-  const boxes = Math.floor(value);
-  const pieces = Math.round((value - boxes) * 100); // .06 → 6, .18 → 18
+  const boxes = Math.floor(absValue);
+  const pieces = Math.round((absValue - boxes) * 100); // .06 → 6, .18 → 18
   
-  return (boxes * packSize) + pieces;
+  return sign * ((boxes * packSize) + pieces);
 };
 
 /**

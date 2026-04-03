@@ -2025,7 +2025,8 @@ const CollectionDetails = () => {
   };
 
   // Counter Sales Bill Search handler - Searches ALL counter sale orders from database
-  const handleCounterSaleBillSearch = async (searchTerm) => {
+  const handleCounterSaleBillSearch = async (searchTerm, options = {}) => {
+    const { excludeSettled = false } = options;
     if (!searchTerm || searchTerm.length < 2) {
       setCounterSaleBills([]);
       setShowCounterSaleBillDropdown(false);
@@ -2048,11 +2049,30 @@ const CollectionDetails = () => {
         const orderNum = order.orderNumber || '';
         const custName = order.customerName || '';
         const orderAmt = parseFloat(order.totalAmount || order.grandTotal || 0);
+        const paidAmt = parseFloat(order.paidAmount || 0);
+        const outstandingAmt = Math.max(orderAmt - paidAmt, 0);
+        const status = String(order.status || '').toLowerCase();
+        const paymentStatus = String(order.paymentStatus || '').toLowerCase();
+        const isSettled =
+          outstandingAmt <= 0 ||
+          paymentStatus === 'paid' ||
+          paymentStatus === 'completed' ||
+          status === 'paid' ||
+          status === 'completed' ||
+          status === 'cancelled' ||
+          status === 'deleted';
+
+        if (excludeSettled && isSettled) return false;
+
+        const searchableAmount = excludeSettled ? outstandingAmt : orderAmt;
         const matchesText = orderNum.toLowerCase().includes(searchTerm.toLowerCase()) ||
                custName.toLowerCase().includes(searchTerm.toLowerCase());
-        const matchesAmount = isAmountSearch && Math.abs(orderAmt - numericTerm) < 0.5;
+        const matchesAmount = isAmountSearch && Math.abs(searchableAmount - numericTerm) < 0.5;
         return matchesText || matchesAmount;
       }).map(order => {
+        const orderAmt = parseFloat(order.totalAmount || order.grandTotal || 0);
+        const paidAmt = parseFloat(order.paidAmount || 0);
+        const outstandingAmt = Math.max(orderAmt - paidAmt, 0);
         console.log('[BillCancel Debug] Mapping order:', {
           _id: order._id,
           orderNumber: order.orderNumber,
@@ -2064,7 +2084,11 @@ const CollectionDetails = () => {
           orderNumber: order.orderNumber,
           customerName: order.customerName,
           customerPhone: order.customerPhone,
-          totalAmount: order.totalAmount || order.grandTotal || 0,
+          totalAmount: orderAmt,
+          paidAmount: paidAmt,
+          outstandingAmount: outstandingAmt,
+          status: order.status,
+          paymentStatus: order.paymentStatus,
           billCancelAmount: order.billCancelAmount || 0
         };
       });
@@ -2347,7 +2371,7 @@ const CollectionDetails = () => {
     const invoiceMax = !useCounterSaleBillSearch && selectedInvoice
       ? selectedInvoice.balanceAmount
       : useCounterSaleBillSearch && selectedCounterSaleBill
-        ? selectedCounterSaleBill.totalAmount
+        ? (selectedCounterSaleBill.outstandingAmount ?? selectedCounterSaleBill.totalAmount)
         : null;
     if (invoiceMax !== null && totalAmount > invoiceMax) {
       toast.error(`Amount ₹${totalAmount.toLocaleString()} exceeds invoice balance ₹${invoiceMax.toLocaleString()}`);
@@ -2885,7 +2909,13 @@ const CollectionDetails = () => {
           totalBillCancelAmount: picklistBillCancel,
           // Bill Cancel Items array (edited) - format properly
           billCancelItems: (editSourceForm.picklistBillCancelItems || collection?.picklistCollection?.billCancelItems || [])
-            .filter(item => item.productName && item.quantity > 0)
+            .filter(item => {
+              if (!item?.productName) return false;
+              const qty = parseFloat(item.quantity) || 0;
+              if (qty > 0) return true;
+              const isCrate = /crate|^crt$/i.test(String(item.productName || item.productCode || ''));
+              return isCrate && qty < 0;
+            })
             .map(item => ({
               productId: item.productId || undefined,
               productCode: item.productCode || '',
@@ -2916,7 +2946,13 @@ const CollectionDetails = () => {
           billCancelAmount: counterSalesBillCancel,
           // Bill Cancel Items array (edited) - format properly
           billCancelItems: (editSourceForm.counterBillCancelItems || collection?.counterSalesCollection?.billCancelItems || [])
-            .filter(item => item.productName && item.quantity > 0)
+            .filter(item => {
+              if (!item?.productName) return false;
+              const qty = parseFloat(item.quantity) || 0;
+              if (qty > 0) return true;
+              const isCrate = /crate|^crt$/i.test(String(item.productName || item.productCode || ''));
+              return isCrate && qty < 0;
+            })
             .map(item => ({
               productId: item.productId || undefined,
               productCode: item.productCode || '',
@@ -4976,7 +5012,7 @@ const CollectionDetails = () => {
                     ) : (
                       <>
                         <input ref={firstInputRef} type="text" value={counterSaleBillSearch}
-                          onChange={(e) => { setCounterSaleBillSearch(e.target.value); setSelectedCounterSaleBillIndex(0); handleCounterSaleBillSearch(e.target.value); }}
+                          onChange={(e) => { setCounterSaleBillSearch(e.target.value); setSelectedCounterSaleBillIndex(0); handleCounterSaleBillSearch(e.target.value, { excludeSettled: true }); }}
                           onKeyDown={(e) => {
                             if (!showCounterSaleBillDropdown || counterSaleBills.length === 0) return;
                             if (e.key === 'ArrowDown') { e.preventDefault(); setSelectedCounterSaleBillIndex(prev => Math.min(prev + 1, counterSaleBills.length - 1)); }
@@ -4992,7 +5028,7 @@ const CollectionDetails = () => {
                               <div key={bill._id} onClick={() => handleSelectCounterSaleBill(bill, 'creditReceived')}
                                 className={`px-3 py-2 cursor-pointer text-xs border-b border-slate-200 ${idx === selectedCounterSaleBillIndex ? 'bg-slate-100' : 'hover:bg-indigo-50/40'}`}>
                                 <div className="font-medium">{bill.orderNumber}</div>
-                                <div className="text-slate-400">{bill.customerName} · ₹{bill.totalAmount?.toLocaleString()}</div>
+                                <div className="text-slate-400">{bill.customerName} · Bal: ₹{(bill.outstandingAmount ?? bill.totalAmount)?.toLocaleString()}</div>
                               </div>
                             ))}
                           </div>
@@ -5020,7 +5056,8 @@ const CollectionDetails = () => {
                   <div className="mb-2 px-2 py-1.5 bg-indigo-50 border border-indigo-200 rounded-lg flex gap-4 items-center text-xs">
                     <span className="font-bold text-indigo-700">{selectedCounterSaleBill.orderNumber}</span>
                     <span className="text-slate-600">{selectedCounterSaleBill.customerName}</span>
-                    <span className="text-slate-400">₹{selectedCounterSaleBill.totalAmount?.toLocaleString()}</span>
+                    <span className="text-slate-400">Bill: ₹{selectedCounterSaleBill.totalAmount?.toLocaleString()}</span>
+                    <span className="font-bold text-red-600">Bal: ₹{(selectedCounterSaleBill.outstandingAmount ?? selectedCounterSaleBill.totalAmount)?.toLocaleString()}</span>
                   </div>
                 )}
 

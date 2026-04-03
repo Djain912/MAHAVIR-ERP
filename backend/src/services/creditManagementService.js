@@ -548,8 +548,8 @@ export const getAllCreditRecords = async (filters = {}) => {
   }
   
   const page = parseInt(filters.page) || 1;
-  // Increased default limit to 500 to show all parties
-  const limit = parseInt(filters.limit) || 500;
+  // High default limit so all parties are returned unless caller requests pagination
+  const limit = parseInt(filters.limit) || 10000;
   const sortBy = filters.sortBy || 'outstandingBalance';
   const sortOrder = filters.sortOrder === 'asc' ? 1 : -1;
   
@@ -581,7 +581,8 @@ export const getAllCreditRecords = async (filters = {}) => {
         .map(r => r.partyId?._id || r.partyId)
         .filter(Boolean);
 
-      // Also find linked CounterSaleCustomer IDs for these parties
+      // Include CS customers that point to these parties (CS→Party direction)
+      // so that CREDIT_RECEIVED entries stored under the CS customer ID are counted.
       const csLinksForReconcile = await CounterSaleCustomer.find({
         originalCustomerId: { $in: cmPartyIds }
       }).select('_id originalCustomerId').lean();
@@ -606,7 +607,9 @@ export const getAllCreditRecords = async (filters = {}) => {
             _id: '$customerId',
             given: { $sum: { $cond: [{ $eq: ['$transactionType', 'CREDIT_GIVEN'] }, { $abs: '$amount' }, 0] } },
             received: { $sum: { $cond: [{ $in: ['$transactionType', ['CREDIT_RECEIVED', 'BILL_CANCELLED']] }, { $abs: '$amount' }, 0] } },
-            bounced: { $sum: { $cond: [{ $eq: ['$transactionType', 'CHEQUE_BOUNCE'] }, { $abs: '$amount' }, 0] } }
+            bounced: { $sum: { $cond: [{ $eq: ['$transactionType', 'CHEQUE_BOUNCE'] }, { $abs: '$amount' }, 0] } },
+            // ADVANCE_APPLIED is a debit that offsets advance-backed payments to avoid double-counting
+            advanceApplied: { $sum: { $cond: [{ $eq: ['$transactionType', 'ADVANCE_APPLIED'] }, { $abs: '$amount' }, 0] } }
           }
         }
       ]);
@@ -617,7 +620,8 @@ export const getAllCreditRecords = async (filters = {}) => {
         if (!pid) continue;
         if (!liveMap[pid]) liveMap[pid] = { given: 0, received: 0 };
         liveMap[pid].given += t.given || 0;
-        liveMap[pid].received += (t.received || 0) - (t.bounced || 0);
+        // Subtract CHEQUE_BOUNCE (reversal) and ADVANCE_APPLIED (advance credit already counted separately)
+        liveMap[pid].received += (t.received || 0) - (t.bounced || 0) - (t.advanceApplied || 0);
       }
 
       for (const rec of allRecords) {
@@ -658,7 +662,7 @@ export const getAllCreditRecords = async (filters = {}) => {
               ] 
             } 
           },
-          totalPaymentReceived: { 
+          rawPaymentReceived: { 
             $sum: { 
               $cond: [
                 { $in: ['$transactionType', ['CREDIT_RECEIVED', 'BILL_CANCELLED']] }, 
@@ -666,6 +670,24 @@ export const getAllCreditRecords = async (filters = {}) => {
                 0 
               ] 
             } 
+          },
+          totalBounced: {
+            $sum: {
+              $cond: [
+                { $eq: ['$transactionType', 'CHEQUE_BOUNCE'] },
+                { $abs: '$amount' },
+                0
+              ]
+            }
+          },
+          totalAdvanceApplied: {
+            $sum: {
+              $cond: [
+                { $eq: ['$transactionType', 'ADVANCE_APPLIED'] },
+                { $abs: '$amount' },
+                0
+              ]
+            }
           },
           lastCreditDate: { 
             $max: { 
@@ -686,6 +708,11 @@ export const getAllCreditRecords = async (filters = {}) => {
             } 
           },
           transactionCount: { $sum: 1 }
+        }
+      },
+      {
+        $addFields: {
+          totalPaymentReceived: { $subtract: [{ $subtract: ['$rawPaymentReceived', '$totalBounced'] }, '$totalAdvanceApplied'] }
         }
       },
       {
@@ -860,7 +887,7 @@ export const getAllCreditRecords = async (filters = {}) => {
               ] 
             } 
           },
-          totalPaymentReceived: { 
+          rawPaymentReceived: { 
             $sum: { 
               $cond: [
                 { $in: ['$transactionType', ['CREDIT_RECEIVED', 'BILL_CANCELLED']] }, 
@@ -868,6 +895,24 @@ export const getAllCreditRecords = async (filters = {}) => {
                 0 
               ] 
             } 
+          },
+          totalBounced: {
+            $sum: {
+              $cond: [
+                { $eq: ['$transactionType', 'CHEQUE_BOUNCE'] },
+                { $abs: '$amount' },
+                0
+              ]
+            }
+          },
+          totalAdvanceApplied: {
+            $sum: {
+              $cond: [
+                { $eq: ['$transactionType', 'ADVANCE_APPLIED'] },
+                { $abs: '$amount' },
+                0
+              ]
+            }
           },
           lastCreditDate: { 
             $max: { 
@@ -888,6 +933,11 @@ export const getAllCreditRecords = async (filters = {}) => {
             } 
           },
           transactionCount: { $sum: 1 }
+        }
+      },
+      {
+        $addFields: {
+          totalPaymentReceived: { $subtract: [{ $subtract: ['$rawPaymentReceived', '$totalBounced'] }, '$totalAdvanceApplied'] }
         }
       },
       {
@@ -1088,13 +1138,48 @@ export const updateCreditLimit = async (recordId, newLimit, userId) => {
 };
 
 /**
- * Get credit summary
+ * Get credit summary - live aggregation from CreditLedger (no stale CreditManagement cache)
  */
 export const getCreditSummary = async (filters = {}) => {
-  const summary = await CreditManagement.getSummary(filters);
-  
+  const matchQuery = {};
+  if (filters.partyType) matchQuery.customerType = filters.partyType;
+
+  // Step 1: Aggregate per-party totals from live CreditLedger.
+  // Group by NORMALISED customerName instead of customerId so that a party
+  // that has both a Retailer/Wholesaler ID *and* a linked CounterSaleCustomer ID
+  // (two separate customerId values in the ledger) is counted ONCE, not twice.
+  // This makes the stats-bar totals consistent with the party-list column sums.
+  const partyAgg = await CreditLedger.aggregate([
+    { $match: matchQuery },
+    {
+      $group: {
+        _id: { $toLower: { $trim: { input: '$customerName' } } },
+        given: {
+          $sum: { $cond: [{ $eq: ['$transactionType', 'CREDIT_GIVEN'] }, { $abs: '$amount' }, 0] }
+        },
+        received: {
+          $sum: { $cond: [{ $in: ['$transactionType', ['CREDIT_RECEIVED', 'BILL_CANCELLED']] }, { $abs: '$amount' }, 0] }
+        },
+        bounced: {
+          $sum: { $cond: [{ $eq: ['$transactionType', 'CHEQUE_BOUNCE'] }, { $abs: '$amount' }, 0] }
+        },
+        advanceApplied: {
+          $sum: { $cond: [{ $eq: ['$transactionType', 'ADVANCE_APPLIED'] }, { $abs: '$amount' }, 0] }
+        },
+        // Keep a sample customerId so we can still check blocked-party status
+        sampleCustomerId: { $first: '$customerId' }
+      }
+    }
+  ]);
+
+  // Step 2: Fetch blocked party IDs from CreditManagement (manual status, can't derive from ledger)
+  const blockedQuery = { creditStatus: 'Blocked' };
+  if (filters.partyType) blockedQuery.partyType = filters.partyType;
+  const blockedParties = await CreditManagement.find(blockedQuery).select('partyId').lean();
+  const blockedIds = new Set(blockedParties.map(p => p.partyId?.toString()).filter(Boolean));
+
   const totals = {
-    totalRecords: 0,
+    totalRecords: partyAgg.length,
     totalOutstanding: 0,
     totalCreditGiven: 0,
     totalPaymentReceived: 0,
@@ -1103,21 +1188,178 @@ export const getCreditSummary = async (filters = {}) => {
     blocked: { count: 0, outstanding: 0 },
     cleared: { count: 0, outstanding: 0 }
   };
-  
-  summary.forEach(item => {
-    totals.totalRecords += item.count;
-    totals.totalOutstanding += item.totalOutstanding;
-    totals.totalCreditGiven += item.totalCreditGiven;
-    totals.totalPaymentReceived += item.totalPaymentReceived;
-    
-    const status = item._id.toLowerCase();
-    if (totals[status]) {
-      totals[status].count = item.count;
-      totals[status].outstanding = item.totalOutstanding;
+
+  for (const row of partyAgg) {
+    const given = row.given || 0;
+    const netReceived = (row.received || 0) - (row.bounced || 0) - (row.advanceApplied || 0);
+    const outstanding = given - netReceived;
+
+    totals.totalCreditGiven += given;
+    totals.totalPaymentReceived += netReceived;
+
+    if (outstanding > 0.01) {
+      totals.totalOutstanding += outstanding;
+      const partyIdStr = row.sampleCustomerId?.toString();
+      if (partyIdStr && blockedIds.has(partyIdStr)) {
+        totals.blocked.count++;
+        totals.blocked.outstanding += outstanding;
+      } else {
+        totals.active.count++;
+        totals.active.outstanding += outstanding;
+      }
+    } else {
+      totals.cleared.count++;
     }
-  });
-  
+  }
+
   return totals;
+};
+
+/**
+ * Get per-party comparison: Invoice Report totals vs Party Ledger totals (all-time)
+ * Invoice Report method: groups CREDIT_GIVEN by invoiceNumber, then aggregates payments per invoice
+ * Party Ledger method: sums all CreditLedger entries per customer
+ * Returns parties sorted by mismatch first, then outstanding balance desc
+ */
+export const getPartyInvoiceTotals = async (filters = {}) => {
+  const matchQuery = {};
+  if (filters.partyType) matchQuery.customerType = filters.partyType;
+  if (filters.search) matchQuery.customerName = { $regex: filters.search, $options: 'i' };
+
+  // ── Phase 1: Invoice Report method ──────────────────────────────────────
+  // Find all CREDIT_GIVEN entries with invoice numbers
+  const creditGivenQuery = {
+    transactionType: 'CREDIT_GIVEN',
+    invoiceNumber: { $exists: true, $nin: [null, ''] },
+    ...matchQuery
+  };
+  const creditGivenEntries = await CreditLedger.find(creditGivenQuery)
+    .select('customerId customerName customerType invoiceNumber')
+    .lean();
+
+  const allInvoiceNumbers = [...new Set(creditGivenEntries.map(e => e.invoiceNumber))];
+
+  // Map invoiceNumber → first customer info (customerId, customerName, customerType)
+  const invoiceCustomerMap = new Map();
+  for (const entry of creditGivenEntries) {
+    if (!invoiceCustomerMap.has(entry.invoiceNumber)) {
+      invoiceCustomerMap.set(entry.invoiceNumber, {
+        customerId: entry.customerId?.toString() || null,
+        customerName: (entry.customerName || '').trim(),
+        customerType: entry.customerType
+      });
+    }
+  }
+
+  // Per-invoice balance aggregate (includes all transaction types linked to those invoices)
+  let balanceAgg = [];
+  if (allInvoiceNumbers.length > 0) {
+    balanceAgg = await CreditLedger.aggregate([
+      { $match: { invoiceNumber: { $in: allInvoiceNumbers } } },
+      {
+        $group: {
+          _id: '$invoiceNumber',
+          totalGiven: { $sum: { $cond: [{ $eq: ['$transactionType', 'CREDIT_GIVEN'] }, { $abs: '$amount' }, 0] } },
+          totalReceived: { $sum: { $cond: [{ $in: ['$transactionType', ['CREDIT_RECEIVED', 'BILL_CANCELLED']] }, { $abs: '$amount' }, 0] } },
+          bounceReversals: { $sum: { $cond: [{ $eq: ['$transactionType', 'CHEQUE_BOUNCE'] }, { $abs: '$amount' }, 0] } }
+        }
+      }
+    ]);
+  }
+
+  // Roll up per-invoice totals into per-customer totals (keyed by customerName lowercase)
+  const invoiceByCustomer = new Map();
+  for (const row of balanceAgg) {
+    const info = invoiceCustomerMap.get(row._id);
+    if (!info) continue;
+    const key = info.customerName.toLowerCase();
+    if (!invoiceByCustomer.has(key)) {
+      invoiceByCustomer.set(key, {
+        customerId: info.customerId,
+        customerName: info.customerName,
+        customerType: info.customerType,
+        invoiceGiven: 0,
+        invoiceReceived: 0,
+        invoiceBalance: 0
+      });
+    }
+    const e = invoiceByCustomer.get(key);
+    const paidAmount = Math.max(0, (row.totalReceived || 0) - (row.bounceReversals || 0));
+    e.invoiceGiven += row.totalGiven || 0;
+    e.invoiceReceived += paidAmount;
+    e.invoiceBalance += (row.totalGiven || 0) - paidAmount;
+  }
+
+  // ── Phase 2: Party Ledger method ─────────────────────────────────────────
+  // Aggregate all CreditLedger entries per customer, grouped by customerName.
+  // Group by NAME (not customerId) so that a party whose entries span multiple
+  // customer IDs (e.g. original Wholesaler ID + linked CounterSaleCustomer ID)
+  // is combined into a single row — matching Phase 1's name-keyed invoice map.
+  const partyAgg = await CreditLedger.aggregate([
+    { $match: matchQuery },
+    {
+      $group: {
+        _id: { customerNameLower: { $toLower: { $trim: { input: { $ifNull: ['$customerName', ''] } } } } },
+        customerName: { $first: '$customerName' },
+        customerType: { $first: '$customerType' },
+        given: { $sum: { $cond: [{ $eq: ['$transactionType', 'CREDIT_GIVEN'] }, { $abs: '$amount' }, 0] } },
+        received: { $sum: { $cond: [{ $in: ['$transactionType', ['CREDIT_RECEIVED', 'BILL_CANCELLED']] }, { $abs: '$amount' }, 0] } },
+        bounced: { $sum: { $cond: [{ $eq: ['$transactionType', 'CHEQUE_BOUNCE'] }, { $abs: '$amount' }, 0] } }
+      }
+    }
+  ]);
+
+  // ── Phase 3: Combine and compute comparison ───────────────────────────────
+  const result = [];
+  for (const row of partyAgg) {
+    if ((row.given || 0) < 0.01) continue; // skip parties with no credit history
+    const customerNameKey = (row._id.customerNameLower || '').trim();
+    const netReceived = (row.received || 0) - (row.bounced || 0);
+    const outstanding = (row.given || 0) - netReceived;
+
+    const invTotals = invoiceByCustomer.get(customerNameKey) || {
+      invoiceGiven: 0, invoiceReceived: 0, invoiceBalance: 0
+    };
+
+    const givenDiff = (row.given || 0) - (invTotals.invoiceGiven || 0);
+    const receivedDiff = netReceived - (invTotals.invoiceReceived || 0);
+    const match = Math.abs(givenDiff) <= 1 && Math.abs(receivedDiff) <= 1;
+
+    result.push({
+      customerId: null, // merged across multiple customer IDs — no single ID
+      customerName: (row.customerName || '').trim(),
+      customerType: row.customerType,
+      ledger: {
+        given: Math.round((row.given || 0) * 100) / 100,
+        received: Math.round(netReceived * 100) / 100,
+        outstanding: Math.round(outstanding * 100) / 100
+      },
+      invoice: {
+        given: Math.round((invTotals.invoiceGiven || 0) * 100) / 100,
+        received: Math.round((invTotals.invoiceReceived || 0) * 100) / 100,
+        balance: Math.round((invTotals.invoiceBalance || 0) * 100) / 100
+      },
+      match,
+      givenDiff: Math.round(givenDiff * 100) / 100,
+      receivedDiff: Math.round(receivedDiff * 100) / 100
+    });
+  }
+
+  // Sort: mismatches first (descending by givenDiff), then by outstanding desc
+  result.sort((a, b) => {
+    if (!a.match && b.match) return -1;
+    if (a.match && !b.match) return 1;
+    return (b.ledger.outstanding || 0) - (a.ledger.outstanding || 0);
+  });
+
+  const totalParties = result.length;
+  const matchCount = result.filter(r => r.match).length;
+  const mismatchCount = totalParties - matchCount;
+
+  return {
+    parties: result,
+    summary: { totalParties, matchCount, mismatchCount }
+  };
 };
 
 /**
