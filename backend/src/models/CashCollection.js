@@ -901,7 +901,22 @@ const cashCollectionSchema = new mongoose.Schema({
     type: Number,
     default: 0
   },
-  
+
+  // EPC Stock Applied Qty
+  // Tracks the signed total quantity of EPC bill-cancel items last applied to EPC product floor stock.
+  // Used so that unlock+edit+re-settle computes only the delta, not the full amount again.
+  epcStockAppliedQty: {
+    type: Number,
+    default: 0
+  },
+
+  // RGB Bottle Stock Applied Qty
+  // Same delta-tracking for "RGB Bottels" product floor stock.
+  rgbBottleStockAppliedQty: {
+    type: Number,
+    default: 0
+  },
+
   // Segregation tracking
   segregationStatus: {
     type: String,

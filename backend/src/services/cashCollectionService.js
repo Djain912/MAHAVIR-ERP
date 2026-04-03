@@ -1444,9 +1444,9 @@ export const updateCashCollection = async (collectionId, updateData) => {
     // Accumulate quantities per productId (handles same product appearing in multiple items)
     const addByProductId = new Map();
     for (const item of allBillCancelItems) {
-      // Match both "Crate" and "CRT" product codes
-      const isCrateItem = /crate|^crt$/i.test(item.productName || item.productCode || '');
-      if (item.productId && item.quantity > 0 && !isCrateItem) {
+      // Exclude CRT (crate), EPC, and RGB BOTTELS — these are handled by dedicated delta-tracking blocks
+      const isSpecialItem = /(crate|crt)|\bepc\b|rgb.*bot/i.test(item.productName || item.productCode || '');
+      if (item.productId && item.quantity > 0 && !isSpecialItem) {
         const pid = item.productId.toString();
         if (!addByProductId.has(pid)) {
           addByProductId.set(pid, { qty: 0, labels: [] });
@@ -1483,8 +1483,8 @@ export const updateCashCollection = async (collectionId, updateData) => {
   // Crates are not added to floor stock, but DO affect RGB reconciliation
   if (!collection.crateBillCancelProcessed) {
     const crateItems = allBillCancelItems.filter(item => {
-      // Match both "Crate" and "CRT" product codes
-      const isCrateItem = /crate|^crt$/i.test(item.productName || item.productCode || '');
+      // Match both "Crate" and "CRT" product codes (substring match)
+      const isCrateItem = /(crate|crt)/i.test(item.productName || item.productCode || '');
       return isCrateItem && (parseFloat(item.quantity) || 0) !== 0;
     });
     
@@ -1620,9 +1620,9 @@ export const updateCashCollection = async (collectionId, updateData) => {
     
     const counterSaleAddByProductId = new Map();
     for (const item of counterSaleBillCancelItems) {
-      // Match both "Crate" and "CRT" product codes
-      const isCrateItem = /crate|^crt$/i.test(item.productName || item.productCode || '');
-      if (item.productId && item.quantity > 0 && !isCrateItem) {
+      // Exclude CRT (crate), EPC, and RGB BOTTELS — handled by dedicated delta-tracking blocks
+      const isSpecialItem = /(crate|crt)|\bepc\b|rgb.*bot/i.test(item.productName || item.productCode || '');
+      if (item.productId && item.quantity > 0 && !isSpecialItem) {
         const pid = item.productId.toString();
         if (!counterSaleAddByProductId.has(pid)) {
           counterSaleAddByProductId.set(pid, { qty: 0, labels: [] });
@@ -2137,11 +2137,11 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
     // CRITICAL FIX: Reset the billCancelStockProcessed flag so new/updated items trigger stock update
     updateData.billCancelStockProcessed = false;
     
-    // CRITICAL FIX: Also reset crateBillCancelProcessed flag so crate bill cancels are recalculated on edit
-    updateData.crateBillCancelProcessed = false;
-    
-    // CRITICAL FIX: Reset crateBillCancelCount so it's recalculated from scratch
-    updateData.crateBillCancelCount = 0;
+    // NOTE: Do NOT reset crateBillCancelProcessed/Count here — the extraction already ran earlier in this
+    // function (hasEditedPicklistItems || hasEditedCounterItems path) and saved the correct count via
+    // collection.save(). Resetting via updateData overwrites the correct value to 0 in findByIdAndUpdate,
+    // making CRT floor stock deltas wrong on every subsequent edit (increases appear to work but
+    // decreases silently fail because previousApplied is tracked without the crate adjustment).
     
     // CRITICAL FIX: Also reset counterSaleBillCancelProcessed flag so counter sale bill cancels are recalculated on edit
     updateData.counterSaleBillCancelProcessed = false;
@@ -3510,16 +3510,8 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
         if (rgbItemsTotal > 0) rgbTotalSellQty = rgbItemsTotal;
       }
 
-      // ========== ADJUST RGB FOR CRATE BILL CANCELS ==========
-      // Crate bill cancel affects RGB sales qty:
-      // Positive (+3) = crates voided, reduce sales by 3
-      // Negative (-3) = crates returned, increase sales by 3
-      const crateBillCancelQty = updatedCollection.crateBillCancelCount || 0;
-      if (crateBillCancelQty !== 0) {
-        rgbTotalSellQty = Math.max(0, rgbTotalSellQty - crateBillCancelQty);
-        const direction = crateBillCancelQty > 0 ? 'reduced' : 'increased';
-        console.log(`🍾 RGB Adjustment: ${direction} sell qty by ${Math.abs(crateBillCancelQty)} crate(s) due to bill cancellation → ${rgbTotalSellQty}`);
-      }
+      // Crate (CRT) bill cancels must NOT affect RGB sell qty.
+      // RGB sell qty is purely for glass bottles; crates are separate products.
 
       const driverEmptyBottlesReceived = updatedCollection.emptyBottlesReceived
         || updatedCollection.commonCollection?.emptyBottlesReceived || 0;
@@ -3621,7 +3613,11 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
 
     const rawEmptyBottles = updatedCollection.emptyBottlesReceived
       || updatedCollection.commonCollection?.emptyBottlesReceived || 0;
-    const crateBillCancelQty = updatedCollection.crateBillCancelCount || 0;
+    // Use collection.crateBillCancelCount (in-memory value set by the extraction block earlier
+    // in this function) rather than updatedCollection.crateBillCancelCount which could be stale
+    // (updateData no longer resets it to 0, so re-reads from DB via updatedCollection would also
+    // be correct, but in-memory collection is the most reliable source).
+    const crateBillCancelQty = collection.crateBillCancelCount || 0;
     const emptyBottlesForCRT = Math.max(0, rawEmptyBottles + crateBillCancelQty);
     const crtStockDelta = collection.crtStockProcessed
       ? (emptyBottlesForCRT - previousAppliedCRTQty)
@@ -3652,6 +3648,71 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
       });
       console.log('ℹ️ [CRT STOCK] No delta to apply — CRT stock already matches current settlement values');
     }
+
+    // --- 4. EPC Stock Update ---
+    // EPC and RGB Bottels bill-cancel items are tracked separately.
+    // Their signed quantity is applied directly to the respective product floor stock.
+    // We keep epcStockAppliedQty / rgbBottleStockAppliedQty as the last-applied value so
+    // that unlock → edit → re-save computes the correct delta without double-counting.
+    const allBCForSpecial = [
+      ...(updatedCollection.picklistCollection?.billCancelItems || []),
+      ...(updatedCollection.counterSalesCollection?.billCancelItems || [])
+    ];
+    const isEpcItem      = (item) => /\bepc\b/i.test(String(item?.productName || item?.productCode || ''));
+    const isRgbBotItem   = (item) => /rgb.*bot/i.test(String(item?.productName || item?.productCode || ''));
+
+    const epcBCQty      = allBCForSpecial.filter(isEpcItem)
+      .reduce((sum, item) => sum + (parseFloat(item.quantity) || 0), 0);
+    const rgbBotBCQty   = allBCForSpecial.filter(isRgbBotItem)
+      .reduce((sum, item) => sum + (parseFloat(item.quantity) || 0), 0);
+
+    const prevEpcApplied    = collection.epcStockAppliedQty    ?? 0;
+    const prevRgbBotApplied = collection.rgbBottleStockAppliedQty ?? 0;
+    const epcStockDelta     = epcBCQty    - prevEpcApplied;
+    const rgbBotStockDelta  = rgbBotBCQty - prevRgbBotApplied;
+
+    console.log(`📦 [EPC/RGBBOT] epcBC=${epcBCQty}, prevEpc=${prevEpcApplied}, epcDelta=${epcStockDelta}`);
+    console.log(`📦 [EPC/RGBBOT] rgbBotBC=${rgbBotBCQty}, prevRgbBot=${prevRgbBotApplied}, rgbBotDelta=${rgbBotStockDelta}`);
+
+    if (epcStockDelta !== 0) {
+      const updatedEPC = await Product.findOneAndUpdate(
+        { $or: [{ code: 'EPC' }, { name: /^epc$/i }] },
+        { $inc: { quantity: epcStockDelta } },
+        { new: true }
+      );
+      if (updatedEPC) {
+        await CashCollection.findByIdAndUpdate(collectionId, { epcStockAppliedQty: epcBCQty });
+        const epcAction = epcStockDelta > 0 ? 'Added' : 'Removed';
+        console.log(`📦 [EPC STOCK] ${epcAction} ${Math.abs(epcStockDelta)}. New qty: ${updatedEPC.quantity}`);
+      } else {
+        console.warn('⚠️ [EPC STOCK] EPC product not found in DB (code=EPC or name=EPC).');
+        // Still update applied qty so subsequent saves compute correct delta
+        await CashCollection.findByIdAndUpdate(collectionId, { epcStockAppliedQty: epcBCQty });
+      }
+    } else if (epcBCQty !== prevEpcApplied) {
+      await CashCollection.findByIdAndUpdate(collectionId, { epcStockAppliedQty: epcBCQty });
+      console.log('ℹ️ [EPC STOCK] Zero delta — tracking updated.');
+    }
+
+    if (rgbBotStockDelta !== 0) {
+      const updatedRgbBot = await Product.findOneAndUpdate(
+        { $or: [{ code: { $regex: /^rgb.*bot/i } }, { name: /rgb.*bot/i }] },
+        { $inc: { quantity: rgbBotStockDelta } },
+        { new: true }
+      );
+      if (updatedRgbBot) {
+        await CashCollection.findByIdAndUpdate(collectionId, { rgbBottleStockAppliedQty: rgbBotBCQty });
+        const rgbBotAction = rgbBotStockDelta > 0 ? 'Added' : 'Removed';
+        console.log(`📦 [RGBBOT STOCK] ${rgbBotAction} ${Math.abs(rgbBotStockDelta)}. New qty: ${updatedRgbBot.quantity}`);
+      } else {
+        console.warn('⚠️ [RGBBOT STOCK] RGB Bottels product not found in DB (name~=rgb.*bot).');
+        await CashCollection.findByIdAndUpdate(collectionId, { rgbBottleStockAppliedQty: rgbBotBCQty });
+      }
+    } else if (rgbBotBCQty !== prevRgbBotApplied) {
+      await CashCollection.findByIdAndUpdate(collectionId, { rgbBottleStockAppliedQty: rgbBotBCQty });
+      console.log('ℹ️ [RGBBOT STOCK] Zero delta — tracking updated.');
+    }
+
   } catch (rgbCrtError) {
     console.error('❌ [RGB/CRT] Error during settlement RGB+CRT processing:', rgbCrtError.message);
     warnings.push(`⚠️ RGB/CRT processing failed: ${rgbCrtError.message}`);
@@ -5260,9 +5321,9 @@ export const getDriverWiseRGBStats = async (startDate, endDate, driverId = null)
     const plBCItems = collection.picklistCollection?.billCancelItems || [];
     const csBCItems = collection.counterSalesCollection?.billCancelItems || [];
     const topLevelBCItems = collection.billCancelItems || [];
-    // Match both "Crate" and "CRT" product codes
+    // Match both "Crate" and "CRT" product codes (substring match)
     const nonCrateQty = (items = []) => items
-      .filter(item => !/crate|^crt$/i.test(String(item?.productName || item?.productCode || '')))
+      .filter(item => !/(crate|crt)/i.test(String(item?.productName || item?.productCode || '')))
       .reduce((sum, item) => sum + (item.quantity || 0), 0);
     let picklistBillCancelQty, csBillCancelQty;
     if (plBCItems.length > 0 || csBCItems.length > 0) {

@@ -1863,9 +1863,9 @@ export const calculateAllSalaries = async (req, res) => {
     // so per-driver commissionSaleSource ('both'|'picklist'|'counter') can pick the right qty
     const driverPicklistQtyMap = {};
     const driverCounterQtyMap = {};
-    // Match both "Crate" and "CRT" product codes
+    // Match both "Crate" and "CRT" product codes (substring match)
     const nonCrateQty = (items = []) => items
-      .filter(item => !/crate|^crt$/i.test(String(item?.productName || item?.productCode || '')))
+      .filter(item => !/(crate|crt)/i.test(String(item?.productName || item?.productCode || '')))
       .reduce((sum, item) => sum + (item.quantity || 0), 0);
 
     cashCollections.forEach(cc => {

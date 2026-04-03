@@ -2913,8 +2913,9 @@ const CollectionDetails = () => {
               if (!item?.productName) return false;
               const qty = parseFloat(item.quantity) || 0;
               if (qty > 0) return true;
-              const isCrate = /crate|^crt$/i.test(String(item.productName || item.productCode || ''));
-              return isCrate && qty < 0;
+              // Allow negative quantities for special products: crates, EPC, RGB Bottels
+              const isSpecial = /(crate|crt)|\bepc\b|rgb.*bot/i.test(String(item.productName || item.productCode || ''));
+              return isSpecial && qty < 0;
             })
             .map(item => ({
               productId: item.productId || undefined,
@@ -2950,8 +2951,9 @@ const CollectionDetails = () => {
               if (!item?.productName) return false;
               const qty = parseFloat(item.quantity) || 0;
               if (qty > 0) return true;
-              const isCrate = /crate|^crt$/i.test(String(item.productName || item.productCode || ''));
-              return isCrate && qty < 0;
+              // Allow negative quantities for special products: crates, EPC, RGB Bottels
+              const isSpecial = /(crate|crt)|\bepc\b|rgb.*bot/i.test(String(item.productName || item.productCode || ''));
+              return isSpecial && qty < 0;
             })
             .map(item => ({
               productId: item.productId || undefined,
