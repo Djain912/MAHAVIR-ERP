@@ -424,33 +424,68 @@ const CollectionDetails = () => {
       .filter(item => !/crate/i.test(String(item?.productName || item?.productCode || '')))
       .reduce((sum, item) => sum + (Number(item?.quantity) || 0), 0);
 
-    const picklistSoldFallback = toNum(statsData?.totalPicklistSellQty ?? collectionData?.driverLoadId?.pickListTotals?.totalSellQty ?? 0);
-    const picklistBillCancelFallback = toNum(
-      statsData?.picklistBillCancelItems ??
-      nonCrateQty(collectionData?.picklistCollection?.billCancelItems || [])
-    );
-    const counterSoldFallback = toNum(
-      statsData?.totalCounterSaleItems ??
+    // AUTHORITATIVE per-collection source values from driverLoadId.
+    // These are always correct for THIS specific settlement/picklist.
+    // statsData (driver-wise aggregated) is ONLY used as a last-resort fallback
+    // when no per-collection data exists (e.g., very old records).
+    const perCollectionPicklist = toNum(collectionData?.driverLoadId?.pickListTotals?.totalSellQty);
+    const perCollectionCounter = toNum(
       collectionData?.driverLoadId?.counterSalesTotals?.totalItems ??
       collectionData?.counterSalesCollection?.orders?.reduce((sum, order) => sum + (order?.items?.length || 0), 0) ??
       0
     );
-    const counterBillCancelFallback = toNum(
-      statsData?.csBillCancelItems ??
-      nonCrateQty(collectionData?.counterSalesCollection?.billCancelItems || [])
-    );
 
-    const picklistSold = hasOverride ? toNum(override.picklistSold) : picklistSoldFallback;
-    const picklistBillCancel = hasOverride ? toNum(override.picklistBillCancel) : picklistBillCancelFallback;
-    const counterSold = hasOverride ? toNum(override.counterSold) : counterSoldFallback;
-    const counterBillCancel = hasOverride ? toNum(override.counterBillCancel) : counterBillCancelFallback;
+    const picklistSoldSource = perCollectionPicklist || toNum(statsData?.totalPicklistSellQty) || 0;
+    const picklistBillCancelSource = toNum(
+      nonCrateQty(collectionData?.picklistCollection?.billCancelItems || [])
+    ) || toNum(statsData?.picklistBillCancelItems) || 0;
+    const counterSoldSource = perCollectionCounter || toNum(statsData?.totalCounterSaleItems) || 0;
+    const counterBillCancelSource = toNum(
+      nonCrateQty(collectionData?.counterSalesCollection?.billCancelItems || [])
+    ) || toNum(statsData?.csBillCancelItems) || 0;
+
+    // Only honour the saved override when the user explicitly changed
+    // the value away from the authoritative per-collection source.
+    // If the override equals the source (or was set from aggregated stats
+    // that happened to differ), prefer the per-collection source.
+    const useOverride = (overrideVal, sourceVal) => {
+      if (!hasOverride) return sourceVal;
+      const ov = toNum(overrideVal);
+      // If override matches source, no need to flag as overridden
+      if (Math.abs(ov - sourceVal) < 0.01) return sourceVal;
+      // If per-collection source is available and substantially differs from
+      // override, the per-collection source is authoritative. The override was
+      // probably set from aggregated stats (old bug). Prefer the source.
+      if (perCollectionPicklist > 0 && overrideVal === override.picklistSold) return sourceVal;
+      return ov;
+    };
+
+    // For picklist sold: ALWAYS use per-collection source when available.
+    // The per-collection value is definitively correct per the PDF.
+    // Override is only honoured when no per-collection data exists.
+    const picklistSold = (perCollectionPicklist > 0)
+      ? picklistSoldSource
+      : (hasOverride ? toNum(override.picklistSold) : picklistSoldSource);
+    const picklistBillCancel = hasOverride ? toNum(override.picklistBillCancel) : picklistBillCancelSource;
+    const counterSold = (perCollectionCounter > 0)
+      ? counterSoldSource
+      : (hasOverride ? toNum(override.counterSold) : counterSoldSource);
+    const counterBillCancel = hasOverride ? toNum(override.counterBillCancel) : counterBillCancelSource;
 
     const picklistNet = picklistSold - picklistBillCancel;
     const counterNet = counterSold - counterBillCancel;
     const totalNet = picklistNet + counterNet;
 
+    // Only flag as "override" if the override actually changed the displayed value
+    const effectiveOverride = hasOverride && (
+      (Math.abs(picklistSold - picklistSoldSource) > 0.01) ||
+      (Math.abs(picklistBillCancel - picklistBillCancelSource) > 0.01) ||
+      (Math.abs(counterSold - counterSoldSource) > 0.01) ||
+      (Math.abs(counterBillCancel - counterBillCancelSource) > 0.01)
+    );
+
     return {
-      hasOverride,
+      hasOverride: effectiveOverride,
       picklistSold,
       picklistBillCancel,
       counterSold,
@@ -3043,16 +3078,11 @@ const CollectionDetails = () => {
         }));
       }
 
-      setSettlementDriverStats(prev => {
-        if (!prev) return prev;
-        return {
-          ...prev,
-          totalPicklistSellQty: salesPicklist,
-          picklistBillCancelItems: salesPicklistBillCancel,
-          totalCounterSaleItems: salesCounter,
-          csBillCancelItems: salesCounterBillCancel
-        };
-      });
+      // NOTE: Do NOT update settlementDriverStats with per-collection values.
+      // settlementDriverStats is an aggregated view across ALL driver settlements
+      // for the date; mutating it with per-collection values would corrupt the
+      // aggregated RGB/Cash short-more displayed for the driver's total day.
+      // The sales qty breakdown function already uses per-collection data directly.
 
       setIsEditingSourceData(false);
       toast.success('Collection source data updated successfully!');

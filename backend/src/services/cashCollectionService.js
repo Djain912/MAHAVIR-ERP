@@ -900,7 +900,7 @@ export const getCashCollectionById = async (collectionId) => {
   //      the fix is durable from this call onwards.
   const driverLoad = collection.driverLoadId;
   if (driverLoad && !driverLoad.pickListTotals?.rgbTotalSellQty) {
-    // Step 1: Try embedded pickListItems
+    // Step 1: Try embedded pickListItems — use proper PCS format (boxes.pieces, pack 24)
     const embeddedItems = driverLoad.pickListItems || [];
     const rgbItemsFromLoad = embeddedItems.filter(item => {
       const cat1 = (item.category1 || '').toUpperCase();
@@ -908,8 +908,11 @@ export const getCashCollectionById = async (collectionId) => {
       return cat1.includes('RGB') || cat2.includes('RGB') || item.isRgb;
     });
 
-    let fixedSellQty = rgbItemsFromLoad.reduce((s, i) => s + (Number(i.sellQty) || 0), 0);
-    let fixedLoQty   = rgbItemsFromLoad.reduce((s, i) => s + (Number(i.loQty)   || 0), 0);
+    // Sum in PIECES (not raw decimal) then convert back to valid boxes.pieces
+    const sellPieces = rgbItemsFromLoad.reduce((s, i) => s + boxesPiecesToTotalPieces(i.sellQty || 0, 24), 0);
+    const loPieces   = rgbItemsFromLoad.reduce((s, i) => s + boxesPiecesToTotalPieces(i.loQty   || 0, 24), 0);
+    let fixedSellQty = sellPieces > 0 ? totalPiecesToBoxesPieces(sellPieces, 24) : 0;
+    let fixedLoQty   = loPieces   > 0 ? totalPiecesToBoxesPieces(loPieces,   24) : 0;
 
     // Step 2: Fall back to the PickListExtracted document
     if (fixedSellQty === 0 && driverLoad.pickListId) {
@@ -923,24 +926,36 @@ export const getCashCollectionById = async (collectionId) => {
           if (plDoc.rgbTotalSellQty) {
             fixedSellQty = plDoc.rgbTotalSellQty;
             fixedLoQty   = plDoc.rgbTotalLoQty || 0;
+            // Durably patch DriverLoad with the correct values from PickListExtracted
+            await DriverLoad.findByIdAndUpdate(driverLoad._id, {
+              $set: {
+                'pickListTotals.rgbTotalSellQty': fixedSellQty,
+                'pickListTotals.rgbTotalLoQty': fixedLoQty
+              }
+            });
+            console.log(`[RGB REPAIR] Patched driverLoad ${driverLoad._id} from plDoc.rgbTotalSellQty: ${fixedSellQty}`);
           } else if (plDoc.items?.length) {
             const rgbItems = plDoc.items.filter(item => {
               const cat1 = (item.category1 || '').toUpperCase();
               const cat2 = (item.category2 || '').toUpperCase();
               return cat1.includes('RGB') || cat2.includes('RGB') || item.isRgb;
             });
-            fixedSellQty = rgbItems.reduce((s, i) => s + (Number(i.sellQty) || 0), 0);
-            fixedLoQty   = rgbItems.reduce((s, i) => s + (Number(i.loQty)   || 0), 0);
+            const plSellPcs = rgbItems.reduce((s, i) => s + boxesPiecesToTotalPieces(i.sellQty || 0, 24), 0);
+            const plLoPcs   = rgbItems.reduce((s, i) => s + boxesPiecesToTotalPieces(i.loQty   || 0, 24), 0);
+            fixedSellQty = plSellPcs > 0 ? totalPiecesToBoxesPieces(plSellPcs, 24) : 0;
+            fixedLoQty   = plLoPcs   > 0 ? totalPiecesToBoxesPieces(plLoPcs,   24) : 0;
 
-            // Also copy items into the driver load so future queries won't need this
-            if (fixedSellQty > 0 && embeddedItems.length === 0) {
-              await DriverLoad.findByIdAndUpdate(driverLoad._id, {
-                $set: {
-                  pickListItems: plDoc.items,
-                  'pickListTotals.rgbTotalSellQty': fixedSellQty,
-                  'pickListTotals.rgbTotalLoQty': fixedLoQty
-                }
-              });
+            // Durably patch DriverLoad so ALL future reads/previews are correct
+            // (regardless of whether pickListItems were already present or not)
+            if (fixedSellQty > 0) {
+              const patchData = {
+                'pickListTotals.rgbTotalSellQty': fixedSellQty,
+                'pickListTotals.rgbTotalLoQty': fixedLoQty
+              };
+              if (embeddedItems.length === 0) {
+                patchData.pickListItems = plDoc.items;
+              }
+              await DriverLoad.findByIdAndUpdate(driverLoad._id, { $set: patchData });
               console.log(`[RGB REPAIR] Patched driverLoad ${driverLoad._id}: rgbSellQty=${fixedSellQty}, rgbLoQty=${fixedLoQty}`);
             }
           }
@@ -950,11 +965,15 @@ export const getCashCollectionById = async (collectionId) => {
       }
     }
 
-    // Inject repaired values into the in-memory object so the response is correct
+    // Inject repaired values into the in-memory object so the response is correct.
+    // Use Mongoose .set() to ensure the value is reflected in toJSON() serialization.
     if (fixedSellQty > 0) {
-      if (!driverLoad.pickListTotals) driverLoad.pickListTotals = {};
-      driverLoad.pickListTotals.rgbTotalSellQty = fixedSellQty;
-      driverLoad.pickListTotals.rgbTotalLoQty   = fixedLoQty;
+      if (!driverLoad.pickListTotals) {
+        driverLoad.set('pickListTotals', { rgbTotalSellQty: fixedSellQty, rgbTotalLoQty: fixedLoQty });
+      } else {
+        driverLoad.set('pickListTotals.rgbTotalSellQty', fixedSellQty);
+        driverLoad.set('pickListTotals.rgbTotalLoQty', fixedLoQty);
+      }
       console.log(`[RGB REPAIR] In-memory fix applied: rgbSellQty=${fixedSellQty} for load ${driverLoad._id}`);
     }
   }
@@ -3570,6 +3589,7 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
     if (driverLoad) {
       // --- 1. Compute rgbCalculation ---
       let rgbTotalSellQty = driverLoad.pickListTotals?.rgbTotalSellQty || 0;
+      let rgbTotalLoQtySave = driverLoad.pickListTotals?.rgbTotalLoQty || 0;
 
       if (rgbTotalSellQty === 0 && driverLoad.pickListItems && driverLoad.pickListItems.length > 0) {
         const rgbItems = driverLoad.pickListItems.filter(item => {
@@ -3579,7 +3599,56 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
         });
         const totalSellPieces = rgbItems.reduce((sum, item) => sum + boxesPiecesToTotalPieces(item.sellQty || 0, 24), 0);
         const rgbItemsTotal = totalPiecesToBoxesPieces(totalSellPieces, 24);
-        if (rgbItemsTotal > 0) rgbTotalSellQty = rgbItemsTotal;
+        if (rgbItemsTotal > 0) {
+          rgbTotalSellQty = rgbItemsTotal;
+          const totalLoadPieces = rgbItems.reduce((sum, item) => sum + boxesPiecesToTotalPieces(item.loQty || 0, 24), 0);
+          rgbTotalLoQtySave = totalPiecesToBoxesPieces(totalLoadPieces, 24);
+        }
+      }
+
+      // Fallback: query PickListExtracted directly if DriverLoad data is still 0
+      // This handles cases where rgbTotalSellQty was not stored or was lost (old records)
+      if (rgbTotalSellQty === 0 && driverLoad.pickListId) {
+        try {
+          const PickListExtracted = (await import('../models/PickListExtracted.js')).default;
+          const plIdVal = driverLoad.pickListId?._id || driverLoad.pickListId;
+          const plDoc = await PickListExtracted.findById(plIdVal)
+            .select('rgbTotalSellQty rgbTotalLoQty items')
+            .lean();
+          if (plDoc) {
+            if (plDoc.rgbTotalSellQty) {
+              rgbTotalSellQty = plDoc.rgbTotalSellQty;
+              rgbTotalLoQtySave = plDoc.rgbTotalLoQty || 0;
+              console.log(`[RGB SAVE REPAIR] Got from PickListExtracted: rgbSellQty=${rgbTotalSellQty}`);
+            } else if (plDoc.items?.length) {
+              const rgbItems = plDoc.items.filter(item => {
+                const cat1 = (item.category1 || '').toUpperCase();
+                const cat2 = (item.category2 || '').toUpperCase();
+                return cat1.includes('RGB') || cat2.includes('RGB') || item.isRgb === true;
+              });
+              const totalSellPieces = rgbItems.reduce((sum, item) => sum + boxesPiecesToTotalPieces(item.sellQty || 0, 24), 0);
+              const rgbItemsTotal = totalPiecesToBoxesPieces(totalSellPieces, 24);
+              if (rgbItemsTotal > 0) {
+                rgbTotalSellQty = rgbItemsTotal;
+                const totalLoadPieces = rgbItems.reduce((sum, item) => sum + boxesPiecesToTotalPieces(item.loQty || 0, 24), 0);
+                rgbTotalLoQtySave = totalPiecesToBoxesPieces(totalLoadPieces, 24);
+                console.log(`[RGB SAVE REPAIR] Computed from PickListExtracted items: rgbSellQty=${rgbTotalSellQty}`);
+              }
+            }
+            // Durably patch DriverLoad so future reads and previews are also correct
+            if (rgbTotalSellQty > 0) {
+              await DriverLoad.findByIdAndUpdate(driverLoad._id, {
+                $set: {
+                  'pickListTotals.rgbTotalSellQty': rgbTotalSellQty,
+                  'pickListTotals.rgbTotalLoQty': rgbTotalLoQtySave
+                }
+              });
+              console.log(`[RGB SAVE REPAIR] Durably patched DriverLoad ${driverLoad._id}`);
+            }
+          }
+        } catch (plErr) {
+          console.warn('[RGB SAVE REPAIR] Could not fetch PickListExtracted:', plErr.message);
+        }
       }
 
       // Crate (CRT) bill cancels must NOT affect RGB sell qty.
@@ -3610,7 +3679,8 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
         ? totalPiecesToBoxesPieces(cumPieces, 24)
         : -totalPiecesToBoxesPieces(Math.abs(cumPieces), 24);
 
-      let rgbTotalLoaded = driverLoad.pickListTotals?.rgbTotalLoQty || 0;
+      // Use the load qty resolved above (may have been patched from PickListExtracted)
+      let rgbTotalLoaded = rgbTotalLoQtySave || driverLoad.pickListTotals?.rgbTotalLoQty || 0;
       if (rgbTotalLoaded === 0 && driverLoad.pickListItems?.length > 0) {
         const rgbLoadItems = driverLoad.pickListItems.filter(item => {
           const cat1 = (item.category1 || '').toUpperCase();
