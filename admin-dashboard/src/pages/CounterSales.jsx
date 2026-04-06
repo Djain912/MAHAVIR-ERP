@@ -785,7 +785,7 @@ export default function CounterSales() {
                           {order.items?.length} item{order.items?.length !== 1 ? 's' : ''}
                         </td>
                         <td className="px-2 py-1 whitespace-nowrap text-[11px] font-bold text-black">
-                          ₹{(order.totalAmount || 0).toFixed(2)}
+                          ₹{Math.round(order.totalAmount || 0).toLocaleString('en-IN')}
                         </td>
                         <td className="px-2 py-1 whitespace-nowrap text-[10px]">
                           {order.assignedDriverName ? (
@@ -884,19 +884,19 @@ export default function CounterSales() {
               </div>
               <div className="bg-white border border-gray-200 rounded-lg p-2">
                 <div className="text-[10px] font-bold text-black">Total Amount</div>
-                <div className="text-lg font-bold text-black">₹{dailySummary.summary.totalAmount?.toFixed(2)}</div>
+                <div className="text-lg font-bold text-black">₹{Math.round(dailySummary.summary.totalAmount || 0).toLocaleString('en-IN')}</div>
               </div>
               <div className="bg-white border border-gray-200 rounded-lg p-2">
                 <div className="text-[10px] font-bold text-black">Cash Collected</div>
                 <div className="text-lg font-bold text-black">
-                  ₹{dailySummary.summary.byPaymentMode?.Cash?.amount?.toFixed(2) || 0}
+                  ₹{Math.round(dailySummary.summary.byPaymentMode?.Cash?.amount || 0).toLocaleString('en-IN')}
                 </div>
               </div>
               <div className="bg-white border border-gray-200 rounded-lg p-2">
                 <div className="text-[10px] font-bold text-black">Digital Payment</div>
                 <div className="text-lg font-bold text-black">
-                  ₹{((dailySummary.summary.byPaymentMode?.UPI?.amount || 0) + 
-                     (dailySummary.summary.byPaymentMode?.Card?.amount || 0)).toFixed(2)}
+                  ₹{Math.round((dailySummary.summary.byPaymentMode?.UPI?.amount || 0) + 
+                     (dailySummary.summary.byPaymentMode?.Card?.amount || 0)).toLocaleString('en-IN')}
                 </div>
               </div>
             </div>
@@ -954,7 +954,7 @@ export default function CounterSales() {
                           {sale.items?.length} items
                         </td>
                         <td className="px-2 py-1 whitespace-nowrap text-[11px] font-bold text-black">
-                          ₹{sale.finalAmount?.toFixed(2)}
+                          ₹{Math.round(sale.finalAmount || 0).toLocaleString('en-IN')}
                         </td>
                         <td className="px-2 py-1 whitespace-nowrap">
                           <span className="px-1.5 py-0.5 text-[10px] font-bold border border-gray-300 rounded">
@@ -1116,7 +1116,7 @@ export default function CounterSales() {
 
             <div className="flex justify-between items-center mt-3 pt-3 border-t border-gray-200">
               <span className="font-medium text-gray-700">Subtotal:</span>
-              <span className="text-lg font-bold text-gray-800">₹{calculateItemsTotal().toFixed(2)}</span>
+              <span className="text-lg font-bold text-gray-800">₹{Math.round(calculateItemsTotal()).toLocaleString('en-IN')}</span>
             </div>
 
             <Input
@@ -1129,7 +1129,7 @@ export default function CounterSales() {
 
             <div className="flex justify-between items-center text-lg font-bold text-gray-800">
               <span>Final Amount:</span>
-              <span>₹{calculateFinalAmount().toFixed(2)}</span>
+              <span>₹{Math.round(calculateFinalAmount()).toLocaleString('en-IN')}</span>
             </div>
           </div>
 
@@ -1211,7 +1211,7 @@ export default function CounterSales() {
                 <div className="flex justify-between items-center">
                   <span className="font-bold text-black">Change to Return:</span>
                   <span className="text-xl font-bold text-black">
-                    ₹{calculateChange().toFixed(2)}
+                    ₹{Math.round(calculateChange()).toLocaleString('en-IN')}
                   </span>
                 </div>
               </div>
@@ -1304,7 +1304,7 @@ export default function CounterSales() {
                       />
                     </div>
                     <div className="w-24 text-right text-sm font-medium text-gray-800">
-                      ₹{(item.quantity * item.pricePerUnit).toFixed(2)}
+                      ₹{Math.round(item.quantity * item.pricePerUnit).toLocaleString('en-IN')}
                     </div>
                   </div>
                 ))}
@@ -1315,7 +1315,7 @@ export default function CounterSales() {
             <div className="flex justify-between items-center p-3 bg-gray-100 border border-gray-200 rounded-lg">
               <span className="font-bold text-black">Total Amount:</span>
               <span className="text-xl font-bold text-black">
-                ₹{approveData.items.reduce((sum, item) => sum + (item.quantity * item.pricePerUnit), 0).toFixed(2)}
+                ₹{Math.round(approveData.items.reduce((sum, item) => sum + (item.quantity * item.pricePerUnit), 0)).toLocaleString('en-IN')}
               </span>
             </div>
 
@@ -1368,15 +1368,15 @@ export default function CounterSales() {
               {/* Payment Summary */}
               <div className="grid grid-cols-3 gap-3 pt-3 border-t border-gray-200">
                 <div className="text-center">
-                  <div className="text-lg font-bold text-gray-800">₹{(selectedOrder.totalAmount || 0).toFixed(2)}</div>
+                  <div className="text-lg font-bold text-gray-800">₹{Math.round(selectedOrder.totalAmount || 0).toLocaleString('en-IN')}</div>
                   <div className="text-xs text-gray-500">Total</div>
                 </div>
                 <div className="text-center">
-                  <div className="text-lg font-bold text-black">₹{calculatePaidAmount(selectedOrder).toFixed(2)}</div>
+                  <div className="text-lg font-bold text-black">₹{Math.round(calculatePaidAmount(selectedOrder)).toLocaleString('en-IN')}</div>
                   <div className="text-xs text-gray-600">Paid</div>
                 </div>
                 <div className="text-center">
-                  <div className="text-lg font-bold text-black">₹{calculatePendingAmount(selectedOrder).toFixed(2)}</div>
+                  <div className="text-lg font-bold text-black">₹{Math.round(calculatePendingAmount(selectedOrder)).toLocaleString('en-IN')}</div>
                   <div className="text-xs text-gray-600">Pending</div>
                 </div>
               </div>
@@ -1384,7 +1384,7 @@ export default function CounterSales() {
               {(selectedOrder.totalBillCancelAmount || 0) > 0 && (
                 <div className="mt-2 px-2 py-1.5 bg-red-50 border border-red-200 rounded text-xs flex justify-between items-center">
                   <span className="text-red-700 font-medium">🚫 Bill Cancelled (deducted)</span>
-                  <span className="text-red-700 font-bold">- ₹{(selectedOrder.totalBillCancelAmount || 0).toFixed(2)}</span>
+                  <span className="text-red-700 font-bold">- ₹{Math.round(selectedOrder.totalBillCancelAmount || 0).toLocaleString('en-IN')}</span>
                 </div>
               )}
             </div>
@@ -1419,7 +1419,7 @@ export default function CounterSales() {
                             </span>
                           </td>
                           <td className="px-3 py-2 text-right text-sm font-medium text-gray-800">
-                            ₹{(payment.amount || 0).toFixed(2)}
+                            ₹{Math.round(payment.amount || 0).toLocaleString('en-IN')}
                           </td>
                           <td className="px-3 py-2 text-xs text-gray-500">
                             {payment.paymentType === 'Cheque' && (
@@ -1529,7 +1529,7 @@ export default function CounterSales() {
                         onClick={() => setPaymentData({ ...paymentData, amount: calculatePendingAmount(selectedOrder) })}
                         className="text-xs text-gray-500 hover:text-gray-700"
                       >
-                        Pay full pending: ₹{calculatePendingAmount(selectedOrder).toFixed(2)}
+                        Pay full pending: ₹{Math.round(calculatePendingAmount(selectedOrder)).toLocaleString('en-IN')}
                       </button>
                     </div>
                   )}
@@ -1572,7 +1572,7 @@ export default function CounterSales() {
 
                 <div className="flex gap-3 pt-2">
                   <Button onClick={handleMarkPaid} disabled={loading || paymentData.amount <= 0}>
-                    {loading ? 'Recording...' : `Record ₹${paymentData.amount.toFixed(2)}`}
+                    {loading ? 'Recording...' : `Record ₹${Math.round(paymentData.amount).toLocaleString('en-IN')}`}
                   </Button>
                   <Button variant="secondary" onClick={() => setShowPaymentModal(false)}>
                     Cancel
@@ -1671,10 +1671,10 @@ export default function CounterSales() {
                         </td>
                         <td className="px-3 py-2 text-center text-sm text-gray-600">{item.quantity}</td>
                         <td className="px-3 py-2 text-right text-sm text-gray-600">
-                          ₹{(item.pricePerUnit || 0).toFixed(2)}
+                          ₹{Math.round(item.pricePerUnit || 0).toLocaleString('en-IN')}
                         </td>
                         <td className="px-3 py-2 text-right text-sm font-medium text-gray-800">
-                          ₹{((item.quantity || 0) * (item.pricePerUnit || 0)).toFixed(2)}
+                          ₹{Math.round((item.quantity || 0) * (item.pricePerUnit || 0)).toLocaleString('en-IN')}
                         </td>
                       </tr>
                     ))}
@@ -1685,7 +1685,7 @@ export default function CounterSales() {
                         Total Amount:
                       </td>
                       <td className="px-3 py-2 text-right text-sm font-bold text-black">
-                        ₹{(selectedOrder.totalAmount || 0).toFixed(2)}
+                        ₹{Math.round(selectedOrder.totalAmount || 0).toLocaleString('en-IN')}
                       </td>
                     </tr>
                   </tfoot>

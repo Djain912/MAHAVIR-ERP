@@ -230,7 +230,7 @@ const AdminDashboard = ({ admin, onLogout }) => {
                         </span>
                       </div>
                       {order.totalAmount > 0 && (
-                        <span className="font-bold text-gray-900">₹{Number(order.totalAmount || 0).toFixed(2)}</span>
+                        <span className="font-bold text-gray-900">₹{Math.round(order.totalAmount || 0).toLocaleString('en-IN')}</span>
                       )}
                     </div>
 

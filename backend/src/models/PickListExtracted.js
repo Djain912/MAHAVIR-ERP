@@ -129,7 +129,18 @@ const pickListExtractedSchema = new mongoose.Schema({
     type: Number,
     default: 0
   },
-  
+
+  // RGB Totals from "Total of RGB" row in the picklist summary page
+  // These are extracted by the Python script and must be persisted
+  rgbTotalSellQty: {
+    type: Number,
+    default: 0
+  },
+  rgbTotalLoQty: {
+    type: Number,
+    default: 0
+  },
+
   // RGB Summary
   totalRgbItems: {
     type: Number,

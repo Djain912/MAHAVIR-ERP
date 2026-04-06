@@ -5953,11 +5953,12 @@ const CollectionDetails = () => {
               // if (salesQty.hasOverride) { sellQty = salesQty.totalNet; } // ← REMOVED: causes wrong short/more
               
               // FALLBACK: If sellQty is 0 but we have pickListItems, calculate from RGB items
+              // Match by category1/category2 OR by the isRgb flag set during enrichment
               if (!salesQty.hasOverride && sellQty === 0 && collection?.driverLoadId?.pickListItems?.length > 0) {
                 const rgbItems = collection.driverLoadId.pickListItems.filter(item => {
                   const cat1 = (item.category1 || '').toUpperCase();
                   const cat2 = (item.category2 || '').toUpperCase();
-                  return cat1.includes('RGB') || cat2.includes('RGB');
+                  return cat1.includes('RGB') || cat2.includes('RGB') || item.isRgb === true;
                 });
                 // Sum sellQty in pcs format: convert each to pieces, sum, convert back
                 const totalSellPieces = rgbItems.reduce((sum, item) => sum + pcsToTotalPieces(item.sellQty || 0), 0);
@@ -6074,11 +6075,12 @@ const CollectionDetails = () => {
                 let previewSellQty = 0;
                 let previewRgbLoaded = 0;
                 // Try from pickListItems first — sum in pcs format
+                // Match by category1/category2 containing 'RGB', OR by the isRgb flag
                 if (collection?.driverLoadId?.pickListItems?.length > 0) {
                   const rgbItems = collection.driverLoadId.pickListItems.filter(item => {
                     const cat1 = (item.category1 || '').toUpperCase();
                     const cat2 = (item.category2 || '').toUpperCase();
-                    return cat1.includes('RGB') || cat2.includes('RGB');
+                    return cat1.includes('RGB') || cat2.includes('RGB') || item.isRgb === true;
                   });
                   const totalSellPieces = rgbItems.reduce((sum, item) => sum + pcsToTotalPieces(item.sellQty || 0), 0);
                   previewSellQty = totalPiecesToPcs(totalSellPieces);
@@ -6086,13 +6088,13 @@ const CollectionDetails = () => {
                   previewRgbLoaded = totalPiecesToPcs(totalLoadPieces);
                 }
                 
-                // Fallback to pickListTotals
+                // Fallback to pickListTotals (now correctly populated by backend repair logic)
                 if (previewSellQty === 0) {
                   previewSellQty = collection?.driverLoadId?.pickListTotals?.rgbTotalSellQty || 0;
                   previewRgbLoaded = collection?.driverLoadId?.pickListTotals?.rgbTotalLoQty || 0;
                 }
                 
-                // Fallback to pickListId
+                // Fallback to pickListId (populated PickListExtracted document)
                 if (previewSellQty === 0) {
                   previewSellQty = collection?.driverLoadId?.pickListId?.rgbTotalSellQty || 0;
                   previewRgbLoaded = collection?.driverLoadId?.pickListId?.rgbTotalLoQty || 0;

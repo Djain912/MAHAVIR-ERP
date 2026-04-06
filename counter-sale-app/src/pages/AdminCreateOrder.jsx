@@ -395,7 +395,7 @@ const AdminCreateOrder = ({ admin }) => {
     const totalAmount = calculateTotal();
     if (paymentMode === 'Cash') {
       if (cashPayment.amount < totalAmount) {
-        setError(`Cash amount (₹${cashPayment.amount}) is less than order total (₹${totalAmount.toFixed(2)})`);
+        setError(`Cash amount (₹${cashPayment.amount}) is less than order total (₹${Math.round(totalAmount)})`);
         return false;
       }
     }

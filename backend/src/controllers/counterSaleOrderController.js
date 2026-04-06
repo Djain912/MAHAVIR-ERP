@@ -81,7 +81,7 @@ const generateCounterSaleBillPDF = async (order, customer, companyName = 'MAHAVI
       let y = 20;             // start from very top of page
 
       // Helper: draw currency without rupee symbol (Helvetica can't render it)
-      const fmtAmt = (n) => `Rs.${Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+      const fmtAmt = (n) => `Rs.${Math.round(Number(n || 0)).toLocaleString('en-IN')}`;
 
       // ============ HEADER ============
       const COMPANY  = (companyName || 'MAHAVIR ENTERPRISE').toUpperCase();
@@ -168,7 +168,7 @@ const generateCounterSaleBillPDF = async (order, customer, companyName = 'MAHAVI
         const packSz = item.packSize || 12;
         const boxes  = Math.floor(qty);
         const pieces = Math.round((qty - boxes) * 100);
-        const amount = boxes * price + pieces * (price / packSz);
+        const amount = Math.round(boxes * price + pieces * (price / packSz));
         totalQty += qty;
         // Display qty: whole boxes as integer, fractional as 2 decimal places
         const qtyStr = qty % 1 === 0 ? qty.toString() : qty.toFixed(2);
@@ -1228,7 +1228,7 @@ export const approveOrder = async (req, res) => {
     }
 
     order.items = updatedItems;
-    order.totalAmount = totalAmount;
+    order.totalAmount = Math.round(totalAmount);
     order.status = 'Approved';
     order.approvedBy = req.user._id;
     order.approvedAt = new Date();
@@ -2351,7 +2351,7 @@ export const adminCreateOrder = async (req, res) => {
       customerPhone: customerRecord.phone,
       customerType: customerRecord.customerType,
       items: orderItems,
-      totalAmount: calculatedTotal,
+      totalAmount: Math.round(calculatedTotal),
       status: 'Approved', // Auto-approved since admin is creating
       paymentStatus: paymentMode === 'Credit' ? 'Credited' : 'Pending',
       approvedBy: req.user._id,

@@ -888,6 +888,78 @@ export const getCashCollectionById = async (collectionId) => {
   }, null, 2));
   console.log('📥 [FETCH DEBUG] Bounce Received Allocations:', JSON.stringify(collection.bounceReceivedAllocations, null, 2));
 
+  // ── RGB TOTALS REPAIR ─────────────────────────────────────────────────────
+  // Ensure pickListTotals.rgbTotalSellQty / rgbTotalLoQty are populated.
+  // These were historically stored as 0 because PickListExtracted lacked the
+  // schema fields (Mongoose strict-mode silently dropped them).  Now that the
+  // schema has been fixed, NEW picklists will store them correctly.  For OLD
+  // loads (and any load where the totals are still 0) we repair at read-time:
+  //   1. Try computing from pickListItems embedded in the DriverLoad.
+  //   2. If that is also empty / 0, fetch the linked PickListExtracted and
+  //      compute from its items array, then patch the DriverLoad in-place so
+  //      the fix is durable from this call onwards.
+  const driverLoad = collection.driverLoadId;
+  if (driverLoad && !driverLoad.pickListTotals?.rgbTotalSellQty) {
+    // Step 1: Try embedded pickListItems
+    const embeddedItems = driverLoad.pickListItems || [];
+    const rgbItemsFromLoad = embeddedItems.filter(item => {
+      const cat1 = (item.category1 || '').toUpperCase();
+      const cat2 = (item.category2 || '').toUpperCase();
+      return cat1.includes('RGB') || cat2.includes('RGB') || item.isRgb;
+    });
+
+    let fixedSellQty = rgbItemsFromLoad.reduce((s, i) => s + (Number(i.sellQty) || 0), 0);
+    let fixedLoQty   = rgbItemsFromLoad.reduce((s, i) => s + (Number(i.loQty)   || 0), 0);
+
+    // Step 2: Fall back to the PickListExtracted document
+    if (fixedSellQty === 0 && driverLoad.pickListId) {
+      try {
+        const PickListExtracted = (await import('../models/PickListExtracted.js')).default;
+        const pickListIdValue = driverLoad.pickListId?._id || driverLoad.pickListId;
+        const plDoc = await PickListExtracted.findById(pickListIdValue)
+          .select('rgbTotalSellQty rgbTotalLoQty items')
+          .lean();
+        if (plDoc) {
+          if (plDoc.rgbTotalSellQty) {
+            fixedSellQty = plDoc.rgbTotalSellQty;
+            fixedLoQty   = plDoc.rgbTotalLoQty || 0;
+          } else if (plDoc.items?.length) {
+            const rgbItems = plDoc.items.filter(item => {
+              const cat1 = (item.category1 || '').toUpperCase();
+              const cat2 = (item.category2 || '').toUpperCase();
+              return cat1.includes('RGB') || cat2.includes('RGB') || item.isRgb;
+            });
+            fixedSellQty = rgbItems.reduce((s, i) => s + (Number(i.sellQty) || 0), 0);
+            fixedLoQty   = rgbItems.reduce((s, i) => s + (Number(i.loQty)   || 0), 0);
+
+            // Also copy items into the driver load so future queries won't need this
+            if (fixedSellQty > 0 && embeddedItems.length === 0) {
+              await DriverLoad.findByIdAndUpdate(driverLoad._id, {
+                $set: {
+                  pickListItems: plDoc.items,
+                  'pickListTotals.rgbTotalSellQty': fixedSellQty,
+                  'pickListTotals.rgbTotalLoQty': fixedLoQty
+                }
+              });
+              console.log(`[RGB REPAIR] Patched driverLoad ${driverLoad._id}: rgbSellQty=${fixedSellQty}, rgbLoQty=${fixedLoQty}`);
+            }
+          }
+        }
+      } catch (plErr) {
+        console.warn('[RGB REPAIR] Could not fetch PickListExtracted:', plErr.message);
+      }
+    }
+
+    // Inject repaired values into the in-memory object so the response is correct
+    if (fixedSellQty > 0) {
+      if (!driverLoad.pickListTotals) driverLoad.pickListTotals = {};
+      driverLoad.pickListTotals.rgbTotalSellQty = fixedSellQty;
+      driverLoad.pickListTotals.rgbTotalLoQty   = fixedLoQty;
+      console.log(`[RGB REPAIR] In-memory fix applied: rgbSellQty=${fixedSellQty} for load ${driverLoad._id}`);
+    }
+  }
+  // ── END RGB TOTALS REPAIR ─────────────────────────────────────────────────
+
   return collection;
 };
 
@@ -1838,7 +1910,7 @@ export const getDriverCashStats = async (driverId, startDate, endDate) => {
             const rgbItems = driverLoad.pickListItems.filter(item => {
               const cat1 = (item.category1 || '').toUpperCase();
               const cat2 = (item.category2 || '').toUpperCase();
-              return cat1.includes('RGB') || cat2.includes('RGB');
+              return cat1.includes('RGB') || cat2.includes('RGB') || item.isRgb === true;
             });
             // Sum in pcs format: convert to pieces, sum, convert back
             const totalSellPieces = rgbItems.reduce((sum, item) => sum + boxesPiecesToTotalPieces(item.sellQty || 0, 24), 0);
@@ -3503,7 +3575,7 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
         const rgbItems = driverLoad.pickListItems.filter(item => {
           const cat1 = (item.category1 || '').toUpperCase();
           const cat2 = (item.category2 || '').toUpperCase();
-          return cat1.includes('RGB') || cat2.includes('RGB');
+          return cat1.includes('RGB') || cat2.includes('RGB') || item.isRgb === true;
         });
         const totalSellPieces = rgbItems.reduce((sum, item) => sum + boxesPiecesToTotalPieces(item.sellQty || 0, 24), 0);
         const rgbItemsTotal = totalPiecesToBoxesPieces(totalSellPieces, 24);
@@ -3543,7 +3615,7 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
         const rgbLoadItems = driverLoad.pickListItems.filter(item => {
           const cat1 = (item.category1 || '').toUpperCase();
           const cat2 = (item.category2 || '').toUpperCase();
-          return cat1.includes('RGB') || cat2.includes('RGB');
+          return cat1.includes('RGB') || cat2.includes('RGB') || item.isRgb === true;
         });
         const totalLoadPieces = rgbLoadItems.reduce((sum, item) => sum + boxesPiecesToTotalPieces(item.loQty || 0, 24), 0);
         rgbTotalLoaded = totalPiecesToBoxesPieces(totalLoadPieces, 24);
@@ -5286,7 +5358,7 @@ export const getDriverWiseRGBStats = async (startDate, endDate, driverId = null)
           const rgbItems = collection.driverLoadId.pickListItems.filter(item => {
             const cat1 = (item.category1 || '').toUpperCase();
             const cat2 = (item.category2 || '').toUpperCase();
-            return cat1.includes('RGB') || cat2.includes('RGB');
+            return cat1.includes('RGB') || cat2.includes('RGB') || item.isRgb === true;
           });
           const totalSellPieces = rgbItems.reduce((sum, item) => sum + boxesPiecesToTotalPieces(item.sellQty || 0, 24), 0);
           sellQty = totalPiecesToBoxesPieces(totalSellPieces, 24);
