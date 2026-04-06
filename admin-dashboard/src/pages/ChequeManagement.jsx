@@ -492,21 +492,38 @@ const ChequeManagement = () => {
       alert('Please select at least one cheque to download Excel');
       return;
     }
+    const fmt = (d) => d ? new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '';
     const rows = cheques
       .filter(c => selectedCheques.has(c._id))
-      .map(c => ({
-        'Cheque Date':   c.collectionDate ? new Date(c.collectionDate).toLocaleDateString('en-IN') : '',
-        'Submit Date':   c.depositDate    ? new Date(c.depositDate).toLocaleDateString('en-IN')    : '',
+      .map((c, i) => ({
+        'Sr.':           i + 1,
+        'Cheque Date':   fmt(c.collectionDate || c.depositDate),
+        'Submit Date':   fmt(c.createdAt),
         'Cheque No.':    c.chequeNumber   || '',
-        'Retailer':      c.retailerName   || '',
+        'Retailer':      c.retailerName   || c.retailerId?.name || '',
         'Bank':          c.bankName       || '',
-        'Amount':        Math.round(c.amount || 0),
-        'Driver':        c.driverName     || '',
+        'Amount (₹)':   Math.round(c.amount || 0),
+        'Driver':        c.driverId?.name || c.driverName || '',
       }));
+
     const ws = XLSX.utils.json_to_sheet(rows);
+
+    // Column widths
+    ws['!cols'] = [
+      { wch: 5  },  // Sr.
+      { wch: 14 },  // Cheque Date
+      { wch: 14 },  // Submit Date
+      { wch: 14 },  // Cheque No.
+      { wch: 30 },  // Retailer
+      { wch: 28 },  // Bank
+      { wch: 14 },  // Amount
+      { wch: 20 },  // Driver
+    ];
+
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Cheques');
-    XLSX.writeFile(wb, `cheques_${new Date().toLocaleDateString('en-CA')}.xlsx`);
+    const dateStr = new Date().toLocaleDateString('en-CA');
+    XLSX.writeFile(wb, `cheques_${dateStr}.xlsx`);
   };
 
   const handleImportFromSales = async () => {
