@@ -4,6 +4,7 @@
  */
 
 import React, { useState, useEffect } from 'react';
+import * as XLSX from 'xlsx';
 import Card from '../components/Card';
 import Button from '../components/Button';
 import Input from '../components/Input';
@@ -486,6 +487,28 @@ const ChequeManagement = () => {
     }
   };
 
+  const handleDownloadExcel = () => {
+    if (selectedCheques.size === 0) {
+      alert('Please select at least one cheque to download Excel');
+      return;
+    }
+    const rows = cheques
+      .filter(c => selectedCheques.has(c._id))
+      .map(c => ({
+        'Cheque Date':   c.collectionDate ? new Date(c.collectionDate).toLocaleDateString('en-IN') : '',
+        'Submit Date':   c.depositDate    ? new Date(c.depositDate).toLocaleDateString('en-IN')    : '',
+        'Cheque No.':    c.chequeNumber   || '',
+        'Retailer':      c.retailerName   || '',
+        'Bank':          c.bankName       || '',
+        'Amount':        Math.round(c.amount || 0),
+        'Driver':        c.driverName     || '',
+      }));
+    const ws = XLSX.utils.json_to_sheet(rows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Cheques');
+    XLSX.writeFile(wb, `cheques_${new Date().toLocaleDateString('en-CA')}.xlsx`);
+  };
+
   const handleImportFromSales = async () => {
     if (!window.confirm('Import all cheques from sales? This may take a while.')) {
       return;
@@ -785,6 +808,9 @@ const ChequeManagement = () => {
           </button>
           <button onClick={handleImportFromSales} className="px-2 py-1 bg-indigo-600 hover:bg-indigo-700 rounded-lg shadow-sm text-[11px] font-bold text-white">
             Import from Sales
+          </button>
+          <button onClick={handleDownloadExcel} className="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 rounded-lg shadow-sm text-[11px] font-bold text-white">
+            Download Excel
           </button>
           <button onClick={handleDownloadPDF} className="px-2 py-1 bg-white border border-slate-200 rounded-lg shadow-sm text-sm font-medium text-slate-700 hover:bg-slate-50">
             Download PDF

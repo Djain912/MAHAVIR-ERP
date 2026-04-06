@@ -1601,15 +1601,15 @@ const CreditManagement = () => {
               </div>
               <div className="bg-white p-2 border-r border-slate-200">
                 <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Invoice Amount</div>
-                <div className="text-sm font-bold text-slate-800">₹{filteredSummary.totalInvoiceAmount.toLocaleString('en-IN')}</div>
+                <div className="text-sm font-bold text-slate-800">₹{Math.round(filteredSummary.totalInvoiceAmount).toLocaleString('en-IN')}</div>
               </div>
               <div className="bg-white p-2 border-r border-slate-200">
                 <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Credit Received</div>
-                <div className="text-sm font-bold text-slate-800">₹{filteredSummary.totalCreditReceived.toLocaleString('en-IN')}</div>
+                <div className="text-sm font-bold text-slate-800">₹{Math.round(filteredSummary.totalCreditReceived).toLocaleString('en-IN')}</div>
               </div>
               <div className="bg-white p-2 border-r border-slate-200">
                 <div className="text-[11px] font-semibold text-indigo-600 uppercase tracking-wider">Balance Amount</div>
-                <div className="text-sm font-bold text-indigo-700">₹{filteredSummary.totalBalance.toLocaleString('en-IN')}</div>
+                <div className="text-sm font-bold text-indigo-700">₹{Math.round(filteredSummary.totalBalance).toLocaleString('en-IN')}</div>
               </div>
               <div className="bg-white p-2 rounded-r-lg">
                 <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Days</div>
@@ -1717,9 +1717,9 @@ const CreditManagement = () => {
                           📅 {new Date(day.date).toLocaleDateString('en-IN', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' })}
                         </span>
                         <div className="flex gap-4 text-xs">
-                          <span className="text-slate-600">Invoice: <strong>₹{day.totalInvoiceAmount.toLocaleString('en-IN')}</strong></span>
-                          <span className="text-slate-700">Received: <strong>₹{day.totalCreditReceived.toLocaleString('en-IN')}</strong></span>
-                          <span className="text-slate-500">Balance: <strong>₹{day.totalBalance.toLocaleString('en-IN')}</strong></span>
+                          <span className="text-slate-600">Invoice: <strong>₹{Math.round(day.totalInvoiceAmount || 0).toLocaleString('en-IN')}</strong></span>
+                          <span className="text-slate-700">Received: <strong>₹{Math.round(day.totalCreditReceived || 0).toLocaleString('en-IN')}</strong></span>
+                          <span className="text-slate-500">Balance: <strong>₹{Math.round(day.totalBalance || 0).toLocaleString('en-IN')}</strong></span>
                           <span className="text-slate-500">({day.invoices.length} invoices)</span>
                         </div>
                       </div>
@@ -1781,12 +1781,12 @@ const CreditManagement = () => {
                                 >{inv.invoiceNumber} →</button>
                               </td>
                               <td className="px-2 py-1.5 text-xs font-medium">{inv.customerName || '-'}</td>
-                              <td className="px-2 py-1.5 text-xs text-right text-slate-600 font-bold">₹{inv.invoiceAmount.toLocaleString('en-IN')}</td>
-                              <td className="px-2 py-1.5 text-xs text-right text-slate-800 font-bold">₹{inv.creditReceivedAmount.toLocaleString('en-IN')}</td>
+                              <td className="px-2 py-1.5 text-xs text-right text-slate-600 font-bold">₹{Math.round(inv.invoiceAmount || 0).toLocaleString('en-IN')}</td>
+                              <td className="px-2 py-1.5 text-xs text-right text-slate-800 font-bold">₹{Math.round(inv.creditReceivedAmount || 0).toLocaleString('en-IN')}</td>
                               <td className="px-2 py-1.5 text-xs text-center text-slate-500">
                                 {inv.creditReceivedDate ? new Date(inv.creditReceivedDate).toLocaleDateString('en-IN') : '-'}
                               </td>
-                              <td className="px-2 py-1.5 text-xs text-right font-bold text-slate-500">₹{inv.balanceAmount.toLocaleString('en-IN')}</td>
+                              <td className="px-2 py-1.5 text-xs text-right font-bold text-slate-500">₹{Math.round(inv.balanceAmount || 0).toLocaleString('en-IN')}</td>
                               <td className="px-2 py-1.5 text-center">
                                 {(() => {
                                   const paymentStatus = getInvoicePaymentStatus(inv);
@@ -1875,12 +1875,12 @@ const CreditManagement = () => {
                             >{inv.invoiceNumber} →</button>
                           </td>
                           <td className="px-3 py-2 text-xs font-medium text-slate-700">{inv.customerName || '-'}</td>
-                          <td className="px-3 py-2 text-xs text-right font-bold text-slate-600">₹{inv.invoiceAmount.toLocaleString('en-IN')}</td>
-                          <td className="px-3 py-2 text-xs text-right font-bold text-slate-800">₹{inv.creditReceivedAmount.toLocaleString('en-IN')}</td>
+                          <td className="px-3 py-2 text-xs text-right font-bold text-slate-600">₹{Math.round(inv.invoiceAmount || 0).toLocaleString('en-IN')}</td>
+                          <td className="px-3 py-2 text-xs text-right font-bold text-slate-800">₹{Math.round(inv.creditReceivedAmount || 0).toLocaleString('en-IN')}</td>
                           <td className="px-3 py-2 text-xs text-center text-slate-500">
                             {inv.creditReceivedDate ? new Date(inv.creditReceivedDate).toLocaleDateString('en-IN') : '-'}
                           </td>
-                          <td className="px-3 py-2 text-xs text-right font-bold text-slate-500">₹{inv.balanceAmount.toLocaleString('en-IN')}</td>
+                          <td className="px-3 py-2 text-xs text-right font-bold text-slate-500">₹{Math.round(inv.balanceAmount || 0).toLocaleString('en-IN')}</td>
                           <td className="px-3 py-2 text-center">
                             {(() => {
                               const paymentStatus = getInvoicePaymentStatus(inv);
@@ -1927,10 +1927,10 @@ const CreditManagement = () => {
                         <td colSpan="3" className="px-3 py-2 text-xs font-bold text-slate-700">
                           TOTAL ({filteredSummary.totalBills} bills)
                         </td>
-                        <td className="px-3 py-2 text-xs text-right font-bold text-slate-700">₹{filteredSummary.totalInvoiceAmount.toLocaleString('en-IN')}</td>
-                        <td className="px-3 py-2 text-xs text-right font-bold text-slate-700">₹{filteredSummary.totalCreditReceived.toLocaleString('en-IN')}</td>
+                        <td className="px-3 py-2 text-xs text-right font-bold text-slate-700">₹{Math.round(filteredSummary.totalInvoiceAmount).toLocaleString('en-IN')}</td>
+                        <td className="px-3 py-2 text-xs text-right font-bold text-slate-700">₹{Math.round(filteredSummary.totalCreditReceived).toLocaleString('en-IN')}</td>
                         <td></td>
-                        <td className="px-3 py-2 text-xs text-right font-bold text-indigo-700">₹{filteredSummary.totalBalance.toLocaleString('en-IN')}</td>
+                        <td className="px-3 py-2 text-xs text-right font-bold text-indigo-700">₹{Math.round(filteredSummary.totalBalance).toLocaleString('en-IN')}</td>
                         <td colSpan="6"></td>
                       </tr>
                     </tfoot>
