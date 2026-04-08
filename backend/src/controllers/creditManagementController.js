@@ -264,7 +264,20 @@ export const mergeParties = async (req, res) => {
     });
   } catch (error) {
     console.error('Error merging parties:', error);
-    return res.status(500).json({ success: false, message: error.message || 'Failed to merge parties' });
+    const message = error?.message || 'Failed to merge parties';
+    const isClientError = [
+      'Only Retailer/Wholesaler merge is supported',
+      'cannot be the same',
+      'Invalid sourcePartyId or targetPartyId',
+      'Source party not found',
+      'Target party not found'
+    ].some((token) => message.includes(token));
+
+    if (isClientError) {
+      return res.status(400).json({ success: false, message });
+    }
+
+    return res.status(500).json({ success: false, message });
   }
 };
 

@@ -3027,7 +3027,15 @@ const CollectionDetails = () => {
       const updatedCollectionFromApi = updateResponse?.data || null;
 
       if (updatedCollectionFromApi) {
-        setCollection(updatedCollectionFromApi);
+        // Preserve the populated driverLoadId from previous state if the API response
+        // returns it as a bare ObjectId (not an object). This prevents RGB data from
+        // disappearing after Edit Source saves.
+        setCollection(prev => ({
+          ...updatedCollectionFromApi,
+          driverLoadId: (updatedCollectionFromApi.driverLoadId && typeof updatedCollectionFromApi.driverLoadId === 'object')
+            ? updatedCollectionFromApi.driverLoadId
+            : prev?.driverLoadId
+        }));
       } else {
         // Fallback: update local state with all changes and recalculated totals
         setCollection(prev => ({

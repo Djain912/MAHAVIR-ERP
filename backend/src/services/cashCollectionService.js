@@ -1858,7 +1858,15 @@ export const updateCashCollection = async (collectionId, updateData) => {
 
   return await CashCollection.findById(collectionId)
     .populate('driverId', 'name phone')
-    .populate('dispatchId');
+    .populate('dispatchId')
+    .populate({
+      path: 'driverLoadId',
+      select: 'loadNumber scheduledDate pickListId pickListTotals pickListItems counterSalesTotals counterSaleOrders grandTotals route salesMan',
+      populate: {
+        path: 'pickListId',
+        select: 'pickListNumber expectedCollection totalCollected totalItems totalSellQty route salesMan rgbTotalSellQty rgbTotalLoQty'
+      }
+    });
 };
 
 /**
