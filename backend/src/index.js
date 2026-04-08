@@ -104,9 +104,17 @@ const ALLOWED_ORIGINS = [
   'https://mahvirbackend.onrender.com',
 ];
 
+const EXTRA_ALLOWED_ORIGINS = (process.env.CORS_ALLOWED_ORIGINS || '')
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
+const EFFECTIVE_ALLOWED_ORIGINS = [...new Set([...ALLOWED_ORIGINS, ...EXTRA_ALLOWED_ORIGINS])];
+
 const ALLOWED_ORIGIN_REGEX = [
   /^https:\/\/adminmahveer\d+\.netlify\.app$/,
   /^https:\/\/countererp\d+\.netlify\.app$/,
+  /^https:\/\/[a-z0-9-]+\.netlify\.app$/,
   /^http:\/\/localhost(?::\d+)?$/,
   /^http:\/\/127\.0\.0\.1(?::\d+)?$/,
   /^http:\/\/192\.168\.\d{1,3}\.\d{1,3}(?::\d+)?$/,
@@ -119,7 +127,7 @@ const corsOptions = {
     if (!origin) return callback(null, true);
     const normalizedOrigin = origin.endsWith('/') ? origin.slice(0, -1) : origin;
 
-    if (ALLOWED_ORIGINS.includes(normalizedOrigin)) return callback(null, true);
+    if (EFFECTIVE_ALLOWED_ORIGINS.includes(normalizedOrigin)) return callback(null, true);
 
     const isRegexAllowed = ALLOWED_ORIGIN_REGEX.some((pattern) => pattern.test(normalizedOrigin));
     if (isRegexAllowed) return callback(null, true);
@@ -128,7 +136,8 @@ const corsOptions = {
   },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization'],
+  // Reflect requested headers to avoid preflight failures on custom headers.
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept', 'Origin'],
   optionsSuccessStatus: 204
 };
 
