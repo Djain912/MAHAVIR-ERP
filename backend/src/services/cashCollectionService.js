@@ -977,6 +977,47 @@ export const getCashCollectionById = async (collectionId) => {
       console.log(`[RGB REPAIR] In-memory fix applied: rgbSellQty=${fixedSellQty} for load ${driverLoad._id}`);
     }
   }
+
+  // ── RGB CALCULATION REPAIR ────────────────────────────────────────────────
+  // If rgbCalculation was saved with sellQty=0 (stale settlement data) but the
+  // driverLoad now has valid RGB totals (repaired above or freshly stored),
+  // patch the rgbCalculation in-memory and durably so the frontend shows correct
+  // values without needing another settlement save.
+  const rgbCalc = collection.rgbCalculation;
+  if (rgbCalc && !rgbCalc.sellQty && driverLoad) {
+    const repairedSell = driverLoad.pickListTotals?.rgbTotalSellQty || 0;
+    const repairedLoad = driverLoad.pickListTotals?.rgbTotalLoQty || 0;
+    if (repairedSell > 0) {
+      rgbCalc.sellQty = repairedSell;
+      rgbCalc.totalRGBLoaded = repairedLoad;
+
+      // Recalculate dayWiseShort from repaired sellQty and existing actualReturn
+      const actualReturnVal = rgbCalc.actualReturn || 0;
+      const sellPcs = boxesPiecesToTotalPieces(repairedSell, 24);
+      const retPcs = actualReturnVal < 0
+        ? -boxesPiecesToTotalPieces(Math.abs(actualReturnVal), 24)
+        : boxesPiecesToTotalPieces(actualReturnVal, 24);
+      const diffPcs = sellPcs - retPcs;
+      rgbCalc.dayWiseShort = diffPcs >= 0
+        ? totalPiecesToBoxesPieces(diffPcs, 24)
+        : -totalPiecesToBoxesPieces(Math.abs(diffPcs), 24);
+      rgbCalc.shortMore = rgbCalc.dayWiseShort;
+
+      collection.set('rgbCalculation', rgbCalc);
+
+      // Durable patch so this repair is persisted
+      CashCollection.findByIdAndUpdate(collection._id, {
+        $set: {
+          'rgbCalculation.sellQty': repairedSell,
+          'rgbCalculation.totalRGBLoaded': repairedLoad,
+          'rgbCalculation.dayWiseShort': rgbCalc.dayWiseShort,
+          'rgbCalculation.shortMore': rgbCalc.dayWiseShort
+        }
+      }).catch(err => console.warn('[RGB CALC REPAIR] Durable patch failed:', err.message));
+      console.log(`[RGB CALC REPAIR] Fixed rgbCalculation.sellQty: 0 → ${repairedSell} for collection ${collection._id}`);
+    }
+  }
+  // ── END RGB CALCULATION REPAIR ────────────────────────────────────────────
   // ── END RGB TOTALS REPAIR ─────────────────────────────────────────────────
 
   return collection;
@@ -5476,8 +5517,16 @@ export const getDriverWiseRGBStats = async (startDate, endDate, driverId = null)
       csBillCancelQty = 0;
     }
 
-    const picklistSellQty = hasSalesQtyOverride ? toNum(salesQtyOverrides.picklistSold) : picklistSellQtyRaw;
-    const counterSaleItemCount = hasSalesQtyOverride ? toNum(salesQtyOverrides.counterSold) : counterSaleItemCountRaw;
+    // Per-collection source values from driverLoadId are AUTHORITATIVE.
+    // salesQtyOverrides may be stale (set from aggregated stats by old bug).
+    // Only honour override when no per-collection data exists — matches
+    // the frontend getSalesQtyBreakdown() logic exactly.
+    const picklistSellQty = (picklistSellQtyRaw > 0)
+      ? picklistSellQtyRaw
+      : (hasSalesQtyOverride ? toNum(salesQtyOverrides.picklistSold) : picklistSellQtyRaw);
+    const counterSaleItemCount = (counterSaleItemCountRaw > 0)
+      ? counterSaleItemCountRaw
+      : (hasSalesQtyOverride ? toNum(salesQtyOverrides.counterSold) : counterSaleItemCountRaw);
     picklistBillCancelQty = hasSalesQtyOverride ? toNum(salesQtyOverrides.picklistBillCancel) : picklistBillCancelQty;
     csBillCancelQty = hasSalesQtyOverride ? toNum(salesQtyOverrides.counterBillCancel) : csBillCancelQty;
 
@@ -5560,29 +5609,58 @@ export const getDriverWiseRGBStats = async (startDate, endDate, driverId = null)
   const openingCumulativeMap = new Map(); // driverId -> opening cumulative RGB (boxes.pieces)
   const openingCashMap = new Map(); // driverId -> opening cumulative Cash short/more
   if (cumulativeBaseStart && cumulativeDriverIds.length > 0) {
+    // ── RECOMPUTE opening from ALL prior collections (matches monthly-view logic) ──
+    // Previously this took only the latest prior record's stored cumulativeShort,
+    // which could be stale. Now we sum every prior day-wise short from scratch.
     const prevCollections = await CashCollection.find({
       segregationStatus: 'Fully Segregated',
       collectionDate: { $lt: cumulativeBaseStart },
       driverId: { $in: cumulativeDriverIds }
     })
-      .sort({ collectionDate: -1 })
-      .select('driverId rgbCalculation.cumulativeShort picklistCollection commonCollection dailyExpenseAmount')
+      .sort({ collectionDate: 1 })
+      .select('driverId rgbCalculation emptyBottlesReceived picklistCollection commonCollection dailyExpenseAmount')
       .lean();
+
+    const openingRgbPiecesMap = new Map(); // driverId -> cumulative signed pieces
 
     for (const pc of prevCollections) {
       const did = pc.driverId?.toString();
-      if (!did || openingCumulativeMap.has(did)) continue;
-      openingCumulativeMap.set(did, Number(pc.rgbCalculation?.cumulativeShort || 0));
+      if (!did) continue;
 
-      // Opening cash uses the same day cash formula as monthly view.
+      // RGB: compute dayWiseShort for this prior collection and accumulate
+      const rgb = pc.rgbCalculation;
+      let dayWiseShort = 0;
+      if (rgb) {
+        if (rgb.dayWiseShort !== undefined && rgb.dayWiseShort !== null) {
+          dayWiseShort = Number(rgb.dayWiseShort) || 0;
+        } else {
+          const sellQty = rgb.sellQty || 0;
+          const actualReturn = (rgb.actualReturn !== undefined && rgb.actualReturn !== null && rgb.actualReturn !== 0)
+            ? rgb.actualReturn : (pc.emptyBottlesReceived ?? 0);
+          const sp = boxesPiecesToTotalPieces(sellQty, 24);
+          const rp = actualReturn < 0
+            ? -boxesPiecesToTotalPieces(Math.abs(actualReturn), 24)
+            : boxesPiecesToTotalPieces(actualReturn, 24);
+          const dp = sp - rp;
+          dayWiseShort = dp >= 0 ? totalPiecesToBoxesPieces(dp, 24) : -totalPiecesToBoxesPieces(Math.abs(dp), 24);
+        }
+      }
+      openingRgbPiecesMap.set(did, (openingRgbPiecesMap.get(did) || 0) + toSignedPieces(dayWiseShort));
+
+      // Cash: compute and accumulate (sum of ALL prior, not just latest)
       const plExp = pc.picklistCollection?.expectedAmount || 0;
       const plCash = pc.picklistCollection?.cashCollection?.totalCash || 0;
       const plCheque = pc.picklistCollection?.chequeAmount || 0;
       const plCredit = pc.picklistCollection?.creditAmount || 0;
       const plBCamt = pc.picklistCollection?.totalBillCancelAmount || pc.picklistCollection?.billCancelAmount || 0;
       const plExpense = pc.commonCollection?.dailyExpenseAmount || pc.dailyExpenseAmount || 0;
-      const openingCash = plExp - (plBCamt + plCash + plCheque + plCredit + plExpense);
-      openingCashMap.set(did, openingCash);
+      const cashShortMore = plExp - (plBCamt + plCash + plCheque + plCredit + plExpense);
+      openingCashMap.set(did, (openingCashMap.get(did) || 0) + cashShortMore);
+    }
+
+    // Convert summed RGB pieces to boxes.pieces format
+    for (const [did, pieces] of openingRgbPiecesMap.entries()) {
+      openingCumulativeMap.set(did, fromSignedPieces(pieces));
     }
   }
 
@@ -5715,11 +5793,9 @@ export const getDriverWiseRGBStats = async (startDate, endDate, driverId = null)
     }
   }
 
-  if (!isSingleDayFilter) {
-    for (const stats of driverStatsMap.values()) {
-      stats.totalDayWiseShort = null;
-    }
-  }
+  // For multi-day ranges, totalDayWiseShort now holds the sum of all day-wise shorts
+  // in the period (matching the monthly view behaviour). Previously this was nullified,
+  // hiding useful period totals from the driver-wise table.
   
   // Convert map to array and sort by cumulative short (most short first)
   const driverStats = Array.from(driverStatsMap.values())

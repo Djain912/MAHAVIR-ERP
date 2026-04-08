@@ -421,7 +421,7 @@ const CollectionDetails = () => {
 
     const toNum = (value) => Number(value || 0);
     const nonCrateQty = (items = []) => (items || [])
-      .filter(item => !/crate/i.test(String(item?.productName || item?.productCode || '')))
+      .filter(item => !/(crate|crt)/i.test(String(item?.productName || item?.productCode || '')))
       .reduce((sum, item) => sum + (Number(item?.quantity) || 0), 0);
 
     // AUTHORITATIVE per-collection source values from driverLoadId.
@@ -5984,7 +5984,8 @@ const CollectionDetails = () => {
               
               // FALLBACK: If sellQty is 0 but we have pickListItems, calculate from RGB items
               // Match by category1/category2 OR by the isRgb flag set during enrichment
-              if (!salesQty.hasOverride && sellQty === 0 && collection?.driverLoadId?.pickListItems?.length > 0) {
+              // NOTE: Do NOT gate on salesQty.hasOverride — sales overrides are independent of RGB values
+              if (sellQty === 0 && collection?.driverLoadId?.pickListItems?.length > 0) {
                 const rgbItems = collection.driverLoadId.pickListItems.filter(item => {
                   const cat1 = (item.category1 || '').toUpperCase();
                   const cat2 = (item.category2 || '').toUpperCase();
@@ -5999,13 +6000,13 @@ const CollectionDetails = () => {
               }
               
               // Also check pickListTotals
-              if (!salesQty.hasOverride && sellQty === 0) {
+              if (sellQty === 0) {
                 sellQty = collection?.driverLoadId?.pickListTotals?.rgbTotalSellQty || 0;
                 rgbLoaded = collection?.driverLoadId?.pickListTotals?.rgbTotalLoQty || 0;
               }
               
               // Also check from populated pickListId
-              if (!salesQty.hasOverride && sellQty === 0) {
+              if (sellQty === 0) {
                 sellQty = collection?.driverLoadId?.pickListId?.rgbTotalSellQty || 0;
                 rgbLoaded = collection?.driverLoadId?.pickListId?.rgbTotalLoQty || 0;
               }

@@ -406,7 +406,7 @@ const RGBReconciliation = () => {
                             <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-bold ${
                               dayShort > 0 ? 'bg-red-100 text-red-700' : dayShort < 0 ? 'bg-green-100 text-green-700' : 'text-slate-500'
                             }`}>
-                              {isSingleDayFilter ? (dayShort !== 0 ? formatQty(dayShort) : '0') : '-'}
+                              {dayShort !== 0 ? formatQty(dayShort) : '0'}
                             </span>
                           </td>
                           <td className="px-2 py-1.5 text-right border-r border-slate-200">
@@ -420,7 +420,7 @@ const RGBReconciliation = () => {
                             <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-bold ${
                               cashSM > 0 ? 'bg-red-100 text-red-700' : cashSM < 0 ? 'bg-green-100 text-green-700' : 'text-slate-500'
                             }`}>
-                              {isSingleDayFilter ? formatCurrency(cashSM) : '-'}
+                              {formatCurrency(cashSM)}
                             </span>
                           </td>
                           <td className="px-2 py-1.5 text-right border-r border-slate-200">
@@ -462,7 +462,7 @@ const RGBReconciliation = () => {
                         <td className="px-2 py-2 text-right border-r border-slate-200">
                           <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] ${
                             calculatedTotals.totalDayWiseShort > 0 ? 'bg-red-200 text-red-800' : 'bg-green-200 text-green-800'
-                          }`}>{isSingleDayFilter ? formatQty(calculatedTotals.totalDayWiseShort) : '-'}</span>
+                          }`}>{formatQty(calculatedTotals.totalDayWiseShort)}</span>
                         </td>
                         <td className="px-2 py-2 text-right border-r border-slate-200">
                           <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] ${
@@ -473,7 +473,7 @@ const RGBReconciliation = () => {
                           <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] ${
                             calculatedTotals.totalCashShortMore > 0 ? 'bg-red-200 text-red-800' : 'bg-green-200 text-green-800'
                           }`}>
-                            {isSingleDayFilter ? formatCurrency(calculatedTotals.totalCashShortMore) : '-'}
+                            {formatCurrency(calculatedTotals.totalCashShortMore)}
                           </span>
                         </td>
                         <td className="px-2 py-2 text-right border-r border-slate-200">
