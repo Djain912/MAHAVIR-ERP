@@ -4846,7 +4846,7 @@ export const getCashAllocations = async (filters = {}) => {
         noteCount: nc,
         totalAmount: Number(d.totalValue || d.amount) || (nv * nc)
       };
-    }).filter(d => d.noteValue > 0 && d.noteCount > 0);
+    }).filter(d => d.noteValue > 0 && d.noteCount !== 0);
   };
 
   const getDenominationTotal = (denoms = [], coins = 0) => {
@@ -5264,7 +5264,7 @@ export const getCashAllocations = async (filters = {}) => {
       for (const denom of item.denominations) {
         const noteValue = denom.noteValue;
         const noteCount = denom.noteCount || 0;
-        if (noteValue > 0 && noteCount > 0) {
+        if (noteValue > 0 && noteCount !== 0) {
           if (!denominationTotals[noteValue]) {
             denominationTotals[noteValue] = { noteValue, noteCount: 0, totalAmount: 0 };
           }
@@ -5327,7 +5327,7 @@ export const getCashAllocations = async (filters = {}) => {
 
       // Rebuild sorted array, removing zeroed-out denominations
       denominationBreakdown = Object.values(denominationMap)
-        .filter(d => d.noteCount > 0)
+        .filter(d => d.noteCount !== 0)
         .sort((a, b) => b.noteValue - a.noteValue);
     }
   } catch (adjErr) {

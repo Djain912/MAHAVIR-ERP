@@ -423,10 +423,11 @@ export default function CashCollectionScreenV2({ route, navigation }) {
   // Update Combined Cash denomination (for Credit Cash + Bounce Cash)
   const updateCombinedCashDenomination = (index, count) => {
     const newDenominations = [...combinedCashDenominations];
-    const countValue = parseInt(count) || 0;
+    const countValue = (count === '' || count === '-') ? 0 : parseInt(count) || 0;
     newDenominations[index] = {
       ...newDenominations[index],
       count: countValue,
+      countText: count, // preserve raw input for minus sign
       total: parseFloat(newDenominations[index].denomination) * parseFloat(countValue),
     };
     setCombinedCashDenominations(newDenominations);
@@ -435,8 +436,13 @@ export default function CashCollectionScreenV2({ route, navigation }) {
 
   // Update Combined Cash coins
   const updateCombinedCashCoins = (value) => {
-    const coinsValue = parseFloat(value) || 0;
-    setCombinedCashCoins(coinsValue);
+    // Allow minus sign while typing
+    if (value === '' || value === '-') {
+      setCombinedCashCoins(value);
+      return;
+    }
+    const coinsValue = parseFloat(value);
+    setCombinedCashCoins(isNaN(coinsValue) ? 0 : coinsValue);
   };
 
   // Calculate combined cash denomination total
@@ -723,10 +729,11 @@ export default function CashCollectionScreenV2({ route, navigation }) {
   const updateDenomination = (index, count) => {
     const section = getCurrentSection();
     const newDenominations = [...section.denominations];
-    const countValue = parseInt(count) || 0;
+    const countValue = (count === '' || count === '-') ? 0 : parseInt(count) || 0;
     newDenominations[index] = {
       ...newDenominations[index],
       count: countValue,
+      countText: count, // preserve raw input for minus sign
       total: parseFloat(newDenominations[index].denomination) * parseFloat(countValue),
     };
     setCurrentSection(prev => ({ ...prev, denominations: newDenominations }));
@@ -734,7 +741,13 @@ export default function CashCollectionScreenV2({ route, navigation }) {
 
   // Update coins
   const updateCoins = (value) => {
-    setCurrentSection(prev => ({ ...prev, coins: parseFloat(value) || 0 }));
+    // Allow minus sign while typing (e.g., "-1" for change given back)
+    if (value === '' || value === '-') {
+      setCurrentSection(prev => ({ ...prev, coins: value }));
+      return;
+    }
+    const parsed = parseFloat(value);
+    setCurrentSection(prev => ({ ...prev, coins: isNaN(parsed) ? 0 : parsed }));
   };
 
   // Update cheque amount (only amount)
@@ -853,6 +866,14 @@ export default function CashCollectionScreenV2({ route, navigation }) {
           const price = parseFloat(updatedItem.price) || 0;
           if (price > 0) {
             updatedItem.total = (qty * price).toString();
+          }
+        }
+        // When total is changed directly, recalculate effective price
+        if (field === 'total') {
+          const qty = parseFloat(updatedItem.quantity) || 0;
+          const total = parseFloat(value) || 0;
+          if (qty !== 0) {
+            updatedItem.price = (total / qty);
           }
         }
         return updatedItem;
@@ -999,7 +1020,7 @@ export default function CashCollectionScreenV2({ route, navigation }) {
           
           // ✅ FIXED: Cash Collection Structure - matches schema expectation
           cashCollection: {
-            denominations: section.denominations.filter(d => d.count > 0).map(d => ({
+            denominations: section.denominations.filter(d => d.count !== 0).map(d => ({
               noteValue: d.denomination,    // Schema expects noteValue
               noteCount: parseInt(d.count) || 0,  // Schema expects noteCount
               totalValue: d.total || (d.denomination * (parseInt(d.count) || 0)),  // Schema expects totalValue
@@ -1044,7 +1065,7 @@ export default function CashCollectionScreenV2({ route, navigation }) {
               // For simplicity, if driver filled counter sales section-level,
               // copy cash collection to the order's cashCollection
               cashCollection: index === 0 ? {
-                denominations: section.denominations.filter(d => d.count > 0).map(d => ({
+                denominations: section.denominations.filter(d => d.count !== 0).map(d => ({
                   noteValue: d.denomination,
                   noteCount: parseInt(d.count) || 0,
                   totalValue: d.total || (d.denomination * (parseInt(d.count) || 0)),
@@ -1150,7 +1171,7 @@ export default function CashCollectionScreenV2({ route, navigation }) {
           // ========== COMBINED CASH DENOMINATIONS ==========
           // Store the combined denominations as entered by driver (Credit Cash + Bounce Cash)
           // This is the ONLY denomination breakdown stored - no splitting to avoid rounding errors
-          combinedCashDenominations: combinedCashDenominations.filter(d => d.count > 0).map(d => ({
+          combinedCashDenominations: combinedCashDenominations.filter(d => d.count !== 0).map(d => ({
             noteValue: d.denomination,
             noteCount: parseInt(d.count) || 0,
             totalValue: d.total || (d.denomination * (parseInt(d.count) || 0)),
@@ -1200,7 +1221,7 @@ export default function CashCollectionScreenV2({ route, navigation }) {
         denominations: [
           ...picklistCollection.denominations,
           ...counterSalesCollection.denominations,
-        ].filter(d => d.count > 0).map(d => ({
+        ].filter(d => d.count !== 0).map(d => ({
           noteValue: d.denomination,    // Schema expects noteValue
           noteCount: parseInt(d.count) || 0,  // Schema expects noteCount
           totalValue: d.total || (d.denomination * (parseInt(d.count) || 0)),  // Schema expects totalValue
@@ -1386,11 +1407,15 @@ export default function CashCollectionScreenV2({ route, navigation }) {
                   <Text style={styles.denominationText}>{denom.label}</Text>
                 </View>
                 <TextInput
-                  style={styles.denominationInput}
+                  style={[styles.denominationInput, denominationData?.count < 0 && { color: '#ef4444', borderColor: '#ef4444' }]}
                   placeholder="0"
-                  keyboardType="number-pad"
-                  value={denominationData?.count > 0 ? denominationData.count.toString() : ''}
-                  onChangeText={(text) => updateDenomination(index, text)}
+                  keyboardType="numeric"
+                  value={denominationData?.countText != null ? denominationData.countText : (denominationData?.count !== 0 && denominationData?.count != null ? denominationData.count.toString() : '')}
+                  onChangeText={(text) => {
+                    if (text === '' || text === '-' || /^-?\d+$/.test(text)) {
+                      updateDenomination(index, text);
+                    }
+                  }}
                 />
                 <Text style={styles.denominationTotal}>
                   ₹{formatCurrency(denominationData?.total || 0)}
@@ -1403,11 +1428,15 @@ export default function CashCollectionScreenV2({ route, navigation }) {
           <View style={styles.coinsSection}>
             <Text style={styles.coinsLabel}>Coins (₹1 + ₹2 + ₹5)</Text>
             <TextInput
-              style={styles.coinsInput}
-              placeholder="Enter total coins amount"
+              style={[styles.coinsInput, parseFloat(section.coins) < 0 && { color: '#ef4444', borderColor: '#ef4444' }]}
+              placeholder="Enter total coins amount (use - for change)"
               keyboardType="numeric"
               value={section.coins?.toString() || ''}
-              onChangeText={updateCoins}
+              onChangeText={(text) => {
+                if (text === '' || text === '-' || /^-?\d*\.?\d*$/.test(text)) {
+                  updateCoins(text);
+                }
+              }}
             />
           </View>
           
@@ -1905,11 +1934,15 @@ export default function CashCollectionScreenV2({ route, navigation }) {
                   <Text style={[styles.denominationText, { color: '#000000' }]}>₹{denom.denomination}</Text>
                 </View>
                 <TextInput
-                  style={styles.denominationInput}
+                  style={[styles.denominationInput, denom.count < 0 && { color: '#ef4444', borderColor: '#ef4444' }]}
                   placeholder="0"
-                  keyboardType="number-pad"
-                  value={denom.count > 0 ? denom.count.toString() : ''}
-                  onChangeText={(val) => updateCombinedCashDenomination(index, val)}
+                  keyboardType="numeric"
+                  value={denom.countText != null ? denom.countText : (denom.count !== 0 ? denom.count.toString() : '')}
+                  onChangeText={(val) => {
+                    if (val === '' || val === '-' || /^-?\d+$/.test(val)) {
+                      updateCombinedCashDenomination(index, val);
+                    }
+                  }}
                 />
                 <Text style={[styles.denominationTotal, { color: '#000000' }]}>
                   ₹{formatCurrency(denom.total)}
@@ -1921,11 +1954,15 @@ export default function CashCollectionScreenV2({ route, navigation }) {
             <View style={[styles.coinsSection, { borderColor: '#000000' }]}>
               <Text style={[styles.coinsLabel, { color: '#000000' }]}>Coins (₹1 + ₹2 + ₹5)</Text>
               <TextInput
-                style={styles.coinsInput}
-                placeholder="Enter total coins amount"
+                style={[styles.coinsInput, parseFloat(combinedCashCoins) < 0 && { color: '#ef4444', borderColor: '#ef4444' }]}
+                placeholder="Enter total coins amount (use - for change)"
                 keyboardType="numeric"
-                value={combinedCashCoins > 0 ? combinedCashCoins.toString() : ''}
-                onChangeText={(val) => updateCombinedCashCoins(val)}
+                value={combinedCashCoins !== 0 && combinedCashCoins !== '' ? combinedCashCoins.toString() : ''}
+                onChangeText={(val) => {
+                  if (val === '' || val === '-' || /^-?\d*\.?\d*$/.test(val)) {
+                    updateCombinedCashCoins(val);
+                  }
+                }}
               />
             </View>
             

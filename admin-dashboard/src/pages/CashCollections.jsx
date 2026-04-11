@@ -315,7 +315,7 @@ const CashCollections = () => {
   const getDenominationBreakdown = (denominations, coins = 0) => {
     if ((!denominations || denominations.length === 0) && !coins) return '-';
     let result = denominations ? denominations.map(d => `₹${d.noteValue}×${d.noteCount}`).join(', ') : '';
-    if (coins > 0) {
+    if (coins !== 0) {
       result += result ? `, Coins ₹${coins}` : `Coins ₹${coins}`;
     }
     return result || '-';
@@ -540,7 +540,7 @@ const CashCollections = () => {
                 </div>
                 {/* <div className="col-span-2 text-slate-600">{getStatusBadge(cash)}</div> */}
                 <div className="col-span-1 text-[10px] text-slate-500">
-                  {cash.denominations && cash.denominations.length > 0 || cash.coins > 0 ? (
+                  {cash.denominations && cash.denominations.length > 0 || cash.coins !== 0 ? (
                     <>
                       {getDenominationBreakdown(cash.denominations, cash.coins)}
                       {cash.isCombinedDenominations && (

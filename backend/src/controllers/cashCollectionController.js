@@ -436,7 +436,7 @@ export const createManualCashEntry = async (req, res, next) => {
         noteValue: Number(d.noteValue),
         noteCount: Number(d.noteCount),
         totalAmount: Number(d.noteValue) * Number(d.noteCount)
-      })).filter(d => d.noteValue > 0 && d.noteCount > 0),
+      })).filter(d => d.noteValue > 0 && d.noteCount !== 0),
       coins: Number(coins) || 0,
       remarks: remarks || '',
       createdBy: req.user?.name || 'Admin'

@@ -20,8 +20,7 @@ const cashDenominationSchema = new mongoose.Schema({
   },
   noteCount: {
     type: Number,
-    required: [true, 'Note count is required'],
-    min: [0, 'Note count cannot be negative']
+    required: [true, 'Note count is required']
   },
   totalValue: {
     type: Number

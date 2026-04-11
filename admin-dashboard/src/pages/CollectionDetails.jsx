@@ -1367,16 +1367,18 @@ const CollectionDetails = () => {
       .filter(item => item && (item.productName || item.productCode))
       .map(item => {
         const quantity = parseFloat(item.quantity) || 0;
-        const price = parseFloat(item.price) || 0;
+        const storedPrice = parseFloat(item.price) || 0;
         const total = parseFloat(item.total);
+        // Use effective price from total/qty when total exists (driver enters total directly)
+        const effectivePrice = (Number.isFinite(total) && quantity !== 0) ? (total / quantity) : storedPrice;
 
         return {
           productId: item.productId || item.product?._id || undefined,
           productCode: item.productCode || item.product?.code || '',
           productName: item.productName || item.product?.name || '',
           quantity,
-          price,
-          total: Number.isFinite(total) ? total : (quantity * price),
+          price: effectivePrice,
+          total: Number.isFinite(total) ? total : (quantity * storedPrice),
           orderId: item.orderId || undefined,
           orderNumber: item.orderNumber || item.billNumber || undefined,
           customerName: item.customerName || undefined
@@ -2731,7 +2733,7 @@ const CollectionDetails = () => {
     try {
       // Build denominations array from edit form
       const denominationsArray = [2000, 500, 200, 100, 50, 20, 10]
-        .filter(noteValue => editDenominations[noteValue] > 0)
+        .filter(noteValue => editDenominations[noteValue] !== 0 && editDenominations[noteValue] != null)
         .map(noteValue => ({
           noteValue: noteValue,
           noteCount: editDenominations[noteValue] || 0,
@@ -3769,7 +3771,7 @@ const CollectionDetails = () => {
       {(() => {
         // Check if ANY denominations exist (from main collection OR credit/bounce received)
         const allDenoms = getDriverDenominations();
-        const hasDenominations = [2000, 500, 200, 100, 50, 20, 10].some(note => (allDenoms[note] || 0) > 0) || (allDenoms.coins || 0) > 0;
+        const hasDenominations = [2000, 500, 200, 100, 50, 20, 10].some(note => (allDenoms[note] || 0) !== 0) || (allDenoms.coins || 0) !== 0;
         return hasDenominations;
       })() && (
         <div className="mb-3 bg-slate-50 border border-slate-200 rounded p-2">
@@ -3807,11 +3809,11 @@ const CollectionDetails = () => {
                   // Show coins from ALL sources
                   const allDenoms = getDriverDenominations();
                   const totalCoins = allDenoms.coins || 0;
-                  if (totalCoins <= 0) return null;
+                  if (totalCoins === 0) return null;
                   return (
-                    <span className="text-[10px] bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded">
-                      <span className="font-bold text-slate-600">Coins</span>
-                      <span className="text-slate-500 ml-1">₹{totalCoins}</span>
+                    <span className={`text-[10px] bg-slate-100 border px-1.5 py-0.5 rounded ${totalCoins < 0 ? 'border-red-300 text-red-600' : 'border-slate-200'}`}>
+                      <span className={`font-bold ${totalCoins < 0 ? 'text-red-600' : 'text-slate-600'}`}>Coins</span>
+                      <span className={`ml-1 ${totalCoins < 0 ? 'text-red-500' : 'text-slate-500'}`}>₹{totalCoins}</span>
                     </span>
                   );
                 })()}
@@ -3842,8 +3844,8 @@ const CollectionDetails = () => {
                       </span>
                     );
                   })}
-                  {(collection.picklistCollection.cashCollection.coins || 0) > 0 && (
-                    <span className="text-[10px] bg-white border border-slate-200 px-1.5 py-0.5 rounded">
+                  {(collection.picklistCollection.cashCollection.coins || 0) !== 0 && (
+                    <span className={`text-[10px] bg-white border px-1.5 py-0.5 rounded ${(collection.picklistCollection.cashCollection.coins || 0) < 0 ? 'border-red-300 text-red-600' : 'border-slate-200'}`}>
                       Coins ₹{collection.picklistCollection.cashCollection.coins}
                     </span>
                   )}
@@ -3889,7 +3891,7 @@ const CollectionDetails = () => {
                 commonCoins = legacyCreditCoins + legacyBounceCoins;
               }
               
-              const hasCommonDenoms = Object.values(commonDenoms).some(v => v > 0) || commonCoins > 0;
+              const hasCommonDenoms = Object.values(commonDenoms).some(v => v !== 0) || commonCoins !== 0;
               if (!hasCommonDenoms) return null;
               
               const creditCash = collection?.commonCollection?.creditReceivedCash || 0;
@@ -3907,8 +3909,8 @@ const CollectionDetails = () => {
                         </span>
                       );
                     })}
-                    {commonCoins > 0 && (
-                      <span className="text-[10px] bg-white border border-slate-200 px-1.5 py-0.5 rounded">
+                    {commonCoins !== 0 && (
+                      <span className={`text-[10px] bg-white border px-1.5 py-0.5 rounded ${commonCoins < 0 ? 'border-red-300 text-red-600' : 'border-slate-200'}`}>
                         Coins ₹{commonCoins}
                       </span>
                     )}
@@ -3992,7 +3994,7 @@ const CollectionDetails = () => {
                       <td className="p-1.5 font-mono text-xs text-blue-600 font-semibold">{item.orderNumber || item.billNumber || '-'}</td>
                       <td className="p-1.5 font-medium text-slate-700">{item.productName || 'Unknown Product'}</td>
                       <td className="p-1.5 text-right text-slate-600">{item.quantity || 0}</td>
-                      <td className="p-1.5 text-right text-slate-600">{formatCurrency(item.price || ((item.total && item.quantity) ? item.total / item.quantity : 0))}</td>
+                      <td className="p-1.5 text-right text-slate-600">{formatCurrency((item.total && item.quantity) ? item.total / item.quantity : (item.price || 0))}</td>
                       <td className="p-1.5 text-right font-bold text-slate-800">{formatCurrency(item.total || (item.quantity || 0) * (item.price || 0))}</td>
                     </tr>
                   ))}

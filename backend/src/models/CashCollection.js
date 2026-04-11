@@ -55,8 +55,7 @@ const denominationSchema = new mongoose.Schema({
   },
   noteCount: {
     type: Number,
-    required: true,
-    min: [0, 'Note count cannot be negative']
+    required: true
   },
   totalValue: {
     type: Number,
@@ -220,8 +219,8 @@ const productAddedSchema = new mongoose.Schema({
 // For dispatch-type-specific sections - only store amount, no details
 const simpleCashCollectionSchema = new mongoose.Schema({
   denominations: [denominationSchema],
-  coins: { type: Number, default: 0, min: 0 },
-  totalCash: { type: Number, default: 0, min: 0 },
+  coins: { type: Number, default: 0 },
+  totalCash: { type: Number, default: 0 },
   collectedAt: { type: Date, default: Date.now }
 }, { _id: false });
 
@@ -500,7 +499,7 @@ const cashCollectionSchema = new mongoose.Schema({
     totalCreditReceived: { type: Number, default: 0, min: 0 },
     // Credit Received Cash Denominations
     creditReceivedCashDenominations: [denominationSchema],
-    creditReceivedCashCoins: { type: Number, default: 0, min: 0 },
+    creditReceivedCashCoins: { type: Number, default: 0 },
     creditReceivedAt: { type: Date, default: Date.now },
     
     // Bounce Amount Received (bounced cheque recovery)
@@ -509,7 +508,7 @@ const cashCollectionSchema = new mongoose.Schema({
     totalBounceReceived: { type: Number, default: 0, min: 0 },
     // Bounce Received Cash Denominations
     bounceReceivedCashDenominations: [denominationSchema],
-    bounceReceivedCashCoins: { type: Number, default: 0, min: 0 },
+    bounceReceivedCashCoins: { type: Number, default: 0 },
     bounceReceivedAt: { type: Date, default: Date.now },
     
     // Counter Sales Collection
@@ -519,8 +518,8 @@ const cashCollectionSchema = new mongoose.Schema({
     
     // Combined Cash Denominations (Credit + Bounce together)
     combinedCashDenominations: [denominationSchema],
-    combinedCashCoins: { type: Number, default: 0, min: 0 },
-    combinedCashTotal: { type: Number, default: 0, min: 0 },
+    combinedCashCoins: { type: Number, default: 0 },
+    combinedCashTotal: { type: Number, default: 0 },
     
     // Daily Expense timestamp
     expenseAddedAt: { type: Date, default: Date.now },

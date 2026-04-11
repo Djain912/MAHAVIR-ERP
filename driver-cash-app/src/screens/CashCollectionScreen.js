@@ -217,8 +217,10 @@ export default function CashCollectionScreen({ route, navigation }) {
 
   const updateDenominationCount = (index, count) => {
     const newDenominations = [...denominations];
-    const countValue = parseInt(count) || 0;
+    // Allow negative values for change/return (e.g., -1 coin given back)
+    const countValue = count === '' || count === '-' ? 0 : parseInt(count) || 0;
     newDenominations[index].noteCount = countValue;
+    newDenominations[index].noteCountText = count; // preserve raw input for minus sign
     newDenominations[index].totalValue = newDenominations[index].noteValue * countValue;
     setDenominations(newDenominations);
   };
@@ -280,7 +282,7 @@ export default function CashCollectionScreen({ route, navigation }) {
         dispatchId: dispatch?._id || null,
         driverLoadId: driverLoad?._id || null,
         collectionDate: new Date().toISOString(),
-        denominations: denominations.filter(d => d.noteCount > 0).map(d => ({
+        denominations: denominations.filter(d => d.noteCount !== 0).map(d => ({
           noteValue: d.noteValue,
           noteCount: d.noteCount,
           totalValue: d.totalValue
@@ -565,16 +567,21 @@ export default function CashCollectionScreen({ route, navigation }) {
             <View key={denom.value} style={styles.denominationRow}>
               <View style={styles.denominationLabel}>
                 <Text style={styles.denominationText}>{denom.label}</Text>
-                <Text style={styles.denominationCount}>
-                  {denominationData.noteCount > 0 ? `× ${denominationData.noteCount}` : ''}
+                <Text style={[styles.denominationCount, denominationData.noteCount < 0 && { color: '#ef4444' }]}>
+                  {denominationData.noteCount !== 0 ? `× ${denominationData.noteCount}` : ''}
                 </Text>
               </View>
               <TextInput
-                style={styles.denominationInput}
+                style={[styles.denominationInput, denominationData.noteCount < 0 && { color: '#ef4444', borderColor: '#ef4444' }]}
                 placeholder="0"
-                keyboardType="number-pad"
-                value={denominationData.noteCount > 0 ? denominationData.noteCount.toString() : ''}
-                onChangeText={(text) => updateDenominationCount(index, text)}
+                keyboardType="numeric"
+                value={denominationData.noteCountText != null ? denominationData.noteCountText : (denominationData.noteCount !== 0 ? denominationData.noteCount.toString() : '')}
+                onChangeText={(text) => {
+                  // Allow minus sign and numbers
+                  if (text === '' || text === '-' || /^-?\d+$/.test(text)) {
+                    updateDenominationCount(index, text);
+                  }
+                }}
               />
               <Text style={styles.denominationTotal}>
                 ₹{denominationData.totalValue.toLocaleString()}
