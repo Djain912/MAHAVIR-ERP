@@ -3310,13 +3310,12 @@ const CreditManagement = () => {
                         </div>
                         <input
                           type="number"
-                          min="0"
                           value={denominations[field.key] || ''}
                           onChange={(e) => setDenominations(prev => ({ ...prev, [field.key]: parseInt(e.target.value) || 0 }))}
-                          className="w-full border border-slate-200 rounded-lg px-2 py-1 text-sm text-center focus:outline-none focus:ring-1 focus:ring-green-500"
+                          className={`w-full border rounded-lg px-2 py-1 text-sm text-center focus:outline-none focus:ring-1 focus:ring-green-500 ${(denominations[field.key] || 0) < 0 ? 'border-red-300 bg-red-50 text-red-700' : 'border-slate-200'}`}
                           placeholder="0"
                         />
-                        <div className="text-xs font-bold text-green-700 text-center mt-1">
+                        <div className={`text-xs font-bold text-center mt-1 ${(denominations[field.key] || 0) < 0 ? 'text-red-600' : 'text-green-700'}`}>
                           ₹{((denominations[field.key] || 0) * field.value).toLocaleString('en-IN')}
                         </div>
                       </div>
@@ -3329,13 +3328,12 @@ const CreditManagement = () => {
                       <span className="text-gray-500">₹</span>
                       <input
                         type="number"
-                        min="0"
                         value={denominations.totalCoins || ''}
                         onChange={(e) => setDenominations(prev => ({ ...prev, totalCoins: parseInt(e.target.value) || 0 }))}
-                        className="flex-1 border border-slate-200 rounded-lg px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-green-500"
+                        className={`flex-1 border rounded-lg px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-green-500 ${(denominations.totalCoins || 0) < 0 ? 'border-red-300 bg-red-50 text-red-700' : 'border-slate-200'}`}
                         placeholder="Enter total coins amount"
                       />
-                      <span className="text-xs font-bold text-green-700">₹{(denominations.totalCoins || 0).toLocaleString('en-IN')}</span>
+                      <span className={`text-xs font-bold ${(denominations.totalCoins || 0) < 0 ? 'text-red-600' : 'text-green-700'}`}>₹{(denominations.totalCoins || 0).toLocaleString('en-IN')}</span>
                     </div>
                   </div>
                   {(() => {

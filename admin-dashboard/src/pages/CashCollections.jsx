@@ -87,7 +87,7 @@ const CashCollections = () => {
     if (total <= 0) { toast.error('Amount must be greater than 0'); return; }
     try {
       setAddCashSaving(true);
-      const denomArray = DENOM_NOTES.filter(n => Number(addCashForm.denominations[n]) > 0)
+      const denomArray = DENOM_NOTES.filter(n => Number(addCashForm.denominations[n]) !== 0)
         .map(n => ({ noteValue: n, noteCount: Number(addCashForm.denominations[n]), totalAmount: n * Number(addCashForm.denominations[n]) }));
       await api.post('/cash-collections/manual-cash-entry', {
         customerName: addCashForm.customerName.trim(),
@@ -1204,15 +1204,14 @@ const CashCollections = () => {
                       <div className="flex items-center gap-1 flex-1">
                         <button
                           type="button"
-                          onClick={() => setAddCashForm(f => ({ ...f, denominations: { ...f.denominations, [note]: Math.max(0, (Number(f.denominations[note]) || 0) - 1) } }))}
+                          onClick={() => setAddCashForm(f => ({ ...f, denominations: { ...f.denominations, [note]: (Number(f.denominations[note]) || 0) - 1 } }))}
                           className="w-7 h-7 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-base leading-none flex items-center justify-center"
                         >−</button>
                         <input
                           type="number"
-                          min="0"
                           value={addCashForm.denominations[note] || 0}
-                          onChange={e => setAddCashForm(f => ({ ...f, denominations: { ...f.denominations, [note]: Math.max(0, parseInt(e.target.value) || 0) } }))}
-                          className="w-16 text-center border border-slate-200 rounded-lg px-1 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-green-500/20 focus:border-green-500"
+                          onChange={e => setAddCashForm(f => ({ ...f, denominations: { ...f.denominations, [note]: parseInt(e.target.value) || 0 } }))}
+                          className={`w-16 text-center border rounded-lg px-1 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-green-500/20 focus:border-green-500 ${(Number(addCashForm.denominations[note]) || 0) < 0 ? 'border-red-300 bg-red-50 text-red-700' : 'border-slate-200'}`}
                         />
                         <button
                           type="button"
@@ -1220,7 +1219,7 @@ const CashCollections = () => {
                           className="w-7 h-7 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-base leading-none flex items-center justify-center"
                         >+</button>
                       </div>
-                      <div className="w-20 text-right text-xs text-slate-600 font-medium tabular-nums">
+                      <div className={`w-20 text-right text-xs font-medium tabular-nums ${(Number(addCashForm.denominations[note]) || 0) < 0 ? 'text-red-600' : 'text-slate-600'}`}>
                         = ₹{(note * (Number(addCashForm.denominations[note]) || 0)).toLocaleString('en-IN')}
                       </div>
                     </div>
@@ -1231,10 +1230,9 @@ const CashCollections = () => {
                     <div className="flex items-center gap-1 flex-1">
                       <input
                         type="number"
-                        min="0"
                         value={addCashForm.coins || 0}
-                        onChange={e => setAddCashForm(f => ({ ...f, coins: Math.max(0, parseFloat(e.target.value) || 0) }))}
-                        className="w-full border border-slate-200 rounded-lg px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-green-500/20 focus:border-green-500"
+                        onChange={e => setAddCashForm(f => ({ ...f, coins: parseFloat(e.target.value) || 0 }))}
+                        className={`w-full border rounded-lg px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-green-500/20 focus:border-green-500 ${(Number(addCashForm.coins) || 0) < 0 ? 'border-red-300 bg-red-50 text-red-700' : 'border-slate-200'}`}
                         placeholder="0"
                       />
                     </div>

@@ -39,7 +39,7 @@ const normalizePaymentMethod = (value) => {
 
   if (normalized === 'cash') return 'Cash';
   if (normalized === 'cheque' || normalized === 'check') return 'Cheque';
-  if (normalized === 'online' || normalized === 'upi' || normalized === 'netbanking' || normalized === 'card') return 'Online';
+  if (normalized === 'online' || normalized === 'upi' || normalized === 'netbanking' || normalized === 'card' || normalized === 'icici' || normalized === 'union') return 'Online';
   if (normalized === 'credit_adjustment') return 'Credit Adjustment';
   if (normalized === 'adjustment') return 'Adjustment';
 

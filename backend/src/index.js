@@ -268,10 +268,19 @@ function startPicklistServer() {
     }
 
     const isWindows = process.platform === 'win32';
-    const venvPython = isWindows
-      ? path.join(backendRoot, 'venv/Scripts/python.exe')
-      : path.join(backendRoot, 'venv/bin/python');
-    const pythonPath = fs.existsSync(venvPython) ? venvPython : (isWindows ? 'py' : 'python');
+    const projectRoot = path.resolve(backendRoot, '../');
+    const pythonCandidates = [
+      process.env.PYTHON_PATH,
+      isWindows ? path.join(projectRoot, '.venv/Scripts/python.exe') : path.join(projectRoot, '.venv/bin/python'),
+      isWindows ? path.join(backendRoot, '.venv/Scripts/python.exe') : path.join(backendRoot, '.venv/bin/python'),
+      isWindows ? path.join(backendRoot, 'venv/Scripts/python.exe') : path.join(backendRoot, 'venv/bin/python'),
+      isWindows ? 'py' : 'python'
+    ].filter(Boolean);
+    const pythonPath = pythonCandidates.find((candidate) => {
+      // Keep launcher commands (py/python) as final fallback.
+      if (candidate === 'py' || candidate === 'python') return true;
+      return fs.existsSync(candidate);
+    });
 
     const pyServer = spawnChild(pythonPath, [serverScript], {
       cwd: backendRoot,
