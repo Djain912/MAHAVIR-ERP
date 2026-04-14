@@ -693,69 +693,63 @@ export default function ExpenseTracking() {
                 </div>
               ) : null}
               
-              <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
                 {NOTE_DENOMINATION_FIELDS.map((field) => {
                   const available = availableDenoms?.available?.[field.key] || 0;
-                  const entered = formData.denominations[field.key] || 0;
-                  const isInsufficient = entered > available && availableDenoms?.available;
-                  
+                  const count = parseInt(formData.denominations[field.key]) || 0;
+                  const isInsufficient = count > available && availableDenoms?.available;
+
                   return (
-                    <div key={field.key}>
-                      <label className="block text-sm font-medium text-slate-700 mb-1">
+                    <div key={field.key} className="flex items-center gap-2">
+                      <div className="w-28 text-xs font-bold text-slate-700 text-right shrink-0">
                         {field.label}
                         {availableDenoms?.available && (
-                          <span className={`ml-2 text-xs ${isInsufficient ? 'text-red-600 font-bold' : 'text-gray-500'}`}>
-                            (Avail: {available})
-                          </span>
+                          <div className={`text-[10px] font-normal ${isInsufficient ? 'text-red-500' : 'text-slate-400'}`}>
+                            Avail: {available}
+                          </div>
                         )}
-                      </label>
+                      </div>
                       <input
                         type="number"
-                        min="0"
                         value={formData.denominations[field.key]}
                         onChange={(e) => handleDenominationChange(field.key, e.target.value)}
-                        className={`w-full px-3 py-2 border rounded-xl focus:ring-2 ${
-                          isInsufficient 
-                            ? 'border-red-500 bg-red-50 focus:ring-red-500' 
-                            : 'border-slate-300 focus:ring-slate-500'
-                        }`}
+                        onWheel={e => e.target.blur()}
+                        className={`flex-1 text-center border rounded-lg px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-slate-500/20 focus:border-slate-500 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none ${isInsufficient ? 'border-red-500 bg-red-50' : 'border-slate-300'}`}
                       />
-                      {isInsufficient && (
-                        <div className="text-xs text-red-600 mt-0.5">
-                          Insufficient! Need {entered}, have {available}
-                        </div>
-                      )}
+                      <div className={`w-20 text-right text-xs font-medium tabular-nums shrink-0 ${isInsufficient ? 'text-red-600' : 'text-slate-600'}`}>
+                        = ₹{(field.value * count).toLocaleString('en-IN')}
+                      </div>
                     </div>
                   );
                 })}
-                
-                {/* Coins - Single Total Amount Field */}
-                <div className="col-span-2 mt-2 pt-2 border-t border-gray-200">
-                  <label className="block text-sm font-medium text-slate-700 mb-1">
-                    🪙 Total Coins Amount (₹)
+
+                {/* Coins */}
+                <div className="flex items-center gap-2 pt-1 border-t border-slate-200">
+                  <div className="w-28 text-xs font-bold text-slate-700 text-right shrink-0">
+                    🪙 Coins (₹)
                     {availableDenoms?.available && (
-                      <span className={`ml-2 text-xs ${(parseFloat(formData.totalCoins) || 0) > (availableDenoms.available.coins || 0) ? 'text-red-600 font-bold' : 'text-gray-500'}`}>
-                        (Avail: ₹{availableDenoms.available.coins || 0})
-                      </span>
+                      <div className={`text-[10px] font-normal ${(parseFloat(formData.totalCoins) || 0) > (availableDenoms.available.coins || 0) ? 'text-red-500' : 'text-slate-400'}`}>
+                        Avail: ₹{availableDenoms.available.coins || 0}
+                      </div>
                     )}
-                  </label>
+                  </div>
                   <input
                     type="number"
-                    min="0"
                     value={formData.totalCoins}
                     onChange={(e) => setFormData({ ...formData, totalCoins: parseFloat(e.target.value) || 0 })}
-                    className={`w-full px-3 py-2 border rounded-xl focus:ring-2 ${
+                    onWheel={e => e.target.blur()}
+                    className={`flex-1 border rounded-lg px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-slate-500/20 focus:border-slate-500 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none ${
                       (parseFloat(formData.totalCoins) || 0) > (availableDenoms?.available?.coins || 0) && availableDenoms?.available
-                        ? 'border-red-500 bg-red-50 focus:ring-red-500' 
-                        : 'border-slate-300 focus:ring-slate-500'
+                        ? 'border-red-500 bg-red-50'
+                        : 'border-slate-300'
                     }`}
-                    placeholder="Enter total coin amount"
+                    placeholder="0"
                   />
-                  {(parseFloat(formData.totalCoins) || 0) > (availableDenoms?.available?.coins || 0) && availableDenoms?.available && (
-                    <div className="text-xs text-red-600 mt-0.5">
-                      Insufficient! Need ₹{formData.totalCoins}, have ₹{availableDenoms.available.coins || 0}
-                    </div>
-                  )}
+                  <div className={`w-20 text-right text-xs font-medium tabular-nums shrink-0 ${
+                    (parseFloat(formData.totalCoins) || 0) > (availableDenoms?.available?.coins || 0) && availableDenoms?.available ? 'text-red-600' : 'text-slate-600'
+                  }`}>
+                    = ₹{(parseFloat(formData.totalCoins) || 0).toLocaleString('en-IN')}
+                  </div>
                 </div>
               </div>
             </div>

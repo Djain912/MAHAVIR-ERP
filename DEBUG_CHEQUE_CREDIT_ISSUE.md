@@ -1,4 +1,4 @@
-# 🧪 DEBUGGING GUIDE - Cheque Credit Ledger Integration
+de# 🧪 DEBUGGING GUIDE - Cheque Credit Ledger Integration
 
 ## ✅ Debug Logging Added
 

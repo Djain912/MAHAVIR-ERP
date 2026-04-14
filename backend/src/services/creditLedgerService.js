@@ -838,24 +838,31 @@ export const allocatePaymentToInvoices = async (paymentData) => {
         let coinsTotal = 0;
         
         if (denominations && typeof denominations === 'object') {
-          // New simplified format: note500, note200, note100, note50, note20, note10, totalCoins
+          // New simplified format: note2000, note500, note200, note100, note50, note20, note10, totalCoins
           const denomMap = {
-            'note500': 500, 'note200': 200, 'note100': 100,
+            'note2000': 2000, 'note500': 500, 'note200': 200, 'note100': 100,
             'note50': 50, 'note20': 20, 'note10': 10
           };
 
-          for (const [key, count] of Object.entries(denominations)) {
-            if (key === 'totalCoins' && count > 0) {
-              // totalCoins is already an amount, not a count
-              coinsTotal = count;
-              denominationTotal += count;
-            } else if (count > 0 && denomMap[key]) {
+          for (const [key, rawCount] of Object.entries(denominations)) {
+            const numericCount = Number(rawCount) || 0;
+            if (key === 'totalCoins') {
+              // totalCoins is already an amount, not a note count
+              if (numericCount !== 0) {
+                coinsTotal = numericCount;
+                denominationTotal += numericCount;
+              }
+              continue;
+            }
+
+            if (denomMap[key] && numericCount !== 0) {
               const value = denomMap[key];
-              denominationTotal += value * count;
+              const lineTotal = value * numericCount;
+              denominationTotal += lineTotal;
               denominationArray.push({
                 noteValue: value,
-                noteCount: count,
-                totalValue: value * count
+                noteCount: numericCount,
+                totalValue: lineTotal
               });
             }
           }

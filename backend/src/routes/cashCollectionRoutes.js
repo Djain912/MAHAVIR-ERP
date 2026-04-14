@@ -56,6 +56,30 @@ router.post('/manual-cash-entry',
   cashCollectionController.createManualCashEntry
 );
 
+// Update a manual cash entry (admin counter cash)
+router.put('/manual-cash-entry/:id',
+  authorize('Admin', 'Supervisor'),
+  cashCollectionController.updateManualCashEntry
+);
+
+// Delete a manual cash entry (admin counter cash)
+router.delete('/manual-cash-entry/:id',
+  authorize('Admin', 'Supervisor'),
+  cashCollectionController.deleteManualCashEntry
+);
+
+// Update a credit payment cash entry (from invoice report payment)
+router.put('/credit-payment-entry/:collectionId/:paymentId',
+  authorize('Admin', 'Supervisor'),
+  cashCollectionController.updateCreditPaymentEntry
+);
+
+// Delete a credit payment cash entry (from invoice report payment)
+router.delete('/credit-payment-entry/:collectionId/:paymentId',
+  authorize('Admin', 'Supervisor'),
+  cashCollectionController.deleteCreditPaymentEntry
+);
+
 // Denomination adjustment (swap notes, same total)
 router.post('/denomination-adjustment',
   authorize('Admin', 'Supervisor'),

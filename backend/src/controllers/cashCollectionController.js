@@ -449,6 +449,71 @@ export const createManualCashEntry = async (req, res, next) => {
 };
 
 /**
+ * Update a manual cash entry (admin-added counter cash)
+ */
+export const updateManualCashEntry = async (req, res, next) => {
+  try {
+    const entry = await cashCollectionService.updateManualCashEntry(req.params.id, req.body);
+    res.status(200).json({
+      success: true,
+      message: 'Manual cash entry updated successfully',
+      data: entry
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Delete a manual cash entry (admin-added counter cash)
+ */
+export const deleteManualCashEntry = async (req, res, next) => {
+  try {
+    const result = await cashCollectionService.deleteManualCashEntry(req.params.id);
+    res.status(200).json({
+      success: true,
+      message: result.message
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Update a credit payment cash entry (from invoice report payment)
+ */
+export const updateCreditPaymentEntry = async (req, res, next) => {
+  try {
+    const { collectionId, paymentId } = req.params;
+    const result = await cashCollectionService.updateCreditPaymentEntry(collectionId, paymentId, req.body);
+    res.status(200).json({
+      success: true,
+      message: 'Credit payment cash entry updated successfully',
+      data: result
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Delete a credit payment cash entry (from invoice report payment)
+ */
+export const deleteCreditPaymentEntry = async (req, res, next) => {
+  try {
+    const { collectionId, paymentId } = req.params;
+    const result = await cashCollectionService.deleteCreditPaymentEntry(collectionId, paymentId);
+    res.status(200).json({
+      success: true,
+      message: result.message,
+      data: result.data
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
  * Get driver-wise RGB statistics
  * For admin dashboard RGB tab
  */

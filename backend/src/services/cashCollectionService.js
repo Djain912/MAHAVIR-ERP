@@ -29,6 +29,67 @@ const getLocalEndOfDay = (dateString) => {
   return new Date(`${dateString}T23:59:59.999`);
 };
 
+const normalizeManualDenominations = (denominations = []) => {
+  if (!Array.isArray(denominations)) return [];
+  return denominations
+    .map((d) => {
+      const noteValue = Number(d.noteValue);
+      const noteCount = Number(d.noteCount);
+      return {
+        noteValue,
+        noteCount,
+        totalAmount: noteValue * noteCount
+      };
+    })
+    .filter((d) => d.noteValue > 0 && d.noteCount !== 0);
+};
+
+const mergeDenominationsForCollection = (payments = []) => {
+  const denomMap = new Map();
+  let totalCoins = 0;
+
+  for (const payment of payments) {
+    const denoms = Array.isArray(payment.denominations) ? payment.denominations : [];
+    for (const d of denoms) {
+      const noteValue = Number(d.noteValue) || 0;
+      const noteCount = Number(d.noteCount) || 0;
+      if (noteValue <= 0 || noteCount === 0) continue;
+      const existing = denomMap.get(noteValue) || { noteValue, noteCount: 0, totalValue: 0 };
+      existing.noteCount += noteCount;
+      existing.totalValue += noteValue * noteCount;
+      denomMap.set(noteValue, existing);
+    }
+    totalCoins += Number(payment.coins) || 0;
+  }
+
+  const mergedDenoms = [...denomMap.values()].sort((a, b) => b.noteValue - a.noteValue);
+  return { mergedDenoms, totalCoins };
+};
+
+const recomputeCreditPaymentCollectionTotals = (collection) => {
+  const payments = Array.isArray(collection.creditPayments) ? collection.creditPayments : [];
+  const totalCash = payments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+  const { mergedDenoms, totalCoins } = mergeDenominationsForCollection(payments);
+
+  collection.denominations = mergedDenoms;
+  collection.coins = totalCoins;
+  collection.totalCashCollected = totalCash;
+  collection.totalCollected = totalCash;
+
+  collection.grandTotals = collection.grandTotals || {};
+  collection.grandTotals.totalCashCollected = totalCash;
+  collection.grandTotals.totalCollected = totalCash;
+
+  collection.commonCollection = collection.commonCollection || {};
+  collection.commonCollection.creditReceivedCash = totalCash;
+  collection.commonCollection.totalCreditReceived = totalCash;
+  collection.commonCollection.creditReceivedCashDenominations = mergedDenoms;
+  collection.commonCollection.creditReceivedCashCoins = totalCoins;
+  collection.commonCollection.combinedCashDenominations = mergedDenoms;
+  collection.commonCollection.combinedCashCoins = totalCoins;
+  collection.commonCollection.combinedCashTotal = totalCash;
+};
+
 /**
  * Generate a unique auto-invoice number in the format INV-DDMMYY-NNN.
  * Queries CreditLedger for the highest existing sequence for today's date prefix,
@@ -4858,6 +4919,42 @@ export const getCashAllocations = async (filters = {}) => {
     }, 0);
     return notesTotal + (Number(coins) || 0);
   };
+
+  // Legacy repair for display only: some older credit-payment rows were saved with
+  // denomination arrays that don't add up to amount. Add a small adjustment so UI
+  // shows the exact arithmetic (e.g., missing ₹10×-1).
+  const reconcileDisplayDenoms = (denoms = [], coins = 0, targetAmount = 0) => {
+    const out = [...(denoms || [])].map(d => ({ ...d }));
+    let outCoins = Number(coins) || 0;
+    const diff = Number(targetAmount || 0) - getDenominationTotal(out, outCoins);
+    if (Math.abs(diff) <= 0.5) {
+      return { denoms: out, coins: outCoins };
+    }
+
+    const tenCount = diff / 10;
+    if (Number.isInteger(tenCount) && tenCount !== 0) {
+      const tenIdx = out.findIndex(d => Number(d.noteValue) === 10);
+      if (tenIdx >= 0) {
+        const prev = Number(out[tenIdx].noteCount) || 0;
+        const next = prev + tenCount;
+        if (next === 0) {
+          out.splice(tenIdx, 1);
+        } else {
+          out[tenIdx] = {
+            ...out[tenIdx],
+            noteCount: next,
+            totalAmount: 10 * next
+          };
+        }
+      } else {
+        out.push({ noteValue: 10, noteCount: tenCount, totalAmount: 10 * tenCount });
+      }
+      return { denoms: out, coins: outCoins };
+    }
+
+    outCoins += diff;
+    return { denoms: out, coins: outCoins };
+  };
   
   for (const collection of collections) {
     const driverName = collection.driverId?.name || collection.driverName || 'Unknown Driver';
@@ -4886,9 +4983,13 @@ export const getCashAllocations = async (filters = {}) => {
           const paymentAmount = Number(payment.amount) || 0;
           if (paymentAmount <= 0) continue;
 
+          const rawDenoms = normalizeDenominations(payment.denominations || []);
+          const repaired = reconcileDisplayDenoms(rawDenoms, Number(payment.coins) || 0, paymentAmount);
+
           allCashItems.push({
             id: `credit-payment-${collectionId}-${index}`,
             collectionId,
+            creditPaymentId: payment._id?.toString?.() || null,
             driverId: null,
             driverName: adminDriverName,
             date: payment.paymentDate || collectionDate,
@@ -4897,8 +4998,8 @@ export const getCashAllocations = async (filters = {}) => {
             customerPhone: '',
             customerType: 'By Admin',
             amount: paymentAmount,
-            denominations: normalizeDenominations(payment.denominations || []),
-            coins: Number(payment.coins) || 0,
+            denominations: repaired.denoms,
+            coins: repaired.coins,
             billNumber: payment.invoiceNumber || '',
             pickListNumber: '',
             loadNumber: loadNum || '',
@@ -4906,7 +5007,12 @@ export const getCashAllocations = async (filters = {}) => {
             isSegregated: true,
             status: 'Manual Entry',
             isCreditReceived: true,
-            source: 'CreditReceived'
+            source: 'CreditReceived',
+            canEdit: !!payment._id,
+            canDelete: !!payment._id,
+            editableType: 'CreditPayment',
+            editableCollectionId: collectionId,
+            editablePaymentId: payment._id?.toString?.() || null
           });
 
           totalCashAllocated += paymentAmount;
@@ -5224,6 +5330,7 @@ export const getCashAllocations = async (filters = {}) => {
       allCashItems.push({
         id: `manual-entry-${entry._id}`,
         collectionId: entry._id.toString(),
+        manualEntryId: entry._id.toString(),
         driverId: entry.driverId?.toString() || null,
         driverName: entry.driverName || 'Admin',
         date: entry.date,
@@ -5245,7 +5352,11 @@ export const getCashAllocations = async (filters = {}) => {
         isSegregated: true,
         status: 'Manual Entry',
         isManualEntry: true,
-        source: 'ManualEntry'
+        source: 'ManualEntry',
+        canEdit: true,
+        canDelete: true,
+        editableType: 'ManualEntry',
+        editableManualEntryId: entry._id.toString()
       });
       totalCashAllocated += entry.amount;
       segregatedCount++;
@@ -5350,6 +5461,137 @@ export const getCashAllocations = async (filters = {}) => {
   return {
     summary,
     items: allCashItems
+  };
+};
+
+/**
+ * Update a manual cash entry (admin-added counter cash)
+ */
+export const updateManualCashEntry = async (id, payload = {}) => {
+  const entry = await ManualCashEntry.findById(id);
+  if (!entry) {
+    throw new Error('Manual cash entry not found');
+  }
+
+  const customerName = String(payload.customerName || '').trim();
+  const date = payload.date ? new Date(payload.date) : null;
+  const amount = Number(payload.amount);
+  const denominations = normalizeManualDenominations(payload.denominations || []);
+  const coins = Number(payload.coins) || 0;
+
+  if (!customerName) throw new Error('Customer name is required');
+  if (!date || Number.isNaN(date.getTime())) throw new Error('Valid date is required');
+  if (!Number.isFinite(amount) || amount <= 0) throw new Error('Amount must be greater than 0');
+
+  entry.customerName = customerName;
+  entry.customerType = payload.customerType || entry.customerType || 'Retailer';
+  entry.driverId = payload.driverId || null;
+  entry.driverName = payload.driverName || '';
+  entry.date = date;
+  entry.billNumber = payload.billNumber || '';
+  entry.loadNumber = payload.loadNumber || '';
+  entry.amount = amount;
+  entry.denominations = denominations;
+  entry.coins = coins;
+  entry.remarks = payload.remarks || '';
+
+  await entry.save();
+  return entry;
+};
+
+/**
+ * Delete a manual cash entry (admin-added counter cash)
+ */
+export const deleteManualCashEntry = async (id) => {
+  const entry = await ManualCashEntry.findById(id);
+  if (!entry) {
+    throw new Error('Manual cash entry not found');
+  }
+  await ManualCashEntry.findByIdAndDelete(id);
+  return { message: 'Manual cash entry deleted successfully' };
+};
+
+/**
+ * Update a credit payment cash entry (from invoice report payment)
+ * Note: amount and invoice mapping are intentionally immutable here to avoid ledger side effects.
+ */
+export const updateCreditPaymentEntry = async (collectionId, paymentId, payload = {}) => {
+  const collection = await CashCollection.findOne({
+    _id: collectionId,
+    isCreditPaymentCollection: true
+  });
+
+  if (!collection) {
+    throw new Error('Credit payment collection not found');
+  }
+
+  const payment = collection.creditPayments.id(paymentId);
+  if (!payment) {
+    throw new Error('Credit payment entry not found');
+  }
+
+  const paymentDate = payload.date ? new Date(payload.date) : null;
+  if (!paymentDate || Number.isNaN(paymentDate.getTime())) {
+    throw new Error('Valid date is required');
+  }
+
+  const incomingAmount = Number(payload.amount);
+  if (Number.isFinite(incomingAmount) && Math.abs(incomingAmount - (Number(payment.amount) || 0)) > 0.5) {
+    throw new Error('Amount cannot be changed for invoice-report payment entry from this screen');
+  }
+
+  const normalizedDenoms = normalizeManualDenominations(payload.denominations || []);
+  const coins = Number(payload.coins) || 0;
+  const denomTotal = normalizedDenoms.reduce((sum, d) => sum + (d.noteValue * d.noteCount), 0) + coins;
+  if (Math.abs(denomTotal - (Number(payment.amount) || 0)) > 0.5) {
+    throw new Error('Denomination total must match the existing payment amount');
+  }
+
+  payment.customerName = String(payload.customerName || payment.customerName || '').trim() || payment.customerName;
+  payment.customerType = payload.customerType || payment.customerType || 'Other';
+  payment.paymentDate = paymentDate;
+  payment.denominations = normalizedDenoms;
+  payment.coins = coins;
+  payment.description = payload.remarks || payment.description || '';
+
+  recomputeCreditPaymentCollectionTotals(collection);
+  await collection.save();
+
+  return {
+    collectionId: collection._id,
+    paymentId: payment._id,
+    amount: payment.amount
+  };
+};
+
+/**
+ * Delete a credit payment cash entry (from invoice report payment)
+ */
+export const deleteCreditPaymentEntry = async (collectionId, paymentId) => {
+  const collection = await CashCollection.findOne({
+    _id: collectionId,
+    isCreditPaymentCollection: true
+  });
+
+  if (!collection) {
+    throw new Error('Credit payment collection not found');
+  }
+
+  const payment = collection.creditPayments.id(paymentId);
+  if (!payment) {
+    throw new Error('Credit payment entry not found');
+  }
+
+  payment.deleteOne();
+  recomputeCreditPaymentCollectionTotals(collection);
+  await collection.save();
+
+  return {
+    message: 'Credit payment cash entry deleted successfully',
+    data: {
+      collectionId: collection._id,
+      remainingEntries: collection.creditPayments.length
+    }
   };
 };
 

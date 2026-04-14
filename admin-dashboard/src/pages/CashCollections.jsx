@@ -13,7 +13,7 @@ import {
   FaMoneyBillWave, FaCalendarDay, FaList, FaSearch, 
   FaFilter, FaDownload, FaFileInvoice, FaTimes,
   FaCheckCircle, FaCoins, FaHistory, FaSort,
-  FaSortUp, FaSortDown, FaEdit, FaPlus
+  FaSortUp, FaSortDown, FaEdit, FaPlus, FaTrash
 } from 'react-icons/fa';
 import api from '../services/api';
 
@@ -75,9 +75,128 @@ const CashCollections = () => {
   });
   const [addCashSaving, setAddCashSaving] = useState(false);
 
+  // Row edit/delete modal (manual entries + credit-payment admin entries)
+  const [showEditCashModal, setShowEditCashModal] = useState(false);
+  const [editCashTarget, setEditCashTarget] = useState(null);
+  const [editCashSaving, setEditCashSaving] = useState(false);
+  const [editCashForm, setEditCashForm] = useState({
+    customerName: '',
+    customerType: 'Retailer',
+    date: new Date().toLocaleDateString('en-CA'),
+    billNumber: '',
+    loadNumber: '',
+    denominations: { 2000: 0, 500: 0, 200: 0, 100: 0, 50: 0, 20: 0, 10: 0 },
+    coins: 0,
+    remarks: ''
+  });
+
   const getAddCashTotal = () => {
     const denomTotal = DENOM_NOTES.reduce((sum, n) => sum + n * (Number(addCashForm.denominations[n]) || 0), 0);
     return denomTotal + (Number(addCashForm.coins) || 0);
+  };
+
+  const getEditCashTotal = () => {
+    const denomTotal = DENOM_NOTES.reduce((sum, n) => sum + n * (Number(editCashForm.denominations[n]) || 0), 0);
+    return denomTotal + (Number(editCashForm.coins) || 0);
+  };
+
+  const openEditCashModal = (cash) => {
+    const denoms = { 2000: 0, 500: 0, 200: 0, 100: 0, 50: 0, 20: 0, 10: 0 };
+    (cash.denominations || []).forEach((d) => {
+      if (denoms[d.noteValue] !== undefined) {
+        denoms[d.noteValue] = Number(d.noteCount) || 0;
+      }
+    });
+
+    setEditCashTarget(cash);
+    setEditCashForm({
+      customerName: cash.customerName || '',
+      customerType: cash.customerType || 'Retailer',
+      date: (cash.date || cash.collectionDate)
+        ? new Date(cash.date || cash.collectionDate).toLocaleDateString('en-CA')
+        : new Date().toLocaleDateString('en-CA'),
+      billNumber: cash.billNumber || '',
+      loadNumber: cash.loadNumber || '',
+      denominations: denoms,
+      coins: Number(cash.coins) || 0,
+      remarks: cash.remarks || ''
+    });
+    setShowEditCashModal(true);
+  };
+
+  const handleDeleteCashEntry = async (cash) => {
+    if (!cash?.canDelete || !cash?.editableType) return;
+    const confirmed = window.confirm('Delete this cash entry? This action cannot be undone.');
+    if (!confirmed) return;
+
+    try {
+      if (cash.editableType === 'ManualEntry' && cash.editableManualEntryId) {
+        await api.delete(`/cash-collections/manual-cash-entry/${cash.editableManualEntryId}`);
+      } else if (cash.editableType === 'CreditPayment' && cash.editableCollectionId && cash.editablePaymentId) {
+        await api.delete(`/cash-collections/credit-payment-entry/${cash.editableCollectionId}/${cash.editablePaymentId}`);
+      } else {
+        toast.error('This entry cannot be deleted');
+        return;
+      }
+
+      toast.success('Cash entry deleted successfully');
+      fetchCashData();
+    } catch (err) {
+      toast.error(err?.response?.data?.message || 'Failed to delete entry');
+    }
+  };
+
+  const handleSaveEditedCashEntry = async () => {
+    if (!editCashTarget) return;
+    if (!editCashForm.customerName.trim()) { toast.error('Customer name is required'); return; }
+    if (!editCashForm.date) { toast.error('Date is required'); return; }
+
+    const total = getEditCashTotal();
+    if (total <= 0) { toast.error('Amount must be greater than 0'); return; }
+
+    const denomArray = DENOM_NOTES
+      .filter(n => Number(editCashForm.denominations[n]) !== 0)
+      .map(n => ({ noteValue: n, noteCount: Number(editCashForm.denominations[n]), totalAmount: n * Number(editCashForm.denominations[n]) }));
+
+    try {
+      setEditCashSaving(true);
+
+      if (editCashTarget.editableType === 'ManualEntry' && editCashTarget.editableManualEntryId) {
+        await api.put(`/cash-collections/manual-cash-entry/${editCashTarget.editableManualEntryId}`, {
+          customerName: editCashForm.customerName.trim(),
+          customerType: editCashForm.customerType,
+          date: editCashForm.date,
+          billNumber: editCashForm.billNumber,
+          loadNumber: editCashForm.loadNumber,
+          amount: total,
+          denominations: denomArray,
+          coins: Number(editCashForm.coins) || 0,
+          remarks: editCashForm.remarks
+        });
+      } else if (editCashTarget.editableType === 'CreditPayment' && editCashTarget.editableCollectionId && editCashTarget.editablePaymentId) {
+        await api.put(`/cash-collections/credit-payment-entry/${editCashTarget.editableCollectionId}/${editCashTarget.editablePaymentId}`, {
+          customerName: editCashForm.customerName.trim(),
+          customerType: editCashForm.customerType,
+          date: editCashForm.date,
+          amount: editCashTarget.amount,
+          denominations: denomArray,
+          coins: Number(editCashForm.coins) || 0,
+          remarks: editCashForm.remarks
+        });
+      } else {
+        toast.error('This entry cannot be edited');
+        return;
+      }
+
+      toast.success('Cash entry updated successfully');
+      setShowEditCashModal(false);
+      setEditCashTarget(null);
+      fetchCashData();
+    } catch (err) {
+      toast.error(err?.response?.data?.message || 'Failed to update entry');
+    } finally {
+      setEditCashSaving(false);
+    }
   };
 
   const handleAddCounterCash = async () => {
@@ -498,6 +617,7 @@ const CashCollections = () => {
               <span>AMOUNT</span>
               <button onClick={() => handleSort('amount')}><SortIcon columnKey="amount" /></button>
             </div>
+            <div className="col-span-2 text-right">ACTIONS</div>
           </div>
         </div>
         
@@ -554,6 +674,36 @@ const CashCollections = () => {
                   )}
                 </div>
                 <div className="col-span-1 text-right font-bold text-slate-800">{formatCurrency(cash.amount)}</div>
+                <div className="col-span-2 flex justify-end gap-1.5">
+                  {cash.canEdit && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openEditCashModal(cash);
+                      }}
+                      className="px-2 py-1 text-[10px] font-bold border border-indigo-200 bg-indigo-50 text-indigo-700 rounded hover:bg-indigo-100"
+                      title="Edit cash entry"
+                    >
+                      <FaEdit className="inline mr-1" />
+                      Edit
+                    </button>
+                  )}
+                  {cash.canDelete && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleDeleteCashEntry(cash);
+                      }}
+                      className="px-2 py-1 text-[10px] font-bold border border-red-200 bg-red-50 text-red-700 rounded hover:bg-red-100"
+                      title="Delete cash entry"
+                    >
+                      <FaTrash className="inline mr-1" />
+                      Delete
+                    </button>
+                  )}
+                </div>
               </div>
             ))
           )}
@@ -1110,6 +1260,157 @@ const CashCollections = () => {
         </div>
       )}
 
+      {/* Edit Cash Entry Modal */}
+      {showEditCashModal && editCashTarget && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-xl shadow-2xl w-full max-w-md max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200">
+              <div className="flex items-center gap-2">
+                <FaEdit className="text-indigo-600" />
+                <h2 className="text-sm font-bold text-slate-800">Edit Cash Entry</h2>
+              </div>
+              <button onClick={() => setShowEditCashModal(false)} className="text-slate-400 hover:text-slate-700">
+                <FaTimes />
+              </button>
+            </div>
+
+            <div className="px-5 py-4 space-y-3">
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Customer Name *</label>
+                <input
+                  type="text"
+                  value={editCashForm.customerName}
+                  onChange={e => setEditCashForm({ ...editCashForm, customerName: e.target.value })}
+                  className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Type</label>
+                  <select
+                    value={editCashForm.customerType}
+                    onChange={e => setEditCashForm({ ...editCashForm, customerType: e.target.value })}
+                    className="w-full border border-slate-200 rounded-lg px-2 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                  >
+                    <option value="Retailer">Retailer</option>
+                    <option value="Wholesaler">Wholesaler</option>
+                    <option value="Counter Sale">Counter Sale</option>
+                    <option value="Credit Received">Credit Received</option>
+                    <option value="By Admin">By Admin</option>
+                    <option value="Other">Other</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Date *</label>
+                  <input
+                    type="date"
+                    value={editCashForm.date}
+                    onChange={e => setEditCashForm({ ...editCashForm, date: e.target.value })}
+                    className="w-full border border-slate-200 rounded-lg px-2 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                  />
+                </div>
+              </div>
+
+              {editCashTarget.editableType === 'ManualEntry' && (
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Bill Number</label>
+                    <input
+                      type="text"
+                      value={editCashForm.billNumber}
+                      onChange={e => setEditCashForm({ ...editCashForm, billNumber: e.target.value })}
+                      className="w-full border border-slate-200 rounded-lg px-2 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Load Number</label>
+                    <input
+                      type="text"
+                      value={editCashForm.loadNumber}
+                      onChange={e => setEditCashForm({ ...editCashForm, loadNumber: e.target.value })}
+                      className="w-full border border-slate-200 rounded-lg px-2 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-2">Denominations</label>
+                <div className="space-y-1.5">
+                  {DENOM_NOTES.map(note => (
+                    <div key={`edit-${note}`} className="flex items-center gap-2">
+                      <div className="w-16 text-xs font-bold text-slate-700 text-right">₹{note}</div>
+                      <input
+                        type="number"
+                        value={editCashForm.denominations[note] || 0}
+                        onChange={e => setEditCashForm(f => ({ ...f, denominations: { ...f.denominations, [note]: parseInt(e.target.value) || 0 } }))}
+                        onWheel={e => e.target.blur()}
+                        className="flex-1 text-center border border-slate-200 rounded-lg px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                      />
+                      <div className="w-20 text-right text-xs text-slate-600 font-medium tabular-nums">
+                        = ₹{(note * (Number(editCashForm.denominations[note]) || 0)).toLocaleString('en-IN')}
+                      </div>
+                    </div>
+                  ))}
+                  <div className="flex items-center gap-2">
+                    <div className="w-16 text-xs font-bold text-slate-700 text-right">Coins</div>
+                    <input
+                      type="number"
+                      value={editCashForm.coins || 0}
+                      onChange={e => setEditCashForm(f => ({ ...f, coins: parseFloat(e.target.value) || 0 }))}
+                      onWheel={e => e.target.blur()}
+                      className="flex-1 border border-slate-200 rounded-lg px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                      placeholder="0"
+                    />
+                    <div className="w-20 text-right text-xs text-slate-600 font-medium tabular-nums">
+                      = ₹{(Number(editCashForm.coins) || 0).toLocaleString('en-IN')}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="bg-indigo-50 border border-indigo-200 rounded-lg px-4 py-2 flex justify-between items-center">
+                <span className="text-xs font-semibold text-indigo-700">Total Amount</span>
+                <span className="text-base font-bold text-indigo-700">₹{getEditCashTotal().toLocaleString('en-IN')}</span>
+              </div>
+
+              {editCashTarget.editableType === 'CreditPayment' && (
+                <div className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                  Amount for invoice-report payment entries is fixed. Edit date/remarks/denominations while keeping the same total.
+                </div>
+              )}
+
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Remarks</label>
+                <input
+                  type="text"
+                  value={editCashForm.remarks}
+                  onChange={e => setEditCashForm({ ...editCashForm, remarks: e.target.value })}
+                  className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                />
+              </div>
+            </div>
+
+            <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2 rounded-b-xl">
+              <button
+                onClick={() => setShowEditCashModal(false)}
+                className="px-4 py-1.5 bg-white text-slate-600 text-xs font-bold border border-slate-200 rounded-lg hover:bg-slate-100 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleSaveEditedCashEntry}
+                disabled={editCashSaving || !editCashForm.customerName.trim() || getEditCashTotal() <= 0}
+                className="px-4 py-1.5 bg-indigo-600 text-white text-xs font-bold rounded-lg hover:bg-indigo-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
+              >
+                {editCashSaving ? 'Saving...' : 'Save Changes'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Add Counter Cash Modal */}
       {showAddCashModal && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
@@ -1201,24 +1502,13 @@ const CashCollections = () => {
                   {DENOM_NOTES.map(note => (
                     <div key={note} className="flex items-center gap-2">
                       <div className="w-16 text-xs font-bold text-slate-700 text-right">₹{note}</div>
-                      <div className="flex items-center gap-1 flex-1">
-                        <button
-                          type="button"
-                          onClick={() => setAddCashForm(f => ({ ...f, denominations: { ...f.denominations, [note]: (Number(f.denominations[note]) || 0) - 1 } }))}
-                          className="w-7 h-7 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-base leading-none flex items-center justify-center"
-                        >−</button>
-                        <input
-                          type="number"
-                          value={addCashForm.denominations[note] || 0}
-                          onChange={e => setAddCashForm(f => ({ ...f, denominations: { ...f.denominations, [note]: parseInt(e.target.value) || 0 } }))}
-                          className={`w-16 text-center border rounded-lg px-1 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-green-500/20 focus:border-green-500 ${(Number(addCashForm.denominations[note]) || 0) < 0 ? 'border-red-300 bg-red-50 text-red-700' : 'border-slate-200'}`}
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setAddCashForm(f => ({ ...f, denominations: { ...f.denominations, [note]: (Number(f.denominations[note]) || 0) + 1 } }))}
-                          className="w-7 h-7 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-base leading-none flex items-center justify-center"
-                        >+</button>
-                      </div>
+                      <input
+                        type="number"
+                        value={addCashForm.denominations[note] || 0}
+                        onChange={e => setAddCashForm(f => ({ ...f, denominations: { ...f.denominations, [note]: parseInt(e.target.value) || 0 } }))}
+                        onWheel={e => e.target.blur()}
+                        className={`flex-1 text-center border rounded-lg px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-green-500/20 focus:border-green-500 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none ${(Number(addCashForm.denominations[note]) || 0) < 0 ? 'border-red-300 bg-red-50 text-red-700' : 'border-slate-200'}`}
+                      />
                       <div className={`w-20 text-right text-xs font-medium tabular-nums ${(Number(addCashForm.denominations[note]) || 0) < 0 ? 'text-red-600' : 'text-slate-600'}`}>
                         = ₹{(note * (Number(addCashForm.denominations[note]) || 0)).toLocaleString('en-IN')}
                       </div>
@@ -1227,15 +1517,14 @@ const CashCollections = () => {
                   {/* Coins */}
                   <div className="flex items-center gap-2">
                     <div className="w-16 text-xs font-bold text-slate-700 text-right">Coins</div>
-                    <div className="flex items-center gap-1 flex-1">
-                      <input
-                        type="number"
-                        value={addCashForm.coins || 0}
-                        onChange={e => setAddCashForm(f => ({ ...f, coins: parseFloat(e.target.value) || 0 }))}
-                        className={`w-full border rounded-lg px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-green-500/20 focus:border-green-500 ${(Number(addCashForm.coins) || 0) < 0 ? 'border-red-300 bg-red-50 text-red-700' : 'border-slate-200'}`}
-                        placeholder="0"
-                      />
-                    </div>
+                    <input
+                      type="number"
+                      value={addCashForm.coins || 0}
+                      onChange={e => setAddCashForm(f => ({ ...f, coins: parseFloat(e.target.value) || 0 }))}
+                      onWheel={e => e.target.blur()}
+                      className={`flex-1 border rounded-lg px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-green-500/20 focus:border-green-500 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none ${(Number(addCashForm.coins) || 0) < 0 ? 'border-red-300 bg-red-50 text-red-700' : 'border-slate-200'}`}
+                      placeholder="0"
+                    />
                     <div className="w-20 text-right text-xs text-slate-600 font-medium tabular-nums">
                       = ₹{(Number(addCashForm.coins) || 0).toLocaleString('en-IN')}
                     </div>

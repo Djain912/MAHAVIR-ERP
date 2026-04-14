@@ -216,6 +216,7 @@ const CreditManagement = () => {
   
   // Denomination field configuration - notes only
   const DENOMINATION_FIELDS = [
+    { key: 'note2000', label: '₹2000', value: 2000 },
     { key: 'note500', label: '₹500', value: 500 },
     { key: 'note200', label: '₹200', value: 200 },
     { key: 'note100', label: '₹100', value: 100 },
@@ -1379,6 +1380,7 @@ const CreditManagement = () => {
         chequeDetails: paymentMode === 'CHEQUE' ? chequeDetails : null,
         // Include denominations only when new physical cash is being collected
         denominations: paymentMode === 'CASH' && effectiveCashAmountFinal > 0 ? {
+          note2000: denominations.note2000 || 0,
           note500: denominations.note500 || 0,
           note200: denominations.note200 || 0,
           note100: denominations.note100 || 0,
@@ -3301,7 +3303,7 @@ const CreditManagement = () => {
                       Total: ₹{denominationTotal.toLocaleString('en-IN')}
                     </div>
                   </div>
-                  <div className="grid grid-cols-6 gap-2">
+                  <div className="grid grid-cols-7 gap-2">
                     {DENOMINATION_FIELDS.map(field => (
                       <div key={field.key} className="bg-white border border-slate-200 rounded p-2">
                         <div className="flex justify-between items-center mb-1">
@@ -3312,7 +3314,8 @@ const CreditManagement = () => {
                           type="number"
                           value={denominations[field.key] || ''}
                           onChange={(e) => setDenominations(prev => ({ ...prev, [field.key]: parseInt(e.target.value) || 0 }))}
-                          className={`w-full border rounded-lg px-2 py-1 text-sm text-center focus:outline-none focus:ring-1 focus:ring-green-500 ${(denominations[field.key] || 0) < 0 ? 'border-red-300 bg-red-50 text-red-700' : 'border-slate-200'}`}
+                          onWheel={(e) => e.target.blur()}
+                          className={`w-full border rounded-lg px-2 py-1 text-sm text-center focus:outline-none focus:ring-1 focus:ring-green-500 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none ${(denominations[field.key] || 0) < 0 ? 'border-red-300 bg-red-50 text-red-700' : 'border-slate-200'}`}
                           placeholder="0"
                         />
                         <div className={`text-xs font-bold text-center mt-1 ${(denominations[field.key] || 0) < 0 ? 'text-red-600' : 'text-green-700'}`}>
@@ -3330,7 +3333,8 @@ const CreditManagement = () => {
                         type="number"
                         value={denominations.totalCoins || ''}
                         onChange={(e) => setDenominations(prev => ({ ...prev, totalCoins: parseInt(e.target.value) || 0 }))}
-                        className={`flex-1 border rounded-lg px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-green-500 ${(denominations.totalCoins || 0) < 0 ? 'border-red-300 bg-red-50 text-red-700' : 'border-slate-200'}`}
+                        onWheel={(e) => e.target.blur()}
+                        className={`flex-1 border rounded-lg px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-green-500 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none ${(denominations.totalCoins || 0) < 0 ? 'border-red-300 bg-red-50 text-red-700' : 'border-slate-200'}`}
                         placeholder="Enter total coins amount"
                       />
                       <span className={`text-xs font-bold ${(denominations.totalCoins || 0) < 0 ? 'text-red-600' : 'text-green-700'}`}>₹{(denominations.totalCoins || 0).toLocaleString('en-IN')}</span>
