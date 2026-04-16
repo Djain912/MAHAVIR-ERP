@@ -1,6 +1,5 @@
 import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import Constants from 'expo-constants';
 
 // ============================================
 // SMART API URL CONFIGURATION
@@ -15,14 +14,12 @@ const LOCAL_URL = 'http://192.168.29.85:5000/api'; // Current local IP
 // Determine if running in development or production
 const isDevelopment = __DEV__;
 
-// Use environment variable if set, otherwise auto-detect
+// Use local API only during development. Release APKs must use the deployed server.
 const getApiUrl = () => {
-  // If env variable is explicitly set, use it
-  if (process.env.EXPO_PUBLIC_API_URL) {
+  if (isDevelopment && process.env.EXPO_PUBLIC_API_URL) {
     return process.env.EXPO_PUBLIC_API_URL;
   }
   
-  // Auto-detect: Development uses local, Production uses online
   return isDevelopment ? LOCAL_URL : PRODUCTION_URL;
 };
 
