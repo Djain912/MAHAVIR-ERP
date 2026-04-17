@@ -101,9 +101,7 @@ export default function StatsScreen({ navigation }) {
   /* ── Format helpers ───────────────────── */
   const fmtCur = (a) => {
     const v = Math.abs(a || 0);
-    if (v >= 100000) return `\u20B9${(v / 100000).toFixed(1)}L`;
-    if (v >= 1000) return `\u20B9${(v / 1000).toFixed(1)}K`;
-    return `\u20B9${v.toLocaleString()}`;
+    return `\u20B9${v.toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
   };
   const fmtQty = (n) => Math.abs(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
   const fmtDate = (s) => {

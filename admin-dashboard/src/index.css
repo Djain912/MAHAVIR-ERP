@@ -108,6 +108,18 @@
   ::-webkit-scrollbar-corner {
     background: transparent;
   }
+
+  /* Hide native spinner arrows from number inputs so they look like normal text boxes */
+  input[type="number"]::-webkit-outer-spin-button,
+  input[type="number"]::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+
+  input[type="number"] {
+    -moz-appearance: textfield;
+    appearance: textfield;
+  }
   
   /* Enhanced scrollbar for invoice allocation area */
   .invoice-scroll-area::-webkit-scrollbar {

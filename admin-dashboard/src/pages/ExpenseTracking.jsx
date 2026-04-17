@@ -80,14 +80,14 @@ const buildSummaryFromExpenses = (expenseList = []) => {
     summary.byCategory[category].amount += amount;
     summary.byCategory[category].count += 1;
 
-    if (expense?.paymentMode === 'Cash') {
+      if (expense?.paymentMode === 'Cash') {
       cashExpenseCount += 1;
       cashAmount += amount;
 
       if (expense?.denominations && typeof expense.denominations === 'object') {
         Object.entries(expense.denominations).forEach(([key, value]) => {
           const numericValue = parseFloat(value) || 0;
-          if (numericValue > 0) {
+            if (numericValue !== 0) {
             denominationsUsed[key] = (denominationsUsed[key] || 0) + numericValue;
           }
         });
@@ -443,13 +443,19 @@ export default function ExpenseTracking() {
             <span className="text-[10px] font-bold text-slate-800">₹{(dailySummary.cashAmount || 0).toLocaleString('en-IN')}</span>
           </div>
           <div className="flex flex-wrap gap-1">
-            {DENOMINATION_FIELDS.filter(d => d.key.startsWith('note') && (dailySummary.denominationsUsed[d.key] || 0) > 0).map(field => (
+            {DENOMINATION_FIELDS.filter(d => d.key.startsWith('note') && (dailySummary.denominationsUsed[d.key] || 0) !== 0).map(field => {
+              const movement = dailySummary.denominationsUsed[field.key] || 0;
+              const movementLabel = movement > 0 ? `-${movement}` : `+${Math.abs(movement)}`;
+              const movementAmount = Math.abs(movement * field.value);
+
+              return (
               <div key={field.key} className="bg-white border border-slate-200 rounded-lg px-2 py-0.5 text-center shadow-sm">
                 <span className="text-[9px] text-slate-600">{field.label.replace(' Notes', '')}</span>
-                <span className="text-[10px] font-bold text-slate-800 ml-1">×{dailySummary.denominationsUsed[field.key]}</span>
-                <span className="text-[9px] text-slate-500 ml-1">(₹{((dailySummary.denominationsUsed[field.key] || 0) * field.value).toLocaleString('en-IN')})</span>
+                <span className="text-[10px] font-bold text-slate-800 ml-1">{movementLabel}</span>
+                <span className="text-[9px] text-slate-500 ml-1">(₹{movementAmount.toLocaleString('en-IN')})</span>
               </div>
-            ))}
+              );
+            })}
             {DENOMINATION_FIELDS.filter(d => d.key.startsWith('coin') && (dailySummary.denominationsUsed[d.key] || 0) > 0).map(field => (
               <div key={field.key} className="bg-yellow-50 border border-yellow-400 px-2 py-0.5 text-center">
                 <span className="text-[9px] text-slate-600">{field.label.replace(' Coins', '¢')}</span>

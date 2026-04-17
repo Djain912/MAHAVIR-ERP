@@ -794,33 +794,58 @@ const CashCollections = () => {
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
-            {summary.denominationBreakdown.map((denom) => {
-              // Map noteValue to expense denomination key
+            {(() => {
               const expenseKeyMap = {
                 2000: 'note2000', 500: 'note500', 200: 'note200', 100: 'note100',
                 50: 'note50', 20: 'note20', 10: 'note10'
               };
-              const expenseKey = expenseKeyMap[denom.noteValue];
-              const expenseCount = expenseDeductions?.denominationsUsed?.[expenseKey] || 0;
-              const netCount = denom.noteCount - expenseCount;
-              const netAmount = netCount * denom.noteValue;
-              
-              return (
-                <div key={denom.noteValue} className="bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-center min-w-[70px]">
-                  <div className="text-[10px] text-slate-500">₹{denom.noteValue}</div>
-                  {expenseCount > 0 ? (
-                    <>
-                      <div className="text-[9px] text-slate-400 line-through">{denom.noteCount} pcs</div>
-                      <div className="text-sm font-bold text-slate-800">{netCount} pcs</div>
-                      <div className="text-[9px] text-red-400">-{expenseCount}</div>
-                    </>
-                  ) : (
-                    <div className="text-sm font-bold text-slate-800">{denom.noteCount} pcs</div>
-                  )}
-                  <div className="text-[10px] text-slate-600">{formatCurrency(netAmount)}</div>
-                </div>
+
+              const denomsByValue = new Map(
+                (summary.denominationBreakdown || []).map((d) => [Number(d.noteValue), { ...d }])
               );
-            })}
+
+              // Include denominations that exist only as expense movement (e.g. returned change +1 note20).
+              Object.entries(expenseKeyMap).forEach(([noteValueStr, expenseKey]) => {
+                const noteValue = Number(noteValueStr);
+                const expenseCount = Number(expenseDeductions?.denominationsUsed?.[expenseKey] || 0);
+                if (!denomsByValue.has(noteValue) && expenseCount !== 0) {
+                  denomsByValue.set(noteValue, {
+                    noteValue,
+                    noteCount: 0,
+                    totalAmount: 0
+                  });
+                }
+              });
+
+              const denomsToRender = [...denomsByValue.values()].sort((a, b) => b.noteValue - a.noteValue);
+
+              return denomsToRender.map((denom) => {
+                const expenseKey = expenseKeyMap[denom.noteValue];
+                const expenseCount = Number(expenseDeductions?.denominationsUsed?.[expenseKey] || 0);
+                const baseCount = Number(denom.noteCount || 0);
+                const netCount = baseCount - expenseCount;
+                const netAmount = netCount * denom.noteValue;
+                const movementLabel = expenseCount > 0
+                  ? `-${expenseCount}`
+                  : `+${Math.abs(expenseCount)}`;
+
+                return (
+                  <div key={denom.noteValue} className="bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-center min-w-[70px]">
+                    <div className="text-[10px] text-slate-500">₹{denom.noteValue}</div>
+                    {expenseCount !== 0 ? (
+                      <>
+                        <div className="text-[9px] text-slate-400 line-through">{baseCount} pcs</div>
+                        <div className="text-sm font-bold text-slate-800">{netCount} pcs</div>
+                        <div className={`text-[9px] ${expenseCount > 0 ? 'text-red-400' : 'text-emerald-600'}`}>{movementLabel}</div>
+                      </>
+                    ) : (
+                      <div className="text-sm font-bold text-slate-800">{baseCount} pcs</div>
+                    )}
+                    <div className="text-[10px] text-slate-600">{formatCurrency(netAmount)}</div>
+                  </div>
+                );
+              });
+            })()}
             {summary.totalCoins > 0 && (() => {
               // Calculate coins expense deduction - denominationsUsed.coins is total amount used
               const coinsExpenseUsed = expenseDeductions?.denominationsUsed?.coins || 0;

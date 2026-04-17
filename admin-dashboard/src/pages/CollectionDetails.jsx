@@ -120,6 +120,15 @@ const CollectionDetails = () => {
   const [filteredShops, setFilteredShops] = useState([]);
   const [selectedShopIndex, setSelectedShopIndex] = useState(0);
   const shopDropdownRef = useRef(null);
+
+  // Prevent mouse-wheel from changing focused number inputs inside modals.
+  const preventNumberInputScroll = useCallback((e) => {
+    const target = e.target;
+    if (target && target.tagName === 'INPUT' && target.type === 'number') {
+      e.preventDefault();
+      target.blur();
+    }
+  }, []);
   
   // Driver credit limit info (for non-premium store enforcement)
   const [driverCreditInfo, setDriverCreditInfo] = useState(null);
@@ -7120,7 +7129,10 @@ const CollectionDetails = () => {
       {/* Edit Denomination Modal */}
       {showEditDenominationModal && (
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50">
-          <div className="bg-white rounded-lg shadow-2xl w-[450px] max-h-[90vh] overflow-y-auto">
+          <div
+            className="bg-white rounded-lg shadow-2xl w-[450px] max-h-[90vh] overflow-y-auto"
+            onWheelCapture={preventNumberInputScroll}
+          >
             <div className="bg-indigo-600 text-white px-4 py-2.5 flex justify-between items-center sticky top-0">
               <h2 className="text-sm font-bold">Edit Cash Denominations - {denominationSource === 'picklist' ? '📦 PICKLIST' : '💰 COMMON'}</h2>
               <button 
@@ -7210,7 +7222,10 @@ const CollectionDetails = () => {
       {/* Edit Source Data Modal */}
       {isEditingSourceData && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-lg shadow-xl max-w-4xl w-full max-h-[90vh] overflow-y-auto m-4">
+          <div
+            className="bg-white rounded-lg shadow-xl max-w-4xl w-full max-h-[90vh] overflow-y-auto m-4"
+            onWheelCapture={preventNumberInputScroll}
+          >
             <div className="bg-slate-800 text-white px-4 py-3 flex justify-between items-center rounded-t-lg">
               <h3 className="text-sm font-bold">Edit Collection Source Data</h3>
               <button
