@@ -5495,8 +5495,38 @@ export const updateManualCashEntry = async (id, payload = {}) => {
   entry.coins = coins;
   entry.remarks = payload.remarks || '';
 
-  await entry.save();
-  return entry;
+  try {
+    await entry.save();
+    return entry;
+  } catch (saveErr) {
+    const coinsValidationError = saveErr?.name === 'ValidationError' && saveErr?.errors?.coins;
+    if (!coinsValidationError || coins >= 0) {
+      throw saveErr;
+    }
+
+    await ManualCashEntry.collection.updateOne(
+      { _id: entry._id },
+      {
+        $set: {
+          customerName: entry.customerName,
+          customerType: entry.customerType,
+          driverId: entry.driverId,
+          driverName: entry.driverName,
+          date: entry.date,
+          billNumber: entry.billNumber,
+          loadNumber: entry.loadNumber,
+          amount: entry.amount,
+          denominations: entry.denominations,
+          coins,
+          remarks: entry.remarks,
+          updatedAt: new Date()
+        }
+      }
+    );
+
+    const patched = await ManualCashEntry.findById(entry._id);
+    return patched || entry;
+  }
 };
 
 /**

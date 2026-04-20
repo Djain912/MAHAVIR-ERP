@@ -423,7 +423,14 @@ export const createManualCashEntry = async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'customerName, date, and amount are required' });
     }
 
-    const entry = await ManualCashEntry.create({
+    const normalizedCoins = Number(coins);
+    const normalizedDenominations = (denominations || []).map(d => ({
+      noteValue: Number(d.noteValue),
+      noteCount: Number(d.noteCount),
+      totalAmount: Number(d.noteValue) * Number(d.noteCount)
+    })).filter(d => d.noteValue > 0 && d.noteCount !== 0);
+
+    const manualEntryPayload = {
       customerName,
       customerType: customerType || 'Retailer',
       driverId: driverId || null,
@@ -432,15 +439,29 @@ export const createManualCashEntry = async (req, res, next) => {
       billNumber: billNumber || '',
       loadNumber: loadNumber || '',
       amount: Number(amount),
-      denominations: (denominations || []).map(d => ({
-        noteValue: Number(d.noteValue),
-        noteCount: Number(d.noteCount),
-        totalAmount: Number(d.noteValue) * Number(d.noteCount)
-      })).filter(d => d.noteValue > 0 && d.noteCount !== 0),
-      coins: Number(coins) || 0,
+      denominations: normalizedDenominations,
+      coins: Number.isFinite(normalizedCoins) ? normalizedCoins : 0,
       remarks: remarks || '',
       createdBy: req.user?.name || 'Admin'
-    });
+    };
+
+    let entry;
+    try {
+      entry = await ManualCashEntry.create(manualEntryPayload);
+    } catch (createErr) {
+      const coinsValidationError = createErr?.name === 'ValidationError' && createErr?.errors?.coins;
+      if (!coinsValidationError || (manualEntryPayload.coins >= 0)) {
+        throw createErr;
+      }
+
+      const now = new Date();
+      const insertResult = await ManualCashEntry.collection.insertOne({
+        ...manualEntryPayload,
+        createdAt: now,
+        updatedAt: now
+      });
+      entry = await ManualCashEntry.findById(insertResult.insertedId);
+    }
 
     res.status(201).json({ success: true, data: entry, message: 'Manual cash entry created' });
   } catch (error) {

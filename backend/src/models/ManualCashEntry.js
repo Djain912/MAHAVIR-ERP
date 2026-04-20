@@ -10,7 +10,7 @@ const manualCashEntrySchema = new mongoose.Schema({
   customerName: { type: String, required: true, trim: true },
   customerType: {
     type: String,
-    enum: ['Retailer', 'Wholesaler', 'Counter Sale', 'Other'],
+    enum: ['Retailer', 'Wholesaler', 'Counter Sale', 'Driver', 'Other'],
     default: 'Retailer'
   },
   driverId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
@@ -20,7 +20,7 @@ const manualCashEntrySchema = new mongoose.Schema({
   loadNumber: { type: String, trim: true, default: '' },
   amount: { type: Number, required: true, min: 0 },
   denominations: { type: [denominationSchema], default: [] },
-  coins: { type: Number, default: 0, min: 0 },
+  coins: { type: Number, default: 0 },
   remarks: { type: String, trim: true, default: '' },
   createdBy: { type: String, trim: true, default: 'Admin' }
 }, {
