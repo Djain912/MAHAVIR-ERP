@@ -271,6 +271,8 @@ const CollectionDetails = () => {
   const [showCounterSaleBillDropdown, setShowCounterSaleBillDropdown] = useState(false);
   const [selectedCounterSaleBill, setSelectedCounterSaleBill] = useState(null);
   const [selectedCounterSaleBillIndex, setSelectedCounterSaleBillIndex] = useState(0);
+  const [allCounterSaleOrders, setAllCounterSaleOrders] = useState([]);
+  const [counterSaleOrdersLoaded, setCounterSaleOrdersLoaded] = useState(false);
   // Toggle for Counter Sale Bill search in Credit Received / Bounce Received
   const [useCounterSaleBillSearch, setUseCounterSaleBillSearch] = useState(false);
 
@@ -2080,11 +2082,16 @@ const CollectionDetails = () => {
     }
 
     try {
-      // Fetch ALL counter sale orders from database API
+      // Fetch all counter sale orders once, then filter locally for fast searches.
       console.log('[BillCancel Debug] Searching ALL counter sale orders for:', searchTerm);
-      
-      const response = await getCounterSaleOrders({ limit: 100 });
-      const allOrders = response.orders || response.data || response || [];
+
+      let allOrders = allCounterSaleOrders;
+      if (!counterSaleOrdersLoaded) {
+        const response = await getCounterSaleOrders({ limit: 0 });
+        allOrders = response.orders || response.data || response || [];
+        setAllCounterSaleOrders(allOrders);
+        setCounterSaleOrdersLoaded(true);
+      }
       
       console.log('[BillCancel Debug] API returned orders:', allOrders.length);
       
@@ -2099,14 +2106,20 @@ const CollectionDetails = () => {
         const outstandingAmt = Math.max(orderAmt - paidAmt, 0);
         const status = String(order.status || '').toLowerCase();
         const paymentStatus = String(order.paymentStatus || '').toLowerCase();
+        const isExplicitlyUnpaid =
+          paymentStatus === 'credited' ||
+          paymentStatus === 'partial' ||
+          paymentStatus === 'pending' ||
+          paymentStatus === 'cheque pending' ||
+          paymentStatus === 'unpaid';
         const isSettled =
-          outstandingAmt <= 0 ||
           paymentStatus === 'paid' ||
           paymentStatus === 'completed' ||
           status === 'paid' ||
           status === 'completed' ||
           status === 'cancelled' ||
-          status === 'deleted';
+          status === 'deleted' ||
+          (!isExplicitlyUnpaid && outstandingAmt <= 0);
 
         if (excludeSettled && isSettled) return false;
 
