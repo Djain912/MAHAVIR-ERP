@@ -325,6 +325,13 @@ const CollectionDetails = () => {
     2000: 0, 500: 0, 200: 0, 100: 0, 50: 0, 20: 0, 10: 0, coins: 0
   });
 
+  // Mandatory pre-submit checklist for settlement verification.
+  const [submitChecklist, setSubmitChecklist] = useState({
+    verifiedTotalDenominations: false,
+    countedPicklistCash: false,
+    countedCommonCash: false
+  });
+
   // RGB (Bottle) tracking state
   const [rgbData, setRgbData] = useState({
     emptyBottlesReceived: 0,
@@ -3174,6 +3181,33 @@ const CollectionDetails = () => {
   const handleSaveAllAllocations = async () => {
     try {
       setLoading(true);
+
+      // Mandatory checklist validation before submit.
+      const hasPicklistDenoms = Boolean(collection?.picklistCollection?.cashCollection?.denominations?.length);
+      const hasCombinedCommonDenoms = Boolean(collection?.commonCollection?.combinedCashDenominations?.length);
+      const hasLegacyCommonCreditDenoms = Boolean(collection?.commonCollection?.creditReceivedCashDenominations?.length);
+      const hasLegacyCommonBounceDenoms = Boolean(collection?.commonCollection?.bounceReceivedCashDenominations?.length);
+      const hasCommonDenoms = hasCombinedCommonDenoms || hasLegacyCommonCreditDenoms || hasLegacyCommonBounceDenoms;
+      const allDenoms = getDriverDenominations();
+      const hasTotalDenoms = [2000, 500, 200, 100, 50, 20, 10].some(note => (allDenoms[note] || 0) !== 0) || (allDenoms.coins || 0) !== 0;
+
+      if (hasTotalDenoms && !submitChecklist.verifiedTotalDenominations) {
+        toast.error('Please confirm TOTAL CASH DENOMINATIONS before submitting.');
+        setLoading(false);
+        return;
+      }
+
+      if (hasPicklistDenoms && !submitChecklist.countedPicklistCash) {
+        toast.error('Please confirm PICKLIST cash count before submitting.');
+        setLoading(false);
+        return;
+      }
+
+      if (hasCommonDenoms && !submitChecklist.countedCommonCash) {
+        toast.error('Please confirm COMMON (Credit + Bounce) cash count before submitting.');
+        setLoading(false);
+        return;
+      }
       
       // ✅ BLOCK RE-SUBMISSION: If already fully segregated, don't allow
       if (collection.segregationStatus === 'Fully Segregated') {
@@ -3948,6 +3982,44 @@ const CollectionDetails = () => {
             })()}
 
           </div>
+
+          {/* Mandatory pre-submit checklist */}
+          {!isAlreadySegregated && (
+            <div className="mt-3 bg-white border border-amber-200 rounded-lg p-2.5">
+              <div className="text-xs font-bold text-amber-700 mb-2">Before Save & Submit, tick all required checks:</div>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+                <label className="flex items-start gap-2 text-xs text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={submitChecklist.verifiedTotalDenominations}
+                    onChange={(e) => setSubmitChecklist(prev => ({ ...prev, verifiedTotalDenominations: e.target.checked }))}
+                    className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                  />
+                  <span>I verified TOTAL CASH DENOMINATIONS</span>
+                </label>
+
+                <label className="flex items-start gap-2 text-xs text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={submitChecklist.countedPicklistCash}
+                    onChange={(e) => setSubmitChecklist(prev => ({ ...prev, countedPicklistCash: e.target.checked }))}
+                    className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                  />
+                  <span>I counted PICKLIST cash</span>
+                </label>
+
+                <label className="flex items-start gap-2 text-xs text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={submitChecklist.countedCommonCash}
+                    onChange={(e) => setSubmitChecklist(prev => ({ ...prev, countedCommonCash: e.target.checked }))}
+                    className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                  />
+                  <span>I counted COMMON cash (Credit + Bounce)</span>
+                </label>
+              </div>
+            </div>
+          )}
         </div>
       )}
 

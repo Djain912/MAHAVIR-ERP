@@ -9,8 +9,8 @@ const DriverPerformanceReport = () => {
   const [drivers, setDrivers] = useState([]);
   const [managers, setManagers] = useState([]);
   const [filters, setFilters] = useState({
-    startDate: new Date().toLocaleDateString('en-CA'),
-    endDate: new Date().toLocaleDateString('en-CA'),
+    startDate: '',
+    endDate: '',
     driverId: '',
     managerId: ''
   });
@@ -225,6 +225,7 @@ const DriverPerformanceReport = () => {
                   <th className="border-r border-slate-200 px-2 py-1.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-center">Check in</th>
                   <th className="border-r border-slate-200 px-2 py-1.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-center">Sale</th>
                   <th className="border-r border-slate-200 px-2 py-1.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-center">Fill Ra %</th>
+                  <th className="border-r border-slate-200 px-2 py-1.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-center">CS ITEM</th>
                   <th className="px-2 py-1.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-center">SALE VALUE</th>
                 </tr>
               </thead>
@@ -233,7 +234,7 @@ const DriverPerformanceReport = () => {
               <tbody>
                 {reportData?.performance?.length === 0 ? (
                   <tr className="bg-white">
-                    <td colSpan="9" className="px-2 py-6 text-center text-slate-600 text-[11px] font-medium">
+                    <td colSpan="10" className="px-2 py-6 text-center text-slate-600 text-[11px] font-medium">
                       No performance data found
                     </td>
                   </tr>
@@ -255,6 +256,7 @@ const DriverPerformanceReport = () => {
                       <td className="border-r border-slate-200 px-2 py-1 text-[10px] text-right font-medium">{row.checkIn}</td>
                       <td className="border-r border-slate-200 px-2 py-1 text-[10px] text-right font-medium">{row.sale}</td>
                       <td className="border-r border-slate-200 px-2 py-1 text-[10px] text-center font-bold">{row.fillRate}%</td>
+                      <td className="border-r border-slate-200 px-2 py-1 text-[10px] text-right font-medium">{row.csItem || '0.00'}</td>
                       <td className="px-2 py-1 text-[10px] text-right font-bold">{parseFloat(row.saleValue).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                     </tr>
                   ))
@@ -271,6 +273,7 @@ const DriverPerformanceReport = () => {
                     <td className="border-r border-indigo-500 px-2 py-1.5 text-[10px] text-right font-bold text-white">{reportData.summary.totalCheckIn}</td>
                     <td className="border-r border-indigo-500 px-2 py-1.5 text-[10px] text-right font-bold text-white">{reportData.summary.totalSale}</td>
                     <td className="border-r border-indigo-500 px-2 py-1.5 text-[10px] text-center font-bold text-indigo-200">{reportData.summary.avgFillRate}%</td>
+                    <td className="border-r border-indigo-500 px-2 py-1.5 text-[10px] text-right font-bold text-white">{reportData.summary.totalCsItem || '0.00'}</td>
                     <td className="px-2 py-1.5 text-right font-bold text-indigo-200 text-sm">
                       {parseFloat(reportData.summary.totalSaleValue).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
                     </td>
