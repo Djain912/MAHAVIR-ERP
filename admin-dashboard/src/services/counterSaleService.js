@@ -48,6 +48,14 @@ export const approveCounterSaleOrder = async (id, data) => {
 };
 
 /**
+ * Update counter sale order items
+ */
+export const updateCounterSaleOrderItems = async (id, data) => {
+  const response = await api.put(`/counter-sale/admin/orders/${id}/items`, data);
+  return response.data;
+};
+
+/**
  * Mark counter sale order as paid
  */
 export const markOrderPaid = async (id, paymentData) => {
@@ -156,6 +164,7 @@ export default {
   getCounterSaleOrders,
   getCounterSaleOrderById,
   approveCounterSaleOrder,
+  updateCounterSaleOrderItems,
   markOrderPaid,
   downloadOrderBillPdf,
   regenerateOrderBillPdf,

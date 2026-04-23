@@ -816,40 +816,151 @@ export const updateOrder = async (req, res) => {
 };
 
 /**
- * ADMIN: Update items of a pending order (add / remove / reorder products)
+ * ADMIN: Update items of a pending order OR approved-unassigned unpaid order
  * PUT /api/counter-sale/admin/orders/:id/items
  */
 export const adminUpdateOrderItems = async (req, res) => {
   try {
     const { id } = req.params;
-    const { items } = req.body; // [{ productId, quantity, pricePerUnit }]
+    const { items, notes } = req.body; // [{ productId, quantity, pricePerUnit }]
 
     const order = await CounterSaleOrder.findById(id);
     if (!order) {
       return res.status(404).json({ success: false, message: 'Order not found' });
     }
-    if (order.status !== 'Pending') {
-      return res.status(400).json({ success: false, message: 'Order is not pending' });
+
+    if (!['Pending', 'Approved'].includes(order.status)) {
+      return res.status(400).json({ success: false, message: 'Order cannot be edited in its current state' });
     }
 
+    if (
+      order.status === 'Approved' &&
+      (order.driverLoadId || order.assignedDriver || (order.deliveryStatus && order.deliveryStatus !== 'NotAssigned'))
+    ) {
+      return res.status(400).json({ success: false, message: 'Approved orders assigned to a driver cannot be edited' });
+    }
+
+    const alreadyPaid = (order.paymentDetails || []).reduce((sum, payment) => sum + (payment.amount || 0), 0);
+    if (alreadyPaid > 0 || (order.paidAmount || 0) > 0) {
+      return res.status(400).json({ success: false, message: 'Paid orders cannot be edited' });
+    }
+
+    const previousItems = (order.items || []).map((item) => ({
+      productId: item.productId,
+      productCode: item.productCode,
+      productName: item.productName,
+      quantity: Number(item.quantity) || 0,
+      packSize: Number(item.packSize) || 12
+    }));
+
     const updatedItems = [];
-    for (const item of items) {
+    for (const item of items || []) {
       const product = await Product.findById(item.productId).lean();
       if (!product) continue;
       updatedItems.push({
         productId: product._id,
         productCode: product.code,
         productName: product.name || product.brandFullName || product.brandName || 'Unnamed Product',
-        packSize: product.packSize,
-        quantity: item.quantity || 1,
-        pricePerUnit: item.pricePerUnit || 0
+        packSize: extractPackSize(product.packSize),
+        quantity: Number(item.quantity) || 1,
+        pricePerUnit: Number(item.pricePerUnit) || 0
       });
     }
 
+    const wasApproved = order.status === 'Approved';
+    const oldApprovedCreditAmount = wasApproved ? Math.round(Number(order.totalAmount || 0)) : 0;
+
+    if (wasApproved && order.stockDeducted) {
+      await restoreStockForItems(previousItems.map((item) => ({
+        itemCode: item.productCode,
+        itemName: item.productName,
+        sellQty: item.quantity
+      })));
+    }
+
     order.items = updatedItems;
+    order.totalAmount = Math.round(
+      updatedItems.reduce((sum, item) => sum + ((item.quantity || 0) * (item.pricePerUnit || 0)), 0)
+    );
+    if (notes !== undefined) order.notes = notes;
     await order.save();
 
-    res.json({ success: true, order });
+    if (wasApproved) {
+      for (const item of updatedItems) {
+        if (!item.productId || !item.quantity) continue;
+        const product = await Product.findById(item.productId);
+        if (!product) continue;
+        const packSize = extractPackSize(product.packSize);
+        product.quantity = subtractBoxesPieces(product.quantity || 0, item.quantity, packSize);
+        await product.save();
+      }
+
+      order.stockDeducted = true;
+      order.stockDeductedAt = order.stockDeductedAt || new Date();
+      order.stockDeductedBy = order.stockDeductedBy || req.user?._id;
+
+      try {
+        const populatedOrder = await CounterSaleOrder.findById(order._id).populate('customerId');
+        const customer = populatedOrder?.customerId || null;
+        const partyId = customer?.originalCustomerId || customer?._id || order.customerId;
+
+        const creditRecord = await CreditManagement.findOne({
+          partyType: order.customerType,
+          partyId
+        });
+
+        if (creditRecord) {
+          creditRecord.transactions = (creditRecord.transactions || []).filter((transaction) => {
+            const remarks = String(transaction.remarks || '');
+            return !remarks.includes(order.orderNumber);
+          });
+          creditRecord.totalCreditGiven = Math.max(
+            0,
+            (creditRecord.totalCreditGiven || 0) - oldApprovedCreditAmount + order.totalAmount
+          );
+          await creditRecord.save();
+        }
+
+        await CreditLedger.deleteMany({ invoiceNumber: order.orderNumber, transactionType: 'CREDIT_GIVEN' });
+        await createLedgerEntry({
+          customerId: partyId,
+          customerName: order.customerName,
+          customerType: order.customerType,
+          transactionType: 'CREDIT_GIVEN',
+          amount: order.totalAmount,
+          invoiceNumber: order.orderNumber,
+          invoiceDate: order.approvedAt || new Date(),
+          paymentMode: null,
+          source: 'COUNTER_SALE',
+          description: `Counter Sale Order ${order.orderNumber} - Edited Approved Bill`,
+          createdBy: req.user?._id
+        });
+      } catch (creditError) {
+        console.error('Credit rebuild failed:', creditError);
+      }
+
+      try {
+        if (order.billPdfPath) {
+          const oldFilePath = path.join(process.cwd(), order.billPdfPath);
+          if (fs.existsSync(oldFilePath)) fs.unlinkSync(oldFilePath);
+        }
+        const freshOrder = await CounterSaleOrder.findById(order._id).populate('customerId');
+        const billPdf = await generateCounterSaleBillPDF(freshOrder, freshOrder.customerId);
+        order.billPdfPath = billPdf.relativePath;
+        order.billPdfFileName = billPdf.fileName;
+      } catch (pdfError) {
+        console.error('Bill regeneration failed:', pdfError);
+      }
+    }
+
+    await order.save();
+
+    res.json({
+      success: true,
+      message: wasApproved ? 'Approved order updated successfully' : 'Order updated successfully',
+      order,
+      billPdf: order.billPdfPath || null
+    });
   } catch (error) {
     console.error('adminUpdateOrderItems error:', error);
     res.status(500).json({ success: false, message: error.message });

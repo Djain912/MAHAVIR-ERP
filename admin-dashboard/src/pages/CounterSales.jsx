@@ -14,6 +14,7 @@ import {
   getCounterSaleOrders,
   getCounterSaleOrderById,
   approveCounterSaleOrder,
+  updateCounterSaleOrderItems,
   markOrderPaid,
   downloadOrderBillPdf,
   regenerateOrderBillPdf
@@ -56,6 +57,7 @@ export default function CounterSales() {
   const [orderFilter, setOrderFilter] = useState({ status: '', paymentStatus: '', whoCreated: '', startDate: '', endDate: '', search: '' });
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [showApproveModal, setShowApproveModal] = useState(false);
+  const [orderActionMode, setOrderActionMode] = useState('approve'); // 'approve' or 'edit'
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [showDetailsModal, setShowDetailsModal] = useState(false);
   const [companyPickerOrderId, setCompanyPickerOrderId] = useState(null); // for bill company selection
@@ -347,8 +349,9 @@ export default function CounterSales() {
     }
   };
 
-  const handleOpenApprove = async (order) => {
+  const handleOpenOrderItemsModal = async (order, mode = 'approve') => {
     setSelectedOrder(order);
+    setOrderActionMode(mode);
     
     // Build items from order
     let items = order.items.map(item => ({
@@ -374,7 +377,7 @@ export default function CounterSales() {
       // No custom pricing - continue with default rates
     }
 
-    setApproveData({ items, notes: '' });
+    setApproveData({ items, notes: order.notes || '' });
     setShowApproveModal(true);
   };
 
@@ -400,6 +403,32 @@ export default function CounterSales() {
     } catch (error) {
       console.error('Error approving order:', error);
       alert('Failed to approve order');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleUpdateApprovedOrder = async () => {
+    if (!selectedOrder) return;
+
+    try {
+      setLoading(true);
+      const result = await updateCounterSaleOrderItems(selectedOrder._id, approveData);
+      alert(result?.message || 'Order updated successfully. Bill PDF regenerated.');
+      setShowApproveModal(false);
+      setSelectedOrder(null);
+      fetchOrders();
+
+      if (result?.billPdf) {
+        try {
+          await downloadOrderBillPdf(selectedOrder._id);
+        } catch (downloadError) {
+          console.log('Auto-download failed, bill can be downloaded manually');
+        }
+      }
+    } catch (error) {
+      console.error('Error updating approved order:', error);
+      alert(error.response?.data?.message || error.message || 'Failed to update order');
     } finally {
       setLoading(false);
     }
@@ -739,7 +768,7 @@ export default function CounterSales() {
                 Clear
               </button>
               <button
-                onClick={() => window.open('https://countererp2.netlify.app', '_blank')}
+                onClick={() => window.open('https://countererp1.netlify.app', '_blank')}
                 className="px-3 py-1 text-[11px] font-bold text-white bg-indigo-600 border border-indigo-600 rounded-lg shadow-sm hover:bg-indigo-700 transition-colors"
               >
                 + Create Order
@@ -843,6 +872,25 @@ export default function CounterSales() {
                                   <FaFilePdf size={14} />
                                 </button>
                               </>
+                            )}
+                            {order.status === 'Approved' && !order.driverLoadId && !order.assignedDriver && !((order.paymentDetails||[]).reduce((s,p)=>s+(p.amount||0),0) > 0) && (
+                              <button
+                                onClick={async () => {
+                                  let freshOrder = order;
+                                  try {
+                                    const freshData = await getCounterSaleOrderById(order._id);
+                                    if (freshData?.order) freshOrder = freshData.order;
+                                  } catch (e) {
+                                    console.warn('Could not fetch fresh order details:', e.message);
+                                  }
+                                  setShowDetailsModal(false);
+                                  await handleOpenOrderItemsModal(freshOrder, 'edit');
+                                }}
+                                className="p-1.5 text-xs font-medium text-indigo-600 hover:text-indigo-800 hover:bg-indigo-50 rounded-lg transition-colors"
+                                title="Edit Approved Bill"
+                              >
+                                Edit
+                              </button>
                             )}
                             {/* Delete button — only when no payment, no bill cancel, not driver-assigned */}
                             {order.status !== 'Deleted' &&
@@ -1241,9 +1289,10 @@ export default function CounterSales() {
         isOpen={showApproveModal}
         onClose={() => {
           setShowApproveModal(false);
+          setOrderActionMode('approve');
           setSelectedOrder(null);
         }}
-        title="Approve Order & Set Prices"
+        title={orderActionMode === 'edit' ? 'Edit Approved Bill' : 'Approve Order & Set Prices'}
       >
         {selectedOrder && (
           <div className="space-y-4 max-h-[70vh] overflow-y-auto">
@@ -1258,7 +1307,9 @@ export default function CounterSales() {
 
             {/* Items with Price Setting */}
             <div>
-              <h3 className="text-sm font-semibold text-gray-700 mb-2">Set Prices for Items</h3>
+              <h3 className="text-sm font-semibold text-gray-700 mb-2">
+                {orderActionMode === 'edit' ? 'Edit Items and Prices' : 'Set Prices for Items'}
+              </h3>
               <div className="space-y-2">
                 {approveData.items.map((item, idx) => (
                   <div key={idx} className="flex items-center gap-3 p-2 bg-gray-50 rounded-lg">
@@ -1331,8 +1382,8 @@ export default function CounterSales() {
             </div>
 
             <div className="flex gap-3 pt-2">
-              <Button onClick={handleApproveOrder} disabled={loading}>
-                {loading ? 'Approving...' : 'Approve Order'}
+              <Button onClick={orderActionMode === 'edit' ? handleUpdateApprovedOrder : handleApproveOrder} disabled={loading}>
+                {loading ? (orderActionMode === 'edit' ? 'Saving...' : 'Approving...') : (orderActionMode === 'edit' ? 'Save Changes' : 'Approve Order')}
               </Button>
               <Button variant="secondary" onClick={() => setShowApproveModal(false)}>
                 Cancel
@@ -1753,7 +1804,7 @@ export default function CounterSales() {
                 <Button 
                   onClick={() => {
                     setShowDetailsModal(false);
-                    handleOpenApprove(selectedOrder);
+                    handleOpenOrderItemsModal(selectedOrder, 'approve');
                   }}
                 >
                   <FaCheck className="mr-2" size={12} />
@@ -1762,6 +1813,16 @@ export default function CounterSales() {
               )}
               {selectedOrder.status === 'Approved' && (
                 <>
+                  {!selectedOrder.driverLoadId && !selectedOrder.assignedDriver && !((selectedOrder.paymentDetails||[]).reduce((s,p)=>s+(p.amount||0),0) > 0) && (
+                    <Button
+                      onClick={() => {
+                        setShowDetailsModal(false);
+                        handleOpenOrderItemsModal(selectedOrder, 'edit');
+                      }}
+                    >
+                      Edit Bill
+                    </Button>
+                  )}
                   {/* <Button 
                     variant="success"
                     onClick={() => handleDownloadBill(selectedOrder._id)}

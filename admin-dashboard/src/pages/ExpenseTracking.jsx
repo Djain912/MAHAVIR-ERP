@@ -717,7 +717,7 @@ export default function ExpenseTracking() {
                       </div>
                       <input
                         type="number"
-                        value={formData.denominations[field.key]}
+                        value={(parseInt(formData.denominations[field.key]) || 0) === 0 ? '' : formData.denominations[field.key]}
                         onChange={(e) => handleDenominationChange(field.key, e.target.value)}
                         onWheel={e => e.target.blur()}
                         className={`flex-1 text-center border rounded-lg px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-slate-500/20 focus:border-slate-500 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none ${isInsufficient ? 'border-red-500 bg-red-50' : 'border-slate-300'}`}
@@ -741,7 +741,7 @@ export default function ExpenseTracking() {
                   </div>
                   <input
                     type="number"
-                    value={formData.totalCoins}
+                    value={(parseFloat(formData.totalCoins) || 0) === 0 ? '' : formData.totalCoins}
                     onChange={(e) => setFormData({ ...formData, totalCoins: parseFloat(e.target.value) || 0 })}
                     onWheel={e => e.target.blur()}
                     className={`flex-1 border rounded-lg px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-slate-500/20 focus:border-slate-500 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none ${
@@ -749,7 +749,7 @@ export default function ExpenseTracking() {
                         ? 'border-red-500 bg-red-50'
                         : 'border-slate-300'
                     }`}
-                    placeholder="0"
+                    placeholder=""
                   />
                   <div className={`w-20 text-right text-xs font-medium tabular-nums shrink-0 ${
                     (parseFloat(formData.totalCoins) || 0) > (availableDenoms?.available?.coins || 0) && availableDenoms?.available ? 'text-red-600' : 'text-slate-600'

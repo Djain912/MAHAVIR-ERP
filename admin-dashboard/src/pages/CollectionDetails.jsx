@@ -462,33 +462,20 @@ const CollectionDetails = () => {
       nonCrateQty(collectionData?.counterSalesCollection?.billCancelItems || [])
     ) || toNum(statsData?.csBillCancelItems) || 0;
 
-    // Only honour the saved override when the user explicitly changed
-    // the value away from the authoritative per-collection source.
-    // If the override equals the source (or was set from aggregated stats
-    // that happened to differ), prefer the per-collection source.
-    const useOverride = (overrideVal, sourceVal) => {
-      if (!hasOverride) return sourceVal;
-      const ov = toNum(overrideVal);
-      // If override matches source, no need to flag as overridden
-      if (Math.abs(ov - sourceVal) < 0.01) return sourceVal;
-      // If per-collection source is available and substantially differs from
-      // override, the per-collection source is authoritative. The override was
-      // probably set from aggregated stats (old bug). Prefer the source.
-      if (perCollectionPicklist > 0 && overrideVal === override.picklistSold) return sourceVal;
-      return ov;
-    };
-
-    // For picklist sold: ALWAYS use per-collection source when available.
-    // The per-collection value is definitively correct per the PDF.
-    // Override is only honoured when no per-collection data exists.
-    const picklistSold = (perCollectionPicklist > 0)
-      ? picklistSoldSource
-      : (hasOverride ? toNum(override.picklistSold) : picklistSoldSource);
-    const picklistBillCancel = hasOverride ? toNum(override.picklistBillCancel) : picklistBillCancelSource;
-    const counterSold = (perCollectionCounter > 0)
-      ? counterSoldSource
-      : (hasOverride ? toNum(override.counterSold) : counterSoldSource);
-    const counterBillCancel = hasOverride ? toNum(override.counterBillCancel) : counterBillCancelSource;
+    // Show saved settlement edits back in the settlement UI and edit modal.
+    // Fall back to the source data only when no override has been stored yet.
+    const picklistSold = (override.picklistSold !== undefined && override.picklistSold !== null)
+      ? toNum(override.picklistSold)
+      : picklistSoldSource;
+    const picklistBillCancel = (override.picklistBillCancel !== undefined && override.picklistBillCancel !== null)
+      ? toNum(override.picklistBillCancel)
+      : picklistBillCancelSource;
+    const counterSold = (override.counterSold !== undefined && override.counterSold !== null)
+      ? toNum(override.counterSold)
+      : counterSoldSource;
+    const counterBillCancel = (override.counterBillCancel !== undefined && override.counterBillCancel !== null)
+      ? toNum(override.counterBillCancel)
+      : counterBillCancelSource;
 
     const picklistNet = picklistSold - picklistBillCancel;
     const counterNet = counterSold - counterBillCancel;
@@ -2868,10 +2855,10 @@ const CollectionDetails = () => {
       // Counter Sales Bill Cancel Items array
       counterBillCancelItems: counterItems,
       // Sales Qty overrides
-      salesPicklist: salesQty.picklistSold,
-      salesPicklistBillCancel: salesQty.picklistBillCancel,
-      salesCounter: salesQty.counterSold,
-      salesCounterBillCancel: salesQty.counterBillCancel
+      salesPicklist: collection?.salesQtyOverrides?.picklistSold ?? salesQty.picklistSold,
+      salesPicklistBillCancel: collection?.salesQtyOverrides?.picklistBillCancel ?? salesQty.picklistBillCancel,
+      salesCounter: collection?.salesQtyOverrides?.counterSold ?? salesQty.counterSold,
+      salesCounterBillCancel: collection?.salesQtyOverrides?.counterBillCancel ?? salesQty.counterBillCancel
     });
     setIsEditingSourceData(true);
   };

@@ -1529,7 +1529,7 @@ const CashCollections = () => {
                       <div className="w-16 text-xs font-bold text-slate-700 text-right">₹{note}</div>
                       <input
                         type="number"
-                        value={addCashForm.denominations[note] || 0}
+                        value={(Number(addCashForm.denominations[note]) || 0) === 0 ? '' : addCashForm.denominations[note]}
                         onChange={e => setAddCashForm(f => ({ ...f, denominations: { ...f.denominations, [note]: parseInt(e.target.value) || 0 } }))}
                         onWheel={e => e.target.blur()}
                         className={`flex-1 text-center border rounded-lg px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-green-500/20 focus:border-green-500 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none ${(Number(addCashForm.denominations[note]) || 0) < 0 ? 'border-red-300 bg-red-50 text-red-700' : 'border-slate-200'}`}
@@ -1544,11 +1544,11 @@ const CashCollections = () => {
                     <div className="w-16 text-xs font-bold text-slate-700 text-right">Coins</div>
                     <input
                       type="number"
-                      value={addCashForm.coins || 0}
+                      value={(Number(addCashForm.coins) || 0) === 0 ? '' : addCashForm.coins}
                       onChange={e => setAddCashForm(f => ({ ...f, coins: parseFloat(e.target.value) || 0 }))}
                       onWheel={e => e.target.blur()}
                       className={`flex-1 border rounded-lg px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-green-500/20 focus:border-green-500 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none ${(Number(addCashForm.coins) || 0) < 0 ? 'border-red-300 bg-red-50 text-red-700' : 'border-slate-200'}`}
-                      placeholder="0"
+                      placeholder=""
                     />
                     <div className="w-20 text-right text-xs text-slate-600 font-medium tabular-nums">
                       = ₹{(Number(addCashForm.coins) || 0).toLocaleString('en-IN')}
