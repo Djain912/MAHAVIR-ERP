@@ -126,6 +126,35 @@ const generateAutoInvoiceNumber = async (batchCounter) => {
   return `${prefix}-${String(nextSeq).padStart(3, '0')}`;
 };
 
+const parseInvoiceBaseNumber = (invoiceNumber) => {
+  if (!invoiceNumber || typeof invoiceNumber !== 'string') return invoiceNumber;
+  const match = invoiceNumber.match(/^(.*)-(\d{3})$/);
+  return match ? match[1] : invoiceNumber;
+};
+
+const parseInvoiceSuffixCount = (invoiceNumber) => {
+  if (!invoiceNumber || typeof invoiceNumber !== 'string') return 0;
+  const match = invoiceNumber.match(/^(.*)-(\d{3})$/);
+  return match ? parseInt(match[2], 10) || 0 : 0;
+};
+
+const getUniqueInvoiceNumber = (baseInvoiceNum, usedInvoiceNumbers, invoiceNumCounter) => {
+  if (!baseInvoiceNum) return baseInvoiceNum;
+
+  let base = baseInvoiceNum;
+  let sequence = invoiceNumCounter.get(base) || 0;
+  let candidate = base;
+
+  while (usedInvoiceNumbers.has(candidate)) {
+    sequence += 1;
+    candidate = `${base}-${String(sequence).padStart(3, '0')}`;
+  }
+
+  invoiceNumCounter.set(base, sequence);
+  usedInvoiceNumbers.add(candidate);
+  return candidate;
+};
+
 /**
  * Helper to extract ObjectId from string, object, or populated document
  * Handles cases where orderId might be "[object Object]" or a populated object
@@ -2878,9 +2907,10 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
       console.log(`💳 Processing ${processedCreditAllocations.length} credit allocations...`);
       
       // Track invoice number usage so we can make each entry unique.
-      // When admin types the same name (e.g. "Online") for multiple entries,
-      // we append -001, -002, etc. so the credit ledger treats them as separate invoices.
+      // When admin types the same number for multiple allocations, we append
+      // -001, -002, etc. so the credit ledger treats them as separate invoices.
       const invoiceNumCounter = new Map();
+      const usedInvoiceNumbers = new Set();
 
       // Counter to walk through the preserved invoice list per key (order matters).
       const consumedPreservedKeyCounts = new Map();
@@ -2923,6 +2953,11 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
           if (consumed < preservedList.length) {
             // Re-use the previously issued invoice number.
             invoiceNum = preservedList[consumed];
+            const preservedBase = parseInvoiceBaseNumber(invoiceNum);
+            const preservedSuffix = parseInvoiceSuffixCount(invoiceNum);
+            const currentCount = invoiceNumCounter.get(preservedBase) || 0;
+            invoiceNumCounter.set(preservedBase, Math.max(currentCount, preservedSuffix));
+            usedInvoiceNumbers.add(invoiceNum);
             consumedPreservedKeyCounts.set(preserveKey, consumed + 1);
             console.log(`♻️ Re-using existing invoice number ${invoiceNum} for ${allocation.shopName} (re-save of unlocked settlement)`);
           } else {
@@ -2937,11 +2972,7 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
             }
 
             // Make each entry's invoice number unique so they don't merge in the ledger.
-            const prevCount = invoiceNumCounter.get(baseInvoiceNum) || 0;
-            invoiceNumCounter.set(baseInvoiceNum, prevCount + 1);
-            invoiceNum = prevCount === 0
-              ? baseInvoiceNum
-              : `${baseInvoiceNum}-${String(prevCount).padStart(3, '0')}`;
+            invoiceNum = getUniqueInvoiceNumber(baseInvoiceNum, usedInvoiceNumbers, invoiceNumCounter);
           }
           // ──────────────────────────────────────────────────────────────
           

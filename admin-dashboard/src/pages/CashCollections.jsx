@@ -449,15 +449,16 @@ const CashCollections = () => {
     if (summary.denominationBreakdown) {
       for (const d of summary.denominationBreakdown) {
         // Apply expense deductions to show net counts
+        // NOTE: Allow negative values (e.g., -1 pcs for ₹10 if denominations are short)
         const expenseKeyMap = { 2000: 'note2000', 500: 'note500', 200: 'note200', 100: 'note100', 50: 'note50', 20: 'note20', 10: 'note10' };
         const expKey = expenseKeyMap[d.noteValue];
         const expCount = expenseDeductions?.denominationsUsed?.[expKey] || 0;
-        currentCounts[d.noteValue] = Math.max(0, (d.noteCount || 0) - expCount);
+        currentCounts[d.noteValue] = (d.noteCount || 0) - expCount;
       }
     }
 
     const coinsExpUsed = expenseDeductions?.denominationsUsed?.coins || 0;
-    const netCoins = Math.max(0, (summary.totalCoins || 0) - coinsExpUsed);
+    const netCoins = (summary.totalCoins || 0) - coinsExpUsed;
 
     setDenomOriginalData({ counts: { ...currentCounts }, coins: netCoins });
     setDenomEditData({ ...currentCounts });
@@ -1192,7 +1193,7 @@ const CashCollections = () => {
                     </div>
                     {!isMatch && (
                       <div className="text-[10px] text-red-500 font-medium mt-0.5">
-                        Must equal {formatCurrency(origTotal)} (diff: {formatCurrency(Math.abs(newTotal - origTotal))})
+                        Must equal {formatCurrency(origTotal)} (diff: {(newTotal - origTotal) > 0 ? '+' : ''}{formatCurrency(newTotal - origTotal)})
                       </div>
                     )}
                   </div>
@@ -1206,47 +1207,46 @@ const CashCollections = () => {
                   const count = Number(denomEditData[noteValue] || 0);
                   const origCount = denomOriginalData?.counts?.[noteValue] || 0;
                   const changed = count !== origCount;
+                  const isNegative = count < 0;
                   return (
-                    <div key={noteValue} className={`flex items-center gap-3 px-3 py-2 rounded-lg border ${changed ? 'bg-amber-50 border-amber-200' : 'bg-slate-50 border-slate-100'}`}>
+                    <div key={noteValue} className={`flex items-center gap-3 px-3 py-2 rounded-lg border ${isNegative ? 'bg-red-50 border-red-200' : changed ? 'bg-amber-50 border-amber-200' : 'bg-slate-50 border-slate-100'}`}>
                       <div className="w-14 text-sm font-bold text-slate-700">₹{noteValue}</div>
                       <div className="flex items-center gap-1.5 flex-1">
                         <button
-                          onClick={() => setDenomEditData(prev => ({ ...prev, [noteValue]: Math.max(0, (Number(prev[noteValue]) || 0) - 1) }))}
+                          onClick={() => setDenomEditData(prev => ({ ...prev, [noteValue]: (Number(prev[noteValue]) || 0) - 1 }))}
                           className="w-7 h-7 flex items-center justify-center bg-white border border-slate-300 rounded-md text-slate-600 hover:bg-red-50 hover:border-red-300 hover:text-red-600 font-bold text-sm"
                         >−</button>
                         <input
                           type="number"
-                          min="0"
                           value={denomEditData[noteValue] || 0}
-                          onChange={(e) => setDenomEditData(prev => ({ ...prev, [noteValue]: Math.max(0, Number(e.target.value) || 0) }))}
-                          className="w-16 text-center border border-slate-200 rounded-md px-1 py-1 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                          onChange={(e) => setDenomEditData(prev => ({ ...prev, [noteValue]: Number(e.target.value) || 0 }))}
+                          className={`w-16 text-center border rounded-md px-1 py-1 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 ${isNegative ? 'bg-red-50 border-red-300' : 'bg-white border-slate-200'}`}
                         />
                         <button
                           onClick={() => setDenomEditData(prev => ({ ...prev, [noteValue]: (Number(prev[noteValue]) || 0) + 1 }))}
                           className="w-7 h-7 flex items-center justify-center bg-white border border-slate-300 rounded-md text-slate-600 hover:bg-emerald-50 hover:border-emerald-300 hover:text-emerald-600 font-bold text-sm"
                         >+</button>
                       </div>
-                      <div className="w-20 text-right text-xs text-slate-600 font-medium tabular-nums">
+                      <div className={`w-20 text-right text-xs font-medium tabular-nums ${isNegative ? 'text-red-600' : 'text-slate-600'}`}>
                         = {formatCurrency(noteValue * count)}
                       </div>
-                      {changed && <div className="text-[9px] text-amber-600 font-medium w-8 text-right">{count > origCount ? `+${count - origCount}` : `${count - origCount}`}</div>}
+                      {changed && <div className={`text-[9px] font-medium w-8 text-right ${isNegative ? 'text-red-600' : 'text-amber-600'}`}>{count > origCount ? `+${count - origCount}` : `${count - origCount}`}</div>}
                     </div>
                   );
                 })}
 
                 {/* Coins row */}
-                <div className={`flex items-center gap-3 px-3 py-2 rounded-lg border ${Number(denomEditCoins) !== (denomOriginalData?.coins || 0) ? 'bg-amber-50 border-amber-200' : 'bg-amber-50/50 border-amber-100'}`}>
-                  <div className="w-14 text-sm font-bold text-amber-700">Coins</div>
+                <div className={`flex items-center gap-3 px-3 py-2 rounded-lg border ${Number(denomEditCoins) < 0 ? 'bg-red-50 border-red-200' : Number(denomEditCoins) !== (denomOriginalData?.coins || 0) ? 'bg-amber-50 border-amber-200' : 'bg-amber-50/50 border-amber-100'}`}>
+                  <div className={`w-14 text-sm font-bold ${Number(denomEditCoins) < 0 ? 'text-red-700' : 'text-amber-700'}`}>Coins</div>
                   <div className="flex-1">
                     <input
                       type="number"
-                      min="0"
                       value={denomEditCoins}
-                      onChange={(e) => setDenomEditCoins(Math.max(0, Number(e.target.value) || 0))}
+                      onChange={(e) => setDenomEditCoins(Number(e.target.value) || 0)}
                       className="w-24 border border-slate-200 rounded-md px-2 py-1 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                     />
                   </div>
-                  <div className="w-20 text-right text-xs text-slate-600 font-medium tabular-nums">
+                  <div className={`w-20 text-right text-xs font-medium tabular-nums ${Number(denomEditCoins) < 0 ? 'text-red-600' : 'text-slate-600'}`}>
                     = {formatCurrency(Number(denomEditCoins || 0))}
                   </div>
                 </div>
