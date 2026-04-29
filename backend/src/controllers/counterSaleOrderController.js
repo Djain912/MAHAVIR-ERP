@@ -874,12 +874,21 @@ export const adminUpdateOrderItems = async (req, res) => {
       })));
     }
 
+    // Preserve the original createdAt timestamp
+    const originalCreatedAt = order.createdAt;
+
     order.items = updatedItems;
     order.totalAmount = Math.round(
       updatedItems.reduce((sum, item) => sum + ((item.quantity || 0) * (item.pricePerUnit || 0)), 0)
     );
     if (notes !== undefined) order.notes = notes;
     await order.save();
+
+    // Ensure createdAt wasn't changed during save
+    if (order.createdAt !== originalCreatedAt) {
+      order.createdAt = originalCreatedAt;
+      await order.updateOne({ createdAt: originalCreatedAt });
+    }
 
     if (wasApproved) {
       for (const item of updatedItems) {
@@ -949,6 +958,10 @@ export const adminUpdateOrderItems = async (req, res) => {
       }
     }
 
+    // Final save - preserve createdAt again
+    if (order.createdAt !== originalCreatedAt) {
+      order.createdAt = originalCreatedAt;
+    }
     await order.save();
 
     res.json({
