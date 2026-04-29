@@ -265,7 +265,12 @@ driverLoadSchema.pre('save', async function(next) {
   if (this.isNew && !this.loadNumber) {
     try {
       const schedDate = this.scheduledDate || new Date();
-      const dateStr = schedDate.toISOString().split('T')[0].replace(/-/g, '');
+      const dateStr = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Kolkata',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit'
+      }).format(schedDate).replace(/-/g, '');
 
       // Find the highest existing loadNumber for this date by sorting descending
       const lastLoad = await mongoose.model('DriverLoad').findOne(

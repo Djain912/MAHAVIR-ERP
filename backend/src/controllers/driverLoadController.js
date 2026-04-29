@@ -152,6 +152,23 @@ export const cleanupAbandonedDrafts = async (req, res) => {
   }
 };
 
+const normalizeDateToISTMidnight = (dateValue) => {
+  if (!dateValue) return null;
+
+  const value = String(dateValue).trim();
+  const match = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) {
+    return null;
+  }
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+
+  // Store the selected IST day as the corresponding UTC instant for 00:00 IST.
+  return new Date(Date.UTC(year, month - 1, day - 1, 18, 30, 0, 0));
+};
+
 /**
  * Get all drivers (for dropdown)
  */
@@ -872,12 +889,13 @@ export const createDriverLoad = async (req, res) => {
     // Parse scheduled date (defaults to today if not provided) - using IST timezone
     let schedDateUTC;
     if (scheduledDate) {
-      // If date provided, parse it and convert to IST midnight then to UTC
-      const inputDate = new Date(scheduledDate);
-      const istOffset = 5.5 * 60 * 60 * 1000;
-      const inputDateIST = new Date(inputDate);
-      inputDateIST.setHours(0, 0, 0, 0);
-      schedDateUTC = new Date(inputDateIST.getTime() - istOffset);
+      schedDateUTC = normalizeDateToISTMidnight(scheduledDate);
+      if (!schedDateUTC) {
+        return res.status(400).json({
+          success: false,
+          message: 'Invalid scheduled date format'
+        });
+      }
     } else {
       // No date provided - use today in IST
       const { today } = getISTDates();
@@ -1190,14 +1208,6 @@ export const finalizeDriverLoad = async (req, res) => {
     driverLoad.finalizedAt = new Date();
     driverLoad.finalizedBy = req.user?._id;
     driverLoad.updatedBy = req.user?._id;
-    
-    // ========== FIX: Update scheduledDate to TODAY if load is finalized before scheduled date ==========
-    // This ensures the load shows immediately in driver's app on finalization day
-    const { today } = getISTDates();
-    if (driverLoad.scheduledDate > today) {
-      console.log(`  📅 Updating scheduledDate from ${driverLoad.scheduledDate.toISOString()} to today (${today.toISOString()})`);
-      driverLoad.scheduledDate = today;
-    }
     
     await driverLoad.save({ session });
 
@@ -1947,11 +1957,13 @@ export const createLoadWithCounterSales = async (req, res) => {
     // Set scheduled date using IST timezone
     let schedDateUTC;
     if (scheduledDate) {
-      const inputDate = new Date(scheduledDate);
-      const istOffset = 5.5 * 60 * 60 * 1000;
-      const inputDateIST = new Date(inputDate);
-      inputDateIST.setHours(0, 0, 0, 0);
-      schedDateUTC = new Date(inputDateIST.getTime() - istOffset);
+      schedDateUTC = normalizeDateToISTMidnight(scheduledDate);
+      if (!schedDateUTC) {
+        return res.status(400).json({
+          success: false,
+          message: 'Invalid scheduled date format'
+        });
+      }
     } else {
       const { today } = getISTDates();
       schedDateUTC = today;
@@ -2059,11 +2071,13 @@ export const createLoadWithManualProducts = async (req, res) => {
     // Set scheduled date using IST timezone
     let schedDateUTC;
     if (scheduledDate) {
-      const inputDate = new Date(scheduledDate);
-      const istOffset = 5.5 * 60 * 60 * 1000;
-      const inputDateIST = new Date(inputDate);
-      inputDateIST.setHours(0, 0, 0, 0);
-      schedDateUTC = new Date(inputDateIST.getTime() - istOffset);
+      schedDateUTC = normalizeDateToISTMidnight(scheduledDate);
+      if (!schedDateUTC) {
+        return res.status(400).json({
+          success: false,
+          message: 'Invalid scheduled date format'
+        });
+      }
     } else {
       const { today } = getISTDates();
       schedDateUTC = today;

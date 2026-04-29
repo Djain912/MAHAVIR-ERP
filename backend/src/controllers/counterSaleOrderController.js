@@ -833,12 +833,8 @@ export const adminUpdateOrderItems = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Order cannot be edited in its current state' });
     }
 
-    if (
-      order.status === 'Approved' &&
-      (order.driverLoadId || order.assignedDriver || (order.deliveryStatus && order.deliveryStatus !== 'NotAssigned'))
-    ) {
-      return res.status(400).json({ success: false, message: 'Approved orders assigned to a driver cannot be edited' });
-    }
+    // Allow editing of approved orders regardless of driver assignment, as long as they're unpaid
+    // Previously this blocked editing if driver-assigned, but we now allow it
 
     const alreadyPaid = (order.paymentDetails || []).reduce((sum, payment) => sum + (payment.amount || 0), 0);
     if (alreadyPaid > 0 || (order.paidAmount || 0) > 0) {
