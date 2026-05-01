@@ -260,6 +260,48 @@ export default function CounterSales() {
     setFormData({ ...formData, items: newItems });
   };
 
+  const handleAddApproveItem = () => {
+    setApproveData(prev => ({
+      ...prev,
+      items: [...prev.items, { productId: '', productCode: '', productName: '', quantity: 1, pricePerUnit: 0 }]
+    }));
+  };
+
+  const handleRemoveApproveItem = (index) => {
+    const newItems = approveData.items.filter((_, i) => i !== index);
+    setApproveData({ ...approveData, items: newItems });
+  };
+
+  const handleApproveItemChange = (index, field, value) => {
+    const newItems = [...approveData.items];
+    newItems[index][field] = value;
+
+    if (field === 'productId') {
+      const product = products.find(p => p._id === value);
+      if (product) {
+        newItems[index].productName = product.name;
+        newItems[index].productCode = product.code || '';
+        newItems[index].pricePerUnit = product.pricePerUnit || 0;
+      }
+    }
+
+    setApproveData({ ...approveData, items: newItems });
+  };
+
+  const formatStockValue = (value) => {
+    if (value === null || value === undefined || value === '') return null;
+    const number = Number(value);
+    if (Number.isNaN(number)) return value;
+    const formatted = number.toFixed(2);
+    return formatted.endsWith('.00') ? formatted.slice(0, -3) : formatted;
+  };
+
+  const getProductStock = (productId) => {
+    if (!productId) return null;
+    const product = products.find(p => p._id === productId);
+    return product ? formatStockValue(product.availableQuantity) : null;
+  };
+
   const handleDenominationChange = (key, value) => {
     const numValue = parseInt(value) || 0;
     setFormData(prev => ({
@@ -604,6 +646,16 @@ export default function CounterSales() {
     return backendStatus;
   };
 
+  const hasRecordedPayment = (order) => {
+    return (order?.paymentDetails || []).reduce((sum, p) => sum + (parseFloat(p?.amount) || 0), 0) > 0;
+  };
+
+  const canEditApprovedOrder = (order) => {
+    if (!order) return false;
+    // Allow editing approved orders regardless of driver assignment, as long as they're unpaid
+    return order.status === 'Approved' && !hasRecordedPayment(order) && !(order.totalBillCancelAmount > 0);
+  };
+
   const resetForm = () => {
     setFormData({
       customerType: 'Walk-in',
@@ -873,7 +925,7 @@ export default function CounterSales() {
                                 </button>
                               </>
                             )}
-                            {order.status === 'Approved' && !order.driverLoadId && !order.assignedDriver && !((order.paymentDetails||[]).reduce((s,p)=>s+(p.amount||0),0) > 0) && (
+                            {canEditApprovedOrder(order) && (
                               <button
                                 onClick={async () => {
                                   let freshOrder = order;
@@ -1307,56 +1359,147 @@ export default function CounterSales() {
 
             {/* Items with Price Setting */}
             <div>
-              <h3 className="text-sm font-semibold text-gray-700 mb-2">
-                {orderActionMode === 'edit' ? 'Edit Items and Prices' : 'Set Prices for Items'}
-              </h3>
+              <div className="flex items-center justify-between mb-2">
+                <h3 className="text-sm font-semibold text-gray-700">
+                  {orderActionMode === 'edit' ? 'Edit Items and Prices' : 'Set Prices for Items'}
+                </h3>
+                {orderActionMode === 'edit' && (
+                  <button
+                    type="button"
+                    onClick={handleAddApproveItem}
+                    className="text-sm text-blue-600 hover:text-blue-800 font-medium"
+                  >
+                    + Add Product
+                  </button>
+                )}
+              </div>
               <div className="space-y-2">
                 {approveData.items.map((item, idx) => (
-                  <div key={idx} className="flex items-center gap-3 p-2 bg-gray-50 rounded-lg">
-                    <div className="flex-1">
-                      <div className="text-sm font-medium text-gray-800">{item.productName}</div>
-                      <div className="text-xs text-gray-500">{item.productCode}</div>
-                    </div>
-                    <div className="w-20">
-                      <input
-                        type="text"
-                        inputMode="decimal"
-                        placeholder="Qty"
-                        value={item.quantity}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          // Allow partial decimal input while typing
-                          if (val === '' || /^\d*\.?\d{0,2}$/.test(val)) {
-                            const newItems = [...approveData.items];
-                            newItems[idx].quantity = val;
-                            setApproveData({ ...approveData, items: newItems });
-                          }
-                        }}
-                        onBlur={(e) => {
-                          const newItems = [...approveData.items];
-                          newItems[idx].quantity = parseFloat(e.target.value) || 0;
-                          setApproveData({ ...approveData, items: newItems });
-                        }}
-                        className="w-full px-2 py-1 text-sm border border-gray-300 rounded-lg text-center"
-                      />
-                    </div>
-                    <div className="w-24">
-                      <input
-                        type="number"
-                        placeholder="Price"
-                        step="0.01"
-                        value={item.pricePerUnit}
-                        onChange={(e) => {
-                          const newItems = [...approveData.items];
-                          newItems[idx].pricePerUnit = parseFloat(e.target.value) || 0;
-                          setApproveData({ ...approveData, items: newItems });
-                        }}
-                        className="w-full px-2 py-1 text-sm border border-gray-300 rounded-lg text-right"
-                      />
-                    </div>
-                    <div className="w-24 text-right text-sm font-medium text-gray-800">
-                      ₹{Math.round(item.quantity * item.pricePerUnit).toLocaleString('en-IN')}
-                    </div>
+                  <div key={idx} className="relative flex flex-col gap-3 p-3 bg-gray-50 rounded-lg md:flex-row md:items-center">
+                    {getProductStock(item.productId) && orderActionMode === 'edit' && (
+                      <div className="absolute right-3 top-3 inline-flex items-center gap-2 rounded-full bg-emerald-100 px-3 py-1 text-[11px] font-semibold text-emerald-800">
+                        <span>Stock</span>
+                        <span className="rounded-full bg-emerald-200 px-2 py-0.5">{getProductStock(item.productId)}</span>
+                      </div>
+                    )}
+                    {orderActionMode === 'edit' ? (
+                      <div className="grid grid-cols-12 gap-3 w-full">
+                        <div className="col-span-4">
+                          <Select
+                            label="Product"
+                            required
+                            value={item.productId || ''}
+                            onChange={(e) => handleApproveItemChange(idx, 'productId', e.target.value)}
+                            options={[
+                              { value: '', label: 'Select product...' },
+                              ...products.map(p => ({
+                                value: p._id,
+                                label: `${p.name} ${p.size ? `- ${p.size}` : ''}`.trim() +
+                                  (p.availableQuantity != null ? ` • Stock: ${formatStockValue(p.availableQuantity)}` : '')
+                              }))
+                            ]}
+                          />
+                        </div>
+
+                        <div className="col-span-2">
+                          <label className="block text-xs font-medium text-gray-600 mb-1">Qty</label>
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            placeholder="Qty"
+                            value={item.quantity}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              if (val === '' || /^\d*\.?\d{0,2}$/.test(val)) {
+                                handleApproveItemChange(idx, 'quantity', val);
+                              }
+                            }}
+                            onBlur={(e) => {
+                              const parsed = parseFloat(e.target.value) || 0;
+                              handleApproveItemChange(idx, 'quantity', parsed);
+                            }}
+                            className="w-full px-2 py-2 text-sm border border-gray-300 rounded-lg text-center"
+                          />
+                        </div>
+
+                        <div className="col-span-3">
+                          <label className="block text-xs font-medium text-gray-600 mb-1">Price</label>
+                          <input
+                            type="number"
+                            placeholder="Price"
+                            step="0.01"
+                            value={item.pricePerUnit}
+                            onChange={(e) => handleApproveItemChange(idx, 'pricePerUnit', parseFloat(e.target.value) || 0)}
+                            className="w-full px-2 py-2 text-sm border border-gray-300 rounded-lg text-right"
+                          />
+                        </div>
+
+                        <div className="col-span-2">
+                          <label className="block text-xs font-medium text-gray-600 mb-1">Total</label>
+                          <div className="w-full px-2 py-2 text-sm font-medium text-right text-gray-800 rounded-lg bg-white border border-gray-200">
+                            ₹{Math.round((parseFloat(item.quantity) || 0) * (parseFloat(item.pricePerUnit) || 0)).toLocaleString('en-IN')}
+                          </div>
+                        </div>
+
+                        <div className="col-span-1 flex items-end justify-end">
+                          {approveData.items.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveApproveItem(idx)}
+                              className="px-3 py-2 text-gray-600 hover:bg-gray-100 rounded-xl"
+                            >
+                              ×
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-3 w-full">
+                        <div className="flex-1">
+                          <div className="text-sm font-medium text-gray-800">{item.productName}</div>
+                          <div className="text-xs text-gray-500">{item.productCode}</div>
+                        </div>
+                        <div className="w-20">
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            placeholder="Qty"
+                            value={item.quantity}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              if (val === '' || /^\d*\.?\d{0,2}$/.test(val)) {
+                                const newItems = [...approveData.items];
+                                newItems[idx].quantity = val;
+                                setApproveData({ ...approveData, items: newItems });
+                              }
+                            }}
+                            onBlur={(e) => {
+                              const newItems = [...approveData.items];
+                              newItems[idx].quantity = parseFloat(e.target.value) || 0;
+                              setApproveData({ ...approveData, items: newItems });
+                            }}
+                            className="w-full px-2 py-1 text-sm border border-gray-300 rounded-lg text-center"
+                          />
+                        </div>
+                        <div className="w-24">
+                          <input
+                            type="number"
+                            placeholder="Price"
+                            step="0.01"
+                            value={item.pricePerUnit}
+                            onChange={(e) => {
+                              const newItems = [...approveData.items];
+                              newItems[idx].pricePerUnit = parseFloat(e.target.value) || 0;
+                              setApproveData({ ...approveData, items: newItems });
+                            }}
+                            className="w-full px-2 py-1 text-sm border border-gray-300 rounded-lg text-right"
+                          />
+                        </div>
+                        <div className="w-24 text-right text-sm font-medium text-gray-800">
+                          ₹{Math.round((parseFloat(item.quantity) || 0) * (parseFloat(item.pricePerUnit) || 0)).toLocaleString('en-IN')}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
@@ -1813,7 +1956,7 @@ export default function CounterSales() {
               )}
               {selectedOrder.status === 'Approved' && (
                 <>
-                  {!selectedOrder.driverLoadId && !selectedOrder.assignedDriver && !((selectedOrder.paymentDetails||[]).reduce((s,p)=>s+(p.amount||0),0) > 0) && (
+                  {canEditApprovedOrder(selectedOrder) && (
                     <Button
                       onClick={() => {
                         setShowDetailsModal(false);

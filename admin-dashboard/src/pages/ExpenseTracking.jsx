@@ -119,7 +119,7 @@ export default function ExpenseTracking() {
   const [loadingDenoms, setLoadingDenoms] = useState(false);
   
   const [formData, setFormData] = useState({
-    category: 'Coins',
+    category: '',
     amount: '',
     description: '',
     paymentMode: 'Cash',
@@ -345,7 +345,7 @@ export default function ExpenseTracking() {
 
   const resetForm = () => {
     setFormData({
-      category: 'COIN',
+      category: '',
       amount: '',
       description: '',
       paymentMode: 'Cash',
@@ -638,6 +638,7 @@ export default function ExpenseTracking() {
             <Select
               label="Category"
               required
+              placeholder="Select a category"
               value={formData.category}
               onChange={(e) => setFormData({ ...formData, category: e.target.value })}
               options={EXPENSE_CATEGORIES.map(cat => ({ value: cat, label: cat }))}

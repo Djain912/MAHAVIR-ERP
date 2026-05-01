@@ -3502,6 +3502,14 @@ const CollectionDetails = () => {
     return `₹${(amount || 0).toLocaleString('en-IN')}`;
   };
 
+  const formatCurrencyNoGrouping = (amount) => {
+    const value = Number(amount || 0);
+    if (Number.isInteger(value)) {
+      return `₹${value}`;
+    }
+    return `₹${value.toFixed(2).replace(/\.00$/, '')}`;
+  };
+
   const formatDate = (dateStr) => {
     if (!dateStr) return '-';
     const date = new Date(dateStr);
@@ -4116,10 +4124,10 @@ const CollectionDetails = () => {
                 <span className="text-xs font-bold text-slate-700 bg-slate-200 px-2 py-0.5 rounded">📦 PICKLIST</span>
                 <div className="flex gap-4 items-center">
                   <span className="text-xs text-slate-500 font-bold">
-                    Cash: {formatCurrency(collection.picklistCollection.cashCollection?.totalCash || 0)}
+                    Cash: {formatCurrencyNoGrouping(collection.picklistCollection.cashCollection?.totalCash || 0)}
                   </span>
                   <span className="text-xs text-slate-500 font-bold">
-                    Rest: {formatCurrency((() => {
+                    Rest: {formatCurrencyNoGrouping((() => {
                       const cheque = collection.picklistCollection.chequeAmount || 0;
                       const credit = collection.picklistCollection.creditAmount || 0;
                       const billCancel = getPicklistBillCancelAmount();
@@ -4127,7 +4135,7 @@ const CollectionDetails = () => {
                       return cheque + credit + billCancel + totalExpense;
                     })())}
                   </span>
-                  <span className="text-xs text-slate-500 font-bold">Expected: {formatCurrency(collection.picklistCollection.expectedAmount || 0)}</span>
+                  <span className="text-xs text-slate-500 font-bold">Expected: {formatCurrencyNoGrouping(collection.picklistCollection.expectedAmount || 0)}</span>
                 </div>
               </div>
               <div className="grid grid-cols-6 gap-2 text-xs mb-2">

@@ -76,9 +76,12 @@ const AdminCreateOrder = ({ admin }) => {
   const searchInputRef = useRef(null);
   const customerSearchRef = useRef(null);
   const qtyRefs = useRef({}); // productId → qty input element
-  const dropdownRef = useRef(null); // product dropdown container
+  const productDropdownRef = useRef(null); // product dropdown container
+  const customerDropdownRef = useRef(null); // customer dropdown container
   const productItemRefs = useRef({}); // idx → dropdown button element
+  const customerItemRefs = useRef({}); // idx → dropdown button element
   const [highlightedProductIdx, setHighlightedProductIdx] = useState(-1);
+  const [highlightedCustomerIdx, setHighlightedCustomerIdx] = useState(-1);
 
   // Customer state
   const [customers, setCustomers] = useState([]);
@@ -167,15 +170,25 @@ const AdminCreateOrder = ({ admin }) => {
 
   // Reset arrow-key highlight when search changes
   useEffect(() => { setHighlightedProductIdx(-1); }, [productSearch]);
+  useEffect(() => { setHighlightedCustomerIdx(-1); }, [customerSearch]);
 
   // Scroll highlighted product into view when navigating with arrow keys
   useEffect(() => {
     if (highlightedProductIdx < 0) return;
     const el = productItemRefs.current[highlightedProductIdx];
-    if (el && dropdownRef.current) {
+    if (el && productDropdownRef.current) {
       el.scrollIntoView({ block: 'nearest' });
     }
   }, [highlightedProductIdx]);
+
+  // Scroll highlighted customer into view when navigating with arrow keys
+  useEffect(() => {
+    if (highlightedCustomerIdx < 0) return;
+    const el = customerItemRefs.current[highlightedCustomerIdx];
+    if (el && customerDropdownRef.current) {
+      el.scrollIntoView({ block: 'nearest' });
+    }
+  }, [highlightedCustomerIdx]);
 
   // Global '+' key → focus product search
   useEffect(() => {
@@ -584,16 +597,36 @@ const AdminCreateOrder = ({ admin }) => {
                       type="text"
                       value={customerSearch}
                       onChange={(e) => setCustomerSearch(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (!showCustomerDropdown) return;
+                        if (e.key === 'ArrowDown') {
+                          e.preventDefault();
+                          setHighlightedCustomerIdx(i => Math.min(i + 1, filteredCustomers.length - 1));
+                        } else if (e.key === 'ArrowUp') {
+                          e.preventDefault();
+                          setHighlightedCustomerIdx(i => Math.max(i - 1, 0));
+                        } else if (e.key === 'Enter') {
+                          e.preventDefault();
+                          const idx = highlightedCustomerIdx >= 0 ? highlightedCustomerIdx : 0;
+                          const customer = filteredCustomers[idx];
+                          if (customer) handleSelectCustomer(customer);
+                        } else if (e.key === 'Escape') {
+                          setShowCustomerDropdown(false);
+                          setHighlightedCustomerIdx(-1);
+                        }
+                      }}
                       placeholder="Search by name or phone..."
                       className="w-full pl-12 pr-4 py-4 bg-gray-100 border-0 rounded-xl text-base text-gray-900 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-gray-900/10"
                     />
                     {showCustomerDropdown && (
-                      <div className="absolute z-10 w-full mt-1 bg-white border border-gray-200 rounded-lg shadow-lg max-h-96 overflow-auto">
-                        {filteredCustomers.map(customer => (
+                      <div ref={customerDropdownRef} className="absolute z-10 w-full mt-1 bg-white border border-gray-200 rounded-lg shadow-lg max-h-96 overflow-auto">
+                        {filteredCustomers.map((customer, idx) => (
                           <button
                             key={customer._id}
+                            ref={(el) => { customerItemRefs.current[idx] = el; }}
                             onClick={() => handleSelectCustomer(customer)}
-                            className="w-full px-4 py-3 text-left hover:bg-gray-50 border-b border-gray-100 last:border-0"
+                            onMouseEnter={() => setHighlightedCustomerIdx(idx)}
+                            className={`w-full px-4 py-3 text-left border-b border-gray-100 last:border-0 ${idx === highlightedCustomerIdx ? 'bg-gray-100' : 'hover:bg-gray-50'}`}
                           >
                             <div className="flex items-center justify-between">
                               <span className="font-semibold text-gray-900 text-base">{customer.name}</span>
@@ -780,7 +813,7 @@ const AdminCreateOrder = ({ admin }) => {
                   className="w-full pl-9 pr-4 py-2.5 bg-gray-100 border-0 rounded-lg text-sm text-gray-900 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-gray-900/10"
                 />
                 {showProductDropdown && (
-                  <div ref={dropdownRef} className="absolute z-10 w-full mt-1 bg-white border border-gray-200 rounded-lg shadow-lg max-h-60 overflow-auto">
+                  <div ref={productDropdownRef} className="absolute z-10 w-full mt-1 bg-white border border-gray-200 rounded-lg shadow-lg max-h-60 overflow-auto">
                     {filteredProducts.map((product, idx) => (
                       <button
                         key={product._id}

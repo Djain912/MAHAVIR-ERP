@@ -20,6 +20,15 @@ import * as driverLoadService from '../services/driverLoadService';
 
 const STORAGE_KEY = 'driverLoadBuilder_state';
 
+const getISTDateInputValue = (date = new Date()) => {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).format(date);
+};
+
 export default function DriverLoadBuilder() {
   // Main state
   const [activeStep, setActiveStep] = useState('picklist'); // 'picklist', 'assign', 'build', 'summary'
@@ -76,7 +85,7 @@ export default function DriverLoadBuilder() {
   const [counterSaleSearch, setCounterSaleSearch] = useState('');
 
   // Scheduled Date - for creating loads for future dates
-  const [scheduledDate, setScheduledDate] = useState(new Date().toISOString().split('T')[0]);
+  const [scheduledDate, setScheduledDate] = useState(getISTDateInputValue());
   const [showCreateWithoutPicklist, setShowCreateWithoutPicklist] = useState(false);
 
   // Assigned Loads View (consolidated from DriverLoadManagement)
@@ -245,7 +254,7 @@ export default function DriverLoadBuilder() {
       
       if (assignedLoadsFilter === 'today') {
         // Today's loads - default (based on scheduledDate)
-        const today = new Date().toISOString().split('T')[0];
+        const today = getISTDateInputValue();
         params.scheduledDate = today;
       } else if (assignedLoadsFilter === 'scheduled') {
         // Future scheduled loads only
@@ -629,6 +638,7 @@ export default function DriverLoadBuilder() {
       await fetchAvailableCounterSales();
       
       const schedDateDisplay = new Date(scheduledDate).toLocaleDateString('en-IN', { 
+        timeZone: 'Asia/Kolkata',
         weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' 
       });
       
@@ -831,6 +841,7 @@ export default function DriverLoadBuilder() {
   const formatDate = (dateStr) => {
     if (!dateStr) return '-';
     return new Date(dateStr).toLocaleDateString('en-IN', {
+      timeZone: 'Asia/Kolkata',
       day: '2-digit',
       month: 'short',
       year: 'numeric'
@@ -1197,7 +1208,7 @@ export default function DriverLoadBuilder() {
                     type="date"
                     value={scheduledDate}
                     onChange={(e) => setScheduledDate(e.target.value)}
-                    min={new Date().toISOString().split('T')[0]}
+                    min={getISTDateInputValue()}
                     className="w-full px-3 py-2.5 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                   />
                 </div>
@@ -1757,7 +1768,7 @@ export default function DriverLoadBuilder() {
                       </td>
                       <td className="px-4 py-4 whitespace-nowrap text-sm text-slate-800">
                         {formatDate(load.scheduledDate || load.loadDate)}
-                        {load.scheduledDate && new Date(load.scheduledDate).toDateString() !== new Date().toDateString() && (
+                        {load.scheduledDate && getISTDateInputValue(new Date(load.scheduledDate)) !== getISTDateInputValue() && (
                           <span className="ml-2 px-1.5 py-0.5 bg-amber-100 text-amber-700 text-xs rounded">Future</span>
                         )}
                       </td>

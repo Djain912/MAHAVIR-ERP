@@ -5425,7 +5425,8 @@ export const getCashAllocations = async (filters = {}) => {
     .sort((a, b) => b.noteValue - a.noteValue);
   
   // ===== APPLY DENOMINATION ADJUSTMENTS =====
-  // If there are adjustments for the filtered date range, use the latest adjustment's "after" state
+  // Use the latest adjustment as the authoritative snapshot for note counts.
+  // Delta math (subtract before/add after) can drift across repeated edits.
   try {
     const adjQuery = {};
     if (filters.startDate || filters.endDate) {
@@ -5439,37 +5440,35 @@ export const getCashAllocations = async (filters = {}) => {
     }
     const latestAdj = await DenominationAdjustment.findOne(adjQuery).sort({ createdAt: -1 });
     if (latestAdj) {
-      console.log(`📊 Applying denomination adjustment (delta) from ${latestAdj.adjustedByName} at ${latestAdj.createdAt}`);
-      // Apply as a delta: subtract 'before', add 'after'
-      // This preserves denominations from OTHER sources (picklist, counter, etc.)
-      const denominationMap = {};
-      denominationBreakdown.forEach(d => {
-        denominationMap[d.noteValue] = { noteValue: d.noteValue, noteCount: d.noteCount, totalAmount: d.totalAmount };
-      });
+      console.log(`📊 Applying denomination adjustment snapshot from ${latestAdj.adjustedByName} at ${latestAdj.createdAt}`);
 
-      // Subtract the 'before' denominations
-      for (const d of (latestAdj.before.denominations || [])) {
-        if (denominationMap[d.noteValue]) {
-          denominationMap[d.noteValue].noteCount -= d.noteCount || 0;
-          denominationMap[d.noteValue].totalAmount -= d.noteValue * (d.noteCount || 0);
+      const editableNotes = [2000, 500, 200, 100, 50, 20, 10];
+      const adjustmentAfterMap = new Map(
+        (latestAdj.after?.denominations || []).map((d) => [Number(d.noteValue), Number(d.noteCount) || 0])
+      );
+      const denominationMap = new Map(
+        (denominationBreakdown || []).map((d) => [Number(d.noteValue), { ...d }])
+      );
+
+      // Override editable notes with the latest "after" snapshot exactly.
+      // If a note is missing in the snapshot, it is treated as zero.
+      for (const noteValue of editableNotes) {
+        const snapshotCount = adjustmentAfterMap.get(noteValue) || 0;
+        if (snapshotCount === 0) {
+          denominationMap.delete(noteValue);
+        } else {
+          denominationMap.set(noteValue, {
+            noteValue,
+            noteCount: snapshotCount,
+            totalAmount: noteValue * snapshotCount
+          });
         }
       }
-      totalCoins -= (latestAdj.before.coins || 0);
 
-      // Add the 'after' denominations
-      for (const d of (latestAdj.after.denominations || [])) {
-        if (!denominationMap[d.noteValue]) {
-          denominationMap[d.noteValue] = { noteValue: d.noteValue, noteCount: 0, totalAmount: 0 };
-        }
-        denominationMap[d.noteValue].noteCount += d.noteCount || 0;
-        denominationMap[d.noteValue].totalAmount += d.noteValue * (d.noteCount || 0);
-      }
-      totalCoins += (latestAdj.after.coins || 0);
-      if (totalCoins < 0) totalCoins = 0;
+      totalCoins = Math.max(0, Number(latestAdj.after?.coins) || 0);
 
-      // Rebuild sorted array, removing zeroed-out denominations
-      denominationBreakdown = Object.values(denominationMap)
-        .filter(d => d.noteCount !== 0)
+      denominationBreakdown = [...denominationMap.values()]
+        .filter(d => Number(d.noteCount) !== 0)
         .sort((a, b) => b.noteValue - a.noteValue);
     }
   } catch (adjErr) {
