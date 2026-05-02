@@ -47,6 +47,8 @@ const ChequeManagement = () => {
     status: 'Pending',
     statusDateFrom: '',
     statusDateTo: '',
+    depositedDateFrom: '',
+    depositedDateTo: '',
     bankName: '',
     customerName: '',
     driverId: '',
@@ -475,8 +477,10 @@ const ChequeManagement = () => {
     
     try {
       setLoading(true);
-      // Pass selected cheque IDs to the service
-      const selectedIds = Array.from(selectedCheques);
+      // Pass selected cheque IDs in the exact visible ERP table order.
+      const selectedIds = cheques
+        .filter((c) => selectedCheques.has(c._id))
+        .map((c) => c._id);
       await chequeService.downloadChequePDF({ ...filters, chequeIds: selectedIds });
       alert('PDF downloaded successfully');
     } catch (error) {
@@ -990,6 +994,26 @@ const ChequeManagement = () => {
               className="w-full border border-slate-200 rounded-lg px-1.5 py-0.5 text-[11px] focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
             />
           </div>
+
+          <div>
+            <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Deposited Date From</label>
+            <input
+              type="date"
+              value={filters.depositedDateFrom}
+              onChange={(e) => handleFilterChange('depositedDateFrom', e.target.value)}
+              className="w-full border border-slate-200 rounded-lg px-1.5 py-0.5 text-[11px] focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Deposited Date To</label>
+            <input
+              type="date"
+              value={filters.depositedDateTo}
+              onChange={(e) => handleFilterChange('depositedDateTo', e.target.value)}
+              className="w-full border border-slate-200 rounded-lg px-1.5 py-0.5 text-[11px] focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+            />
+          </div>
           
           <div>
             <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Bank Name</label>
@@ -1059,6 +1083,8 @@ const ChequeManagement = () => {
                 status: '',
                 statusDateFrom: '',
                 statusDateTo: '',
+                depositedDateFrom: '',
+                depositedDateTo: '',
                 bankName: '',
                 customerName: '',
                 driverId: '',

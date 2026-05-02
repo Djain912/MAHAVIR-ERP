@@ -158,18 +158,18 @@ export default function ExpenseTracking() {
     fetchDrivers();
   }, []);
 
-  // Fetch available denominations when modal opens
+  // Fetch available denominations when modal opens or date changes
   useEffect(() => {
     if (showModal) {
-      fetchAvailableDenominations();
+      fetchAvailableDenominations(formData.date);
     }
-  }, [showModal]);
+  }, [showModal, formData.date]);
 
-  const fetchAvailableDenominations = async () => {
+  const fetchAvailableDenominations = async (date = null) => {
     try {
       setLoadingDenoms(true);
-      const data = await getAvailableDenominations();
-      console.log('Available denominations:', data);
+      const data = await getAvailableDenominations(date);
+      console.log(`Available denominations for ${date || 'all time'}:`, data);
       setAvailableDenoms(data);
     } catch (error) {
       console.error('Error fetching available denominations:', error);

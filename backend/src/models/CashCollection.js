@@ -1218,9 +1218,9 @@ cashCollectionSchema.pre('save', async function(next) {
     totalExpected: (this.picklistCollection?.expectedAmount || 0) + 
                    (this.manualProductsCollection?.expectedAmount || 0) + 
                    (this.counterSalesCollection?.totalExpected || 0),
+    // ✅ FIXED: Exclude counter sales bill cancellations - they are separate section
     totalBillCancelled: (this.picklistCollection?.totalBillCancelAmount || 0) + 
-                        (this.manualProductsCollection?.totalBillCancelAmount || 0) + 
-                        (this.counterSalesCollection?.totalBillCancelAmount || 0),
+                        (this.manualProductsCollection?.totalBillCancelAmount || 0),
     totalProductsAdded: (this.picklistCollection?.totalProductsAddedAmount || 0) + 
                         (this.manualProductsCollection?.totalProductsAddedAmount || 0) + 
                         (this.counterSalesCollection?.totalProductsAddedAmount || 0),

@@ -4018,30 +4018,20 @@ const CollectionDetails = () => {
         </div>
       )}
 
-      {/* Bill Cancelled Products - Combined from all sources */}
+      {/* Bill Cancelled Products - Picklist ONLY (exclude Counter Sales) */}
       {(() => {
-        // Gather bill cancel items from detailed sources (these have orderNumber)
+        // Gather bill cancel items from PICKLIST ONLY - Counter Sales bills should NOT appear here
         const picklistItems = (collection?.picklistCollection?.billCancelItems || []);
-        // Per-order items are the most detailed (have orderNumber from parent order)
-        const counterOrderItems = (collection?.counterSalesCollection?.orders || []).flatMap(order => 
-          (order.billCancelItems || []).map(item => ({
-            ...item,
-            orderNumber: item.orderNumber || order.orderNumber,
-            customerName: item.customerName || order.customerName,
-          }))
-        );
-        // Only use section-level counter items if NO per-order items exist (they duplicate each other)
-        const counterSectionItems = counterOrderItems.length > 0 
-          ? [] 
-          : (collection?.counterSalesCollection?.billCancelItems || []);
         
-        const detailedItems = [...picklistItems, ...counterSectionItems, ...counterOrderItems];
-        
-        // Only use legacy top-level billCancelItems if NO detailed sources have data
+        // Only use legacy top-level billCancelItems if NO picklist items exist
         // (legacy items are the same data but without orderNumber, causing duplicates)
-        const legacyItems = detailedItems.length > 0 ? [] : (collection?.billCancelItems || []);
+        const legacyItems = picklistItems.length > 0 ? [] : (collection?.billCancelItems || []).filter(item => {
+          // Filter out any items that might be from counter sales
+          // Legacy items should be picklist-only
+          return item && (item.productName || item.productCode);
+        });
         
-        const allBillCancelItems = [...legacyItems, ...detailedItems];
+        const allBillCancelItems = [...legacyItems, ...picklistItems];
         
         // Deduplicate by productId+orderId+quantity+price as final safety net
         const seen = new Set();

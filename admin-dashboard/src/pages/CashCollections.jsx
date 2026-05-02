@@ -419,6 +419,285 @@ const CashCollections = () => {
     });
   };
 
+  const isSingleDayFilter = Boolean(filters.startDate && filters.endDate && filters.startDate === filters.endDate);
+
+  const getLatestApplicableAdjustment = () => {
+    if (!isSingleDayFilter) return null;
+    return Array.isArray(denomAdjustments) && denomAdjustments.length > 0 ? denomAdjustments[0] : null;
+  };
+
+  const downloadDenominationBreakdown = () => {
+    try {
+      if (!summary.denominationBreakdown || summary.denominationBreakdown.length === 0) {
+        toast.error('No denomination data available to download');
+        return;
+      }
+
+      // Build denomination data
+      const expenseKeyMap = {
+        2000: 'note2000', 500: 'note500', 200: 'note200', 100: 'note100',
+        50: 'note50', 20: 'note20', 10: 'note10'
+      };
+      const editableNotes = [2000, 500, 200, 100, 50, 20, 10];
+      const latestAdj = getLatestApplicableAdjustment();
+      const latestAfterMap = new Map(
+        (latestAdj?.after?.denominations || []).map((d) => [Number(d.noteValue), Number(d.noteCount) || 0])
+      );
+
+      const denomsByValue = new Map(
+        (summary.denominationBreakdown || []).map((d) => [Number(d.noteValue), { ...d }])
+      );
+
+      editableNotes.forEach((noteValue) => {
+        const adjustedCount = latestAfterMap.get(noteValue) || 0;
+        if (adjustedCount > 0 && !denomsByValue.has(noteValue)) {
+          denomsByValue.set(noteValue, {
+            noteValue,
+            noteCount: adjustedCount,
+            totalAmount: noteValue * adjustedCount
+          });
+        }
+      });
+
+      const denomsToRender = [...denomsByValue.values()].sort((a, b) => b.noteValue - a.noteValue);
+
+      // Generate HTML content
+      const today = new Date();
+      const dateStr = today.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+      const timeStr = today.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
+
+      let denomRows = '';
+      let totalAmount = 0;
+
+      denomsToRender.forEach((denom) => {
+        const expenseKey = expenseKeyMap[denom.noteValue];
+        const expenseCount = Number(expenseDeductions?.denominationsUsed?.[expenseKey] || 0);
+        const adjustedNetCount = latestAfterMap.has(denom.noteValue)
+          ? Number(latestAfterMap.get(denom.noteValue) || 0)
+          : null;
+        const baseCount = adjustedNetCount !== null
+          ? adjustedNetCount + expenseCount
+          : Number(denom.noteCount || 0);
+        const netCount = adjustedNetCount !== null
+          ? adjustedNetCount
+          : (baseCount - expenseCount);
+        const netAmount = netCount * denom.noteValue;
+
+        denomRows += `
+          <tr>
+            <td style="padding: 8px; border-bottom: 1px solid #e0e0e0; text-align: center; font-size: 14px;">₹${denom.noteValue}</td>
+            <td style="padding: 8px; border-bottom: 1px solid #e0e0e0; text-align: center; font-size: 14px;">${netCount}</td>
+            <td style="padding: 8px; border-bottom: 1px solid #e0e0e0; text-align: right; font-size: 14px; font-weight: bold;">₹${netAmount.toLocaleString('en-IN')}</td>
+          </tr>
+        `;
+        totalAmount += netAmount;
+      });
+
+      // Add coins if applicable
+      if (summary.totalCoins > 0) {
+        const coinsExpenseUsed = expenseDeductions?.denominationsUsed?.coins || 0;
+        const latestAdj = getLatestApplicableAdjustment();
+        const adjustedNetCoins = latestAdj?.after ? (Number(latestAdj.after.coins) || 0) : null;
+        const netCoins = adjustedNetCoins !== null
+          ? adjustedNetCoins
+          : Math.max(0, summary.totalCoins - coinsExpenseUsed);
+
+        denomRows += `
+          <tr>
+            <td style="padding: 8px; border-bottom: 1px solid #e0e0e0; text-align: center; font-size: 14px;">Coins</td>
+            <td style="padding: 8px; border-bottom: 1px solid #e0e0e0; text-align: center; font-size: 14px;">-</td>
+            <td style="padding: 8px; border-bottom: 1px solid #e0e0e0; text-align: right; font-size: 14px; font-weight: bold;">₹${netCoins.toLocaleString('en-IN')}</td>
+          </tr>
+        `;
+        totalAmount += netCoins;
+      }
+
+      const netAvailable = expenseDeductions?.netAvailable ?? summary.totalFromDenominations ?? 0;
+
+      const htmlContent = `
+        <!DOCTYPE html>
+        <html lang="en">
+        <head>
+          <meta charset="UTF-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1.0">
+          <title>Denomination Breakdown - Mahavir</title>
+          <style>
+            body {
+              font-family: Arial, sans-serif;
+              margin: 0;
+              padding: 20px;
+              background-color: #f5f5f5;
+            }
+            .container {
+              max-width: 600px;
+              margin: 0 auto;
+              background-color: white;
+              padding: 30px;
+              border: 1px solid #ddd;
+              box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            }
+            .header {
+              text-align: center;
+              margin-bottom: 30px;
+              border-bottom: 2px solid #000;
+              padding-bottom: 15px;
+            }
+            .header h1 {
+              margin: 0;
+              font-size: 24px;
+              font-weight: bold;
+              color: #000;
+              letter-spacing: 1px;
+            }
+            .header p {
+              margin: 5px 0;
+              font-size: 12px;
+              color: #666;
+            }
+            .date-time {
+              text-align: right;
+              margin-bottom: 20px;
+              font-size: 11px;
+              color: #666;
+            }
+            .title {
+              font-size: 16px;
+              font-weight: bold;
+              margin-bottom: 15px;
+              color: #000;
+              text-align: center;
+            }
+            .breakdown-table {
+              width: 100%;
+              border-collapse: collapse;
+              margin-bottom: 20px;
+            }
+            .breakdown-table th {
+              background-color: #f0f0f0;
+              border-bottom: 2px solid #000;
+              padding: 10px;
+              text-align: center;
+              font-weight: bold;
+              font-size: 13px;
+            }
+            .breakdown-table td {
+              padding: 8px;
+              border-bottom: 1px solid #e0e0e0;
+              font-size: 13px;
+            }
+            .breakdown-table tr:last-child td {
+              border-bottom: 2px solid #000;
+            }
+            .denom-value {
+              text-align: center;
+              font-weight: bold;
+            }
+            .quantity {
+              text-align: center;
+            }
+            .amount {
+              text-align: right;
+              font-weight: bold;
+            }
+            .total-section {
+              margin-top: 20px;
+              border-top: 2px solid #000;
+              padding-top: 15px;
+            }
+            .total-row {
+              display: flex;
+              justify-content: space-between;
+              align-items: center;
+              font-size: 16px;
+              font-weight: bold;
+              margin-bottom: 8px;
+            }
+            .total-label {
+              color: #000;
+            }
+            .total-amount {
+              color: #000;
+              font-size: 18px;
+            }
+            .footer {
+              margin-top: 30px;
+              padding-top: 20px;
+              border-top: 1px solid #ddd;
+              text-align: center;
+              font-size: 10px;
+              color: #999;
+            }
+            @media print {
+              body {
+                background-color: white;
+              }
+              .container {
+                box-shadow: none;
+                border: none;
+              }
+            }
+          </style>
+        </head>
+        <body>
+          <div class="container">
+            <div class="header">
+              <h1>MAHAVIR</h1>
+              <p>Denomination Breakdown Report</p>
+            </div>
+            
+            <div class="date-time">
+              <strong>${dateStr} | ${timeStr}</strong>
+            </div>
+
+            <div class="title">Cash Collection Denomination Breakdown</div>
+
+            <table class="breakdown-table">
+              <thead>
+                <tr>
+                  <th>Denomination</th>
+                  <th>Quantity (pcs)</th>
+                  <th>Total Amount</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${denomRows}
+              </tbody>
+            </table>
+
+            <div class="total-section">
+              <div class="total-row">
+                <span class="total-label">Net Available:</span>
+                <span class="total-amount">₹${netAvailable.toLocaleString('en-IN')}</span>
+              </div>
+            </div>
+
+            <div class="footer">
+              <p>This is a system-generated report from Mahavir ERP</p>
+              <p>© ${new Date().getFullYear()} Mahavir. All rights reserved.</p>
+            </div>
+          </div>
+        </body>
+        </html>
+      `;
+
+      // Create blob and download
+      const blob = new Blob([htmlContent], { type: 'text/html' });
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `denomination_breakdown_${new Date().toISOString().split('T')[0]}.html`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.URL.revokeObjectURL(url);
+
+      toast.success('Denomination breakdown downloaded successfully');
+    } catch (error) {
+      console.error('Error downloading denomination breakdown:', error);
+      toast.error('Failed to download denomination breakdown');
+    }
+  };
+
   const getStatusBadge = (item) => {
     if (item.isSegregated) {
       return <span className="px-2 py-0.5 bg-emerald-50 text-emerald-700 text-xs font-semibold border border-emerald-200 rounded-md">Allocated</span>;
@@ -459,7 +738,7 @@ const CashCollections = () => {
 
     // Prefer latest saved adjustment snapshot (net counts) when available.
     // This keeps modal baseline consistent with adjustment history.
-    const latestAdj = Array.isArray(denomAdjustments) && denomAdjustments.length > 0 ? denomAdjustments[0] : null;
+    const latestAdj = getLatestApplicableAdjustment();
     if (latestAdj?.after) {
       allNotes.forEach(n => { currentCounts[n] = 0; });
       (latestAdj.after.denominations || []).forEach((d) => {
@@ -799,8 +1078,16 @@ const CashCollections = () => {
               Net Available: <span className="font-bold">{formatCurrency(expenseDeductions?.netAvailable ?? summary.totalFromDenominations ?? 0)}</span>
               {/* Previous logic (kept commented): formatCurrency((summary.totalFromDenominations || 0) - (expenseDeductions?.totalAmount || 0)) */}
               <button
+                onClick={downloadDenominationBreakdown}
+                className="ml-2 px-2.5 py-1 bg-emerald-50 text-emerald-600 border border-emerald-200 rounded-lg text-[11px] font-semibold hover:bg-emerald-100 transition-colors flex items-center gap-1"
+                title="Download denomination breakdown"
+              >
+                <FaDownload className="text-[10px]" />
+                Download
+              </button>
+              <button
                 onClick={openDenomEditModal}
-                className="ml-2 px-2.5 py-1 bg-indigo-50 text-indigo-600 border border-indigo-200 rounded-lg text-[11px] font-semibold hover:bg-indigo-100 transition-colors flex items-center gap-1"
+                className="px-2.5 py-1 bg-indigo-50 text-indigo-600 border border-indigo-200 rounded-lg text-[11px] font-semibold hover:bg-indigo-100 transition-colors flex items-center gap-1"
                 title="Adjust denominations (swap notes, same total)"
               >
                 <FaEdit className="text-[10px]" />
@@ -815,7 +1102,7 @@ const CashCollections = () => {
                 50: 'note50', 20: 'note20', 10: 'note10'
               };
               const editableNotes = [2000, 500, 200, 100, 50, 20, 10];
-              const latestAdj = Array.isArray(denomAdjustments) && denomAdjustments.length > 0 ? denomAdjustments[0] : null;
+              const latestAdj = getLatestApplicableAdjustment();
               const latestAfterMap = new Map(
                 (latestAdj?.after?.denominations || []).map((d) => [Number(d.noteValue), Number(d.noteCount) || 0])
               );
@@ -888,7 +1175,7 @@ const CashCollections = () => {
             {summary.totalCoins > 0 && (() => {
               // Calculate coins expense deduction - denominationsUsed.coins is total amount used
               const coinsExpenseUsed = expenseDeductions?.denominationsUsed?.coins || 0;
-              const latestAdj = Array.isArray(denomAdjustments) && denomAdjustments.length > 0 ? denomAdjustments[0] : null;
+              const latestAdj = getLatestApplicableAdjustment();
               const adjustedNetCoins = latestAdj?.after ? (Number(latestAdj.after.coins) || 0) : null;
               const netCoins = adjustedNetCoins !== null
                 ? adjustedNetCoins

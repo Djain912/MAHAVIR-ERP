@@ -144,6 +144,8 @@ export const getAllCheques = async (filters = {}) => {
     amountMax,
     statusDateFrom,
     statusDateTo,
+    depositedDateFrom,
+    depositedDateTo,
     parentChequeId,
     isRecoveryCheque,
     excludeBounced,
@@ -239,6 +241,17 @@ export const getAllCheques = async (filters = {}) => {
           { clearedAt: dateRange }
         ]
       });
+    }
+  }
+
+  // Filter by deposited date (independent filter for deposited cheques)
+  if (depositedDateFrom || depositedDateTo) {
+    query.depositedAt = query.depositedAt || {};
+    if (depositedDateFrom) query.depositedAt.$gte = new Date(depositedDateFrom);
+    if (depositedDateTo) {
+      const end = new Date(depositedDateTo);
+      end.setHours(23, 59, 59, 999);
+      query.depositedAt.$lte = end;
     }
   }
 

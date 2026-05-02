@@ -87,10 +87,15 @@ export const rejectExpense = async (id, remarks) => {
 
 /**
  * Get available denominations (total cash in drawer)
- * Returns collected, used, and available denominations across all time
+ * Returns collected, used, and available denominations for a specific date or all time
+ * @param {string} date - Optional date in YYYY-MM-DD format for date-specific snapshot
  */
-export const getAvailableDenominations = async () => {
-  const response = await api.get(`/expenses/available-denominations`);
+export const getAvailableDenominations = async (date = null) => {
+  let url = `/expenses/available-denominations`;
+  if (date) {
+    url += `?startDate=${date}&endDate=${date}`; // Query denominations for that specific date
+  }
+  const response = await api.get(url);
   return response.data.data || response.data;
 };
 

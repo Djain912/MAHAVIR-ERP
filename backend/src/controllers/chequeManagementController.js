@@ -28,6 +28,8 @@ export const getAllCheques = async (req, res) => {
       amountMax: req.query.amountMax,
       statusDateFrom: req.query.statusDateFrom,
       statusDateTo: req.query.statusDateTo,
+      depositedDateFrom: req.query.depositedDateFrom,
+      depositedDateTo: req.query.depositedDateTo,
       parentChequeId: req.query.parentChequeId,
       isRecoveryCheque: req.query.isRecoveryCheque,
       excludeBounced: req.query.excludeBounced,
@@ -270,16 +272,21 @@ export const generateChequePDF = async (req, res) => {
       cheques = await ChequeManagement.find({ _id: { $in: chequeIds } })
         .populate('retailerId', 'name')
         .populate('driverId', 'name')
-        .sort({ depositDate: -1 })
         .lean();
+
+      // Keep the exact sequence received from UI selection.
+      const orderIndex = new Map(chequeIds.map((id, index) => [String(id), index]));
+      cheques.sort((a, b) => {
+        const aIdx = orderIndex.get(String(a._id));
+        const bIdx = orderIndex.get(String(b._id));
+        return (aIdx ?? Number.MAX_SAFE_INTEGER) - (bIdx ?? Number.MAX_SAFE_INTEGER);
+      });
     } else {
       const result = await chequeService.getAllCheques({ ...filters, limit: 10000 });
       cheques = result.cheques;
     }
 
-    // Segregate ICICI vs other banks
-    const iciciBankCheques = cheques.filter(c => (c.bankName || '').toUpperCase().includes('ICICI'));
-    const otherCheques     = cheques.filter(c => !(c.bankName || '').toUpperCase().includes('ICICI'));
+    // Keep ERP order as-is; do not re-group by bank.
     const totalAmount      = cheques.reduce((sum, c) => sum + (c.amount || 0), 0);
 
     // Create PDF
@@ -303,49 +310,46 @@ export const generateChequePDF = async (req, res) => {
     // ══════════════════════════════════════════════════════════════════
     // HEADER — thick border box with company name (B&W)
     // ══════════════════════════════════════════════════════════════════
-    const bannerH = 68;
-    // Outer border box
-    doc.rect(margin, 20, contentW, bannerH).lineWidth(2).stroke('#000000');
-    // Horizontal divider inside box
-    doc.moveTo(margin, 20 + 38).lineTo(margin + contentW, 20 + 38).lineWidth(0.5).stroke('#000000');
+     const bannerH = 44;
+     // Outer border box for title (smaller)
+     doc.rect(margin, 20, contentW, bannerH).lineWidth(2).stroke('#000000');
 
-    // Company name (top half of box)
-    doc.fontSize(20).font('Helvetica-Bold').fillColor('#000000')
-       .text('MAHAVIR ENTERPRISES', margin, 28, { align: 'center', width: contentW });
-
-    // Sub-title (bottom half of box)
-    doc.fontSize(10).font('Helvetica').fillColor('#000000')
-       .text('Cheque Management Report', margin, 48, { align: 'center', width: contentW });
+     // Centered company name and subtitle
+     doc.fontSize(22).font('Helvetica-Bold').fillColor('#000000')
+       .text('MAHAVIR ENTERPRISES', margin, 26, { align: 'center', width: contentW });
+     doc.fontSize(11).font('Helvetica').fillColor('#000000')
+       .text('Cheque Management Report', margin, 46, { align: 'center', width: contentW });
 
     // ══════════════════════════════════════════════════════════════════
-    // INFO BLOCK — date on left, bank details on right (below header box)
+     // INFO BLOCK — compact single line (below header box)
     // ══════════════════════════════════════════════════════════════════
     const downloadDate = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric' });
-    const infoTop = 20 + bannerH + 12;
+    const infoTop = 20 + bannerH + 8;
 
-    // Left: print date — boxed
-    doc.rect(margin, infoTop, 120, 36).lineWidth(0.5).stroke('#000000');
-    doc.fontSize(7).font('Helvetica-Bold').fillColor('#555555')
-       .text('PRINT DATE', margin + 6, infoTop + 5, { lineBreak: false });
-    doc.fontSize(11).font('Helvetica-Bold').fillColor('#000000')
-       .text(downloadDate, margin + 6, infoTop + 17, { lineBreak: false });
-
-    // Right: bank details — boxed
-    const rightColW = 260;
-    const rightColX = pageW - margin - rightColW;
-    doc.rect(rightColX, infoTop, rightColW, 36).lineWidth(0.5).stroke('#000000');
-    doc.fontSize(7).font('Helvetica-Bold').fillColor('#555555')
-       .text('BANK DETAILS', rightColX + 6, infoTop + 5, { lineBreak: false });
+    // Print date left and summary right
     doc.fontSize(9).font('Helvetica-Bold').fillColor('#000000')
-       .text('ICICI BANK  |  Fort Branch', rightColX + 6, infoTop + 17, { lineBreak: false });
-    doc.fontSize(8).font('Helvetica').fillColor('#000000')
-       .text('A/c: 037605004433', rightColX + 6, infoTop + 28, { lineBreak: false });
+      .text(`PRINT DATE: ${downloadDate}`, margin, infoTop, { width: contentW, align: 'left' });
+    doc.fontSize(9).font('Helvetica').fillColor('#000000')
+      .text(`TOTAL CHEQUES: ${cheques.length}   |   TOTAL AMOUNT: ${fmtAmt(totalAmount)}`, margin, infoTop, { width: contentW, align: 'right' });
+
+    // Bank details box (left under header)
+    const bankBoxW = 260;
+    const bankBoxH = 36;
+    const bankBoxX = margin;
+    const bankBoxY = infoTop + 16;
+    doc.rect(bankBoxX, bankBoxY, bankBoxW, bankBoxH).lineWidth(0.8).stroke('#000000');
+    doc.fontSize(8).font('Helvetica-Bold').fillColor('#555555')
+      .text('BANK DETAILS', bankBoxX + 8, bankBoxY + 6, { width: bankBoxW - 16, align: 'left' });
+    doc.fontSize(10).font('Helvetica-Bold').fillColor('#000000')
+      .text('ICICI BANK | Fort Branch', bankBoxX + 8, bankBoxY + 18, { width: bankBoxW - 16, align: 'left' });
+    doc.fontSize(9).font('Helvetica').fillColor('#000000')
+      .text('A/c: 037605004433', bankBoxX + 8, bankBoxY + 28, { width: bankBoxW - 16, align: 'left' });
 
     // Thin rule under info block
-    const dividerY = infoTop + 44;
+    const dividerY = bankBoxY + bankBoxH + 8;
     doc.moveTo(margin, dividerY).lineTo(pageW - margin, dividerY).lineWidth(0.5).stroke('#000000');
 
-    doc.y = dividerY + 10;
+     doc.y = dividerY + 6;
 
     // ══════════════════════════════════════════════════════════════════
     // TABLE HELPERS (B&W — header row is black fill, white text)
@@ -366,25 +370,19 @@ export const generateChequePDF = async (req, res) => {
       return y + 18;
     };
 
-    // Renders a group of cheques with heading, table, sub-total
-    const renderSection = (sectionCheques, sectionTitle) => {
-      if (sectionCheques.length === 0) return;
+    // Render a compact single table in the exact sequence.
+    const renderTable = (sectionCheques) => {
+      if (!sectionCheques || sectionCheques.length === 0) return;
       if (doc.y > 680) doc.addPage();
 
-      // Section heading — bordered box, no fill
-      doc.rect(margin, doc.y, contentW, 20).lineWidth(1).stroke('#000000');
-      doc.fontSize(10).font('Helvetica-Bold').fillColor('#000000')
-         .text(sectionTitle, margin + 8, doc.y + 5, { width: contentW - 16 });
-      doc.y += 24;
-
-      const rowH = 18;
+      const rowH = 16;
       let y = doc.y;
       y = drawTableHeader(y);
 
       sectionCheques.forEach((cheque, idx) => {
-        if (y > 720) {
+        if (y > 735) {
           doc.addPage();
-          y = 50;
+          y = 40;
           y = drawTableHeader(y);
         }
 
@@ -409,46 +407,22 @@ export const generateChequePDF = async (req, res) => {
       // Bottom border
       doc.moveTo(margin, y).lineTo(tableRight, y).lineWidth(1).stroke('#000000');
 
-      // Sub-total — bordered box, no fill
-      const secTotal = sectionCheques.reduce((sum, c) => sum + (c.amount || 0), 0);
-      doc.rect(margin, y + 6, contentW, 22).lineWidth(1).stroke('#000000');
-      doc.fontSize(10).font('Helvetica-Bold').fillColor('#000000')
-         .text(
-           `Total Cheques: ${sectionCheques.length}          Total Amount: ${fmtAmt(secTotal)}`,
-           margin + 8, y + 12,
-           { width: contentW - 16, align: 'right' }
-         );
-      doc.y = y + 34;
-      doc.moveDown(1);
+      doc.y = y + 6;
     };
 
-    const hasBothGroups = iciciBankCheques.length > 0 && otherCheques.length > 0;
+    renderTable(cheques);
 
-    if (hasBothGroups) {
-      renderSection(otherCheques, 'Cheque Details — Other Banks');
-
-      // Section divider — double line
-      if (doc.y > 700) doc.addPage();
-      const sepY = doc.y + 4;
-      doc.moveTo(margin, sepY).lineTo(pageW - margin, sepY).lineWidth(2).stroke('#000000');
-      doc.moveTo(margin, sepY + 4).lineTo(pageW - margin, sepY + 4).lineWidth(0.5).stroke('#000000');
-      doc.y = sepY + 14;
-
-      renderSection(iciciBankCheques, 'ICICI Bank Cheques');
-
-      // Grand total — thick-bordered box
-      if (doc.y > 730) doc.addPage();
-      doc.rect(margin, doc.y, contentW, 26).lineWidth(2).stroke('#000000');
-      doc.fontSize(12).font('Helvetica-Bold').fillColor('#000000')
-         .text(
-           `GRAND TOTAL  —  ${cheques.length} Cheques  |  ${fmtAmt(totalAmount)}`,
-           margin + 8, doc.y + 7,
-           { width: contentW - 16, align: 'center' }
-         );
-      doc.y += 34;
-    } else {
-      renderSection(cheques, 'Cheque Details');
-    }
+    // One compact total row at bottom.
+    if (doc.y > 760) doc.addPage();
+    doc.rect(margin, doc.y, contentW, 20).lineWidth(1).stroke('#000000');
+    doc.fontSize(10).font('Helvetica-Bold').fillColor('#000000')
+      .text(
+        `Total Cheques: ${cheques.length}    Total Amount: ${fmtAmt(totalAmount)}`,
+        margin + 8,
+        doc.y + 5,
+        { width: contentW - 16, align: 'right' }
+      );
+    doc.y += 24;
 
 
 
