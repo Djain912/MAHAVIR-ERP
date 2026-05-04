@@ -1544,6 +1544,82 @@ export const processBillCancellation = async (data, userId) => {
   }
 };
 
+/**
+ * Reverse a previously-processed bill cancellation.
+ * This removes any CreditLedger entries of type 'BILL_CANCELLED' matching the
+ * provided orderNumber / collectionId and removes corresponding transactions
+ * from CreditManagement.transactions. Totals are recalculated.
+ *
+ * data: { counterSaleOrderId, orderNumber, collectionId }
+ */
+export const reverseBillCancellation = async (data, userId, session = null) => {
+  try {
+    const { counterSaleOrderId, orderNumber, collectionId } = data || {};
+    if (!orderNumber && !counterSaleOrderId && !collectionId) {
+      throw new Error('orderNumber or counterSaleOrderId or collectionId required to reverse bill cancellation');
+    }
+
+    // 1) Delete matching CreditLedger entries (BILL_CANCELLED)
+    // Match common variants of bill-cancel transactionType
+    const ledgerFilter = { transactionType: { $in: ['BILL_CANCELLED', 'bill_cancelled', 'Bill Cancelled'] } };
+    if (orderNumber) ledgerFilter.invoiceNumber = orderNumber;
+    if (collectionId) ledgerFilter.collectionId = collectionId;
+    if (counterSaleOrderId) ledgerFilter.referenceId = counterSaleOrderId;
+
+    const CreditLedgerModel = CreditLedger; // alias
+    const deleteRes = await CreditLedgerModel.deleteMany(ledgerFilter);
+
+    // 2) Remove matching transactions from any CreditManagement records
+    // A bill_cancelled transaction is stored with transactionType 'bill_cancelled'
+    // and usually contains description/remarks referencing the order number.
+    const txMatch = (tx) => {
+      if (!tx) return false;
+      const ntype = normalizeTransactionType(tx.transactionType);
+      if (ntype !== 'bill_cancelled') return false;
+      if (counterSaleOrderId && String(tx.referenceId) === String(counterSaleOrderId)) return true;
+      if (orderNumber && String(tx.remarks || tx.description || '').includes(orderNumber)) return true;
+      if (collectionId && String(tx.collectionId) === String(collectionId)) return true;
+      return false;
+    };
+
+    const cms = await CreditManagement.find({ 'transactions.transactionType': { $exists: true } }).lean();
+    for (const cm of cms) {
+      const origTx = (cm.transactions || []);
+      const remaining = origTx.filter(t => !txMatch(t));
+      if (remaining.length === origTx.length) continue; // nothing to remove
+
+      // Recalculate totals from remaining transactions
+      // Recompute totals using normalized transaction types
+      const totalCreditGiven = remaining
+        .filter(t => normalizeTransactionType(t.transactionType) === 'Credit Given' || normalizeTransactionType(t.transactionType) === 'Credit Adjustment')
+        .reduce((s, t) => s + (Number(t.amount) || 0), 0);
+      const totalPaymentReceived = remaining
+        .filter(t => {
+          const nt = normalizeTransactionType(t.transactionType);
+          return nt === 'Payment Received' || nt === 'bill_cancelled';
+        })
+        .reduce((s, t) => s + (Number(t.amount) || 0), 0);
+
+      // Update the CreditManagement document
+      const up = {
+        transactions: remaining,
+        totalCreditGiven: totalCreditGiven,
+        totalPaymentReceived: totalPaymentReceived,
+        outstandingBalance: totalCreditGiven - totalPaymentReceived,
+        modifiedBy: userId
+      };
+
+      await CreditManagement.updateOne({ _id: cm._id }, { $set: up });
+    }
+
+    console.log(`♻️ Reversed bill cancellation for order=${orderNumber || counterSaleOrderId || ''} (deleted ${deleteRes.deletedCount} ledger rows)`);
+    return { success: true, deletedLedgerRows: deleteRes.deletedCount };
+  } catch (error) {
+    console.error('Error reversing bill cancellation:', error);
+    throw error;
+  }
+};
+
 export default {
   getOrCreateCreditRecord,
   addCreditTransaction,

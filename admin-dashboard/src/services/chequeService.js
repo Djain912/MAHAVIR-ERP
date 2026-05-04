@@ -19,6 +19,8 @@ export const getAllCheques = async (filters = {}) => {
     if (filters.status) params.append('status', filters.status);
     if (filters.statusDateFrom) params.append('statusDateFrom', filters.statusDateFrom);
     if (filters.statusDateTo) params.append('statusDateTo', filters.statusDateTo);
+    if (filters.depositedDateFrom) params.append('depositedDateFrom', filters.depositedDateFrom);
+    if (filters.depositedDateTo) params.append('depositedDateTo', filters.depositedDateTo);
     if (filters.bankName) params.append('bankName', filters.bankName);
     if (filters.retailerId) params.append('retailerId', filters.retailerId);
     if (filters.customerName) params.append('customerName', filters.customerName);

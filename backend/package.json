@@ -8,7 +8,10 @@
     "start": "node src/index.js",
     "dev": "nodemon --signal SIGTERM src/index.js",
     "seed": "node src/utils/seedData.js",
-    "create-indexes": "node src/scripts/createIndexes.js"
+    "create-indexes": "node src/scripts/createIndexes.js",
+    "repair-denoms": "node src/scripts/repairDenominationForDate.js",
+    "repair-denoms:apply": "node src/scripts/repairDenominationForDate.js --apply",
+    "audit-expense-denoms": "node src/scripts/auditExpenseDenominationDrift.js"
   },
   "keywords": [
     "erp",

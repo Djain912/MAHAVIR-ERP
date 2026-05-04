@@ -2513,6 +2513,23 @@ const CollectionDetails = () => {
       return;
     }
 
+    // NEW VALIDATION: When allocating to a specific invoice, ensure total allocation 
+    // doesn't exceed the invoice's remaining balance
+    if (!useCounterSaleBillSearch && selectedInvoice) {
+      const invoiceBalance = selectedInvoice.balanceAmount || 0;
+      const allocatingToThisInvoice = parseFloat(cashAmount) + parseFloat(chequeAmount);
+      
+      // Check if this allocation would overpay the invoice
+      if (allocatingToThisInvoice > invoiceBalance + 0.01) {
+        toast.error(
+          `Cannot allocate ₹${allocatingToThisInvoice.toLocaleString()} to invoice ${selectedInvoice.invoiceNumber}. ` +
+          `Invoice balance is only ₹${invoiceBalance.toLocaleString()}. ` +
+          `Remaining to collect: ₹${allocatingToThisInvoice - invoiceBalance > 0 ? (allocatingToThisInvoice - invoiceBalance).toLocaleString() : '0'}`
+        );
+        return;
+      }
+    }
+
     // Build bill reference based on selected mode
     let billReference = null;
     

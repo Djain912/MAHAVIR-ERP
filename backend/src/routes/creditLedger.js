@@ -13,7 +13,7 @@ import Retailer from '../models/Retailer.js';
 import Wholesaler from '../models/Wholesaler.js';
 import CounterSaleCustomer from '../models/CounterSaleCustomer.js';
 import PDFDocument from 'pdfkit';
-import { addCreditTransaction } from '../services/creditManagementService.js';
+import { addCreditTransaction, reverseBillCancellation } from '../services/creditManagementService.js';
 import {
   createLedgerEntry,
   getCustomerLedger,
@@ -1436,6 +1436,7 @@ router.delete('/entry/:id', async (req, res) => {
       if (cashCollection) {
         let arrayField = null;
         let matchFn = null;
+        let cashCollectionChanged = false;
 
         if (transactionType === 'CREDIT_GIVEN') {
           arrayField = 'creditAllocations';
@@ -1455,20 +1456,49 @@ router.delete('/entry/:id', async (req, res) => {
           arrayField = 'billCancelledAllocations';
           matchFn = (alloc) =>
             (alloc.orderNumber === invoiceNumber || alloc.counterSaleOrderId === invoiceNumber);
+
+          if (cashCollection.counterSalesCollection?.orders?.length) {
+            for (const order of cashCollection.counterSalesCollection.orders) {
+              order.billCancelItems = (order.billCancelItems || []).filter((item) => {
+                const itemOrderNumber = item.orderNumber || item.billNumber;
+                const itemOrderId = item.orderId?.toString?.() || String(item.orderId || '');
+                return !(itemOrderNumber === invoiceNumber || itemOrderId === invoiceNumber);
+              });
+            }
+            cashCollection.counterSalesCollection.totalBillCancelAmount = (cashCollection.counterSalesCollection.orders || [])
+              .reduce((sum, order) => sum + (Number(order.totalBillCancelAmount) || 0), 0);
+            cashCollectionChanged = true;
+          }
         }
 
         if (arrayField && cashCollection[arrayField]) {
           const idx = cashCollection[arrayField].findIndex(matchFn);
           if (idx !== -1) {
             cashCollection[arrayField].splice(idx, 1);
-            await cashCollection.save();
             console.log(`✅ Removed allocation from CashCollection.${arrayField} (collection: ${collectionId})`);
+            cashCollectionChanged = true;
           } else {
             console.warn(`⚠️ Could not find matching allocation in CashCollection.${arrayField} for entry ${id}`);
           }
         }
+
+        if (cashCollectionChanged) {
+          await cashCollection.save();
+        }
       } else {
         console.warn(`⚠️ CashCollection ${collectionId} not found for entry ${id}`);
+      }
+    }
+
+    if (transactionType === 'BILL_CANCELLED') {
+      try {
+        await reverseBillCancellation({
+          counterSaleOrderId: ledgerEntry.referenceId,
+          orderNumber: invoiceNumber,
+          collectionId
+        }, req.user?._id || null);
+      } catch (reverseErr) {
+        console.error('⚠️ Failed to reverse bill-cancel credit effects:', reverseErr.message);
       }
     }
 

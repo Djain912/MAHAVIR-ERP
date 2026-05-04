@@ -3207,6 +3207,38 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
               console.log(`🔢 Auto-generated invoice number for credit received: ${invoiceNum}`);
             }
 
+            // VALIDATION: Check if payment amount exceeds the invoice's balance
+            if (invoiceNum) {
+              const invoiceBalance = await CreditLedger.aggregate([
+                { $match: { invoiceNumber: invoiceNum } },
+                {
+                  $group: {
+                    _id: '$invoiceNumber',
+                    totalGiven: {
+                      $sum: { $cond: [{ $eq: ['$transactionType', 'CREDIT_GIVEN'] }, { $abs: '$amount' }, 0] }
+                    },
+                    totalReceived: {
+                      $sum: { $cond: [{ $in: ['$transactionType', ['CREDIT_RECEIVED', 'BILL_CANCELLED']] }, { $abs: '$amount' }, 0] }
+                    },
+                    bounceReversals: {
+                      $sum: { $cond: [{ $eq: ['$transactionType', 'CHEQUE_BOUNCE'] }, { $abs: '$amount' }, 0] }
+                    }
+                  }
+                }
+              ]);
+
+              if (invoiceBalance.length > 0) {
+                const balance = invoiceBalance[0];
+                const paid = balance.totalReceived - balance.bounceReversals;
+                const remaining = Math.max(0, balance.totalGiven - paid);
+                
+                if (totalPayment > remaining + 0.01) {
+                  console.warn(`⚠️ OVERPAYMENT DETECTED: Attempting to allocate ₹${totalPayment} to invoice ${invoiceNum} but only ₹${remaining} is due (already paid: ₹${paid}/${balance.totalGiven})`);
+                  console.warn(`⚠️ This allocation will create an overpayment of ₹${(totalPayment - remaining).toFixed(2)}`);
+                }
+              }
+            }
+
             // ── Dedup guard: skip if a CREDIT_RECEIVED entry from a counter-sale source already
             //    exists for this invoice — prevents double-counting when a counter-sale credit
             //    was already recorded via COUNTER_SALE_BIFURCATION / COUNTER_SALE_PAYMENT.
@@ -4226,6 +4258,53 @@ export const surgicalUpdateAllocation = async (collectionId, tab, allocationId, 
         }
       }
     }
+  }
+  
+  // ─── BILL CANCEL EDIT/REMOVAL ───────────────────────────────────────────
+  else if (tab === 'billCancel') {
+    // allocationId is the _id of a billCancelItems entry nested under counterSalesCollection.orders[].billCancelItems
+    const collDoc = await CashCollection.findById(collectionId);
+    if (!collDoc) throw new Error('Cash collection not found');
+
+    let found = false;
+    let targetOrder = null;
+    for (const order of collDoc.counterSalesCollection?.orders || []) {
+      const idx = (order.billCancelItems || []).findIndex(b => String(b._id) === String(allocationId));
+      if (idx >= 0) {
+        const [removed] = order.billCancelItems.splice(idx, 1);
+        order.totalBillCancelAmount = Math.max(0, (order.totalBillCancelAmount || 0) - (removed?.total || removed?.amount || 0));
+        targetOrder = order;
+        found = true;
+        break;
+      }
+    }
+
+    if (!found) throw new Error('Bill cancel item not found in collection');
+
+    // Recompute collection-level total bill cancel
+    let totalBillCancel = 0;
+    for (const o of collDoc.counterSalesCollection.orders) totalBillCancel += o.totalBillCancelAmount || 0;
+    collDoc.counterSalesCollection.totalBillCancelAmount = totalBillCancel;
+
+    // Also remove any matching top-level admin allocations
+    if (Array.isArray(collDoc.billCancelledAllocations)) {
+      collDoc.billCancelledAllocations = collDoc.billCancelledAllocations.filter(a => {
+        if (!a) return false;
+        return !(String(a.counterSaleOrderId) === String(targetOrder.counterSaleOrderId) || String(a.orderNumber) === String(targetOrder.orderNumber));
+      });
+    }
+
+    await collDoc.save();
+
+    // Reverse credit/ledger effects
+    try {
+      await creditManagementService.reverseBillCancellation({ counterSaleOrderId: targetOrder.counterSaleOrderId, orderNumber: targetOrder.orderNumber, collectionId }, updatedBy);
+      results.updated.push('billCancel (removed + credit reversal requested)');
+    } catch (err) {
+      console.error('Error reversing bill cancellation:', err);
+      results.skipped.push('credit reversal failed');
+    }
+
   }
 
   else {

@@ -438,26 +438,10 @@ const CashCollections = () => {
         2000: 'note2000', 500: 'note500', 200: 'note200', 100: 'note100',
         50: 'note50', 20: 'note20', 10: 'note10'
       };
-      const editableNotes = [2000, 500, 200, 100, 50, 20, 10];
-      const latestAdj = getLatestApplicableAdjustment();
-      const latestAfterMap = new Map(
-        (latestAdj?.after?.denominations || []).map((d) => [Number(d.noteValue), Number(d.noteCount) || 0])
-      );
 
       const denomsByValue = new Map(
         (summary.denominationBreakdown || []).map((d) => [Number(d.noteValue), { ...d }])
       );
-
-      editableNotes.forEach((noteValue) => {
-        const adjustedCount = latestAfterMap.get(noteValue) || 0;
-        if (adjustedCount > 0 && !denomsByValue.has(noteValue)) {
-          denomsByValue.set(noteValue, {
-            noteValue,
-            noteCount: adjustedCount,
-            totalAmount: noteValue * adjustedCount
-          });
-        }
-      });
 
       const denomsToRender = [...denomsByValue.values()].sort((a, b) => b.noteValue - a.noteValue);
 
@@ -472,15 +456,8 @@ const CashCollections = () => {
       denomsToRender.forEach((denom) => {
         const expenseKey = expenseKeyMap[denom.noteValue];
         const expenseCount = Number(expenseDeductions?.denominationsUsed?.[expenseKey] || 0);
-        const adjustedNetCount = latestAfterMap.has(denom.noteValue)
-          ? Number(latestAfterMap.get(denom.noteValue) || 0)
-          : null;
-        const baseCount = adjustedNetCount !== null
-          ? adjustedNetCount + expenseCount
-          : Number(denom.noteCount || 0);
-        const netCount = adjustedNetCount !== null
-          ? adjustedNetCount
-          : (baseCount - expenseCount);
+        const baseCount = Number(denom.noteCount || 0);
+        const netCount = baseCount - expenseCount;
         const netAmount = netCount * denom.noteValue;
 
         denomRows += `
@@ -496,11 +473,7 @@ const CashCollections = () => {
       // Add coins if applicable
       if (summary.totalCoins > 0) {
         const coinsExpenseUsed = expenseDeductions?.denominationsUsed?.coins || 0;
-        const latestAdj = getLatestApplicableAdjustment();
-        const adjustedNetCoins = latestAdj?.after ? (Number(latestAdj.after.coins) || 0) : null;
-        const netCoins = adjustedNetCoins !== null
-          ? adjustedNetCoins
-          : Math.max(0, summary.totalCoins - coinsExpenseUsed);
+        const netCoins = Math.max(0, summary.totalCoins - coinsExpenseUsed);
 
         denomRows += `
           <tr>
@@ -736,22 +709,8 @@ const CashCollections = () => {
       }
     }
 
-    // Prefer latest saved adjustment snapshot (net counts) when available.
-    // This keeps modal baseline consistent with adjustment history.
-    const latestAdj = getLatestApplicableAdjustment();
-    if (latestAdj?.after) {
-      allNotes.forEach(n => { currentCounts[n] = 0; });
-      (latestAdj.after.denominations || []).forEach((d) => {
-        if (currentCounts[d.noteValue] !== undefined) {
-          currentCounts[d.noteValue] = Number(d.noteCount) || 0;
-        }
-      });
-    }
-
     const coinsExpUsed = expenseDeductions?.denominationsUsed?.coins || 0;
-    const netCoins = latestAdj?.after
-      ? (Number(latestAdj.after.coins) || 0)
-      : ((summary.totalCoins || 0) - coinsExpUsed);
+    const netCoins = (summary.totalCoins || 0) - coinsExpUsed;
 
     setDenomOriginalData({ counts: { ...currentCounts }, coins: netCoins });
     setDenomEditData({ ...currentCounts });
@@ -1101,27 +1060,10 @@ const CashCollections = () => {
                 2000: 'note2000', 500: 'note500', 200: 'note200', 100: 'note100',
                 50: 'note50', 20: 'note20', 10: 'note10'
               };
-              const editableNotes = [2000, 500, 200, 100, 50, 20, 10];
-              const latestAdj = getLatestApplicableAdjustment();
-              const latestAfterMap = new Map(
-                (latestAdj?.after?.denominations || []).map((d) => [Number(d.noteValue), Number(d.noteCount) || 0])
-              );
 
               const denomsByValue = new Map(
                 (summary.denominationBreakdown || []).map((d) => [Number(d.noteValue), { ...d }])
               );
-
-              // Ensure notes from latest adjustment snapshot are represented.
-              editableNotes.forEach((noteValue) => {
-                const adjustedCount = latestAfterMap.get(noteValue) || 0;
-                if (adjustedCount > 0 && !denomsByValue.has(noteValue)) {
-                  denomsByValue.set(noteValue, {
-                    noteValue,
-                    noteCount: adjustedCount,
-                    totalAmount: noteValue * adjustedCount
-                  });
-                }
-              });
 
               // Include denominations that exist only as expense movement (e.g. returned change +1 note20).
               Object.entries(expenseKeyMap).forEach(([noteValueStr, expenseKey]) => {
@@ -1141,15 +1083,8 @@ const CashCollections = () => {
               return denomsToRender.map((denom) => {
                 const expenseKey = expenseKeyMap[denom.noteValue];
                 const expenseCount = Number(expenseDeductions?.denominationsUsed?.[expenseKey] || 0);
-                const adjustedNetCount = latestAfterMap.has(denom.noteValue)
-                  ? Number(latestAfterMap.get(denom.noteValue) || 0)
-                  : null;
-                const baseCount = adjustedNetCount !== null
-                  ? adjustedNetCount + expenseCount
-                  : Number(denom.noteCount || 0);
-                const netCount = adjustedNetCount !== null
-                  ? adjustedNetCount
-                  : (baseCount - expenseCount);
+                const baseCount = Number(denom.noteCount || 0);
+                const netCount = baseCount - expenseCount;
                 const netAmount = netCount * denom.noteValue;
                 const movementLabel = expenseCount > 0
                   ? `-${expenseCount}`
@@ -1175,14 +1110,8 @@ const CashCollections = () => {
             {summary.totalCoins > 0 && (() => {
               // Calculate coins expense deduction - denominationsUsed.coins is total amount used
               const coinsExpenseUsed = expenseDeductions?.denominationsUsed?.coins || 0;
-              const latestAdj = getLatestApplicableAdjustment();
-              const adjustedNetCoins = latestAdj?.after ? (Number(latestAdj.after.coins) || 0) : null;
-              const netCoins = adjustedNetCoins !== null
-                ? adjustedNetCoins
-                : Math.max(0, summary.totalCoins - coinsExpenseUsed);
-              const baseCoins = adjustedNetCoins !== null
-                ? (netCoins + coinsExpenseUsed)
-                : summary.totalCoins;
+              const netCoins = Math.max(0, summary.totalCoins - coinsExpenseUsed);
+              const baseCoins = summary.totalCoins;
               
               return (
                 <div className="bg-amber-50 border border-amber-200 rounded-lg px-3 py-1.5 text-center min-w-[70px]">
