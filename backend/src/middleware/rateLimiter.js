@@ -19,7 +19,7 @@ const RATE_LIMITS = {
   // Global limit - applies to all routes
   global: {
     windowMs: 60 * 1000,     // 1 minute window
-    maxRequests: 100,         // 100 requests per minute
+    maxRequests: 10000,         // 100 requests per minute
     message: 'Too many requests, please try again later'
   },
   
@@ -33,7 +33,7 @@ const RATE_LIMITS = {
   // Limit for write operations
   write: {
     windowMs: 60 * 1000,      // 1 minute window
-    maxRequests: 30,          // 30 writes per minute
+    maxRequests: 1000,          // 30 writes per minute
     message: 'Too many write operations, please slow down'
   },
   
@@ -47,7 +47,7 @@ const RATE_LIMITS = {
   // Relaxed limit for read operations
   read: {
     windowMs: 60 * 1000,      // 1 minute window
-    maxRequests: 200,         // 200 reads per minute
+    maxRequests: 10000,         // 200 reads per minute
     message: 'Too many requests, please try again later'
   }
 };

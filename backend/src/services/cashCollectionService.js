@@ -5300,6 +5300,7 @@ export const getCashAllocations = async (filters = {}) => {
     const creditReceivedCash = collection.commonCollection?.creditReceivedCash || collection.creditReceivedCash || 0;
     const counterSalesCashCommon = collection.commonCollection?.counterSalesCash || collection.counterSalesCash || 0;
     const creditRowTotal = creditReceivedCash + counterSalesCashCommon;
+    const bounceReceivedCash = collection.commonCollection?.bounceReceivedCash || collection.bounceReceivedCash || 0;
 
     // Prefer credit-specific denominations, but if they are stale/mismatched and combined
     // denominations match the row amount, use combined for consistent display.
@@ -5312,13 +5313,20 @@ export const getCashAllocations = async (filters = {}) => {
     let creditReceivedDenoms = creditReceivedIndividualDenoms;
     let creditReceivedCoins = creditReceivedIndividualCoins;
 
+    const commonTabTotalExpected = creditRowTotal + bounceReceivedCash;
+
     if (combinedDenoms.length > 0) {
       if (creditReceivedIndividualDenoms.length === 0) {
         useCombinedForCredit = true;
       } else {
         const individualMatches = Math.abs(creditIndividualTotal - creditRowTotal) <= 0.5;
-        const combinedMatches = Math.abs(combinedTotal - creditRowTotal) <= 0.5;
-        if (!individualMatches && combinedMatches) {
+        const combinedMatchesExact = Math.abs(combinedTotal - creditRowTotal) <= 0.5;
+        const combinedMatchesCommonTab = Math.abs(combinedTotal - commonTabTotalExpected) <= 0.5;
+        
+        // If individual doesn't match, or is 0, and combined matches either the row or the full tab, use combined
+        if (!individualMatches && (combinedMatchesExact || combinedMatchesCommonTab)) {
+          useCombinedForCredit = true;
+        } else if (creditIndividualTotal === 0 && (combinedMatchesExact || combinedMatchesCommonTab)) {
           useCombinedForCredit = true;
         }
       }
@@ -5362,7 +5370,7 @@ export const getCashAllocations = async (filters = {}) => {
     }
     
     // ===== SOURCE 5: BOUNCE RECEIVED CASH =====
-    const bounceReceivedCash = collection.commonCollection?.bounceReceivedCash || collection.bounceReceivedCash || 0;
+    // bounceReceivedCash is already declared above for commonTabTotalExpected
     // Fall back to combined denominations ONLY if Credit didn't already use them (avoid double-counting).
     // Also recover from stale bounce-specific denomination snapshots.
     const bounceReceivedIndividualDenoms = collection.commonCollection?.bounceReceivedCashDenominations || [];
@@ -5378,8 +5386,12 @@ export const getCashAllocations = async (filters = {}) => {
         useCombinedForBounce = true;
       } else {
         const individualMatches = Math.abs(bounceIndividualTotal - bounceReceivedCash) <= 0.5;
-        const combinedMatches = Math.abs(combinedTotal - bounceReceivedCash) <= 0.5;
-        if (!individualMatches && combinedMatches) {
+        const combinedMatchesExact = Math.abs(combinedTotal - bounceReceivedCash) <= 0.5;
+        const combinedMatchesCommonTab = typeof commonTabTotalExpected !== 'undefined' ? Math.abs(combinedTotal - commonTabTotalExpected) <= 0.5 : false;
+
+        if (!individualMatches && (combinedMatchesExact || combinedMatchesCommonTab)) {
+          useCombinedForBounce = true;
+        } else if (bounceIndividualTotal === 0 && (combinedMatchesExact || combinedMatchesCommonTab)) {
           useCombinedForBounce = true;
         }
       }

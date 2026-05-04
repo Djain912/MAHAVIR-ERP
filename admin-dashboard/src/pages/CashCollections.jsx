@@ -100,6 +100,44 @@ const CashCollections = () => {
     return denomTotal + (Number(editCashForm.coins) || 0);
   };
 
+  const buildDenominationBreakdown = (items = []) => {
+    const totals = new Map();
+    let coins = 0;
+
+    for (const item of items) {
+      for (const denom of item?.denominations || []) {
+        const noteValue = Number(denom.noteValue);
+        const noteCount = Number(denom.noteCount) || 0;
+        if (!noteValue || noteCount === 0) continue;
+
+        const current = totals.get(noteValue) || { noteValue, noteCount: 0, totalAmount: 0 };
+        current.noteCount += noteCount;
+        current.totalAmount += noteValue * noteCount;
+        totals.set(noteValue, current);
+      }
+
+      coins += Number(item?.coins) || 0;
+    }
+
+    const denominationBreakdown = [...totals.values()].sort((a, b) => b.noteValue - a.noteValue);
+    return {
+      denominationBreakdown,
+      totalCoins: coins,
+      totalFromDenominations: denominationBreakdown.reduce((sum, d) => sum + d.totalAmount, 0) + coins
+    };
+  };
+
+  const computedCashTotals = buildDenominationBreakdown(cashData);
+  const displayDenominationBreakdown = computedCashTotals.denominationBreakdown.length > 0
+    ? computedCashTotals.denominationBreakdown
+    : (summary.denominationBreakdown || []);
+  const displayTotalCoins = computedCashTotals.denominationBreakdown.length > 0
+    ? computedCashTotals.totalCoins
+    : (summary.totalCoins || 0);
+  const displayTotalFromDenominations = computedCashTotals.denominationBreakdown.length > 0
+    ? computedCashTotals.totalFromDenominations
+    : (summary.totalFromDenominations || 0);
+
   const openEditCashModal = (cash) => {
     const denoms = { 2000: 0, 500: 0, 200: 0, 100: 0, 50: 0, 20: 0, 10: 0 };
     (cash.denominations || []).forEach((d) => {
@@ -428,7 +466,7 @@ const CashCollections = () => {
 
   const downloadDenominationBreakdown = () => {
     try {
-      if (!summary.denominationBreakdown || summary.denominationBreakdown.length === 0) {
+      if (!displayDenominationBreakdown || displayDenominationBreakdown.length === 0) {
         toast.error('No denomination data available to download');
         return;
       }
@@ -440,7 +478,7 @@ const CashCollections = () => {
       };
 
       const denomsByValue = new Map(
-        (summary.denominationBreakdown || []).map((d) => [Number(d.noteValue), { ...d }])
+        (displayDenominationBreakdown || []).map((d) => [Number(d.noteValue), { ...d }])
       );
 
       const denomsToRender = [...denomsByValue.values()].sort((a, b) => b.noteValue - a.noteValue);
@@ -471,9 +509,9 @@ const CashCollections = () => {
       });
 
       // Add coins if applicable
-      if (summary.totalCoins > 0) {
+      if (displayTotalCoins > 0) {
         const coinsExpenseUsed = expenseDeductions?.denominationsUsed?.coins || 0;
-        const netCoins = Math.max(0, summary.totalCoins - coinsExpenseUsed);
+        const netCoins = Math.max(0, displayTotalCoins - coinsExpenseUsed);
 
         denomRows += `
           <tr>
@@ -485,7 +523,7 @@ const CashCollections = () => {
         totalAmount += netCoins;
       }
 
-      const netAvailable = expenseDeductions?.netAvailable ?? summary.totalFromDenominations ?? 0;
+      const netAvailable = expenseDeductions?.netAvailable ?? displayTotalFromDenominations ?? 0;
 
       const htmlContent = `
         <!DOCTYPE html>
@@ -698,8 +736,8 @@ const CashCollections = () => {
     const currentCounts = {};
     allNotes.forEach(n => { currentCounts[n] = 0; });
 
-    if (summary.denominationBreakdown) {
-      for (const d of summary.denominationBreakdown) {
+    if (displayDenominationBreakdown) {
+      for (const d of displayDenominationBreakdown) {
         // Apply expense deductions to show net counts
         // NOTE: Allow negative values (e.g., -1 pcs for ₹10 if denominations are short)
         const expenseKeyMap = { 2000: 'note2000', 500: 'note500', 200: 'note200', 100: 'note100', 50: 'note50', 20: 'note20', 10: 'note10' };
@@ -710,7 +748,7 @@ const CashCollections = () => {
     }
 
     const coinsExpUsed = expenseDeductions?.denominationsUsed?.coins || 0;
-    const netCoins = (summary.totalCoins || 0) - coinsExpUsed;
+    const netCoins = (displayTotalCoins || 0) - coinsExpUsed;
 
     setDenomOriginalData({ counts: { ...currentCounts }, coins: netCoins });
     setDenomEditData({ ...currentCounts });
@@ -996,7 +1034,7 @@ const CashCollections = () => {
         <div className="bg-white border border-slate-200 rounded-lg p-3.5 shadow-sm">
           <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Net Cash Available</div>
           <div className="text-xl font-bold text-indigo-600">
-            {formatCurrency(expenseDeductions?.netAvailable ?? summary.totalFromDenominations ?? summary.totalCashAllocated ?? 0)}
+            {formatCurrency(expenseDeductions?.netAvailable ?? displayTotalFromDenominations ?? summary.totalCashAllocated ?? 0)}
             {/* Previous logic (kept commented): formatCurrency((summary.totalCashAllocated || 0) - (expenseDeductions?.totalAmount || 0)) */}
           </div>
         </div>
@@ -1016,12 +1054,12 @@ const CashCollections = () => {
           <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1 flex items-center gap-1">
             <FaCoins className="text-amber-500" /> Coins
           </div>
-          <div className="text-xl font-bold text-slate-800">{formatCurrency(summary.totalCoins || 0)}</div>
+          <div className="text-xl font-bold text-slate-800">{formatCurrency(displayTotalCoins || 0)}</div>
         </div>
       </div>
 
       {/* Denomination Breakdown with Expense Deductions */}
-      {summary.denominationBreakdown && Array.isArray(summary.denominationBreakdown) && summary.denominationBreakdown.length > 0 && (
+      {displayDenominationBreakdown && Array.isArray(displayDenominationBreakdown) && displayDenominationBreakdown.length > 0 && (
         <div className="bg-white border border-slate-200 rounded-lg p-3.5 mb-4 shadow-sm">
           <div className="flex items-center justify-between mb-2">
             <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider flex items-center gap-1">
@@ -1034,7 +1072,7 @@ const CashCollections = () => {
               */}
             </div>
             <div className="text-xs text-slate-700 flex items-center gap-2">
-              Net Available: <span className="font-bold">{formatCurrency(expenseDeductions?.netAvailable ?? summary.totalFromDenominations ?? 0)}</span>
+              Net Available: <span className="font-bold">{formatCurrency(expenseDeductions?.netAvailable ?? displayTotalFromDenominations ?? 0)}</span>
               {/* Previous logic (kept commented): formatCurrency((summary.totalFromDenominations || 0) - (expenseDeductions?.totalAmount || 0)) */}
               <button
                 onClick={downloadDenominationBreakdown}
@@ -1062,7 +1100,7 @@ const CashCollections = () => {
               };
 
               const denomsByValue = new Map(
-                (summary.denominationBreakdown || []).map((d) => [Number(d.noteValue), { ...d }])
+                (displayDenominationBreakdown || []).map((d) => [Number(d.noteValue), { ...d }])
               );
 
               // Include denominations that exist only as expense movement (e.g. returned change +1 note20).
@@ -1107,11 +1145,11 @@ const CashCollections = () => {
                 );
               });
             })()}
-            {summary.totalCoins > 0 && (() => {
+            {displayTotalCoins > 0 && (() => {
               // Calculate coins expense deduction - denominationsUsed.coins is total amount used
               const coinsExpenseUsed = expenseDeductions?.denominationsUsed?.coins || 0;
-              const netCoins = Math.max(0, summary.totalCoins - coinsExpenseUsed);
-              const baseCoins = summary.totalCoins;
+              const netCoins = Math.max(0, displayTotalCoins - coinsExpenseUsed);
+              const baseCoins = displayTotalCoins;
               
               return (
                 <div className="bg-amber-50 border border-amber-200 rounded-lg px-3 py-1.5 text-center min-w-[70px]">
@@ -1123,7 +1161,7 @@ const CashCollections = () => {
                       <div className="text-[9px] text-red-400">-{formatCurrency(coinsExpenseUsed)}</div>
                     </>
                   ) : (
-                    <div className="text-sm font-bold text-slate-800">{formatCurrency(summary.totalCoins)}</div>
+                    <div className="text-sm font-bold text-slate-800">{formatCurrency(displayTotalCoins)}</div>
                   )}
                 </div>
               );
