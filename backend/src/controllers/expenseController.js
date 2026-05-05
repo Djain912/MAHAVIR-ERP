@@ -396,10 +396,13 @@ export const getAvailableDenominations = async (req, res) => {
     
     // Use the SAME source-of-truth aggregation as Cash Collections page
     // so Total Cash Collected / Net Available / Denomination cards never drift.
+    // Include unsegregated collections so the expense drawer snapshot matches
+    // what admin sees in Cash Collections (up-to-date counts for the selected date).
     const allocations = await getCashAllocations({
       ...(driverId ? { driverId } : {}),
       ...(startDate ? { startDate } : {}),
-      ...(endDate ? { endDate } : {})
+      ...(endDate ? { endDate } : {} ),
+      includeUnsegregated: true
     });
 
     const allocationSummary = allocations?.summary || {};

@@ -387,7 +387,11 @@ export default function DriverCollectionsManagement() {
           <div className="bg-white border border-slate-200 rounded-lg p-3.5 shadow-sm hover:shadow-md transition-shadow">
             <div className="text-[11px] text-rose-600 font-semibold mb-1 uppercase tracking-wider">Cancelled</div>
             <div className="text-xl font-bold text-rose-500">
-              ₹{filteredCollections.reduce((sum, c) => sum + (c.picklistCollection?.totalBillCancelAmount || 0), 0).toLocaleString()}
+              ₹{filteredCollections.reduce((sum, c) => {
+                const picklistCancel = c.picklistCollection?.totalBillCancelAmount || 0;
+                const counterCancel = c.counterSalesCollection?.totalBillCancelAmount || 0;
+                return sum + picklistCancel + counterCancel;
+              }, 0).toLocaleString()}
             </div>
           </div>
         </div>
@@ -498,21 +502,44 @@ export default function DriverCollectionsManagement() {
                         ₹{(collection.picklistCollection?.creditAmount || 0).toLocaleString()}
                       </td>
                       <td className="px-3 py-2.5 whitespace-nowrap text-[13px]">
-                        {(collection.picklistCollection?.billCancelItems?.length > 0) ? (
+                        {((collection.picklistCollection?.billCancelItems?.length > 0) || (collection.counterSalesCollection?.billCancelItems?.length > 0)) ? (
                           <div className="group relative text-right">
                             <span className="text-rose-600 font-medium cursor-help tabular-nums">
-                              ₹{(collection.picklistCollection?.totalBillCancelAmount || 0).toLocaleString()}
-                              <span className="text-[10px] ml-1 text-rose-400">({collection.picklistCollection?.billCancelItems?.length})</span>
+                              ₹{((collection.picklistCollection?.totalBillCancelAmount || 0) + (collection.counterSalesCollection?.totalBillCancelAmount || 0)).toLocaleString()}
+                              <span className="text-[10px] ml-1 text-rose-400">
+                                ({(collection.picklistCollection?.billCancelItems?.length || 0) + (collection.counterSalesCollection?.billCancelItems?.length || 0)})
+                              </span>
                             </span>
                             {/* Tooltip with details */}
-                            <div className="hidden group-hover:block absolute z-10 bg-white border border-slate-200 p-3 left-0 top-full mt-1 min-w-[220px] rounded-lg" style={{boxShadow: '0 10px 25px rgba(0,0,0,0.12)'}}>
+                            <div className="hidden group-hover:block absolute z-10 bg-white border border-slate-200 p-3 left-0 top-full mt-1 min-w-[280px] rounded-lg" style={{boxShadow: '0 10px 25px rgba(0,0,0,0.12)'}}>
                               <div className="text-[12px] font-bold text-rose-600 mb-2">Cancelled Products</div>
-                              {collection.picklistCollection?.billCancelItems?.map((item, idx) => (
-                                <div key={idx} className="text-[11px] text-slate-700 mb-1.5 border-b border-slate-100 pb-1.5">
-                                  <div className="font-medium">{item.productName}</div>
+                              {/* Picklist Bill Cancels */}
+                              {(collection.picklistCollection?.billCancelItems || [])
+                                .filter(item => !item.orderId) // Only picklist items
+                                .map((item, idx) => (
+                                  <div key={`picklist-${idx}`} className="text-[11px] text-slate-700 mb-1.5 border-b border-slate-100 pb-1.5">
+                                    <div className="font-medium">{item.productName}</div>
+                                    <div className="text-slate-500">Qty: {item.quantity} × ₹{item.price || ((item.total && item.quantity) ? (item.total / item.quantity).toFixed(2) : 0)} = ₹{item.total || (item.quantity || 0) * (item.price || 0)}</div>
+                                  </div>
+                                ))
+                              }
+                              {/* Counter Sales Bill Cancels - with (CS) marker */}
+                              {(collection.counterSalesCollection?.billCancelItems || []).map((item, idx) => (
+                                <div key={`counter-${idx}`} className="text-[11px] text-slate-700 mb-1.5 border-b border-slate-100 pb-1.5 bg-blue-50 p-1.5 rounded">
+                                  <div className="font-medium text-blue-700">{item.productName} <span className="text-xs font-bold text-blue-600">(CS)</span></div>
                                   <div className="text-slate-500">Qty: {item.quantity} × ₹{item.price || ((item.total && item.quantity) ? (item.total / item.quantity).toFixed(2) : 0)} = ₹{item.total || (item.quantity || 0) * (item.price || 0)}</div>
                                 </div>
                               ))}
+                              {/* Root-level counter sales items (if any stored at root with orderId) */}
+                              {(collection.picklistCollection?.billCancelItems || [])
+                                .filter(item => item.orderId) // Counter sales items stored in picklist
+                                .map((item, idx) => (
+                                  <div key={`root-${idx}`} className="text-[11px] text-slate-700 mb-1.5 border-b border-slate-100 pb-1.5 bg-blue-50 p-1.5 rounded">
+                                    <div className="font-medium text-blue-700">{item.productName} <span className="text-xs font-bold text-blue-600">(CS)</span></div>
+                                    <div className="text-slate-500">Qty: {item.quantity} × ₹{item.price || ((item.total && item.quantity) ? (item.total / item.quantity).toFixed(2) : 0)} = ₹{item.total || (item.quantity || 0) * (item.price || 0)}</div>
+                                  </div>
+                                ))
+                              }
                             </div>
                           </div>
                         ) : (

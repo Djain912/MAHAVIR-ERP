@@ -1350,21 +1350,93 @@ const CollectionDetails = () => {
   };
 
   const getPicklistBillCancelAmount = () => {
-    const stored = Number(collection?.picklistCollection?.totalBillCancelAmount ?? collection?.picklistCollection?.billCancelAmount ?? 0);
-    if (stored !== 0) return stored;
+    const counterSaleSignatures = new Set([
+      ...((collection?.counterSalesCollection?.billCancelItems || []) || []),
+      ...((collection?.billCancelledAllocations || []) || [])
+    ].map((item) => {
+      const amount = Number(item?.total ?? item?.cancelledAmount ?? ((item?.quantity || 0) * (item?.price || 0))) || 0;
+      const quantity = Number(item?.quantity || 0) || 0;
+      const name = String(item?.productName || item?.name || item?.orderNumber || item?.billNumber || '').trim().toLowerCase();
+      return `${name}|${quantity}|${amount.toFixed(2)}`;
+    }));
 
-    const picklistItemsTotal = (collection?.picklistCollection?.billCancelItems || []).reduce(
-      (sum, item) => sum + (item.total || ((item.quantity || 0) * (item.price || 0))),
-      0
-    );
+    const isCounterSaleSignature = (item) => {
+      const amount = Number(item?.total ?? item?.cancelledAmount ?? ((item?.quantity || 0) * (item?.price || 0))) || 0;
+      const quantity = Number(item?.quantity || 0) || 0;
+      const name = String(item?.productName || item?.name || item?.orderNumber || item?.billNumber || '').trim().toLowerCase();
+      return counterSaleSignatures.has(`${name}|${quantity}|${amount.toFixed(2)}`);
+    };
+
+    // Filter out items that belong to counter sales orders or are explicitly marked as counter-sale sourced.
+    const picklistItemsTotal = (collection?.picklistCollection?.billCancelItems || [])
+      .filter(item => !isCounterSalesBillCancel(item) && !isCounterSaleSignature(item))
+      .reduce(
+        (sum, item) => sum + (item.total || ((item.quantity || 0) * (item.price || 0))),
+        0
+      );
     if (picklistItemsTotal !== 0) return picklistItemsTotal;
 
     // Legacy fallback for old records where items were kept only at root.
-    const legacyTopLevelTotal = (collection?.billCancelItems || []).reduce(
-      (sum, item) => sum + (item.total || ((item.quantity || 0) * (item.price || 0))),
-      0
-    );
+    // Also filter out counter sales items
+    const legacyTopLevelTotal = (collection?.billCancelItems || [])
+      .filter(item => !isCounterSalesBillCancel(item) && !isCounterSaleSignature(item))
+      .reduce(
+        (sum, item) => sum + (item.total || ((item.quantity || 0) * (item.price || 0))),
+        0
+      );
     return legacyTopLevelTotal;
+  };
+
+  const getCounterSalesBillCancelAmount = () => {
+    // Sum all bill cancel items from ALL counter sales orders
+    const orders = collection?.counterSalesCollection?.orders || [];
+    const fromOrders = orders.reduce((orderSum, order) => {
+      const orderBillCancelTotal = (order.billCancelItems || []).reduce(
+        (sum, item) => sum + (item.total || ((item.quantity || 0) * (item.price || 0))),
+        0
+      );
+      return orderSum + orderBillCancelTotal;
+    }, 0);
+    
+    // Also check if any root-level billCancelItems have orderId (counter sales items stored at root)
+    const fromRootLevel = (collection?.billCancelItems || [])
+      .filter(item => item.orderId) // Only counter sales items (have orderId)
+      .reduce(
+        (sum, item) => sum + (item.total || ((item.quantity || 0) * (item.price || 0))),
+        0
+      );
+    
+    // Also check picklist collection's billCancelItems for counter sales items
+    const fromPicklistCollection = (collection?.picklistCollection?.billCancelItems || [])
+      .filter(item => item.orderId) // Only counter sales items (have orderId)
+      .reduce(
+        (sum, item) => sum + (item.total || ((item.quantity || 0) * (item.price || 0))),
+        0
+      );
+    
+    return fromOrders + fromRootLevel + fromPicklistCollection;
+  };
+
+  // Helper to check if a bill cancel item is from counter sales.
+  const isCounterSalesBillCancel = (item) => {
+    const source = String(item?.source || item?.origin || '').toUpperCase();
+    const customerType = String(item?.customerType || '').toLowerCase();
+    const billNumber = String(item?.billNumber || item?.orderNumber || '').toUpperCase();
+    const loadNumber = String(item?.loadNumber || '').toUpperCase();
+
+    return !!item?.orderId ||
+      source.includes('COUNTER_SALE') ||
+      customerType === 'counter sale' ||
+      billNumber.startsWith('CS-') ||
+      loadNumber === 'COUNTER SALE';
+  };
+
+  // Helper to get display label for bill cancel item
+  const getBillCancelLabel = (item) => {
+    if (isCounterSalesBillCancel(item)) {
+      return ` (CS)`; // Counter Sales marker
+    }
+    return '';
   };
 
   const normalizeBillCancelItems = (items = []) => {
@@ -4038,14 +4110,32 @@ const CollectionDetails = () => {
       {/* Bill Cancelled Products - Picklist ONLY (exclude Counter Sales) */}
       {(() => {
         // Gather bill cancel items from PICKLIST ONLY - Counter Sales bills should NOT appear here
-        const picklistItems = (collection?.picklistCollection?.billCancelItems || []);
+        const counterSaleSignatures = new Set([
+          ...((collection?.counterSalesCollection?.billCancelItems || []) || []),
+          ...((collection?.billCancelledAllocations || []) || [])
+        ].map((item) => {
+          const amount = Number(item?.total ?? item?.cancelledAmount ?? ((item?.quantity || 0) * (item?.price || 0))) || 0;
+          const quantity = Number(item?.quantity || 0) || 0;
+          const name = String(item?.productName || item?.name || item?.orderNumber || item?.billNumber || '').trim().toLowerCase();
+          return `${name}|${quantity}|${amount.toFixed(2)}`;
+        }));
+
+        const isCounterSaleSignature = (item) => {
+          const amount = Number(item?.total ?? item?.cancelledAmount ?? ((item?.quantity || 0) * (item?.price || 0))) || 0;
+          const quantity = Number(item?.quantity || 0) || 0;
+          const name = String(item?.productName || item?.name || item?.orderNumber || item?.billNumber || '').trim().toLowerCase();
+          return counterSaleSignatures.has(`${name}|${quantity}|${amount.toFixed(2)}`);
+        };
+
+        const picklistItems = (collection?.picklistCollection?.billCancelItems || [])
+          .filter(item => !isCounterSalesBillCancel(item) && !isCounterSaleSignature(item)); // Exclude counter sales items
         
         // Only use legacy top-level billCancelItems if NO picklist items exist
         // (legacy items are the same data but without orderNumber, causing duplicates)
         const legacyItems = picklistItems.length > 0 ? [] : (collection?.billCancelItems || []).filter(item => {
           // Filter out any items that might be from counter sales
-          // Legacy items should be picklist-only
-          return item && (item.productName || item.productCode);
+          // Legacy items should be picklist-only (no orderId)
+          return item && (item.productName || item.productCode) && !isCounterSalesBillCancel(item) && !isCounterSaleSignature(item);
         });
         
         const allBillCancelItems = [...legacyItems, ...picklistItems];
@@ -4062,13 +4152,13 @@ const CollectionDetails = () => {
         if (uniqueItems.length === 0) return null;
         
         const totalAmount = uniqueItems.reduce((sum, item) => sum + (item.total || (item.quantity || 0) * (item.price || 0)), 0);
-        
+
         return (
           <div className="mb-3 bg-white border border-slate-200 rounded-lg shadow-sm overflow-hidden">
             <div className="bg-slate-800 text-white px-3 py-1.5 text-xs font-bold flex justify-between items-center">
-              <span>🚫 BILL CANCELLED PRODUCTS</span>
+              <span>🚫 BILL CANCELLED PRODUCTS (Picklist)</span>
               <span className="bg-white text-slate-700 px-2 py-0.5 rounded text-xs font-bold">
-                Total: {formatCurrency(collection?.totalBillCancelAmount || totalAmount)}
+                Total: {formatCurrency(totalAmount)}
               </span>
             </div>
             <div className="p-2">
@@ -4099,7 +4189,7 @@ const CollectionDetails = () => {
                   <tr className="bg-slate-100 font-bold">
                     <td colSpan="5" className="p-1.5 text-right text-slate-600">Grand Total:</td>
                     <td className="p-1.5 text-right text-slate-800">
-                      {formatCurrency(collection?.totalBillCancelAmount || totalAmount)}
+                      {formatCurrency(getPicklistBillCancelAmount())}
                     </td>
                   </tr>
                 </tfoot>
@@ -4199,9 +4289,48 @@ const CollectionDetails = () => {
             <div className="mb-3 pb-3 border-b border-slate-200">
               <div className="flex justify-between items-center mb-2">
                 <span className="text-xs font-bold text-slate-700 bg-slate-200 px-2 py-0.5 rounded">🛒 COUNTER SALES</span>
-                <span className="text-xs text-slate-500 font-bold">
-                  Total: {formatCurrency(collection.counterSalesCollection.expectedAmount || collection.counterSalesCollection.totalExpected || 0)}
-                </span>
+                <div className="flex gap-4 items-center">
+                  <span className="text-xs text-slate-500 font-bold">
+                    Total: {formatCurrency(collection.counterSalesCollection.expectedAmount || collection.counterSalesCollection.totalExpected || 0)}
+                  </span>
+                </div>
+              </div>
+              
+              {/* Counter Sales Breakdown Grid */}
+              <div className="grid grid-cols-5 gap-2 text-xs mb-2">
+                <div className="bg-slate-50 rounded p-1.5 text-center">
+                  <div className="text-slate-400 text-[10px]">Cash</div>
+                  <div className="font-bold text-slate-700">{formatCurrency(collection.counterSalesCollection.totalCashCollected || 0)}</div>
+                </div>
+                <div className="bg-slate-50 rounded p-1.5 text-center">
+                  <div className="text-slate-400 text-[10px]">Cheque</div>
+                  <div className="font-bold text-slate-700">{formatCurrency(collection.counterSalesCollection.totalChequeCollected || 0)}</div>
+                </div>
+                <div className="bg-slate-50 rounded p-1.5 text-center">
+                  <div className="text-slate-400 text-[10px]">Credit</div>
+                  <div className="font-bold text-slate-700">{formatCurrency(collection.counterSalesCollection.totalCreditGiven || 0)}</div>
+                </div>
+                <div className="bg-slate-50 rounded p-1.5 text-center">
+                  <div className="text-slate-400 text-[10px]">Bill Cancel</div>
+                  <div className="font-bold text-slate-700">{formatCurrency(getCounterSalesBillCancelAmount())}</div>
+                </div>
+                {(() => {
+                  const expected = collection.counterSalesCollection.expectedAmount || 0;
+                  const cash = collection.counterSalesCollection.totalCashCollected || 0;
+                  const cheque = collection.counterSalesCollection.totalChequeCollected || 0;
+                  const credit = collection.counterSalesCollection.totalCreditGiven || 0;
+                  // NOTE: Counter sales bill cancels are EXCLUDED from variance calculation
+                  // They represent items that were not sold, so they reduce the expected amount
+                  const calculatedVariance = expected - (cash + cheque + credit);
+                  return (
+                    <div className={`rounded p-1.5 text-center ${calculatedVariance > 0 ? 'bg-red-50' : calculatedVariance < 0 ? 'bg-green-50' : 'bg-slate-50'}`}>
+                      <div className="text-slate-400 text-[10px]">Variance</div>
+                      <div className={`font-bold ${calculatedVariance > 0 ? 'text-red-700' : calculatedVariance < 0 ? 'text-green-700' : 'text-slate-500'}`}>
+                        {formatCurrency(Math.abs(calculatedVariance))}
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
               
               {/* Counter Sales Bills List */}
@@ -4233,7 +4362,8 @@ const CollectionDetails = () => {
                         
                         {/* Bill Items - Expandable */}
                         {isExpanded && (
-                          <div className="bg-white">
+                          <div className="bg-white space-y-2 p-2 border-t border-slate-200">
+                            {/* Bill Regular Items */}
                             {order.items && order.items.length > 0 ? (
                               <table className="w-full text-xs">
                                 <thead>
@@ -4267,6 +4397,38 @@ const CollectionDetails = () => {
                               <div className="p-3 text-center">
                                 <div className="text-xs text-slate-400">Bill Amount: {formatCurrency(orderTotal)}</div>
                                 <div className="text-[10px] text-slate-300 mt-1">Item details not available for this bill</div>
+                              </div>
+                            )}
+                            
+                            {/* Bill Cancelled Items for this Order */}
+                            {order.billCancelItems && order.billCancelItems.length > 0 && (
+                              <div className="border-t pt-2">
+                                <div className="text-xs font-bold text-red-600 mb-1">🚫 Cancelled Items:</div>
+                                <table className="w-full text-xs">
+                                  <thead>
+                                    <tr className="bg-red-50 border-b border-red-200">
+                                      <th className="text-left p-1 text-[10px] font-semibold text-red-600 uppercase">#</th>
+                                      <th className="text-left p-1 text-[10px] font-semibold text-red-600 uppercase">Product</th>
+                                      <th className="text-right p-1 text-[10px] font-semibold text-red-600 uppercase">Qty</th>
+                                      <th className="text-right p-1 text-[10px] font-semibold text-red-600 uppercase">Price</th>
+                                      <th className="text-right p-1 text-[10px] font-semibold text-red-600 uppercase">Total</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody>
+                                    {order.billCancelItems.map((item, itemIdx) => (
+                                      <tr key={itemIdx} className="border-b border-red-100 bg-blue-50">
+                                        <td className="p-1 text-red-600">{itemIdx + 1}</td>
+                                        <td className="p-1 text-red-700 font-semibold">
+                                          {item.productName || item.name || '-'}
+                                          <span className="ml-1.5 text-xs font-bold text-blue-600">(CS)</span>
+                                        </td>
+                                        <td className="p-1 text-right text-red-600">{item.quantity || 0}</td>
+                                        <td className="p-1 text-right text-red-600">{formatCurrency(item.pricePerUnit || item.price || 0)}</td>
+                                        <td className="p-1 text-right font-bold text-red-700">{formatCurrency((item.quantity || 0) * (item.pricePerUnit || item.price || 0))}</td>
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
                               </div>
                             )}
                           </div>

@@ -1262,6 +1262,21 @@ export const updateCashCollection = async (collectionId, updateData) => {
   if (picklistCollection) {
     console.log('📝 Updating picklistCollection:', JSON.stringify(picklistCollection, null, 2));
     console.log('📝 Picklist billCancelItems received:', picklistCollection.billCancelItems?.length || 0, 'items');
+
+    const normalizedPicklistBillCancelItems = Array.isArray(picklistCollection.billCancelItems)
+      ? picklistCollection.billCancelItems.map((item) => {
+          const normalizedSource = String(item?.source || item?.origin || '').toUpperCase();
+          const looksCounterSale = !!item?.orderId || !!item?.counterSaleOrderId ||
+            normalizedSource.includes('COUNTER_SALE') ||
+            String(item?.billNumber || item?.orderNumber || '').toUpperCase().startsWith('CS-');
+
+          return {
+            ...item,
+            source: looksCounterSale ? (item?.source || 'COUNTER_SALE_BILL_CANCEL') : (item?.source || 'PICKLIST_BILL_CANCEL'),
+            origin: looksCounterSale ? (item?.origin || 'COUNTER_SALE_BILL_CANCEL') : (item?.origin || 'PICKLIST_BILL_CANCEL')
+          };
+        })
+      : picklistCollection.billCancelItems;
     
     // CRITICAL: Set flag to skip pre-save middleware recalculation
     // When admin edits source details, we don't want the pre-save hook to overwrite with recalculated values
@@ -1279,7 +1294,7 @@ export const updateCashCollection = async (collectionId, updateData) => {
     
     // Explicitly set billCancelItems if provided
     if (picklistCollection.billCancelItems !== undefined) {
-      collection.picklistCollection.billCancelItems = picklistCollection.billCancelItems;
+      collection.picklistCollection.billCancelItems = normalizedPicklistBillCancelItems;
       console.log('📝 Set picklistCollection.billCancelItems:', collection.picklistCollection.billCancelItems?.length || 0, 'items');
 
       const incomingHasBillCancelTotal =
@@ -1542,7 +1557,18 @@ export const updateCashCollection = async (collectionId, updateData) => {
     const mergedBillCancelItems = [
       ...(collection.picklistCollection?.billCancelItems || []),
       ...(collection.counterSalesCollection?.billCancelItems || [])
-    ];
+    ].map((item) => {
+      const normalizedSource = String(item?.source || item?.origin || '').toUpperCase();
+      const looksCounterSale = !!item?.orderId || !!item?.counterSaleOrderId ||
+        normalizedSource.includes('COUNTER_SALE') ||
+        String(item?.billNumber || item?.orderNumber || '').toUpperCase().startsWith('CS-');
+
+      return {
+        ...item,
+        source: looksCounterSale ? (item?.source || 'COUNTER_SALE_BILL_CANCEL') : (item?.source || 'PICKLIST_BILL_CANCEL'),
+        origin: looksCounterSale ? (item?.origin || 'COUNTER_SALE_BILL_CANCEL') : (item?.origin || 'PICKLIST_BILL_CANCEL')
+      };
+    });
 
     collection.billCancelItems = mergedBillCancelItems;
     collection.totalBillCancelAmount = mergedBillCancelItems.reduce(
@@ -2354,7 +2380,15 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
 
   // ✅ BILL CANCELLED ALLOCATIONS (Counter Sales)
   if (details.billCancelledAllocations !== undefined) {
-    updateData.billCancelledAllocations = details.billCancelledAllocations;
+    const normalizedBillCancelledAllocations = (details.billCancelledAllocations || []).map((item) => ({
+      ...item,
+      orderId: item?.orderId || item?.counterSaleOrderId || undefined,
+      source: item?.source || 'COUNTER_SALE_BILL_CANCEL',
+      origin: item?.origin || 'COUNTER_SALE_BILL_CANCEL',
+      section: item?.section || 'counterSales'
+    }));
+
+    updateData.billCancelledAllocations = normalizedBillCancelledAllocations;
     
     // CRITICAL FIX: Also map to counterSalesCollection.billCancelItems for stock restoration
     // Ensure the nested object exists first
@@ -2362,7 +2396,7 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
       updateData.counterSalesCollection = collection.counterSalesCollection || {};
     }
     // Directly set billCancelItems on the nested object
-    updateData.counterSalesCollection.billCancelItems = details.billCancelledAllocations;
+    updateData.counterSalesCollection.billCancelItems = normalizedBillCancelledAllocations;
     
     // CRITICAL FIX: Reset the billCancelStockProcessed flag so new/updated items trigger stock update
     updateData.billCancelStockProcessed = false;
@@ -2376,8 +2410,8 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
     // CRITICAL FIX: Also reset counterSaleBillCancelProcessed flag so counter sale bill cancels are recalculated on edit
     updateData.counterSaleBillCancelProcessed = false;
     
-    console.log(`🚫 Saving ${details.billCancelledAllocations.length} bill cancelled allocations`);
-    console.log(`🚫 DEBUG - billCancelItems to save:`, JSON.stringify(details.billCancelledAllocations, null, 2));
+    console.log(`🚫 Saving ${normalizedBillCancelledAllocations.length} bill cancelled allocations`);
+    console.log(`🚫 DEBUG - billCancelItems to save:`, JSON.stringify(normalizedBillCancelledAllocations, null, 2));
   }
 
   // ✅ SEGREGATION STATUS - Auto-calculate based on bifurcation
@@ -4961,26 +4995,37 @@ export const getCreditCollections = async (filters = {}) => {
  * @returns {Object} - { summary, items }
  */
 export const getCashAllocations = async (filters = {}) => {
-  const { driverId, startDate, endDate } = filters;
-  
-  const query = {
-    // Show normal settled collections + cash received via Credit Management/Party-wise Ledger
-    $or: [
-      { segregationStatus: 'Fully Segregated' },
-      { isCreditPaymentCollection: true }
-    ]
-  };
-  
+  const { driverId, startDate, endDate, includeUnsegregated = false } = filters;
+
+  // By default, only use fully segregated collections + credit-payment collections
+  // For the expense available-denominations view we sometimes need to include
+  // unsegregated/submitted collections (admin wants up-to-date drawer snapshot),
+  // so callers can opt-in via `includeUnsegregated: true`.
+  let query = {};
+
+  if (!includeUnsegregated) {
+    query = {
+      $or: [
+        { segregationStatus: 'Fully Segregated' },
+        { isCreditPaymentCollection: true }
+      ]
+    };
+  }
+
   if (driverId) {
-    // Credit-payment collections are admin/manual entries and should not be tied to driver filters.
-    query.$and = [
-      {
-        $or: [
-          { isCreditPaymentCollection: true, _id: null },
-          { isCreditPaymentCollection: { $ne: true }, driverId }
-        ]
-      }
-    ];
+    if (includeUnsegregated) {
+      query.driverId = driverId;
+    } else {
+      // Credit-payment collections are admin/manual entries and should not be tied to driver filters.
+      query.$and = [
+        {
+          $or: [
+            { isCreditPaymentCollection: true, _id: null },
+            { isCreditPaymentCollection: { $ne: true }, driverId }
+          ]
+        }
+      ];
+    }
   }
   
   if (startDate || endDate) {
@@ -5516,53 +5561,82 @@ export const getCashAllocations = async (filters = {}) => {
     .sort((a, b) => b.noteValue - a.noteValue);
   
   // ===== APPLY DENOMINATION ADJUSTMENTS =====
-  // Use the latest adjustment as the authoritative snapshot for note counts.
-  // Delta math (subtract before/add after) can drift across repeated edits.
+  // For ALL-TIME queries, use the latest adjustment as the authoritative snapshot.
+  // For DATE-FILTERED queries, apply daily deltas to prevent inflating collections.
   try {
-    const adjQuery = {};
-    if (filters.startDate || filters.endDate) {
-      adjQuery.adjustmentDate = {};
+    const isDateFiltered = filters.startDate || filters.endDate;
+
+    if (!isDateFiltered) {
+      const latestAdj = await DenominationAdjustment.findOne({}).sort({ createdAt: -1 });
+      if (latestAdj) {
+        console.log('📊 Applying ALL-TIME denomination adjustment snapshot');
+
+        const editableNotes = [2000, 500, 200, 100, 50, 20, 10];
+        const adjustmentAfterMap = new Map(
+          (latestAdj.after?.denominations || []).map((d) => [Number(d.noteValue), Number(d.noteCount) || 0])
+        );
+        const denominationMap = new Map(
+          (denominationBreakdown || []).map((d) => [Number(d.noteValue), { ...d }])
+        );
+
+        for (const noteValue of editableNotes) {
+          const snapshotCount = adjustmentAfterMap.get(noteValue) || 0;
+          if (snapshotCount === 0) {
+            denominationMap.delete(noteValue);
+          } else {
+            denominationMap.set(noteValue, {
+              noteValue,
+              noteCount: snapshotCount,
+              totalAmount: noteValue * snapshotCount
+            });
+          }
+        }
+        denominationBreakdown = Array.from(denominationMap.values()).sort((a, b) => b.noteValue - a.noteValue);
+      }
+    } else {
+      const adjQuery = { adjustmentDate: {} };
       if (filters.startDate) adjQuery.adjustmentDate.$gte = new Date(filters.startDate);
       if (filters.endDate) {
         const endD = new Date(filters.endDate);
         endD.setHours(23, 59, 59, 999);
         adjQuery.adjustmentDate.$lte = endD;
       }
-    }
-    const latestAdj = await DenominationAdjustment.findOne(adjQuery).sort({ createdAt: -1 });
-    if (latestAdj) {
-      console.log(`📊 Applying denomination adjustment snapshot from ${latestAdj.adjustedByName} at ${latestAdj.createdAt}`);
+      if (!filters.startDate && !filters.endDate) delete adjQuery.adjustmentDate;
 
-      const editableNotes = [2000, 500, 200, 100, 50, 20, 10];
-      const adjustmentAfterMap = new Map(
-        (latestAdj.after?.denominations || []).map((d) => [Number(d.noteValue), Number(d.noteCount) || 0])
-      );
-      const denominationMap = new Map(
-        (denominationBreakdown || []).map((d) => [Number(d.noteValue), { ...d }])
-      );
+      const adjustments = await DenominationAdjustment.find(adjQuery).sort({ createdAt: 1 });
+      if (adjustments.length > 0) {
+        console.log('📊 Applying ' + adjustments.length + ' adjustment DELTAS');
+        const denominationMap = new Map(
+          (denominationBreakdown || []).map((d) => [Number(d.noteValue), { ...d }])
+        );
 
-      // Override editable notes with the latest "after" snapshot exactly.
-      // If a note is missing in the snapshot, it is treated as zero.
-      for (const noteValue of editableNotes) {
-        const snapshotCount = adjustmentAfterMap.get(noteValue) || 0;
-        if (snapshotCount === 0) {
-          denominationMap.delete(noteValue);
-        } else {
-          denominationMap.set(noteValue, {
-            noteValue,
-            noteCount: snapshotCount,
-            totalAmount: noteValue * snapshotCount
-          });
+        const editableNotes = [2000, 500, 200, 100, 50, 20, 10];
+        for (const adj of adjustments) {
+          const beforeMap = new Map((adj.before?.denominations || []).map(d => [Number(d.noteValue), Number(d.noteCount) || 0]));
+          const afterMap = new Map((adj.after?.denominations || []).map(d => [Number(d.noteValue), Number(d.noteCount) || 0]));
+
+          for (const noteValue of editableNotes) {
+            const beforeCount = beforeMap.get(noteValue) || 0;
+            const afterCount = afterMap.get(noteValue) || 0;
+            const delta = afterCount - beforeCount;
+
+            if (delta !== 0) {
+              const current = denominationMap.get(noteValue) || { noteValue, noteCount: 0, totalAmount: 0 };
+              current.noteCount = Math.max(0, current.noteCount + delta);
+              current.totalAmount = current.noteCount * noteValue;
+              if (current.noteCount > 0) {
+                denominationMap.set(noteValue, current);
+              } else {
+                denominationMap.delete(noteValue);
+              }
+            }
+          }
         }
+        denominationBreakdown = Array.from(denominationMap.values()).sort((a, b) => b.noteValue - a.noteValue);
       }
-
-      totalCoins = Math.max(0, Number(latestAdj.after?.coins) || 0);
-
-      denominationBreakdown = [...denominationMap.values()]
-        .filter(d => Number(d.noteCount) !== 0)
-        .sort((a, b) => b.noteValue - a.noteValue);
     }
   } catch (adjErr) {
+    console.error('⚠️ Error applying denomination adjustments:', adjErr.message);
     console.error('⚠️ Error applying denomination adjustments:', adjErr.message);
   }
   
