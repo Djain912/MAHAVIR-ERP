@@ -396,19 +396,14 @@ export const getAvailableDenominations = async (req, res) => {
     
     // Use the SAME source-of-truth aggregation as Cash Collections page
     // so Total Cash Collected / Net Available / Denomination cards never drift.
-    // Include unsegregated collections so the expense drawer snapshot matches
-    // what admin sees in Cash Collections (up-to-date counts for the selected date).
     const allocations = await getCashAllocations({
       ...(driverId ? { driverId } : {}),
       ...(startDate ? { startDate } : {}),
-      ...(endDate ? { endDate } : {} ),
-      includeUnsegregated: true
+      ...(endDate ? { endDate } : {})
     });
 
     const allocationSummary = allocations?.summary || {};
-    const allocationDenoms = Array.isArray(allocationSummary.denominationBreakdown)
-      ? allocationSummary.denominationBreakdown
-      : [];
+    const rawItems = allocations?.items || [];
 
     const noteValueToKey = {
       2000: 'note2000',
@@ -420,11 +415,16 @@ export const getAvailableDenominations = async (req, res) => {
       10: 'note10'
     };
 
-    for (const denom of allocationDenoms) {
-      const key = noteValueToKey[Number(denom.noteValue)];
-      if (key) collected[key] = Number(denom.noteCount) || 0;
+    // Calculate raw collected exactly like the Cash Collections frontend to ensure no divergence
+    for (const item of rawItems) {
+      for (const denom of item.denominations || []) {
+        const key = noteValueToKey[Number(denom.noteValue)];
+        if (key) collected[key] += Number(denom.noteCount) || 0;
+      }
+      totalCoinsCollected += Number(item.coins) || 0;
     }
-    totalCoinsCollected = Number(allocationSummary.totalCoins) || 0;
+
+    // Still use backend's actual aggregated amount as source-of-truth total
     const actualTotalCollected = Number(allocationSummary.totalCashAllocated) || 0;
 
     console.log(`📊 Cash source totals${startDate || endDate ? ` (filtered: ${startDate || 'any'} to ${endDate || 'any'})` : ' (ALL TIME)'}: collected=₹${actualTotalCollected}, items=${allocationSummary.totalItems || 0}`);
