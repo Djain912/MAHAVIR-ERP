@@ -1260,6 +1260,9 @@ export default function CashCollectionScreenV2({ route, navigation }) {
             quantity: qty,
             price: itemPrice,
             total: itemTotal,
+            orderId: item.orderId || null,
+            orderNumber: item.orderNumber || '',
+            customerName: item.customerName || '',
           };
         }),
         totalBillCancelAmount: grandTotals.totalCancelled,

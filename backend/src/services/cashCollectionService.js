@@ -1196,6 +1196,11 @@ export const updateCashCollection = async (collectionId, updateData) => {
     throw new Error('Verified collections cannot be updated');
   }
 
+  // SAVE PREVIOUS STATE FOR REVERSAL LOGIC
+  // We must capture this BEFORE any mutations occur so we can accurately reverse them if needed.
+  const oldCounterSaleBillCancelItems = collection.counterSalesCollection?.billCancelItems ? 
+    JSON.parse(JSON.stringify(collection.counterSalesCollection.billCancelItems)) : [];
+
   const { denominations, expectedCash, notes, coins, totalCash, commonCollection, picklistCollection, counterSalesCollection, recalculateGrandTotals, expectedCollection, denominationType, salesQtyOverrides } = updateData;
 
   console.log('🔵 Destructured values:', {
@@ -1262,21 +1267,6 @@ export const updateCashCollection = async (collectionId, updateData) => {
   if (picklistCollection) {
     console.log('📝 Updating picklistCollection:', JSON.stringify(picklistCollection, null, 2));
     console.log('📝 Picklist billCancelItems received:', picklistCollection.billCancelItems?.length || 0, 'items');
-
-    const normalizedPicklistBillCancelItems = Array.isArray(picklistCollection.billCancelItems)
-      ? picklistCollection.billCancelItems.map((item) => {
-          const normalizedSource = String(item?.source || item?.origin || '').toUpperCase();
-          const looksCounterSale = !!item?.orderId || !!item?.counterSaleOrderId ||
-            normalizedSource.includes('COUNTER_SALE') ||
-            String(item?.billNumber || item?.orderNumber || '').toUpperCase().startsWith('CS-');
-
-          return {
-            ...item,
-            source: looksCounterSale ? (item?.source || 'COUNTER_SALE_BILL_CANCEL') : (item?.source || 'PICKLIST_BILL_CANCEL'),
-            origin: looksCounterSale ? (item?.origin || 'COUNTER_SALE_BILL_CANCEL') : (item?.origin || 'PICKLIST_BILL_CANCEL')
-          };
-        })
-      : picklistCollection.billCancelItems;
     
     // CRITICAL: Set flag to skip pre-save middleware recalculation
     // When admin edits source details, we don't want the pre-save hook to overwrite with recalculated values
@@ -1294,7 +1284,7 @@ export const updateCashCollection = async (collectionId, updateData) => {
     
     // Explicitly set billCancelItems if provided
     if (picklistCollection.billCancelItems !== undefined) {
-      collection.picklistCollection.billCancelItems = normalizedPicklistBillCancelItems;
+      collection.picklistCollection.billCancelItems = picklistCollection.billCancelItems;
       console.log('📝 Set picklistCollection.billCancelItems:', collection.picklistCollection.billCancelItems?.length || 0, 'items');
 
       const incomingHasBillCancelTotal =
@@ -1557,18 +1547,7 @@ export const updateCashCollection = async (collectionId, updateData) => {
     const mergedBillCancelItems = [
       ...(collection.picklistCollection?.billCancelItems || []),
       ...(collection.counterSalesCollection?.billCancelItems || [])
-    ].map((item) => {
-      const normalizedSource = String(item?.source || item?.origin || '').toUpperCase();
-      const looksCounterSale = !!item?.orderId || !!item?.counterSaleOrderId ||
-        normalizedSource.includes('COUNTER_SALE') ||
-        String(item?.billNumber || item?.orderNumber || '').toUpperCase().startsWith('CS-');
-
-      return {
-        ...item,
-        source: looksCounterSale ? (item?.source || 'COUNTER_SALE_BILL_CANCEL') : (item?.source || 'PICKLIST_BILL_CANCEL'),
-        origin: looksCounterSale ? (item?.origin || 'COUNTER_SALE_BILL_CANCEL') : (item?.origin || 'PICKLIST_BILL_CANCEL')
-      };
-    });
+    ];
 
     collection.billCancelItems = mergedBillCancelItems;
     collection.totalBillCancelAmount = mergedBillCancelItems.reduce(
@@ -1589,6 +1568,103 @@ export const updateCashCollection = async (collectionId, updateData) => {
       collection.markModified('crateBillCancelProcessed');
       collection.markModified('crateBillCancelCount');
       console.log('📝 Reset crate bill-cancel recalculation flags after bill-cancel item edits');
+    }
+
+    // Auto-revert counter sale bill cancels if they were previously processed and are now being edited
+    if (hasEditedCounterItems && collection.counterSaleBillCancelProcessed) {
+      console.log('🔄 Counter sale bill cancels edited. Reverting previous processing...');
+      const cancelsByOrder = {};
+      for (const item of oldCounterSaleBillCancelItems) {
+        if (item.orderId) {
+          if (!cancelsByOrder[item.orderId]) cancelsByOrder[item.orderId] = [];
+          cancelsByOrder[item.orderId].push(item);
+        }
+      }
+      
+      const CounterSaleOrder = (await import('../models/CounterSaleOrder.js')).default;
+      const creditManagementService = await import('./creditManagementService.js');
+      const CreditLedger = (await import('../models/CreditLedger.js')).default;
+
+      for (const [orderId, items] of Object.entries(cancelsByOrder)) {
+        try {
+          const order = await CounterSaleOrder.findById(orderId);
+          if (order) {
+            const totalCancelAmount = items.reduce((sum, item) => sum + ((parseFloat(item.quantity) || 0) * (parseFloat(item.price) || 0)), 0);
+            order.totalAmount = (order.totalAmount || 0) + totalCancelAmount;
+            
+            // Revert status if it was fully cancelled
+            if (order.status === 'Cancelled') {
+              order.status = 'Delivered';
+            }
+            
+            // Re-evaluate payment status
+            const paidSoFar = (order.paymentDetails || []).reduce((sum, p) => sum + (parseFloat(p.amount) || 0), 0);
+            if (paidSoFar >= order.totalAmount && order.totalAmount > 0) {
+              order.paymentStatus = 'Paid';
+            } else if (paidSoFar > 0) {
+              order.paymentStatus = 'Partial';
+            } else {
+              order.paymentStatus = 'Credited';
+            }
+            
+            order.notes = `${order.notes || ''}\n[Auto] Reverted previous bill cancellation (₹${totalCancelAmount}) due to edit on ${new Date().toISOString().split('T')[0]}`;
+            await order.save();
+
+            // Reverse CreditManagement
+            await creditManagementService.reverseBillCancellation({
+              counterSaleOrderId: orderId,
+              orderNumber: order.orderNumber,
+              collectionId: collection._id
+            }, null).catch(e => console.warn(`⚠️ CM reverse failed for ${orderId}:`, e.message));
+          }
+        } catch (err) {
+          console.error(`❌ Error reverting order ${orderId}:`, err.message);
+        }
+      }
+
+      // Delete the CreditLedger entries generated by the previous run
+      await CreditLedger.deleteMany({
+        collectionId: collection._id,
+        transactionType: 'BILL_CANCELLED',
+        source: 'COUNTER_SALE'
+      });
+
+      // Reverse inventory additions
+      try {
+        const counterSaleRemoveByProductId = new Map();
+        for (const item of oldCounterSaleBillCancelItems) {
+          const isSpecialItem = /(crate|crt)|\bepc\b|rgb.*bot/i.test(item.productName || item.productCode || '');
+          if (item.productId && item.quantity > 0 && !isSpecialItem) {
+            const pid = item.productId.toString();
+            if (!counterSaleRemoveByProductId.has(pid)) {
+              counterSaleRemoveByProductId.set(pid, { qty: 0 });
+            }
+            counterSaleRemoveByProductId.get(pid).qty += item.quantity;
+          }
+        }
+        
+        if (counterSaleRemoveByProductId.size > 0) {
+          const Product = (await import('../models/Product.js')).default;
+          const { subtractBoxesPieces, extractPackSize } = await import('./stockService.js');
+          const csProductDocs = await Product.find({ _id: { $in: [...counterSaleRemoveByProductId.keys()] } });
+          
+          await Promise.all(csProductDocs.map(async (product) => {
+            const { qty: removeQty } = counterSaleRemoveByProductId.get(product._id.toString());
+            const previousQty = product.quantity || 0;
+            const packSize = extractPackSize(product.packSize);
+            const newQty = subtractBoxesPieces(previousQty, removeQty, packSize);
+            product.quantity = newQty;
+            await product.save();
+            console.log(`  🔄 Reverted floor stock: subtracted ${removeQty} (Pack: ${packSize}) → ${previousQty} → ${newQty}`);
+          }));
+        }
+      } catch (invError) {
+        console.error('❌ Error reverting inventory for counter sale bill cancels:', invError.message);
+      }
+
+      collection.counterSaleBillCancelProcessed = false;
+      collection.markModified('counterSaleBillCancelProcessed');
+      console.log('✅ Reverted previous counter sale bill cancels and reset processed flag.');
     }
   }
 
@@ -1797,6 +1873,8 @@ export const updateCashCollection = async (collectionId, updateData) => {
         
         console.log(`  📋 Order ${order.orderNumber}: Cancelling ₹${totalCancelAmount}`);
         
+        // Capture ORIGINAL paymentStatus before we modify it
+        const originalPaymentStatus = order.paymentStatus;
         const previousAmount = order.totalAmount || 0;
         const newAmount = Math.max(0, previousAmount - totalCancelAmount);
         
@@ -1815,8 +1893,8 @@ export const updateCashCollection = async (collectionId, updateData) => {
         
         await order.save();
         
-        // Update Credit Ledger if order was on credit
-        if (order.paymentStatus === 'Credited' || order.paymentStatus === 'Partial') {
+        // Update Credit Ledger if order was originally on credit
+        if (originalPaymentStatus === 'Credited' || originalPaymentStatus === 'Partial') {
           // Create a BILL_CANCELLED entry to reduce credit (use createLedgerEntry so runningBalance is computed correctly)
           try {
             await createLedgerEntry({
@@ -2380,15 +2458,7 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
 
   // ✅ BILL CANCELLED ALLOCATIONS (Counter Sales)
   if (details.billCancelledAllocations !== undefined) {
-    const normalizedBillCancelledAllocations = (details.billCancelledAllocations || []).map((item) => ({
-      ...item,
-      orderId: item?.orderId || item?.counterSaleOrderId || undefined,
-      source: item?.source || 'COUNTER_SALE_BILL_CANCEL',
-      origin: item?.origin || 'COUNTER_SALE_BILL_CANCEL',
-      section: item?.section || 'counterSales'
-    }));
-
-    updateData.billCancelledAllocations = normalizedBillCancelledAllocations;
+    updateData.billCancelledAllocations = details.billCancelledAllocations;
     
     // CRITICAL FIX: Also map to counterSalesCollection.billCancelItems for stock restoration
     // Ensure the nested object exists first
@@ -2396,7 +2466,7 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
       updateData.counterSalesCollection = collection.counterSalesCollection || {};
     }
     // Directly set billCancelItems on the nested object
-    updateData.counterSalesCollection.billCancelItems = normalizedBillCancelledAllocations;
+    updateData.counterSalesCollection.billCancelItems = details.billCancelledAllocations;
     
     // CRITICAL FIX: Reset the billCancelStockProcessed flag so new/updated items trigger stock update
     updateData.billCancelStockProcessed = false;
@@ -2410,8 +2480,8 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
     // CRITICAL FIX: Also reset counterSaleBillCancelProcessed flag so counter sale bill cancels are recalculated on edit
     updateData.counterSaleBillCancelProcessed = false;
     
-    console.log(`🚫 Saving ${normalizedBillCancelledAllocations.length} bill cancelled allocations`);
-    console.log(`🚫 DEBUG - billCancelItems to save:`, JSON.stringify(normalizedBillCancelledAllocations, null, 2));
+    console.log(`🚫 Saving ${details.billCancelledAllocations.length} bill cancelled allocations`);
+    console.log(`🚫 DEBUG - billCancelItems to save:`, JSON.stringify(details.billCancelledAllocations, null, 2));
   }
 
   // ✅ SEGREGATION STATUS - Auto-calculate based on bifurcation
@@ -2833,6 +2903,8 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
           
           console.log(`  📋 Order ${order.orderNumber}: Cancelling ₹${totalCancelAmount}`);
           
+          // Capture ORIGINAL paymentStatus before we modify it
+          const originalPaymentStatus = order.paymentStatus;
           const previousAmount = order.totalAmount || 0;
           const newAmount = Math.max(0, previousAmount - totalCancelAmount);
           
@@ -2864,8 +2936,8 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
           
           await order.save();
           
-          // Update Credit Ledger if order was on credit
-          if (order.paymentStatus === 'Credited' || order.paymentStatus === 'Partial') {
+          // Update Credit Ledger if order was originally on credit
+          if (originalPaymentStatus === 'Credited' || originalPaymentStatus === 'Partial') {
             // Create a BILL_CANCELLED entry to reduce credit (use createLedgerEntry so runningBalance is computed correctly)
             try {
               await createLedgerEntry({
@@ -4376,6 +4448,102 @@ export const deleteCashCollection = async (collectionId) => {
     console.log(`↩️ Reset DriverLoad ${collection.driverLoadId} → Pending (collection deleted)`);
   }
 
+  // Reverse Counter Sale Bill Cancels if they were processed
+  if (collection.counterSaleBillCancelProcessed) {
+    console.log('🔄 Reverting counter sale bill cancels due to settlement deletion...');
+    const oldCancelItems = collection.counterSalesCollection?.billCancelItems || [];
+    const cancelsByOrder = {};
+    for (const item of oldCancelItems) {
+      if (item.orderId) {
+        if (!cancelsByOrder[item.orderId]) cancelsByOrder[item.orderId] = [];
+        cancelsByOrder[item.orderId].push(item);
+      }
+    }
+    
+    const CounterSaleOrder = (await import('../models/CounterSaleOrder.js')).default;
+    const creditManagementService = await import('./creditManagementService.js');
+    const CreditLedger = (await import('../models/CreditLedger.js')).default;
+
+    for (const [orderId, items] of Object.entries(cancelsByOrder)) {
+      try {
+        const order = await CounterSaleOrder.findById(orderId);
+        if (order) {
+          const totalCancelAmount = items.reduce((sum, item) => sum + ((parseFloat(item.quantity) || 0) * (parseFloat(item.price) || 0)), 0);
+          order.totalAmount = (order.totalAmount || 0) + totalCancelAmount;
+          
+          // Revert status if it was fully cancelled
+          if (order.status === 'Cancelled') {
+            order.status = 'Delivered';
+          }
+          
+          // Re-evaluate payment status
+          const paidSoFar = (order.paymentDetails || []).reduce((sum, p) => sum + (parseFloat(p.amount) || 0), 0);
+          if (paidSoFar >= order.totalAmount && order.totalAmount > 0) {
+            order.paymentStatus = 'Paid';
+          } else if (paidSoFar > 0) {
+            order.paymentStatus = 'Partial';
+          } else {
+            order.paymentStatus = 'Credited';
+          }
+          
+          order.notes = `${order.notes || ''}\n[Auto] Reverted previous bill cancellation (₹${totalCancelAmount}) due to settlement deletion on ${new Date().toISOString().split('T')[0]}`;
+          await order.save();
+
+          // Reverse CreditManagement
+          await creditManagementService.reverseBillCancellation({
+            counterSaleOrderId: orderId,
+            orderNumber: order.orderNumber,
+            collectionId: collection._id
+          }, null).catch(e => console.warn(`⚠️ CM reverse failed for ${orderId}:`, e.message));
+        }
+      } catch (err) {
+        console.error(`❌ Error reverting order ${orderId}:`, err.message);
+      }
+    }
+
+    // Delete the CreditLedger entries
+    await CreditLedger.deleteMany({
+      collectionId: collection._id,
+      transactionType: 'BILL_CANCELLED',
+      source: 'COUNTER_SALE'
+    });
+
+    // Reverse inventory additions
+    try {
+      const counterSaleRemoveByProductId = new Map();
+      for (const item of oldCancelItems) {
+        const isSpecialItem = /(crate|crt)|\bepc\b|rgb.*bot/i.test(item.productName || item.productCode || '');
+        if (item.productId && item.quantity > 0 && !isSpecialItem) {
+          const pid = item.productId.toString();
+          if (!counterSaleRemoveByProductId.has(pid)) {
+            counterSaleRemoveByProductId.set(pid, { qty: 0 });
+          }
+          counterSaleRemoveByProductId.get(pid).qty += item.quantity;
+        }
+      }
+      
+      if (counterSaleRemoveByProductId.size > 0) {
+        const Product = (await import('../models/Product.js')).default;
+        const { subtractBoxesPieces, extractPackSize } = await import('./stockService.js');
+        const csProductDocs = await Product.find({ _id: { $in: [...counterSaleRemoveByProductId.keys()] } });
+        
+        await Promise.all(csProductDocs.map(async (product) => {
+          const { qty: removeQty } = counterSaleRemoveByProductId.get(product._id.toString());
+          const previousQty = product.quantity || 0;
+          const packSize = extractPackSize(product.packSize);
+          const newQty = subtractBoxesPieces(previousQty, removeQty, packSize);
+          product.quantity = newQty;
+          await product.save();
+          console.log(`  🔄 Reverted floor stock: subtracted ${removeQty} (Pack: ${packSize}) → ${previousQty} → ${newQty}`);
+        }));
+      }
+    } catch (invError) {
+      console.error('❌ Error reverting inventory for counter sale bill cancels:', invError.message);
+    }
+    
+    console.log('✅ Reverted previous counter sale bill cancels completely due to deletion.');
+  }
+
   await CashCollection.findByIdAndDelete(collectionId);
 
   return { message: 'Cash collection deleted successfully. Driver can re-submit.' };
@@ -5561,82 +5729,53 @@ export const getCashAllocations = async (filters = {}) => {
     .sort((a, b) => b.noteValue - a.noteValue);
   
   // ===== APPLY DENOMINATION ADJUSTMENTS =====
-  // For ALL-TIME queries, use the latest adjustment as the authoritative snapshot.
-  // For DATE-FILTERED queries, apply daily deltas to prevent inflating collections.
+  // Use the latest adjustment as the authoritative snapshot for note counts.
+  // Delta math (subtract before/add after) can drift across repeated edits.
   try {
-    const isDateFiltered = filters.startDate || filters.endDate;
-
-    if (!isDateFiltered) {
-      const latestAdj = await DenominationAdjustment.findOne({}).sort({ createdAt: -1 });
-      if (latestAdj) {
-        console.log('📊 Applying ALL-TIME denomination adjustment snapshot');
-
-        const editableNotes = [2000, 500, 200, 100, 50, 20, 10];
-        const adjustmentAfterMap = new Map(
-          (latestAdj.after?.denominations || []).map((d) => [Number(d.noteValue), Number(d.noteCount) || 0])
-        );
-        const denominationMap = new Map(
-          (denominationBreakdown || []).map((d) => [Number(d.noteValue), { ...d }])
-        );
-
-        for (const noteValue of editableNotes) {
-          const snapshotCount = adjustmentAfterMap.get(noteValue) || 0;
-          if (snapshotCount === 0) {
-            denominationMap.delete(noteValue);
-          } else {
-            denominationMap.set(noteValue, {
-              noteValue,
-              noteCount: snapshotCount,
-              totalAmount: noteValue * snapshotCount
-            });
-          }
-        }
-        denominationBreakdown = Array.from(denominationMap.values()).sort((a, b) => b.noteValue - a.noteValue);
-      }
-    } else {
-      const adjQuery = { adjustmentDate: {} };
+    const adjQuery = {};
+    if (filters.startDate || filters.endDate) {
+      adjQuery.adjustmentDate = {};
       if (filters.startDate) adjQuery.adjustmentDate.$gte = new Date(filters.startDate);
       if (filters.endDate) {
         const endD = new Date(filters.endDate);
         endD.setHours(23, 59, 59, 999);
         adjQuery.adjustmentDate.$lte = endD;
       }
-      if (!filters.startDate && !filters.endDate) delete adjQuery.adjustmentDate;
+    }
+    const latestAdj = await DenominationAdjustment.findOne(adjQuery).sort({ createdAt: -1 });
+    if (latestAdj) {
+      console.log(`📊 Applying denomination adjustment snapshot from ${latestAdj.adjustedByName} at ${latestAdj.createdAt}`);
 
-      const adjustments = await DenominationAdjustment.find(adjQuery).sort({ createdAt: 1 });
-      if (adjustments.length > 0) {
-        console.log('📊 Applying ' + adjustments.length + ' adjustment DELTAS');
-        const denominationMap = new Map(
-          (denominationBreakdown || []).map((d) => [Number(d.noteValue), { ...d }])
-        );
+      const editableNotes = [2000, 500, 200, 100, 50, 20, 10];
+      const adjustmentAfterMap = new Map(
+        (latestAdj.after?.denominations || []).map((d) => [Number(d.noteValue), Number(d.noteCount) || 0])
+      );
+      const denominationMap = new Map(
+        (denominationBreakdown || []).map((d) => [Number(d.noteValue), { ...d }])
+      );
 
-        const editableNotes = [2000, 500, 200, 100, 50, 20, 10];
-        for (const adj of adjustments) {
-          const beforeMap = new Map((adj.before?.denominations || []).map(d => [Number(d.noteValue), Number(d.noteCount) || 0]));
-          const afterMap = new Map((adj.after?.denominations || []).map(d => [Number(d.noteValue), Number(d.noteCount) || 0]));
-
-          for (const noteValue of editableNotes) {
-            const beforeCount = beforeMap.get(noteValue) || 0;
-            const afterCount = afterMap.get(noteValue) || 0;
-            const delta = afterCount - beforeCount;
-
-            if (delta !== 0) {
-              const current = denominationMap.get(noteValue) || { noteValue, noteCount: 0, totalAmount: 0 };
-              current.noteCount = Math.max(0, current.noteCount + delta);
-              current.totalAmount = current.noteCount * noteValue;
-              if (current.noteCount > 0) {
-                denominationMap.set(noteValue, current);
-              } else {
-                denominationMap.delete(noteValue);
-              }
-            }
-          }
+      // Override editable notes with the latest "after" snapshot exactly.
+      // If a note is missing in the snapshot, it is treated as zero.
+      for (const noteValue of editableNotes) {
+        const snapshotCount = adjustmentAfterMap.get(noteValue) || 0;
+        if (snapshotCount === 0) {
+          denominationMap.delete(noteValue);
+        } else {
+          denominationMap.set(noteValue, {
+            noteValue,
+            noteCount: snapshotCount,
+            totalAmount: noteValue * snapshotCount
+          });
         }
-        denominationBreakdown = Array.from(denominationMap.values()).sort((a, b) => b.noteValue - a.noteValue);
       }
+
+      totalCoins = Math.max(0, Number(latestAdj.after?.coins) || 0);
+
+      denominationBreakdown = [...denominationMap.values()]
+        .filter(d => Number(d.noteCount) !== 0)
+        .sort((a, b) => b.noteValue - a.noteValue);
     }
   } catch (adjErr) {
-    console.error('⚠️ Error applying denomination adjustments:', adjErr.message);
     console.error('⚠️ Error applying denomination adjustments:', adjErr.message);
   }
   

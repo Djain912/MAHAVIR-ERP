@@ -1398,6 +1398,13 @@ const CollectionDetails = () => {
       return orderSum + orderBillCancelTotal;
     }, 0);
     
+    // Check section-level counterSalesCollection.billCancelItems (driver app stores items here)
+    const fromSectionLevel = (collection?.counterSalesCollection?.billCancelItems || [])
+      .reduce(
+        (sum, item) => sum + (item.total || ((item.quantity || 0) * (item.price || 0))),
+        0
+      );
+    
     // Also check if any root-level billCancelItems have orderId (counter sales items stored at root)
     const fromRootLevel = (collection?.billCancelItems || [])
       .filter(item => item.orderId) // Only counter sales items (have orderId)
@@ -1414,7 +1421,17 @@ const CollectionDetails = () => {
         0
       );
     
-    return fromOrders + fromRootLevel + fromPicklistCollection;
+    // Use max of fromOrders vs fromSectionLevel to avoid double-counting
+    // (they represent the same data stored in different locations)
+    const counterTotal = Math.max(fromOrders, fromSectionLevel);
+
+    // FIX: The backend always syncs counterSalesCollection.billCancelItems → root billCancelItems.
+    // Adding fromRootLevel on top of counterTotal DOUBLE-COUNTS (e.g. ₹4,620 + ₹4,620 = ₹9,240).
+    // Only fall back to root/picklist when neither section-level nor order-level data exists.
+    if (counterTotal > 0) {
+      return counterTotal;
+    }
+    return fromRootLevel + fromPicklistCollection;
   };
 
   // Helper to check if a bill cancel item is from counter sales.
@@ -3065,7 +3082,10 @@ const CollectionDetails = () => {
               productName: item.productName,
               quantity: parseFloat(item.quantity) || 0,
               price: parseFloat(item.price) || 0,
-              total: (parseFloat(item.quantity) || 0) * (parseFloat(item.price) || 0)
+              total: (parseFloat(item.quantity) || 0) * (parseFloat(item.price) || 0),
+              orderId: item.orderId || undefined,
+              orderNumber: item.orderNumber || '',
+              customerName: item.customerName || ''
             })),
           // Recalculate picklist variance: Expected - (BillCancel + Cash + Cheque + Credit + DailyExpense)
           variance: picklistVariance
@@ -3103,7 +3123,10 @@ const CollectionDetails = () => {
               productName: item.productName,
               quantity: parseFloat(item.quantity) || 0,
               price: parseFloat(item.price) || 0,
-              total: (parseFloat(item.quantity) || 0) * (parseFloat(item.price) || 0)
+              total: (parseFloat(item.quantity) || 0) * (parseFloat(item.price) || 0),
+              orderId: item.orderId || undefined,
+              orderNumber: item.orderNumber || '',
+              customerName: item.customerName || ''
             })),
           // Legacy fields for backward compat
           totalCashCollected: counterSalesCash,
@@ -3123,8 +3146,20 @@ const CollectionDetails = () => {
           picklistSold: salesPicklist,
           picklistBillCancel: salesPicklistBillCancel,
           counterSold: salesCounter,
-          counterBillCancel: salesCounterBillCancel,
-          totalNet: (salesPicklist - salesPicklistBillCancel) + (salesCounter - salesCounterBillCancel),
+          // FIX: Always recompute counterBillCancel from actual items — never use the stale form field.
+          // This ensures the SALES (QTY) Counter BC value always matches the real item quantities.
+          counterBillCancel: (() => {
+            const items = editSourceForm.counterBillCancelItems || [];
+            return items
+              .filter(item => !/(crate|crt)|\bepc\b|rgb.*bot/i.test(String(item.productName || item.productCode || '')))
+              .reduce((sum, item) => sum + (parseFloat(item.quantity) || 0), 0);
+          })(),
+          totalNet: (salesPicklist - salesPicklistBillCancel) + (salesCounter - (() => {
+            const items = editSourceForm.counterBillCancelItems || [];
+            return items
+              .filter(item => !/(crate|crt)|\bepc\b|rgb.*bot/i.test(String(item.productName || item.productCode || '')))
+              .reduce((sum, item) => sum + (parseFloat(item.quantity) || 0), 0);
+          })()),
           updatedAt: new Date()
         }
       };
@@ -4190,6 +4225,92 @@ const CollectionDetails = () => {
                     <td colSpan="5" className="p-1.5 text-right text-slate-600">Grand Total:</td>
                     <td className="p-1.5 text-right text-slate-800">
                       {formatCurrency(getPicklistBillCancelAmount())}
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Bill Cancelled Products - Counter Sales */}
+      {(() => {
+        // Collect counter sales bill cancel items
+        let counterItems = [];
+        
+        // 1. From counter sales collection directly
+        if (collection?.counterSalesCollection?.billCancelItems?.length > 0) {
+          counterItems = [...counterItems, ...collection.counterSalesCollection.billCancelItems];
+        }
+        
+        // 2. From counter sales orders
+        if (collection?.counterSalesCollection?.orders?.length > 0) {
+          collection.counterSalesCollection.orders.forEach(order => {
+            if (order.billCancelItems?.length > 0) {
+              counterItems = [...counterItems, ...order.billCancelItems];
+            }
+          });
+        }
+        
+        // 3. From root level or picklist collection that are marked as counter sales
+        const rootItems = (collection?.billCancelItems || []).filter(item => isCounterSalesBillCancel(item));
+        const picklistRootItems = (collection?.picklistCollection?.billCancelItems || []).filter(item => isCounterSalesBillCancel(item));
+        
+        counterItems = [...counterItems, ...rootItems, ...picklistRootItems];
+        
+        // Deduplicate by productName+orderId
+        const seen = new Set();
+        const uniqueItems = counterItems.filter(item => {
+          if (!item || (!item.productName && !item.productCode)) return false;
+          // Use productName instead of productId as productId might be populated/unpopulated
+          const key = `${item.productName}-${item.orderId || item.orderNumber || ''}`;
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        });
+        
+        if (uniqueItems.length === 0) return null;
+        
+        const totalAmount = uniqueItems.reduce((sum, item) => sum + (item.total || (item.quantity || 0) * (item.price || 0)), 0);
+
+        return (
+          <div className="mb-3 bg-white border border-slate-200 rounded-lg shadow-sm overflow-hidden">
+            <div className="bg-slate-800 text-white px-3 py-1.5 text-xs font-bold flex justify-between items-center">
+              <span>🚫 BILL CANCELLED PRODUCTS (Counter Sales)</span>
+              <span className="bg-white text-slate-700 px-2 py-0.5 rounded text-xs font-bold">
+                Total: {formatCurrency(totalAmount)}
+              </span>
+            </div>
+            <div className="p-2">
+              <table className="w-full text-xs">
+                <thead>
+                  <tr className="bg-gradient-to-r from-slate-50 to-slate-100 border-b-2 border-slate-200">
+                    <th className="text-left p-1.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">#</th>
+                    <th className="text-left p-1.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Bill Number</th>
+                    <th className="text-left p-1.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Product</th>
+                    <th className="text-right p-1.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Qty</th>
+                    <th className="text-right p-1.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Price</th>
+                    <th className="text-right p-1.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {uniqueItems.map((item, index) => (
+                    <tr key={index} className="border-b border-slate-100 hover:bg-slate-50">
+                      <td className="p-1.5 text-slate-500">{index + 1}</td>
+                      <td className="p-1.5 font-mono text-xs text-blue-600 font-semibold">{item.orderNumber || item.billNumber || '-'}</td>
+                      <td className="p-1.5 font-medium text-slate-700">{item.productName || 'Unknown Product'}</td>
+                      <td className="p-1.5 text-right text-slate-600">{item.quantity || 0}</td>
+                      <td className="p-1.5 text-right text-slate-600">{formatCurrency((item.total && item.quantity) ? item.total / item.quantity : (item.price || 0))}</td>
+                      <td className="p-1.5 text-right font-bold text-slate-800">{formatCurrency(item.total || (item.quantity || 0) * (item.price || 0))}</td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr className="bg-slate-100 font-bold">
+                    <td colSpan="5" className="p-1.5 text-right text-slate-600">Grand Total:</td>
+                    <td className="p-1.5 text-right text-slate-800">
+                      {formatCurrency(totalAmount)}
                     </td>
                   </tr>
                 </tfoot>
@@ -7828,15 +7949,25 @@ const CollectionDetails = () => {
                           <div
                             key={product._id}
                             onClick={() => {
+                              // FIX: Inherit orderId/orderNumber from the first existing bill cancel item.
+                              // All items in a counter settlement belong to the same order, so the orderId
+                              // is the same for all. Without this, the backend cannot find the order to
+                              // update the credit ledger (cancelsByOrder grouping needs orderId).
+                              const existingItems = editSourceForm.counterBillCancelItems || [];
+                              const firstWithOrderId = existingItems.find(i => i.orderId);
                               const newItem = {
                                 productId: product._id,
                                 productCode: product.code,
                                 productName: product.name,
                                 quantity: 1,
                                 price: product.price || 0,
-                                total: product.price || 0
+                                total: product.price || 0,
+                                // Carry over orderId/orderNumber so backend can link to credit ledger
+                                orderId: firstWithOrderId?.orderId || undefined,
+                                orderNumber: firstWithOrderId?.orderNumber || '',
+                                customerName: firstWithOrderId?.customerName || ''
                               };
-                              const newItems = [...(editSourceForm.counterBillCancelItems || []), newItem];
+                              const newItems = [...existingItems, newItem];
                               const total = newItems.reduce((sum, i) => sum + ((i.quantity || 0) * (i.price || 0)), 0);
                               setEditSourceForm({ ...editSourceForm, counterBillCancelItems: newItems, counterSalesBillCancel: total });
                               setProductSearchTerm('');
