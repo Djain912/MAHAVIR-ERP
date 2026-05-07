@@ -439,7 +439,7 @@ const CollectionDetails = () => {
 
     const toNum = (value) => Number(value || 0);
     const nonCrateQty = (items = []) => (items || [])
-      .filter(item => !/(crate|crt)/i.test(String(item?.productName || item?.productCode || '')))
+      .filter(item => !/(crate|crt)|\bepc\b|rgb.*bot/i.test(String(item?.productName || item?.productCode || '')))
       .reduce((sum, item) => sum + (Number(item?.quantity) || 0), 0);
 
     // AUTHORITATIVE per-collection source values from driverLoadId.
@@ -3144,7 +3144,14 @@ const CollectionDetails = () => {
         // Editable Sales Qty overrides for settlement/short-more calculations
         salesQtyOverrides: {
           picklistSold: salesPicklist,
-          picklistBillCancel: salesPicklistBillCancel,
+          // FIX: Always recompute picklistBillCancel from actual items — never use the stale form field.
+          // This ensures the SALES (QTY) Picklist BC value always matches the real item quantities.
+          picklistBillCancel: (() => {
+            const items = editSourceForm.picklistBillCancelItems || [];
+            return items
+              .filter(item => !/(crate|crt)|\bepc\b|rgb.*bot/i.test(String(item.productName || item.productCode || '')))
+              .reduce((sum, item) => sum + (parseFloat(item.quantity) || 0), 0);
+          })(),
           counterSold: salesCounter,
           // FIX: Always recompute counterBillCancel from actual items — never use the stale form field.
           // This ensures the SALES (QTY) Counter BC value always matches the real item quantities.
@@ -3154,7 +3161,12 @@ const CollectionDetails = () => {
               .filter(item => !/(crate|crt)|\bepc\b|rgb.*bot/i.test(String(item.productName || item.productCode || '')))
               .reduce((sum, item) => sum + (parseFloat(item.quantity) || 0), 0);
           })(),
-          totalNet: (salesPicklist - salesPicklistBillCancel) + (salesCounter - (() => {
+          totalNet: (salesPicklist - (() => {
+            const items = editSourceForm.picklistBillCancelItems || [];
+            return items
+              .filter(item => !/(crate|crt)|\bepc\b|rgb.*bot/i.test(String(item.productName || item.productCode || '')))
+              .reduce((sum, item) => sum + (parseFloat(item.quantity) || 0), 0);
+          })()) + (salesCounter - (() => {
             const items = editSourceForm.counterBillCancelItems || [];
             return items
               .filter(item => !/(crate|crt)|\bepc\b|rgb.*bot/i.test(String(item.productName || item.productCode || '')))

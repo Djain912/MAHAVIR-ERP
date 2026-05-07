@@ -6120,7 +6120,7 @@ export const getDriverWiseRGBStats = async (startDate, endDate, driverId = null)
     const topLevelBCItems = collection.billCancelItems || [];
     // Match both "Crate" and "CRT" product codes (substring match)
     const nonCrateQty = (items = []) => items
-      .filter(item => !/(crate|crt)/i.test(String(item?.productName || item?.productCode || '')))
+      .filter(item => !/(crate|crt)|\bepc\b|rgb.*bot/i.test(String(item?.productName || item?.productCode || '')))
       .reduce((sum, item) => sum + (item.quantity || 0), 0);
     let picklistBillCancelQty, csBillCancelQty;
     if (plBCItems.length > 0 || csBCItems.length > 0) {
