@@ -1041,7 +1041,9 @@ router.get('/invoice-report', async (req, res) => {
       paymentStatus: req.query.paymentStatus,
       managerSearch: req.query.managerSearch,
       salesmanId: req.query.salesmanId,
-      driverId: req.query.driverId
+      driverId: req.query.driverId,
+      bankPaymentStartDate: req.query.bankPaymentStartDate,
+      bankPaymentEndDate: req.query.bankPaymentEndDate
     };
 
     console.log('[GET /invoice-report] Filters:', filters);

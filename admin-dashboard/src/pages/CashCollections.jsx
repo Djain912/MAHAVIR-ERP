@@ -533,119 +533,123 @@ const CashCollections = () => {
           <meta name="viewport" content="width=device-width, initial-scale=1.0">
           <title>Denomination Breakdown - Mahavir</title>
           <style>
+            /* Strong, print-friendly styling for PDF export */
             body {
-              font-family: Arial, sans-serif;
+              font-family: Arial, Helvetica, sans-serif;
               margin: 0;
               padding: 20px;
-              background-color: #f5f5f5;
+              background-color: #ffffff;
+              color: #000;
+              -webkit-print-color-adjust: exact;
+              print-color-adjust: exact;
             }
             .container {
-              max-width: 600px;
+              max-width: 700px;
               margin: 0 auto;
-              background-color: white;
-              padding: 30px;
-              border: 1px solid #ddd;
-              box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+              background-color: #ffffff;
+              padding: 20px;
+              border: 2px solid #000;
+              box-shadow: none;
             }
             .header {
               text-align: center;
-              margin-bottom: 30px;
+              margin-bottom: 18px;
+              padding-bottom: 12px;
               border-bottom: 2px solid #000;
-              padding-bottom: 15px;
             }
             .header h1 {
               margin: 0;
-              font-size: 24px;
-              font-weight: bold;
+              font-size: 26px;
+              font-weight: 800;
               color: #000;
               letter-spacing: 1px;
             }
             .header p {
-              margin: 5px 0;
-              font-size: 12px;
-              color: #666;
+              margin: 6px 0 0 0;
+              font-size: 13px;
+              color: #000;
+              font-weight: 700;
             }
             .date-time {
               text-align: right;
-              margin-bottom: 20px;
-              font-size: 11px;
-              color: #666;
+              margin-bottom: 10px;
+              font-size: 12px;
+              color: #000;
+              font-weight: 700;
             }
             .title {
               font-size: 16px;
-              font-weight: bold;
-              margin-bottom: 15px;
+              font-weight: 800;
+              margin-bottom: 12px;
               color: #000;
               text-align: center;
+              background: #f8f8f8;
+              padding: 8px 12px;
+              border: 1px solid #000;
+              display: inline-block;
             }
             .breakdown-table {
               width: 100%;
               border-collapse: collapse;
-              margin-bottom: 20px;
+              margin-bottom: 14px;
+            }
+            .breakdown-table th,
+            .breakdown-table td {
+              padding: 10px 8px;
+              border: 1px solid #000;
+              font-size: 14px;
             }
             .breakdown-table th {
-              background-color: #f0f0f0;
-              border-bottom: 2px solid #000;
-              padding: 10px;
+              background-color: #e9e9e9;
               text-align: center;
-              font-weight: bold;
-              font-size: 13px;
+              font-weight: 800;
             }
             .breakdown-table td {
-              padding: 8px;
-              border-bottom: 1px solid #e0e0e0;
-              font-size: 13px;
-            }
-            .breakdown-table tr:last-child td {
-              border-bottom: 2px solid #000;
+              background-color: #fff;
+              font-weight: 700;
             }
             .denom-value {
-              text-align: center;
-              font-weight: bold;
+              text-align: left;
+              font-weight: 800;
             }
             .quantity {
               text-align: center;
+              font-weight: 700;
             }
             .amount {
               text-align: right;
-              font-weight: bold;
+              font-weight: 800;
             }
             .total-section {
               margin-top: 20px;
+              padding-top: 12px;
               border-top: 2px solid #000;
-              padding-top: 15px;
             }
             .total-row {
               display: flex;
               justify-content: space-between;
               align-items: center;
               font-size: 16px;
-              font-weight: bold;
+              font-weight: 900;
               margin-bottom: 8px;
             }
-            .total-label {
-              color: #000;
-            }
-            .total-amount {
-              color: #000;
-              font-size: 18px;
-            }
+            .total-label { color: #000; }
+            .total-amount { color: #000; font-size: 18px; }
             .footer {
-              margin-top: 30px;
-              padding-top: 20px;
-              border-top: 1px solid #ddd;
+              margin-top: 18px;
+              padding-top: 10px;
+              border-top: 1px solid #000;
               text-align: center;
-              font-size: 10px;
-              color: #999;
+              font-size: 11px;
+              color: #000;
+              font-weight: 700;
             }
             @media print {
-              body {
-                background-color: white;
-              }
-              .container {
-                box-shadow: none;
-                border: none;
-              }
+              body { background-color: #ffffff; }
+              .container { border: 2px solid #000; box-shadow: none; }
+              .breakdown-table th, .breakdown-table td { border: 1px solid #000; }
+              .title { background: #fff; }
+              * { color: #000 !important; }
             }
           </style>
         </head>

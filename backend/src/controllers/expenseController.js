@@ -141,20 +141,31 @@ export const getAllExpenses = async (req, res) => {
       Expense.countDocuments(filter)
     ]);
     
-    // Calculate summary
+    // Calculate summary: ensure totals are computed across the full matched set (not only the paginated page)
+    // total = Expense.countDocuments(filter) (already computed)
+    // Compute totalAmount and byCategory using aggregation to include all matching documents
+    const aggMatch = { $match: filter };
+
+    const totalAmountAgg = await Expense.aggregate([
+      aggMatch,
+      { $group: { _id: null, totalAmount: { $sum: '$amount' } } }
+    ]);
+    const totalAmountAll = (totalAmountAgg[0] && totalAmountAgg[0].totalAmount) || 0;
+
+    const byCategoryAgg = await Expense.aggregate([
+      aggMatch,
+      { $group: { _id: '$category', count: { $sum: 1 }, amount: { $sum: '$amount' } } }
+    ]);
+    const byCategory = {};
+    byCategoryAgg.forEach(b => {
+      byCategory[b._id || 'Others'] = { count: b.count, amount: b.amount };
+    });
+
     const summary = {
       totalExpenses: total,
-      totalAmount: expenses.reduce((sum, exp) => sum + exp.amount, 0),
-      byCategory: {}
+      totalAmount: totalAmountAll,
+      byCategory
     };
-    
-    expenses.forEach(exp => {
-      if (!summary.byCategory[exp.category]) {
-        summary.byCategory[exp.category] = { count: 0, amount: 0 };
-      }
-      summary.byCategory[exp.category].count++;
-      summary.byCategory[exp.category].amount += exp.amount;
-    });
     
     return successResponse(res, 200, 'Expenses retrieved successfully', {
       expenses,

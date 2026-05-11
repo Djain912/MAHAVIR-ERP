@@ -186,7 +186,8 @@ export default function ExpenseTracking() {
       const effectiveToDate = fromDate <= toDate ? toDate : fromDate;
       const filters = {
         startDate: effectiveFromDate,
-        endDate: effectiveToDate
+        endDate: effectiveToDate,
+        limit: 10000
       };
       if (filterStatus !== 'All') filters.status = filterStatus;
       if (filterCategory !== 'All') filters.category = filterCategory;
@@ -199,7 +200,18 @@ export default function ExpenseTracking() {
                          Array.isArray(data?.expenses) ? data.expenses :
                          Array.isArray(data?.data) ? data.data : [];
       setExpenses(expenseList);
-      setDailySummary(buildSummaryFromExpenses(expenseList));
+
+      // Prefer backend summary when available for accurate totals across the full range
+      if (data && data.summary) {
+        setDailySummary({
+          summary: data.summary,
+          denominationsUsed: {},
+          cashExpenseCount: 0,
+          cashAmount: 0
+        });
+      } else {
+        setDailySummary(buildSummaryFromExpenses(expenseList));
+      }
     } catch (error) {
       console.error('Error fetching expenses:', error);
       setExpenses([]);

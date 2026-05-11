@@ -24,6 +24,8 @@ export const getAllExpenses = async (filters = {}) => {
   if (filters.category) params.append('category', filters.category);
   if (filters.status) params.append('status', filters.status);
   if (filters.createdBy) params.append('createdBy', filters.createdBy);
+  if (filters.page) params.append('page', filters.page);
+  if (filters.limit) params.append('limit', filters.limit);
   
   const response = await api.get(`/expenses?${params}`);
   return response.data.data || response.data;

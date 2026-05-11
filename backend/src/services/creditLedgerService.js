@@ -725,36 +725,7 @@ export const allocatePaymentToInvoices = async (paymentData) => {
       }
     }
 
-    // Guard against accidental double-submit from Credit Management/manual payment flow.
-    if ((source || 'MANUAL_ADJUSTMENT') === 'MANUAL_ADJUSTMENT' && safeAllocations.length > 0) {
-      const invoiceNumbers = [...new Set(safeAllocations.map(a => a.invoiceNumber).filter(Boolean))];
-      const recentWindowStart = new Date(Date.now() - (30 * 60 * 1000));
-
-      if (invoiceNumbers.length > 0) {
-        const recentManualReceipts = await CreditLedger.find({
-          customerId,
-          invoiceNumber: { $in: invoiceNumbers },
-          transactionType: 'CREDIT_RECEIVED',
-          source: 'MANUAL_ADJUSTMENT',
-          createdAt: { $gte: recentWindowStart }
-        }).select('invoiceNumber amount createdAt').lean();
-
-        for (const allocation of safeAllocations) {
-          const expectedAbsAmount = Math.abs(parseFloat(allocation.amount || 0));
-          const duplicate = recentManualReceipts.find(entry =>
-            entry.invoiceNumber === allocation.invoiceNumber &&
-            Math.abs(Math.abs(parseFloat(entry.amount || 0)) - expectedAbsAmount) < 0.01
-          );
-
-          if (duplicate) {
-            throw new Error(
-              `Duplicate payment detected for invoice ${allocation.invoiceNumber}. ` +
-              `A recent manual payment of ₹${expectedAbsAmount} already exists.`
-            );
-          }
-        }
-      }
-    }
+    // NOTE: Allow multiple manual payments for the same invoice/amount.
 
     const createdEntries = [];
     let chequeRecord = null;
@@ -1037,7 +1008,7 @@ export const allocatePaymentToInvoices = async (paymentData) => {
     // Create ledger entries for each invoice allocation
     for (const allocation of safeAllocations) {
       // Determine the transaction date - use parsedPaymentDate for ICICI/UNION, otherwise null (will use createdAt)
-      const transactionDate = (paymentMode === 'ICICI' || paymentMode === 'UNION') && parsedPaymentDate
+      const transactionDate = (paymentMode === 'ICICI' || paymentMode === 'UNION' || paymentMode === 'OTHER') && parsedPaymentDate
         ? parsedPaymentDate
         : null;
       
@@ -1082,7 +1053,7 @@ export const allocatePaymentToInvoices = async (paymentData) => {
     // === UNALLOCATED REMAINDER: goes as advance top-up ===
     // If new cash > total allocated to invoices, the surplus goes as advance
     if (advanceAmount > 0.01) {
-      const transactionDate = (paymentMode === 'ICICI' || paymentMode === 'UNION') && parsedPaymentDate
+      const transactionDate = (paymentMode === 'ICICI' || paymentMode === 'UNION' || paymentMode === 'OTHER') && parsedPaymentDate
         ? parsedPaymentDate : null;
       const advanceEntry = await CreditLedger.create([{
         customerId, customerName, customerType,
@@ -1428,7 +1399,7 @@ export const getCustomerOutstandingInvoices = async (customerId, customerType) =
  */
 export const getDayWiseInvoiceReport = async (filters = {}) => {
   try {
-    const { startDate, endDate, partyType, search, salesmanId, driverId, managerSearch } = filters;
+    const { startDate, endDate, partyType, search, salesmanId, driverId, managerSearch, bankPaymentStartDate, bankPaymentEndDate } = filters;
 
     const getLocalStartOfDay = (dateString) => {
       if (!dateString) return null;
@@ -1535,7 +1506,7 @@ export const getDayWiseInvoiceReport = async (filters = {}) => {
       },
       {
         $match: {
-          latestPaymentMode: { $in: ['ICICI', 'UNION'] },
+          latestPaymentMode: { $in: ['ICICI', 'UNION', 'OTHER'] },
           latestTransactionDate: { $ne: null }
         }
       }
@@ -1633,6 +1604,24 @@ export const getDayWiseInvoiceReport = async (filters = {}) => {
       invoices = invoices.filter(inv =>
         inv.managerName && inv.managerName.toLowerCase().includes(managerSearchLower)
       );
+    }
+
+    // Optional bank payment date filter (matches any CREDIT_RECEIVED with transactionDate in range)
+    if (bankPaymentStartDate || bankPaymentEndDate) {
+      const bankStart = bankPaymentStartDate ? getLocalStartOfDay(bankPaymentStartDate) : null;
+      const bankEnd = bankPaymentEndDate ? getLocalEndOfDay(bankPaymentEndDate) : null;
+
+      const bankDateMatch = {
+        invoiceNumber: { $in: allInvoiceNumbers },
+        transactionType: 'CREDIT_RECEIVED',
+        transactionDate: { $ne: null }
+      };
+      if (bankStart) bankDateMatch.transactionDate.$gte = bankStart;
+      if (bankEnd) bankDateMatch.transactionDate.$lte = bankEnd;
+
+      const bankDateInvoiceNumbers = await CreditLedger.distinct('invoiceNumber', bankDateMatch);
+      const bankDateSet = new Set(bankDateInvoiceNumbers.map(String));
+      invoices = invoices.filter(inv => bankDateSet.has(String(inv.invoiceNumber)));
     }
     
     // Group by date

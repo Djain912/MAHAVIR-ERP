@@ -104,6 +104,8 @@ const CreditManagement = () => {
   const [invoiceFilters, setInvoiceFilters] = useState({
     startDate: todayISO,
     endDate: todayISO,
+    bankPaymentStartDate: '',
+    bankPaymentEndDate: '',
     partyType: '',
     search: '',
     managerSearch: '', // MGR search filter
@@ -820,15 +822,23 @@ const CreditManagement = () => {
   const handleAllocationChange = (invoiceNumber, amount) => {
     setInvoiceAllocations(prev => {
       const existing = prev.find(a => a.invoiceNumber === invoiceNumber);
+      let next;
       if (existing) {
         if (!amount || parseFloat(amount) === 0) {
-          return prev.filter(a => a.invoiceNumber !== invoiceNumber);
+          next = prev.filter(a => a.invoiceNumber !== invoiceNumber);
+        } else {
+          next = prev.map(a => a.invoiceNumber === invoiceNumber ? { ...a, amount: parseFloat(amount) } : a);
         }
-        return prev.map(a => a.invoiceNumber === invoiceNumber ? { ...a, amount: parseFloat(amount) } : a);
       } else if (amount && parseFloat(amount) > 0) {
-        return [...prev, { invoiceNumber, amount: parseFloat(amount) }];
+        next = [...prev, { invoiceNumber, amount: parseFloat(amount) }];
+      } else {
+        next = prev;
       }
-      return prev;
+
+      // Auto-sync total amount to manual allocations
+      const nextTotal = next.reduce((sum, a) => sum + (parseFloat(a.amount) || 0), 0);
+      setPaymentAmount(nextTotal > 0 ? String(nextTotal) : '');
+      return next;
     });
   };
 
@@ -1361,7 +1371,8 @@ const CreditManagement = () => {
         const formattedDate = new Date(bankPaymentDate).toLocaleDateString('en-IN');
         description = `Union Bank payment received for Invoice ${invoiceNumbers} (Date: ${formattedDate})`;
       } else if (paymentMode === 'OTHER') {
-        description = `Other mode payment received for Invoice ${invoiceNumbers}`;
+        const formattedDate = new Date(bankPaymentDate).toLocaleDateString('en-IN');
+        description = `Other mode payment received for Invoice ${invoiceNumbers} (Date: ${formattedDate})`;
       }
       // Append user remarks if provided
       if (paymentRemarks.trim()) {
@@ -1390,7 +1401,7 @@ const CreditManagement = () => {
           totalCoins: denominations.totalCoins || 0
         } : null,
         // Include payment date for ICICI/UNION bank payments
-        paymentDate: (paymentMode === 'ICICI' || paymentMode === 'UNION') ? bankPaymentDate : null,
+        paymentDate: (paymentMode === 'ICICI' || paymentMode === 'UNION' || paymentMode === 'OTHER') ? bankPaymentDate : null,
         // Generate a shared group ID so all invoices paid in this single action are linked
         collectionId: Array.from(crypto.getRandomValues(new Uint8Array(12))).map(b => b.toString(16).padStart(2, '0')).join(''),
         source: 'MANUAL_ADJUSTMENT',
@@ -1486,7 +1497,7 @@ const CreditManagement = () => {
         <div className="mb-2">
           {/* Invoice Report Filters - Spreadsheet Style */}
           <div className="bg-white border border-slate-200 rounded-lg p-2 mb-2 shadow-sm">
-            <div className="grid grid-cols-10 gap-2">
+            <div className="grid grid-cols-12 gap-2">
               <div>
                 <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Start Date</label>
                 <input
@@ -1502,6 +1513,24 @@ const CreditManagement = () => {
                   type="date"
                   value={invoiceFilters.endDate}
                   onChange={(e) => setInvoiceFilters({ ...invoiceFilters, endDate: e.target.value })}
+                  className="w-full border border-slate-200 rounded-lg px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">🏦 Bank Date From</label>
+                <input
+                  type="date"
+                  value={invoiceFilters.bankPaymentStartDate}
+                  onChange={(e) => setInvoiceFilters({ ...invoiceFilters, bankPaymentStartDate: e.target.value })}
+                  className="w-full border border-slate-200 rounded-lg px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">🏦 Bank Date To</label>
+                <input
+                  type="date"
+                  value={invoiceFilters.bankPaymentEndDate}
+                  onChange={(e) => setInvoiceFilters({ ...invoiceFilters, bankPaymentEndDate: e.target.value })}
                   className="w-full border border-slate-200 rounded-lg px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-indigo-500"
                 />
               </div>
@@ -1585,7 +1614,7 @@ const CreditManagement = () => {
               <div>
                 <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">&nbsp;</label>
                 <button
-                  onClick={() => setInvoiceFilters({ startDate: '', endDate: '', partyType: '', search: '', managerSearch: '', salesmanSearch: '', amountSearch: '', paymentStatus: '' })}
+                  onClick={() => setInvoiceFilters({ startDate: '', endDate: '', bankPaymentStartDate: '', bankPaymentEndDate: '', partyType: '', search: '', managerSearch: '', salesmanSearch: '', amountSearch: '', paymentStatus: '' })}
                   className="w-full px-2 py-1 bg-white border border-slate-200 rounded-lg text-[11px] font-bold text-slate-600 hover:bg-slate-50 shadow-sm"
                 >
                   Clear
@@ -3408,6 +3437,27 @@ const CreditManagement = () => {
                 </div>
                 );
               })()}
+
+              {/* Other Payment - Date Selection */}
+              {paymentMode === 'OTHER' && (
+                <div className="mt-3 p-3 bg-slate-50 border border-slate-200 rounded-lg">
+                  <h4 className="text-xs font-bold text-slate-700 mb-2">Other Payment Details</h4>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-600 mb-1">Payment Date *</label>
+                      <input
+                        type="date"
+                        value={bankPaymentDate}
+                        onChange={(e) => setBankPaymentDate(e.target.value)}
+                        className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-slate-400"
+                      />
+                    </div>
+                    <div className="flex items-end">
+                      <span className="text-[10px] text-slate-500">Recorded date for Other payment</span>
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Invoice Allocation */}
