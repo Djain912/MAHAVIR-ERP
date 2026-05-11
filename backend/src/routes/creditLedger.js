@@ -1039,6 +1039,7 @@ router.get('/invoice-report', async (req, res) => {
       amountSearch: req.query.amountSearch,
       salesmanSearch: req.query.salesmanSearch,
       paymentStatus: req.query.paymentStatus,
+      paymentMode: req.query.paymentMode,
       managerSearch: req.query.managerSearch,
       salesmanId: req.query.salesmanId,
       driverId: req.query.driverId,

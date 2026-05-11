@@ -106,6 +106,7 @@ const CreditManagement = () => {
     endDate: todayISO,
     bankPaymentStartDate: '',
     bankPaymentEndDate: '',
+    paymentMode: '',
     partyType: '',
     search: '',
     managerSearch: '', // MGR search filter
@@ -1535,6 +1536,21 @@ const CreditManagement = () => {
                 />
               </div>
               <div>
+                <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Payment Mode</label>
+                <select
+                  value={invoiceFilters.paymentMode}
+                  onChange={(e) => setInvoiceFilters({ ...invoiceFilters, paymentMode: e.target.value })}
+                  className="w-full border border-slate-200 rounded-lg px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-indigo-500 bg-white"
+                >
+                  <option value="">All Modes</option>
+                  <option value="CASH">Cash</option>
+                  <option value="CHEQUE">Cheque</option>
+                  <option value="ICICI">ICICI</option>
+                  <option value="UNION">Union</option>
+                  <option value="OTHER">Other</option>
+                </select>
+              </div>
+              <div>
                 <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Party Type</label>
                 <select
                   value={invoiceFilters.partyType}
@@ -1614,7 +1630,7 @@ const CreditManagement = () => {
               <div>
                 <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">&nbsp;</label>
                 <button
-                  onClick={() => setInvoiceFilters({ startDate: '', endDate: '', bankPaymentStartDate: '', bankPaymentEndDate: '', partyType: '', search: '', managerSearch: '', salesmanSearch: '', amountSearch: '', paymentStatus: '' })}
+                  onClick={() => setInvoiceFilters({ startDate: '', endDate: '', bankPaymentStartDate: '', bankPaymentEndDate: '', paymentMode: '', partyType: '', search: '', managerSearch: '', salesmanSearch: '', amountSearch: '', paymentStatus: '' })}
                   className="w-full px-2 py-1 bg-white border border-slate-200 rounded-lg text-[11px] font-bold text-slate-600 hover:bg-slate-50 shadow-sm"
                 >
                   Clear

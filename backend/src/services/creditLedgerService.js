@@ -1399,7 +1399,7 @@ export const getCustomerOutstandingInvoices = async (customerId, customerType) =
  */
 export const getDayWiseInvoiceReport = async (filters = {}) => {
   try {
-    const { startDate, endDate, partyType, search, salesmanId, driverId, managerSearch, bankPaymentStartDate, bankPaymentEndDate } = filters;
+    const { startDate, endDate, partyType, search, salesmanId, driverId, managerSearch, bankPaymentStartDate, bankPaymentEndDate, paymentMode } = filters;
 
     const getLocalStartOfDay = (dateString) => {
       if (!dateString) return null;
@@ -1443,6 +1443,30 @@ export const getDayWiseInvoiceReport = async (filters = {}) => {
         return { success: true, data: { invoices: [], dayWiseReport: [], summary: { totalInvoiceAmount: 0, totalCreditReceived: 0, totalBalance: 0, totalInvoices: 0, totalDays: 0 } } };
       }
       query.invoiceNumber = { $in: driverInvoiceNumbers };
+    }
+
+    // Optional payment mode filter: include invoices that have at least one CREDIT_RECEIVED entry in the selected mode
+    if (paymentMode) {
+      const paymentModeValues = String(paymentMode)
+        .split(',')
+        .map((value) => value.trim())
+        .filter(Boolean);
+
+      if (paymentModeValues.length > 0) {
+        const paymentModeInvoiceNumbers = await CreditLedger.distinct('invoiceNumber', {
+          invoiceNumber: { $exists: true, $nin: [null, ''] },
+          transactionType: 'CREDIT_RECEIVED',
+          paymentMode: { $in: paymentModeValues }
+        });
+
+        if (paymentModeInvoiceNumbers.length === 0) {
+          return { success: true, data: { invoices: [], dayWiseReport: [], summary: { totalInvoiceAmount: 0, totalCreditReceived: 0, totalBalance: 0, totalInvoices: 0, totalDays: 0 } } };
+        }
+
+        query.invoiceNumber = query.invoiceNumber && query.invoiceNumber.$in
+          ? { $in: query.invoiceNumber.$in.filter((invoiceNumber) => paymentModeInvoiceNumbers.includes(invoiceNumber)) }
+          : { $in: paymentModeInvoiceNumbers };
+      }
     }
     
     console.log('[getDayWiseInvoiceReport] Query:', JSON.stringify(query));
