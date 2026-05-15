@@ -18,6 +18,7 @@ const expenseSchema = new mongoose.Schema({
     type: String,
     enum: [
       'Coins',
+      'Union Bank Deposit',
       'Loder Lunch',
       'Extra Loder',
       'Salary',

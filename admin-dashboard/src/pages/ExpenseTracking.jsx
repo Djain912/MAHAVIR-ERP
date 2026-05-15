@@ -22,6 +22,7 @@ import Loading from '../components/Loading';
 
 const EXPENSE_CATEGORIES = [
   'Coins',
+  'Union Bank Deposit',
   'Loder Lunch',
   'Extra Loder',
   'Salary',
@@ -34,6 +35,7 @@ const EXPENSE_CATEGORIES = [
   'Cut',
   'RTO Fine',
   'Others'
+  
 ];
 
 const PAYMENT_MODES = ['Cash', 'Bank Transfer', 'UPI', 'Cheque', 'Card'];

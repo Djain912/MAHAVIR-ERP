@@ -130,15 +130,70 @@ const CashCollections = () => {
   };
 
   const computedCashTotals = buildDenominationBreakdown(cashData);
-  const displayDenominationBreakdown = computedCashTotals.denominationBreakdown.length > 0
-    ? computedCashTotals.denominationBreakdown
-    : (summary.denominationBreakdown || []);
-  const displayTotalCoins = computedCashTotals.denominationBreakdown.length > 0
-    ? computedCashTotals.totalCoins
-    : (summary.totalCoins || 0);
-  const displayTotalFromDenominations = computedCashTotals.denominationBreakdown.length > 0
-    ? computedCashTotals.totalFromDenominations
-    : (summary.totalFromDenominations || 0);
+
+  // If a denomination adjustment exists for this date range, its 'after' snapshot
+  // is the authoritative final state — use it instead of re-summing raw entries.
+  const latestAdj = Boolean(filters.startDate && filters.endDate && filters.startDate === filters.endDate)
+    && Array.isArray(denomAdjustments) && denomAdjustments.length > 0
+    ? denomAdjustments[0]
+    : null;
+
+  const appliedAdjustments = (() => {
+    let baseDenoms = computedCashTotals.denominationBreakdown.length > 0
+      ? computedCashTotals.denominationBreakdown.map(d => ({ ...d }))
+      : (summary.denominationBreakdown || []).map(d => ({ ...d }));
+      
+    let baseCoins = computedCashTotals.denominationBreakdown.length > 0
+      ? computedCashTotals.totalCoins
+      : (summary.totalCoins || 0);
+
+    const isSingleDayFilter = Boolean(filters.startDate && filters.endDate && filters.startDate === filters.endDate);
+    
+    // Apply net deltas from all adjustments on top of the raw cash sum
+    if (isSingleDayFilter && Array.isArray(denomAdjustments) && denomAdjustments.length > 0) {
+      const netDeltas = {};
+      let netCoinDelta = 0;
+
+      denomAdjustments.forEach(adj => {
+        (adj.before?.denominations || []).forEach(d => {
+          netDeltas[d.noteValue] = (netDeltas[d.noteValue] || 0) - Number(d.noteCount);
+        });
+        (adj.after?.denominations || []).forEach(d => {
+          netDeltas[d.noteValue] = (netDeltas[d.noteValue] || 0) + Number(d.noteCount);
+        });
+        
+        netCoinDelta -= Number(adj.before?.coins || 0);
+        netCoinDelta += Number(adj.after?.coins || 0);
+      });
+
+      const denomMap = new Map();
+      baseDenoms.forEach(d => denomMap.set(Number(d.noteValue), Number(d.noteCount)));
+
+      // Apply deltas
+      Object.entries(netDeltas).forEach(([noteValue, delta]) => {
+        const val = Number(noteValue);
+        const newCount = Math.max(0, (denomMap.get(val) || 0) + delta);
+        denomMap.set(val, newCount);
+      });
+
+      baseDenoms = Array.from(denomMap.entries()).map(([noteValue, noteCount]) => ({
+        noteValue,
+        noteCount,
+        totalAmount: noteValue * noteCount
+      })).filter(d => d.noteCount > 0).sort((a, b) => b.noteValue - a.noteValue);
+
+      baseCoins = Math.max(0, baseCoins + netCoinDelta);
+    }
+    
+    return { denoms: baseDenoms, coins: baseCoins };
+  })();
+
+  const displayDenominationBreakdown = appliedAdjustments.denoms;
+  const displayTotalCoins = appliedAdjustments.coins;
+
+  const displayTotalFromDenominations = displayDenominationBreakdown.reduce(
+    (sum, d) => sum + d.totalAmount, 0
+  ) + displayTotalCoins;
 
   const openEditCashModal = (cash) => {
     const denoms = { 2000: 0, 500: 0, 200: 0, 100: 0, 50: 0, 20: 0, 10: 0 };
@@ -660,13 +715,13 @@ const CashCollections = () => {
             <div class="header">
               <h1>MAHAVIR</h1>
               <p>Denomination Breakdown Report</p>
-            </div>
-            
-            <div class="date-time">
+                 <div class="date-time">
               <strong>${dateStr} | ${timeStr}</strong>
             </div>
+            </div>
+            
+         
 
-            <div class="title">Cash Collection Denomination Breakdown</div>
 
             <table class="breakdown-table">
               <thead>
@@ -688,10 +743,6 @@ const CashCollections = () => {
               </div>
             </div>
 
-            <div class="footer">
-              <p>This is a system-generated report from Mahavir ERP</p>
-              <p>© ${new Date().getFullYear()} Mahavir. All rights reserved.</p>
-            </div>
           </div>
         </body>
         </html>
