@@ -16,6 +16,8 @@ import {
   FaSortUp, FaSortDown, FaEdit, FaPlus, FaTrash
 } from 'react-icons/fa';
 import api from '../services/api';
+import html2canvas from 'html2canvas';
+import { jsPDF } from 'jspdf';
 
 const STAFF_NAMES = ['VIPUL', 'TUSHAR', 'KAMLESH', 'DINESH', 'MAHAVIR', 'ASHOK', 'ACCOUNTANT'];
 
@@ -695,18 +697,58 @@ const CashCollections = () => {
         </html>
       `;
 
-      // Create blob and download
-      const blob = new Blob([htmlContent], { type: 'text/html' });
-      const url = window.URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `denomination_breakdown_${new Date().toISOString().split('T')[0]}.html`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      window.URL.revokeObjectURL(url);
+      // Render the HTML off-screen at full A4 width (794px ≈ 210mm @ 96dpi) so
+      // html2canvas gets a properly laid-out document — not a squished 0×0 one.
+      const printFrame = document.createElement('iframe');
+      printFrame.style.position = 'fixed';
+      printFrame.style.left = '-9999px';
+      printFrame.style.top = '0';
+      printFrame.style.width = '794px';   // A4 width at screen resolution
+      printFrame.style.height = '1123px'; // A4 height (will auto-expand)
+      printFrame.style.border = 'none';
+      printFrame.style.opacity = '0';
+      printFrame.style.pointerEvents = 'none';
+      document.body.appendChild(printFrame);
+      const frameDoc = printFrame.contentWindow.document;
+      frameDoc.open();
+      frameDoc.write(htmlContent);
+      frameDoc.close();
+      // Longer delay so fonts / layout fully settle inside the iframe
+      setTimeout(() => {
+        const docBody = printFrame.contentWindow.document.body;
+        html2canvas(docBody, {
+          scale: 2,
+          useCORS: true,
+          width: 794,
+          windowWidth: 794
+        }).then(canvas => {
+          const imgData = canvas.toDataURL('image/png');
+          const pdf = new jsPDF('p', 'mm', 'a4');
+          const pdfWidth = pdf.internal.pageSize.getWidth();   // 210mm
+          const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
 
-      toast.success('Denomination breakdown downloaded successfully');
+          // If content overflows one page, add extra pages
+          const pageHeight = pdf.internal.pageSize.getHeight(); // 297mm
+          if (pdfHeight <= pageHeight) {
+            pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight);
+          } else {
+            let yOffset = 0;
+            while (yOffset < pdfHeight) {
+              pdf.addImage(imgData, 'PNG', 0, -yOffset, pdfWidth, pdfHeight);
+              yOffset += pageHeight;
+              if (yOffset < pdfHeight) pdf.addPage();
+            }
+          }
+
+          pdf.save(`denomination_breakdown_${new Date().toISOString().split('T')[0]}.pdf`);
+          document.body.removeChild(printFrame);
+          toast.success('PDF downloaded successfully');
+        }).catch(err => {
+          console.error('PDF Generation Error:', err);
+          toast.error('Failed to generate PDF');
+          document.body.removeChild(printFrame);
+        });
+      }, 600);
     } catch (error) {
       console.error('Error downloading denomination breakdown:', error);
       toast.error('Failed to download denomination breakdown');

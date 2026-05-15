@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -10,6 +10,7 @@ import {
   Animated,
   TextInput,
   Platform,
+  Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
@@ -20,9 +21,12 @@ import {
   ChevronUp,
   Search,
   MessageSquare,
+  Download,
 } from 'lucide-react-native';
 import { getStoredUser } from '../services/authService';
 import api from '../services/api';
+import * as Print from 'expo-print';
+import * as Sharing from 'expo-sharing';
 
 const TABS = [
   { key: 'all',    label: 'All' },
@@ -42,6 +46,8 @@ export default function CreditReportScreen({ navigation }) {
   const [expandedInvoices, setExpandedInvoices] = useState({});
   const [invoiceTxns, setInvoiceTxns] = useState({});
   const [txnLoading, setTxnLoading] = useState({});
+  // Paid bills are hidden by default to avoid slow render — user taps "Show All" to load them
+  const [paidVisible, setPaidVisible] = useState(false);
 
   const fadeAnim = useRef(new Animated.Value(0)).current;
 
@@ -54,9 +60,10 @@ export default function CreditReportScreen({ navigation }) {
     }).start();
   }, []);
 
-  // Reset search when switching tabs
+  // Reset search and paid visibility when switching tabs
   useEffect(() => {
     setSearchQuery('');
+    if (activeTab !== 'paid') setPaidVisible(false);
   }, [activeTab]);
 
   const loadData = async () => {
@@ -141,11 +148,13 @@ export default function CreditReportScreen({ navigation }) {
     (q === '' || inv.customerName?.toLowerCase().includes(q) || inv.invoiceNumber?.toLowerCase().includes(q))
   );
 
-  // Unpaid: balanceAmount > 0  (still has outstanding balance)
-  const unpaidFiltered = invoices.filter(inv =>
-    (inv.balanceAmount || 0) > 0 &&
-    (q === '' || inv.customerName?.toLowerCase().includes(q) || inv.invoiceNumber?.toLowerCase().includes(q))
-  );
+  // Unpaid: balanceAmount > 0 — sorted alphabetically by party name
+  const unpaidFiltered = invoices
+    .filter(inv =>
+      (inv.balanceAmount || 0) > 0 &&
+      (q === '' || inv.customerName?.toLowerCase().includes(q) || inv.invoiceNumber?.toLowerCase().includes(q))
+    )
+    .sort((a, b) => (a.customerName || '').localeCompare(b.customerName || ''));
 
   // Party-wise: group all invoices by customerName, then apply search
   const partyMap = {};
@@ -178,6 +187,82 @@ export default function CreditReportScreen({ navigation }) {
   };
 
   const activeList = getActiveList();
+
+  // ── Generate & share unpaid PDF ───────────────────────────────────────────
+  const downloadUnpaidPdf = async () => {
+    try {
+      if (unpaidFiltered.length === 0) {
+        Alert.alert('No Data', 'No unpaid invoices to download.');
+        return;
+      }
+      // Group invoices by party (already sorted alphabetically)
+      const partyGroups = {};
+      unpaidFiltered.forEach(inv => {
+        const name = inv.customerName || 'Unknown';
+        if (!partyGroups[name]) partyGroups[name] = [];
+        partyGroups[name].push(inv);
+      });
+      const formatAmt = (val) => {
+        const n = Math.round(Math.abs(val || 0));
+        return '\u20B9' + n.toLocaleString('en-IN');
+      };
+      const today = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+      let tableRows = '';
+      let grandTotal = 0;
+      Object.keys(partyGroups).sort((a, b) => a.localeCompare(b)).forEach(partyName => {
+        const invs = partyGroups[partyName];
+        const partyBalance = invs.reduce((s, i) => s + (i.balanceAmount || 0), 0);
+        grandTotal += partyBalance;
+        invs.forEach((inv, idx) => {
+          tableRows += `<tr>
+            <td>${idx === 0 ? `<strong>${partyName}</strong>` : ''}</td>
+            <td style="font-family:monospace">${inv.invoiceNumber || '-'}</td>
+            <td style="text-align:right">${formatAmt(inv.invoiceAmount)}</td>
+            <td style="text-align:right;color:#16A34A">${formatAmt(inv.creditReceivedAmount)}</td>
+            <td style="text-align:right;color:#DC2626">${formatAmt(inv.balanceAmount)}</td>
+            <td></td>
+          </tr>`;
+        });
+        tableRows += `<tr style="background:#FEF2F2;font-weight:700">
+          <td colspan="2" style="text-align:right;font-size:11px;color:#555">Total — ${partyName}</td>
+          <td></td><td></td>
+          <td style="text-align:right;color:#DC2626">${formatAmt(partyBalance)}</td>
+          <td style="text-align:right;color:#DC2626">${formatAmt(partyBalance)}</td>
+        </tr><tr><td colspan="6" style="padding:2px;border:none"></td></tr>`;
+      });
+      const html = `<!DOCTYPE html><html><head><meta charset="UTF-8"><style>
+        body{font-family:Arial,sans-serif;margin:20px;font-size:12px;color:#000}
+        h1{font-size:17px;margin-bottom:4px}
+        .sub{font-size:11px;color:#555;margin-bottom:14px}
+        table{width:100%;border-collapse:collapse}
+        th{background:#F3F4F6;text-align:left;padding:7px 5px;font-size:10px;text-transform:uppercase;border-bottom:2px solid #000}
+        td{padding:5px;border-bottom:1px solid #E5E7EB;vertical-align:top}
+        .grand{font-size:13px;font-weight:700;text-align:right;margin-top:14px;border-top:2px solid #000;padding-top:7px}
+        .footer{margin-top:20px;font-size:10px;color:#9CA3AF;text-align:center}
+      </style></head><body>
+        <h1>MAHAVIR — Unpaid Invoice Report</h1>
+        <div class="sub">Generated: ${today} &nbsp;|&nbsp; Parties: ${Object.keys(partyGroups).length} &nbsp;|&nbsp; Invoices: ${unpaidFiltered.length}</div>
+        <table><thead><tr>
+          <th>Party Name</th><th>Invoice #</th>
+          <th style="text-align:right">Inv Amt</th>
+          <th style="text-align:right">Received</th>
+          <th style="text-align:right">Balance</th>
+          <th style="text-align:right">Total</th>
+        </tr></thead><tbody>${tableRows}</tbody></table>
+        <div class="grand">Grand Total Outstanding: \u20B9${Math.round(grandTotal).toLocaleString('en-IN')}</div>
+        <div class="footer">System-generated &copy; ${new Date().getFullYear()} Mahavir</div>
+      </body></html>`;
+      const { uri } = await Print.printToFileAsync({ html, base64: false });
+      if (await Sharing.isAvailableAsync()) {
+        await Sharing.shareAsync(uri, { mimeType: 'application/pdf', dialogTitle: 'Download Unpaid Report', UTI: 'com.adobe.pdf' });
+      } else {
+        Alert.alert('Sharing not available', 'Your device does not support file sharing.');
+      }
+    } catch (err) {
+      console.error('PDF generation error:', err);
+      Alert.alert('Error', 'Failed to generate PDF. Please try again.');
+    }
+  };
 
   // â”€â”€ Summary for current tab â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const summaryFromList = (list) => ({
@@ -343,7 +428,7 @@ export default function CreditReportScreen({ navigation }) {
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#000000']} />
         }
       >
-        {/* â”€â”€ Tab Bar â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
+        {/* —————————————————————————————————————————— Tab Bar —————————————————————————————————————————— */}
         <View style={styles.tabBar}>
           {TABS.map(tab => (
             <TouchableOpacity
@@ -359,7 +444,29 @@ export default function CreditReportScreen({ navigation }) {
           ))}
         </View>
 
-        {/* â”€â”€ Summary Cards â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
+        {/* ── Summary Cards ──────────────────────────────────────────────────────────── */}
+        <View style={styles.searchRowWrap}>
+          <View style={[styles.searchWrap, { flex: 1, marginHorizontal: 0, marginBottom: 0 }]}>
+            <Search size={16} color="#9CA3AF" strokeWidth={1.75} style={{ marginRight: 8 }} />
+            <TextInput
+              style={styles.searchInput}
+              placeholder={
+                activeTab === 'party'
+                  ? 'Search party name...'
+                  : 'Search customer or invoice...'
+              }
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              placeholderTextColor="#9CA3AF"
+            />
+          </View>
+          {activeTab === 'unpaid' && (
+            <TouchableOpacity style={styles.downloadBtn} onPress={downloadUnpaidPdf} activeOpacity={0.7}>
+              <Download size={14} color="#FFF" strokeWidth={2} />
+              <Text style={styles.downloadBtnText}>PDF</Text>
+            </TouchableOpacity>
+          )}
+        </View>
         <View style={styles.summaryBar}>
           <View style={styles.summaryCard}>
             <Text style={styles.summaryValue}>{filteredSummary.count}</Text>
@@ -377,22 +484,6 @@ export default function CreditReportScreen({ navigation }) {
             <Text style={[styles.summaryValue, { color: '#DC2626' }]}>{formatCurrency(filteredSummary.totalBalance)}</Text>
             <Text style={styles.summaryLabel}>Balance</Text>
           </View>
-        </View>
-
-        {/* â”€â”€ Search â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
-        <View style={styles.searchWrap}>
-          <Search size={16} color="#9CA3AF" strokeWidth={1.75} style={{ marginRight: 8 }} />
-          <TextInput
-            style={styles.searchInput}
-            placeholder={
-              activeTab === 'party'
-                ? 'Search party name...'
-                : 'Search customer or invoice...'
-            }
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-            placeholderTextColor="#9CA3AF"
-          />
         </View>
 
         {/* â”€â”€ Content â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
@@ -454,15 +545,31 @@ export default function CreditReportScreen({ navigation }) {
               );
             })
           )
+        ) : activeTab === 'paid' ? (
+          !paidVisible ? (
+            <View style={styles.showPaidWrap}>
+              <CheckCircle size={32} color="#16A34A" strokeWidth={1.5} />
+              <Text style={styles.showPaidTitle}>{paidFiltered.length} Paid Invoice{paidFiltered.length !== 1 ? 's' : ''}</Text>
+              <Text style={styles.showPaidSub}>Tap below to load paid bills.</Text>
+              <TouchableOpacity style={styles.showPaidBtn} onPress={() => setPaidVisible(true)} activeOpacity={0.8}>
+                <Text style={styles.showPaidBtnText}>Show All Bills</Text>
+              </TouchableOpacity>
+            </View>
+          ) : paidFiltered.length === 0 ? (
+            <View style={styles.emptyCard}>
+              <FileText size={32} color="#D1D5DB" strokeWidth={1.5} />
+              <Text style={styles.emptyText}>No paid invoices found</Text>
+              <Text style={styles.emptySubtext}>Credits will appear here after bifurcation</Text>
+            </View>
+          ) : (
+            paidFiltered.map((invoice, index) => renderInvoiceCard(invoice, index))
+          )
         ) : (
-          // â”€â”€ All / Paid / Unpaid tabs â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
           activeList.length === 0 ? (
             <View style={styles.emptyCard}>
               <FileText size={32} color="#D1D5DB" strokeWidth={1.5} />
               <Text style={styles.emptyText}>
-                {activeTab === 'paid'   ? 'No paid invoices found'   :
-                 activeTab === 'unpaid' ? 'No unpaid invoices found' :
-                 'No invoices found'}
+                {activeTab === 'unpaid' ? 'No unpaid invoices found' : 'No invoices found'}
               </Text>
               <Text style={styles.emptySubtext}>Credits will appear here after bifurcation</Text>
             </View>
@@ -851,5 +958,61 @@ const styles = StyleSheet.create({
   partyInvCount: {
     fontSize: 11,
     color: '#6B7280',
+  },
+  // ── Search row wrapper (search + PDF button side by side) ──
+  searchRowWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginHorizontal: 12,
+    marginBottom: 12,
+    gap: 8,
+  },
+  downloadBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#DC2626',
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    gap: 5,
+    borderRadius: 2,
+  },
+  downloadBtnText: {
+    color: '#FFF',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  // ── Paid tab gate ──
+  showPaidWrap: {
+    margin: 16,
+    padding: 32,
+    alignItems: 'center',
+    backgroundColor: '#F0FDF4',
+    borderWidth: 1,
+    borderColor: '#BBF7D0',
+    borderRadius: 4,
+  },
+  showPaidTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#15803D',
+    marginTop: 12,
+  },
+  showPaidSub: {
+    fontSize: 12,
+    color: '#6B7280',
+    marginTop: 6,
+    textAlign: 'center',
+  },
+  showPaidBtn: {
+    marginTop: 18,
+    backgroundColor: '#16A34A',
+    paddingHorizontal: 24,
+    paddingVertical: 10,
+    borderRadius: 4,
+  },
+  showPaidBtnText: {
+    color: '#FFF',
+    fontSize: 14,
+    fontWeight: '700',
   },
 });

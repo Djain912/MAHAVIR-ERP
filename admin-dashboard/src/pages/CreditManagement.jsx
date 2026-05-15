@@ -886,15 +886,22 @@ const CreditManagement = () => {
 
       if (invoiceFilters.salesmanSearch) {
         const q = invoiceFilters.salesmanSearch.toLowerCase();
+        const hasSalesmanName = !!(inv.salesmanName || '').trim();
         const directMatch = (inv.salesmanName || '').toLowerCase().includes(q);
-        const mappedSalesman = getMappedSalesman(inv.managerName);
-        const mappingMatch = mappedSalesman.toLowerCase().includes(q);
+        // Only fall back to MGR→Salesman mapping when the invoice has no salesman name stored.
+        // If salesmanName is present, trust it — don't let a coincidental MGR mapping override it.
+        const mappingMatch = !hasSalesmanName && getMappedSalesman(inv.managerName).toLowerCase().includes(q);
         if (!directMatch && !mappingMatch) return false;
+      }
+
+      if (invoiceFilters.managerSearch) {
+        const q = invoiceFilters.managerSearch.toLowerCase();
+        if (!(inv.managerName || '').toLowerCase().includes(q)) return false;
       }
 
       return true;
     });
-  }, [invoiceReportData?.invoices, invoiceFilters.paymentStatus, invoiceFilters.amountSearch, invoiceFilters.salesmanSearch]);
+  }, [invoiceReportData?.invoices, invoiceFilters.paymentStatus, invoiceFilters.amountSearch, invoiceFilters.salesmanSearch, invoiceFilters.managerSearch]);
 
   // Filtered All Ledger entries: apply client-side amount search
   const filteredAllLedgerEntries = useMemo(() => {
@@ -1498,49 +1505,49 @@ const CreditManagement = () => {
         <div className="mb-2">
           {/* Invoice Report Filters - Spreadsheet Style */}
           <div className="bg-white border border-slate-200 rounded-lg p-2 mb-2 shadow-sm">
-            <div className="grid grid-cols-12 gap-2">
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Start Date</label>
+            <div className="grid grid-cols-12 gap-1.5">
+              <div className="col-span-1">
+                <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Start Date</label>
                 <input
                   type="date"
                   value={invoiceFilters.startDate}
                   onChange={(e) => setInvoiceFilters({ ...invoiceFilters, startDate: e.target.value })}
-                  className="w-full border border-slate-200 rounded-lg px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                  className="w-full border border-slate-200 rounded px-1 py-0.5 text-[10px] focus:outline-none focus:ring-1 focus:ring-indigo-500"
                 />
               </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">End Date</label>
+              <div className="col-span-1">
+                <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">End Date</label>
                 <input
                   type="date"
                   value={invoiceFilters.endDate}
                   onChange={(e) => setInvoiceFilters({ ...invoiceFilters, endDate: e.target.value })}
-                  className="w-full border border-slate-200 rounded-lg px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                  className="w-full border border-slate-200 rounded px-1 py-0.5 text-[10px] focus:outline-none focus:ring-1 focus:ring-indigo-500"
                 />
               </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">🏦 Bank Date From</label>
+              <div className="col-span-1">
+                <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Bank Date From</label>
                 <input
                   type="date"
                   value={invoiceFilters.bankPaymentStartDate}
                   onChange={(e) => setInvoiceFilters({ ...invoiceFilters, bankPaymentStartDate: e.target.value })}
-                  className="w-full border border-slate-200 rounded-lg px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                  className="w-full border border-slate-200 rounded px-1 py-0.5 text-[10px] focus:outline-none focus:ring-1 focus:ring-indigo-500"
                 />
               </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">🏦 Bank Date To</label>
+              <div className="col-span-1">
+                <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Bank Date To</label>
                 <input
                   type="date"
                   value={invoiceFilters.bankPaymentEndDate}
                   onChange={(e) => setInvoiceFilters({ ...invoiceFilters, bankPaymentEndDate: e.target.value })}
-                  className="w-full border border-slate-200 rounded-lg px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                  className="w-full border border-slate-200 rounded px-1 py-0.5 text-[10px] focus:outline-none focus:ring-1 focus:ring-indigo-500"
                 />
               </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Payment Mode</label>
+              <div className="col-span-1">
+                <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Pay Mode</label>
                 <select
                   value={invoiceFilters.paymentMode}
                   onChange={(e) => setInvoiceFilters({ ...invoiceFilters, paymentMode: e.target.value })}
-                  className="w-full border border-slate-200 rounded-lg px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-indigo-500 bg-white"
+                  className="w-full border border-slate-200 rounded px-1 py-0.5 text-[10px] focus:outline-none focus:ring-1 focus:ring-indigo-500 bg-white"
                 >
                   <option value="">All Modes</option>
                   <option value="CASH">Cash</option>
@@ -1550,12 +1557,12 @@ const CreditManagement = () => {
                   <option value="OTHER">Other</option>
                 </select>
               </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Party Type</label>
+              <div className="col-span-1">
+                <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Party Type</label>
                 <select
                   value={invoiceFilters.partyType}
                   onChange={(e) => setInvoiceFilters({ ...invoiceFilters, partyType: e.target.value })}
-                  className="w-full border border-slate-200 rounded-lg px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                  className="w-full border border-slate-200 rounded px-1 py-0.5 text-[10px] focus:outline-none focus:ring-1 focus:ring-indigo-500"
                 >
                   <option value="">All Types</option>
                   <option value="Retailer">Retailer</option>
@@ -1563,75 +1570,64 @@ const CreditManagement = () => {
                   <option value="Counter Sale">Counter Sale</option>
                 </select>
               </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Search</label>
+              <div className="col-span-1">
+                <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Search</label>
                 <input
                   type="text"
                   value={invoiceFilters.search}
                   onChange={(e) => setInvoiceFilters({ ...invoiceFilters, search: e.target.value })}
                   placeholder="Customer/Invoice..."
-                  className="w-full border border-slate-200 rounded-lg px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                  className="w-full border border-slate-200 rounded px-1 py-0.5 text-[10px] focus:outline-none focus:ring-1 focus:ring-indigo-500"
                 />
               </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">₹ Amount</label>
+              <div className="col-span-1">
+                <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">₹ Amount</label>
                 <input
                   type="text"
                   value={invoiceFilters.amountSearch}
                   onChange={(e) => setInvoiceFilters({ ...invoiceFilters, amountSearch: e.target.value })}
                   placeholder="Invoice amount..."
-                  className="w-full border border-slate-200 rounded-lg px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                  className="w-full border border-slate-200 rounded px-1 py-0.5 text-[10px] focus:outline-none focus:ring-1 focus:ring-indigo-500"
                 />
               </div>
-              {/* <div>
-                <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">MGR Name</label>
-                <input
-                  type="text"
-                  value={invoiceFilters.managerSearch}
-                  onChange={(e) => setInvoiceFilters({ ...invoiceFilters, managerSearch: e.target.value })}
-                  placeholder="Manager name..."
-                  className="w-full border border-slate-200 rounded-lg px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-indigo-500"
-                />
-              </div> */}
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Salesman</label>
+              <div className="col-span-1">
+                <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Salesman</label>
                 <input
                   type="text"
                   value={invoiceFilters.salesmanSearch}
                   onChange={(e) => setInvoiceFilters({ ...invoiceFilters, salesmanSearch: e.target.value })}
                   placeholder="Salesman name..."
-                  className="w-full border border-slate-200 rounded-lg px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                  className="w-full border border-slate-200 rounded px-1 py-0.5 text-[10px] focus:outline-none focus:ring-1 focus:ring-indigo-500"
                 />
               </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Payment Status</label>
+              <div className="col-span-1">
+                <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">MGR</label>
+                <input
+                  type="text"
+                  value={invoiceFilters.managerSearch}
+                  onChange={(e) => setInvoiceFilters({ ...invoiceFilters, managerSearch: e.target.value })}
+                  placeholder="MGR name..."
+                  className="w-full border border-slate-200 rounded px-1 py-0.5 text-[10px] focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                />
+              </div>
+              <div className="col-span-1">
+                <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Status</label>
                 <select
                   value={invoiceFilters.paymentStatus}
                   onChange={(e) => setInvoiceFilters({ ...invoiceFilters, paymentStatus: e.target.value })}
-                  className="w-full border border-slate-200 rounded-lg px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                  className="w-full border border-slate-200 rounded px-1 py-0.5 text-[10px] focus:outline-none focus:ring-1 focus:ring-indigo-500"
                 >
                   <option value="">All Invoices</option>
-                  <option value="outstanding">Outstanding Only</option>
-                  <option value="paid">Fully Paid Only</option>
-                  <option value="advance">Advance Payment Only</option>
+                  <option value="outstanding">Outstanding</option>
+                  <option value="paid">Fully Paid</option>
+                  <option value="advance">Advance</option>
                 </select>
               </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">View</label>
-                <select
-                  value={invoiceViewMode}
-                  onChange={(e) => setInvoiceViewMode(e.target.value)}
-                  className="w-full border border-slate-200 rounded-lg px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-indigo-500"
-                >
-                  <option value="all">All Invoices</option>
-                  <option value="daywise">Day-wise Summary</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">&nbsp;</label>
+              <div className="col-span-1">
+                <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">&nbsp;</label>
                 <button
                   onClick={() => setInvoiceFilters({ startDate: '', endDate: '', bankPaymentStartDate: '', bankPaymentEndDate: '', paymentMode: '', partyType: '', search: '', managerSearch: '', salesmanSearch: '', amountSearch: '', paymentStatus: '' })}
-                  className="w-full px-2 py-1 bg-white border border-slate-200 rounded-lg text-[11px] font-bold text-slate-600 hover:bg-slate-50 shadow-sm"
+                  className="w-full px-2 py-0.5 bg-white border border-slate-200 rounded text-[10px] font-bold text-slate-600 hover:bg-slate-50 shadow-sm"
                 >
                   Clear
                 </button>
@@ -1807,9 +1803,9 @@ const CreditManagement = () => {
                               // Salesman search filter (also checks MGR→Salesman mapping)
                               if (invoiceFilters.salesmanSearch) {
                                 const q = invoiceFilters.salesmanSearch.toLowerCase();
+                                const hasSalesmanName = !!(inv.salesmanName || '').trim();
                                 const directMatch = (inv.salesmanName || '').toLowerCase().includes(q);
-                                const mappedSalesman = getMappedSalesman(inv.managerName);
-                                const mappingMatch = mappedSalesman.toLowerCase().includes(q);
+                                const mappingMatch = !hasSalesmanName && getMappedSalesman(inv.managerName).toLowerCase().includes(q);
                                 if (!directMatch && !mappingMatch) return false;
                               }
 
