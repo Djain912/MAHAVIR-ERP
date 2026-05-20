@@ -27,6 +27,7 @@ import { getStoredUser } from '../services/authService';
 import api from '../services/api';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
+import * as FileSystem from 'expo-file-system/legacy';
 
 const TABS = [
   { key: 'all',    label: 'All' },
@@ -214,9 +215,11 @@ export default function CreditReportScreen({ navigation }) {
         const partyBalance = invs.reduce((s, i) => s + (i.balanceAmount || 0), 0);
         grandTotal += partyBalance;
         invs.forEach((inv, idx) => {
+          const invDate = inv.date || (inv.createdAt ? new Date(inv.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: '2-digit' }) : '-');
           tableRows += `<tr>
             <td>${idx === 0 ? `<strong>${partyName}</strong>` : ''}</td>
             <td style="font-family:monospace">${inv.invoiceNumber || '-'}</td>
+            <td>${invDate}</td>
             <td style="text-align:right">${formatAmt(inv.invoiceAmount)}</td>
             <td style="text-align:right;color:#16A34A">${formatAmt(inv.creditReceivedAmount)}</td>
             <td style="text-align:right;color:#DC2626">${formatAmt(inv.balanceAmount)}</td>
@@ -224,11 +227,11 @@ export default function CreditReportScreen({ navigation }) {
           </tr>`;
         });
         tableRows += `<tr style="background:#FEF2F2;font-weight:700">
-          <td colspan="2" style="text-align:right;font-size:11px;color:#555">Total — ${partyName}</td>
+          <td colspan="3" style="text-align:right;font-size:11px;color:#555">Total — ${partyName}</td>
           <td></td><td></td>
           <td style="text-align:right;color:#DC2626">${formatAmt(partyBalance)}</td>
           <td style="text-align:right;color:#DC2626">${formatAmt(partyBalance)}</td>
-        </tr><tr><td colspan="6" style="padding:2px;border:none"></td></tr>`;
+        </tr><tr><td colspan="7" style="padding:2px;border:none"></td></tr>`;
       });
       const html = `<!DOCTYPE html><html><head><meta charset="UTF-8"><style>
         body{font-family:Arial,sans-serif;margin:20px;font-size:12px;color:#000}
@@ -243,7 +246,7 @@ export default function CreditReportScreen({ navigation }) {
         <h1>MAHAVIR — Unpaid Invoice Report</h1>
         <div class="sub">Generated: ${today} &nbsp;|&nbsp; Parties: ${Object.keys(partyGroups).length} &nbsp;|&nbsp; Invoices: ${unpaidFiltered.length}</div>
         <table><thead><tr>
-          <th>Party Name</th><th>Invoice #</th>
+          <th>Party Name</th><th>Invoice #</th><th>Date</th>
           <th style="text-align:right">Inv Amt</th>
           <th style="text-align:right">Received</th>
           <th style="text-align:right">Balance</th>
@@ -253,10 +256,29 @@ export default function CreditReportScreen({ navigation }) {
         <div class="footer">System-generated &copy; ${new Date().getFullYear()} Mahavir</div>
       </body></html>`;
       const { uri } = await Print.printToFileAsync({ html, base64: false });
-      if (await Sharing.isAvailableAsync()) {
-        await Sharing.shareAsync(uri, { mimeType: 'application/pdf', dialogTitle: 'Download Unpaid Report', UTI: 'com.adobe.pdf' });
+      if (Platform.OS === 'android') {
+        try {
+          const permissions = await FileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync();
+          if (permissions.granted) {
+            const base64 = await FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.Base64 });
+            const todayStr = new Date().toISOString().split('T')[0];
+            const filename = `Unpaid_Report_${todayStr}.pdf`;
+            const newUri = await FileSystem.StorageAccessFramework.createFileAsync(permissions.directoryUri, filename, 'application/pdf');
+            await FileSystem.writeAsStringAsync(newUri, base64, { encoding: FileSystem.EncodingType.Base64 });
+            Alert.alert('Success', 'PDF downloaded successfully!');
+          } else {
+            Alert.alert('Permission denied', 'Cannot save the file without permissions.');
+          }
+        } catch (e) {
+          console.error('Error saving PDF:', e);
+          Alert.alert('Error', 'Failed to save PDF to folder.');
+        }
       } else {
-        Alert.alert('Sharing not available', 'Your device does not support file sharing.');
+        if (await Sharing.isAvailableAsync()) {
+          await Sharing.shareAsync(uri, { mimeType: 'application/pdf', dialogTitle: 'Download Unpaid Report', UTI: 'com.adobe.pdf' });
+        } else {
+          Alert.alert('Sharing not available', 'Your device does not support file sharing.');
+        }
       }
     } catch (err) {
       console.error('PDF generation error:', err);

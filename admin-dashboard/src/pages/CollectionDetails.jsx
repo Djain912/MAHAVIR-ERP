@@ -329,7 +329,8 @@ const CollectionDetails = () => {
   const [submitChecklist, setSubmitChecklist] = useState({
     verifiedTotalDenominations: false,
     countedPicklistCash: false,
-    countedCommonCash: false
+    countedCommonCash: false,
+    commonCashMatchesSources: false
   });
 
   // RGB (Bottle) tracking state
@@ -1625,6 +1626,45 @@ const CollectionDetails = () => {
     return driverDenoms;
   };
 
+  const getCommonCashTotals = () => {
+    const common = collection?.commonCollection || {};
+    const hasCombined = Array.isArray(common.combinedCashDenominations) && common.combinedCashDenominations.length > 0;
+
+    const combinedDenoms = hasCombined ? common.combinedCashDenominations : [];
+    const combinedCoins = hasCombined ? (common.combinedCashCoins || 0) : 0;
+
+    const legacyCreditDenoms = !hasCombined && Array.isArray(common.creditReceivedCashDenominations)
+      ? common.creditReceivedCashDenominations
+      : [];
+    const legacyBounceDenoms = !hasCombined && Array.isArray(common.bounceReceivedCashDenominations)
+      ? common.bounceReceivedCashDenominations
+      : [];
+    const legacyCreditCoins = !hasCombined ? (common.creditReceivedCashCoins || 0) : 0;
+    const legacyBounceCoins = !hasCombined ? (common.bounceReceivedCashCoins || 0) : 0;
+
+    const denomRows = hasCombined ? combinedDenoms : [...legacyCreditDenoms, ...legacyBounceDenoms];
+    const denomTotal = denomRows.reduce((sum, d) => sum + ((d.noteValue || 0) * (d.noteCount || 0)), 0) +
+      (hasCombined ? combinedCoins : (legacyCreditCoins + legacyBounceCoins));
+
+    const creditCash = common.creditReceivedCash ?? collection?.creditReceivedCash ?? 0;
+    const bounceCash = common.bounceReceivedCash ?? collection?.bounceReceivedCash ?? 0;
+    const counterCash = common.counterSalesCash ?? collection?.counterSalesCash ?? 0;
+    const sourceTotal = creditCash + bounceCash + counterCash;
+
+    const hasDenoms = hasCombined || legacyCreditDenoms.length > 0 || legacyBounceDenoms.length > 0 ||
+      combinedCoins !== 0 || legacyCreditCoins !== 0 || legacyBounceCoins !== 0;
+
+    return {
+      denomTotal,
+      sourceTotal,
+      diff: denomTotal - sourceTotal,
+      creditCash,
+      bounceCash,
+      counterCash,
+      hasDenoms
+    };
+  };
+
   // Get total used denominations across all cash allocations (including credit received and bounce received cash)
   const getTotalUsedDenominations = () => {
     const used = { 2000: 0, 500: 0, 200: 0, 100: 0, 50: 0, 20: 0, 10: 0, coins: 0 };
@@ -2890,7 +2930,7 @@ const CollectionDetails = () => {
 
         toast.success('Picklist denominations updated successfully');
       } else if (denominationSource === 'common') {
-        // Update Common collection (Credit + Bounce combined)
+        // Update Common collection (Credit + Bounce + Counter Sales combined)
         await updateCashCollection(collection._id, {
           denominationType: 'common',
           denominations: denominationsArray,
@@ -2908,7 +2948,7 @@ const CollectionDetails = () => {
           } : prev.commonCollection
         }));
 
-        toast.success('Common denominations (Credit + Bounce) updated successfully');
+        toast.success('Common denominations (Credit + Bounce + Counter Sales) updated successfully');
       }
 
       // Reset state
@@ -3327,7 +3367,23 @@ const CollectionDetails = () => {
       }
 
       if (hasCommonDenoms && !submitChecklist.countedCommonCash) {
-        toast.error('Please confirm COMMON (Credit + Bounce) cash count before submitting.');
+        toast.error('Please confirm COMMON (Credit + Bounce + Counter Sales) cash count before submitting.');
+        setLoading(false);
+        return;
+      }
+
+      const commonCashTotals = getCommonCashTotals();
+      const hasCommonCashSources = commonCashTotals.sourceTotal > 0;
+      if ((commonCashTotals.hasDenoms || hasCommonCashSources) && Math.abs(commonCashTotals.diff) > 0.5) {
+        toast.error(
+          `COMMON cash mismatch: Denoms ₹${commonCashTotals.denomTotal.toLocaleString()} vs Credit + Bounce + Counter Sales ₹${commonCashTotals.sourceTotal.toLocaleString()} (diff ₹${Math.abs(commonCashTotals.diff).toLocaleString()})`
+        );
+        setLoading(false);
+        return;
+      }
+
+      if ((commonCashTotals.hasDenoms || hasCommonCashSources) && !submitChecklist.commonCashMatchesSources) {
+        toast.error('Please confirm COMMON cash matches Credit + Bounce + Counter Sales totals.');
         setLoading(false);
         return;
       }
@@ -4043,7 +4099,7 @@ const CollectionDetails = () => {
               </div>
             )}
 
-            {/* SECTION 3 - Common (Credit + Bounce) */}
+            {/* SECTION 3 - Common (Credit + Bounce + Counter Sales) */}
             {(() => {
               // Check for combined cash denominations first (new approach)
               const hasCombined = collection?.commonCollection?.combinedCashDenominations?.length > 0;
@@ -4083,10 +4139,15 @@ const CollectionDetails = () => {
               
               const creditCash = collection?.commonCollection?.creditReceivedCash || 0;
               const bounceCash = collection?.commonCollection?.bounceReceivedCash || 0;
+              const counterCash = collection?.commonCollection?.counterSalesCash || 0;
+              const commonDenomTotal = Object.entries(commonDenoms)
+                .reduce((sum, [note, count]) => sum + (parseInt(note, 10) * count), 0) + commonCoins;
+              const commonSourceTotal = creditCash + bounceCash + counterCash;
+              const commonDiff = commonDenomTotal - commonSourceTotal;
               
               return (
                 <div className="bg-slate-50 border border-slate-200 rounded p-2">
-                  <div className="text-xs font-bold text-slate-600 mb-1">💰 COMMON (Credit + Bounce)</div>
+                  <div className="text-xs font-bold text-slate-600 mb-1">💰 COMMON (Credit + Bounce + Counter Sales)</div>
                   <div className="flex flex-wrap gap-1">
                     {[2000, 500, 200, 100, 50, 20, 10].map(noteValue => {
                       if (commonDenoms[noteValue] === 0) return null;
@@ -4103,10 +4164,13 @@ const CollectionDetails = () => {
                     )}
                   </div>
                   <div className="text-[10px] text-slate-500 font-bold mt-1">
-                    Total: ₹{(Object.entries(commonDenoms).reduce((sum, [note, count]) => sum + (parseInt(note) * count), 0) + commonCoins).toLocaleString()}
+                    Total: ₹{commonDenomTotal.toLocaleString()}
                   </div>
                   <div className="text-[10px] text-slate-400 mt-0.5">
-                    Credit: ₹{creditCash.toLocaleString()} | Bounce: ₹{bounceCash.toLocaleString()}
+                    Credit: ₹{creditCash.toLocaleString()} | Bounce: ₹{bounceCash.toLocaleString()} | Counter: ₹{counterCash.toLocaleString()}
+                  </div>
+                  <div className={`text-[10px] mt-0.5 ${Math.abs(commonDiff) > 0.5 ? 'text-red-500' : 'text-slate-400'}`}>
+                    Sources total: ₹{commonSourceTotal.toLocaleString()} | Diff: ₹{commonDiff.toLocaleString()}
                   </div>
                 </div>
               );
@@ -4118,7 +4182,7 @@ const CollectionDetails = () => {
           {!isAlreadySegregated && (
             <div className="mt-3 bg-white border border-amber-200 rounded-lg p-2.5">
               <div className="text-xs font-bold text-amber-700 mb-2">Before Save & Submit, tick all required checks:</div>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
                 <label className="flex items-start gap-2 text-xs text-slate-700 cursor-pointer">
                   <input
                     type="checkbox"
@@ -4146,7 +4210,17 @@ const CollectionDetails = () => {
                     onChange={(e) => setSubmitChecklist(prev => ({ ...prev, countedCommonCash: e.target.checked }))}
                     className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
                   />
-                  <span>I counted COMMON cash (Credit + Bounce)</span>
+                  <span>I counted COMMON cash (Credit + Bounce + Counter Sales)</span>
+                </label>
+
+                <label className="flex items-start gap-2 text-xs text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={submitChecklist.commonCashMatchesSources}
+                    onChange={(e) => setSubmitChecklist(prev => ({ ...prev, commonCashMatchesSources: e.target.checked }))}
+                    className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                  />
+                  <span>COMMON cash matches Credit + Bounce + Counter Sales totals</span>
                 </label>
               </div>
             </div>

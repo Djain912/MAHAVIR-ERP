@@ -5,6 +5,7 @@ import DriverLoad from '../models/DriverLoad.js';
 import Driver from '../models/Driver.js';
 import Product from '../models/Product.js';
 import ChequeManagement from '../models/ChequeManagement.js';
+import { recordBounceRecovery as recordBounceRecoveryEntry } from './chequeManagementService.js';
 import Retailer from '../models/Retailer.js';
 import Wholesaler from '../models/Wholesaler.js';
 import Expense from '../models/Expense.js';
@@ -724,8 +725,8 @@ const autoCreateChequesFromAllocations = async (collection, allocations, source)
       }
 
       // SKIP: Don't auto-create cheques for Bounce Recovery source.
-      // Recovery cheques are created properly from Cheque Management → Record Recovery modal
-      // with correct parentChequeId, retailer info, etc. Auto-creating here causes duplicates.
+      // Recovery cheques are created via recordBounceRecovery to link parent cheque safely.
+      // Auto-creating here causes duplicates and misses parent linkage.
       if (source === 'Bounce Recovery') {
         console.log(`⏭️ Skipping auto-create for Bounce Recovery cheque ${chequeNum} - handled by Cheque Management`);
         continue;
@@ -829,6 +830,52 @@ const autoCreateChequesFromAllocations = async (collection, allocations, source)
   }
 
   return 0;
+};
+
+const recordBounceRecoveriesFromAllocations = async (collection, allocations, updatedBy, warnings) => {
+  if (!allocations || allocations.length === 0) {
+    return 0;
+  }
+
+  let recorded = 0;
+  for (const allocation of allocations) {
+    const bouncedChequeId = allocation.bouncedChequeId || allocation.bouncedCheque?._id;
+    if (!bouncedChequeId) {
+      warnings.push(`⚠️ Bounce recovery skipped - missing bouncedChequeId for ${allocation.bouncedChequeNumber || 'unknown cheque'}`);
+      continue;
+    }
+
+    const recoveryMethod = allocation.recoveryMethod || (allocation.chequeAmount > 0 ? 'Cheque' : 'Cash');
+    const recoveryAmount = recoveryMethod === 'Cheque'
+      ? Number(allocation.chequeAmount || allocation.totalAmount || 0)
+      : Number(allocation.cashAmount || allocation.totalAmount || 0);
+
+    if (!recoveryAmount || recoveryAmount <= 0) {
+      warnings.push(`⚠️ Bounce recovery skipped - invalid amount for cheque ${allocation.bouncedChequeNumber || allocation.chequeNumber || 'unknown'}`);
+      continue;
+    }
+
+    const recoveryPayload = {
+      recoveryMethod,
+      amount: recoveryAmount,
+      chequeNumber: recoveryMethod === 'Cheque' ? (allocation.chequeNumber || allocation.recoveryData?.chequeNumber || '') : undefined,
+      chequeDate: recoveryMethod === 'Cheque' ? (allocation.chequeDate || allocation.recoveryData?.chequeDate || null) : undefined,
+      bankName: recoveryMethod === 'Cheque'
+        ? (allocation.recoveryBankName || allocation.bankName || allocation.recoveryData?.bankName || 'Not Specified')
+        : undefined,
+      collectionId: collection._id,
+      remarks: allocation.remarks || allocation.recoveryData?.remarks || ''
+    };
+
+    try {
+      await recordBounceRecoveryEntry(bouncedChequeId, recoveryPayload, updatedBy);
+      recorded += 1;
+    } catch (error) {
+      warnings.push(`⚠️ Bounce recovery failed for cheque ${allocation.bouncedChequeNumber || allocation.chequeNumber || 'unknown'}: ${error.message}`);
+    }
+  }
+
+  return recorded;
 };
 
 /**
@@ -2246,6 +2293,49 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
     throw new Error('Cash collection not found');
   }
 
+  const computeCommonCashTotals = (doc) => {
+    const common = doc?.commonCollection || {};
+    const hasCombined = Array.isArray(common.combinedCashDenominations) && common.combinedCashDenominations.length > 0;
+
+    const combinedDenoms = hasCombined ? common.combinedCashDenominations : [];
+    const combinedCoins = hasCombined ? (common.combinedCashCoins || 0) : 0;
+
+    const legacyCreditDenoms = !hasCombined && Array.isArray(common.creditReceivedCashDenominations)
+      ? common.creditReceivedCashDenominations
+      : [];
+    const legacyBounceDenoms = !hasCombined && Array.isArray(common.bounceReceivedCashDenominations)
+      ? common.bounceReceivedCashDenominations
+      : [];
+    const legacyCreditCoins = !hasCombined ? (common.creditReceivedCashCoins || 0) : 0;
+    const legacyBounceCoins = !hasCombined ? (common.bounceReceivedCashCoins || 0) : 0;
+
+    const denomRows = hasCombined ? combinedDenoms : [...legacyCreditDenoms, ...legacyBounceDenoms];
+    const denomTotal = denomRows.reduce((sum, d) => sum + ((d.noteValue || 0) * (d.noteCount || 0)), 0) +
+      (hasCombined ? combinedCoins : (legacyCreditCoins + legacyBounceCoins));
+
+    const creditCash = common.creditReceivedCash ?? doc?.creditReceivedCash ?? 0;
+    const bounceCash = common.bounceReceivedCash ?? doc?.bounceReceivedCash ?? 0;
+    const counterCash = common.counterSalesCash ?? doc?.counterSalesCash ?? 0;
+    const sourceTotal = creditCash + bounceCash + counterCash;
+
+    const hasDenoms = hasCombined || legacyCreditDenoms.length > 0 || legacyBounceDenoms.length > 0 ||
+      combinedCoins !== 0 || legacyCreditCoins !== 0 || legacyBounceCoins !== 0;
+
+    return {
+      denomTotal,
+      sourceTotal,
+      diff: denomTotal - sourceTotal,
+      hasDenoms
+    };
+  };
+
+  const commonCashTotals = computeCommonCashTotals(collection);
+  if ((commonCashTotals.hasDenoms || commonCashTotals.sourceTotal > 0) && Math.abs(commonCashTotals.diff) > 0.5) {
+    throw new Error(
+      `COMMON cash mismatch: denominations ₹${commonCashTotals.denomTotal} vs Credit + Bounce + Counter Sales ₹${commonCashTotals.sourceTotal} (diff ₹${Math.abs(commonCashTotals.diff)})`
+    );
+  }
+
   console.log('🔍 Checking segregation status:', {
     collectionId,
     currentStatus: collection.segregationStatus,
@@ -2686,12 +2776,13 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
     // Source 3: Bounce Received Allocations (with cheques) - use updateData
     const processedBounceReceivedForCheques = updateData.bounceReceivedAllocations || [];
     if (processedBounceReceivedForCheques.length > 0) {
-      const created = await autoCreateChequesFromAllocations(
+      const recorded = await recordBounceRecoveriesFromAllocations(
         updatedCollection,
         processedBounceReceivedForCheques,
-        'Bounce Recovery'
+        updatedBy,
+        warnings
       );
-      totalChequesCreated += created;
+      totalChequesCreated += recorded;
     }
 
     // Source 4: OLD Single Cheque Details (backward compatibility)

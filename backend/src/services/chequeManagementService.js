@@ -1183,7 +1183,11 @@ export const recordBounceRecovery = async (parentChequeId, recoveryData, userId)
       throw new Error('Bounced cheque not found');
     }
 
-    if (parentCheque.status !== 'Bounced') {
+    const hasBounceMarker = parentCheque.status === 'Bounced' ||
+      Number(parentCheque.bounceFine || 0) > 0 ||
+      !!parentCheque.bouncedAt;
+
+    if (!hasBounceMarker) {
       throw new Error('Can only record recovery for bounced cheques');
     }
 
@@ -1342,6 +1346,12 @@ export const recordBounceRecovery = async (parentChequeId, recoveryData, userId)
       parentCheque.clearedAt = new Date();
       parentCheque.clearedBy = userId;
       console.log(`✅ Bounced cheque ${parentCheque.chequeNumber} fully recovered - status changed to Cleared`);
+    } else if (parentCheque.status !== 'Bounced') {
+      parentCheque.status = 'Bounced';
+      if (!parentCheque.bouncedAt) {
+        parentCheque.bouncedAt = new Date();
+        parentCheque.bouncedBy = userId;
+      }
     }
 
     parentCheque.modifiedBy = userId;
