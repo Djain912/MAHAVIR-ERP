@@ -1364,7 +1364,9 @@ export const getCustomerOutstandingInvoices = async (customerId, customerType) =
       customerName: originalEntry?.customerName,
       customerType: originalEntry?.customerType || customerType,
       driverName: originalEntry?.driverName,
-      transactions: balance.transactions
+      transactions: balance.transactions,
+      createdAt: originalEntry?.createdAt,
+      updatedAt: originalEntry?.updatedAt
     });
   }
 
@@ -1579,7 +1581,8 @@ export const getDayWiseInvoiceReport = async (filters = {}) => {
         managerName: entry.managerName || '-',
         driverId: entry.driverId,
         source: entry.source || '',
-        createdAt: entry.createdAt
+        createdAt: entry.createdAt,
+        updatedAt: entry.updatedAt
       });
     }
     

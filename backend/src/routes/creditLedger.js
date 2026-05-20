@@ -2346,6 +2346,7 @@ router.patch('/update-invoice-field', async (req, res) => {
       const parsed = new Date(value);
       if (isNaN(parsed.getTime())) return res.status(400).json({ success: false, message: 'Invalid date value' });
       entry.createdAt = parsed;
+      entry.invoiceDate = parsed;
     } else {
       entry[field] = String(value).trim();
     }
