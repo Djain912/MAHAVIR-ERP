@@ -806,6 +806,182 @@ router.get('/customer-outstanding/:customerId', async (req, res) => {
 });
 
 /**
+ * @route   GET /api/credit-ledger/customer-outstanding-pdf/:customerId
+ * @desc    Download outstanding invoice report (PDF) for a specific customer
+ * @access  Private
+ */
+router.get('/customer-outstanding-pdf/:customerId', async (req, res) => {
+  try {
+    const { customerId } = req.params;
+    const { customerType } = req.query;
+
+    const result = await getCustomerOutstandingInvoices(customerId, customerType);
+    const invoices = result?.invoices || [];
+
+    if (invoices.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: 'No outstanding invoices found'
+      });
+    }
+
+    const partyName = invoices[0]?.customerName || 'Unknown Party';
+    const partyType = invoices[0]?.customerType || customerType || 'Unknown';
+    const totalOutstanding = invoices.reduce((sum, inv) => {
+      const pending = parseFloat(inv.pendingAmount ?? inv.remainingBalance ?? 0) || 0;
+      return sum + pending;
+    }, 0);
+
+    const safeName = String(partyName)
+      .replace(/[^a-z0-9]+/gi, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 40) || 'party';
+    const fileDate = new Date().toISOString().split('T')[0];
+
+    const doc = new PDFDocument({
+      margin: 40,
+      size: 'A4',
+      bufferPages: true,
+      info: {
+        Title: 'Outstanding Invoice Report',
+        Author: 'Mahavir Enterprise',
+        Subject: 'Outstanding Invoices',
+        CreationDate: new Date()
+      }
+    });
+
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename=outstanding-${safeName}-${fileDate}.pdf`);
+
+    doc.pipe(res);
+
+    const totalPaid = invoices.reduce((sum, inv) => {
+      const paid = parseFloat(inv.paidAmount ?? inv.creditReceivedAmount ?? 0) || 0;
+      return sum + paid;
+    }, 0);
+    const totalAmountAll = invoices.reduce((sum, inv) => {
+      const total = parseFloat(inv.totalAmount ?? inv.invoiceAmount ?? 0) || 0;
+      return sum + total;
+    }, 0);
+
+    // ============ HEADER SECTION ============
+    doc.rect(40, 40, 515, 70).stroke('#000');
+    doc.fontSize(22).font('Helvetica-Bold').fillColor('#1a1a1a').text('MAHAVIR ENTERPRISE', 50, 52, { align: 'center', width: 495 });
+    doc.fontSize(11).font('Helvetica').fillColor('#333').text('Coca-Cola Authorized Distributor', 50, 78, { align: 'center', width: 495 });
+    doc.fontSize(9).text('Contact: 0504233283 | GST: XXXXXXXXXXXX', 50, 93, { align: 'center', width: 495 });
+
+    const reportTitleY = 125;
+    doc.rect(40, reportTitleY, 515, 30).fill('#1e293b');
+    doc.fontSize(14).font('Helvetica-Bold').fillColor('#fff').text('OUTSTANDING INVOICE REPORT', 50, reportTitleY + 8, { align: 'center', width: 495 });
+
+    // Report Info Box
+    const infoBoxY = 165;
+    doc.rect(40, infoBoxY, 515, 55).fill('#f8fafc').stroke('#e2e8f0');
+    doc.fontSize(9).font('Helvetica-Bold').fillColor('#1a1a1a');
+    doc.text('Party:', 50, infoBoxY + 10);
+    doc.text('Report Generated:', 280, infoBoxY + 10);
+    doc.text('Invoice Count:', 450, infoBoxY + 10);
+    doc.font('Helvetica').fillColor('#374151');
+    doc.text(`${partyName} (${partyType})`, 50, infoBoxY + 28, { width: 210 });
+    doc.text(new Date().toLocaleString('en-IN'), 280, infoBoxY + 28);
+    doc.text(String(invoices.length), 450, infoBoxY + 28);
+
+    // Summary Box
+    const summaryY = 230;
+    doc.rect(40, summaryY, 515, 55).stroke('#e2e8f0');
+    doc.fontSize(10).font('Helvetica-Bold').fillColor('#1e293b').text('SUMMARY', 50, summaryY + 8);
+    doc.fontSize(9).font('Helvetica-Bold').fillColor('#059669');
+    doc.text('Total Outstanding:', 50, summaryY + 28);
+    doc.font('Helvetica').fillColor('#059669');
+    doc.text(`₹${Math.round(totalOutstanding).toLocaleString('en-IN')}`, 50, summaryY + 42);
+
+    doc.font('Helvetica-Bold').fillColor('#1e293b');
+    doc.text('Total Paid:', 250, summaryY + 28);
+    doc.font('Helvetica').fillColor('#1e293b');
+    doc.text(`₹${Math.round(totalPaid).toLocaleString('en-IN')}`, 250, summaryY + 42);
+
+    doc.font('Helvetica-Bold').fillColor('#6b7280');
+    doc.text('Total Amount:', 380, summaryY + 28);
+    doc.font('Helvetica').fillColor('#6b7280');
+    doc.text(`₹${Math.round(totalAmountAll).toLocaleString('en-IN')}`, 380, summaryY + 42);
+
+    // ============ TABLE SECTION ============
+    const drawHeader = (yPos) => {
+      doc.rect(40, yPos, 515, 22).fill('#1e293b');
+      doc.fontSize(8).font('Helvetica-Bold').fillColor('#fff');
+      doc.text('Date', 45, yPos + 7);
+      doc.text('Invoice #', 110, yPos + 7);
+      doc.text('Total (₹)', 300, yPos + 7, { width: 70, align: 'right' });
+      doc.text('Paid (₹)', 380, yPos + 7, { width: 70, align: 'right' });
+      doc.text('Pending (₹)', 460, yPos + 7, { width: 80, align: 'right' });
+      return yPos + 22;
+    };
+
+    const drawRow = (inv, yPos, isEven) => {
+      if (isEven) {
+        doc.rect(40, yPos, 515, 16).fill('#f8fafc');
+      }
+
+      const invDate = inv.invoiceDate || inv.createdAt || inv.updatedAt;
+      const dateText = invDate ? new Date(invDate).toLocaleDateString('en-IN') : '-';
+      const totalAmount = parseFloat(inv.totalAmount ?? inv.invoiceAmount ?? 0) || 0;
+      const paidAmount = parseFloat(inv.paidAmount ?? inv.creditReceivedAmount ?? 0) || 0;
+      const pendingAmount = parseFloat(inv.pendingAmount ?? inv.remainingBalance ?? 0) || 0;
+
+      doc.fontSize(8).font('Helvetica').fillColor('#374151');
+      doc.text(dateText, 45, yPos + 4);
+      doc.text(String(inv.invoiceNumber || '-'), 110, yPos + 4);
+      doc.text(Math.round(totalAmount).toLocaleString('en-IN'), 300, yPos + 4, { width: 70, align: 'right' });
+      doc.text(Math.round(paidAmount).toLocaleString('en-IN'), 380, yPos + 4, { width: 70, align: 'right' });
+      doc.text(Math.round(pendingAmount).toLocaleString('en-IN'), 460, yPos + 4, { width: 80, align: 'right' });
+      return yPos + 16;
+    };
+
+    let y = drawHeader(305);
+    let rowIndex = 0;
+
+    for (const invoice of invoices) {
+      if (y > 770) {
+        doc.addPage();
+        y = drawHeader(50);
+      }
+      y = drawRow(invoice, y, rowIndex % 2 === 0);
+      rowIndex += 1;
+    }
+
+    doc.moveTo(40, y + 8).lineTo(555, y + 8).stroke('#e2e8f0');
+    doc.fontSize(9).font('Helvetica-Bold').fillColor('#1e293b');
+    doc.text('TOTAL', 110, y + 14);
+    doc.text(`₹${Math.round(totalAmountAll).toLocaleString('en-IN')}`, 300, y + 14, { width: 70, align: 'right' });
+    doc.text(`₹${Math.round(totalPaid).toLocaleString('en-IN')}`, 380, y + 14, { width: 70, align: 'right' });
+    doc.text(`₹${Math.round(totalOutstanding).toLocaleString('en-IN')}`, 460, y + 14, { width: 80, align: 'right' });
+
+    // Footer and page numbers
+    doc.fontSize(8).font('Helvetica').fillColor('#6b7280');
+    doc.text('End of Report | Outstanding invoices only', 40, y + 34, { align: 'center', width: 515 });
+    doc.text('Generated by Mahavir ERP System', 40, y + 48, { align: 'center', width: 515 });
+
+    const range = doc.bufferedPageRange();
+    for (let i = range.start; i < range.start + range.count; i += 1) {
+      doc.switchToPage(i);
+      doc.fontSize(8).fillColor('#6b7280').text(
+        `Page ${i + 1} of ${range.count}`,
+        40, 800,
+        { align: 'center', width: 515 }
+      );
+    }
+
+    doc.end();
+  } catch (error) {
+    console.error('Error generating outstanding PDF:', error);
+    res.status(500).json({
+      success: false,
+      message: error.message
+    });
+  }
+});
+
+/**
  * @route   POST /api/credit-ledger/allocate-payment
  * @desc    Allocate payment to one or more invoices
  * @access  Private
@@ -1708,6 +1884,220 @@ router.delete('/payment-group/:collectionId', async (req, res) => {
   } catch (error) {
     console.error('Error deleting payment group:', error);
     res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+/**
+ * @route   POST /api/credit-ledger/bulk-delete
+ * @desc    Bulk delete credit ledger entries, revert CashCollection allocations, revert receivedAmount on creditAllocations, and recalculate running balances for all affected customers.
+ * @access  Private (Admin)
+ */
+router.post('/bulk-delete', async (req, res) => {
+  try {
+    const { ids, password } = req.body;
+
+    if (password !== 'xx') {
+      return res.status(401).json({ success: false, message: 'Incorrect password' });
+    }
+
+    if (!Array.isArray(ids) || ids.length === 0) {
+      return res.status(400).json({ success: false, message: 'No entry IDs provided for deletion' });
+    }
+
+    console.log(`[BulkDelete] Request received to delete ${ids.length} entries`);
+
+    const deletedEntriesLog = [];
+    const affectedCustomers = new Map(); // customerId string -> { customerId, customerType, earliestDate }
+
+    // 1. Process deletions one by one
+    for (const id of ids) {
+      const ledgerEntry = await CreditLedger.findById(id);
+      if (!ledgerEntry) {
+        console.warn(`[BulkDelete] Entry not found: ${id}`);
+        continue;
+      }
+
+      const { customerId, customerType, transactionType, amount, invoiceNumber, collectionId, referenceId } = ledgerEntry;
+
+      // Track affected customer and earliest date
+      if (customerId) {
+        const custIdStr = customerId.toString();
+        const existing = affectedCustomers.get(custIdStr);
+        if (!existing || new Date(ledgerEntry.createdAt) < new Date(existing.earliestDate)) {
+          affectedCustomers.set(custIdStr, {
+            customerId,
+            customerType,
+            earliestDate: ledgerEntry.createdAt
+          });
+        }
+      }
+
+      // Revert matching allocation from CashCollection (same logic as single delete)
+      if (collectionId) {
+        const cashCollection = await CashCollection.findById(collectionId);
+        if (cashCollection) {
+          let arrayField = null;
+          let matchFn = null;
+          let cashCollectionChanged = false;
+
+          if (transactionType === 'CREDIT_GIVEN') {
+            arrayField = 'creditAllocations';
+            matchFn = (alloc) =>
+              alloc.shopId?.toString() === customerId?.toString() &&
+              alloc.invoiceNumber === invoiceNumber;
+          } else if (transactionType === 'CREDIT_RECEIVED') {
+            arrayField = 'creditReceivedAllocations';
+            matchFn = (alloc) =>
+              alloc.shopId?.toString() === customerId?.toString() &&
+              alloc.invoiceNumber === invoiceNumber;
+          } else if (transactionType === 'CHEQUE_BOUNCE') {
+            arrayField = 'bounceReceivedAllocations';
+            matchFn = (alloc) =>
+              alloc.shopId?.toString() === customerId?.toString();
+          } else if (transactionType === 'BILL_CANCELLED') {
+            arrayField = 'billCancelledAllocations';
+            matchFn = (alloc) =>
+              (alloc.orderNumber === invoiceNumber || alloc.counterSaleOrderId === invoiceNumber);
+
+            if (cashCollection.counterSalesCollection?.orders?.length) {
+              for (const order of cashCollection.counterSalesCollection.orders) {
+                order.billCancelItems = (order.billCancelItems || []).filter((item) => {
+                  const itemOrderNumber = item.orderNumber || item.billNumber;
+                  const itemOrderId = item.orderId?.toString?.() || String(item.orderId || '');
+                  return !(itemOrderNumber === invoiceNumber || itemOrderId === invoiceNumber);
+                });
+              }
+              cashCollection.counterSalesCollection.totalBillCancelAmount = (cashCollection.counterSalesCollection.orders || [])
+                .reduce((sum, order) => sum + (Number(order.totalBillCancelAmount) || 0), 0);
+              cashCollectionChanged = true;
+            }
+          }
+
+          if (arrayField && cashCollection[arrayField]) {
+            const idx = cashCollection[arrayField].findIndex(matchFn);
+            if (idx !== -1) {
+              cashCollection[arrayField].splice(idx, 1);
+              cashCollectionChanged = true;
+            }
+          }
+
+          if (cashCollectionChanged) {
+            await cashCollection.save();
+          }
+        }
+      }
+
+      if (transactionType === 'BILL_CANCELLED') {
+        try {
+          await reverseBillCancellation({
+            counterSaleOrderId: referenceId,
+            orderNumber: invoiceNumber,
+            collectionId
+          }, req.user?._id || null);
+        } catch (reverseErr) {
+          console.error(`[BulkDelete] Failed to reverse bill-cancel credit effects for ${id}:`, reverseErr.message);
+        }
+      }
+
+      // Revert receivedAmount on the original creditAllocation
+      if (transactionType === 'CREDIT_RECEIVED' && customerId && invoiceNumber && amount < 0) {
+        try {
+          const receivedAmount = Math.abs(amount);
+          const collections = await CashCollection.find({
+            'creditAllocations.shopId': customerId,
+            $or: [
+              { 'creditAllocations.invoiceNumber': invoiceNumber },
+              { 'creditAllocations.billReference.billNumber': invoiceNumber }
+            ]
+          });
+          for (const col of collections) {
+            let updated = false;
+            for (const creditAlloc of col.creditAllocations) {
+              const shopIdMatch = creditAlloc.shopId?.toString() === customerId.toString();
+              const invoiceMatch = creditAlloc.invoiceNumber === invoiceNumber ||
+                                   creditAlloc.billReference?.billNumber === invoiceNumber;
+              if (shopIdMatch && invoiceMatch) {
+                creditAlloc.receivedAmount = Math.max(0, (creditAlloc.receivedAmount || 0) - receivedAmount);
+                updated = true;
+              }
+            }
+            if (updated) await col.save();
+          }
+        } catch (syncErr) {
+          console.error(`[BulkDelete] Failed to revert creditAllocation receivedAmount for ${id}:`, syncErr.message);
+        }
+      }
+
+      // Delete the entry
+      await CreditLedger.findByIdAndDelete(id);
+      deletedEntriesLog.push({
+        _id: id,
+        customerName: ledgerEntry.customerName,
+        transactionType,
+        amount,
+        invoiceNumber
+      });
+    }
+
+    console.log(`[BulkDelete] Deleted ${deletedEntriesLog.length} entries. Recalculating running balances...`);
+
+    // 2. Recalculate subsequent entries and customer model totals for each affected customer
+    for (const [custIdStr, info] of affectedCustomers.entries()) {
+      const { customerId, customerType, earliestDate } = info;
+
+      // Find the entry immediately BEFORE the earliest deleted entry of this customer
+      const prevEntry = await CreditLedger.findOne({
+        customerId,
+        createdAt: { $lt: earliestDate }
+      }).sort({ createdAt: -1 });
+
+      const startingBalance = prevEntry ? prevEntry.runningBalance : 0;
+
+      // Fetch all remaining entries for this customer from earliestDate onwards, sorted by createdAt
+      const subsequentEntries = await CreditLedger.find({
+        customerId,
+        createdAt: { $gte: earliestDate }
+      }).sort({ createdAt: 1 });
+
+      let currentBalance = startingBalance;
+      for (const entry of subsequentEntries) {
+        entry.previousBalance = currentBalance;
+        entry.runningBalance = currentBalance + entry.amount;
+        currentBalance = entry.runningBalance;
+        await entry.save();
+      }
+
+      const finalBalance = subsequentEntries.length > 0
+        ? subsequentEntries[subsequentEntries.length - 1].runningBalance
+        : startingBalance;
+
+      // Update customer's totalCreditBalance in DB
+      if (customerType === 'Retailer' || customerType === 'Wholesaler') {
+        const CustomerModel = customerType === 'Retailer' ? Retailer : Wholesaler;
+        await CustomerModel.findByIdAndUpdate(customerId, {
+          totalCreditBalance: finalBalance,
+          lastCreditUpdate: new Date()
+        });
+      }
+
+      console.log(`[BulkDelete] Customer ${custIdStr} (${customerType}) balance recalculated. Final: ₹${finalBalance} (${subsequentEntries.length} subsequent entries updated)`);
+    }
+
+    res.json({
+      success: true,
+      message: `Successfully bulk deleted ${deletedEntriesLog.length} ledger entries and updated customer balances`,
+      data: {
+        deletedCount: deletedEntriesLog.length,
+        deletedEntries: deletedEntriesLog
+      }
+    });
+
+  } catch (error) {
+    console.error('Error in bulk delete ledger entries:', error);
+    res.status(500).json({
+      success: false,
+      message: error.message
+    });
   }
 });
 

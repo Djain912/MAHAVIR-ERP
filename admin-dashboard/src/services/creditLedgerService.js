@@ -105,6 +105,32 @@ export const getCustomerOutstandingInvoices = async (customerId, customerType = 
 };
 
 /**
+ * Download outstanding invoice PDF for a specific customer
+ */
+export const downloadCustomerOutstandingPDF = async (customerId, customerType = 'Retailer', fileName = null) => {
+  const params = new URLSearchParams();
+  if (customerType) params.append('customerType', customerType);
+
+  const query = params.toString();
+  const urlPath = query
+    ? `${CREDIT_LEDGER_API}/customer-outstanding-pdf/${customerId}?${query}`
+    : `${CREDIT_LEDGER_API}/customer-outstanding-pdf/${customerId}`;
+
+  const response = await api.get(urlPath, { responseType: 'blob' });
+
+  const url = window.URL.createObjectURL(new Blob([response.data]));
+  const link = document.createElement('a');
+  link.href = url;
+  link.setAttribute('download', fileName || `outstanding-${Date.now()}.pdf`);
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.URL.revokeObjectURL(url);
+
+  return response.data;
+};
+
+/**
  * Allocate payment to one or more invoices
  * @param {Object} paymentData - Payment details
  * @param {string} paymentData.customerId - Customer ID
@@ -252,6 +278,14 @@ export const deletePaymentGroup = async (collectionId) => {
   return response.data;
 };
 
+/**
+ * Bulk delete ledger entries with password verification
+ */
+export const bulkDeleteLedgerEntries = async (ids, password) => {
+  const response = await api.post(`${CREDIT_LEDGER_API}/bulk-delete`, { ids, password });
+  return response.data;
+};
+
 export default {
   createLedgerEntry,
   getCustomerLedger,
@@ -262,6 +296,7 @@ export default {
   getOutstandingInvoices,
   getPaidInvoices,
   getCustomerOutstandingInvoices,
+  downloadCustomerOutstandingPDF,
   allocatePaymentToInvoices,
   getDayWiseInvoiceReport,
   previewBankStatementImport,
@@ -269,5 +304,6 @@ export default {
   searchInvoices,
   getAllLedgerEntries,
   deleteLedgerEntry,
-  deletePaymentGroup
+  deletePaymentGroup,
+  bulkDeleteLedgerEntries
 };

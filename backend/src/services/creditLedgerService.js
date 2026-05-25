@@ -1476,7 +1476,6 @@ export const getDayWiseInvoiceReport = async (filters = {}) => {
     // QUERY 1: Fetch all CREDIT_GIVEN entries matching the filter
     const allEntries = await CreditLedger.find(query)
       .sort({ createdAt: -1 })
-      .limit(5000)
       .populate('driverId', 'name')
       .lean();
     

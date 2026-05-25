@@ -1144,9 +1144,86 @@ export const getAllCreditRecords = async (filters = {}) => {
   totalCount = allRecords.length;
   console.log(`[CreditMgmt] After final dedup: ${allRecords.length} records`);
 
+  // Fetch active Retailers and Wholesalers to ensure ALL active parties are shown
+  const [activeRetailers, activeWholesalers] = await Promise.all([
+    Retailer.find({ active: true }).lean(),
+    Wholesaler.find({ active: true }).lean()
+  ]);
+
+  const existingPartyIds = new Set(allRecords.map(r => (r.partyId?._id || r.partyId)?.toString()).filter(Boolean));
+  
+  const additionalParties = [];
+  for (const ret of activeRetailers) {
+    if (!existingPartyIds.has(ret._id.toString())) {
+      additionalParties.push({
+        _id: ret._id,
+        partyId: ret._id,
+        partyType: 'Retailer',
+        partyName: ret.name,
+        partyCode: ret.code || ret.retailerCode || '',
+        contactNumber: ret.phone || ret.contactNumber || '',
+        address: ret.address || '',
+        creditLimit: ret.creditLimit || 0,
+        totalCreditGiven: 0,
+        totalPaymentReceived: 0,
+        outstandingBalance: 0,
+        advanceBalance: 0,
+        creditStatus: 'Cleared'
+      });
+      existingPartyIds.add(ret._id.toString());
+    }
+  }
+
+  for (const whl of activeWholesalers) {
+    if (!existingPartyIds.has(whl._id.toString())) {
+      additionalParties.push({
+        _id: whl._id,
+        partyId: whl._id,
+        partyType: 'Wholesaler',
+        partyName: whl.name,
+        partyCode: whl.code || whl.wholesalerCode || '',
+        contactNumber: whl.phone || '',
+        address: whl.address || '',
+        creditLimit: whl.creditLimit || 0,
+        totalCreditGiven: 0,
+        totalPaymentReceived: 0,
+        outstandingBalance: 0,
+        advanceBalance: 0,
+        creditStatus: 'Cleared'
+      });
+      existingPartyIds.add(whl._id.toString());
+    }
+  }
+
+  // Apply filters to memory-created records
+  const filteredAdditional = additionalParties.filter(p => {
+    // partyType filter
+    if (filters.partyType && p.partyType !== filters.partyType) return false;
+    
+    // search filter
+    if (filters.search) {
+      const searchRegex = new RegExp(escapeRegex(filters.search), 'i');
+      const nameMatch = p.partyName && searchRegex.test(p.partyName);
+      const codeMatch = p.partyCode && searchRegex.test(p.partyCode);
+      if (!nameMatch && !codeMatch) return false;
+    }
+    
+    // creditStatus filter
+    if (filters.creditStatus && p.creditStatus !== filters.creditStatus) return false;
+    
+    // minOutstanding filter
+    if (filters.minOutstanding && p.outstandingBalance < parseFloat(filters.minOutstanding)) return false;
+    
+    return true;
+  });
+
+  allRecords = [...allRecords, ...filteredAdditional];
+  totalCount = allRecords.length;
+  console.log(`[CreditMgmt] Added ${filteredAdditional.length} missing active parties from DB. Total: ${allRecords.length} records`);
+
   // Sort combined records
   if (sortBy === 'outstandingBalance') {
-    allRecords.sort((a, b) => sortOrder * (b.outstandingBalance - a.outstandingBalance));
+    allRecords.sort((a, b) => sortOrder * (a.outstandingBalance - b.outstandingBalance));
   } else if (sortBy === 'partyName') {
     allRecords.sort((a, b) => sortOrder * a.partyName.localeCompare(b.partyName));
   }

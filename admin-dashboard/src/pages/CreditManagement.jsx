@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import api from '../services/api';
 import * as XLSX from 'xlsx';
 import { toast } from 'react-toastify';
-import { getCustomerLedger, getOutstandingInvoices, getPaidInvoices, getCustomerOutstandingInvoices, allocatePaymentToInvoices, getDayWiseInvoiceReport, getInvoiceDetails, getAllLedgerEntries, downloadAllLedgerPDF, deleteLedgerEntry, deletePaymentGroup, previewBankStatementImport, confirmBankStatementImport } from '../services/creditLedgerService';
+import { getCustomerLedger, getOutstandingInvoices, getPaidInvoices, getCustomerOutstandingInvoices, downloadCustomerOutstandingPDF, allocatePaymentToInvoices, getDayWiseInvoiceReport, getInvoiceDetails, getAllLedgerEntries, downloadAllLedgerPDF, deleteLedgerEntry, deletePaymentGroup, previewBankStatementImport, confirmBankStatementImport, bulkDeleteLedgerEntries } from '../services/creditLedgerService';
 import { mergeParties as mergePartiesApi } from '../services/creditManagementService';
 
 // ── MGR (Route) → Salesman mapping ──────────────────────────────────────────
@@ -33,6 +33,14 @@ const getLocalISODate = (date = new Date()) => {
   const month = String(date.getMonth() + 1).padStart(2, '0');
   const day = String(date.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
+};
+
+const sanitizeFilePart = (value, fallback = 'party') => {
+  const safe = String(value || '')
+    .replace(/[^a-z0-9]+/gi, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 40);
+  return safe || fallback;
 };
 
 const getInvoicePaymentStatus = (invoice) => {
@@ -162,6 +170,11 @@ const CreditManagement = () => {
     bankPaymentEndDate: ''
   });
   
+  // NEW: Bulk Delete state
+  const [showBulkDeleteModal, setShowBulkDeleteModal] = useState(false);
+  const [bulkDeletePassword, setBulkDeletePassword] = useState('');
+  const [bulkDeleteSaving, setBulkDeleteSaving] = useState(false);
+  
   // PRELOAD STATE: Track if tabs are preloaded for instant switching
   const [preloadStatus, setPreloadStatus] = useState({
     allLedger: false,
@@ -183,6 +196,8 @@ const CreditManagement = () => {
   const [expandedPayments, setExpandedPayments] = useState(new Set());
   const [paymentGroupWorking, setPaymentGroupWorking] = useState(null); // collectionId currently being deleted/edited
   const [loadingLedger, setLoadingLedger] = useState(false);
+  const [downloadingOutstandingPdf, setDownloadingOutstandingPdf] = useState(false);
+  const [downloadingOutstandingExcel, setDownloadingOutstandingExcel] = useState(false);
   
   // NEW: Payment allocation state
   const [showPaymentModal, setShowPaymentModal] = useState(false);
@@ -245,14 +260,14 @@ const CreditManagement = () => {
 
   // Lock background scroll whenever any modal is open
   useEffect(() => {
-    const anyModalOpen = showInvoiceLedgerModal || showTransactionModal || showPaymentModal || statementPreviewOpen || !!partyMergeModal || showPartyComparison;
+    const anyModalOpen = showInvoiceLedgerModal || showTransactionModal || showPaymentModal || statementPreviewOpen || !!partyMergeModal || showPartyComparison || showBulkDeleteModal;
     if (anyModalOpen) {
       document.body.style.overflow = 'hidden';
     } else {
       document.body.style.overflow = '';
     }
     return () => { document.body.style.overflow = ''; };
-  }, [showInvoiceLedgerModal, showTransactionModal, showPaymentModal, statementPreviewOpen, partyMergeModal, showPartyComparison]);
+  }, [showInvoiceLedgerModal, showTransactionModal, showPaymentModal, statementPreviewOpen, partyMergeModal, showPartyComparison, showBulkDeleteModal]);
 
   // Customer autocomplete search for invoice edit modal
   useEffect(() => {
@@ -289,13 +304,35 @@ const CreditManagement = () => {
       if (filters.creditStatus) params.append('creditStatus', filters.creditStatus);
       if (filters.search) params.append('search', filters.search);
 
+      const pageLimit = 5000;
+      params.set('page', '1');
+      params.set('limit', String(pageLimit));
+
       console.log('[Fetch] Credit records with params:', params.toString());
       const response = await api.get(`/credit-management?${params}`);
       console.log('[Fetch] Credit records response:', response.data);
 
       if (response.data.success) {
-        console.log('[OK] Setting credit records:', response.data.data);
-        setCreditRecords(response.data.data || []);
+        const firstPageRecords = response.data.data || [];
+        const pagination = response.data.pagination || { page: 1, pages: 1 };
+
+        if (pagination.pages > 1) {
+          const pageRequests = [];
+          for (let page = 2; page <= pagination.pages; page += 1) {
+            const pageParams = new URLSearchParams(params.toString());
+            pageParams.set('page', String(page));
+            pageRequests.push(api.get(`/credit-management?${pageParams.toString()}`));
+          }
+
+          const pageResponses = await Promise.all(pageRequests);
+          const extraRecords = pageResponses
+            .filter(res => res?.data?.success)
+            .flatMap(res => res.data.data || []);
+
+          setCreditRecords([...firstPageRecords, ...extraRecords]);
+        } else {
+          setCreditRecords(firstPageRecords);
+        }
       } else {
         console.log('[WARN] Response not successful:', response.data);
       }
@@ -584,6 +621,13 @@ const CreditManagement = () => {
 
   // Delete ledger entry state
   const [deletingEntryId, setDeletingEntryId] = useState(null);
+  const [bulkDeleteModalOpen, setBulkDeleteModalOpen] = useState(false);
+  const [bulkDeleteLoading, setBulkDeleteLoading] = useState(false);
+  const [bulkDeleteDeleting, setBulkDeleteDeleting] = useState(false);
+  const [bulkDeleteEntries, setBulkDeleteEntries] = useState([]);
+  const [bulkDeleteTotal, setBulkDeleteTotal] = useState(0);
+  const [bulkDeleteTruncated, setBulkDeleteTruncated] = useState(false);
+  const [bulkDeleteProgress, setBulkDeleteProgress] = useState({ done: 0, total: 0 });
 
   // NEW: Download All Ledger PDF
   const [downloadingPDF, setDownloadingPDF] = useState(false);
@@ -624,6 +668,84 @@ const CreditManagement = () => {
       toast.error(error.response?.data?.message || 'Failed to delete ledger entry');
     } finally {
       setDeletingEntryId(null);
+    }
+  };
+
+  const handleBulkDeleteClick = async () => {
+    if (!allLedgerFilters.startDate || allLedgerFilters.startDate !== allLedgerFilters.endDate) {
+      toast.error("Please filter by a single date first");
+      return;
+    }
+    const pass = window.prompt("Enter admin password to view bulk delete preview:");
+    if (pass !== 'xx') {
+      if (pass !== null) toast.error("Incorrect password");
+      return;
+    }
+    setBulkDeleteModalOpen(true);
+    setBulkDeleteLoading(true);
+    setBulkDeletePassword('');
+    try {
+      const result = await getAllLedgerEntries({
+        ...allLedgerFilters,
+        page: 1,
+        limit: 5000 // get all entries for the day
+      });
+      if (result.success) {
+        // Apply client-side amount filter if set
+        let entries = result.data.entries || [];
+        if (allLedgerFilters.amountSearch) {
+          const amtStr = allLedgerFilters.amountSearch.trim();
+          entries = entries.filter(entry => String(Math.abs(entry.amount || 0)).includes(amtStr));
+        }
+        setBulkDeleteEntries(entries);
+        setBulkDeleteTotal(entries.length);
+        setBulkDeleteTruncated(result.data.entries.length >= 5000);
+      } else {
+        toast.error("Failed to load entries preview");
+        setBulkDeleteModalOpen(false);
+      }
+    } catch (err) {
+      console.error(err);
+      toast.error("Failed to load entries preview");
+      setBulkDeleteModalOpen(false);
+    } finally {
+      setBulkDeleteLoading(false);
+    }
+  };
+
+  const closeBulkDeletePreview = () => {
+    if (bulkDeleteDeleting) return;
+    setBulkDeleteModalOpen(false);
+    setBulkDeleteEntries([]);
+    setBulkDeletePassword('');
+  };
+
+  const handleBulkDeleteConfirm = async () => {
+    const pass = window.prompt(`Enter password again to confirm bulk delete of ${bulkDeleteEntries.length} entries:`);
+    if (pass !== 'xx') {
+      if (pass !== null) toast.error("Incorrect password");
+      return;
+    }
+    const proceed = window.confirm(`Are you absolutely sure you want to bulk delete these ${bulkDeleteEntries.length} entries?\nThis will modify customer balances and revert allocations. This action cannot be undone.`);
+    if (!proceed) return;
+
+    setBulkDeleteDeleting(true);
+    try {
+      const ids = bulkDeleteEntries.map(e => e._id);
+      const response = await bulkDeleteLedgerEntries(ids, pass);
+      if (response.success) {
+        toast.success(response.message || `Successfully bulk deleted ${ids.length} entries`);
+        setBulkDeleteModalOpen(false);
+        // Refresh list
+        fetchAllLedgerEntries(1);
+      } else {
+        toast.error(response.message || "Failed to bulk delete entries");
+      }
+    } catch (err) {
+      console.error(err);
+      toast.error(err.response?.data?.message || "Failed to bulk delete entries");
+    } finally {
+      setBulkDeleteDeleting(false);
     }
   };
 
@@ -704,6 +826,168 @@ const CreditManagement = () => {
       toast.error(`Failed to load ledger: ${error.response?.data?.message || error.message}`);
     } finally {
       setLoadingLedger(false);
+    }
+  };
+
+  const buildOutstandingFileName = (extension) => {
+    const partyName = sanitizeFilePart(selectedRecord?.partyName || selectedRecord?.partyCode || 'party');
+    const datePart = getLocalISODate();
+    return `outstanding-${partyName}-${datePart}.${extension}`;
+  };
+
+  const getOutstandingInvoicesForExport = async () => {
+    if (!selectedRecord) return [];
+    const customerId = typeof selectedRecord.partyId === 'object' ? selectedRecord.partyId._id : selectedRecord.partyId;
+
+    try {
+      const result = await getCustomerOutstandingInvoices(customerId, selectedRecord.partyType);
+      if (result?.success && Array.isArray(result.data?.invoices)) {
+        return result.data.invoices;
+      }
+    } catch (error) {
+      console.warn('[Outstanding Export] Falling back to list view data:', error);
+    }
+
+    return outstandingInvoices.map(inv => ({
+      invoiceNumber: inv.invoiceNumber,
+      totalAmount: inv.totalAmount,
+      paidAmount: inv.paidAmount,
+      pendingAmount: inv.remainingBalance
+    }));
+  };
+
+  const handleDownloadOutstandingExcel = async () => {
+    if (!selectedRecord) return;
+    if (downloadingOutstandingExcel) return;
+
+    try {
+      setDownloadingOutstandingExcel(true);
+      const invoices = await getOutstandingInvoicesForExport();
+
+      if (!invoices.length) {
+        toast.info('No outstanding invoices to download');
+        return;
+      }
+
+      const partyName = selectedRecord.partyName || selectedRecord.partyCode || 'Party';
+      const partyType = selectedRecord.partyType || 'Unknown';
+      const generatedAt = new Date().toLocaleString('en-IN');
+
+      const rows = invoices.map((inv, index) => {
+        const invDate = inv.invoiceDate || inv.createdAt || inv.updatedAt;
+        const totalAmount = parseFloat(inv.totalAmount ?? inv.invoiceAmount ?? 0) || 0;
+        const paidAmount = parseFloat(inv.paidAmount ?? inv.creditReceivedAmount ?? 0) || 0;
+        const pendingAmount = parseFloat(inv.pendingAmount ?? inv.remainingBalance ?? 0) || 0;
+        const daysPending = invDate
+          ? Math.max(0, Math.floor((Date.now() - new Date(invDate).getTime()) / (1000 * 60 * 60 * 24)))
+          : '';
+
+        return [
+          index + 1,
+          inv.invoiceNumber || '-',
+          invDate ? new Date(invDate).toLocaleDateString('en-IN') : '-',
+          totalAmount,
+          paidAmount,
+          pendingAmount,
+          daysPending
+        ];
+      });
+
+      const totalAmount = rows.reduce((sum, row) => sum + (parseFloat(row[3]) || 0), 0);
+      const totalPaid = rows.reduce((sum, row) => sum + (parseFloat(row[4]) || 0), 0);
+      const totalPending = rows.reduce((sum, row) => sum + (parseFloat(row[5]) || 0), 0);
+
+      const sheetData = [
+        ['OUTSTANDING INVOICE REPORT'],
+        [`Party: ${partyName} (${partyType})`],
+        [`Generated: ${generatedAt}`],
+        [],
+        ['Sr No', 'Invoice Number', 'Invoice Date', 'Total Amount', 'Paid Amount', 'Pending Amount', 'Days Pending'],
+        ...rows,
+        ['TOTAL', '', '', totalAmount, totalPaid, totalPending, '']
+      ];
+
+      const wb = XLSX.utils.book_new();
+      const ws = XLSX.utils.aoa_to_sheet(sheetData);
+
+      ws['!merges'] = [
+        { s: { r: 0, c: 0 }, e: { r: 0, c: 6 } },
+        { s: { r: 1, c: 0 }, e: { r: 1, c: 6 } },
+        { s: { r: 2, c: 0 }, e: { r: 2, c: 6 } }
+      ];
+
+      ws['!cols'] = [
+        { wch: 6 },
+        { wch: 18 },
+        { wch: 14 },
+        { wch: 14 },
+        { wch: 12 },
+        { wch: 14 },
+        { wch: 12 }
+      ];
+
+      const headerRowIndex = 4;
+      for (let col = 0; col <= 6; col += 1) {
+        const cell = XLSX.utils.encode_cell({ r: headerRowIndex, c: col });
+        if (ws[cell]) ws[cell].s = { font: { bold: true } };
+      }
+
+      const amountCols = [3, 4, 5];
+      const firstDataRow = headerRowIndex + 1;
+      const lastDataRow = firstDataRow + rows.length;
+      for (let r = firstDataRow; r <= lastDataRow; r += 1) {
+        for (const c of amountCols) {
+          const cell = XLSX.utils.encode_cell({ r, c });
+          if (ws[cell]) ws[cell].z = '#,##0';
+        }
+      }
+
+      XLSX.utils.book_append_sheet(wb, ws, 'Outstanding');
+
+      XLSX.writeFile(wb, buildOutstandingFileName('xlsx'));
+      toast.success('Outstanding invoices exported');
+    } catch (error) {
+      console.error('[Outstanding Excel] Error:', error);
+      toast.error('Failed to export outstanding invoices');
+    } finally {
+      setDownloadingOutstandingExcel(false);
+    }
+  };
+
+  const handleDownloadOutstandingPdf = async () => {
+    if (!selectedRecord) return;
+    if (downloadingOutstandingPdf) return;
+
+    try {
+      setDownloadingOutstandingPdf(true);
+
+      const invoices = await getOutstandingInvoicesForExport();
+      if (!invoices.length) {
+        toast.info('No outstanding invoices to download');
+        return;
+      }
+
+      const customerId = typeof selectedRecord.partyId === 'object' ? selectedRecord.partyId._id : selectedRecord.partyId;
+      await downloadCustomerOutstandingPDF(customerId, selectedRecord.partyType, buildOutstandingFileName('pdf'));
+      toast.success('Outstanding invoice PDF downloaded');
+    } catch (error) {
+      console.error('[Outstanding PDF] Error:', error);
+      let errorMessage = 'Failed to download PDF';
+      const responseData = error?.response?.data;
+      if (responseData instanceof Blob) {
+        try {
+          const text = await responseData.text();
+          const parsed = JSON.parse(text);
+          if (parsed?.message) errorMessage = parsed.message;
+        } catch (_) {
+          // Ignore parse errors; keep default message
+        }
+      } else if (responseData?.message) {
+        errorMessage = responseData.message;
+      }
+      toast.error(errorMessage);
+    } finally {
+      setDownloadingOutstandingPdf(false);
     }
   };
 
@@ -2150,7 +2434,11 @@ const CreditManagement = () => {
               </thead>
               <tbody>
                 {/* Sort by outstanding balance descending (highest first) */}
-                {[...filteredPartyRecords].sort((a, b) => (b.outstandingBalance || 0) - (a.outstandingBalance || 0)).map((record) => (
+                {[...filteredPartyRecords].sort((a, b) => {
+                  const aOutstanding = parseFloat(String(a.outstandingBalance ?? 0).replace(/,/g, '')) || 0;
+                  const bOutstanding = parseFloat(String(b.outstandingBalance ?? 0).replace(/,/g, '')) || 0;
+                  return bOutstanding - aOutstanding;
+                }).map((record) => (
                   <tr key={record._id} className="border-b border-slate-200 hover:bg-indigo-50 transition-colors">
                     <td className="px-3 py-2">
                       <div>
@@ -2379,24 +2667,34 @@ const CreditManagement = () => {
                 <span className="ml-2">• Page {allLedgerPagination.page} of {allLedgerPagination.pages}</span>
               )}
             </div>
-            {allLedgerPagination.pages > 1 && (
-              <div className="flex gap-1">
+            <div className="flex items-center gap-2">
+              {isAdmin && allLedgerFilters.startDate && allLedgerFilters.startDate === allLedgerFilters.endDate && (
                 <button
-                  onClick={() => fetchAllLedgerEntries(allLedgerPagination.page - 1)}
-                  disabled={allLedgerPagination.page <= 1}
-                  className="px-2 py-0.5 text-[10px] bg-white border border-slate-200 rounded-lg disabled:opacity-50 shadow-sm"
+                  onClick={handleBulkDeleteClick}
+                  className="px-3 py-1 bg-red-600 text-white text-[11px] font-bold hover:bg-red-700 border border-red-800 rounded-lg shadow-sm flex items-center gap-1 transition-colors"
                 >
-                  ← Prev
+                  🗑️ Bulk Delete Day
                 </button>
-                <button
-                  onClick={() => fetchAllLedgerEntries(allLedgerPagination.page + 1)}
-                  disabled={allLedgerPagination.page >= allLedgerPagination.pages}
-                  className="px-2 py-0.5 text-[10px] bg-white border border-slate-200 rounded-lg disabled:opacity-50 shadow-sm"
-                >
-                  Next →
-                </button>
-              </div>
-            )}
+              )}
+              {allLedgerPagination.pages > 1 && (
+                <div className="flex gap-1">
+                  <button
+                    onClick={() => fetchAllLedgerEntries(allLedgerPagination.page - 1)}
+                    disabled={allLedgerPagination.page <= 1}
+                    className="px-2 py-0.5 text-[10px] bg-white border border-slate-200 rounded-lg disabled:opacity-50 shadow-sm"
+                  >
+                    ← Prev
+                  </button>
+                  <button
+                    onClick={() => fetchAllLedgerEntries(allLedgerPagination.page + 1)}
+                    disabled={allLedgerPagination.page >= allLedgerPagination.pages}
+                    className="px-2 py-0.5 text-[10px] bg-white border border-slate-200 rounded-lg disabled:opacity-50 shadow-sm"
+                  >
+                    Next →
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
 
           {/* Ledger Table */}
@@ -2554,6 +2852,107 @@ const CreditManagement = () => {
         </div>
       )}
 
+      {/* Bulk Delete Preview Modal */}
+      {bulkDeleteModalOpen && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white border border-slate-200 rounded-lg max-w-6xl w-full max-h-[90vh] overflow-hidden shadow-sm flex flex-col">
+            <div className="bg-gradient-to-r from-slate-50 to-slate-100 border-b border-slate-200 p-3 flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-bold text-slate-800">Bulk Delete Preview</h3>
+                <p className="text-[11px] text-slate-500">
+                  Date: {allLedgerFilters.startDate ? new Date(allLedgerFilters.startDate).toLocaleDateString('en-IN') : '-'}
+                  {' '}• Showing {bulkDeleteEntries.length} of {bulkDeleteTotal} entries
+                </p>
+              </div>
+              <button
+                onClick={closeBulkDeletePreview}
+                className="text-slate-500 hover:text-slate-700 text-xl font-bold"
+                disabled={bulkDeleteDeleting}
+              >
+                ×
+              </button>
+            </div>
+
+            {bulkDeleteTruncated && (
+              <div className="px-3 py-2 text-[11px] text-amber-800 bg-amber-50 border-b border-amber-200">
+                Preview is limited to the first 5000 entries. Please narrow filters before bulk delete.
+              </div>
+            )}
+
+            <div className="overflow-auto flex-1">
+              {bulkDeleteLoading ? (
+                <div className="py-12 text-center">
+                  <div className="animate-spin h-8 w-8 border-2 border-slate-200 border-t-indigo-600 rounded-full mx-auto mb-2"></div>
+                  <p className="text-xs text-slate-500">Loading preview...</p>
+                </div>
+              ) : bulkDeleteEntries.length === 0 ? (
+                <div className="py-12 text-center text-slate-500 text-sm">
+                  No entries found for this day.
+                </div>
+              ) : (
+                <table className="w-full text-[11px]">
+                  <thead className="bg-gradient-to-r from-slate-50 to-slate-100 border-b-2 border-slate-200 sticky top-0">
+                    <tr>
+                      <th className="px-2 py-1.5 text-left">Date</th>
+                      <th className="px-2 py-1.5 text-left">Customer</th>
+                      <th className="px-2 py-1.5 text-left">Invoice</th>
+                      <th className="px-2 py-1.5 text-left">Type</th>
+                      <th className="px-2 py-1.5 text-right">Amount</th>
+                      <th className="px-2 py-1.5 text-left">Mode</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {bulkDeleteEntries.map((entry, idx) => (
+                      <tr key={entry._id} className={`${idx % 2 === 0 ? 'bg-white' : 'bg-slate-50'} border-b border-slate-200`}>
+                        <td className="px-2 py-1.5 whitespace-nowrap">
+                          {new Date(entry.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: '2-digit' })}
+                        </td>
+                        <td className="px-2 py-1.5">
+                          <div className="font-medium text-slate-700">{entry.customerName || '-'}</div>
+                          <div className="text-[9px] text-slate-400">{entry.customerType || '-'}</div>
+                        </td>
+                        <td className="px-2 py-1.5 font-medium">{entry.invoiceNumber || '-'}</td>
+                        <td className="px-2 py-1.5">
+                          {entry.transactionType?.replace('_', ' ') || '-'}
+                        </td>
+                        <td className="px-2 py-1.5 text-right font-bold">
+                          ₹{Math.abs(entry.amount || 0).toLocaleString('en-IN')}
+                        </td>
+                        <td className="px-2 py-1.5">{entry.paymentMode || '-'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+
+            <div className="p-3 border-t border-slate-200 bg-slate-50 flex items-center justify-between">
+              <div className="text-[11px] text-slate-500">
+                {bulkDeleteDeleting && (
+                  <span>Deleting {bulkDeleteProgress.done} / {bulkDeleteProgress.total}...</span>
+                )}
+              </div>
+              <div className="flex gap-2">
+                <button
+                  onClick={closeBulkDeletePreview}
+                  className="px-3 py-1.5 bg-white border border-slate-200 text-slate-700 text-xs font-bold rounded-lg"
+                  disabled={bulkDeleteDeleting}
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleBulkDeleteConfirm}
+                  disabled={bulkDeleteDeleting || bulkDeleteLoading || bulkDeleteEntries.length === 0 || bulkDeleteTruncated}
+                  className="px-3 py-1.5 bg-red-600 text-white text-xs font-bold rounded-lg border border-red-700 disabled:opacity-50"
+                >
+                  {bulkDeleteDeleting ? 'Deleting...' : `Delete ${bulkDeleteEntries.length} Entries`}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Bank Statement Preview Modal */}
       {statementPreviewOpen && statementPreview && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
@@ -2692,7 +3091,7 @@ const CreditManagement = () => {
             </div>
             
             {/* View Toggle */}
-            <div className="bg-slate-100 border-b border-slate-200 rounded-lg px-4 py-2 flex gap-2">
+            <div className="bg-slate-100 border-b border-slate-200 rounded-lg px-4 py-2 flex flex-wrap gap-2">
               <button
                 onClick={() => setLedgerView('transactions')}
                 className={`px-4 py-1.5 text-xs font-bold transition-colors ${
@@ -2712,6 +3111,26 @@ const CreditManagement = () => {
                 }`}
               >
                 💳 Payment History
+              </button>
+              <button
+                onClick={() => setLedgerView('outstanding')}
+                className={`px-4 py-1.5 text-xs font-bold transition-colors ${
+                  ledgerView === 'outstanding'
+                    ? 'bg-amber-500 text-white border border-amber-600 rounded-lg'
+                    : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+                }`}
+              >
+                🧾 Outstanding Bills
+              </button>
+              <button
+                onClick={() => setLedgerView('paid')}
+                className={`px-4 py-1.5 text-xs font-bold transition-colors ${
+                  ledgerView === 'paid'
+                    ? 'bg-green-600 text-white border border-green-700 rounded-lg'
+                    : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+                }`}
+              >
+                ✅ Paid Bills
               </button>
             </div>
             {/* Summary Cards in Modal */}
@@ -3147,7 +3566,25 @@ const CreditManagement = () => {
                 })()
               ) : ledgerView === 'outstanding' ? (
                 <>
-                  <h3 className="text-sm font-bold uppercase text-gray-900 mb-3 border-b border-slate-200 pb-2">Outstanding Invoices</h3>
+                  <div className="flex items-center justify-between mb-3 border-b border-slate-200 pb-2">
+                    <h3 className="text-sm font-bold uppercase text-gray-900">Outstanding Invoices</h3>
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={handleDownloadOutstandingExcel}
+                        disabled={downloadingOutstandingExcel || outstandingInvoices.length === 0}
+                        className="px-3 py-1.5 text-[11px] font-bold bg-emerald-600 text-white border border-emerald-700 rounded-lg hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        {downloadingOutstandingExcel ? 'Exporting...' : 'Download Excel'}
+                      </button>
+                      <button
+                        onClick={handleDownloadOutstandingPdf}
+                        disabled={downloadingOutstandingPdf || outstandingInvoices.length === 0}
+                        className="px-3 py-1.5 text-[11px] font-bold bg-red-600 text-white border border-red-700 rounded-lg hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        {downloadingOutstandingPdf ? 'Downloading...' : 'Download PDF'}
+                      </button>
+                    </div>
+                  </div>
                   
                   {outstandingInvoices.length === 0 ? (
                     <p className="text-xs text-gray-500 text-center py-8">No outstanding invoices</p>
