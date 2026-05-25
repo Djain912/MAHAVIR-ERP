@@ -1364,6 +1364,20 @@ const CollectionDetails = () => {
       return `${name}|${quantity}|${amount.toFixed(2)}`;
     }));
 
+    const isRodgodBillCancel = (item) => {
+      const text = String(
+        item?.productName ||
+        item?.name ||
+        item?.productCode ||
+        item?.code ||
+        item?.orderNumber ||
+        item?.billNumber ||
+        ''
+      ).trim().toLowerCase();
+
+      return /crate\s*epc|crate\b|rgb\s*bottle|crate\s*bottle|rgb\b/.test(text);
+    };
+
     const isCounterSaleSignature = (item) => {
       const amount = Number(item?.total ?? item?.cancelledAmount ?? ((item?.quantity || 0) * (item?.price || 0))) || 0;
       const quantity = Number(item?.quantity || 0) || 0;
@@ -1373,7 +1387,7 @@ const CollectionDetails = () => {
 
     // Filter out items that belong to counter sales orders or are explicitly marked as counter-sale sourced.
     const picklistItemsTotal = (collection?.picklistCollection?.billCancelItems || [])
-      .filter(item => !isCounterSalesBillCancel(item) && !isCounterSaleSignature(item))
+      .filter(item => !isCounterSalesBillCancel(item) && !isCounterSaleSignature(item) && !isRodgodBillCancel(item))
       .reduce(
         (sum, item) => sum + (item.total || ((item.quantity || 0) * (item.price || 0))),
         0
@@ -1383,11 +1397,62 @@ const CollectionDetails = () => {
     // Legacy fallback for old records where items were kept only at root.
     // Also filter out counter sales items
     const legacyTopLevelTotal = (collection?.billCancelItems || [])
-      .filter(item => !isCounterSalesBillCancel(item) && !isCounterSaleSignature(item))
+      .filter(item => !isCounterSalesBillCancel(item) && !isCounterSaleSignature(item) && !isRodgodBillCancel(item))
       .reduce(
         (sum, item) => sum + (item.total || ((item.quantity || 0) * (item.price || 0))),
         0
       );
+    return legacyTopLevelTotal;
+  };
+
+  const getPicklistRodgodAmount = () => {
+    const counterSaleSignatures = new Set([
+      ...((collection?.counterSalesCollection?.billCancelItems || []) || []),
+      ...((collection?.billCancelledAllocations || []) || [])
+    ].map((item) => {
+      const amount = Number(item?.total ?? item?.cancelledAmount ?? ((item?.quantity || 0) * (item?.price || 0))) || 0;
+      const quantity = Number(item?.quantity || 0) || 0;
+      const name = String(item?.productName || item?.name || item?.orderNumber || item?.billNumber || '').trim().toLowerCase();
+      return `${name}|${quantity}|${amount.toFixed(2)}`;
+    }));
+
+    const isCounterSaleSignature = (item) => {
+      const amount = Number(item?.total ?? item?.cancelledAmount ?? ((item?.quantity || 0) * (item?.price || 0))) || 0;
+      const quantity = Number(item?.quantity || 0) || 0;
+      const name = String(item?.productName || item?.name || item?.orderNumber || item?.billNumber || '').trim().toLowerCase();
+      return counterSaleSignatures.has(`${name}|${quantity}|${amount.toFixed(2)}`);
+    };
+
+    const isRodgodBillCancel = (item) => {
+      const text = String(
+        item?.productName ||
+        item?.name ||
+        item?.productCode ||
+        item?.code ||
+        item?.orderNumber ||
+        item?.billNumber ||
+        ''
+      ).trim().toLowerCase();
+
+      return /crate\s*epc|crate\b|rgb\s*bottle|crate\s*bottle|rgb\b/.test(text);
+    };
+
+    const picklistItemsTotal = (collection?.picklistCollection?.billCancelItems || [])
+      .filter(item => !isCounterSalesBillCancel(item) && !isCounterSaleSignature(item) && isRodgodBillCancel(item))
+      .reduce(
+        (sum, item) => sum + (item.total || ((item.quantity || 0) * (item.price || 0))),
+        0
+      );
+
+    if (picklistItemsTotal !== 0) return picklistItemsTotal;
+
+    const legacyTopLevelTotal = (collection?.billCancelItems || [])
+      .filter(item => !isCounterSalesBillCancel(item) && !isCounterSaleSignature(item) && isRodgodBillCancel(item))
+      .reduce(
+        (sum, item) => sum + (item.total || ((item.quantity || 0) * (item.price || 0))),
+        0
+      );
+
     return legacyTopLevelTotal;
   };
 
@@ -3045,8 +3110,10 @@ const CollectionDetails = () => {
       // RECALCULATE GRAND TOTALS
       const totalCashCollected = picklistCash + counterSalesCash;
       const totalChequeCollected = picklistCheque + counterSalesCheque;
+      const picklistRodgod = getPicklistRodgodAmount();
       const totalCreditGiven = picklistCredit + counterSalesCredit;
       const totalBillCancelAmount = picklistBillCancel + counterSalesBillCancel;
+      const totalRodgodAmount = picklistRodgod;
       const totalCreditReceived = creditReceivedCash + creditReceivedCheque;
       const totalBounceReceived = bounceReceivedCash + bounceReceivedCheque;
       
@@ -3055,13 +3122,13 @@ const CollectionDetails = () => {
       
       // Calculate expected collection (sum of both sections)
       const expectedCollection = picklistExpected + counterSalesExpected;
-      // VARIANCE = Expected - (Cash + Cheque + Credit + BillCancel + DailyExpense)
-      // What driver accounts for: money collected + credit given + bill cancel + daily expense
-      const totalAccountedFor = totalCashCollected + totalChequeCollected + totalCreditGiven + totalBillCancelAmount + dailyExpenseAmount;
+      // VARIANCE = Expected - (Cash + Cheque + Credit + BillCancel + RODGOD + DailyExpense)
+      // What driver accounts for: money collected + credit given + bill cancel + rodgod + daily expense
+      const totalAccountedFor = totalCashCollected + totalChequeCollected + totalCreditGiven + totalBillCancelAmount + totalRodgodAmount + dailyExpenseAmount;
       const diffAmount = expectedCollection - totalAccountedFor;
       
       // Calculate section variances
-      const picklistVariance = picklistExpected - (picklistBillCancel + picklistCash + picklistCheque + picklistCredit + dailyExpenseAmount);
+      const picklistVariance = picklistExpected - (picklistBillCancel + picklistRodgod + picklistCash + picklistCheque + picklistCredit + dailyExpenseAmount);
       const counterVariance = counterSalesExpected - (counterSalesBillCancel + counterSalesCash + counterSalesCheque + counterSalesCredit);
       
       // Build update payload with all editable source data
@@ -4442,6 +4509,9 @@ const CollectionDetails = () => {
                       return cheque + credit + billCancel + totalExpense;
                     })())}
                   </span>
+                  <span className="text-xs text-orange-500 font-bold">
+                    RODGOD: {formatCurrencyNoGrouping(getPicklistRodgodAmount())}
+                  </span>
                   <span className="text-xs text-slate-500 font-bold">Expected: {formatCurrencyNoGrouping(collection.picklistCollection.expectedAmount || 0)}</span>
                 </div>
               </div>
@@ -4468,6 +4538,10 @@ const CollectionDetails = () => {
                   <div className="text-slate-400 text-[10px]">Bill Cancel</div>
                   <div className="font-bold text-slate-700">{formatCurrency(getPicklistBillCancelAmount())}</div>
                 </div>
+                <div className="bg-orange-50 rounded p-1.5 text-center border border-orange-100">
+                  <div className="text-orange-500 text-[10px]">RODGOD</div>
+                  <div className="font-bold text-orange-700">{formatCurrency(getPicklistRodgodAmount())}</div>
+                </div>
                 <div className="bg-slate-50 rounded p-1.5 text-center">
                   <div className="text-slate-400 text-[10px]">Total Expenses</div>
                   <div className="font-bold text-slate-700">{formatCurrency(collection.commonCollection?.dailyExpenseAmount || collection.dailyExpenseAmount || 0)}</div>
@@ -4479,8 +4553,9 @@ const CollectionDetails = () => {
                   const cheque = collection.picklistCollection.chequeAmount || 0;
                   const credit = collection.picklistCollection.creditAmount || 0;
                   const billCancel = getPicklistBillCancelAmount();
+                  const rodgod = getPicklistRodgodAmount();
                   const dailyExpense = collection.commonCollection?.dailyExpenseAmount || collection.dailyExpenseAmount || 0;
-                  const calculatedVariance = expected - (billCancel + cash + cheque + credit + dailyExpense);
+                  const calculatedVariance = expected - (billCancel + rodgod + cash + cheque + credit + dailyExpense);
                   return (
                     <div className={`rounded p-1.5 text-center ${calculatedVariance > 0 ? 'bg-red-50' : calculatedVariance < 0 ? 'bg-green-50' : 'bg-slate-50'}`}>
                       <div className="text-slate-400 text-[10px]">Variance</div>
