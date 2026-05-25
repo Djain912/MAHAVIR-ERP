@@ -99,6 +99,7 @@ const AdminOrderDetail = ({ admin }) => {
 
   // Add-product states
   const [allProducts, setAllProducts] = useState([]);
+  const [customerRates, setCustomerRates] = useState({}); // { productId: customRate }
   const [addSearch, setAddSearch] = useState('');
   const [showAddDropdown, setShowAddDropdown] = useState(false);
   const [savingItems, setSavingItems] = useState(false);
@@ -129,6 +130,32 @@ const AdminOrderDetail = ({ admin }) => {
     fetchAllProducts();
   }, [orderId]);
 
+  const normalizeId = (value) => {
+    if (!value) return '';
+    if (typeof value === 'object' && value._id) return String(value._id);
+    return String(value);
+  };
+
+  const fetchCustomerRates = async (customerId) => {
+    if (!customerId) {
+      setCustomerRates({});
+      return {};
+    }
+
+    try {
+      const res = await axios.get(`/api/customer-pricing/rates/${customerId}`, {
+        headers: { Authorization: `Bearer ${admin.token}` }
+      });
+      const rates = res.data?.data || {};
+      setCustomerRates(rates);
+      return rates;
+    } catch (err) {
+      console.log('No custom pricing found for customer, using existing order rates');
+      setCustomerRates({});
+      return {};
+    }
+  };
+
   const fetchAllProducts = async () => {
     try {
       const res = await axios.get('/api/counter-sale/products');
@@ -144,7 +171,32 @@ const AdminOrderDetail = ({ admin }) => {
         headers: { Authorization: `Bearer ${admin.token}` }
       });
       const orderData = response.data.order;
-      setOrder(orderData);
+
+      const customerId = normalizeId(orderData.customerId);
+      const rates = orderData.status === 'Pending'
+        ? await fetchCustomerRates(customerId)
+        : {};
+
+      const getEffectivePrice = (item) => {
+        const productId = normalizeId(item.productId);
+        const existingPrice = Number(item.pricePerUnit) || 0;
+        const customRate = rates[productId];
+        if (existingPrice > 0) return existingPrice;
+        return customRate !== undefined ? Number(customRate) || 0 : 0;
+      };
+
+      const normalizedItems = (orderData.items || []).map((item) => ({
+        ...item,
+        productId: normalizeId(item.productId),
+        pricePerUnit: getEffectivePrice(item)
+      }));
+
+      const normalizedOrder = {
+        ...orderData,
+        items: normalizedItems
+      };
+
+      setOrder(normalizedOrder);
 
       // Fetch credit info if order is approved
       if (orderData.creditManagementId) {
@@ -161,7 +213,7 @@ const AdminOrderDetail = ({ admin }) => {
       // Initialize prices and quantities
       const initialPrices = {};
       const initialQuantities = {};
-      orderData.items.forEach(item => {
+      normalizedItems.forEach(item => {
         initialPrices[item.productId] = item.pricePerUnit || 0;
         // Keep as string to preserve decimals (boxes.pieces format)
         initialQuantities[item.productId] = String(item.quantity ?? '1');
@@ -219,23 +271,27 @@ const AdminOrderDetail = ({ admin }) => {
   };
 
   const handleAddProduct = async (product) => {
-    const pid = product._id;
+    const pid = normalizeId(product._id);
     // Prevent duplicate
     if (order.items.some(i => i.productId === pid || i.productId?.toString() === pid?.toString())) {
       setAddSearch('');
       setShowAddDropdown(false);
       return;
     }
+
+    const customRate = customerRates[pid];
+    const defaultPrice = customRate !== undefined ? Number(customRate) || 0 : 0;
+
     const newItem = {
       productId: pid,
       productCode: product.code,
       productName: product.name || product.brandFullName || product.brandName || 'Unnamed',
       packSize: product.packSize,
       quantity: '1',
-      pricePerUnit: 0
+      pricePerUnit: defaultPrice
     };
     const newItems = [...order.items, newItem];
-    const newPrices = { ...prices, [pid]: 0 };
+    const newPrices = { ...prices, [pid]: defaultPrice };
     const newQtys = { ...quantities, [pid]: '1' };
     setOrder({ ...order, items: newItems });
     setPrices(newPrices);

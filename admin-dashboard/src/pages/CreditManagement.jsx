@@ -125,6 +125,7 @@ const CreditManagement = () => {
   const [statementPreviewOpen, setStatementPreviewOpen] = useState(false);
   const [statementPreviewLoading, setStatementPreviewLoading] = useState(false);
   const [statementConfirmLoading, setStatementConfirmLoading] = useState(false);
+  const [excludedStatementRows, setExcludedStatementRows] = useState(new Set()); // Track excluded row numbers
   // Invoice Edit Modal
   const [invoiceEditModal, setInvoiceEditModal] = useState(null); // null | { inv, form: {...} }
   const [invoiceEditSaving, setInvoiceEditSaving] = useState(false);
@@ -474,7 +475,26 @@ const CreditManagement = () => {
       });
 
       if (result.success) {
-        setStatementPreview(result.data);
+        // Fetch invoice amounts for READY rows
+        const previewWithAmounts = { ...result.data };
+        const readyRows = (previewWithAmounts.previewRows || []).filter((row) => row.status === 'READY' && row.invoiceNumber);
+        
+        for (const row of readyRows) {
+          try {
+            const invDetails = await getInvoiceDetails(row.invoiceNumber);
+            if (invDetails?.success) {
+              row.invoiceAmount = invDetails.data?.invoiceAmount || 0;
+              row.paidAmount = invDetails.data?.creditReceivedAmount || 0;
+              row.balanceAmount = invDetails.data?.balanceAmount || 0;
+            }
+          } catch (e) {
+            console.warn(`[Invoice Details] Failed to fetch ${row.invoiceNumber}:`, e);
+            // Continue with other rows even if one fails
+          }
+        }
+        
+        setStatementPreview(previewWithAmounts);
+        setExcludedStatementRows(new Set());
         setStatementPreviewOpen(true);
         toast.success(`Preview ready: ${result.data.summary.readyToImport} row(s) ready`);
       }
@@ -487,9 +507,9 @@ const CreditManagement = () => {
   };
 
   const handleConfirmStatementImport = async () => {
-    const readyRows = (statementPreview?.previewRows || []).filter((row) => row.status === 'READY');
+    const readyRows = (statementPreview?.previewRows || []).filter((row) => row.status === 'READY' && !excludedStatementRows.has(row.rowNumber));
     if (!readyRows.length) {
-      toast.error('No READY rows to import');
+      toast.error('No READY rows to import (all excluded)');
       return;
     }
 
@@ -522,6 +542,7 @@ const CreditManagement = () => {
         setStatementPreviewOpen(false);
         setStatementPreview(null);
         setStatementFile(null);
+        setExcludedStatementRows(new Set());
 
         await fetchInvoiceReport();
         if (mainTab === 'allLedger') {
@@ -1348,12 +1369,12 @@ const CreditManagement = () => {
         }
       }
       
-      // Validate password for bank payments (ICICI/Union) - only if date is NOT today
-      if (paymentMode === 'ICICI' || paymentMode === 'UNION') {
+      // Validate password for backdated bank/other payments - only if date is NOT today
+      if (paymentMode === 'ICICI' || paymentMode === 'UNION' || paymentMode === 'OTHER') {
         const today = new Date().toISOString().split('T')[0];
         const isToday = bankPaymentDate === today;
         if (!isToday && bankPassword !== BANK_PASSWORD) {
-          toast.error('Invalid password for bank payment (required for past/future dates)');
+          toast.error('Invalid password for backdated payment');
           return;
         }
       }
@@ -2570,18 +2591,26 @@ const CreditManagement = () => {
                     <th className="px-2 py-1.5 text-left">Invoice</th>
                     <th className="px-2 py-1.5 text-left">Sheet Customer</th>
                     <th className="px-2 py-1.5 text-left">Mapped Customer</th>
+                    <th className="px-2 py-1.5 text-right">Invoice Amt</th>
+                    <th className="px-2 py-1.5 text-right">Statement Amt</th>
+                    <th className="px-2 py-1.5 text-right">Balance</th>
                     <th className="px-2 py-1.5 text-right">Amount</th>
                     <th className="px-2 py-1.5 text-center">Status</th>
                     <th className="px-2 py-1.5 text-left">Reason</th>
+                    <th className="px-2 py-1.5 text-center">Action</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {statementPreview.previewRows?.map((row, idx) => (
+                  {statementPreview.previewRows?.map((row, idx) => 
+                    excludedStatementRows.has(row.rowNumber) ? null : (
                     <tr key={`${row.invoiceNumber}-${row.rowNumber}-${idx}`} className={`${idx % 2 === 0 ? 'bg-white' : 'bg-slate-50'} border-b border-slate-200`}>
                       <td className="px-2 py-1.5">{row.rowNumber}</td>
                       <td className="px-2 py-1.5 font-mono text-blue-700">{row.invoiceNumber || '-'}</td>
                       <td className="px-2 py-1.5">{row.customerNameFromSheet || '-'}</td>
                       <td className="px-2 py-1.5">{row.mappedCustomerName || '-'}</td>
+                      <td className="px-2 py-1.5 text-right font-semibold text-slate-700">₹{(row.invoiceAmount || 0).toLocaleString('en-IN')}</td>
+                      <td className="px-2 py-1.5 text-right font-semibold text-blue-700">₹{Math.abs(row.amount || 0).toLocaleString('en-IN')}</td>
+                      <td className="px-2 py-1.5 text-right font-semibold text-amber-700">₹{Math.max(0, (row.invoiceAmount || 0) - Math.abs(row.amount || 0)).toLocaleString('en-IN')}</td>
                       <td className="px-2 py-1.5 text-right font-bold">₹{Math.abs(row.amount || 0).toLocaleString('en-IN')}</td>
                       <td className="px-2 py-1.5 text-center">
                         <span className={`px-1.5 py-0.5 text-[10px] font-bold ${
@@ -2597,8 +2626,26 @@ const CreditManagement = () => {
                         </span>
                       </td>
                       <td className="px-2 py-1.5 text-slate-600">{row.reason || '-'}</td>
+                      <td className="px-2 py-1.5 text-center">
+                        <button
+                          onClick={() => {
+                            const newExcluded = new Set(excludedStatementRows);
+                            if (newExcluded.has(row.rowNumber)) {
+                              newExcluded.delete(row.rowNumber);
+                            } else {
+                              newExcluded.add(row.rowNumber);
+                            }
+                            setExcludedStatementRows(newExcluded);
+                          }}
+                          className="px-2 py-0.5 bg-red-100 text-red-700 rounded text-[10px] font-bold hover:bg-red-200"
+                          title="Exclude this row from import"
+                        >
+                          Delete
+                        </button>
+                      </td>
                     </tr>
-                  ))}
+                    )
+                  )}
                 </tbody>
               </table>
             </div>
@@ -2612,10 +2659,10 @@ const CreditManagement = () => {
               </button>
               <button
                 onClick={handleConfirmStatementImport}
-                disabled={statementConfirmLoading || (statementPreview.summary.readyToImport || 0) === 0}
+                disabled={statementConfirmLoading || ((statementPreview.previewRows?.filter((row) => row.status === 'READY' && !excludedStatementRows.has(row.rowNumber)).length) || 0) === 0}
                 className="px-3 py-1.5 bg-indigo-600 text-white text-xs font-bold rounded-lg border border-indigo-700 disabled:opacity-50"
               >
-                {statementConfirmLoading ? 'Importing...' : `Confirm Import (${statementPreview.summary.readyToImport || 0})`}
+                {statementConfirmLoading ? 'Importing...' : `Confirm Import (${(statementPreview.previewRows?.filter((row) => row.status === 'READY' && !excludedStatementRows.has(row.rowNumber)).length) || 0})`}
               </button>
             </div>
           </div>
@@ -3454,19 +3501,29 @@ const CreditManagement = () => {
               {paymentMode === 'OTHER' && (
                 <div className="mt-3 p-3 bg-slate-50 border border-slate-200 rounded-lg">
                   <h4 className="text-xs font-bold text-slate-700 mb-2">Other Payment Details</h4>
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className={`grid ${bankPaymentDate !== new Date().toISOString().split('T')[0] ? 'grid-cols-3' : 'grid-cols-2'} gap-3`}>
                     <div>
                       <label className="block text-xs font-bold text-slate-600 mb-1">Payment Date *</label>
                       <input
                         type="date"
                         value={bankPaymentDate}
-                        onChange={(e) => setBankPaymentDate(e.target.value)}
+                        onChange={(e) => { setBankPaymentDate(e.target.value); setBankPassword(''); }}
                         className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-slate-400"
                       />
                     </div>
-                    <div className="flex items-end">
-                      <span className="text-[10px] text-slate-500">Recorded date for Other payment</span>
-                    </div>
+                    {bankPaymentDate !== new Date().toISOString().split('T')[0] ? (
+                      <div>
+                        <label className="block text-xs font-bold text-slate-600 mb-1">Enter Password *</label>
+                        <input
+                          type="password"
+                          value={bankPassword}
+                          onChange={(e) => setBankPassword(e.target.value)}
+                          placeholder="Enter password to process"
+                          autoComplete="new-password"
+                          className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-slate-400"
+                        />
+                      </div>
+                    ) : null}
                   </div>
                 </div>
               )}
@@ -3509,6 +3566,7 @@ const CreditManagement = () => {
                     .map((invoice) => {
                     const allocation = invoiceAllocations.find(a => a.invoiceNumber === invoice.invoiceNumber);
                     const allocatedAmount = allocation?.amount || 0;
+                    const outstandingAfterAllocation = Math.max(0, (parseFloat(invoice.pendingAmount) || 0) - allocatedAmount);
                     
                     return (
                       <div key={invoice.invoiceNumber} className="border border-slate-200 rounded p-3 bg-white hover:bg-slate-50">
@@ -3528,6 +3586,11 @@ const CreditManagement = () => {
                               <span className="text-slate-500">Total: <strong>₹{invoice.totalAmount.toLocaleString('en-IN')}</strong></span>
                               <span className="text-black">Paid: <strong>₹{invoice.paidAmount.toLocaleString('en-IN')}</strong></span>
                               <span className="text-slate-500">Pending: <strong>₹{invoice.pendingAmount.toLocaleString('en-IN')}</strong></span>
+                            </div>
+                            <div className="mt-1 text-xs">
+                              <span className={outstandingAfterAllocation === 0 ? 'text-emerald-600' : 'text-amber-700'}>
+                                Outstanding after payment: <strong>₹{outstandingAfterAllocation.toLocaleString('en-IN')}</strong>
+                              </span>
                             </div>
                           </div>
                           <div className="flex items-center gap-2">
