@@ -97,6 +97,50 @@ const findInvoiceContext = async (invoiceNumber) => {
     .lean();
 };
 
+/**
+ * Batch-compute invoice financial breakdown for a list of invoice numbers.
+ * Returns a Map: invoiceNumber → { invoiceAmount, alreadyPaid, remainingBalance }
+ *
+ * - invoiceAmount   = sum of all CREDIT_GIVEN amounts (the original full invoice value)
+ * - alreadyPaid     = sum of all CREDIT_RECEIVED + BILL_CANCELLED - CHEQUE_BOUNCE amounts
+ * - remainingBalance = invoiceAmount - alreadyPaid  (the current outstanding balance)
+ */
+const getBatchInvoiceBalances = async (invoiceNumbers) => {
+  if (!invoiceNumbers || invoiceNumbers.length === 0) return new Map();
+
+  const agg = await CreditLedger.aggregate([
+    { $match: { invoiceNumber: { $in: invoiceNumbers } } },
+    {
+      $group: {
+        _id: '$invoiceNumber',
+        totalGiven: {
+          $sum: { $cond: [{ $eq: ['$transactionType', 'CREDIT_GIVEN'] }, { $abs: '$amount' }, 0] }
+        },
+        totalReceived: {
+          $sum: { $cond: [{ $in: ['$transactionType', ['CREDIT_RECEIVED', 'BILL_CANCELLED']] }, { $abs: '$amount' }, 0] }
+        },
+        bounceReversals: {
+          $sum: { $cond: [{ $eq: ['$transactionType', 'CHEQUE_BOUNCE'] }, { $abs: '$amount' }, 0] }
+        },
+        // Debug: capture all transaction types found for this invoice
+        allTypes: { $addToSet: '$transactionType' }
+      }
+    }
+  ]);
+
+  console.log('[getBatchInvoiceBalances] invoiceNumbers:', invoiceNumbers);
+  console.log('[getBatchInvoiceBalances] agg result:', JSON.stringify(agg));
+
+  const map = new Map();
+  for (const b of agg) {
+    const invoiceAmount = b.totalGiven;
+    const alreadyPaid = Math.max(0, b.totalReceived - b.bounceReversals);
+    const remainingBalance = invoiceAmount - alreadyPaid;
+    map.set(b._id, { invoiceAmount, alreadyPaid, remainingBalance });
+  }
+  return map;
+};
+
 const alreadyImportedBankStatement = async (invoiceNumber, amount, date, paymentMode) => {
   const start = new Date(date);
   start.setUTCHours(0, 0, 0, 0);
@@ -268,49 +312,94 @@ router.post('/import-bank-statement/preview', statementUpload.single('statement'
       totalImportAmount: 0
     };
 
-    const previewRows = [];
+    // ── PASS 1: Categorise each row and collect valid invoice numbers ─────────
+    // We gather context (CREDIT_GIVEN entry) per invoice, skipping invalid rows.
+    // This is still N queries for context lookups + duplicate checks, but we'll
+    // replace the per-row balance look-up with a single batch aggregate below.
+
+    const rowMeta = []; // { row, status, reason?, context? }
 
     for (const row of parsedRows) {
       if (row.crDr !== 'CR') {
+        rowMeta.push({ row, status: 'SKIPPED', reason: 'Not a CR row' });
         summary.nonCreditRowsSkipped += 1;
-        previewRows.push({ ...row, status: 'SKIPPED', reason: 'Not a CR row' });
         continue;
       }
-
       if (!row.invoiceNumber || row.amount <= 0) {
+        rowMeta.push({ row, status: 'SKIPPED', reason: 'Invoice or amount invalid' });
         summary.invalidRowsSkipped += 1;
-        previewRows.push({ ...row, status: 'SKIPPED', reason: 'Invoice or amount invalid' });
         continue;
       }
 
       const context = await findInvoiceContext(row.invoiceNumber);
       if (!context) {
+        rowMeta.push({ row, status: 'NOT_FOUND', reason: 'Invoice not found in CREDIT_GIVEN ledger' });
         summary.notFound += 1;
-        previewRows.push({ ...row, status: 'NOT_FOUND', reason: 'Invoice not found in CREDIT_GIVEN ledger' });
         continue;
       }
 
-      const duplicate = await alreadyImportedBankStatement(row.invoiceNumber, row.amount, creditReceivedDate, paymentMode);
-      if (duplicate) {
+      const isDuplicate = await alreadyImportedBankStatement(row.invoiceNumber, row.amount, creditReceivedDate, paymentMode);
+      if (isDuplicate) {
+        rowMeta.push({ row, status: 'DUPLICATE', reason: 'Already imported with same invoice/amount/date/mode', context });
         summary.duplicates += 1;
+        continue;
+      }
+
+      rowMeta.push({ row, status: 'PENDING', context });
+    }
+
+    // ── BATCH QUERY: One aggregate for all invoice numbers that need balances ─
+    const invoiceNumbersNeeded = [
+      ...new Set(
+        rowMeta
+          .filter(m => (m.status === 'PENDING' || m.status === 'DUPLICATE') && m.row.invoiceNumber)
+          .map(m => m.row.invoiceNumber)
+      )
+    ];
+    const balanceMap = await getBatchInvoiceBalances(invoiceNumbersNeeded);
+
+    // ── PASS 2: Build final previewRows using the balance map ─────────────────
+    const previewRows = [];
+
+    for (const meta of rowMeta) {
+      const { row, status, reason, context } = meta;
+
+      if (status === 'SKIPPED' || status === 'NOT_FOUND') {
+        previewRows.push({ ...row, status, reason });
+        continue;
+      }
+
+      // Get precomputed balance for this invoice (default to zeros if somehow missing)
+      const bal = balanceMap.get(row.invoiceNumber) || { invoiceAmount: 0, alreadyPaid: 0, remainingBalance: 0 };
+
+      // Fallback: if aggregate totalGiven is 0, use context.amount from the CREDIT_GIVEN entry directly
+      // (mirrors getDayWiseInvoiceReport: `balance?.totalAmount ?? Math.abs(entry.amount || 0)`)
+      const invoiceAmount = bal.invoiceAmount > 0 ? bal.invoiceAmount : Math.abs(context.amount || 0);
+      const alreadyPaid = bal.alreadyPaid;
+      const remainingBalance = invoiceAmount - alreadyPaid;
+      const afterBalance = remainingBalance - Math.abs(row.amount); // can be negative (advance/overpay)
+
+      if (status === 'DUPLICATE') {
         previewRows.push({
           ...row,
           status: 'DUPLICATE',
           reason: 'Already imported with same invoice/amount/date/mode',
           mappedCustomerName: context.customerName,
-          mappedCustomerType: context.customerType
+          mappedCustomerType: context.customerType,
+          invoiceAmount,
+          alreadyPaid,
+          remainingBalance,
+          afterBalance
         });
         continue;
       }
 
+      // PENDING → READY
       const nameMismatch = row.customerNameFromSheet && context.customerName
         ? normalizeText(row.customerNameFromSheet).toLowerCase() !== normalizeText(context.customerName).toLowerCase()
         : false;
 
-      if (nameMismatch) {
-        summary.customerNameMismatches += 1;
-      }
-
+      if (nameMismatch) summary.customerNameMismatches += 1;
       summary.readyToImport += 1;
       summary.totalImportAmount += Math.abs(row.amount);
 
@@ -321,7 +410,11 @@ router.post('/import-bank-statement/preview', statementUpload.single('statement'
         mappedCustomerId: context.customerId,
         mappedCustomerName: context.customerName,
         mappedCustomerType: context.customerType,
-        customerNameMismatch: nameMismatch
+        customerNameMismatch: nameMismatch,
+        invoiceAmount,
+        alreadyPaid,
+        remainingBalance,
+        afterBalance
       });
     }
 

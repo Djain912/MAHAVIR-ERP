@@ -512,25 +512,31 @@ const CreditManagement = () => {
       });
 
       if (result.success) {
-        // Fetch invoice amounts for READY rows
-        const previewWithAmounts = { ...result.data };
-        const readyRows = (previewWithAmounts.previewRows || []).filter((row) => row.status === 'READY' && row.invoiceNumber);
-        
-        for (const row of readyRows) {
-          try {
-            const invDetails = await getInvoiceDetails(row.invoiceNumber);
-            if (invDetails?.success) {
-              row.invoiceAmount = invDetails.data?.invoiceAmount || 0;
-              row.paidAmount = invDetails.data?.creditReceivedAmount || 0;
-              row.balanceAmount = invDetails.data?.balanceAmount || 0;
+        const rows = result.data.previewRows || [];
+
+        // ── Enrich each row that has an invoice number with live balance data ──
+        // getInvoiceDetails uses CreditLedger.getInvoiceBalance() which is the
+        // proven source-of-truth: totalAmount = invoice total, remainingBalance = current balance.
+        // We run all fetches in parallel, then compute afterBalance = balance - statementAmt.
+        const enrichedRows = await Promise.all(
+          rows.map(async (row) => {
+            if (!row.invoiceNumber) return row; // SKIPPED/NOT_FOUND — no invoice
+            try {
+              const detail = await getInvoiceDetails(row.invoiceNumber);
+              if (detail?.success && detail?.data) {
+                const invoiceAmount = detail.data.totalAmount ?? 0;
+                const balance = detail.data.remainingBalance ?? 0;
+                const afterBalance = balance - Math.abs(row.amount || 0);
+                return { ...row, invoiceAmount, balance, afterBalance };
+              }
+            } catch (_) {
+              // If detail fetch fails, leave row as-is (shows dashes for those cols)
             }
-          } catch (e) {
-            console.warn(`[Invoice Details] Failed to fetch ${row.invoiceNumber}:`, e);
-            // Continue with other rows even if one fails
-          }
-        }
-        
-        setStatementPreview(previewWithAmounts);
+            return row;
+          })
+        );
+
+        setStatementPreview({ ...result.data, previewRows: enrichedRows });
         setExcludedStatementRows(new Set());
         setStatementPreviewOpen(true);
         toast.success(`Preview ready: ${result.data.summary.readyToImport} row(s) ready`);
@@ -2990,10 +2996,10 @@ const CreditManagement = () => {
                     <th className="px-2 py-1.5 text-left">Invoice</th>
                     <th className="px-2 py-1.5 text-left">Sheet Customer</th>
                     <th className="px-2 py-1.5 text-left">Mapped Customer</th>
-                    <th className="px-2 py-1.5 text-right">Invoice Amt</th>
-                    <th className="px-2 py-1.5 text-right">Statement Amt</th>
-                    <th className="px-2 py-1.5 text-right">Balance</th>
-                    <th className="px-2 py-1.5 text-right">Amount</th>
+                    <th className="px-2 py-1.5 text-right text-slate-600">Invoice Amt</th>
+                    <th className="px-2 py-1.5 text-right text-amber-700">Balance</th>
+                    <th className="px-2 py-1.5 text-right text-blue-700">Statement Amt</th>
+                    <th className="px-2 py-1.5 text-right text-indigo-700">After Balance</th>
                     <th className="px-2 py-1.5 text-center">Status</th>
                     <th className="px-2 py-1.5 text-left">Reason</th>
                     <th className="px-2 py-1.5 text-center">Action</th>
@@ -3003,14 +3009,49 @@ const CreditManagement = () => {
                   {statementPreview.previewRows?.map((row, idx) => 
                     excludedStatementRows.has(row.rowNumber) ? null : (
                     <tr key={`${row.invoiceNumber}-${row.rowNumber}-${idx}`} className={`${idx % 2 === 0 ? 'bg-white' : 'bg-slate-50'} border-b border-slate-200`}>
-                      <td className="px-2 py-1.5">{row.rowNumber}</td>
-                      <td className="px-2 py-1.5 font-mono text-blue-700">{row.invoiceNumber || '-'}</td>
-                      <td className="px-2 py-1.5">{row.customerNameFromSheet || '-'}</td>
-                      <td className="px-2 py-1.5">{row.mappedCustomerName || '-'}</td>
-                      <td className="px-2 py-1.5 text-right font-semibold text-slate-700">₹{(row.invoiceAmount || 0).toLocaleString('en-IN')}</td>
-                      <td className="px-2 py-1.5 text-right font-semibold text-blue-700">₹{Math.abs(row.amount || 0).toLocaleString('en-IN')}</td>
-                      <td className="px-2 py-1.5 text-right font-semibold text-amber-700">₹{Math.max(0, (row.invoiceAmount || 0) - Math.abs(row.amount || 0)).toLocaleString('en-IN')}</td>
-                      <td className="px-2 py-1.5 text-right font-bold">₹{Math.abs(row.amount || 0).toLocaleString('en-IN')}</td>
+                      <td className="px-2 py-1.5 text-slate-500">{row.rowNumber}</td>
+                      <td className="px-2 py-1.5 font-mono text-blue-700 font-bold">{row.invoiceNumber || '-'}</td>
+                      <td className="px-2 py-1.5 text-slate-500">{row.customerNameFromSheet || '-'}</td>
+                      <td className="px-2 py-1.5 font-medium text-slate-700">{row.mappedCustomerName || '-'}</td>
+
+                      {/* Invoice Amt — full original invoice total (from getInvoiceDetails → totalAmount) */}
+                      <td className="px-2 py-1.5 text-right font-semibold text-slate-700">
+                        {row.invoiceAmount != null && row.invoiceAmount > 0
+                          ? `₹${Number(row.invoiceAmount).toLocaleString('en-IN')}`
+                          : <span className="text-slate-300">-</span>}
+                      </td>
+
+                      {/* Balance — current outstanding BEFORE this import (from getInvoiceDetails → remainingBalance) */}
+                      <td className="px-2 py-1.5 text-right font-semibold">
+                        {row.balance != null ? (
+                          <span className={row.balance <= 0 ? 'text-green-600' : 'text-amber-700'}>
+                            ₹{Number(row.balance).toLocaleString('en-IN')}
+                          </span>
+                        ) : <span className="text-slate-300">-</span>}
+                      </td>
+
+                      {/* Statement Amt — amount from bank statement being imported */}
+                      <td className="px-2 py-1.5 text-right font-bold text-blue-700">
+                        ₹{Math.abs(row.amount || 0).toLocaleString('en-IN')}
+                      </td>
+
+                      {/* After Balance = Balance - Statement Amt (negative = overpay/advance) */}
+                      <td className="px-2 py-1.5 text-right font-bold">
+                        {row.afterBalance != null ? (
+                          <span className={
+                            row.afterBalance < -0.01
+                              ? 'text-amber-600'
+                              : Math.abs(row.afterBalance) <= 0.01
+                                ? 'text-green-600'
+                                : 'text-red-600'
+                          }>
+                            {row.afterBalance < -0.01 && <span className="text-[9px] mr-0.5">↑ADV </span>}
+                            {Math.abs(row.afterBalance) <= 0.01 && <span className="text-[9px] mr-0.5">✓ </span>}
+                            ₹{Number(row.afterBalance).toLocaleString('en-IN')}
+                          </span>
+                        ) : <span className="text-slate-400">-</span>}
+                      </td>
+
                       <td className="px-2 py-1.5 text-center">
                         <span className={`px-1.5 py-0.5 text-[10px] font-bold ${
                           row.status === 'READY'

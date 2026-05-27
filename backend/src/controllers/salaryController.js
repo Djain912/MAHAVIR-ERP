@@ -2022,7 +2022,9 @@ export const calculateAllSalaries = async (req, res) => {
         } : null,
         carryForwardSalary: Number(carryForwardMap[empId] || 0),
         carryForwarded: existingSlip?.remarks === CARRY_FORWARD_REMARK,
-        paymentStatus: existingSlip?.paymentStatus || 'Pending',
+        paymentStatus: existingSlip
+          ? ((existingSlip.paidAmount || 0) >= (grossSalary - unpaidLeaveDeduction) ? 'Paid' : (existingSlip.paidAmount || 0) > 0 ? 'Partially-Paid' : 'Pending')
+          : 'Pending',
         paidAmount: existingSlip?.paidAmount || 0,
         paymentDate: existingSlip?.paymentDate || null,
         slipId: existingSlip?._id || null
@@ -2101,7 +2103,9 @@ export const calculateAllSalaries = async (req, res) => {
         } : null,
         carryForwardSalary: Number(carryForwardMap[empId] || 0),
         carryForwarded: existingSlip?.remarks === CARRY_FORWARD_REMARK,
-        paymentStatus: existingSlip?.paymentStatus || 'Pending',
+        paymentStatus: existingSlip
+          ? ((existingSlip.paidAmount || 0) >= (grossSalary - unpaidLeaveDeduction) ? 'Paid' : (existingSlip.paidAmount || 0) > 0 ? 'Partially-Paid' : 'Pending')
+          : 'Pending',
         paidAmount: existingSlip?.paidAmount || 0,
         paymentDate: existingSlip?.paymentDate || null,
         slipId: existingSlip?._id || null
@@ -2187,11 +2191,14 @@ export const markSalaryPaid = async (req, res) => {
       }
     }
 
-    if (slip.paymentStatus === 'Paid' || slip.status === 'Paid') {
-      return res.status(400).json({
-        success: false,
-        message: 'Salary is already marked as paid'
-      });
+    if (slip.paymentStatus === 'Paid') {
+      const incomingNet = salarySnapshot ? Number(salarySnapshot.netSalary || 0) : slip.netSalary;
+      if (slip.paidAmount >= incomingNet) {
+        return res.status(400).json({
+          success: false,
+          message: 'Salary is already fully marked as paid'
+        });
+      }
     }
 
     if (salarySnapshot) {
