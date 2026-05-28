@@ -66,7 +66,7 @@ const SalaryManagement = () => {
   const [advanceOutstandingByEmployee, setAdvanceOutstandingByEmployee] = useState({});
   const [carryForwardSalaryByEmployee, setCarryForwardSalaryByEmployee] = useState({});
   const [showAdvanceForm, setShowAdvanceForm] = useState(false);
-  const [advanceForm, setAdvanceForm] = useState({ employeeId: '', employeeType: 'Driver', amount: '', reason: '', paymentMethod: 'Cash', paymentReference: '' });
+  const [advanceForm, setAdvanceForm] = useState({ employeeId: '', employeeType: 'Driver', amount: '', reason: '', paymentMethod: 'Cash', paymentReference: '', advanceDate: new Date().toLocaleDateString('en-CA') });
   const [advanceCashDenominations, setAdvanceCashDenominations] = useState(EMPTY_CASH_DENOMINATIONS);
   const [returnAdvanceModal, setReturnAdvanceModal] = useState(null);
   const [returnAdvanceForm, setReturnAdvanceForm] = useState({
@@ -154,12 +154,18 @@ const SalaryManagement = () => {
       });
       setAdvanceOutstandingByEmployee(pendingAdvanceMap);
 
+      // Carry-forward: ONLY slips from the IMMEDIATELY preceding month
+      // that were explicitly carry-forwarded (remarks === '__CARRY_FORWARD__').
+      // Partially-paid slips that are NOT explicitly carry-forwarded must NOT
+      // bleed into the next month's carry-forward column.
+      const prevMonth = month === 1 ? 12 : month - 1;
+      const prevYear = month === 1 ? year - 1 : year;
       const carryForwardMap = {};
       allSlipsList.forEach((slip) => {
         const slipMonth = Number(slip?.month || 0);
         const slipYear = Number(slip?.year || 0);
-        const isPastPeriod = slipYear < year || (slipYear === year && slipMonth < month);
-        if (!isPastPeriod) return;
+        if (slipMonth !== prevMonth || slipYear !== prevYear) return;
+        if (slip?.remarks !== '__CARRY_FORWARD__') return;
 
         const pendingForSlip = Math.max(0, Number(slip?.netSalary || 0) - Number(slip?.paidAmount || 0));
         if (pendingForSlip <= 0) return;
@@ -242,6 +248,8 @@ const SalaryManagement = () => {
   const settlementRows = useMemo(() => {
     return filteredEmployees.map((emp) => {
       const employeeId = String(emp.employeeId);
+      // carryForwardSalary: take max of what backend computed and what ledger computed
+      // (they should now agree since both only look at prev-month carry-forward slips)
       const carryForwardSalary = Math.max(
         Number(emp.carryForwardSalary || 0),
         Number(carryForwardSalaryByEmployee[employeeId] || 0)
@@ -249,8 +257,29 @@ const SalaryManagement = () => {
       const pendingAdvanceMeta = advanceOutstandingByEmployee[employeeId] || null;
       const pendingAdvanceAmount = Number(pendingAdvanceMeta?.total || 0);
       const currentMonthAmount = Number(getDisplayNet(emp) || 0);
+      // Settlement base = carry-forward from last month + this month's net salary
       const settlementBaseAmount = carryForwardSalary + currentMonthAmount;
-      const totalPayable = Math.max(0, settlementBaseAmount - pendingAdvanceAmount - Number(emp.paidAmount || 0));
+      // Current month's slip — used only for badge/status display
+      const currentSlip = salarySlipsHistory.find(s =>
+        String(s.employeeId?._id || s.employeeId) === employeeId &&
+        Number(s.month) === month &&
+        Number(s.year) === year
+      );
+      // isCarriedForward: the CURRENT month's slip was carry-forwarded
+      // (i.e. admin clicked 'Carry Forward' for this month's slip)
+      const isCarriedForward = currentSlip?.remarks === '__CARRY_FORWARD__';
+      // How much of the current-month slip is already carry-forwarded (pending, not paid)
+      // This amount is NOT yet paid so should NOT be in totalPayable for this month
+      const currentSlipCarriedAmt = isCarriedForward
+        ? Math.max(0, Number(currentSlip.netSalary || 0) - Number(currentSlip.paidAmount || 0))
+        : 0;
+      // Advance recovered this month from current slip
+      const advancePaidThisMonth = Number(currentSlip?.deductions?.advanceDeduction || 0);
+      // totalPayable = base - advance pending - already paid this month - current-month portion that is carry-forwarded
+      const totalPayable = Math.max(
+        0,
+        settlementBaseAmount - pendingAdvanceAmount - Number(emp.paidAmount || 0) - currentSlipCarriedAmt
+      );
 
       return {
         ...emp,
@@ -258,6 +287,9 @@ const SalaryManagement = () => {
         currentMonthNet: currentMonthAmount,
         settlementBaseAmount,
         totalPayable,
+        carryForwarded: isCarriedForward,
+        carriedForwardAmount: currentSlipCarriedAmt,
+        advancePaidThisMonth,
         pendingAdvance: pendingAdvanceAmount > 0 ? {
           _id: pendingAdvanceMeta?.firstAdvanceId,
           remainingAmount: pendingAdvanceAmount,
@@ -266,7 +298,7 @@ const SalaryManagement = () => {
         } : null
       };
     });
-  }, [filteredEmployees, carryForwardSalaryByEmployee, advanceOutstandingByEmployee]);
+  }, [filteredEmployees, carryForwardSalaryByEmployee, advanceOutstandingByEmployee, salarySlipsHistory, month, year]);
 
   const getSalaryCashDenominationTotal = (denominations) => {
     const notesTotal = DENOMINATION_FIELDS.reduce((sum, field) => {
@@ -335,8 +367,8 @@ const SalaryManagement = () => {
         : 0;
 
       const netAfterAdvance = payForm.deductAdvance && emp.pendingAdvance
-        ? Math.max(0, settlementBaseAmount - advanceDeductionAmount - Number(emp.paidAmount || 0))
-        : Math.max(0, settlementBaseAmount - Number(emp.paidAmount || 0));
+        ? Math.max(0, settlementBaseAmount - advanceDeductionAmount - Number(emp.paidAmount || 0) - Number(emp.carriedForwardAmount || 0))
+        : Math.max(0, settlementBaseAmount - Number(emp.paidAmount || 0) - Number(emp.carriedForwardAmount || 0));
 
       // Partial payment: if admin typed a custom amount, use it; otherwise pay the full net
       const partialAmt = parseFloat(payForm.partialAmount || 0);
@@ -471,11 +503,11 @@ const SalaryManagement = () => {
         paymentReference: advanceForm.paymentReference,
         cashDenominations: advanceForm.paymentMethod === 'Cash' ? advanceCashDenominations : undefined,
         disburseNow: true,
-        advanceDate: new Date()
+        advanceDate: advanceForm.advanceDate ? new Date(advanceForm.advanceDate) : new Date()
       });
       showToast('Advance created');
       setShowAdvanceForm(false);
-      setAdvanceForm({ employeeId: '', employeeType: 'Driver', amount: '', reason: '', paymentMethod: 'Cash', paymentReference: '' });
+      setAdvanceForm({ employeeId: '', employeeType: 'Driver', amount: '', reason: '', paymentMethod: 'Cash', paymentReference: '', advanceDate: new Date().toLocaleDateString('en-CA') });
       setAdvanceCashDenominations(EMPTY_CASH_DENOMINATIONS);
       loadAdvances();
     } catch (err) {
@@ -955,6 +987,7 @@ const SalaryManagement = () => {
                         <th className="px-2 py-2 text-right text-[10px] font-semibold text-slate-500 uppercase">Carry Forward</th>
                         <th className="px-2 py-2 text-right text-[10px] font-semibold text-slate-500 uppercase">Current Month</th>
                         <th className="px-2 py-2 text-right text-[10px] font-semibold text-slate-500 uppercase">Advance Pending</th>
+                        <th className="px-2 py-2 text-right text-[10px] font-semibold text-teal-600 uppercase">Advance Paid</th>
                         <th className="px-2 py-2 text-right text-[10px] font-semibold text-indigo-600 uppercase">Payable Now</th>
                         <th className="px-2 py-2 text-center text-[10px] font-semibold text-slate-500 uppercase">Action</th>
                       </tr>
@@ -966,15 +999,22 @@ const SalaryManagement = () => {
                           <td className="px-2 py-2 text-right text-amber-700 font-bold">{fmt(row.carryForwardSalary)}</td>
                           <td className="px-2 py-2 text-right text-slate-700 font-bold">{fmt(row.currentMonthNet)}</td>
                           <td className="px-2 py-2 text-right text-orange-600 font-bold">{fmt(row.pendingAdvance?.remainingAmount || 0)}</td>
+                          <td className="px-2 py-2 text-right text-teal-600 font-bold">
+                            {row.advancePaidThisMonth > 0 ? fmt(row.advancePaidThisMonth) : <span className="text-slate-300">—</span>}
+                          </td>
                           <td className="px-2 py-2 text-right text-indigo-700 font-bold">{fmt(row.totalPayable)}</td>
                           <td className="px-2 py-2 text-center">
-                            <div className="flex items-center justify-center gap-2">
-                              {row.paymentStatus === 'Paid' ? (
-                                <span className="inline-flex px-2 py-1 bg-green-100 text-green-700 text-[10px] font-bold rounded-lg">Paid</span>
-                              ) : row.carryForwarded && (
-                                <span className="inline-flex px-2 py-1 bg-amber-100 text-amber-700 text-[10px] font-bold rounded-lg">Carried Forward</span>
+                            <div className="flex items-center justify-center gap-2 flex-wrap">
+                              {row.paymentStatus === 'Paid' && row.totalPayable === 0 && (
+                                <span className="inline-flex px-2 py-1 bg-green-100 text-green-700 text-[10px] font-bold rounded-lg">Paid ✓</span>
                               )}
-                              {row.paymentStatus !== 'Paid' && !row.carryForwarded && (
+                              {row.carryForwarded && (
+                                <span className="inline-flex px-2 py-1 bg-amber-100 text-amber-700 text-[10px] font-bold rounded-lg">Carried Fwd</span>
+                              )}
+                              {/* Pay button ALWAYS shows when there's something payable,
+                                  even if the slip was previously carry-forwarded — because
+                                  new attendance may have earned more salary */}
+                              {row.totalPayable > 0 && (
                                 <button onClick={() => openPayModal(row)}
                                   className="px-2 py-1 bg-green-600 text-white text-[10px] font-bold rounded-lg hover:bg-green-700 shadow-sm">
                                   Pay Salary
@@ -1009,7 +1049,7 @@ const SalaryManagement = () => {
 
               {showAdvanceForm && (
                 <div className="p-4 bg-indigo-50 border-b border-indigo-200">
-                  <div className="grid grid-cols-2 md:grid-cols-6 gap-3">
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-3">
                     <div>
                       <label className="text-[10px] font-bold text-slate-600 uppercase block mb-1">Employee Type</label>
                       <select value={advanceForm.employeeType} onChange={e => setAdvanceForm(f => ({ ...f, employeeType: e.target.value }))}
@@ -1034,6 +1074,16 @@ const SalaryManagement = () => {
                         className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs" placeholder="Amount" />
                     </div>
                     <div>
+                      <label className="text-[10px] font-bold text-slate-600 uppercase block mb-1">Advance Date</label>
+                      <input type="date" value={advanceForm.advanceDate}
+                        onChange={async e => {
+                          const d = e.target.value;
+                          setAdvanceForm(f => ({ ...f, advanceDate: d }));
+                          if (advanceForm.paymentMethod === 'Cash') await loadSalaryCashAvailability(d);
+                        }}
+                        className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs" />
+                    </div>
+                    <div>
                       <label className="text-[10px] font-bold text-slate-600 uppercase block mb-1">Reason</label>
                       <input type="text" value={advanceForm.reason} onChange={e => setAdvanceForm(f => ({ ...f, reason: e.target.value }))}
                         className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs" placeholder="Reason" />
@@ -1044,7 +1094,7 @@ const SalaryManagement = () => {
                         onChange={async (e) => {
                           const value = e.target.value;
                           setAdvanceForm(f => ({ ...f, paymentMethod: value }));
-                          if (value === 'Cash') await loadSalaryCashAvailability();
+                          if (value === 'Cash') await loadSalaryCashAvailability(advanceForm.advanceDate);
                         }}
                         className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs">
                         <option value="Cash">Cash</option>
@@ -1066,17 +1116,17 @@ const SalaryManagement = () => {
                       <button onClick={() => {
                         setShowAdvanceForm(false);
                         setAdvanceCashDenominations(EMPTY_CASH_DENOMINATIONS);
-                        setAdvanceForm({ employeeId: '', employeeType: 'Driver', amount: '', reason: '', paymentMethod: 'Cash', paymentReference: '' });
+                        setAdvanceForm({ employeeId: '', employeeType: 'Driver', amount: '', reason: '', paymentMethod: 'Cash', paymentReference: '', advanceDate: new Date().toLocaleDateString('en-CA') });
                       }}
                         className="px-4 py-1.5 bg-slate-200 text-slate-700 text-xs font-bold rounded-lg hover:bg-slate-300">Cancel</button>
                     </div>
                   </div>
 
                   {advanceForm.paymentMethod === 'Cash' && (
-                    <div className="mt-3 bg-amber-50 border border-amber-200 rounded-lg p-3 space-y-2">
+                    <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 space-y-2">
                       <div className="flex items-center justify-between">
-                        <span className="text-[10px] font-bold text-amber-700 uppercase">Cash Denominations</span>
-                        <button type="button" onClick={loadSalaryCashAvailability}
+                        <span className="text-[10px] font-bold text-amber-700 uppercase">Cash Denominations — {advanceForm.advanceDate || 'Today'}</span>
+                        <button type="button" onClick={() => loadSalaryCashAvailability(advanceForm.advanceDate)}
                           className="px-2 py-0.5 bg-amber-100 text-amber-700 text-[9px] font-bold rounded hover:bg-amber-200">
                           Refresh Available
                         </button>
@@ -1289,45 +1339,50 @@ const SalaryManagement = () => {
       {/* ========== RETURN ADVANCE MODAL ========== */}
 
       {returnAdvanceModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" onClick={() => setReturnAdvanceModal(null)}>
-          <div className="bg-white rounded-xl shadow-2xl w-full max-w-md mx-4" onClick={e => e.stopPropagation()}>
-            <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4" onClick={() => setReturnAdvanceModal(null)}>
+          <div className="bg-white rounded-xl shadow-2xl w-full max-w-sm mx-auto max-h-[90vh] flex flex-col" onClick={e => e.stopPropagation()}>
+            {/* Header */}
+            <div className="px-4 py-2.5 border-b border-slate-200 flex items-center justify-between flex-shrink-0">
               <h3 className="font-bold text-slate-800 text-sm">Return Advance</h3>
               <button onClick={() => setReturnAdvanceModal(null)} className="text-slate-400 hover:text-slate-600"><FaTimes /></button>
             </div>
-            <div className="p-4 space-y-3">
-              <div className="bg-slate-50 rounded-lg p-3 text-xs space-y-1">
-                <div className="flex justify-between"><span className="text-slate-500">Employee:</span><span className="font-bold">{returnAdvanceModal.employeeId?.name || 'Unknown'}</span></div>
-                <div className="flex justify-between"><span className="text-slate-500">Total Advance:</span><span className="font-bold">{fmt(returnAdvanceModal.amount)}</span></div>
-                <div className="flex justify-between"><span className="text-slate-500">Remaining:</span><span className="font-bold text-orange-600">{fmt(returnAdvanceModal.recovery?.remainingAmount ?? returnAdvanceModal.amount)}</span></div>
+            {/* Scrollable body */}
+            <div className="p-3 space-y-2.5 overflow-y-auto flex-1">
+              {/* Summary strip */}
+              <div className="bg-slate-50 rounded-lg px-3 py-2 text-xs flex gap-4">
+                <div><span className="text-slate-400 mr-1">Employee:</span><span className="font-bold">{returnAdvanceModal.employeeId?.name || 'Unknown'}</span></div>
+                <div><span className="text-slate-400 mr-1">Total:</span><span className="font-bold">{fmt(returnAdvanceModal.amount)}</span></div>
+                <div><span className="text-slate-400 mr-1">Remaining:</span><span className="font-bold text-orange-600">{fmt(returnAdvanceModal.recovery?.remainingAmount ?? returnAdvanceModal.amount)}</span></div>
               </div>
 
-              <div>
-                <label className="text-[10px] font-bold text-slate-600 uppercase block mb-1">Return Amount</label>
-                <input
-                  type="number"
-                  min="0"
-                  max={Number(returnAdvanceModal?.recovery?.remainingAmount ?? returnAdvanceModal?.amount ?? 0)}
-                  value={returnAdvanceForm.amount}
-                  onChange={(e) => setReturnAdvanceForm((prev) => ({ ...prev, amount: e.target.value }))}
-                  className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs"
-                />
-              </div>
-
-              <div>
-                <label className="text-[10px] font-bold text-slate-600 uppercase block mb-1">Reason</label>
-                <input
-                  type="text"
-                  value={returnAdvanceForm.reason}
-                  onChange={(e) => setReturnAdvanceForm((prev) => ({ ...prev, reason: e.target.value }))}
-                  className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs"
-                  placeholder="Why employee returned amount"
-                />
-              </div>
-
+              {/* Row 1: Return Amount + Reason */}
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="text-[10px] font-bold text-slate-600 uppercase block mb-1">Payment Mode</label>
+                  <label className="text-[10px] font-bold text-slate-600 uppercase block mb-1">Return Amount</label>
+                  <input
+                    type="number" min="0"
+                    max={Number(returnAdvanceModal?.recovery?.remainingAmount ?? returnAdvanceModal?.amount ?? 0)}
+                    value={returnAdvanceForm.amount}
+                    onChange={(e) => setReturnAdvanceForm((prev) => ({ ...prev, amount: e.target.value }))}
+                    className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] font-bold text-slate-600 uppercase block mb-1">Reason</label>
+                  <input
+                    type="text"
+                    value={returnAdvanceForm.reason}
+                    onChange={(e) => setReturnAdvanceForm((prev) => ({ ...prev, reason: e.target.value }))}
+                    className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs"
+                    placeholder="Why employee returned"
+                  />
+                </div>
+              </div>
+
+              {/* Row 2: Mode + Date + Reference */}
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <label className="text-[10px] font-bold text-slate-600 uppercase block mb-1">Mode</label>
                   <select
                     value={returnAdvanceForm.paymentMode}
                     onChange={(e) => {
@@ -1338,7 +1393,7 @@ const SalaryManagement = () => {
                     className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs"
                   >
                     <option value="Cash">Cash</option>
-                    <option value="Bank Transfer">Bank Transfer</option>
+                    <option value="Bank Transfer">Bank</option>
                     <option value="UPI">UPI</option>
                     <option value="Cheque">Cheque</option>
                     <option value="Other">Other</option>
@@ -1353,62 +1408,63 @@ const SalaryManagement = () => {
                     className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs"
                   />
                 </div>
+                <div>
+                  <label className="text-[10px] font-bold text-slate-600 uppercase block mb-1">Reference</label>
+                  <input
+                    type="text"
+                    value={returnAdvanceForm.paymentReference}
+                    onChange={(e) => setReturnAdvanceForm((prev) => ({ ...prev, paymentReference: e.target.value }))}
+                    className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs"
+                    placeholder="Txn / Ref"
+                  />
+                </div>
               </div>
 
-              <div>
-                <label className="text-[10px] font-bold text-slate-600 uppercase block mb-1">Reference (Optional)</label>
-                <input
-                  type="text"
-                  value={returnAdvanceForm.paymentReference}
-                  onChange={(e) => setReturnAdvanceForm((prev) => ({ ...prev, paymentReference: e.target.value }))}
-                  className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs"
-                  placeholder="Txn / Cheque / UPI reference"
-                />
-              </div>
-
+              {/* Cash denominations — compact 4-col grid */}
               {returnAdvanceForm.paymentMode === 'Cash' && (
-                <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 space-y-2">
+                <div className="bg-amber-50 border border-amber-200 rounded-lg p-2.5 space-y-2">
                   <div className="text-[10px] font-bold text-amber-700 uppercase">Cash Denominations</div>
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-4 gap-1.5">
                     {DENOMINATION_FIELDS.map((field) => (
-                      <div key={field.key} className="bg-white border border-amber-200 rounded p-2">
-                        <div className="text-[10px] font-bold text-slate-700 mb-1">{field.label}</div>
+                      <div key={field.key} className="bg-white border border-amber-200 rounded p-1.5">
+                        <div className="text-[10px] font-bold text-slate-700 mb-1 text-center">{field.label}</div>
                         <input
-                          type="number"
-                          min="0"
+                          type="number" min="0"
                           value={returnAdvanceCashDenominations[field.key] || ''}
                           onChange={(e) => {
                             const value = Math.max(0, parseInt(e.target.value, 10) || 0);
                             setReturnAdvanceCashDenominations((prev) => ({ ...prev, [field.key]: value }));
                           }}
-                          className="w-full px-2 py-1 border border-slate-200 rounded text-xs"
+                          className="w-full px-1.5 py-1 border border-slate-200 rounded text-xs text-center"
                           placeholder="0"
                         />
                       </div>
                     ))}
                   </div>
-                  <div className="bg-white border border-amber-200 rounded p-2">
-                    <div className="text-[10px] font-bold text-slate-700 mb-1">Coins (₹ total)</div>
-                    <input
-                      type="number"
-                      min="0"
-                      value={returnAdvanceCashDenominations.coins || ''}
-                      onChange={(e) => {
-                        const value = Math.max(0, parseFloat(e.target.value) || 0);
-                        setReturnAdvanceCashDenominations((prev) => ({ ...prev, coins: value }));
-                      }}
-                      className="w-full px-2 py-1 border border-slate-200 rounded text-xs"
-                      placeholder="0"
-                    />
-                  </div>
-                  <div className="text-[11px] font-bold text-slate-700 bg-white border border-amber-200 rounded p-2 flex justify-between">
-                    <span>Denomination Total</span>
-                    <span>{fmt(getSalaryCashDenominationTotal(returnAdvanceCashDenominations))}</span>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <div className="bg-white border border-amber-200 rounded p-1.5">
+                      <div className="text-[10px] font-bold text-slate-700 mb-1">Coins (₹)</div>
+                      <input
+                        type="number" min="0"
+                        value={returnAdvanceCashDenominations.coins || ''}
+                        onChange={(e) => {
+                          const value = Math.max(0, parseFloat(e.target.value) || 0);
+                          setReturnAdvanceCashDenominations((prev) => ({ ...prev, coins: value }));
+                        }}
+                        className="w-full px-1.5 py-1 border border-slate-200 rounded text-xs"
+                        placeholder="0"
+                      />
+                    </div>
+                    <div className="bg-white border border-amber-200 rounded p-1.5 flex flex-col justify-center">
+                      <div className="text-[10px] text-slate-500">Total</div>
+                      <div className="text-xs font-bold text-slate-800">{fmt(getSalaryCashDenominationTotal(returnAdvanceCashDenominations))}</div>
+                    </div>
                   </div>
                 </div>
               )}
             </div>
-            <div className="px-4 py-3 border-t border-slate-200 flex justify-end gap-2">
+            {/* Footer */}
+            <div className="px-4 py-2.5 border-t border-slate-200 flex justify-end gap-2 flex-shrink-0">
               <button onClick={() => setReturnAdvanceModal(null)} className="px-4 py-1.5 bg-slate-200 text-slate-700 text-xs font-bold rounded-lg">Cancel</button>
               <button onClick={handleSubmitAdvanceReturn} className="px-4 py-1.5 bg-indigo-600 text-white text-xs font-bold rounded-lg hover:bg-indigo-700">
                 Save Return
@@ -1437,7 +1493,10 @@ const SalaryManagement = () => {
                 {Number(payModal.paidAmount || 0) > 0 && (
                   <div className="flex justify-between text-green-700 font-semibold"><span className="text-slate-500">Already Paid:</span><span>{fmt(payModal.paidAmount)}</span></div>
                 )}
-                <div className="flex justify-between border-t pt-1"><span className="text-indigo-700 font-bold">Total Payable:</span><span className="font-bold text-indigo-700">{fmt(payForm.deductAdvance && payModal.pendingAdvance ? Math.max(0, payModal.settlementBaseAmount - Math.min(Number(payModal.pendingAdvance.remainingAmount || 0), Math.max(0, Number(payForm.advanceDeductionAmount || 0)) || Number(payModal.pendingAdvance.remainingAmount || 0)) - Number(payModal.paidAmount || 0)) : Math.max(0, payModal.settlementBaseAmount - Number(payModal.paidAmount || 0)))}</span></div>
+                {Number(payModal.carriedForwardAmount || 0) > 0 && (
+                  <div className="flex justify-between text-amber-700 font-semibold"><span className="text-slate-500">Already Carried Forward:</span><span>{fmt(payModal.carriedForwardAmount)}</span></div>
+                )}
+                <div className="flex justify-between border-t pt-1"><span className="text-indigo-700 font-bold">Total Payable:</span><span className="font-bold text-indigo-700">{fmt(payForm.deductAdvance && payModal.pendingAdvance ? Math.max(0, payModal.settlementBaseAmount - Math.min(Number(payModal.pendingAdvance.remainingAmount || 0), Math.max(0, Number(payForm.advanceDeductionAmount || 0)) || Number(payModal.pendingAdvance.remainingAmount || 0)) - Number(payModal.paidAmount || 0) - Number(payModal.carriedForwardAmount || 0)) : Math.max(0, payModal.settlementBaseAmount - Number(payModal.paidAmount || 0) - Number(payModal.carriedForwardAmount || 0)))}</span></div>
               </div>
 
               {/* Advance Deduction */}
@@ -1475,7 +1534,7 @@ const SalaryManagement = () => {
                 const netAfterAdvBase = payForm.deductAdvance && payModal.pendingAdvance
                   ? Math.max(0, payModal.settlementBaseAmount - Math.min(Number(payModal.pendingAdvance.remainingAmount || 0), Math.max(0, Number(payForm.advanceDeductionAmount || 0)) || Number(payModal.pendingAdvance.remainingAmount || 0)))
                   : payModal.settlementBaseAmount;
-                const netAfterAdv = Math.max(0, netAfterAdvBase - Number(payModal.paidAmount || 0));
+                const netAfterAdv = Math.max(0, netAfterAdvBase - Number(payModal.paidAmount || 0) - Number(payModal.carriedForwardAmount || 0));
                 const partialAmt = parseFloat(payForm.partialAmount || 0);
                 const paying = partialAmt > 0 && partialAmt < netAfterAdv ? partialAmt : netAfterAdv;
                 const remaining = netAfterAdv - paying;
@@ -1492,7 +1551,7 @@ const SalaryManagement = () => {
                     <div className="flex justify-between text-[10px]">
                       <span className="text-indigo-700 font-bold">Paying now: {fmt(paying)}</span>
                       {remaining > 0.5
-                        ? <span className="text-amber-600 font-bold">Will carry forward: {fmt(remaining)}</span>
+                        ? <span className="text-amber-600 font-bold">Remaining unpaid: {fmt(remaining)}</span>
                         : <span className="text-green-600 font-bold">Full payment ✓</span>}
                     </div>
                   </div>

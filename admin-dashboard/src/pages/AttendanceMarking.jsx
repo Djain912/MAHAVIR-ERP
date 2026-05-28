@@ -3,13 +3,17 @@
  * Mark daily attendance for Drivers (1 shift) and Loaders (1-2 shifts)
  */
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Card from '../components/Card';
 import Button from '../components/Button';
 import Select from '../components/Select';
 import Loading from '../components/Loading';
 import * as attendanceService from '../services/attendanceService';
-import { FaCalendarAlt, FaUser, FaChartBar, FaCheckCircle, FaTimesCircle, FaCalendarCheck, FaTruck, FaBoxes } from 'react-icons/fa';
+import { FaCalendarAlt, FaUser, FaChartBar, FaCheckCircle, FaTimesCircle, FaCalendarCheck, FaTruck, FaBoxes, FaLock, FaUnlock, FaEdit, FaShieldAlt, FaTimes } from 'react-icons/fa';
+
+// ─── Change this to your desired attendance password ───────────────────────
+const ATTENDANCE_PASSWORD = 'xx';
+// ────────────────────────────────────────────────────────────────────────────
 
 const AttendanceMarking = () => {
   const [loading, setLoading] = useState(true);
@@ -19,7 +23,17 @@ const AttendanceMarking = () => {
   const [attendanceData, setAttendanceData] = useState({}); // Format: { employeeId: { shift1: {...}, shift2: {...} } }
   const [markedAttendance, setMarkedAttendance] = useState([]);
   const [summary, setSummary] = useState(null);
-  
+
+  // Password modal state
+  const [pwModal, setPwModal] = useState(null); // null | 'save' | 'edit'
+  const [pwInput, setPwInput] = useState('');
+  const [pwError, setPwError] = useState('');
+  // Whether today's attendance was already saved (locks table)
+  const [isAttendanceSaved, setIsAttendanceSaved] = useState(false);
+  // Whether admin unlocked the table for editing
+  const [isEditUnlocked, setIsEditUnlocked] = useState(false);
+  const pwInputRef = useRef(null);
+
   // New state for tabs and employee-wise view
   const [activeTab, setActiveTab] = useState('daily'); // 'daily' or 'employee' or 'monthly'
   const [selectedEmployee, setSelectedEmployee] = useState(null);
@@ -46,11 +60,14 @@ const AttendanceMarking = () => {
   const loadDailyAttendance = async () => {
     try {
       setLoading(true);
+      setIsEditUnlocked(false); // reset edit unlock on date change
       // Always fetch 'all' types from server; filter locally for display
       const data = await attendanceService.getDailyAttendance(selectedDate, 'all');
       
       setMarkedAttendance(data.marked || []);
       setSummary(data.summary || null);
+      // If any records are marked for this date, treat it as saved
+      setIsAttendanceSaved((data.marked || []).length > 0);
       
       const allEmps = data.allEmployees?.length > 0 ? data.allEmployees : employees;
       setEmployees(allEmps);
@@ -188,7 +205,36 @@ const AttendanceMarking = () => {
     setAttendanceData(updated);
   };
 
-  const handleSaveAttendance = async () => {
+  // Open password modal — type is 'save' or 'edit'
+  const openPasswordModal = (type) => {
+    setPwModal(type);
+    setPwInput('');
+    setPwError('');
+    setTimeout(() => pwInputRef.current?.focus(), 50);
+  };
+
+  const handlePasswordSubmit = () => {
+    if (pwInput !== ATTENDANCE_PASSWORD) {
+      setPwError('Incorrect password. Please try again.');
+      setPwInput('');
+      setTimeout(() => pwInputRef.current?.focus(), 50);
+      return;
+    }
+    if (pwModal === 'save') {
+      setPwModal(null);
+      doSaveAttendance();
+    } else if (pwModal === 'edit') {
+      setPwModal(null);
+      setIsEditUnlocked(true);
+    }
+  };
+
+  const handleSaveAttendance = () => {
+    // Always require password before saving
+    openPasswordModal('save');
+  };
+
+  const doSaveAttendance = async () => {
     try {
       setSaving(true);
       
@@ -220,6 +266,7 @@ const AttendanceMarking = () => {
 
       await attendanceService.bulkMarkAttendance(selectedDate, attendanceRecords);
       
+      setIsEditUnlocked(false);
       alert('Attendance marked successfully!');
       loadDailyAttendance();
     } catch (error) {
@@ -248,8 +295,79 @@ const AttendanceMarking = () => {
 
   if (loading && activeTab === 'daily') return <Loading />;
 
+  // ─── Password Modal ────────────────────────────────────────────────────────
+  const renderPasswordModal = () => {
+    if (!pwModal) return null;
+    const isSave = pwModal === 'save';
+    return (
+      <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-[100] p-4"
+        onClick={() => setPwModal(null)}
+      >
+        <div className="bg-white rounded-2xl shadow-2xl w-full max-w-xs p-6 flex flex-col gap-4"
+          onClick={e => e.stopPropagation()}
+        >
+          {/* Icon + Title */}
+          <div className="flex flex-col items-center gap-2">
+            <div className={`w-14 h-14 rounded-full flex items-center justify-center ${isSave ? 'bg-blue-100' : 'bg-amber-100'}`}>
+              {isSave
+                ? <FaShieldAlt className="text-blue-500 text-2xl" />
+                : <FaLock className="text-amber-500 text-2xl" />
+              }
+            </div>
+            <div className="text-sm font-bold text-slate-800 text-center">
+              {isSave ? 'Confirm Save Attendance' : 'Unlock for Editing'}
+            </div>
+            <div className="text-[11px] text-slate-500 text-center">
+              {isSave
+                ? 'Enter the attendance password to save records for this day.'
+                : 'Enter the attendance password to unlock and edit saved records.'
+              }
+            </div>
+          </div>
+
+          {/* Password Input */}
+          <div>
+            <input
+              ref={pwInputRef}
+              type="password"
+              value={pwInput}
+              onChange={e => { setPwInput(e.target.value); setPwError(''); }}
+              onKeyDown={e => { if (e.key === 'Enter') handlePasswordSubmit(); }}
+              placeholder="Enter password"
+              className={`w-full px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-400 ${
+                pwError ? 'border-red-400 bg-red-50' : 'border-slate-300'
+              }`}
+            />
+            {pwError && (
+              <div className="text-xs text-red-600 mt-1 font-medium">{pwError}</div>
+            )}
+          </div>
+
+          {/* Buttons */}
+          <div className="flex gap-2">
+            <button
+              onClick={() => setPwModal(null)}
+              className="flex-1 px-4 py-2 bg-slate-100 text-slate-700 text-xs font-bold rounded-lg hover:bg-slate-200"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={handlePasswordSubmit}
+              className={`flex-1 px-4 py-2 text-white text-xs font-bold rounded-lg transition-colors ${
+                isSave ? 'bg-blue-600 hover:bg-blue-700' : 'bg-amber-500 hover:bg-amber-600'
+              }`}
+            >
+              {isSave ? 'Save' : 'Unlock'}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div className="min-h-screen bg-white p-4">
+      {renderPasswordModal()}
       <div className="flex justify-between items-center mb-3 pb-2 border-b border-gray-400">
         <h1 className="text-lg font-bold text-gray-900 uppercase flex items-center gap-2">
           <span className="text-blue-600">📅</span>
@@ -351,27 +469,89 @@ const AttendanceMarking = () => {
       {/* Quick Actions */}
       <div className="flex gap-2 mb-3 items-center justify-between">
         <div className="flex gap-2">
-          <Button onClick={() => handleBulkMarkAll('Present')} className="px-2.5 py-1 bg-emerald-600 text-white rounded text-xs font-bold hover:bg-emerald-700 border border-emerald-700">
+          <Button
+            onClick={() => handleBulkMarkAll('Present')}
+            disabled={isAttendanceSaved && !isEditUnlocked}
+            className="px-2.5 py-1 bg-emerald-600 text-white rounded text-xs font-bold hover:bg-emerald-700 border border-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed"
+          >
             Mark All Present
           </Button>
-          <Button onClick={() => handleBulkMarkAll('Absent')} className="px-2.5 py-1 bg-rose-600 text-white rounded text-xs font-bold hover:bg-rose-700 border border-rose-700">
+          <Button
+            onClick={() => handleBulkMarkAll('Absent')}
+            disabled={isAttendanceSaved && !isEditUnlocked}
+            className="px-2.5 py-1 bg-rose-600 text-white rounded text-xs font-bold hover:bg-rose-700 border border-rose-700 disabled:opacity-40 disabled:cursor-not-allowed"
+          >
             Mark All Absent
           </Button>
-          <Button onClick={() => handleBulkMarkAll('Holiday')} className="px-2.5 py-1 bg-gray-600 text-white rounded text-xs font-bold hover:bg-gray-700 border border-gray-700">
+          <Button
+            onClick={() => handleBulkMarkAll('Holiday')}
+            disabled={isAttendanceSaved && !isEditUnlocked}
+            className="px-2.5 py-1 bg-gray-600 text-white rounded text-xs font-bold hover:bg-gray-700 border border-gray-700 disabled:opacity-40 disabled:cursor-not-allowed"
+          >
             Mark All Holiday
           </Button>
         </div>
-        <button
-          onClick={handleSaveAttendance}
-          disabled={saving}
-          className="px-3 py-1.5 bg-blue-600 text-white text-xs font-bold rounded hover:bg-blue-700 disabled:bg-gray-400 disabled:cursor-not-allowed transition-colors"
-        >
-          {saving ? 'Saving...' : 'Save Attendance'}
-        </button>
+        <div className="flex items-center gap-2">
+          {isAttendanceSaved && !isEditUnlocked && (
+            <button
+              onClick={() => openPasswordModal('edit')}
+              className="px-3 py-1.5 bg-amber-500 text-white text-xs font-bold rounded hover:bg-amber-600 flex items-center gap-1.5 transition-colors"
+            >
+              <FaEdit className="text-[10px]" /> Edit Attendance
+            </button>
+          )}
+          {isEditUnlocked && (
+            <span className="px-2.5 py-1.5 bg-amber-100 text-amber-700 border border-amber-300 text-xs font-bold rounded flex items-center gap-1">
+              <FaUnlock className="text-[10px]" /> Edit Mode
+            </span>
+          )}
+          <button
+            onClick={handleSaveAttendance}
+            disabled={saving || (isAttendanceSaved && !isEditUnlocked)}
+            className="px-3 py-1.5 bg-blue-600 text-white text-xs font-bold rounded hover:bg-blue-700 disabled:bg-gray-400 disabled:cursor-not-allowed transition-colors flex items-center gap-1.5"
+          >
+            <FaLock className="text-[10px]" />
+            {saving ? 'Saving...' : 'Save Attendance'}
+          </button>
+        </div>
       </div>
 
-      {/* Attendance Table */}
-      <div className="border border-gray-200 rounded-xl overflow-hidden shadow-sm">
+      {/* Attendance Table with saved overlay */}
+      <div className="border border-gray-200 rounded-xl overflow-hidden shadow-sm relative">
+        {/* ── SAVED OVERLAY ── shown when attendance is saved and edit not unlocked */}
+        {isAttendanceSaved && !isEditUnlocked && (
+          <div className="absolute inset-0 z-20 flex flex-col items-center justify-center rounded-xl"
+            style={{ background: 'rgba(100,116,139,0.55)', backdropFilter: 'blur(2px)' }}
+          >
+            <div className="bg-white rounded-2xl shadow-2xl px-8 py-6 flex flex-col items-center gap-3 border border-slate-200">
+              <div className="w-14 h-14 rounded-full bg-emerald-100 flex items-center justify-center">
+                <FaCheckCircle className="text-emerald-500 text-3xl" />
+              </div>
+              <div className="text-base font-bold text-slate-800">Attendance Saved</div>
+              <div className="text-xs text-slate-500 text-center">
+                Attendance for <span className="font-semibold text-slate-700">{new Date(selectedDate + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span> has been recorded.
+              </div>
+              <div className="flex items-center gap-2 mt-1">
+                <span className="px-2.5 py-1 bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold rounded-lg">
+                  {summary?.present || markedAttendance.length} Present
+                </span>
+                {summary?.absent > 0 && (
+                  <span className="px-2.5 py-1 bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold rounded-lg">
+                    {summary.absent} Absent
+                  </span>
+                )}
+              </div>
+              <button
+                onClick={() => openPasswordModal('edit')}
+                className="mt-2 px-5 py-2 bg-amber-500 text-white text-xs font-bold rounded-lg hover:bg-amber-600 transition-colors flex items-center gap-2 shadow-md"
+              >
+                <FaEdit /> Edit Attendance
+                <FaLock className="text-[10px] opacity-70" />
+              </button>
+            </div>
+          </div>
+        )}
+
         <div className="overflow-x-auto">
           <table className="w-full">
             <thead className="bg-slate-100 border-b border-gray-300">
@@ -418,7 +598,8 @@ const AttendanceMarking = () => {
                           <select
                             value={attendanceData[driver._id]?.shift1?.status || 'Present'}
                             onChange={(e) => handleStatusChange(driver._id, 'shift1', e.target.value)}
-                            className={`px-1.5 py-0.5 text-[11px] font-semibold rounded-md border w-full focus:outline-none focus:ring-1 focus:ring-indigo-400 ${getStatusColor(attendanceData[driver._id]?.shift1?.status || 'Present')}`}
+                            disabled={isAttendanceSaved && !isEditUnlocked}
+                            className={`px-1.5 py-0.5 text-[11px] font-semibold rounded-md border w-full focus:outline-none focus:ring-1 focus:ring-indigo-400 disabled:opacity-70 disabled:cursor-not-allowed ${getStatusColor(attendanceData[driver._id]?.shift1?.status || 'Present')}`}
                           >
                             <option value="Present">Present</option>
                             <option value="Absent">Absent</option>
@@ -446,7 +627,8 @@ const AttendanceMarking = () => {
                           <select
                             value={attendanceData[shift1Loader._id]?.shift1?.status || 'Present'}
                             onChange={(e) => handleStatusChange(shift1Loader._id, 'shift1', e.target.value)}
-                            className={`px-1.5 py-0.5 text-[11px] font-semibold rounded-md border w-full focus:outline-none focus:ring-1 focus:ring-violet-400 ${getStatusColor(attendanceData[shift1Loader._id]?.shift1?.status || 'Present')}`}
+                            disabled={isAttendanceSaved && !isEditUnlocked}
+                            className={`px-1.5 py-0.5 text-[11px] font-semibold rounded-md border w-full focus:outline-none focus:ring-1 focus:ring-violet-400 disabled:opacity-70 disabled:cursor-not-allowed ${getStatusColor(attendanceData[shift1Loader._id]?.shift1?.status || 'Present')}`}
                           >
                             <option value="Present">Present</option>
                             <option value="Absent">Absent</option>
@@ -474,7 +656,8 @@ const AttendanceMarking = () => {
                           <select
                             value={attendanceData[shift2Loader._id]?.shift1?.status || 'Present'}
                             onChange={(e) => handleStatusChange(shift2Loader._id, 'shift1', e.target.value)}
-                            className={`px-1.5 py-0.5 text-[11px] font-semibold rounded-md border w-full focus:outline-none focus:ring-1 focus:ring-blue-400 ${getStatusColor(attendanceData[shift2Loader._id]?.shift1?.status || 'Present')}`}
+                            disabled={isAttendanceSaved && !isEditUnlocked}
+                            className={`px-1.5 py-0.5 text-[11px] font-semibold rounded-md border w-full focus:outline-none focus:ring-1 focus:ring-blue-400 disabled:opacity-70 disabled:cursor-not-allowed ${getStatusColor(attendanceData[shift2Loader._id]?.shift1?.status || 'Present')}`}
                           >
                             <option value="Present">Present</option>
                             <option value="Absent">Absent</option>
@@ -487,7 +670,8 @@ const AttendanceMarking = () => {
                           <select
                             value={attendanceData[shift2Loader._id]?.shift2?.status || 'Present'}
                             onChange={(e) => handleStatusChange(shift2Loader._id, 'shift2', e.target.value)}
-                            className={`px-1.5 py-0.5 text-[11px] font-semibold rounded-md border w-full focus:outline-none focus:ring-1 focus:ring-emerald-400 ${getStatusColor(attendanceData[shift2Loader._id]?.shift2?.status || 'Present')}`}
+                            disabled={isAttendanceSaved && !isEditUnlocked}
+                            className={`px-1.5 py-0.5 text-[11px] font-semibold rounded-md border w-full focus:outline-none focus:ring-1 focus:ring-emerald-400 disabled:opacity-70 disabled:cursor-not-allowed ${getStatusColor(attendanceData[shift2Loader._id]?.shift2?.status || 'Present')}`}
                           >
                             <option value="Present">Present</option>
                             <option value="Absent">Absent</option>
@@ -502,7 +686,6 @@ const AttendanceMarking = () => {
             </tbody>
           </table>
         </div>
-
       </div>
         </>
       )}

@@ -1820,13 +1820,16 @@ export const calculateAllSalaries = async (req, res) => {
     const slipMap = {};
     existingSlips.forEach(s => { slipMap[s.employeeId.toString()] = s; });
 
-    // Get all unpaid prior slips to compute carry forward directly in backend
+    // Carry-forward: ONLY pick up slips from the IMMEDIATELY preceding month
+    // that were explicitly carry-forwarded (remarks === CARRY_FORWARD_REMARK).
+    // Partially-paid slips that were NOT explicitly carry-forwarded must NOT
+    // bleed into the next month's carry-forward column.
+    const prevMonth = m === 1 ? 12 : m - 1;
+    const prevYear = m === 1 ? y - 1 : y;
     const priorSlips = await SalarySlip.find({
-      $or: [
-        { year: { $lt: y } },
-        { year: y, month: { $lt: m } }
-      ],
-      paymentStatus: { $ne: 'Paid' }
+      month: prevMonth,
+      year: prevYear,
+      remarks: CARRY_FORWARD_REMARK
     }).lean();
     const carryForwardMap = {};
     priorSlips.forEach((slip) => {
@@ -2264,20 +2267,6 @@ export const markSalaryPaid = async (req, res) => {
     };
 
     if (carryForwardOnly) {
-      if (slip.remarks === CARRY_FORWARD_REMARK) {
-        return res.status(200).json({
-          success: true,
-          message: 'Salary already moved to carry forward',
-          data: {
-            slip,
-            advanceDeducted: null,
-            paymentAllocations: [],
-            unallocatedAmount: 0,
-            carryForwardOnly: true
-          }
-        });
-      }
-
       if (deductAdvance) {
         await applyAdvanceDeduction();
       }
@@ -2354,7 +2343,9 @@ export const markSalaryPaid = async (req, res) => {
       if (pendingForSlip <= 0) continue;
 
       const payForThisSlip = Math.min(remainingPayment, pendingForSlip);
-      targetSlip.remarks = undefined;
+      if (alreadyPaid + payForThisSlip >= (targetSlip.netSalary || 0)) {
+        targetSlip.remarks = undefined;
+      }
       await targetSlip.markAsPaid(paymentMode || 'Cash', paymentReference || '', payForThisSlip);
 
       paymentAllocations.push({
