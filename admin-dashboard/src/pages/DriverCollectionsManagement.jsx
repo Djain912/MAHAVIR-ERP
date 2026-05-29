@@ -56,20 +56,27 @@ export default function DriverCollectionsManagement() {
   const [deletingId, setDeletingId] = useState(null);
 
   useEffect(() => {
-    loadCollections();
+    loadCollections(filters);
     loadRetailers();
   }, []);
+
+  // Re-fetch from server when date range changes
+  useEffect(() => {
+    loadCollections(filters);
+  }, [filters.startDate, filters.endDate]);
 
   useEffect(() => {
     applyFilters();
   }, [collections, filters]);
 
-  const loadCollections = async () => {
+  const loadCollections = async (activeFilters = filters) => {
     try {
       setLoading(true);
       const response = await getCashCollections({
         page: 1,
-        limit: 1000
+        limit: 100,
+        startDate: activeFilters.startDate || defaultDate,
+        endDate: activeFilters.endDate || defaultDate
       });
       
       console.log('Collections response:', response);
