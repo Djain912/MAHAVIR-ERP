@@ -34,22 +34,23 @@ export const connectDB = async () => {
 
     const conn = await mongoose.connect(mongoUri, {
       // ========== CONNECTION POOL OPTIMIZATION ==========
-      maxPoolSize: 50,              // Max connections in pool (default: 100, reduced for free tier)
-      minPoolSize: 5,               // Min connections to maintain (keeps connections ready)
-      maxIdleTimeMS: 30000,         // Close idle connections after 30s (save resources)
+      maxPoolSize: 10,              // Reduced to avoid overwhelming the MongoDB server
+      minPoolSize: 2,               // Min connections to maintain
+      maxIdleTimeMS: 20000,         // Close idle connections after 20s (save resources)
       
       // ========== SOCKET TIMEOUT SETTINGS ==========
-      socketTimeoutMS: 45000,       // Socket timeout (45s for slow free tier)
+      socketTimeoutMS: 60000,       // Socket timeout (60s)
       connectTimeoutMS: 30000,      // Connection timeout (30s)
       serverSelectionTimeoutMS: 30000, // Server selection timeout (30s)
+      heartbeatFrequencyMS: 10000,  // Check server health every 10s
       
       // ========== PERFORMANCE OPTIMIZATIONS ==========
       compressors: ['zlib'],        // Enable compression (reduces data transfer)
       retryWrites: true,            // Retry writes automatically
       retryReads: true,             // Retry reads automatically
       
-      // ========== WRITE CONCERN (for free tier) ==========
-      w: 'majority',                // Wait for majority acknowledgment
+      // ========== WRITE CONCERN ==========
+      w: 1,                         // Acknowledge from primary only (faster than 'majority')
       wtimeoutMS: 10000,            // Write timeout
     });
     
@@ -62,7 +63,17 @@ export const connectDB = async () => {
     });
     
     mongoose.connection.on('disconnected', () => {
-      console.warn('⚠️ MongoDB disconnected');
+      console.warn('⚠️ MongoDB disconnected — attempting reconnect in 5s...');
+      setTimeout(async () => {
+        try {
+          if (mongoose.connection.readyState === 0) {
+            await mongoose.connect(mongoUri);
+            console.log('✅ MongoDB reconnected successfully');
+          }
+        } catch (reconnectError) {
+          console.error('❌ MongoDB reconnect failed:', reconnectError.message);
+        }
+      }, 5000);
     });
     
     // Graceful shutdown
