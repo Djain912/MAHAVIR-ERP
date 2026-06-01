@@ -1403,14 +1403,16 @@ export const getDayWiseInvoiceReport = async (filters = {}) => {
   try {
     const { startDate, endDate, partyType, search, salesmanId, driverId, managerSearch, bankPaymentStartDate, bankPaymentEndDate, paymentMode } = filters;
 
+    // Use explicit IST (+05:30) timezone offset so date boundaries are always
+    // computed in Indian Standard Time, regardless of the server's local timezone.
     const getLocalStartOfDay = (dateString) => {
       if (!dateString) return null;
-      return new Date(`${dateString}T00:00:00.000`);
+      return new Date(`${dateString}T00:00:00.000+05:30`);
     };
 
     const getLocalEndOfDay = (dateString) => {
       if (!dateString) return null;
-      return new Date(`${dateString}T23:59:59.999`);
+      return new Date(`${dateString}T23:59:59.999+05:30`);
     };
     
     // Build base query for CREDIT_GIVEN (invoice creation) entries
