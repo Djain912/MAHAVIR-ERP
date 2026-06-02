@@ -9,7 +9,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 // ============================================
 
 const PRODUCTION_URL = 'https://mahvirbackend.onrender.com/api';
-const LOCAL_URL = 'http://192.168.29.85:5000/api'; // Current local IP
+const LOCAL_URL = 'http://192.168.0.193:5000/api'; // Current local IP
 
 // Determine if running in development or production
 const isDevelopment = __DEV__;

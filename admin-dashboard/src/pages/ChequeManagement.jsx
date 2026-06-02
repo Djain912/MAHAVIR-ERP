@@ -1503,7 +1503,8 @@ const ChequeManagement = () => {
                     <th className="px-3 py-2.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200">Fine</th>
                     <th className="px-3 py-2.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200">Recovered</th>
                     <th className="px-3 py-2.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200">Outstanding</th>
-                    <th className="px-3 py-2.5 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Status</th>
+                    <th className="px-3 py-2.5 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200">Status</th>
+                    <th className="px-3 py-2.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Driver</th>
                   </tr>
                 </thead>
                 <tbody className="bg-white divide-y divide-slate-200">
@@ -1599,7 +1600,7 @@ const ChequeManagement = () => {
                           <td className={`px-3 py-2 text-sm text-right font-bold border-r border-slate-200 ${outstanding > 0 ? 'text-red-600' : 'text-green-600'}`}>
                             ₹{outstanding.toLocaleString('en-IN')}
                           </td>
-                          <td className="px-3 py-2 text-center">
+                          <td className="px-3 py-2 text-center border-r border-slate-200">
                             <div className="flex items-center justify-center gap-1.5">
                               {isFullyRecovered ? (
                                 <span className="px-2 py-0.5 bg-green-50 text-green-700 text-[10px] font-bold rounded-full border border-green-200">
@@ -1629,6 +1630,9 @@ const ChequeManagement = () => {
                               )}
                               */}
                             </div>
+                          </td>
+                          <td className="px-3 py-2 text-sm text-slate-700">
+                            {cheque.driverId?.name || cheque.driverName || '-'}
                           </td>
                         </tr>
                         
@@ -1710,7 +1714,7 @@ const ChequeManagement = () => {
                               <td className={`px-3 py-1.5 text-xs text-right font-bold border-r border-slate-200 ${rcvOutstanding > 0 ? 'text-red-600' : ''}`}>
                                 {recovery.status === 'Bounced' ? `₹${rcvOutstanding.toLocaleString('en-IN')}` : '-'}
                               </td>
-                              <td className="px-3 py-1.5 text-center">
+                              <td className="px-3 py-1.5 text-center border-r border-slate-200">
                                 <div className="flex items-center justify-center gap-1">
                                   <span className={`px-1.5 py-0.5 text-[9px] font-bold rounded-full border ${
                                     recovery.status === 'Cleared' ? 'bg-green-50 text-green-700 border-green-200' :
@@ -1738,6 +1742,9 @@ const ChequeManagement = () => {
                                   )}
                                   */}
                                 </div>
+                              </td>
+                              <td className="px-3 py-1.5 text-xs text-slate-700">
+                                {recovery.driverId?.name || recovery.driverName || '-'}
                               </td>
                             </tr>
 
@@ -1816,7 +1823,7 @@ const ChequeManagement = () => {
                                 <td className={`px-3 py-1 text-[10px] text-right font-bold border-r border-slate-200 ${subOutstanding > 0 ? 'text-red-600' : ''}`}>
                                   {subRecovery.status === 'Bounced' ? `₹${subOutstanding.toLocaleString('en-IN')}` : '-'}
                                 </td>
-                                <td className="px-3 py-1 text-center">
+                                <td className="px-3 py-1 text-center border-r border-slate-200">
                                   <div className="flex items-center justify-center gap-1">
                                     <span className={`px-1 py-0.5 text-[8px] font-bold rounded-full border ${
                                       subRecovery.status === 'Cleared' ? 'bg-green-50 text-green-700 border-green-200' :
@@ -1844,6 +1851,9 @@ const ChequeManagement = () => {
                                     )}
                                     */}
                                   </div>
+                                </td>
+                                <td className="px-3 py-1 text-[10px] text-slate-700">
+                                  {subRecovery.driverId?.name || subRecovery.driverName || '-'}
                                 </td>
                               </tr>
                             );

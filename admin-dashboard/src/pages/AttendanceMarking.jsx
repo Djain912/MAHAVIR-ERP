@@ -293,6 +293,27 @@ const AttendanceMarking = () => {
   const loaderShift2 = employees.filter(isLoaderShift2);
   const combinedRowCount = Math.max(drivers.length, loaderShift1.length, loaderShift2.length);
 
+  // Compute attendance counts from local state — counts each EMPLOYEE once, not each shift record.
+  // For a 2-shift loader: if either shift is Present → Present; otherwise check Absent, etc.
+  const localAttendanceCounts = useMemo(() => {
+    let present = 0, absent = 0, halfDay = 0, leave = 0, holiday = 0;
+    employees.forEach(emp => {
+      const empData = attendanceData[emp._id];
+      if (!empData) return; // no data for this employee yet
+      // Collect all shift statuses for this employee
+      const statuses = [];
+      if (empData.shift1?.status) statuses.push(empData.shift1.status);
+      if (emp.shiftCount >= 2 && empData.shift2?.status) statuses.push(empData.shift2.status);
+      if (statuses.length === 0) return;
+      if (statuses.includes('Present')) present++;
+      else if (statuses.includes('Half-Day')) halfDay++;
+      else if (statuses.includes('Leave')) leave++;
+      else if (statuses.includes('Holiday')) holiday++;
+      else if (statuses.includes('Absent')) absent++;
+    });
+    return { present, absent, halfDay, leave, holiday };
+  }, [employees, attendanceData]);
+
   if (loading && activeTab === 'daily') return <Loading />;
 
   // ─── Password Modal ────────────────────────────────────────────────────────
@@ -456,11 +477,11 @@ const AttendanceMarking = () => {
             <div className="text-[9px] text-purple-700 font-bold">Loader S2</div>
           </div>
           <div className="bg-emerald-50 border border-emerald-300 rounded-lg p-1.5 text-center">
-            <div className="text-sm font-bold text-emerald-900">{summary.present}</div>
+            <div className="text-sm font-bold text-emerald-900">{localAttendanceCounts.present}</div>
             <div className="text-[9px] text-emerald-700 font-bold">Present</div>
           </div>
           <div className="bg-rose-50 border border-rose-300 rounded-lg p-1.5 text-center">
-            <div className="text-sm font-bold text-rose-900">{summary.absent}</div>
+            <div className="text-sm font-bold text-rose-900">{localAttendanceCounts.absent}</div>
             <div className="text-[9px] text-rose-700 font-bold">Absent</div>
           </div>
         </div>
@@ -533,11 +554,21 @@ const AttendanceMarking = () => {
               </div>
               <div className="flex items-center gap-2 mt-1">
                 <span className="px-2.5 py-1 bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold rounded-lg">
-                  {summary?.present || markedAttendance.length} Present
+                  {localAttendanceCounts.present} Present
                 </span>
-                {summary?.absent > 0 && (
+                {localAttendanceCounts.absent > 0 && (
                   <span className="px-2.5 py-1 bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold rounded-lg">
-                    {summary.absent} Absent
+                    {localAttendanceCounts.absent} Absent
+                  </span>
+                )}
+                {localAttendanceCounts.halfDay > 0 && (
+                  <span className="px-2.5 py-1 bg-amber-50 text-amber-700 border border-amber-200 text-xs font-bold rounded-lg">
+                    {localAttendanceCounts.halfDay} Half-Day
+                  </span>
+                )}
+                {localAttendanceCounts.holiday > 0 && (
+                  <span className="px-2.5 py-1 bg-purple-50 text-purple-700 border border-purple-200 text-xs font-bold rounded-lg">
+                    {localAttendanceCounts.holiday} Holiday
                   </span>
                 )}
               </div>

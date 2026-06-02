@@ -45,7 +45,7 @@ export default function CollectionHistoryScreen({ navigation }) {
       setUser(userData);
 
       if (userData) {
-        const response = await getDriverCollections(userData._id);
+        const response = await getDriverCollections(userData._id, { limit: 9999 });
         setCollections(response.data || []);
       }
     } catch (error) {
@@ -126,7 +126,10 @@ export default function CollectionHistoryScreen({ navigation }) {
   };
 
   // Compute per-item variance & cumulative running total (oldest → newest)
-  // collections are sorted newest-first from API, so reverse for accumulation
+  // Always locally accumulate using the picklist variance formula — this matches
+  // the admin "driver short/more" report exactly.  The backend-stored
+  // `cumulativeVariance` is computed via a DIFFERENT formula (grandTotals pre-save
+  // hook) and is NOT the same as the picklist variance, so we must NOT use it.
   const enrichedCollections = useMemo(() => {
     if (!collections.length) return [];
     const sorted = [...collections].reverse(); // oldest first

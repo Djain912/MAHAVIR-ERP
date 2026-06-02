@@ -216,6 +216,28 @@ export const getDailyAttendance = async (req, res) => {
     const unmarkedEmployees = allEmployees.filter(
       emp => !uniqueMarkedEmployeeIds.includes(emp._id.toString())
     );
+
+    // Calculate unique employee counts
+    let presentCount = 0;
+    let absentCount = 0;
+    let halfDayCount = 0;
+    let leaveCount = 0;
+    let holidayCount = 0;
+
+    Object.values(attendanceByEmployee).forEach(empRecord => {
+      const statuses = empRecord.shifts.map(s => s.status);
+      if (statuses.includes('Present')) {
+        presentCount++;
+      } else if (statuses.includes('Half-Day')) {
+        halfDayCount++;
+      } else if (statuses.includes('Leave')) {
+        leaveCount++;
+      } else if (statuses.includes('Holiday')) {
+        holidayCount++;
+      } else if (statuses.includes('Absent')) {
+        absentCount++;
+      }
+    });
     
     res.json({
       date: startOfDay,
@@ -230,11 +252,11 @@ export const getDailyAttendance = async (req, res) => {
         markedEmployees: uniqueMarkedEmployeeIds.length,
         totalShifts: validAttendance.length,
         unmarked: unmarkedEmployees.length,
-        present: validAttendance.filter(a => a.status === 'Present').length,
-        absent: validAttendance.filter(a => a.status === 'Absent').length,
-        halfDay: validAttendance.filter(a => a.status === 'Half-Day').length,
-        leave: validAttendance.filter(a => a.status === 'Leave').length,
-        holiday: validAttendance.filter(a => a.status === 'Holiday').length,
+        present: presentCount,
+        absent: absentCount,
+        halfDay: halfDayCount,
+        leave: leaveCount,
+        holiday: holidayCount,
         shift1: validAttendance.filter(a => a.shift === 'Shift-1').length,
         shift2: validAttendance.filter(a => a.shift === 'Shift-2').length
       }

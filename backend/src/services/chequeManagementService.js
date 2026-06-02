@@ -8,6 +8,7 @@ import Sale from '../models/Sale.js';
 import Retailer from '../models/Retailer.js';
 import Wholesaler from '../models/Wholesaler.js';
 import Driver from '../models/Driver.js';
+import CashCollection from '../models/CashCollection.js';
 import CounterSaleOrder from '../models/CounterSaleOrder.js';
 import * as creditService from './creditManagementService.js';
 import { createLedgerEntry } from './creditLedgerService.js';
@@ -312,6 +313,14 @@ export const getAllCheques = async (filters = {}) => {
       .populate('depositedBy', 'name')
       .populate('clearedBy', 'name')
       .populate('bouncedBy', 'name')
+      .populate({
+        path: 'collectionId',
+        select: 'driverId driverName',
+        populate: {
+          path: 'driverId',
+          select: 'name phone'
+        }
+      })
       .sort(sortOptions)
       .skip(skip)
       .limit(limit)
@@ -319,8 +328,82 @@ export const getAllCheques = async (filters = {}) => {
     ChequeManagement.countDocuments(query)
   ]);
 
+  // Find cheques that still have no driver info after populate
+  const missingDriverInAll = cheques.filter(c => {
+    return !(c.driverId || (c.collectionId && (c.collectionId.driverId || c.collectionId.driverName)));
+  });
+
+  const allChequeDriverMap = {};
+  if (missingDriverInAll.length > 0) {
+    const missingNums = [...new Set(missingDriverInAll.map(c => c.chequeNumber).filter(Boolean))];
+    if (missingNums.length > 0) {
+      const matchingCols = await CashCollection.find({
+        $or: [
+          { 'creditReceived.cheques.chequeNumber': { $in: missingNums } },
+          { 'bounceReceived.cheques.chequeNumber': { $in: missingNums } },
+          { 'chequeAllocations.chequeNumber': { $in: missingNums } },
+          { 'bounceReceivedAllocations.chequeNumber': { $in: missingNums } }
+        ]
+      })
+        .select('driverId driverName creditReceived bounceReceived chequeAllocations bounceReceivedAllocations')
+        .populate('driverId', 'name phone')
+        .lean();
+
+      for (const col of matchingCols) {
+        const colDriver = col.driverId;
+        const colDriverName = col.driverName || colDriver?.name || '';
+
+        for (const chq of (col.creditReceived?.cheques || [])) {
+          if (chq.chequeNumber && missingNums.includes(chq.chequeNumber)) {
+            allChequeDriverMap[chq.chequeNumber] = { driverId: colDriver, driverName: colDriverName };
+          }
+        }
+        for (const chq of (col.bounceReceived?.cheques || [])) {
+          if (chq.chequeNumber && missingNums.includes(chq.chequeNumber)) {
+            allChequeDriverMap[chq.chequeNumber] = { driverId: colDriver, driverName: colDriverName };
+          }
+        }
+        for (const alloc of (col.chequeAllocations || [])) {
+          if (alloc.chequeNumber && missingNums.includes(alloc.chequeNumber)) {
+            allChequeDriverMap[alloc.chequeNumber] = { driverId: colDriver, driverName: colDriverName };
+          }
+        }
+        for (const alloc of (col.bounceReceivedAllocations || [])) {
+          if (alloc.chequeNumber && missingNums.includes(alloc.chequeNumber)) {
+            allChequeDriverMap[alloc.chequeNumber] = { driverId: colDriver, driverName: colDriverName };
+          }
+        }
+      }
+    }
+  }
+
+  const enrichedCheques = cheques.map(cheque => {
+    // 1. Direct driverId on the cheque record
+    let driverId = cheque.driverId;
+    let driverName = cheque.driverName;
+
+    // 2. Linked collectionId's driver
+    if (!driverId && cheque.collectionId) {
+      driverId = cheque.collectionId.driverId;
+      driverName = cheque.collectionId.driverName || cheque.collectionId.driverId?.name || driverName;
+    }
+
+    // 3. CashCollection lookup by cheque number
+    if (!driverId && !driverName && cheque.chequeNumber && allChequeDriverMap[cheque.chequeNumber]) {
+      const found = allChequeDriverMap[cheque.chequeNumber];
+      driverId = found.driverId;
+      driverName = found.driverName || found.driverId?.name || '';
+    }
+
+    return {
+      ...cheque,
+      driverId,
+      driverName
+    };
+  });
+
   return {
-    cheques,
+    cheques: enrichedCheques,
     pagination: {
       total,
       page,
@@ -859,6 +942,42 @@ export const updateChequeStatus = async (chequeId, status, userId, remarks = '',
       cheque.bounceFine = BOUNCE_FINE; // Store the fine for reference
       console.log(`💰 [BOUNCE FINE] Cheque ${cheque.chequeNumber}: Original ₹${cheque.amount} + Fine ₹${BOUNCE_FINE} = Outstanding ₹${cheque.outstandingAmount}`);
     }
+
+    // ✅ Persist driverName as a plain string so it always shows in Bounced tab
+    // without requiring an expensive CashCollection lookup on every read
+    if (!cheque.driverName && cheque.driverId) {
+      try {
+        // driverId may already be a populated object (if fetched with populate) or just an ObjectId
+        if (typeof cheque.driverId === 'object' && cheque.driverId.name) {
+          cheque.driverName = cheque.driverId.name;
+        } else {
+          // Look up the driver document
+          const driverDoc = await Driver.findById(cheque.driverId).select('name').lean();
+          if (driverDoc?.name) cheque.driverName = driverDoc.name;
+        }
+      } catch (e) {
+        console.warn(`⚠️ Could not resolve driver name for cheque ${cheque.chequeNumber}:`, e.message);
+      }
+    }
+
+    // If still no driverName, try the linked CashCollection
+    if (!cheque.driverName && cheque.collectionId) {
+      try {
+        const col = await CashCollection.findById(cheque.collectionId)
+          .select('driverId driverName')
+          .populate('driverId', 'name')
+          .lean();
+        if (col) {
+          cheque.driverName = col.driverName || col.driverId?.name || '';
+          // Also save the driverId reference if still missing
+          if (!cheque.driverId && col.driverId) {
+            cheque.driverId = col.driverId._id || col.driverId;
+          }
+        }
+      } catch (e) {
+        console.warn(`⚠️ Could not resolve driver from collection for cheque ${cheque.chequeNumber}:`, e.message);
+      }
+    }
   }
 
   await cheque.save();
@@ -1048,13 +1167,32 @@ export const getChequeById = async (chequeId) => {
       path: 'statusHistory.changedBy',
       select: 'name'
     })
+    .populate({
+      path: 'collectionId',
+      select: 'driverId driverName',
+      populate: {
+        path: 'driverId',
+        select: 'name phone'
+      }
+    })
     .lean();
 
   if (!cheque) {
     throw new Error('Cheque not found');
   }
 
-  return cheque;
+  let driverId = cheque.driverId;
+  let driverName = cheque.driverName;
+  if (!driverId && cheque.collectionId) {
+    driverId = cheque.collectionId.driverId;
+    driverName = cheque.collectionId.driverName;
+  }
+
+  return {
+    ...cheque,
+    driverId,
+    driverName
+  };
 };
 
 /**
@@ -1130,11 +1268,89 @@ export const searchBouncedCheques = async (searchTerm, limit = 50) => {
   const cheques = await ChequeManagement.find(query)
     .populate('retailerId', 'name shopName phone')
     .populate('wholesalerId', 'name phone')
+    .populate('driverId', 'name phone')
+    .populate({
+      path: 'collectionId',
+      select: 'driverId driverName',
+      populate: {
+        path: 'driverId',
+        select: 'name phone'
+      }
+    })
     .sort({ bouncedAt: -1, depositDate: -1 })
     .limit(limit)
     .lean();
 
   console.log('[searchBouncedCheques] Found cheques:', cheques.length);
+
+  // Find cheques that still have no driver info after populate
+  // For these, we search CashCollection by cheque number to get the driver
+  const missingDriverCheques = cheques.filter(c => {
+    const hasDriver = !!(c.driverId || (c.collectionId && (c.collectionId.driverId || c.collectionId.driverName)));
+    return !hasDriver;
+  });
+
+  // Batch-lookup CashCollections by cheque number for cheques without a driver
+  const chequeNumberDriverMap = {};
+  if (missingDriverCheques.length > 0) {
+    const chequeNumbers = [...new Set(missingDriverCheques.map(c => c.chequeNumber).filter(Boolean))];
+    console.log('[searchBouncedCheques] Looking up drivers from CashCollection for', chequeNumbers.length, 'cheques');
+
+    // Find any CashCollection document that embeds one of these cheque numbers
+    // CashCollection stores cheques in:
+    //   creditReceived.cheques[] (object, not array)
+    //   bounceReceived.cheques[] (object, not array)
+    //   chequeAllocations[]
+    //   bounceReceivedAllocations[]
+    const matchingCollections = await CashCollection.find({
+      $or: [
+        { 'creditReceived.cheques.chequeNumber': { $in: chequeNumbers } },
+        { 'bounceReceived.cheques.chequeNumber': { $in: chequeNumbers } },
+        { 'chequeAllocations.chequeNumber': { $in: chequeNumbers } },
+        { 'bounceReceivedAllocations.chequeNumber': { $in: chequeNumbers } }
+      ]
+    })
+      .select('driverId driverName creditReceived bounceReceived chequeAllocations bounceReceivedAllocations')
+      .populate('driverId', 'name phone')
+      .lean();
+
+    // Build a map: chequeNumber -> { driverId, driverName }
+    for (const col of matchingCollections) {
+      const colDriver = col.driverId;
+      const colDriverName = col.driverName || colDriver?.name || '';
+
+      // creditReceived is an OBJECT (not array) with a cheques sub-array
+      const crCheques = col.creditReceived?.cheques || [];
+      for (const chq of crCheques) {
+        if (chq.chequeNumber && chequeNumbers.includes(chq.chequeNumber)) {
+          chequeNumberDriverMap[chq.chequeNumber] = { driverId: colDriver, driverName: colDriverName };
+        }
+      }
+
+      // bounceReceived is an OBJECT (not array) with a cheques sub-array
+      const brCheques = col.bounceReceived?.cheques || [];
+      for (const chq of brCheques) {
+        if (chq.chequeNumber && chequeNumbers.includes(chq.chequeNumber)) {
+          chequeNumberDriverMap[chq.chequeNumber] = { driverId: colDriver, driverName: colDriverName };
+        }
+      }
+
+      // chequeAllocations is a top-level array
+      for (const alloc of (col.chequeAllocations || [])) {
+        if (alloc.chequeNumber && chequeNumbers.includes(alloc.chequeNumber)) {
+          chequeNumberDriverMap[alloc.chequeNumber] = { driverId: colDriver, driverName: colDriverName };
+        }
+      }
+
+      // bounceReceivedAllocations is a top-level array
+      for (const alloc of (col.bounceReceivedAllocations || [])) {
+        if (alloc.chequeNumber && chequeNumbers.includes(alloc.chequeNumber)) {
+          chequeNumberDriverMap[alloc.chequeNumber] = { driverId: colDriver, driverName: colDriverName };
+        }
+      }
+    }
+    console.log('[searchBouncedCheques] Resolved drivers for', Object.keys(chequeNumberDriverMap).length, 'cheque numbers from CashCollection');
+  }
 
   // Calculate outstanding for each cheque
   const enrichedCheques = cheques.map(cheque => {
@@ -1144,12 +1360,31 @@ export const searchBouncedCheques = async (searchTerm, limit = 50) => {
       ? cheque.outstandingAmount 
       : cheque.amount - totalRecovered;
     
+    // 1. Try driverId directly on the cheque record
+    let driverId = cheque.driverId;
+    let driverName = cheque.driverName;
+
+    // 2. Fall back to the linked CashCollection's driver
+    if (!driverId && cheque.collectionId) {
+      driverId = cheque.collectionId.driverId;
+      driverName = cheque.collectionId.driverName || cheque.collectionId.driverId?.name || driverName;
+    }
+
+    // 3. Fall back to CashCollection lookup by cheque number (for historical records)
+    if (!driverId && !driverName && cheque.chequeNumber && chequeNumberDriverMap[cheque.chequeNumber]) {
+      const found = chequeNumberDriverMap[cheque.chequeNumber];
+      driverId = found.driverId;
+      driverName = found.driverName || found.driverId?.name || '';
+    }
+    
     return {
       ...cheque,
       outstandingAmount: Math.max(0, outstanding), // Ensure non-negative
       totalRecovered: totalRecovered,
       customerName: cheque.retailerName || cheque.distributorName || cheque.shopName || cheque.retailerId?.name || cheque.retailerId?.shopName || 'Unknown',
-      customerPhone: cheque.retailerPhone || cheque.retailerId?.phone || ''
+      customerPhone: cheque.retailerPhone || cheque.retailerId?.phone || '',
+      driverId,
+      driverName
     };
   });
 

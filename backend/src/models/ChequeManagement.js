@@ -74,6 +74,10 @@ const chequeManagementSchema = new mongoose.Schema({
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Driver'
   },
+  driverName: {
+    type: String,
+    trim: true
+  },
   collectionId: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'CashCollection'

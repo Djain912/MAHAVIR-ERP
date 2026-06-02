@@ -228,7 +228,11 @@ const SalaryManagement = () => {
     return sortConfig.direction === 'asc' ? <FaSortUp className="text-indigo-600 inline ml-0.5 text-[8px]" /> : <FaSortDown className="text-indigo-600 inline ml-0.5 text-[8px]" />;
   };
 
-  const fmt = (v) => `₹${Math.abs(v || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
+  const fmt = (v) => {
+    const val = Number(v) || 0;
+    const prefix = val < 0 ? '-' : '';
+    return `${prefix}₹${Math.abs(val).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
+  };
   const fmtRate = (v) => `₹${Math.abs(Number(v || 0)).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
   const fmtQty = (v) => {
     if (!v && v !== 0) return '0';
@@ -276,10 +280,7 @@ const SalaryManagement = () => {
       // Advance recovered this month from current slip
       const advancePaidThisMonth = Number(currentSlip?.deductions?.advanceDeduction || 0);
       // totalPayable = base - advance pending - already paid this month - current-month portion that is carry-forwarded
-      const totalPayable = Math.max(
-        0,
-        settlementBaseAmount - pendingAdvanceAmount - Number(emp.paidAmount || 0) - currentSlipCarriedAmt
-      );
+      const totalPayable = settlementBaseAmount - pendingAdvanceAmount - Number(emp.paidAmount || 0) - currentSlipCarriedAmt;
 
       return {
         ...emp,
@@ -986,6 +987,7 @@ const SalaryManagement = () => {
                         <th className="px-3 py-2 text-left text-[10px] font-semibold text-slate-500 uppercase">Name</th>
                         <th className="px-2 py-2 text-right text-[10px] font-semibold text-slate-500 uppercase">Carry Forward</th>
                         <th className="px-2 py-2 text-right text-[10px] font-semibold text-slate-500 uppercase">Current Month</th>
+                        <th className="px-2 py-2 text-right text-[10px] font-semibold text-emerald-600 uppercase">Salary Paid</th>
                         <th className="px-2 py-2 text-right text-[10px] font-semibold text-slate-500 uppercase">Advance Pending</th>
                         <th className="px-2 py-2 text-right text-[10px] font-semibold text-teal-600 uppercase">Advance Paid</th>
                         <th className="px-2 py-2 text-right text-[10px] font-semibold text-indigo-600 uppercase">Payable Now</th>
@@ -998,6 +1000,9 @@ const SalaryManagement = () => {
                           <td className="px-3 py-2 font-bold text-slate-800">{row.employeeName}</td>
                           <td className="px-2 py-2 text-right text-amber-700 font-bold">{fmt(row.carryForwardSalary)}</td>
                           <td className="px-2 py-2 text-right text-slate-700 font-bold">{fmt(row.currentMonthNet)}</td>
+                          <td className="px-2 py-2 text-right text-emerald-600 font-bold">
+                            {row.paidAmount > 0 ? fmt(row.paidAmount) : <span className="text-slate-300">—</span>}
+                          </td>
                           <td className="px-2 py-2 text-right text-orange-600 font-bold">{fmt(row.pendingAdvance?.remainingAmount || 0)}</td>
                           <td className="px-2 py-2 text-right text-teal-600 font-bold">
                             {row.advancePaidThisMonth > 0 ? fmt(row.advancePaidThisMonth) : <span className="text-slate-300">—</span>}
@@ -1005,16 +1010,15 @@ const SalaryManagement = () => {
                           <td className="px-2 py-2 text-right text-indigo-700 font-bold">{fmt(row.totalPayable)}</td>
                           <td className="px-2 py-2 text-center">
                             <div className="flex items-center justify-center gap-2 flex-wrap">
-                              {row.paymentStatus === 'Paid' && row.totalPayable === 0 && (
+                              {row.paymentStatus === 'Paid' && (
                                 <span className="inline-flex px-2 py-1 bg-green-100 text-green-700 text-[10px] font-bold rounded-lg">Paid ✓</span>
                               )}
                               {row.carryForwarded && (
                                 <span className="inline-flex px-2 py-1 bg-amber-100 text-amber-700 text-[10px] font-bold rounded-lg">Carried Fwd</span>
                               )}
-                              {/* Pay button ALWAYS shows when there's something payable,
-                                  even if the slip was previously carry-forwarded — because
-                                  new attendance may have earned more salary */}
-                              {row.totalPayable > 0 && (
+                              {/* Pay button shows when there's something payable or when the salary is not fully paid yet,
+                                  so that admin has the choice to pay salary without deducting outstanding advance. */}
+                              {(row.totalPayable > 0 || row.paymentStatus !== 'Paid') && (
                                 <button onClick={() => openPayModal(row)}
                                   className="px-2 py-1 bg-green-600 text-white text-[10px] font-bold rounded-lg hover:bg-green-700 shadow-sm">
                                   Pay Salary

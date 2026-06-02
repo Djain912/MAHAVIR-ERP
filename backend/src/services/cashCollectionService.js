@@ -762,6 +762,7 @@ const autoCreateChequesFromAllocations = async (collection, allocations, source)
         
         // References
         driverId: collection.driverId,
+        driverName: collection.driverName || '',  // persist as string for fast reads
         collectionId: collection._id,
         
         // Shop reference (Retailer OR Wholesaler)

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../services/api';
 import * as XLSX from 'xlsx';
@@ -24,24 +24,6 @@ const ROUTE_SALESMAN_MAP = {
   'mahavir enterprise':                  'RAJ',
   'rs-jayanti-ready stock':              'JAYANTILAL PRAJAR',
 };
-
-// All known MGR/Route names for the dropdown (display-case versions)
-const ALL_MGR_OPTIONS = [
-  'Ajay Singh - Fountain',
-  'MGR Ajay-Marine Drive',
-  'MGR-Vaishali-Pedder',
-  'MGR Uday-Dhobi Talav',
-  'MGR Jishan Madanpura',
-  'MGR Salman Shaikh-Walkeshwar',
-  'MGR Satish Gautam-Kalbadevi',
-  'MGR Pradeep Yeram Mumbai Central',
-  'MGR-Mayur Gavli-Worli',
-  'RSU Vikas Mandavkar Worli-Koliwada',
-  'RS-Divakar Shetty-Ready Stock',
-  'Mahavir Enterprise',
-  'RS-Jayanti-Ready Stock',
-  'Rajesh',
-];
 
 /** Given an MGR/route name, return the mapped salesman name (or empty string). */
 const getMappedSalesman = (mgrName) => ROUTE_SALESMAN_MAP[(mgrName || '').toLowerCase()] || '';
@@ -119,7 +101,6 @@ const CreditManagement = () => {
   // NEW: Invoice Report state
   const [invoiceReportData, setInvoiceReportData] = useState(null);
   const [invoiceReportLoading, setInvoiceReportLoading] = useState(false);
-  // COMMITTED filters — used for actual API calls. Only updated on Search/Enter.
   const [invoiceFilters, setInvoiceFilters] = useState({
     startDate: todayISO,
     endDate: todayISO,
@@ -128,26 +109,11 @@ const CreditManagement = () => {
     paymentMode: '',
     partyType: '',
     search: '',
-    managerSearch: '',
-    salesmanSearch: '',
-    amountSearch: '',
-    paymentStatus: ''
+    managerSearch: '', // MGR search filter
+    salesmanSearch: '', // Salesman search filter
+    amountSearch: '', // Amount search filter
+    paymentStatus: '' // 'outstanding' | 'paid' | 'advance' | '' (all)
   });
-  // PENDING filters — bound to every input. Never auto-triggers a fetch.
-  const EMPTY_INVOICE_FILTERS = {
-    startDate: todayISO,
-    endDate: todayISO,
-    bankPaymentStartDate: '',
-    bankPaymentEndDate: '',
-    paymentMode: '',
-    partyType: '',
-    search: '',
-    managerSearch: '',
-    salesmanSearch: '',
-    amountSearch: '',
-    paymentStatus: ''
-  };
-  const [pendingFilters, setPendingFilters] = useState({ ...EMPTY_INVOICE_FILTERS });
   const [invoiceViewMode, setInvoiceViewMode] = useState('all'); // 'all' | 'daywise'
   const [statementFile, setStatementFile] = useState(null);
   const [statementImportForm, setStatementImportForm] = useState({
@@ -468,14 +434,13 @@ const CreditManagement = () => {
     }
   };
 
-  // NEW: Fetch Invoice Report — accepts optional explicit filters to avoid stale closure issues
-  const fetchInvoiceReport = async (filtersToUse) => {
+  // NEW: Fetch Invoice Report
+  const fetchInvoiceReport = async () => {
     try {
       setInvoiceReportLoading(true);
-      const filters = filtersToUse || invoiceFilters;
-      console.log('[InvoiceReport] Fetching with filters:', filters);
+      console.log('[InvoiceReport] Fetching with filters:', invoiceFilters);
       
-      const result = await getDayWiseInvoiceReport(filters);
+      const result = await getDayWiseInvoiceReport(invoiceFilters);
       console.log('[InvoiceReport] Result:', result);
       
       if (result.success) {
@@ -703,19 +668,12 @@ const CreditManagement = () => {
     }
   }, [allLedgerFilters]);
 
-  // Invoice report fetch is ONLY triggered by explicit Search button / Enter key.
-  // No auto-trigger on any filter change — everything waits for user confirmation.
-
-  // Commit all pending filters and immediately fetch with those values.
-  // Pass filters directly to fetchInvoiceReport to avoid React async state lag.
-  const commitAndFetch = useCallback(() => {
-    setInvoiceFilters({ ...pendingFilters });
-    fetchInvoiceReport({ ...pendingFilters });
-  }, [pendingFilters]);
-
-  const handleSearchKeyDown = (e) => {
-    if (e.key === 'Enter') commitAndFetch();
-  };
+  // Fetch invoice report when filters change
+  useEffect(() => {
+    if (mainTab === 'invoices' || preloadStatus.invoices) {
+      fetchInvoiceReport();
+    }
+  }, [invoiceFilters]);
 
   // NEW: Load customer ledger
   const loadCustomerLedger = async (customerId, customerType) => {
@@ -1018,14 +976,7 @@ const CreditManagement = () => {
 
   // Excel download for Invoice Report
   const handleDownloadInvoiceExcel = () => {
-    // Sort invoices from old to new (ascending order by date)
-    const sortedInvoices = [...filteredInvoices].sort((a, b) => {
-      const dateA = new Date(a.date || a.createdAt || 0);
-      const dateB = new Date(b.date || b.createdAt || 0);
-      return dateA - dateB;
-    });
-
-    const rows = sortedInvoices.map((inv, idx) => {
+    const rows = filteredInvoices.map((inv, idx) => {
       const invoiceAmt = parseFloat(inv.invoiceAmount) || 0;
       const receivedAmt = parseFloat(inv.creditReceivedAmount) || 0;
       const paymentStatus = getInvoicePaymentStatus(inv);
@@ -1063,67 +1014,6 @@ const CreditManagement = () => {
 
     const ws = XLSX.utils.json_to_sheet(rows);
 
-    // Set page margins: top, bottom, left, right margins in inches
-    ws['!pageMargins'] = {
-      left: 0.5,
-      right: 0.5,
-      top: 0.5,
-      bottom: 0.5,
-      header: 0.3,
-      footer: 0.3
-    };
-
-    // Set page setup for printing: Landscape and fit to page width
-    ws['!pageSetup'] = {
-      paperSize: 9, // A4
-      orientation: 'landscape',
-      fitToPage: true,
-      fitToWidth: 1,
-      fitToHeight: 0
-    };
-
-    // Show grid lines in the sheet view
-    ws['!views'] = [
-      { showGridLines: true }
-    ];
-
-    // Freeze the header row (row 1)
-    ws['!freeze'] = {
-      xSplit: 0,
-      ySplit: 1,
-      topLeftCell: 'A2',
-      activePane: 'bottomLeft',
-      state: 'frozen'
-    };
-
-    // Row heights: make header row taller (24pt) and data/totals rows taller (18pt)
-    const rowHeights = [{ hpt: 24 }];
-    for (let i = 0; i < rows.length; i++) {
-      rowHeights.push({ hpt: 18 });
-    }
-    ws['!rows'] = rowHeights;
-
-    // Number format for monetary columns (Indian format standard or basic accounting format)
-    // Row 1 is header, data starts from row 2
-    for (let r = 2; r <= rows.length + 1; r++) {
-      // Column E (Invoice Amount), F (Credit Received), H (Balance)
-      const invoiceAmtCell = ws[`E${r}`];
-      if (invoiceAmtCell) {
-        invoiceAmtCell.t = 'n';
-        invoiceAmtCell.z = '#,##,##0.00';
-      }
-      const creditRecCell = ws[`F${r}`];
-      if (creditRecCell) {
-        creditRecCell.t = 'n';
-        creditRecCell.z = '#,##,##0.00';
-      }
-      const balanceCell = ws[`H${r}`];
-      if (balanceCell) {
-        balanceCell.t = 'n';
-        balanceCell.z = '#,##,##0.00';
-      }
-    }
-
     // Column widths
     ws['!cols'] = [
       { wch: 6 },   // S.No
@@ -1147,159 +1037,6 @@ const CreditManagement = () => {
     XLSX.utils.book_append_sheet(wb, ws, 'Invoice Report');
     XLSX.writeFile(wb, `Invoice_Report_${dateRange}.xlsx`);
     toast.success('Excel downloaded successfully!');
-  };
-
-  // ── Party-wise PDF download for Invoice Report ──────────────────────────────
-  const handleDownloadInvoicePDF = () => {
-    if (filteredInvoices.length === 0) {
-      toast.error('No invoices to download');
-      return;
-    }
-
-    // Group invoices by party name, sort invoices within each party old→new
-    const partyGroups = {};
-    filteredInvoices.forEach(inv => {
-      const name = inv.customerName || 'Unknown';
-      if (!partyGroups[name]) partyGroups[name] = [];
-      partyGroups[name].push(inv);
-    });
-
-    const formatAmt = (val) => {
-      const n = Math.round(Math.abs(val || 0));
-      return '\u20B9' + n.toLocaleString('en-IN');
-    };
-
-    const today = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
-    const dateRangeLabel = invoiceFilters.startDate && invoiceFilters.endDate
-      ? `${new Date(invoiceFilters.startDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })} — ${new Date(invoiceFilters.endDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}`
-      : 'All Dates';
-
-    let tableRows = '';
-    let grandInvoice = 0;
-    let grandReceived = 0;
-    let grandBalance = 0;
-    let partyCount = 0;
-    let invoiceCount = 0;
-
-    Object.keys(partyGroups)
-      .sort((a, b) => a.localeCompare(b))
-      .forEach(partyName => {
-        const invs = partyGroups[partyName].slice().sort((a, b) =>
-          new Date(a.date || a.createdAt || 0) - new Date(b.date || b.createdAt || 0)
-        );
-        partyCount++;
-        invoiceCount += invs.length;
-
-        const partyInvAmt  = invs.reduce((s, i) => s + (parseFloat(i.invoiceAmount) || 0), 0);
-        const partyRec     = invs.reduce((s, i) => s + (parseFloat(i.creditReceivedAmount) || 0), 0);
-        const partyBalance = invs.reduce((s, i) => s + (parseFloat(i.balanceAmount) || 0), 0);
-        grandInvoice  += partyInvAmt;
-        grandReceived += partyRec;
-        grandBalance  += partyBalance;
-
-        invs.forEach((inv, idx) => {
-          const status = getInvoicePaymentStatus(inv);
-          const statusLabel = getInvoicePaymentStatusLabel(status);
-          const statusColor = status === 'paid' ? '#16A34A' : status === 'advance' ? '#9333EA' : '#DC2626';
-          const invDate = inv.date
-            ? new Date(inv.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: '2-digit' })
-            : '-';
-          const recDate = inv.creditReceivedDate
-            ? new Date(inv.creditReceivedDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: '2-digit' })
-            : '-';
-
-          tableRows += `<tr style="background:${idx % 2 === 0 ? '#fff' : '#F9FAFB'}">
-            <td style="padding:5px 6px;vertical-align:top;border-bottom:1px solid #E5E7EB">${idx === 0 ? `<strong style="font-size:11.5px">${partyName}</strong><br><span style="font-size:9px;color:#6B7280">${inv.customerType || ''}</span>` : ''}</td>
-            <td style="padding:5px 6px;font-family:monospace;font-size:10.5px;border-bottom:1px solid #E5E7EB">${inv.invoiceNumber || '-'}</td>
-            <td style="padding:5px 6px;font-size:10.5px;border-bottom:1px solid #E5E7EB">${invDate}</td>
-            <td style="padding:5px 6px;text-align:right;font-size:10.5px;border-bottom:1px solid #E5E7EB">${formatAmt(inv.invoiceAmount)}</td>
-            <td style="padding:5px 6px;text-align:right;font-size:10.5px;color:#16A34A;border-bottom:1px solid #E5E7EB">${formatAmt(inv.creditReceivedAmount)}</td>
-            <td style="padding:5px 6px;text-align:center;font-size:10px;border-bottom:1px solid #E5E7EB">${recDate}</td>
-            <td style="padding:5px 6px;text-align:right;font-size:10.5px;font-weight:700;color:${statusColor};border-bottom:1px solid #E5E7EB">${formatAmt(inv.balanceAmount)}</td>
-            <td style="padding:5px 6px;text-align:center;font-size:9.5px;border-bottom:1px solid #E5E7EB"><span style="background:${status === 'paid' ? '#DCFCE7' : status === 'advance' ? '#F3E8FF' : '#FEE2E2'};color:${statusColor};padding:2px 5px;font-weight:700">${statusLabel}</span></td>
-            <td style="padding:5px 6px;font-size:9.5px;border-bottom:1px solid #E5E7EB">${inv.salesmanName || '-'}</td>
-          </tr>`;
-        });
-
-        // Party subtotal row
-        tableRows += `<tr style="background:#FEF3C7">
-          <td colspan="3" style="padding:4px 6px;text-align:right;font-size:10px;color:#78350F;font-weight:700;border-bottom:2px solid #D97706">Subtotal — ${partyName} (${invs.length} bill${invs.length !== 1 ? 's' : ''})</td>
-          <td style="padding:4px 6px;text-align:right;font-size:10.5px;font-weight:700;border-bottom:2px solid #D97706">${formatAmt(partyInvAmt)}</td>
-          <td style="padding:4px 6px;text-align:right;font-size:10.5px;font-weight:700;color:#16A34A;border-bottom:2px solid #D97706">${formatAmt(partyRec)}</td>
-          <td style="border-bottom:2px solid #D97706"></td>
-          <td style="padding:4px 6px;text-align:right;font-size:10.5px;font-weight:700;color:#DC2626;border-bottom:2px solid #D97706">${formatAmt(partyBalance)}</td>
-          <td colspan="2" style="border-bottom:2px solid #D97706"></td>
-        </tr><tr><td colspan="9" style="padding:3px;border:none"></td></tr>`;
-      });
-
-    const html = `<!DOCTYPE html><html><head><meta charset="UTF-8">
-      <style>
-        @page { size: A4 landscape; margin: 15mm 12mm; }
-        body { font-family: Arial, sans-serif; margin: 0; font-size: 11px; color: #111; }
-        .header { margin-bottom: 10px; }
-        h1 { font-size: 16px; margin: 0 0 3px 0; }
-        .sub { font-size: 10px; color: #555; margin-bottom: 12px; }
-        .summary-bar { display: flex; gap: 20px; margin-bottom: 14px; padding: 8px 12px; background: #F1F5F9; border: 1px solid #CBD5E1; font-size: 10.5px; }
-        .summary-bar .item { text-align: center; }
-        .summary-bar .item .val { font-size: 13px; font-weight: 700; }
-        .summary-bar .item .lbl { font-size: 9px; color: #64748B; text-transform: uppercase; letter-spacing: 0.5px; }
-        table { width: 100%; border-collapse: collapse; }
-        thead tr th { background: #1E293B; color: #fff; text-align: left; padding: 7px 6px; font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.4px; }
-        thead tr th.r { text-align: right; }
-        thead tr th.c { text-align: center; }
-        .grand { font-size: 12px; font-weight: 700; margin-top: 14px; border-top: 2.5px solid #1E293B; padding-top: 8px; display: flex; justify-content: space-between; }
-        .grand .amounts { display: flex; gap: 30px; }
-        .footer { margin-top: 18px; font-size: 9px; color: #94A3B8; text-align: center; border-top: 1px solid #E2E8F0; padding-top: 8px; }
-      </style>
-    </head><body>
-      <div class="header">
-        <h1>MAHAVIR ENTERPRISE — Invoice Report (Party-wise)</h1>
-        <div class="sub">Period: ${dateRangeLabel} &nbsp;|&nbsp; Generated: ${today} &nbsp;|&nbsp; Parties: ${partyCount} &nbsp;|&nbsp; Invoices: ${invoiceCount}</div>
-      </div>
-      <div class="summary-bar">
-        <div class="item"><div class="val">${invoiceCount}</div><div class="lbl">Bills</div></div>
-        <div class="item"><div class="val" style="color:#1E293B">${formatAmt(grandInvoice)}</div><div class="lbl">Invoice Amount</div></div>
-        <div class="item"><div class="val" style="color:#16A34A">${formatAmt(grandReceived)}</div><div class="lbl">Credit Received</div></div>
-        <div class="item"><div class="val" style="color:#DC2626">${formatAmt(grandBalance)}</div><div class="lbl">Balance Outstanding</div></div>
-      </div>
-      <table>
-        <thead><tr>
-          <th>Party Name</th>
-          <th>Invoice #</th>
-          <th>Inv Date</th>
-          <th class="r">Inv Amt</th>
-          <th class="r">Received</th>
-          <th class="c">Rec Date</th>
-          <th class="r">Balance</th>
-          <th class="c">Status</th>
-          <th>Salesman</th>
-        </tr></thead>
-        <tbody>${tableRows}</tbody>
-      </table>
-      <div class="grand">
-        <span>Grand Total — ${partyCount} parties, ${invoiceCount} invoices</span>
-        <div class="amounts">
-          <span>Invoice: ${formatAmt(grandInvoice)}</span>
-          <span style="color:#16A34A">Received: ${formatAmt(grandReceived)}</span>
-          <span style="color:#DC2626">Balance: ${formatAmt(grandBalance)}</span>
-        </div>
-      </div>
-      <div class="footer">System-generated &copy; ${new Date().getFullYear()} Mahavir Enterprise &nbsp;|&nbsp; Printed: ${today}</div>
-    </body></html>`;
-
-    // Open in a new window and trigger print dialog (saves as PDF via browser)
-    const printWindow = window.open('', '_blank', 'width=1200,height=800');
-    if (!printWindow) {
-      toast.error('Pop-up blocked. Please allow pop-ups and try again.');
-      return;
-    }
-    printWindow.document.write(html);
-    printWindow.document.close();
-    printWindow.focus();
-    setTimeout(() => {
-      printWindow.print();
-    }, 400);
-    toast.success('PDF ready — use Print → Save as PDF');
   };
 
   // Invoice Amount inline edit handlers
@@ -1789,16 +1526,13 @@ const CreditManagement = () => {
         <div className="mb-2">
           {/* Invoice Report Filters - Spreadsheet Style */}
           <div className="bg-white border border-slate-200 rounded-lg p-2 mb-2 shadow-sm">
-            {/* All inputs update pendingFilters only — NOTHING auto-fetches.
-                Click 🔍 Search or press Enter to commit & fetch. */}
             <div className="grid grid-cols-12 gap-1.5">
               <div className="col-span-1">
                 <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Start Date</label>
                 <input
                   type="date"
-                  value={pendingFilters.startDate}
-                  onChange={(e) => setPendingFilters(prev => ({ ...prev, startDate: e.target.value }))}
-                  onKeyDown={handleSearchKeyDown}
+                  value={invoiceFilters.startDate}
+                  onChange={(e) => setInvoiceFilters({ ...invoiceFilters, startDate: e.target.value })}
                   className="w-full border border-slate-200 rounded px-1 py-0.5 text-[10px] focus:outline-none focus:ring-1 focus:ring-indigo-500"
                 />
               </div>
@@ -1806,9 +1540,8 @@ const CreditManagement = () => {
                 <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">End Date</label>
                 <input
                   type="date"
-                  value={pendingFilters.endDate}
-                  onChange={(e) => setPendingFilters(prev => ({ ...prev, endDate: e.target.value }))}
-                  onKeyDown={handleSearchKeyDown}
+                  value={invoiceFilters.endDate}
+                  onChange={(e) => setInvoiceFilters({ ...invoiceFilters, endDate: e.target.value })}
                   className="w-full border border-slate-200 rounded px-1 py-0.5 text-[10px] focus:outline-none focus:ring-1 focus:ring-indigo-500"
                 />
               </div>
@@ -1816,9 +1549,8 @@ const CreditManagement = () => {
                 <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Bank Date From</label>
                 <input
                   type="date"
-                  value={pendingFilters.bankPaymentStartDate}
-                  onChange={(e) => setPendingFilters(prev => ({ ...prev, bankPaymentStartDate: e.target.value }))}
-                  onKeyDown={handleSearchKeyDown}
+                  value={invoiceFilters.bankPaymentStartDate}
+                  onChange={(e) => setInvoiceFilters({ ...invoiceFilters, bankPaymentStartDate: e.target.value })}
                   className="w-full border border-slate-200 rounded px-1 py-0.5 text-[10px] focus:outline-none focus:ring-1 focus:ring-indigo-500"
                 />
               </div>
@@ -1826,17 +1558,16 @@ const CreditManagement = () => {
                 <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Bank Date To</label>
                 <input
                   type="date"
-                  value={pendingFilters.bankPaymentEndDate}
-                  onChange={(e) => setPendingFilters(prev => ({ ...prev, bankPaymentEndDate: e.target.value }))}
-                  onKeyDown={handleSearchKeyDown}
+                  value={invoiceFilters.bankPaymentEndDate}
+                  onChange={(e) => setInvoiceFilters({ ...invoiceFilters, bankPaymentEndDate: e.target.value })}
                   className="w-full border border-slate-200 rounded px-1 py-0.5 text-[10px] focus:outline-none focus:ring-1 focus:ring-indigo-500"
                 />
               </div>
               <div className="col-span-1">
                 <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Pay Mode</label>
                 <select
-                  value={pendingFilters.paymentMode}
-                  onChange={(e) => setPendingFilters(prev => ({ ...prev, paymentMode: e.target.value }))}
+                  value={invoiceFilters.paymentMode}
+                  onChange={(e) => setInvoiceFilters({ ...invoiceFilters, paymentMode: e.target.value })}
                   className="w-full border border-slate-200 rounded px-1 py-0.5 text-[10px] focus:outline-none focus:ring-1 focus:ring-indigo-500 bg-white"
                 >
                   <option value="">All Modes</option>
@@ -1850,8 +1581,8 @@ const CreditManagement = () => {
               <div className="col-span-1">
                 <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Party Type</label>
                 <select
-                  value={pendingFilters.partyType}
-                  onChange={(e) => setPendingFilters(prev => ({ ...prev, partyType: e.target.value }))}
+                  value={invoiceFilters.partyType}
+                  onChange={(e) => setInvoiceFilters({ ...invoiceFilters, partyType: e.target.value })}
                   className="w-full border border-slate-200 rounded px-1 py-0.5 text-[10px] focus:outline-none focus:ring-1 focus:ring-indigo-500"
                 >
                   <option value="">All Types</option>
@@ -1864,10 +1595,9 @@ const CreditManagement = () => {
                 <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Search</label>
                 <input
                   type="text"
-                  value={pendingFilters.search}
-                  onChange={(e) => setPendingFilters(prev => ({ ...prev, search: e.target.value }))}
-                  onKeyDown={handleSearchKeyDown}
-                  placeholder="Customer/Invoice... ↵"
+                  value={invoiceFilters.search}
+                  onChange={(e) => setInvoiceFilters({ ...invoiceFilters, search: e.target.value })}
+                  placeholder="Customer/Invoice..."
                   className="w-full border border-slate-200 rounded px-1 py-0.5 text-[10px] focus:outline-none focus:ring-1 focus:ring-indigo-500"
                 />
               </div>
@@ -1875,10 +1605,9 @@ const CreditManagement = () => {
                 <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">₹ Amount</label>
                 <input
                   type="text"
-                  value={pendingFilters.amountSearch}
-                  onChange={(e) => setPendingFilters(prev => ({ ...prev, amountSearch: e.target.value }))}
-                  onKeyDown={handleSearchKeyDown}
-                  placeholder="Amount... ↵"
+                  value={invoiceFilters.amountSearch}
+                  onChange={(e) => setInvoiceFilters({ ...invoiceFilters, amountSearch: e.target.value })}
+                  placeholder="Invoice amount..."
                   className="w-full border border-slate-200 rounded px-1 py-0.5 text-[10px] focus:outline-none focus:ring-1 focus:ring-indigo-500"
                 />
               </div>
@@ -1886,31 +1615,27 @@ const CreditManagement = () => {
                 <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Salesman</label>
                 <input
                   type="text"
-                  value={pendingFilters.salesmanSearch}
-                  onChange={(e) => setPendingFilters(prev => ({ ...prev, salesmanSearch: e.target.value }))}
-                  onKeyDown={handleSearchKeyDown}
-                  placeholder="Salesman... ↵"
+                  value={invoiceFilters.salesmanSearch}
+                  onChange={(e) => setInvoiceFilters({ ...invoiceFilters, salesmanSearch: e.target.value })}
+                  placeholder="Salesman name..."
                   className="w-full border border-slate-200 rounded px-1 py-0.5 text-[10px] focus:outline-none focus:ring-1 focus:ring-indigo-500"
                 />
               </div>
               <div className="col-span-1">
-                <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">MGR / Route</label>
-                <select
-                  value={pendingFilters.managerSearch}
-                  onChange={(e) => setPendingFilters(prev => ({ ...prev, managerSearch: e.target.value }))}
-                  className="w-full border border-slate-200 rounded px-1 py-0.5 text-[10px] focus:outline-none focus:ring-1 focus:ring-indigo-500 bg-white"
-                >
-                  <option value="">All MGR / Routes</option>
-                  {ALL_MGR_OPTIONS.map(mgr => (
-                    <option key={mgr} value={mgr}>{mgr}</option>
-                  ))}
-                </select>
+                <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">MGR</label>
+                <input
+                  type="text"
+                  value={invoiceFilters.managerSearch}
+                  onChange={(e) => setInvoiceFilters({ ...invoiceFilters, managerSearch: e.target.value })}
+                  placeholder="MGR name..."
+                  className="w-full border border-slate-200 rounded px-1 py-0.5 text-[10px] focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                />
               </div>
               <div className="col-span-1">
                 <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Status</label>
                 <select
-                  value={pendingFilters.paymentStatus}
-                  onChange={(e) => setPendingFilters(prev => ({ ...prev, paymentStatus: e.target.value }))}
+                  value={invoiceFilters.paymentStatus}
+                  onChange={(e) => setInvoiceFilters({ ...invoiceFilters, paymentStatus: e.target.value })}
                   className="w-full border border-slate-200 rounded px-1 py-0.5 text-[10px] focus:outline-none focus:ring-1 focus:ring-indigo-500"
                 >
                   <option value="">All Invoices</option>
@@ -1919,31 +1644,14 @@ const CreditManagement = () => {
                   <option value="advance">Advance</option>
                 </select>
               </div>
-              <div className="col-span-1 flex gap-1">
-                <div className="flex-1">
-                  <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">&nbsp;</label>
-                  <button
-                    onClick={commitAndFetch}
-                    className="w-full px-2 py-0.5 bg-indigo-600 text-white border border-indigo-700 rounded text-[10px] font-bold hover:bg-indigo-700 shadow-sm"
-                    title="Press Enter in any field or click here to search"
-                  >
-                    🔍 Search
-                  </button>
-                </div>
-                <div className="flex-1">
-                  <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">&nbsp;</label>
-                  <button
-                    onClick={() => {
-                      const cleared = { startDate: '', endDate: '', bankPaymentStartDate: '', bankPaymentEndDate: '', paymentMode: '', partyType: '', search: '', managerSearch: '', salesmanSearch: '', amountSearch: '', paymentStatus: '' };
-                      setPendingFilters(cleared);
-                      setInvoiceFilters(cleared);
-                      fetchInvoiceReport(cleared);
-                    }}
-                    className="w-full px-2 py-0.5 bg-white border border-slate-200 rounded text-[10px] font-bold text-slate-600 hover:bg-slate-50 shadow-sm"
-                  >
-                    Clear
-                  </button>
-                </div>
+              <div className="col-span-1">
+                <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">&nbsp;</label>
+                <button
+                  onClick={() => setInvoiceFilters({ startDate: '', endDate: '', bankPaymentStartDate: '', bankPaymentEndDate: '', paymentMode: '', partyType: '', search: '', managerSearch: '', salesmanSearch: '', amountSearch: '', paymentStatus: '' })}
+                  className="w-full px-2 py-0.5 bg-white border border-slate-200 rounded text-[10px] font-bold text-slate-600 hover:bg-slate-50 shadow-sm"
+                >
+                  Clear
+                </button>
               </div>
             </div>
           </div>
@@ -2038,20 +1746,12 @@ const CreditManagement = () => {
             )}
           </div>
 
-          {/* Download Excel & PDF Buttons */}
+          {/* Download Excel Button */}
           {invoiceReportData?.invoices && filteredInvoices.length > 0 && (
-            <div className="flex justify-end gap-2 mb-2">
-              <button
-                onClick={handleDownloadInvoicePDF}
-                className="px-3 py-1.5 bg-red-600 text-white text-xs font-bold hover:bg-red-700 transition-colors rounded-lg shadow-sm flex items-center gap-1.5 border border-red-700"
-                title="Download party-wise PDF report"
-              >
-                📄 Download PDF
-              </button>
+            <div className="flex justify-end mb-2">
               <button
                 onClick={handleDownloadInvoiceExcel}
                 className="px-3 py-1.5 bg-green-600 text-white text-xs font-bold hover:bg-green-700 transition-colors rounded-lg shadow-sm flex items-center gap-1.5 border border-green-700"
-                title="Download Excel spreadsheet"
               >
                 📥 Download Excel
               </button>
