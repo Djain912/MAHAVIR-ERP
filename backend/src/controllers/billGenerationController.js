@@ -150,8 +150,8 @@ export const generatePDFBill = async (req, res, next) => {
       doc.text(item.dispatchNumber || 'N/A', col2, y, { width: 120 });
       doc.text(item.productName, col3, y, { width: 60 });
       doc.text(item.quantity.toString(), col4, y, { width: 50 });
-      doc.text(`₹${item.price.toFixed(2)}`, col5, y, { width: 60 });
-      doc.text(`₹${item.amount.toFixed(2)}`, col6, y, { width: 80 });
+      doc.text(`Rs. ${item.price.toFixed(2)}`, col5, y, { width: 60 });
+      doc.text(`Rs. ${item.amount.toFixed(2)}`, col6, y, { width: 80 });
 
       y += 20;
     });
@@ -164,15 +164,15 @@ export const generatePDFBill = async (req, res, next) => {
     // Summary
     doc.fontSize(10).font('Helvetica-Bold');
     doc.text('Subtotal:', 400, y);
-    doc.text(`₹${billData.summary.totalAmount.toFixed(2)}`, 450, y, { align: 'right' });
+    doc.text(`Rs. ${billData.summary.totalAmount.toFixed(2)}`, 450, y, { align: 'right' });
     y += 20;
 
     doc.text('CGST (9%):', 400, y);
-    doc.text(`₹${billData.summary.cgst.toFixed(2)}`, 450, y, { align: 'right' });
+    doc.text(`Rs. ${billData.summary.cgst.toFixed(2)}`, 450, y, { align: 'right' });
     y += 20;
 
     doc.text('SGST (9%):', 400, y);
-    doc.text(`₹${billData.summary.sgst.toFixed(2)}`, 450, y, { align: 'right' });
+    doc.text(`Rs. ${billData.summary.sgst.toFixed(2)}`, 450, y, { align: 'right' });
     y += 20;
 
     doc.moveTo(400, y).lineTo(550, y).stroke();
@@ -180,7 +180,7 @@ export const generatePDFBill = async (req, res, next) => {
 
     doc.fontSize(12);
     doc.text('Grand Total:', 400, y);
-    doc.text(`₹${billData.summary.grandTotal.toFixed(2)}`, 450, y, { align: 'right' });
+    doc.text(`Rs. ${billData.summary.grandTotal.toFixed(2)}`, 450, y, { align: 'right' });
 
     // Footer
     doc.fontSize(8).font('Helvetica');

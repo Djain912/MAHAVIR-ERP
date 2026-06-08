@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import api from '../services/api';
 import * as XLSX from 'xlsx';
 import { toast } from 'react-toastify';
-import { getCustomerLedger, getOutstandingInvoices, getPaidInvoices, getCustomerOutstandingInvoices, allocatePaymentToInvoices, getDayWiseInvoiceReport, getInvoiceDetails, getAllLedgerEntries, downloadAllLedgerPDF, deleteLedgerEntry, deletePaymentGroup, previewBankStatementImport, confirmBankStatementImport } from '../services/creditLedgerService';
+import { getCustomerLedger, getOutstandingInvoices, getPaidInvoices, getCustomerOutstandingInvoices, allocatePaymentToInvoices, getDayWiseInvoiceReport, getInvoiceDetails, getAllLedgerEntries, downloadAllLedgerPDF, deleteLedgerEntry, deletePaymentGroup, previewBankStatementImport, confirmBankStatementImport, downloadCustomerOutstandingPDF } from '../services/creditLedgerService';
 import { mergeParties as mergePartiesApi } from '../services/creditManagementService';
 
 // ── MGR (Route) → Salesman mapping ──────────────────────────────────────────
@@ -615,6 +615,76 @@ const CreditManagement = () => {
       toast.error('Failed to download PDF');
     } finally {
       setDownloadingPDF(false);
+    }
+  };
+
+  // Download outstanding invoices as PDF for selected party
+  const [downloadingOutstandingPDF, setDownloadingOutstandingPDF] = useState(false);
+  const handleDownloadOutstandingPDF = async () => {
+    if (!selectedRecord) return;
+    const customerId = typeof selectedRecord.partyId === 'object' ? selectedRecord.partyId._id : selectedRecord.partyId;
+    const partyName = selectedRecord.partyName || 'party';
+    try {
+      setDownloadingOutstandingPDF(true);
+      toast.info('Generating PDF...');
+      const safeName = partyName.replace(/[^a-z0-9]+/gi, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'party';
+      const fileDate = new Date().toISOString().split('T')[0];
+      await downloadCustomerOutstandingPDF(customerId, selectedRecord.partyType, `outstanding-${safeName}-${fileDate}.pdf`);
+      toast.success('PDF downloaded!');
+    } catch (error) {
+      console.error('[Outstanding PDF] Error:', error);
+      if (error.response?.status === 404) {
+        toast.error('No outstanding invoices found for this party');
+      } else {
+        toast.error('Failed to download PDF');
+      }
+    } finally {
+      setDownloadingOutstandingPDF(false);
+    }
+  };
+
+  // Download outstanding invoices as Excel for selected party (uses already-fetched data)
+  const [downloadingOutstandingExcel, setDownloadingOutstandingExcel] = useState(false);
+  const handleDownloadOutstandingExcel = () => {
+    if (!selectedRecord || !outstandingInvoices.length) {
+      toast.error('No outstanding invoices to export');
+      return;
+    }
+    try {
+      setDownloadingOutstandingExcel(true);
+      const partyName = selectedRecord.partyName || 'Party';
+      // Sort oldest → newest (same as mobile app format)
+      const sorted = [...outstandingInvoices].sort((a, b) => {
+        const da = new Date(a.invoiceDate || a.createdAt || 0);
+        const db = new Date(b.invoiceDate || b.createdAt || 0);
+        return da - db;
+      });
+      const rows = sorted.map((inv, idx) => {
+        const invDate = inv.invoiceDate || inv.createdAt;
+        return {
+          'S.No': idx + 1,
+          'Date': invDate ? new Date(invDate).toLocaleDateString('en-IN') : '-',
+          'Invoice #': inv.invoiceNumber || '-',
+          'Driver / Salesman': inv.driverName || inv.salesmanName || '-',
+          'Total Amount (₹)': parseFloat(inv.totalAmount ?? inv.invoiceAmount ?? 0) || 0,
+          'Paid Amount (₹)': parseFloat(inv.paidAmount ?? inv.creditReceivedAmount ?? 0) || 0,
+          'Pending Amount (₹)': parseFloat(inv.pendingAmount ?? inv.remainingBalance ?? 0) || 0,
+        };
+      });
+      const ws = XLSX.utils.json_to_sheet(rows);
+      // Column widths
+      ws['!cols'] = [{ wch: 5 }, { wch: 12 }, { wch: 18 }, { wch: 22 }, { wch: 16 }, { wch: 15 }, { wch: 16 }];
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Outstanding Bills');
+      const safeName = partyName.replace(/[^a-z0-9]+/gi, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'party';
+      const fileDate = new Date().toISOString().split('T')[0];
+      XLSX.writeFile(wb, `outstanding-${safeName}-${fileDate}.xlsx`);
+      toast.success('Excel downloaded!');
+    } catch (error) {
+      console.error('[Outstanding Excel] Error:', error);
+      toast.error('Failed to export Excel');
+    } finally {
+      setDownloadingOutstandingExcel(false);
     }
   };
 
@@ -3019,6 +3089,16 @@ const CreditManagement = () => {
               >
                 💳 Payment History
               </button>
+              <button
+                onClick={() => setLedgerView('outstanding')}
+                className={`px-4 py-1.5 text-xs font-bold transition-colors ${
+                  ledgerView === 'outstanding'
+                    ? 'bg-red-600 text-white border border-red-700 rounded-lg'
+                    : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+                }`}
+              >
+                🧾 Unpaid Bills {outstandingInvoices.length > 0 && <span className="ml-1 bg-red-100 text-red-700 rounded-full px-1.5 py-0.5 text-[10px]">{outstandingInvoices.length}</span>}
+              </button>
             </div>
             {/* Summary Cards in Modal */}
             <div className="p-4 border-b border-slate-200 bg-slate-50">
@@ -3453,36 +3533,79 @@ const CreditManagement = () => {
                 })()
               ) : ledgerView === 'outstanding' ? (
                 <>
-                  <h3 className="text-sm font-bold uppercase text-gray-900 mb-3 border-b border-slate-200 pb-2">Outstanding Invoices</h3>
-                  
+                  <h3 className="text-sm font-bold uppercase text-gray-900 mb-3 border-b border-slate-200 pb-2 flex items-center justify-between">
+                    <span>🧾 Unpaid Bills ({outstandingInvoices.length})</span>
+                    <div className="flex gap-2">
+                      <button
+                        onClick={handleDownloadOutstandingExcel}
+                        disabled={downloadingOutstandingExcel || outstandingInvoices.length === 0}
+                        className="flex items-center gap-1 px-3 py-1 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-[11px] font-bold rounded-lg border border-emerald-700"
+                      >
+                        {downloadingOutstandingExcel ? '⏳' : '📊'} Excel
+                      </button>
+                      <button
+                        onClick={handleDownloadOutstandingPDF}
+                        disabled={downloadingOutstandingPDF || outstandingInvoices.length === 0}
+                        className="flex items-center gap-1 px-3 py-1 bg-red-600 hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-[11px] font-bold rounded-lg border border-red-700"
+                      >
+                        {downloadingOutstandingPDF ? '⏳ Generating...' : '📄 PDF'}
+                      </button>
+                    </div>
+                  </h3>
+
                   {outstandingInvoices.length === 0 ? (
                     <p className="text-xs text-gray-500 text-center py-8">No outstanding invoices</p>
                   ) : (
-                    <div className="space-y-3">
-                      {outstandingInvoices.map((invoice, index) => (
-                        <div key={index} className="border border-slate-200 bg-slate-50 p-3">
-                          <div className="flex justify-between items-start mb-2">
-                            <div>
-                              <h4 className="font-bold text-black">Invoice #{invoice.invoiceNumber}</h4>
-                              <p className="text-xs text-slate-500">Total Transactions: {invoice.transactions?.length || 0}</p>
-                            </div>
-                            <div className="text-right">
-                              <p className="text-xs text-slate-500">Total Amount</p>
-                              <p className="text-lg font-bold text-black">₹{invoice.totalAmount.toLocaleString('en-IN')}</p>
-                            </div>
-                          </div>
-                          <div className="grid grid-cols-2 gap-2 text-xs">
-                            <div className="bg-white p-2 border border-slate-200">
-                              <p className="text-slate-500">Paid</p>
-                              <p className="font-bold text-black">₹{invoice.paidAmount.toLocaleString('en-IN')}</p>
-                            </div>
-                            <div className="bg-white p-2 border border-slate-200">
-                              <p className="text-slate-500">Remaining</p>
-                              <p className="font-bold text-slate-600">₹{invoice.remainingBalance.toLocaleString('en-IN')}</p>
-                            </div>
-                          </div>
-                        </div>
-                      ))}
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-xs">
+                        <thead className="bg-gradient-to-r from-slate-50 to-slate-100 border-b-2 border-slate-200">
+                          <tr>
+                            <th className="px-2 py-2 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">#</th>
+                            <th className="px-2 py-2 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Date</th>
+                            <th className="px-2 py-2 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Invoice #</th>
+                            <th className="px-2 py-2 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Driver / Salesman</th>
+                            <th className="px-2 py-2 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Total</th>
+                            <th className="px-2 py-2 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Paid</th>
+                            <th className="px-2 py-2 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Pending</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {(() => {
+                            // Sort oldest → newest (same as mobile app format)
+                            const sorted = [...outstandingInvoices].sort((a, b) => {
+                              const da = new Date(a.invoiceDate || a.createdAt || 0);
+                              const db = new Date(b.invoiceDate || b.createdAt || 0);
+                              return da - db;
+                            });
+                            const grandTotal = sorted.reduce((s, inv) => s + (parseFloat(inv.pendingAmount ?? inv.remainingBalance ?? 0) || 0), 0);
+                            return (
+                              <>
+                                {sorted.map((invoice, index) => {
+                                  const invDate = invoice.invoiceDate || invoice.createdAt;
+                                  const totalAmt = parseFloat(invoice.totalAmount ?? invoice.invoiceAmount ?? 0) || 0;
+                                  const paidAmt = parseFloat(invoice.paidAmount ?? invoice.creditReceivedAmount ?? 0) || 0;
+                                  const pendingAmt = parseFloat(invoice.pendingAmount ?? invoice.remainingBalance ?? 0) || 0;
+                                  return (
+                                    <tr key={index} className={index % 2 === 0 ? 'bg-white' : 'bg-slate-50'}>
+                                      <td className="px-2 py-1.5 text-slate-400">{index + 1}</td>
+                                      <td className="px-2 py-1.5 text-slate-600">{invDate ? new Date(invDate).toLocaleDateString('en-IN') : '-'}</td>
+                                      <td className="px-2 py-1.5 font-medium text-black">{invoice.invoiceNumber || '-'}</td>
+                                      <td className="px-2 py-1.5 text-slate-500">{invoice.driverName || invoice.salesmanName || '-'}</td>
+                                      <td className="px-2 py-1.5 text-right text-slate-700">₹{Math.round(totalAmt).toLocaleString('en-IN')}</td>
+                                      <td className="px-2 py-1.5 text-right text-emerald-700">₹{Math.round(paidAmt).toLocaleString('en-IN')}</td>
+                                      <td className="px-2 py-1.5 text-right font-bold text-red-600">₹{Math.round(pendingAmt).toLocaleString('en-IN')}</td>
+                                    </tr>
+                                  );
+                                })}
+                                <tr className="bg-slate-100 border-t-2 border-slate-300 font-bold">
+                                  <td colSpan={6} className="px-2 py-2 text-right text-slate-700 uppercase text-[11px] tracking-wider">Total Outstanding</td>
+                                  <td className="px-2 py-2 text-right text-red-700 text-sm">₹{Math.round(grandTotal).toLocaleString('en-IN')}</td>
+                                </tr>
+                              </>
+                            );
+                          })()}
+                        </tbody>
+                      </table>
                     </div>
                   )}
                 </>

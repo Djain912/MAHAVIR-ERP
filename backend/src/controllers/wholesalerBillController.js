@@ -280,8 +280,8 @@ export const generateAllWholesaleBill = async (req, res, next) => {
 
       doc.text(item.product.name, itemX, yPosition, { width: 240 });
       doc.text(item.totalQuantity.toString(), qtyX, yPosition);
-      doc.text(`₹${(item.totalAmount / item.totalQuantity).toFixed(2)}`, rateX, yPosition);
-      doc.text(`₹${item.totalAmount.toFixed(2)}`, amountX, yPosition);
+      doc.text(`Rs. ${(item.totalAmount / item.totalQuantity).toFixed(2)}`, rateX, yPosition);
+      doc.text(`Rs. ${item.totalAmount.toFixed(2)}`, amountX, yPosition);
 
       yPosition += 20;
     });
@@ -292,7 +292,7 @@ export const generateAllWholesaleBill = async (req, res, next) => {
 
     doc.font('Helvetica-Bold').fontSize(12);
     doc.text('Grand Total:', amountX - 100, yPosition);
-    doc.text(`₹${grandTotal.toFixed(2)}`, amountX, yPosition);
+    doc.text(`Rs. ${grandTotal.toFixed(2)}`, amountX, yPosition);
 
     // Footer
     doc.fontSize(8).font('Helvetica').text(
@@ -469,8 +469,8 @@ export const generateWholesalerBill = async (req, res, next) => {
       doc.text(index + 1, colX.sno, yPos);
       doc.text(item.product.name, colX.product, yPos, { width: 200 });
       doc.text(item.totalQuantity.toString(), colX.quantity, yPos);
-      doc.text(`₹${item.product.wholesalePrice.toFixed(2)}`, colX.rate, yPos);
-      doc.text(`₹${item.totalAmount.toFixed(2)}`, colX.amount, yPos);
+      doc.text(`Rs. ${item.product.wholesalePrice.toFixed(2)}`, colX.rate, yPos);
+      doc.text(`Rs. ${item.totalAmount.toFixed(2)}`, colX.amount, yPos);
 
       yPos += 20;
     });
@@ -482,7 +482,7 @@ export const generateWholesalerBill = async (req, res, next) => {
     // Grand total
     doc.fontSize(12).font('Helvetica-Bold');
     doc.text('Grand Total:', colX.rate - 50, yPos);
-    doc.text(`₹${grandTotal.toFixed(2)}`, colX.amount, yPos);
+    doc.text(`Rs. ${grandTotal.toFixed(2)}`, colX.amount, yPos);
 
     yPos += 30;
 

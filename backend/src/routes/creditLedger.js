@@ -958,56 +958,51 @@ router.get('/customer-outstanding-pdf/:customerId', async (req, res) => {
     }, 0);
 
     // ============ HEADER SECTION ============
-    doc.rect(40, 40, 515, 70).stroke('#000');
-    doc.fontSize(22).font('Helvetica-Bold').fillColor('#1a1a1a').text('MAHAVIR ENTERPRISE', 50, 52, { align: 'center', width: 495 });
-    doc.fontSize(11).font('Helvetica').fillColor('#333').text('Coca-Cola Authorized Distributor', 50, 78, { align: 'center', width: 495 });
-    doc.fontSize(9).text('Contact: 0504233283 | GST: XXXXXXXXXXXX', 50, 93, { align: 'center', width: 495 });
+    // Clean, compact header
+    doc.fontSize(16).font('Helvetica-Bold').fillColor('#1e293b').text('MAHAVIR ENTERPRISE', 50, 42, { align: 'center', width: 495 });
 
-    const reportTitleY = 125;
-    doc.rect(40, reportTitleY, 515, 30).fill('#1e293b');
-    doc.fontSize(14).font('Helvetica-Bold').fillColor('#fff').text('OUTSTANDING INVOICE REPORT', 50, reportTitleY + 8, { align: 'center', width: 495 });
+    const reportTitleY = 65;
+    doc.rect(40, reportTitleY, 515, 22).fill('#1e293b');
+    doc.fontSize(11).font('Helvetica-Bold').fillColor('#fff').text('OUTSTANDING INVOICE REPORT', 50, reportTitleY + 5, { align: 'center', width: 495 });
 
-    // Report Info Box
-    const infoBoxY = 165;
-    doc.rect(40, infoBoxY, 515, 55).fill('#f8fafc').stroke('#e2e8f0');
-    doc.fontSize(9).font('Helvetica-Bold').fillColor('#1a1a1a');
-    doc.text('Party:', 50, infoBoxY + 10);
-    doc.text('Report Generated:', 280, infoBoxY + 10);
-    doc.text('Invoice Count:', 450, infoBoxY + 10);
-    doc.font('Helvetica').fillColor('#374151');
-    doc.text(`${partyName} (${partyType})`, 50, infoBoxY + 28, { width: 210 });
-    doc.text(new Date().toLocaleString('en-IN'), 280, infoBoxY + 28);
-    doc.text(String(invoices.length), 450, infoBoxY + 28);
+    // Report Info — single compact row
+    const infoY = 97;
+    doc.rect(40, infoY, 515, 22).fill('#f1f5f9').stroke('#e2e8f0');
+    doc.fontSize(8).font('Helvetica-Bold').fillColor('#1e293b');
+    doc.text('Party:', 50, infoY + 7);
+    doc.font('Helvetica').fillColor('#374151').text(`${partyName} (${partyType})`, 82, infoY + 7, { width: 200 });
+    doc.font('Helvetica-Bold').fillColor('#1e293b').text('Generated:', 295, infoY + 7);
+    doc.font('Helvetica').fillColor('#374151').text(new Date().toLocaleDateString('en-IN'), 348, infoY + 7);
+    doc.font('Helvetica-Bold').fillColor('#1e293b').text('Invoices:', 420, infoY + 7);
+    doc.font('Helvetica').fillColor('#374151').text(String(invoices.length), 464, infoY + 7);
 
-    // Summary Box
-    const summaryY = 230;
-    doc.rect(40, summaryY, 515, 55).stroke('#e2e8f0');
-    doc.fontSize(10).font('Helvetica-Bold').fillColor('#1e293b').text('SUMMARY', 50, summaryY + 8);
-    doc.fontSize(9).font('Helvetica-Bold').fillColor('#059669');
-    doc.text('Total Outstanding:', 50, summaryY + 28);
-    doc.font('Helvetica').fillColor('#059669');
-    doc.text(`₹${Math.round(totalOutstanding).toLocaleString('en-IN')}`, 50, summaryY + 42);
+    // Summary — compact single-row bar
+    const sumY = 129;
+    doc.rect(40, sumY, 515, 24).fill('#f8fafc').stroke('#e2e8f0');
+    doc.fontSize(8);
 
-    doc.font('Helvetica-Bold').fillColor('#1e293b');
-    doc.text('Total Paid:', 250, summaryY + 28);
-    doc.font('Helvetica').fillColor('#1e293b');
-    doc.text(`₹${Math.round(totalPaid).toLocaleString('en-IN')}`, 250, summaryY + 42);
+    // Outstanding
+    doc.font('Helvetica-Bold').fillColor('#059669').text('Outstanding:', 50, sumY + 4);
+    doc.font('Helvetica-Bold').fillColor('#059669').text(`Rs. ${Math.round(totalOutstanding).toLocaleString('en-IN')}`, 50, sumY + 13);
 
-    doc.font('Helvetica-Bold').fillColor('#6b7280');
-    doc.text('Total Amount:', 380, summaryY + 28);
-    doc.font('Helvetica').fillColor('#6b7280');
-    doc.text(`₹${Math.round(totalAmountAll).toLocaleString('en-IN')}`, 380, summaryY + 42);
+    // Paid
+    doc.font('Helvetica-Bold').fillColor('#1e293b').text('Paid:', 220, sumY + 4);
+    doc.font('Helvetica-Bold').fillColor('#1e293b').text(`Rs. ${Math.round(totalPaid).toLocaleString('en-IN')}`, 220, sumY + 13);
+
+    // Total Amount
+    doc.font('Helvetica-Bold').fillColor('#6b7280').text('Total Amount:', 370, sumY + 4);
+    doc.font('Helvetica-Bold').fillColor('#6b7280').text(`Rs. ${Math.round(totalAmountAll).toLocaleString('en-IN')}`, 370, sumY + 13);
 
     // ============ TABLE SECTION ============
     const drawHeader = (yPos) => {
-      doc.rect(40, yPos, 515, 22).fill('#1e293b');
+      doc.rect(40, yPos, 515, 20).fill('#1e293b');
       doc.fontSize(8).font('Helvetica-Bold').fillColor('#fff');
-      doc.text('Date', 45, yPos + 7);
-      doc.text('Invoice #', 110, yPos + 7);
-      doc.text('Total (₹)', 300, yPos + 7, { width: 70, align: 'right' });
-      doc.text('Paid (₹)', 380, yPos + 7, { width: 70, align: 'right' });
-      doc.text('Pending (₹)', 460, yPos + 7, { width: 80, align: 'right' });
-      return yPos + 22;
+      doc.text('Date', 45, yPos + 6);
+      doc.text('Invoice #', 110, yPos + 6);
+      doc.text('Total (Rs.)', 300, yPos + 6, { width: 70, align: 'right' });
+      doc.text('Paid (Rs.)', 380, yPos + 6, { width: 70, align: 'right' });
+      doc.text('Pending (Rs.)', 460, yPos + 6, { width: 80, align: 'right' });
+      return yPos + 20;
     };
 
     const drawRow = (inv, yPos, isEven) => {
@@ -1030,7 +1025,7 @@ router.get('/customer-outstanding-pdf/:customerId', async (req, res) => {
       return yPos + 16;
     };
 
-    let y = drawHeader(305);
+    let y = drawHeader(163);
     let rowIndex = 0;
 
     for (const invoice of invoices) {
@@ -1042,27 +1037,24 @@ router.get('/customer-outstanding-pdf/:customerId', async (req, res) => {
       rowIndex += 1;
     }
 
-    doc.moveTo(40, y + 8).lineTo(555, y + 8).stroke('#e2e8f0');
-    doc.fontSize(9).font('Helvetica-Bold').fillColor('#1e293b');
-    doc.text('TOTAL', 110, y + 14);
-    doc.text(`₹${Math.round(totalAmountAll).toLocaleString('en-IN')}`, 300, y + 14, { width: 70, align: 'right' });
-    doc.text(`₹${Math.round(totalPaid).toLocaleString('en-IN')}`, 380, y + 14, { width: 70, align: 'right' });
-    doc.text(`₹${Math.round(totalOutstanding).toLocaleString('en-IN')}`, 460, y + 14, { width: 80, align: 'right' });
+    doc.moveTo(40, y + 6).lineTo(555, y + 6).stroke('#e2e8f0');
+    doc.fontSize(8.5).font('Helvetica-Bold').fillColor('#1e293b');
+    doc.text('TOTAL', 110, y + 12);
+    doc.text(Math.round(totalAmountAll).toLocaleString('en-IN'), 300, y + 12, { width: 70, align: 'right' });
+    doc.text(Math.round(totalPaid).toLocaleString('en-IN'), 380, y + 12, { width: 70, align: 'right' });
+    doc.text(Math.round(totalOutstanding).toLocaleString('en-IN'), 460, y + 12, { width: 80, align: 'right' });
 
-    // Footer and page numbers
-    doc.fontSize(8).font('Helvetica').fillColor('#6b7280');
-    doc.text('End of Report | Outstanding invoices only', 40, y + 34, { align: 'center', width: 515 });
-    doc.text('Generated by Mahavir ERP System', 40, y + 48, { align: 'center', width: 515 });
-
+    // Footer - page numbers only, no branding clutter
     const range = doc.bufferedPageRange();
     for (let i = range.start; i < range.start + range.count; i += 1) {
       doc.switchToPage(i);
-      doc.fontSize(8).fillColor('#6b7280').text(
-        `Page ${i + 1} of ${range.count}`,
-        40, 800,
+      doc.fontSize(8).font('Helvetica').fillColor('#9ca3af').text(
+        `Page ${i + 1} of ${range.count}  |  Mahavir Enterprise`,
+        40, 805,
         { align: 'center', width: 515 }
       );
     }
+
 
     doc.end();
   } catch (error) {
@@ -1469,41 +1461,33 @@ router.get('/all-entries-pdf', async (req, res) => {
     doc.pipe(res);
 
     // ============ HEADER SECTION ============
-    // Company Logo/Name with border
-    doc.rect(40, 40, 515, 70).stroke('#000');
-    doc.fontSize(22).font('Helvetica-Bold').fillColor('#1a1a1a').text('MAHAVIR ENTERPRISE', 50, 52, { align: 'center', width: 495 });
-    doc.fontSize(11).font('Helvetica').fillColor('#333').text('Coca-Cola Authorized Distributor', 50, 78, { align: 'center', width: 495 });
-    doc.fontSize(9).text('Contact: 0504233283 | GST: XXXXXXXXXXXX', 50, 93, { align: 'center', width: 495 });
+    // Simple, clean, compact header without a heavy box
+    doc.fontSize(18).font('Helvetica-Bold').fillColor('#1e293b').text('MAHAVIR ENTERPRISE', 50, 45, { align: 'center', width: 495 });
+    doc.fontSize(9).font('Helvetica').fillColor('#4b5563').text('Contact: 0504233283', 50, 65, { align: 'center', width: 495 });
     
-    doc.moveDown(1.5);
-
     // Report Title with styling
-    const reportTitleY = 125;
-    doc.rect(40, reportTitleY, 515, 30).fill('#1e293b');
-    doc.fontSize(14).font('Helvetica-Bold').fillColor('#fff').text('ALL PARTIES LEDGER REPORT', 50, reportTitleY + 8, { align: 'center', width: 495 });
+    const reportTitleY = 85;
+    doc.rect(40, reportTitleY, 515, 25).fill('#1e293b');
+    doc.fontSize(12).font('Helvetica-Bold').fillColor('#fff').text('ALL PARTIES LEDGER REPORT', 50, reportTitleY + 6, { align: 'center', width: 495 });
     
-    doc.moveDown(1.5);
-
     // Report Info Box
-    const infoBoxY = 165;
-    doc.rect(40, infoBoxY, 515, 50).fill('#f8fafc').stroke('#e2e8f0');
-    doc.fontSize(9).font('Helvetica-Bold').fillColor('#1a1a1a');
-    doc.text('Report Generated:', 50, infoBoxY + 10);
-    doc.text('Report Period:', 280, infoBoxY + 10);
+    const infoBoxY = 120;
+    doc.rect(40, infoBoxY, 515, 45).fill('#f8fafc').stroke('#e2e8f0');
+    doc.fontSize(8).font('Helvetica-Bold').fillColor('#1a1a1a');
+    doc.text('Report Generated:', 50, infoBoxY + 8);
+    doc.text('Report Period:', 280, infoBoxY + 8);
     doc.font('Helvetica').fillColor('#374151');
-    doc.text(new Date().toLocaleString('en-IN'), 50, infoBoxY + 25);
+    doc.text(new Date().toLocaleString('en-IN'), 50, infoBoxY + 22);
     const periodText = startDate && endDate 
       ? `${new Date(startDate).toLocaleDateString('en-IN')} to ${new Date(endDate).toLocaleDateString('en-IN')}`
       : 'All Time';
-    doc.text(periodText, 280, infoBoxY + 25);
-    doc.font('Helvetica-Bold').fillColor('#1a1a1a').text('Total Entries:', 450, infoBoxY + 10);
-    doc.font('Helvetica').fillColor('#374151').text(summary.totalEntries.toString(), 450, infoBoxY + 25);
-    
-    doc.moveDown(2);
+    doc.text(periodText, 280, infoBoxY + 22);
+    doc.font('Helvetica-Bold').fillColor('#1a1a1a').text('Total Entries:', 450, infoBoxY + 8);
+    doc.font('Helvetica').fillColor('#374151').text(summary.totalEntries.toString(), 450, infoBoxY + 22);
 
     // Filters Applied
     if (transactionType || paymentMode || customerType || search || bankPaymentStartDate) {
-      doc.fontSize(9).font('Helvetica-Bold').fillColor('#1a1a1a').text('Filters Applied:', 50, 225);
+      doc.fontSize(8).font('Helvetica-Bold').fillColor('#1a1a1a').text('Filters Applied:', 50, 175);
       doc.font('Helvetica').fillColor('#6b7280');
       let filterTexts = [];
       if (transactionType) filterTexts.push(`Type: ${transactionType}`);
@@ -1511,57 +1495,55 @@ router.get('/all-entries-pdf', async (req, res) => {
       if (customerType) filterTexts.push(`Customer Type: ${customerType}`);
       if (search) filterTexts.push(`Search: "${search}"`);
       if (bankPaymentStartDate) filterTexts.push(`Bank Date: ${new Date(bankPaymentStartDate).toLocaleDateString('en-IN')} - ${new Date(bankPaymentEndDate || bankPaymentStartDate).toLocaleDateString('en-IN')}`);
-      doc.text(filterTexts.join(' | '), 115, 225);
+      doc.text(filterTexts.join(' | '), 115, 175);
     }
 
     // ============ SUMMARY SECTION ============
-    const summaryY = 250;
-    doc.rect(40, summaryY, 515, 80).stroke('#e2e8f0');
-    doc.fontSize(11).font('Helvetica-Bold').fillColor('#1e293b').text('SUMMARY', 50, summaryY + 10);
+    const summaryY = (transactionType || paymentMode || customerType || search || bankPaymentStartDate) ? 190 : 175;
+    doc.rect(40, summaryY, 515, 60).stroke('#e2e8f0');
+    doc.fontSize(9).font('Helvetica-Bold').fillColor('#1e293b').text('SUMMARY', 50, summaryY + 8);
     
     // Summary Grid
     const sumCol1 = 50, sumCol2 = 180, sumCol3 = 310, sumCol4 = 440;
-    const sumRow1 = summaryY + 30, sumRow2 = summaryY + 50;
+    const sumRow1 = summaryY + 22;
     
-    doc.fontSize(9).font('Helvetica-Bold').fillColor('#059669');
+    doc.fontSize(8).font('Helvetica-Bold').fillColor('#059669');
     doc.text('Total Credit Given:', sumCol1, sumRow1);
-    doc.text(`₹${summary.totalDebit.toLocaleString('en-IN')}`, sumCol1, sumRow1 + 12);
+    doc.font('Helvetica').text(`Rs. ${summary.totalDebit.toLocaleString('en-IN')}`, sumCol1, sumRow1 + 10);
     
-    doc.fillColor('#dc2626');
+    doc.fontSize(8).font('Helvetica-Bold').fillColor('#dc2626');
     doc.text('Total Credit Received:', sumCol2, sumRow1);
-    doc.text(`₹${summary.totalCredit.toLocaleString('en-IN')}`, sumCol2, sumRow1 + 12);
+    doc.font('Helvetica').text(`Rs. ${summary.totalCredit.toLocaleString('en-IN')}`, sumCol2, sumRow1 + 10);
     
-    doc.fillColor('#1e293b');
+    doc.fontSize(8).font('Helvetica-Bold').fillColor('#1e293b');
     doc.text('Net Outstanding:', sumCol3, sumRow1);
     const netOutstanding = summary.totalDebit - summary.totalCredit;
-    doc.fillColor(netOutstanding >= 0 ? '#059669' : '#dc2626');
-    doc.text(`₹${netOutstanding.toLocaleString('en-IN')}`, sumCol3, sumRow1 + 12);
+    doc.font('Helvetica').fillColor(netOutstanding >= 0 ? '#059669' : '#dc2626');
+    doc.text(`Rs. ${netOutstanding.toLocaleString('en-IN')}`, sumCol3, sumRow1 + 10);
     
-    doc.fillColor('#6b7280');
+    doc.fontSize(8).font('Helvetica-Bold').fillColor('#6b7280');
     doc.text('Total Parties:', sumCol4, sumRow1);
-    doc.text(Object.keys(partyWiseLedger).length.toString(), sumCol4, sumRow1 + 12);
+    doc.font('Helvetica').fillColor('#6b7280').text(Object.keys(partyWiseLedger).length.toString(), sumCol4, sumRow1 + 10);
     
     // Payment Mode Summary
-    doc.fontSize(8).fillColor('#374151').font('Helvetica');
-    doc.text(`Cash: ₹${summary.byMode.cash.toLocaleString('en-IN')} | Cheque: ₹${summary.byMode.cheque.toLocaleString('en-IN')} | ICICI: ₹${summary.byMode.icici.toLocaleString('en-IN')} | Union: ₹${summary.byMode.union.toLocaleString('en-IN')}`, sumCol1, sumRow2 + 15);
-    
-    doc.moveDown(4);
+    doc.fontSize(7).fillColor('#374151').font('Helvetica');
+    doc.text(`Cash: Rs. ${summary.byMode.cash.toLocaleString('en-IN')} | Cheque: Rs. ${summary.byMode.cheque.toLocaleString('en-IN')} | ICICI: Rs. ${summary.byMode.icici.toLocaleString('en-IN')} | Union: Rs. ${summary.byMode.union.toLocaleString('en-IN')}`, sumCol1, summaryY + 46);
 
     // ============ LEDGER ENTRIES TABLE ============
-    let y = 345;
+    let y = summaryY + 70;
     
     // Table Header
     const drawTableHeader = (yPos) => {
-      doc.rect(40, yPos, 515, 22).fill('#1e293b');
+      doc.rect(40, yPos, 515, 20).fill('#1e293b');
       doc.fontSize(8).font('Helvetica-Bold').fillColor('#fff');
-      doc.text('Date', 45, yPos + 7);
-      doc.text('Bank Date', 95, yPos + 7);
-      doc.text('Description/Invoice', 155, yPos + 7);
-      doc.text('Type', 305, yPos + 7);
-      doc.text('Debit (₹)', 365, yPos + 7);
-      doc.text('Credit (₹)', 425, yPos + 7);
-      doc.text('Mode', 490, yPos + 7);
-      return yPos + 22;
+      doc.text('Date', 45, yPos + 6);
+      doc.text('Bank Date', 95, yPos + 6);
+      doc.text('Description/Invoice', 155, yPos + 6);
+      doc.text('Type', 305, yPos + 6);
+      doc.text('Debit (Rs.)', 365, yPos + 6);
+      doc.text('Credit (Rs.)', 425, yPos + 6);
+      doc.text('Mode', 490, yPos + 6);
+      return yPos + 20;
     };
 
     // Draw row
@@ -1612,12 +1594,12 @@ router.get('/all-entries-pdf', async (req, res) => {
       doc.fontSize(9).font('Helvetica-Bold').fillColor('#1e293b');
       doc.text(`${partyData.customerName} (${partyData.customerType})`, 50, yPos + 5);
       doc.fontSize(8).font('Helvetica').fillColor('#059669');
-      doc.text(`Dr: ₹${partyData.totalDebit.toLocaleString('en-IN')}`, 350, yPos + 5);
+      doc.text(`Dr: Rs. ${partyData.totalDebit.toLocaleString('en-IN')}`, 350, yPos + 5);
       doc.fillColor('#dc2626');
-      doc.text(`Cr: ₹${partyData.totalCredit.toLocaleString('en-IN')}`, 430, yPos + 5);
+      doc.text(`Cr: Rs. ${partyData.totalCredit.toLocaleString('en-IN')}`, 430, yPos + 5);
       const balance = partyData.totalDebit - partyData.totalCredit;
       doc.fillColor(balance >= 0 ? '#059669' : '#dc2626');
-      doc.text(`Bal: ₹${balance.toLocaleString('en-IN')}`, 500, yPos + 5);
+      doc.text(`Bal: Rs. ${balance.toLocaleString('en-IN')}`, 500, yPos + 5);
       return yPos + 20;
     };
 
