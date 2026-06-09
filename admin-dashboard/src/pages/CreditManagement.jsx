@@ -5,6 +5,8 @@ import * as XLSX from 'xlsx';
 import { toast } from 'react-toastify';
 import { getCustomerLedger, getOutstandingInvoices, getPaidInvoices, getCustomerOutstandingInvoices, allocatePaymentToInvoices, getDayWiseInvoiceReport, getInvoiceDetails, getAllLedgerEntries, downloadAllLedgerPDF, deleteLedgerEntry, deletePaymentGroup, previewBankStatementImport, confirmBankStatementImport, downloadCustomerOutstandingPDF } from '../services/creditLedgerService';
 import { mergeParties as mergePartiesApi } from '../services/creditManagementService';
+import { jsPDF } from 'jspdf';
+import autoTable from 'jspdf-autotable';
 
 // ── MGR (Route) → Salesman mapping ──────────────────────────────────────────
 // Keys are lowercase MGR/route names for case-insensitive lookup.
@@ -1224,51 +1226,53 @@ const CreditManagement = () => {
       return;
     }
 
-    // Group invoices by party name, sort invoices within each party old→new
-    const partyGroups = {};
-    filteredInvoices.forEach(inv => {
-      const name = inv.customerName || 'Unknown';
-      if (!partyGroups[name]) partyGroups[name] = [];
-      partyGroups[name].push(inv);
-    });
+    try {
+      const doc = new jsPDF({
+        orientation: 'landscape',
+        unit: 'mm',
+        format: 'a4'
+      });
 
-    const formatAmt = (val) => {
-      const n = Math.round(Math.abs(val || 0));
-      return '\u20B9' + n.toLocaleString('en-IN');
-    };
+      const today = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+      const dateRangeLabel = invoiceFilters.startDate && invoiceFilters.endDate
+        ? `${new Date(invoiceFilters.startDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })} — ${new Date(invoiceFilters.endDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}`
+        : 'All Dates';
 
-    const today = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
-    const dateRangeLabel = invoiceFilters.startDate && invoiceFilters.endDate
-      ? `${new Date(invoiceFilters.startDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })} — ${new Date(invoiceFilters.endDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}`
-      : 'All Dates';
+      // Group invoices by party name, sort invoices within each party old→new
+      const partyGroups = {};
+      filteredInvoices.forEach(inv => {
+        const name = inv.customerName || 'Unknown';
+        if (!partyGroups[name]) partyGroups[name] = [];
+        partyGroups[name].push(inv);
+      });
 
-    let tableRows = '';
-    let grandInvoice = 0;
-    let grandReceived = 0;
-    let grandBalance = 0;
-    let partyCount = 0;
-    let invoiceCount = 0;
+      const tableData = [];
+      let grandInvoice = 0;
+      let grandReceived = 0;
+      let grandBalance = 0;
+      let partyCount = 0;
+      let invoiceCount = 0;
 
-    Object.keys(partyGroups)
-      .sort((a, b) => a.localeCompare(b))
-      .forEach(partyName => {
+      const sortedParties = Object.keys(partyGroups).sort((a, b) => a.localeCompare(b));
+
+      sortedParties.forEach(partyName => {
         const invs = partyGroups[partyName].slice().sort((a, b) =>
           new Date(a.date || a.createdAt || 0) - new Date(b.date || b.createdAt || 0)
         );
         partyCount++;
         invoiceCount += invs.length;
 
-        const partyInvAmt  = invs.reduce((s, i) => s + (parseFloat(i.invoiceAmount) || 0), 0);
-        const partyRec     = invs.reduce((s, i) => s + (parseFloat(i.creditReceivedAmount) || 0), 0);
+        const partyInvAmt = invs.reduce((s, i) => s + (parseFloat(i.invoiceAmount) || 0), 0);
+        const partyRec = invs.reduce((s, i) => s + (parseFloat(i.creditReceivedAmount) || 0), 0);
         const partyBalance = invs.reduce((s, i) => s + (parseFloat(i.balanceAmount) || 0), 0);
-        grandInvoice  += partyInvAmt;
+        
+        grandInvoice += partyInvAmt;
         grandReceived += partyRec;
-        grandBalance  += partyBalance;
+        grandBalance += partyBalance;
 
         invs.forEach((inv, idx) => {
           const status = getInvoicePaymentStatus(inv);
           const statusLabel = getInvoicePaymentStatusLabel(status);
-          const statusColor = status === 'paid' ? '#16A34A' : status === 'advance' ? '#9333EA' : '#DC2626';
           const invDate = inv.date
             ? new Date(inv.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: '2-digit' })
             : '-';
@@ -1276,98 +1280,158 @@ const CreditManagement = () => {
             ? new Date(inv.creditReceivedDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: '2-digit' })
             : '-';
 
-          tableRows += `<tr style="background:${idx % 2 === 0 ? '#fff' : '#F9FAFB'}">
-            <td style="padding:5px 6px;vertical-align:top;border-bottom:1px solid #E5E7EB">${idx === 0 ? `<strong style="font-size:11.5px">${partyName}</strong><br><span style="font-size:9px;color:#6B7280">${inv.customerType || ''}</span>` : ''}</td>
-            <td style="padding:5px 6px;font-family:monospace;font-size:10.5px;border-bottom:1px solid #E5E7EB">${inv.invoiceNumber || '-'}</td>
-            <td style="padding:5px 6px;font-size:10.5px;border-bottom:1px solid #E5E7EB">${invDate}</td>
-            <td style="padding:5px 6px;text-align:right;font-size:10.5px;border-bottom:1px solid #E5E7EB">${formatAmt(inv.invoiceAmount)}</td>
-            <td style="padding:5px 6px;text-align:right;font-size:10.5px;color:#16A34A;border-bottom:1px solid #E5E7EB">${formatAmt(inv.creditReceivedAmount)}</td>
-            <td style="padding:5px 6px;text-align:center;font-size:10px;border-bottom:1px solid #E5E7EB">${recDate}</td>
-            <td style="padding:5px 6px;text-align:right;font-size:10.5px;font-weight:700;color:${statusColor};border-bottom:1px solid #E5E7EB">${formatAmt(inv.balanceAmount)}</td>
-            <td style="padding:5px 6px;text-align:center;font-size:9.5px;border-bottom:1px solid #E5E7EB"><span style="background:${status === 'paid' ? '#DCFCE7' : status === 'advance' ? '#F3E8FF' : '#FEE2E2'};color:${statusColor};padding:2px 5px;font-weight:700">${statusLabel}</span></td>
-            <td style="padding:5px 6px;font-size:9.5px;border-bottom:1px solid #E5E7EB">${inv.salesmanName || '-'}</td>
-          </tr>`;
+          tableData.push([
+            idx === 0 ? `${partyName}\n(${inv.customerType || ''})` : '',
+            inv.invoiceNumber || '-',
+            invDate,
+            `₹${Math.round(inv.invoiceAmount || 0).toLocaleString('en-IN')}`,
+            `₹${Math.round(inv.creditReceivedAmount || 0).toLocaleString('en-IN')}`,
+            recDate,
+            `₹${Math.round(inv.balanceAmount || 0).toLocaleString('en-IN')}`,
+            statusLabel,
+            inv.salesmanName || '-'
+          ]);
         });
 
-        // Party subtotal row
-        tableRows += `<tr style="background:#FEF3C7">
-          <td colspan="3" style="padding:4px 6px;text-align:right;font-size:10px;color:#78350F;font-weight:700;border-bottom:2px solid #D97706">Subtotal — ${partyName} (${invs.length} bill${invs.length !== 1 ? 's' : ''})</td>
-          <td style="padding:4px 6px;text-align:right;font-size:10.5px;font-weight:700;border-bottom:2px solid #D97706">${formatAmt(partyInvAmt)}</td>
-          <td style="padding:4px 6px;text-align:right;font-size:10.5px;font-weight:700;color:#16A34A;border-bottom:2px solid #D97706">${formatAmt(partyRec)}</td>
-          <td style="border-bottom:2px solid #D97706"></td>
-          <td style="padding:4px 6px;text-align:right;font-size:10.5px;font-weight:700;color:#DC2626;border-bottom:2px solid #D97706">${formatAmt(partyBalance)}</td>
-          <td colspan="2" style="border-bottom:2px solid #D97706"></td>
-        </tr><tr><td colspan="9" style="padding:3px;border:none"></td></tr>`;
+        // Add subtotal row
+        tableData.push([
+          { 
+            content: `Subtotal — ${partyName} (${invs.length} bill${invs.length !== 1 ? 's' : ''})`, 
+            colSpan: 3, 
+            styles: { fontStyle: 'bold', fillColor: [254, 243, 199], textColor: [120, 53, 15] } 
+          },
+          { 
+            content: `₹${Math.round(partyInvAmt).toLocaleString('en-IN')}`, 
+            styles: { fontStyle: 'bold', fillColor: [254, 243, 199], textColor: [120, 53, 15] } 
+          },
+          { 
+            content: `₹${Math.round(partyRec).toLocaleString('en-IN')}`, 
+            styles: { fontStyle: 'bold', fillColor: [254, 243, 199], textColor: [120, 53, 15] } 
+          },
+          { 
+            content: '', 
+            styles: { fillColor: [254, 243, 199] } 
+          },
+          { 
+            content: `₹${Math.round(partyBalance).toLocaleString('en-IN')}`, 
+            styles: { fontStyle: 'bold', fillColor: [254, 243, 199], textColor: [220, 38, 38] } 
+          },
+          { 
+            content: '', 
+            colSpan: 2, 
+            styles: { fillColor: [254, 243, 199] } 
+          }
+        ]);
       });
 
-    const html = `<!DOCTYPE html><html><head><meta charset="UTF-8">
-      <style>
-        @page { size: A4 landscape; margin: 15mm 12mm; }
-        body { font-family: Arial, sans-serif; margin: 0; font-size: 11px; color: #111; }
-        .header { margin-bottom: 10px; }
-        h1 { font-size: 16px; margin: 0 0 3px 0; }
-        .sub { font-size: 10px; color: #555; margin-bottom: 12px; }
-        .summary-bar { display: flex; gap: 20px; margin-bottom: 14px; padding: 8px 12px; background: #F1F5F9; border: 1px solid #CBD5E1; font-size: 10.5px; }
-        .summary-bar .item { text-align: center; }
-        .summary-bar .item .val { font-size: 13px; font-weight: 700; }
-        .summary-bar .item .lbl { font-size: 9px; color: #64748B; text-transform: uppercase; letter-spacing: 0.5px; }
-        table { width: 100%; border-collapse: collapse; }
-        thead tr th { background: #1E293B; color: #fff; text-align: left; padding: 7px 6px; font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.4px; }
-        thead tr th.r { text-align: right; }
-        thead tr th.c { text-align: center; }
-        .grand { font-size: 12px; font-weight: 700; margin-top: 14px; border-top: 2.5px solid #1E293B; padding-top: 8px; display: flex; justify-content: space-between; }
-        .grand .amounts { display: flex; gap: 30px; }
-        .footer { margin-top: 18px; font-size: 9px; color: #94A3B8; text-align: center; border-top: 1px solid #E2E8F0; padding-top: 8px; }
-      </style>
-    </head><body>
-      <div class="header">
-        <h1>MAHAVIR ENTERPRISE — Invoice Report (Party-wise)</h1>
-        <div class="sub">Period: ${dateRangeLabel} &nbsp;|&nbsp; Generated: ${today} &nbsp;|&nbsp; Parties: ${partyCount} &nbsp;|&nbsp; Invoices: ${invoiceCount}</div>
-      </div>
-      <div class="summary-bar">
-        <div class="item"><div class="val">${invoiceCount}</div><div class="lbl">Bills</div></div>
-        <div class="item"><div class="val" style="color:#1E293B">${formatAmt(grandInvoice)}</div><div class="lbl">Invoice Amount</div></div>
-        <div class="item"><div class="val" style="color:#16A34A">${formatAmt(grandReceived)}</div><div class="lbl">Credit Received</div></div>
-        <div class="item"><div class="val" style="color:#DC2626">${formatAmt(grandBalance)}</div><div class="lbl">Balance Outstanding</div></div>
-      </div>
-      <table>
-        <thead><tr>
-          <th>Party Name</th>
-          <th>Invoice #</th>
-          <th>Inv Date</th>
-          <th class="r">Inv Amt</th>
-          <th class="r">Received</th>
-          <th class="c">Rec Date</th>
-          <th class="r">Balance</th>
-          <th class="c">Status</th>
-          <th>Salesman</th>
-        </tr></thead>
-        <tbody>${tableRows}</tbody>
-      </table>
-      <div class="grand">
-        <span>Grand Total — ${partyCount} parties, ${invoiceCount} invoices</span>
-        <div class="amounts">
-          <span>Invoice: ${formatAmt(grandInvoice)}</span>
-          <span style="color:#16A34A">Received: ${formatAmt(grandReceived)}</span>
-          <span style="color:#DC2626">Balance: ${formatAmt(grandBalance)}</span>
-        </div>
-      </div>
-      <div class="footer">System-generated &copy; ${new Date().getFullYear()} Mahavir Enterprise &nbsp;|&nbsp; Printed: ${today}</div>
-    </body></html>`;
+      // Header info
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(14);
+      doc.setTextColor(30, 41, 59);
+      doc.text('MAHAVIR ENTERPRISE — Invoice Report (Party-wise)', 14, 15);
 
-    // Open in a new window and trigger print dialog (saves as PDF via browser)
-    const printWindow = window.open('', '_blank', 'width=1200,height=800');
-    if (!printWindow) {
-      toast.error('Pop-up blocked. Please allow pop-ups and try again.');
-      return;
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9);
+      doc.setTextColor(100, 116, 139);
+      doc.text(`Period: ${dateRangeLabel}  |  Generated: ${today}  |  Parties: ${partyCount}  |  Invoices: ${invoiceCount}`, 14, 21);
+
+      // Summary Bar
+      doc.setFillColor(241, 245, 249);
+      doc.setDrawColor(203, 213, 225);
+      doc.rect(14, 24, 269, 11, 'FD');
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9);
+      doc.setTextColor(30, 41, 59);
+      doc.text('Summary:', 18, 31);
+      doc.setFont('helvetica', 'normal');
+      doc.text(`Bills: ${invoiceCount}`, 45, 31);
+      doc.text(`Invoice Amount: ₹${Math.round(grandInvoice).toLocaleString('en-IN')}`, 85, 31);
+      doc.text(`Credit Received: ₹${Math.round(grandReceived).toLocaleString('en-IN')}`, 145, 31);
+      doc.text(`Balance Outstanding: ₹${Math.round(grandBalance).toLocaleString('en-IN')}`, 210, 31);
+
+      autoTable(doc, {
+        startY: 38,
+        head: [[
+          'Party Name',
+          'Invoice #',
+          'Inv Date',
+          'Inv Amt',
+          'Received',
+          'Rec Date',
+          'Balance',
+          'Status',
+          'Salesman'
+        ]],
+        body: tableData,
+        theme: 'striped',
+        headStyles: {
+          fillColor: [30, 41, 59],
+          textColor: [255, 255, 255],
+          fontSize: 8,
+          cellPadding: 1.5
+        },
+        columnStyles: {
+          0: { cellWidth: 50 },
+          1: { cellWidth: 28 },
+          2: { cellWidth: 20 },
+          3: { cellWidth: 25, halign: 'right' },
+          4: { cellWidth: 25, halign: 'right' },
+          5: { cellWidth: 20, halign: 'center' },
+          6: { cellWidth: 25, halign: 'right', fontStyle: 'bold' },
+          7: { cellWidth: 22, halign: 'center' },
+          8: { cellWidth: 40 }
+        },
+        styles: {
+          fontSize: 8,
+          cellPadding: 1.5,
+          valign: 'middle'
+        },
+        didDrawPage: (data) => {
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(8);
+          doc.setTextColor(148, 163, 184);
+          doc.text(
+            `System-generated © ${new Date().getFullYear()} Mahavir Enterprise  |  Printed: ${today}  |  Page ${data.pageNumber}`,
+            14,
+            doc.internal.pageSize.getHeight() - 10
+          );
+        }
+      });
+
+      // Grand Total Section
+      const finalY = doc.lastAutoTable.finalY + 8;
+      const pageHeight = doc.internal.pageSize.getHeight();
+
+      if (finalY > pageHeight - 20) {
+        doc.addPage();
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(10);
+        doc.setTextColor(30, 41, 59);
+        doc.text(`Grand Total — ${partyCount} parties, ${invoiceCount} invoices`, 14, 20);
+        doc.text(`Total Invoice: ₹${Math.round(grandInvoice).toLocaleString('en-IN')}`, 14, 26);
+        doc.text(`Total Received: ₹${Math.round(grandReceived).toLocaleString('en-IN')}`, 90, 26);
+        doc.text(`Total Balance: ₹${Math.round(grandBalance).toLocaleString('en-IN')}`, 160, 26);
+      } else {
+        doc.setLineWidth(0.3);
+        doc.setDrawColor(30, 41, 59);
+        doc.line(14, finalY - 2, 283, finalY - 2);
+
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(9);
+        doc.setTextColor(30, 41, 59);
+        doc.text(`Grand Total — ${partyCount} parties, ${invoiceCount} invoices`, 14, finalY + 3);
+        doc.text(`Total Invoice: ₹${Math.round(grandInvoice).toLocaleString('en-IN')}`, 14, finalY + 8);
+        doc.text(`Total Received: ₹${Math.round(grandReceived).toLocaleString('en-IN')}`, 90, finalY + 8);
+        doc.text(`Total Balance: ₹${Math.round(grandBalance).toLocaleString('en-IN')}`, 160, finalY + 8);
+      }
+
+      doc.save(`invoice-report-${new Date().toISOString().split('T')[0]}.pdf`);
+      toast.success('PDF downloaded successfully');
+    } catch (error) {
+      console.error('PDF Generation Error:', error);
+      toast.error('Failed to generate PDF');
     }
-    printWindow.document.write(html);
-    printWindow.document.close();
-    printWindow.focus();
-    setTimeout(() => {
-      printWindow.print();
-    }, 400);
-    toast.success('PDF ready — use Print → Save as PDF');
   };
 
   // Invoice Amount inline edit handlers
