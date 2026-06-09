@@ -1628,10 +1628,17 @@ export const getDayWiseInvoiceReport = async (filters = {}) => {
     
     // Optional manager-name filter (in-memory, no DB needed)
     if (managerSearch) {
-      const managerSearchLower = managerSearch.toLowerCase();
-      invoices = invoices.filter(inv =>
-        inv.managerName && inv.managerName.toLowerCase().includes(managerSearchLower)
-      );
+      const managerList = (Array.isArray(managerSearch) ? managerSearch : String(managerSearch).split(','))
+        .map(m => m.trim().toLowerCase())
+        .filter(Boolean);
+
+      if (managerList.length > 0) {
+        invoices = invoices.filter(inv => {
+          if (!inv.managerName) return false;
+          const invMgr = inv.managerName.toLowerCase();
+          return managerList.some(m => invMgr === m || invMgr.includes(m));
+        });
+      }
     }
 
     // Optional bank payment date filter (matches any CREDIT_RECEIVED with transactionDate in range)

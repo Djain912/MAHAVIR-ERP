@@ -119,7 +119,6 @@ const CreditManagement = () => {
   // NEW: Invoice Report state
   const [invoiceReportData, setInvoiceReportData] = useState(null);
   const [invoiceReportLoading, setInvoiceReportLoading] = useState(false);
-  // COMMITTED filters — used for actual API calls. Only updated on Search/Enter.
   const [invoiceFilters, setInvoiceFilters] = useState({
     startDate: todayISO,
     endDate: todayISO,
@@ -128,7 +127,7 @@ const CreditManagement = () => {
     paymentMode: '',
     partyType: '',
     search: '',
-    managerSearch: '',
+    managerSearch: [],
     salesmanSearch: '',
     amountSearch: '',
     paymentStatus: ''
@@ -142,13 +141,15 @@ const CreditManagement = () => {
     paymentMode: '',
     partyType: '',
     search: '',
-    managerSearch: '',
+    managerSearch: [],
     salesmanSearch: '',
     amountSearch: '',
     paymentStatus: ''
   };
   const [pendingFilters, setPendingFilters] = useState({ ...EMPTY_INVOICE_FILTERS });
   const [invoiceViewMode, setInvoiceViewMode] = useState('all'); // 'all' | 'daywise'
+  const [mgrDropdownOpen, setMgrDropdownOpen] = useState(false);
+  const mgrDropdownRef = useRef(null);
   const [statementFile, setStatementFile] = useState(null);
   const [statementImportForm, setStatementImportForm] = useState({
     creditReceivedDate: todayISO,
@@ -287,6 +288,17 @@ const CreditManagement = () => {
     }
     return () => { document.body.style.overflow = ''; };
   }, [showInvoiceLedgerModal, showTransactionModal, showPaymentModal, statementPreviewOpen, partyMergeModal, showPartyComparison]);
+
+  // Click outside detection for MGR dropdown
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (mgrDropdownRef.current && !mgrDropdownRef.current.contains(event.target)) {
+        setMgrDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
 
   // Customer autocomplete search for invoice edit modal
   useEffect(() => {
@@ -1009,9 +1021,13 @@ const CreditManagement = () => {
         if (!directMatch && !mappingMatch) return false;
       }
 
-      if (invoiceFilters.managerSearch) {
-        const q = invoiceFilters.managerSearch.toLowerCase();
-        if (!(inv.managerName || '').toLowerCase().includes(q)) return false;
+      if (invoiceFilters.managerSearch && (Array.isArray(invoiceFilters.managerSearch) ? invoiceFilters.managerSearch.length > 0 : String(invoiceFilters.managerSearch).trim() !== '')) {
+        const selectedManagers = (Array.isArray(invoiceFilters.managerSearch) ? invoiceFilters.managerSearch : String(invoiceFilters.managerSearch).split(','))
+          .map(m => m.trim().toLowerCase())
+          .filter(Boolean);
+        const invMgr = (inv.managerName || '').trim().toLowerCase();
+        const match = selectedManagers.some(m => invMgr === m || invMgr.includes(m));
+        if (!match) return false;
       }
 
       return true;
@@ -1945,18 +1961,69 @@ const CreditManagement = () => {
                   className="w-full border border-slate-200 rounded px-1 py-0.5 text-[10px] focus:outline-none focus:ring-1 focus:ring-indigo-500"
                 />
               </div>
-              <div className="col-span-1">
+              <div className="col-span-1 relative" ref={mgrDropdownRef}>
                 <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">MGR / Route</label>
-                <select
-                  value={pendingFilters.managerSearch}
-                  onChange={(e) => setPendingFilters(prev => ({ ...prev, managerSearch: e.target.value }))}
-                  className="w-full border border-slate-200 rounded px-1 py-0.5 text-[10px] focus:outline-none focus:ring-1 focus:ring-indigo-500 bg-white"
+                <button
+                  type="button"
+                  onClick={() => setMgrDropdownOpen(!mgrDropdownOpen)}
+                  className="w-full border border-slate-200 rounded px-1.5 py-0.5 text-[10px] text-left bg-white focus:outline-none focus:ring-1 focus:ring-indigo-500 flex justify-between items-center h-[22px]"
                 >
-                  <option value="">All MGR / Routes</option>
-                  {ALL_MGR_OPTIONS.map(mgr => (
-                    <option key={mgr} value={mgr}>{mgr}</option>
-                  ))}
-                </select>
+                  <span className="truncate">
+                    {!pendingFilters.managerSearch || pendingFilters.managerSearch.length === 0
+                      ? 'All MGR / Routes'
+                      : pendingFilters.managerSearch.length === 1
+                        ? pendingFilters.managerSearch[0]
+                        : `${pendingFilters.managerSearch.length} Selected`}
+                  </span>
+                  <span className="text-[8px] text-slate-400">▼</span>
+                </button>
+                {mgrDropdownOpen && (
+                  <div className="absolute left-0 mt-1 w-56 bg-white border border-slate-200 rounded shadow-lg z-50 py-1 text-[10px]">
+                    <div className="flex justify-between items-center px-2 py-1 border-b border-slate-100 mb-1">
+                      <button
+                        type="button"
+                        onClick={() => setPendingFilters(prev => ({ ...prev, managerSearch: [...ALL_MGR_OPTIONS] }))}
+                        className="text-[9px] text-indigo-600 hover:text-indigo-800 font-bold"
+                      >
+                        Select All
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPendingFilters(prev => ({ ...prev, managerSearch: [] }))}
+                        className="text-[9px] text-slate-500 hover:text-slate-700 font-bold"
+                      >
+                        Clear All
+                      </button>
+                    </div>
+                    <div className="max-h-48 overflow-y-auto">
+                      {ALL_MGR_OPTIONS.map((mgr) => {
+                        const isChecked = Array.isArray(pendingFilters.managerSearch) && pendingFilters.managerSearch.includes(mgr);
+                        return (
+                          <label
+                            key={mgr}
+                            className="flex items-center px-2 py-1 hover:bg-slate-50 cursor-pointer"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={isChecked}
+                              onChange={() => {
+                                setPendingFilters(prev => {
+                                  const current = Array.isArray(prev.managerSearch) ? prev.managerSearch : [];
+                                  const next = current.includes(mgr)
+                                    ? current.filter(x => x !== mgr)
+                                    : [...current, mgr];
+                                  return { ...prev, managerSearch: next };
+                                });
+                              }}
+                              className="mr-1.5 h-3 w-3 text-indigo-600 border-slate-300 rounded focus:ring-indigo-500"
+                            />
+                            <span className="truncate text-slate-700 font-medium">{mgr}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
               <div className="col-span-1">
                 <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Status</label>
@@ -1986,7 +2053,7 @@ const CreditManagement = () => {
                   <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">&nbsp;</label>
                   <button
                     onClick={() => {
-                      const cleared = { startDate: '', endDate: '', bankPaymentStartDate: '', bankPaymentEndDate: '', paymentMode: '', partyType: '', search: '', managerSearch: '', salesmanSearch: '', amountSearch: '', paymentStatus: '' };
+                      const cleared = { startDate: '', endDate: '', bankPaymentStartDate: '', bankPaymentEndDate: '', paymentMode: '', partyType: '', search: '', managerSearch: [], salesmanSearch: '', amountSearch: '', paymentStatus: '' };
                       setPendingFilters(cleared);
                       setInvoiceFilters(cleared);
                       fetchInvoiceReport(cleared);
@@ -2506,7 +2573,14 @@ const CreditManagement = () => {
                   <tr key={record._id} className="border-b border-slate-200 hover:bg-indigo-50 transition-colors">
                     <td className="px-3 py-2">
                       <div>
-                        <p className="text-xs font-bold text-slate-700">{record.partyName || '-'}</p>
+                        <p className="text-xs font-bold text-slate-700">
+                          {record.businessName || record.partyId?.businessName
+                            ? `${record.businessName || record.partyId.businessName}`
+                            : (record.partyName || '-')}
+                        </p>
+                        {(record.businessName || record.partyId?.businessName) && (
+                          <p className="text-[10px] text-slate-400 font-medium">({record.partyName})</p>
+                        )}
                         <p className="text-xs text-slate-500">{record.partyCode}</p>
                       </div>
                     </td>
@@ -4345,9 +4419,12 @@ const CreditManagement = () => {
                     })
                     .map((r) => {
                       const id = String(getPartyId(r));
+                      const nameText = r.businessName || r.partyId?.businessName
+                        ? `${r.businessName || r.partyId.businessName} (${r.partyName})`
+                        : r.partyName;
                       return (
                         <option key={id} value={id}>
-                          {r.partyName} | Outstanding: ₹{(r.outstandingBalance || 0).toLocaleString('en-IN')}
+                          {nameText} | Outstanding: ₹{(r.outstandingBalance || 0).toLocaleString('en-IN')}
                         </option>
                       );
                     })}

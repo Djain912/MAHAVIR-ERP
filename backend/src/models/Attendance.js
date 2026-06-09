@@ -143,7 +143,7 @@ attendanceSchema.statics.getEmployeeSummary = async function(employeeId, startDa
   }).sort({ date: 1 });
   
   const summary = {
-    totalDays: attendance.length,
+    totalDays: 0,
     present: 0,
     absent: 0,
     halfDay: 0,
@@ -151,12 +151,56 @@ attendanceSchema.statics.getEmployeeSummary = async function(employeeId, startDa
     holiday: 0,
     workingDays: 0
   };
-  
+
+  // Group by date string (YYYY-MM-DD) — use local date components to avoid UTC timezone shift
+  const recordsByDate = {};
   attendance.forEach(record => {
-    summary[record.status.toLowerCase().replace('-', '')]++;
-    if (record.status === 'Present') {
+    const d = new Date(record.date);
+    const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    if (!recordsByDate[dateStr]) {
+      recordsByDate[dateStr] = [];
+    }
+    recordsByDate[dateStr].push(record.status);
+  });
+  
+  // Helper to determine combined status
+  const getCombinedStatus = (statuses) => {
+    if (statuses.length === 1) return statuses[0];
+    
+    const hasPresent = statuses.includes('Present');
+    const hasAbsent = statuses.includes('Absent');
+    const hasHalfDay = statuses.includes('Half-Day');
+    const hasLeave = statuses.includes('Leave');
+    const hasHoliday = statuses.includes('Holiday');
+    
+    if (statuses.every(s => s === 'Present')) return 'Present';
+    if (statuses.every(s => s === 'Absent')) return 'Absent';
+    if (statuses.every(s => s === 'Holiday')) return 'Holiday';
+    if (statuses.every(s => s === 'Leave')) return 'Leave';
+    if (statuses.every(s => s === 'Half-Day')) return 'Half-Day';
+    
+    // Mixed:
+    if (hasPresent && hasAbsent) return 'Half-Day';
+    if (hasPresent && hasHalfDay) return 'Half-Day';
+    if (hasPresent && (hasLeave || hasHoliday)) return 'Half-Day';
+    if (hasAbsent && hasHalfDay) return 'Half-Day';
+    if (hasAbsent && (hasHoliday || hasLeave)) return 'Absent';
+    
+    if (hasPresent) return 'Present';
+    if (hasHalfDay) return 'Half-Day';
+    if (hasLeave) return 'Leave';
+    if (hasHoliday) return 'Holiday';
+    return 'Absent';
+  };
+  
+  // Calculate summary counts using daily combined status
+  Object.values(recordsByDate).forEach(statuses => {
+    const dailyStatus = getCombinedStatus(statuses);
+    summary.totalDays++;
+    summary[dailyStatus.toLowerCase().replace('-', '')]++;
+    if (dailyStatus === 'Present') {
       summary.workingDays++;
-    } else if (record.status === 'Half-Day') {
+    } else if (dailyStatus === 'Half-Day') {
       summary.workingDays += 0.5;
     }
   });
@@ -169,59 +213,121 @@ attendanceSchema.statics.getMonthlyReport = async function(year, month) {
   const startDate = new Date(year, month - 1, 1);
   const endDate = new Date(year, month, 0, 23, 59, 59, 999);
   
-  const attendance = await this.aggregate([
-    {
-      $match: {
-        date: { $gte: startDate, $lte: endDate }
-      }
-    },
-    {
-      $group: {
-        _id: { employeeId: '$employeeId', employeeType: '$employeeType' },
-        present: {
-          $sum: { $cond: [{ $eq: ['$status', 'Present'] }, 1, 0] }
-        },
-        absent: {
-          $sum: { $cond: [{ $eq: ['$status', 'Absent'] }, 1, 0] }
-        },
-        halfDay: {
-          $sum: { $cond: [{ $eq: ['$status', 'Half-Day'] }, 1, 0] }
-        },
-        leave: {
-          $sum: { $cond: [{ $eq: ['$status', 'Leave'] }, 1, 0] }
-        },
-        holiday: {
-          $sum: { $cond: [{ $eq: ['$status', 'Holiday'] }, 1, 0] }
-        },
-        totalWorkingDays: {
-          $sum: {
-            $cond: [
-              { $eq: ['$status', 'Present'] }, 1,
-              { $cond: [{ $eq: ['$status', 'Half-Day'] }, 0.5, 0] }
-            ]
-          }
-        }
-      }
-    }
-  ]);
+  const attendance = await this.find({
+    date: { $gte: startDate, $lte: endDate }
+  }).lean();
   
-  // Resolve employee details from correct collection
+  // Group by employee and then date
+  const employeeData = {};
+  attendance.forEach(record => {
+    const empId = record.employeeId.toString();
+    if (!employeeData[empId]) {
+      employeeData[empId] = {
+        employeeId: record.employeeId,
+        employeeType: record.employeeType,
+        dailyAttendance: {} // YYYY-MM-DD -> { shift1, shift2 }
+      };
+    }
+    
+    const recDate = new Date(record.date);
+    const dateStr = `${recDate.getFullYear()}-${String(recDate.getMonth() + 1).padStart(2, '0')}-${String(recDate.getDate()).padStart(2, '0')}`;
+    if (!employeeData[empId].dailyAttendance[dateStr]) {
+      employeeData[empId].dailyAttendance[dateStr] = {};
+    }
+    
+    if (record.shift === 'Shift-1') {
+      employeeData[empId].dailyAttendance[dateStr].shift1 = record;
+    } else {
+      employeeData[empId].dailyAttendance[dateStr].shift2 = record;
+    }
+  });
+  
+  // Helper to determine combined status
+  const getCombinedStatus = (statuses) => {
+    if (statuses.length === 1) return statuses[0];
+    
+    const hasPresent = statuses.includes('Present');
+    const hasAbsent = statuses.includes('Absent');
+    const hasHalfDay = statuses.includes('Half-Day');
+    const hasLeave = statuses.includes('Leave');
+    const hasHoliday = statuses.includes('Holiday');
+    
+    if (statuses.every(s => s === 'Present')) return 'Present';
+    if (statuses.every(s => s === 'Absent')) return 'Absent';
+    if (statuses.every(s => s === 'Holiday')) return 'Holiday';
+    if (statuses.every(s => s === 'Leave')) return 'Leave';
+    if (statuses.every(s => s === 'Half-Day')) return 'Half-Day';
+    
+    // Mixed:
+    if (hasPresent && hasAbsent) return 'Half-Day';
+    if (hasPresent && hasHalfDay) return 'Half-Day';
+    if (hasPresent && (hasLeave || hasHoliday)) return 'Half-Day';
+    if (hasAbsent && hasHalfDay) return 'Half-Day';
+    if (hasAbsent && (hasHoliday || hasLeave)) return 'Absent';
+    
+    if (hasPresent) return 'Present';
+    if (hasHalfDay) return 'Half-Day';
+    if (hasLeave) return 'Leave';
+    if (hasHoliday) return 'Holiday';
+    return 'Absent';
+  };
+  
+  // Compute summary stats for each employee
+  const report = [];
+  for (const [empIdStr, data] of Object.entries(employeeData)) {
+    let present = 0, absent = 0, halfDay = 0, leave = 0, holiday = 0;
+    const dailyRecordsForFE = [];
+    
+    for (const [dateStr, shifts] of Object.entries(data.dailyAttendance)) {
+      const statuses = [];
+      if (shifts.shift1) statuses.push(shifts.shift1.status);
+      if (shifts.shift2) statuses.push(shifts.shift2.status);
+      
+      const combinedStatus = getCombinedStatus(statuses);
+
+
+      if (combinedStatus === 'Present') present++;
+      else if (combinedStatus === 'Absent') absent++;
+      else if (combinedStatus === 'Half-Day') halfDay++;
+      else if (combinedStatus === 'Leave') leave++;
+      else if (combinedStatus === 'Holiday') holiday++;
+      
+      dailyRecordsForFE.push({
+        date: dateStr,
+        shift1: shifts.shift1 ? { status: shifts.shift1.status, remarks: shifts.shift1.remarks } : null,
+        shift2: shifts.shift2 ? { status: shifts.shift2.status, remarks: shifts.shift2.remarks } : null
+      });
+    }
+
+    
+    report.push({
+      _id: data.employeeId,
+      employeeType: data.employeeType,
+      present,
+      absent,
+      halfDay,
+      leave,
+      holiday,
+      totalWorkingDays: present + (halfDay * 0.5),
+      dailyAttendance: dailyRecordsForFE
+    });
+  }
+  
+  // Populate employee details from correct collection
   const populatedAttendance = [];
-  for (const record of attendance) {
-    const collectionName = record._id.employeeType === 'Loader' ? 'loaders' : 'drivers';
+  for (const record of report) {
+    const collectionName = record.employeeType === 'Loader' ? 'loaders' : 'drivers';
     const projection = collectionName === 'loaders'
       ? { name: 1, phone: 1, salary: 1, salaryType: 1, monthlySalary: 1, dailyWage: 1, shiftCount: 1 }
       : { name: 1, phone: 1, role: 1, salary: 1, dailyWage: 1, commissionPerUnit: 1 };
     const employeeData = await mongoose.connection.db.collection(collectionName).findOne(
-      { _id: record._id.employeeId },
+      { _id: record._id },
       { projection }
     );
     
     if (employeeData) {
       populatedAttendance.push({
         ...record,
-        _id: record._id.employeeId,
-        employeeType: record._id.employeeType,
         employee: employeeData
       });
     }

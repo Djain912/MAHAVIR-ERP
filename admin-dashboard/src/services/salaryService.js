@@ -64,6 +64,14 @@ export const deleteSalarySlip = async (id) => {
 };
 
 /**
+ * Reset salary payment (deletes/reverses salary slip payment)
+ */
+export const resetSalaryPayment = async (id) => {
+  const response = await api.delete(`/salary/slips/${id}/payment`);
+  return response.data;
+};
+
+/**
  * Get monthly salary report
  */
 export const getMonthlySalaryReport = async (month, year) => {
@@ -142,6 +150,14 @@ export const getEmployeePendingAdvances = async (employeeId) => {
  */
 export const deleteAdvance = async (id) => {
   const response = await api.delete(`/salary/advances/${id}`);
+  return response.data;
+};
+
+/**
+ * Delete advance return (recovery transaction)
+ */
+export const deleteAdvanceReturn = async (id, recoveryId) => {
+  const response = await api.delete(`/salary/advances/${id}/return/${recoveryId}`);
   return response.data;
 };
 

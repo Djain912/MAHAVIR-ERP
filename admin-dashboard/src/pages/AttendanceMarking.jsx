@@ -294,22 +294,62 @@ const AttendanceMarking = () => {
   const combinedRowCount = Math.max(drivers.length, loaderShift1.length, loaderShift2.length);
 
   // Compute attendance counts from local state — counts each EMPLOYEE once, not each shift record.
-  // For a 2-shift loader: if either shift is Present → Present; otherwise check Absent, etc.
+  // For a 2-shift loader: both present = Present, both absent = Absent, mixed = Half-Day.
   const localAttendanceCounts = useMemo(() => {
     let present = 0, absent = 0, halfDay = 0, leave = 0, holiday = 0;
     employees.forEach(emp => {
       const empData = attendanceData[emp._id];
       if (!empData) return; // no data for this employee yet
-      // Collect all shift statuses for this employee
+      
       const statuses = [];
       if (empData.shift1?.status) statuses.push(empData.shift1.status);
       if (emp.shiftCount >= 2 && empData.shift2?.status) statuses.push(empData.shift2.status);
       if (statuses.length === 0) return;
-      if (statuses.includes('Present')) present++;
-      else if (statuses.includes('Half-Day')) halfDay++;
-      else if (statuses.includes('Leave')) leave++;
-      else if (statuses.includes('Holiday')) holiday++;
-      else if (statuses.includes('Absent')) absent++;
+      
+      let dailyStatus = 'Absent';
+      if (statuses.length === 1) {
+        dailyStatus = statuses[0];
+      } else {
+        const hasPresent = statuses.includes('Present');
+        const hasAbsent = statuses.includes('Absent');
+        const hasHalfDay = statuses.includes('Half-Day');
+        const hasLeave = statuses.includes('Leave');
+        const hasHoliday = statuses.includes('Holiday');
+        
+        if (statuses.every(s => s === 'Present')) {
+          dailyStatus = 'Present';
+        } else if (statuses.every(s => s === 'Absent')) {
+          dailyStatus = 'Absent';
+        } else if (statuses.every(s => s === 'Holiday')) {
+          dailyStatus = 'Holiday';
+        } else if (statuses.every(s => s === 'Leave')) {
+          dailyStatus = 'Leave';
+        } else if (statuses.every(s => s === 'Half-Day')) {
+          dailyStatus = 'Half-Day';
+        } else if (hasPresent && hasAbsent) {
+          dailyStatus = 'Half-Day';
+        } else if (hasPresent && hasHalfDay) {
+          dailyStatus = 'Half-Day';
+        } else if (hasPresent && (hasLeave || hasHoliday)) {
+          dailyStatus = 'Half-Day';
+        } else if (hasAbsent && hasHalfDay) {
+          dailyStatus = 'Half-Day';
+        } else if (hasAbsent && (hasHoliday || hasLeave)) {
+          dailyStatus = 'Absent';
+        } else {
+          if (hasPresent) dailyStatus = 'Present';
+          else if (hasHalfDay) dailyStatus = 'Half-Day';
+          else if (hasLeave) dailyStatus = 'Leave';
+          else if (hasHoliday) dailyStatus = 'Holiday';
+          else dailyStatus = 'Absent';
+        }
+      }
+      
+      if (dailyStatus === 'Present') present++;
+      else if (dailyStatus === 'Absent') absent++;
+      else if (dailyStatus === 'Half-Day') halfDay++;
+      else if (dailyStatus === 'Leave') leave++;
+      else if (dailyStatus === 'Holiday') holiday++;
     });
     return { present, absent, halfDay, leave, holiday };
   }, [employees, attendanceData]);
@@ -459,7 +499,7 @@ const AttendanceMarking = () => {
 
       {/* Summary */}
       {summary && (
-        <div className="grid grid-cols-2 md:grid-cols-6 gap-2 mb-3">
+        <div className="grid grid-cols-2 md:grid-cols-7 gap-2 mb-3">
           <div className="bg-blue-50 border border-blue-300 rounded-lg p-1.5 text-center">
             <div className="text-sm font-bold text-blue-900">{summary.total}</div>
             <div className="text-[9px] text-blue-700 font-bold">Total</div>
@@ -483,6 +523,10 @@ const AttendanceMarking = () => {
           <div className="bg-rose-50 border border-rose-300 rounded-lg p-1.5 text-center">
             <div className="text-sm font-bold text-rose-900">{localAttendanceCounts.absent}</div>
             <div className="text-[9px] text-rose-700 font-bold">Absent</div>
+          </div>
+          <div className="bg-amber-50 border border-amber-300 rounded-lg p-1.5 text-center">
+            <div className="text-sm font-bold text-amber-900">{localAttendanceCounts.halfDay}</div>
+            <div className="text-[9px] text-amber-700 font-bold">Half Day</div>
           </div>
         </div>
       )}
@@ -1008,7 +1052,7 @@ const AttendanceMarking = () => {
                             <th className="px-1 py-1.5 text-left font-bold text-gray-700 w-20">Name</th>
                             <th className="px-1.5 py-1.5 text-center font-bold text-emerald-700 w-8">P</th>
                             <th className="px-1.5 py-1.5 text-center font-bold text-rose-700 w-8">A</th>
-                            <th className="px-1.5 py-1.5 text-center font-bold text-purple-700 w-8">H</th>
+                            <th className="px-1.5 py-1.5 text-center font-bold text-amber-700 w-8">HD</th>
                             {dateHeaders.map(day => (
                               <th key={day} className="px-0.5 py-1 text-center font-bold text-gray-600 w-5">{day}</th>
                             ))}
@@ -1018,8 +1062,9 @@ const AttendanceMarking = () => {
                         <tbody className="divide-y divide-gray-200">
                           {data.length > 0 ? (
                             data.map((emp, idx) => {
-                              const totalDays = (emp.present || 0) + (emp.absent || 0) + (emp.holiday || 0);
-                              const attendancePercent = totalDays > 0 ? Math.round(((emp.present || 0) / totalDays) * 100) : 0;
+                              const totalDays = (emp.present || 0) + (emp.absent || 0) + (emp.halfDay || 0) + (emp.holiday || 0);
+                              const effectivePresent = (emp.present || 0) + (emp.halfDay || 0) * 0.5;
+                              const attendancePercent = totalDays > 0 ? Math.round((effectivePresent / totalDays) * 100) : 0;
                               
                               return (
                                 <tr key={emp._id} className={`${idx % 2 === 0 ? 'bg-white' : 'bg-gray-50/50'} hover:bg-blue-50/30`}>
@@ -1027,11 +1072,11 @@ const AttendanceMarking = () => {
                                   <td className="px-1 py-1 font-bold text-gray-900 truncate w-20">{emp.employee?.name || 'Unknown'}</td>
                                   <td className="px-1.5 py-1 text-center bg-emerald-50 font-bold text-emerald-700">{emp.present || 0}</td>
                                   <td className="px-1.5 py-1 text-center bg-rose-50 font-bold text-rose-700">{emp.absent || 0}</td>
-                                  <td className="px-1.5 py-1 text-center bg-purple-50 font-bold text-purple-700">{emp.holiday || 0}</td>
+                                  <td className="px-1.5 py-1 text-center bg-amber-50 font-bold text-amber-700">{emp.halfDay || 0}</td>
                                   {dateHeaders.map(day => {
                                     const dateStr = `${selectedYear}-${String(selectedMonth).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
                                     const dayRecord = emp.dailyAttendance?.find(a => {
-                                      const attDate = new Date(a.date).toISOString().split('T')[0];
+                                      const attDate = typeof a.date === 'string' ? a.date.split('T')[0] : new Date(a.date).toISOString().split('T')[0];
                                       return attDate === dateStr;
                                     });
                                     
@@ -1039,28 +1084,55 @@ const AttendanceMarking = () => {
                                     let bgColor = 'bg-gray-50';
                                     
                                     if (type === 'loader-s2' && dayRecord) {
-                                      // For Loader S2: check both shifts
+                                      // For Loader S2: use combined shift logic
                                       const s1Status = dayRecord.shift1?.status;
                                       const s2Status = dayRecord.shift2?.status;
-                                      
-                                      if (s1Status === 'Present' && s2Status === 'Absent') {
-                                        status = 'HD'; // Half Day
-                                        bgColor = 'bg-amber-100';
-                                      } else if (s1Status === 'Present' && s2Status === 'Present') {
-                                        status = 'P';
-                                        bgColor = 'bg-emerald-100';
-                                      } else if (s1Status === 'Absent' || s2Status === 'Absent') {
-                                        status = 'A';
-                                        bgColor = 'bg-rose-100';
-                                      } else if (s1Status === 'Holiday' || s2Status === 'Holiday') {
+                                      const statuses = [s1Status, s2Status].filter(Boolean);
+
+                                      const allPresent = statuses.length > 0 && statuses.every(s => s === 'Present');
+                                      const allAbsent = statuses.length > 0 && statuses.every(s => s === 'Absent');
+                                      const allHoliday = statuses.length > 0 && statuses.every(s => s === 'Holiday');
+                                      const hasPresent = statuses.includes('Present');
+                                      const hasAbsent = statuses.includes('Absent');
+
+                                      if (allHoliday) {
                                         status = 'H';
                                         bgColor = 'bg-purple-100';
+                                      } else if (allPresent) {
+                                        status = ''; // Present — blank
+                                        bgColor = 'bg-white';
+                                      } else if (allAbsent) {
+                                        status = 'A';
+                                        bgColor = 'bg-rose-100';
+                                      } else if (hasPresent && hasAbsent) {
+                                        status = 'HD'; // Half Day
+                                        bgColor = 'bg-amber-100';
+                                      } else if (hasPresent) {
+                                        // Only one shift recorded and it's Present
+                                        status = '';
+                                        bgColor = 'bg-white';
+                                      } else if (hasAbsent) {
+                                        status = 'A';
+                                        bgColor = 'bg-rose-100';
                                       }
                                     } else if (dayRecord) {
                                       const st = dayRecord.shift1?.status;
-                                      if (st === 'Present') { status = 'P'; bgColor = 'bg-emerald-100'; }
-                                      else if (st === 'Absent') { status = 'A'; bgColor = 'bg-rose-100'; }
-                                      else if (st === 'Holiday') { status = 'H'; bgColor = 'bg-purple-100'; }
+                                      if (st === 'Present') {
+                                        status = ''; // Hide P
+                                        bgColor = 'bg-white';
+                                      } else if (st === 'Absent') {
+                                        status = 'A';
+                                        bgColor = 'bg-rose-100';
+                                      } else if (st === 'Holiday') {
+                                        status = 'H';
+                                        bgColor = 'bg-purple-100';
+                                      } else if (st === 'Half-Day') {
+                                        status = 'HD';
+                                        bgColor = 'bg-amber-100';
+                                      } else if (st === 'Leave') {
+                                        status = 'L';
+                                        bgColor = 'bg-slate-100';
+                                      }
                                     }
                                     
                                     return (

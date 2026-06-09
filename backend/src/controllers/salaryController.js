@@ -505,13 +505,44 @@ export const generateAllSalarySlips = async (req, res) => {
     });
 
     // ── Helper: compute attendance summary from pre-fetched records ──
+    // Groups by date first, then combines shift statuses (P+A → HD, P+P → P, A+A → A)
     const computeSummary = (empId) => {
       const records = attendanceByEmp[empId] || [];
       const summary = { present: 0, absent: 0, halfDay: 0, leave: 0, holiday: 0 };
+
+      // Group by local date string (YYYY-MM-DD)
+      const byDate = {};
       records.forEach(r => {
-        const key = r.status === 'Half-Day' ? 'halfDay' : r.status.toLowerCase();
+        const d = new Date(r.date);
+        const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        if (!byDate[dateStr]) byDate[dateStr] = [];
+        byDate[dateStr].push(r.status);
+      });
+
+      // Combine shift statuses per day and count
+      Object.values(byDate).forEach(statuses => {
+        const allPresent = statuses.every(s => s === 'Present');
+        const allAbsent = statuses.every(s => s === 'Absent');
+        const allHoliday = statuses.every(s => s === 'Holiday');
+        const allLeave = statuses.every(s => s === 'Leave');
+        const allHalfDay = statuses.every(s => s === 'Half-Day');
+        const hasPresent = statuses.includes('Present');
+        const hasAbsent = statuses.includes('Absent');
+
+        let combined;
+        if (allPresent) combined = 'Present';
+        else if (allAbsent) combined = 'Absent';
+        else if (allHoliday) combined = 'Holiday';
+        else if (allLeave) combined = 'Leave';
+        else if (allHalfDay) combined = 'Half-Day';
+        else if (hasPresent && hasAbsent) combined = 'Half-Day';
+        else if (hasPresent) combined = 'Present';
+        else combined = 'Absent';
+
+        const key = combined === 'Half-Day' ? 'halfDay' : combined.toLowerCase();
         if (summary[key] !== undefined) summary[key]++;
       });
+
       return summary;
     };
 
@@ -545,20 +576,38 @@ export const generateAllSalarySlips = async (req, res) => {
         const paidLeaveDays = leaveDetails.sickLeave + leaveDetails.casualLeave + leaveDetails.paidLeave;
         const workingDays = summary.present + (summary.halfDay * 0.5) + paidLeaveDays;
 
-        let salaryCalcType, basicSalary, dailyWageRate, commissionPerUnit;
+        let salaryCalcType, basicSalary, dailyWageRate, commissionPerUnit, perDaySalary;
         if (empType === 'Loader') {
           if (employee.salaryType === 'daily') {
-            salaryCalcType = 'daily'; basicSalary = 0; dailyWageRate = employee.dailyWage || 0;
+            salaryCalcType = 'daily';
+            basicSalary = 0;
+            dailyWageRate = employee.dailyWage || 0;
+            perDaySalary = dailyWageRate;
           } else {
-            salaryCalcType = 'monthly'; basicSalary = employee.monthlySalary || employee.salary || 8000; dailyWageRate = 0;
+            salaryCalcType = 'monthly';
+            basicSalary = employee.monthlySalary || employee.salary || 8000;
+            dailyWageRate = 0;
+
+            const sundayWorking = employee.sundayWorking !== false;
+            let totalWorkableDays = daysInMonth;
+            if (!sundayWorking) {
+              let sundaysInMonth = 0;
+              for (let d = 1; d <= daysInMonth; d++) {
+                if (new Date(y, m - 1, d).getDay() === 0) sundaysInMonth++;
+              }
+              totalWorkableDays = daysInMonth - sundaysInMonth;
+            }
+            perDaySalary = basicSalary / totalWorkableDays;
           }
           commissionPerUnit = 0;
         } else {
-          salaryCalcType = 'daily+commission'; basicSalary = employee.salary || 0;
-          dailyWageRate = employee.dailyWage || 0; commissionPerUnit = employee.commissionPerUnit || 0;
+          salaryCalcType = 'daily+commission';
+          basicSalary = employee.salary || 0;
+          dailyWageRate = employee.dailyWage || 0;
+          commissionPerUnit = employee.commissionPerUnit || 0;
+          perDaySalary = dailyWageRate;
         }
 
-        const perDaySalary = salaryCalcType === 'monthly' ? basicSalary / daysInMonth : dailyWageRate;
         const basicAmount = salaryCalcType === 'monthly' ? perDaySalary * workingDays : dailyWageRate * workingDays;
         const calculatedCommission = salaryCalcType === 'daily+commission' ? (commissionPerUnit * 0) : 0; // saleQty=0 same as original
         const absentDeduction = perDaySalary * summary.absent;
@@ -1380,11 +1429,27 @@ export const deleteAdvance = async (req, res) => {
       });
     }
     
-    // Only pending or rejected advances can be deleted
-    if (!['Pending', 'Rejected'].includes(advance.status)) {
+    // Support deleting approved/recovering advances if they have no recoveries yet
+    if (['Approved', 'Recovering'].includes(advance.status)) {
+      if (advance.recovery?.totalRecovered > 0) {
+        return res.status(400).json({
+          success: false,
+          message: 'Cannot delete advance with active recoveries. Delete the recoveries first.'
+        });
+      }
+      
+      // Find and delete the expense and cash ledger entries
+      const expense = await Expense.findOne({
+        remarks: `Auto-created from salary advance (${advance._id})`
+      });
+      if (expense) {
+        await CashManagement.deleteMany({ expenseId: expense._id });
+        await expense.deleteOne();
+      }
+    } else if (!['Pending', 'Rejected'].includes(advance.status)) {
       return res.status(400).json({
         success: false,
-        message: 'Only pending or rejected advances can be deleted'
+        message: 'This advance status cannot be deleted'
       });
     }
     
@@ -1402,6 +1467,161 @@ export const deleteAdvance = async (req, res) => {
     });
   }
 };
+
+/**
+ * Delete advance return (recovery transaction)
+ * DELETE /api/salary/advances/:id/return/:recoveryId
+ */
+export const deleteAdvanceReturn = async (req, res) => {
+  try {
+    const { id: advanceId, recoveryId } = req.params;
+
+    const advance = await SalaryAdvance.findById(advanceId)
+      .populate('employeeId', 'name phone role');
+    if (!advance) {
+      return res.status(404).json({ success: false, message: 'Advance not found' });
+    }
+
+    const recoveryIndex = advance.recovery.recoveredMonths.findIndex(
+      (r) => r._id.toString() === recoveryId
+    );
+
+    if (recoveryIndex === -1) {
+      return res.status(404).json({ success: false, message: 'Recovery transaction not found' });
+    }
+
+    const recovery = advance.recovery.recoveredMonths[recoveryIndex];
+
+    // If it was a manual Cash return, delete the corresponding ManualCashEntry
+    if (recovery.paymentMode === 'Cash' && recovery.source === 'ManualReturn') {
+      const billNo = `ADV-RET-${advance._id.toString().slice(-6).toUpperCase()}`;
+      await ManualCashEntry.deleteMany({
+        billNumber: billNo,
+        amount: recovery.amount
+      });
+    }
+
+    // Remove the recovery transaction
+    advance.recovery.recoveredMonths.splice(recoveryIndex, 1);
+
+    // Recompute recovery statistics
+    advance.recovery.totalRecovered = advance.recovery.recoveredMonths.reduce(
+      (sum, r) => sum + r.amount,
+      0
+    );
+    advance.recovery.remainingAmount = advance.amount - advance.recovery.totalRecovered;
+
+    // Update status
+    if (advance.recovery.remainingAmount <= 0) {
+      advance.status = 'Recovered';
+    } else if (advance.recovery.totalRecovered > 0) {
+      advance.status = 'Recovering';
+    } else {
+      advance.status = 'Approved';
+    }
+
+    await advance.save();
+
+    res.status(200).json({
+      success: true,
+      message: 'Advance return deleted successfully',
+      data: advance
+    });
+  } catch (error) {
+    console.error('Error deleting advance return:', error);
+    res.status(500).json({ success: false, message: 'Failed to delete advance return' });
+  }
+};
+
+/**
+ * Reset salary payment (deletes/reverses payment on a salary slip)
+ * DELETE /api/salary/slips/:id/payment
+ */
+export const resetSalaryPayment = async (req, res) => {
+  try {
+    const slip = await SalarySlip.findById(req.params.id);
+    if (!slip) {
+      return res.status(404).json({ success: false, message: 'Salary slip not found' });
+    }
+
+    if (Number(slip.paidAmount || 0) <= 0) {
+      return res.status(400).json({ success: false, message: 'Salary slip has no payments to delete' });
+    }
+
+    // 1. Revert advance recovery entries
+    const pendingAdvances = await SalaryAdvance.find({
+      'recovery.recoveredMonths.salarySlipId': slip._id
+    });
+
+    for (const advance of pendingAdvances) {
+      advance.recovery.recoveredMonths = advance.recovery.recoveredMonths.filter(
+        (r) => !r.salarySlipId || r.salarySlipId.toString() !== slip._id.toString()
+      );
+
+      advance.recovery.totalRecovered = advance.recovery.recoveredMonths.reduce(
+        (sum, r) => sum + r.amount,
+        0
+      );
+      advance.recovery.remainingAmount = advance.amount - advance.recovery.totalRecovered;
+
+      if (advance.recovery.remainingAmount <= 0) {
+        advance.status = 'Recovered';
+      } else if (advance.recovery.totalRecovered > 0) {
+        advance.status = 'Recovering';
+      } else {
+        advance.status = 'Approved';
+      }
+
+      await advance.save();
+    }
+
+    // 2. Find and delete corresponding Expense and CashManagement entries
+    const employee = slip.employeeId
+      ? (slip.employeeType === 'Loader'
+          ? await Loader.findById(slip.employeeId).select('name')
+          : await Driver.findById(slip.employeeId).select('name'))
+      : null;
+
+    const employeeName = slip.employeeId?.name || employee?.name || 'Employee';
+    const regexDesc = new RegExp(`Salary paid to ${employeeName}.* for ${slip.month}/${slip.year}`, 'i');
+
+    const expense = await Expense.findOne({
+      category: 'Salary',
+      amount: slip.paidAmount,
+      $or: [
+        { description: { $regex: regexDesc } },
+        { remarks: `Auto-created from salary payment (${slip.month}/${slip.year})` }
+      ]
+    });
+
+    if (expense) {
+      await CashManagement.deleteMany({ expenseId: expense._id });
+      await expense.deleteOne();
+    }
+
+    // 3. Reset slip payment fields
+    slip.paidAmount = 0;
+    slip.paymentStatus = 'Pending';
+    slip.paymentDate = undefined;
+    slip.paymentMode = undefined;
+    slip.paymentReference = undefined;
+    slip.deductions.advanceDeduction = 0;
+    slip.advancePayments = [];
+    slip.remarks = undefined;
+
+    await slip.save();
+
+    res.status(200).json({
+      success: true,
+      message: 'Salary payment deleted successfully',
+      data: slip
+    });
+  } catch (error) {
+    console.error('Error resetting salary payment:', error);
+    res.status(500).json({ success: false, message: 'Failed to delete salary payment' });
+  }
+};
+
 
 // ============= LEAVE OPERATIONS =============
 
@@ -1913,12 +2133,13 @@ export const calculateAllSalaries = async (req, res) => {
       // Group by date to count unique days
       const dateMap = {};
       empAttendance.forEach(a => {
-        const dateKey = new Date(a.date).toISOString().split('T')[0];
+        const d = new Date(a.date);
+        const dateKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
         if (!dateMap[dateKey]) dateMap[dateKey] = [];
         dateMap[dateKey].push(a);
       });
 
-      // Count statuses (best status of shifts for that day)
+      // Count statuses — combine shifts per day using correct logic
       Object.entries(dateMap).forEach(([dateStr, shifts]) => {
         // Check if this is a Sunday
         const d = new Date(dateStr);
@@ -1928,11 +2149,22 @@ export const calculateAllSalaries = async (req, res) => {
         if (isSunday && !sundayWorking) return;
 
         const statuses = shifts.map(s => s.status);
-        if (statuses.includes('Present')) present++;
-        else if (statuses.includes('Half-Day')) halfDay++;
-        else if (statuses.includes('Leave')) leave++;
-        else if (statuses.includes('Holiday')) holiday++;
-        else if (statuses.includes('Absent')) absent++;
+        const allPresent = statuses.every(s => s === 'Present');
+        const allAbsent  = statuses.every(s => s === 'Absent');
+        const allHoliday = statuses.every(s => s === 'Holiday');
+        const allLeave   = statuses.every(s => s === 'Leave');
+        const allHalfDay = statuses.every(s => s === 'Half-Day');
+        const hasPresent = statuses.includes('Present');
+        const hasAbsent  = statuses.includes('Absent');
+
+        if      (allPresent) present++;
+        else if (allAbsent)  absent++;
+        else if (allHoliday) holiday++;
+        else if (allLeave)   leave++;
+        else if (allHalfDay) halfDay++;
+        else if (hasPresent && hasAbsent) halfDay++;  // mixed shift day = half-day
+        else if (hasPresent) present++;
+        else                 absent++;
       });
 
       return { present, absent, halfDay, leave, holiday };
@@ -2025,10 +2257,9 @@ export const calculateAllSalaries = async (req, res) => {
         } : null,
         carryForwardSalary: Number(carryForwardMap[empId] || 0),
         carryForwarded: existingSlip?.remarks === CARRY_FORWARD_REMARK,
-        paymentStatus: existingSlip
-          ? ((existingSlip.paidAmount || 0) >= (grossSalary - unpaidLeaveDeduction) ? 'Paid' : (existingSlip.paidAmount || 0) > 0 ? 'Partially-Paid' : 'Pending')
-          : 'Pending',
+        paymentStatus: existingSlip?.paymentStatus || 'Pending',
         paidAmount: existingSlip?.paidAmount || 0,
+        advanceDeductionOnSlip: Number(existingSlip?.deductions?.advanceDeduction || 0),
         paymentDate: existingSlip?.paymentDate || null,
         slipId: existingSlip?._id || null
       });
@@ -2037,7 +2268,7 @@ export const calculateAllSalaries = async (req, res) => {
     // Process LOADERS
     for (const loader of loaders) {
       const empId = loader._id.toString();
-      const sundayWorking = loader.sundayWorking || false;
+      const sundayWorking = loader.sundayWorking !== false;
       const summary = buildAttendanceSummary(empId, 'Loader', sundayWorking);
       const { details: leaveDetails, unpaidDays } = getLeaveDetails(empId);
       const paidLeaveDays = leaveDetails.sickLeave + leaveDetails.casualLeave + leaveDetails.paidLeave;
@@ -2106,10 +2337,9 @@ export const calculateAllSalaries = async (req, res) => {
         } : null,
         carryForwardSalary: Number(carryForwardMap[empId] || 0),
         carryForwarded: existingSlip?.remarks === CARRY_FORWARD_REMARK,
-        paymentStatus: existingSlip
-          ? ((existingSlip.paidAmount || 0) >= (grossSalary - unpaidLeaveDeduction) ? 'Paid' : (existingSlip.paidAmount || 0) > 0 ? 'Partially-Paid' : 'Pending')
-          : 'Pending',
+        paymentStatus: existingSlip?.paymentStatus || 'Pending',
         paidAmount: existingSlip?.paidAmount || 0,
+        advanceDeductionOnSlip: Number(existingSlip?.deductions?.advanceDeduction || 0),
         paymentDate: existingSlip?.paymentDate || null,
         slipId: existingSlip?._id || null
       });
@@ -2328,7 +2558,8 @@ export const markSalaryPaid = async (req, res) => {
         { year: { $lt: y } },
         { year: y, month: { $lt: m } }
       ],
-      paymentStatus: { $ne: 'Paid' }
+      paymentStatus: { $ne: 'Paid' },
+      remarks: CARRY_FORWARD_REMARK
     }).sort({ year: 1, month: 1 });
 
     const slipsToSettle = [...previousUnpaidSlips, slip];
@@ -2339,11 +2570,14 @@ export const markSalaryPaid = async (req, res) => {
       if (remainingPayment <= 0) break;
 
       const alreadyPaid = targetSlip.paidAmount || 0;
-      const pendingForSlip = Math.max(0, (targetSlip.netSalary || 0) - alreadyPaid);
+      // Cash due for this slip = netSalary minus advance already deducted from it
+      const advanceOnSlip = Number(targetSlip.deductions?.advanceDeduction || 0);
+      const cashDue = Math.max(0, (targetSlip.netSalary || 0) - advanceOnSlip);
+      const pendingForSlip = Math.max(0, cashDue - alreadyPaid);
       if (pendingForSlip <= 0) continue;
 
       const payForThisSlip = Math.min(remainingPayment, pendingForSlip);
-      if (alreadyPaid + payForThisSlip >= (targetSlip.netSalary || 0)) {
+      if (alreadyPaid + payForThisSlip >= cashDue) {
         targetSlip.remarks = undefined;
       }
       await targetSlip.markAsPaid(paymentMode || 'Cash', paymentReference || '', payForThisSlip);

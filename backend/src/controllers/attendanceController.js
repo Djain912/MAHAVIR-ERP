@@ -226,17 +226,51 @@ export const getDailyAttendance = async (req, res) => {
 
     Object.values(attendanceByEmployee).forEach(empRecord => {
       const statuses = empRecord.shifts.map(s => s.status);
-      if (statuses.includes('Present')) {
-        presentCount++;
-      } else if (statuses.includes('Half-Day')) {
-        halfDayCount++;
-      } else if (statuses.includes('Leave')) {
-        leaveCount++;
-      } else if (statuses.includes('Holiday')) {
-        holidayCount++;
-      } else if (statuses.includes('Absent')) {
-        absentCount++;
+      
+      let dailyStatus = 'Absent';
+      if (statuses.length === 1) {
+        dailyStatus = statuses[0];
+      } else {
+        const hasPresent = statuses.includes('Present');
+        const hasAbsent = statuses.includes('Absent');
+        const hasHalfDay = statuses.includes('Half-Day');
+        const hasLeave = statuses.includes('Leave');
+        const hasHoliday = statuses.includes('Holiday');
+        
+        if (statuses.every(s => s === 'Present')) {
+          dailyStatus = 'Present';
+        } else if (statuses.every(s => s === 'Absent')) {
+          dailyStatus = 'Absent';
+        } else if (statuses.every(s => s === 'Holiday')) {
+          dailyStatus = 'Holiday';
+        } else if (statuses.every(s => s === 'Leave')) {
+          dailyStatus = 'Leave';
+        } else if (statuses.every(s => s === 'Half-Day')) {
+          dailyStatus = 'Half-Day';
+        } else if (hasPresent && hasAbsent) {
+          dailyStatus = 'Half-Day';
+        } else if (hasPresent && hasHalfDay) {
+          dailyStatus = 'Half-Day';
+        } else if (hasPresent && (hasLeave || hasHoliday)) {
+          dailyStatus = 'Half-Day';
+        } else if (hasAbsent && hasHalfDay) {
+          dailyStatus = 'Half-Day';
+        } else if (hasAbsent && (hasHoliday || hasLeave)) {
+          dailyStatus = 'Absent';
+        } else {
+          if (hasPresent) dailyStatus = 'Present';
+          else if (hasHalfDay) dailyStatus = 'Half-Day';
+          else if (hasLeave) dailyStatus = 'Leave';
+          else if (hasHoliday) dailyStatus = 'Holiday';
+          else dailyStatus = 'Absent';
+        }
       }
+      
+      if (dailyStatus === 'Present') presentCount++;
+      else if (dailyStatus === 'Absent') absentCount++;
+      else if (dailyStatus === 'Half-Day') halfDayCount++;
+      else if (dailyStatus === 'Leave') leaveCount++;
+      else if (dailyStatus === 'Holiday') holidayCount++;
     });
     
     res.json({

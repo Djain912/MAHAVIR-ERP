@@ -3254,34 +3254,10 @@ const CollectionDetails = () => {
         // Editable Sales Qty overrides for settlement/short-more calculations
         salesQtyOverrides: {
           picklistSold: salesPicklist,
-          // FIX: Always recompute picklistBillCancel from actual items — never use the stale form field.
-          // This ensures the SALES (QTY) Picklist BC value always matches the real item quantities.
-          picklistBillCancel: (() => {
-            const items = editSourceForm.picklistBillCancelItems || [];
-            return items
-              .filter(item => !/(crate|crt)|\bepc\b|rgb.*bot/i.test(String(item.productName || item.productCode || '')))
-              .reduce((sum, item) => sum + (parseFloat(item.quantity) || 0), 0);
-          })(),
+          picklistBillCancel: salesPicklistBillCancel,
           counterSold: salesCounter,
-          // FIX: Always recompute counterBillCancel from actual items — never use the stale form field.
-          // This ensures the SALES (QTY) Counter BC value always matches the real item quantities.
-          counterBillCancel: (() => {
-            const items = editSourceForm.counterBillCancelItems || [];
-            return items
-              .filter(item => !/(crate|crt)|\bepc\b|rgb.*bot/i.test(String(item.productName || item.productCode || '')))
-              .reduce((sum, item) => sum + (parseFloat(item.quantity) || 0), 0);
-          })(),
-          totalNet: (salesPicklist - (() => {
-            const items = editSourceForm.picklistBillCancelItems || [];
-            return items
-              .filter(item => !/(crate|crt)|\bepc\b|rgb.*bot/i.test(String(item.productName || item.productCode || '')))
-              .reduce((sum, item) => sum + (parseFloat(item.quantity) || 0), 0);
-          })()) + (salesCounter - (() => {
-            const items = editSourceForm.counterBillCancelItems || [];
-            return items
-              .filter(item => !/(crate|crt)|\bepc\b|rgb.*bot/i.test(String(item.productName || item.productCode || '')))
-              .reduce((sum, item) => sum + (parseFloat(item.quantity) || 0), 0);
-          })()),
+          counterBillCancel: salesCounterBillCancel,
+          totalNet: (salesPicklist - salesPicklistBillCancel) + (salesCounter - salesCounterBillCancel),
           updatedAt: new Date()
         }
       };
@@ -7906,7 +7882,15 @@ const CollectionDetails = () => {
                               };
                               const newItems = [...(editSourceForm.picklistBillCancelItems || []), newItem];
                               const total = newItems.reduce((sum, i) => sum + ((i.quantity || 0) * (i.price || 0)), 0);
-                              setEditSourceForm({ ...editSourceForm, picklistBillCancelItems: newItems, picklistBillCancel: total });
+                              const qtyTotal = newItems
+                                .filter(item => !/(crate|crt)|\bepc\b|rgb.*bot/i.test(String(item.productName || item.productCode || '')))
+                                .reduce((sum, item) => sum + (parseFloat(item.quantity) || 0), 0);
+                              setEditSourceForm({
+                                ...editSourceForm,
+                                picklistBillCancelItems: newItems,
+                                picklistBillCancel: total,
+                                salesPicklistBillCancel: qtyTotal
+                              });
                               setProductSearchTerm('');
                               setShowProductDropdown(null);
                             }}
@@ -7945,7 +7929,15 @@ const CollectionDetails = () => {
                                   const numQty = parseFloat(rawQty) || 0;
                                   newItems[idx] = { ...newItems[idx], quantity: rawQty, total: numQty * (parseFloat(item.price) || 0) };
                                   const total = newItems.reduce((sum, i) => sum + (i.total || 0), 0);
-                                  setEditSourceForm({ ...editSourceForm, picklistBillCancelItems: newItems, picklistBillCancel: total });
+                                  const qtyTotal = newItems
+                                    .filter(item => !/(crate|crt)|\bepc\b|rgb.*bot/i.test(String(item.productName || item.productCode || '')))
+                                    .reduce((sum, item) => sum + (parseFloat(item.quantity) || 0), 0);
+                                  setEditSourceForm({
+                                    ...editSourceForm,
+                                    picklistBillCancelItems: newItems,
+                                    picklistBillCancel: total,
+                                    salesPicklistBillCancel: qtyTotal
+                                  });
                                 }}
                                 className="w-full border-0 bg-transparent text-xs text-right"
                               />
@@ -7973,7 +7965,15 @@ const CollectionDetails = () => {
                                 onClick={() => {
                                   const newItems = editSourceForm.picklistBillCancelItems.filter((_, i) => i !== idx);
                                   const total = newItems.reduce((sum, i) => sum + ((i.quantity || 0) * (i.price || 0)), 0);
-                                  setEditSourceForm({ ...editSourceForm, picklistBillCancelItems: newItems, picklistBillCancel: total });
+                                  const qtyTotal = newItems
+                                    .filter(item => !/(crate|crt)|\bepc\b|rgb.*bot/i.test(String(item.productName || item.productCode || '')))
+                                    .reduce((sum, item) => sum + (parseFloat(item.quantity) || 0), 0);
+                                  setEditSourceForm({
+                                    ...editSourceForm,
+                                    picklistBillCancelItems: newItems,
+                                    picklistBillCancel: total,
+                                    salesPicklistBillCancel: qtyTotal
+                                  });
                                 }}
                                 className="text-red-600 hover:text-red-800"
                               >
@@ -8133,7 +8133,15 @@ const CollectionDetails = () => {
                               };
                               const newItems = [...existingItems, newItem];
                               const total = newItems.reduce((sum, i) => sum + ((i.quantity || 0) * (i.price || 0)), 0);
-                              setEditSourceForm({ ...editSourceForm, counterBillCancelItems: newItems, counterSalesBillCancel: total });
+                              const qtyTotal = newItems
+                                .filter(item => !/(crate|crt)|\bepc\b|rgb.*bot/i.test(String(item.productName || item.productCode || '')))
+                                .reduce((sum, item) => sum + (parseFloat(item.quantity) || 0), 0);
+                              setEditSourceForm({
+                                ...editSourceForm,
+                                counterBillCancelItems: newItems,
+                                counterSalesBillCancel: total,
+                                salesCounterBillCancel: qtyTotal
+                              });
                               setProductSearchTerm('');
                               setShowProductDropdown(null);
                             }}
@@ -8172,7 +8180,15 @@ const CollectionDetails = () => {
                                   const numQty = parseFloat(rawQty) || 0;
                                   newItems[idx] = { ...newItems[idx], quantity: rawQty, total: numQty * (parseFloat(item.price) || 0) };
                                   const total = newItems.reduce((sum, i) => sum + (i.total || 0), 0);
-                                  setEditSourceForm({ ...editSourceForm, counterBillCancelItems: newItems, counterSalesBillCancel: total });
+                                  const qtyTotal = newItems
+                                    .filter(item => !/(crate|crt)|\bepc\b|rgb.*bot/i.test(String(item.productName || item.productCode || '')))
+                                    .reduce((sum, item) => sum + (parseFloat(item.quantity) || 0), 0);
+                                  setEditSourceForm({
+                                    ...editSourceForm,
+                                    counterBillCancelItems: newItems,
+                                    counterSalesBillCancel: total,
+                                    salesCounterBillCancel: qtyTotal
+                                  });
                                 }}
                                 className="w-full border-0 bg-transparent text-xs text-right"
                               />
@@ -8200,7 +8216,15 @@ const CollectionDetails = () => {
                                 onClick={() => {
                                   const newItems = editSourceForm.counterBillCancelItems.filter((_, i) => i !== idx);
                                   const total = newItems.reduce((sum, i) => sum + ((i.quantity || 0) * (i.price || 0)), 0);
-                                  setEditSourceForm({ ...editSourceForm, counterBillCancelItems: newItems, counterSalesBillCancel: total });
+                                  const qtyTotal = newItems
+                                    .filter(item => !/(crate|crt)|\bepc\b|rgb.*bot/i.test(String(item.productName || item.productCode || '')))
+                                    .reduce((sum, item) => sum + (parseFloat(item.quantity) || 0), 0);
+                                  setEditSourceForm({
+                                    ...editSourceForm,
+                                    counterBillCancelItems: newItems,
+                                    counterSalesBillCancel: total,
+                                    salesCounterBillCancel: qtyTotal
+                                  });
                                 }}
                                 className="text-red-600 hover:text-red-800"
                               >

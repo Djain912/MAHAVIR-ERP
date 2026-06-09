@@ -298,8 +298,17 @@ salarySlipSchema.statics.generateSlip = async function(employeeId, month, year, 
   let perDaySalary, basicAmount, calculatedCommission;
   
   if (salaryCalcType === 'monthly') {
-    // Loader (monthly): Fixed monthly / days in month
-    perDaySalary = basicSalary / daysInMonth;
+    // Loader (monthly): Fixed monthly / total workable days (excluding Sundays if sundayWorking = false)
+    const sundayWorking = employee.sundayWorking !== false;
+    let totalWorkableDays = daysInMonth;
+    if (!sundayWorking) {
+      let sundaysInMonth = 0;
+      for (let d = 1; d <= daysInMonth; d++) {
+        if (new Date(year, month - 1, d).getDay() === 0) sundaysInMonth++;
+      }
+      totalWorkableDays = daysInMonth - sundaysInMonth;
+    }
+    perDaySalary = basicSalary / totalWorkableDays;
     basicAmount = perDaySalary * workingDays;
     calculatedCommission = 0;
   } else if (salaryCalcType === 'daily') {
@@ -429,11 +438,15 @@ salarySlipSchema.statics.getMonthlyReport = async function(month, year) {
 
 // Instance method to mark as paid
 salarySlipSchema.methods.markAsPaid = async function(paymentMode, paymentReference, paidAmount) {
-  this.paymentStatus = paidAmount >= this.netSalary ? 'Paid' : 'Partially-Paid';
+  // Net amount employee actually needs to receive in cash = netSalary minus any advance already deducted from this slip
+  const advanceAlreadyDeducted = Number(this.deductions?.advanceDeduction || 0);
+  const cashNetDue = Math.max(0, this.netSalary - advanceAlreadyDeducted);
+  const newTotalPaid = (this.paidAmount || 0) + paidAmount;
+  this.paymentStatus = newTotalPaid >= cashNetDue ? 'Paid' : 'Partially-Paid';
   this.paymentDate = new Date();
   this.paymentMode = paymentMode;
   this.paymentReference = paymentReference;
-  this.paidAmount = (this.paidAmount || 0) + paidAmount;
+  this.paidAmount = newTotalPaid;
   this.status = 'Paid';
   
   return await this.save();

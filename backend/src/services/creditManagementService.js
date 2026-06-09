@@ -596,9 +596,26 @@ export const getAllCreditRecords = async (filters = {}) => {
   }
   
   if (filters.search) {
+    // Find all retailers/wholesalers that match the search by name or businessName
+    const [matchingRetailers, matchingWholesalers] = await Promise.all([
+      Retailer.find({ name: { $regex: filters.search, $options: 'i' } }).select('_id').lean(),
+      Wholesaler.find({
+        $or: [
+          { name: { $regex: filters.search, $options: 'i' } },
+          { businessName: { $regex: filters.search, $options: 'i' } }
+        ]
+      }).select('_id').lean()
+    ]);
+
+    const matchingPartyIds = [
+      ...matchingRetailers.map(r => r._id),
+      ...matchingWholesalers.map(w => w._id)
+    ];
+
     query.$or = [
       { partyName: { $regex: filters.search, $options: 'i' } },
-      { partyCode: { $regex: filters.search, $options: 'i' } }
+      { partyCode: { $regex: filters.search, $options: 'i' } },
+      { partyId: { $in: matchingPartyIds } }
     ];
   }
   
@@ -911,7 +928,21 @@ export const getAllCreditRecords = async (filters = {}) => {
     const ledgerQuery = { customerType: { $in: ledgerCustomerTypes } };
     
     if (filters.search) {
-      ledgerQuery.customerName = { $regex: filters.search, $options: 'i' };
+      const [matchingRetIds, matchingWhlIds] = await Promise.all([
+        Retailer.find({ name: { $regex: filters.search, $options: 'i' } }).select('_id').lean(),
+        Wholesaler.find({
+          $or: [
+            { name: { $regex: filters.search, $options: 'i' } },
+            { businessName: { $regex: filters.search, $options: 'i' } }
+          ]
+        }).select('_id').lean()
+      ]);
+      const matchedIds = [...matchingRetIds.map(r => r._id), ...matchingWhlIds.map(w => w._id)];
+
+      ledgerQuery.$or = [
+        { customerName: { $regex: filters.search, $options: 'i' } },
+        { customerId: { $in: matchedIds } }
+      ];
     }
     
     // Get existing partyIds from CreditManagement records to exclude duplicates
@@ -1181,6 +1212,7 @@ export const getAllCreditRecords = async (filters = {}) => {
         partyId: whl._id,
         partyType: 'Wholesaler',
         partyName: whl.name,
+        businessName: whl.businessName || '',
         partyCode: whl.code || whl.wholesalerCode || '',
         contactNumber: whl.phone || '',
         address: whl.address || '',
@@ -1205,7 +1237,8 @@ export const getAllCreditRecords = async (filters = {}) => {
       const searchRegex = new RegExp(escapeRegex(filters.search), 'i');
       const nameMatch = p.partyName && searchRegex.test(p.partyName);
       const codeMatch = p.partyCode && searchRegex.test(p.partyCode);
-      if (!nameMatch && !codeMatch) return false;
+      const businessNameMatch = p.businessName && searchRegex.test(p.businessName);
+      if (!nameMatch && !codeMatch && !businessNameMatch) return false;
     }
     
     // creditStatus filter

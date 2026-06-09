@@ -14,6 +14,7 @@ import {
   markSalaryAsPaid,
   deleteSalarySlip,
   getMonthlySalaryReport,
+  resetSalaryPayment,
   
   // Salary Advance Operations
   createAdvance,
@@ -25,6 +26,7 @@ import {
   returnAdvance,
   getEmployeePendingAdvances,
   deleteAdvance,
+  deleteAdvanceReturn,
   
   // Leave Operations
   createLeave,
@@ -61,6 +63,7 @@ router.get('/slips/:id', getSalarySlipById);
 router.put('/slips/:id', updateSalarySlip);
 router.post('/slips/:id/pay', markSalaryAsPaid);
 router.delete('/slips/:id', deleteSalarySlip);
+router.delete('/slips/:id/payment', resetSalaryPayment);
 router.get('/report/:month/:year', getMonthlySalaryReport);
 
 // ============= SALARY ADVANCE ROUTES =============
@@ -73,6 +76,7 @@ router.post('/advances/:id/reject', rejectAdvance);
 router.post('/advances/:id/return', returnAdvance);
 router.get('/advances/employee/:employeeId/pending', getEmployeePendingAdvances);
 router.delete('/advances/:id', deleteAdvance);
+router.delete('/advances/:id/return/:recoveryId', deleteAdvanceReturn);
 
 // ============= LEAVE ROUTES =============
 router.post('/leaves', createLeave);
