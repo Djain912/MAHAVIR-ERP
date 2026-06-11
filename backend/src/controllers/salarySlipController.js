@@ -217,7 +217,7 @@ export const approveSalarySlip = async (req, res) => {
 export const markAsPaid = async (req, res) => {
   try {
     const { id } = req.params;
-    const { paymentMode, paymentReference, paidAmount } = req.body;
+    const { paymentMode, paymentReference, paidAmount, paymentDate } = req.body;
     
     const salarySlip = await SalarySlip.findById(id);
     
@@ -225,7 +225,7 @@ export const markAsPaid = async (req, res) => {
       return res.status(404).json({ error: 'Salary slip not found' });
     }
     
-    await salarySlip.markAsPaid(paymentMode, paymentReference, parseFloat(paidAmount));
+    await salarySlip.markAsPaid(paymentMode, paymentReference, parseFloat(paidAmount), paymentDate || null);
     
     res.json(salarySlip);
   } catch (error) {

@@ -139,7 +139,17 @@ const salarySlipSchema = new mongoose.Schema({
     type: Number,
     default: 0
   },
-  
+
+  // Individual payment transactions — each payment call adds one entry
+  paymentHistory: [{
+    amount: { type: Number, required: true },
+    paymentMode: { type: String },
+    paymentReference: { type: String },
+    paymentDate: { type: Date },
+    createdAt: { type: Date, default: Date.now },
+    note: { type: String }   // e.g. 'Carry Forward', 'Partial', 'Overpayment'
+  }],
+
   // Remarks
   remarks: {
     type: String,
@@ -437,18 +447,36 @@ salarySlipSchema.statics.getMonthlyReport = async function(month, year) {
 };
 
 // Instance method to mark as paid
-salarySlipSchema.methods.markAsPaid = async function(paymentMode, paymentReference, paidAmount) {
+// Each call creates a SEPARATE entry in paymentHistory — no clubbing.
+salarySlipSchema.methods.markAsPaid = async function(paymentMode, paymentReference, paidAmount, paymentDate) {
   // Net amount employee actually needs to receive in cash = netSalary minus any advance already deducted from this slip
   const advanceAlreadyDeducted = Number(this.deductions?.advanceDeduction || 0);
   const cashNetDue = Math.max(0, this.netSalary - advanceAlreadyDeducted);
   const newTotalPaid = (this.paidAmount || 0) + paidAmount;
+
+  // Determine note for this payment entry
+  let note = '';
+  if (newTotalPaid > cashNetDue) note = 'Overpayment';
+  else if (newTotalPaid < cashNetDue) note = 'Partial';
+
+  // Push individual payment record — each call = one row in history
+  if (!this.paymentHistory) this.paymentHistory = [];
+  this.paymentHistory.push({
+    amount: paidAmount,
+    paymentMode: paymentMode || 'Cash',
+    paymentReference: paymentReference || '',
+    paymentDate: paymentDate ? new Date(paymentDate) : new Date(),
+    createdAt: new Date(),
+    note
+  });
+
   this.paymentStatus = newTotalPaid >= cashNetDue ? 'Paid' : 'Partially-Paid';
-  this.paymentDate = new Date();
+  this.paymentDate = paymentDate ? new Date(paymentDate) : new Date();
   this.paymentMode = paymentMode;
   this.paymentReference = paymentReference;
   this.paidAmount = newTotalPaid;
   this.status = 'Paid';
-  
+
   return await this.save();
 };
 

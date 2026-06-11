@@ -25,6 +25,7 @@ const ROUTE_SALESMAN_MAP = {
   'rs-divakar shetty-ready stock':       'AVDHESH',
   'mahavir enterprise':                  'RAJ',
   'rs-jayanti-ready stock':              'JAYANTILAL PRAJAR',
+  'mgr-surendar yadav-cst':              '',
 };
 
 // All known MGR/Route names for the dropdown (display-case versions)
@@ -42,6 +43,7 @@ const ALL_MGR_OPTIONS = [
   'RS-Divakar Shetty-Ready Stock',
   'Mahavir Enterprise',
   'RS-Jayanti-Ready Stock',
+  'MGR-SURENDAR YADAV-CST',
   'Rajesh',
 ];
 
@@ -110,6 +112,7 @@ const CreditManagement = () => {
     creditStatus: '',
     search: ''
   });
+  const [localSearch, setLocalSearch] = useState('');
   const [partyListPaymentStatusFilter, setPartyListPaymentStatusFilter] = useState(''); // '' | 'outstanding' | 'paid' | 'advance'
   const [selectedRecord, setSelectedRecord] = useState(null);
   const [showTransactionModal, setShowTransactionModal] = useState(false);
@@ -2547,8 +2550,13 @@ const CreditManagement = () => {
             <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Search</label>
             <input
               type="text"
-              value={filters.search}
-              onChange={(e) => setFilters({ ...filters, search: e.target.value })}
+              value={localSearch}
+              onChange={(e) => setLocalSearch(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  setFilters(prev => ({ ...prev, search: localSearch }));
+                }
+              }}
               placeholder="Search by outlet name..."
               className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-indigo-500"
             />
@@ -2581,15 +2589,24 @@ const CreditManagement = () => {
           </div>
           <div>
             <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Action</label>
-            <button
-              onClick={() => {
-                setFilters({ partyType: '', creditStatus: '', search: '' });
-                setPartyListPaymentStatusFilter('');
-              }}
-              className="w-full px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-600 hover:bg-slate-50 shadow-sm"
-            >
-              Clear
-            </button>
+            <div className="flex gap-1">
+              <button
+                onClick={() => setFilters(prev => ({ ...prev, search: localSearch }))}
+                className="w-1/2 px-2 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold shadow-sm"
+              >
+                Search
+              </button>
+              <button
+                onClick={() => {
+                  setLocalSearch('');
+                  setFilters({ partyType: '', creditStatus: '', search: '' });
+                  setPartyListPaymentStatusFilter('');
+                }}
+                className="w-1/2 px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-600 hover:bg-slate-50 shadow-sm"
+              >
+                Clear
+              </button>
+            </div>
           </div>
         </div>
       </div>

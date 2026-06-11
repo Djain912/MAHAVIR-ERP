@@ -6,6 +6,10 @@
 import dotenv from 'dotenv';
 import mongoose from 'mongoose';
 import Loader from './src/models/Loader.js';
+import dns from 'dns';
+
+// Configure DNS resolvers for Atlas SRV lookup
+dns.setServers(['8.8.8.8', '1.1.1.1']);
 
 // Load environment variables
 dotenv.config();

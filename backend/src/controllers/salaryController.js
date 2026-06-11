@@ -798,7 +798,7 @@ export const updateSalarySlip = async (req, res) => {
  */
 export const markSalaryAsPaid = async (req, res) => {
   try {
-    const { paymentMode, paymentReference, paidAmount, cashDenominations } = req.body;
+    const { paymentMode, paymentReference, paidAmount, cashDenominations, paymentDate } = req.body;
     
     if (!paymentMode || !paidAmount) {
       return res.status(400).json({
@@ -846,7 +846,7 @@ export const markSalaryAsPaid = async (req, res) => {
       userId: req.user?._id || req.user?.id
     });
 
-    await salarySlip.markAsPaid(paymentMode, paymentReference, amount);
+    await salarySlip.markAsPaid(paymentMode, paymentReference, amount, paymentDate || null);
     
     // Update advance recovery records
     if (salarySlip.advancePayments && salarySlip.advancePayments.length > 0) {
@@ -2040,15 +2040,13 @@ export const calculateAllSalaries = async (req, res) => {
     const slipMap = {};
     existingSlips.forEach(s => { slipMap[s.employeeId.toString()] = s; });
 
-    // Carry-forward: ONLY pick up slips from the IMMEDIATELY preceding month
+    // Carry-forward: pick up ALL slips from previous months
     // that were explicitly carry-forwarded (remarks === CARRY_FORWARD_REMARK).
-    // Partially-paid slips that were NOT explicitly carry-forwarded must NOT
-    // bleed into the next month's carry-forward column.
-    const prevMonth = m === 1 ? 12 : m - 1;
-    const prevYear = m === 1 ? y - 1 : y;
     const priorSlips = await SalarySlip.find({
-      month: prevMonth,
-      year: prevYear,
+      $or: [
+        { year: { $lt: y } },
+        { year: y, month: { $lt: m } }
+      ],
       remarks: CARRY_FORWARD_REMARK
     }).lean();
     const carryForwardMap = {};
@@ -2388,7 +2386,7 @@ export const calculateAllSalaries = async (req, res) => {
  */
 export const markSalaryPaid = async (req, res) => {
   try {
-    const { employeeId, employeeType, month, year, paymentMode, paymentReference, paidAmount, deductAdvance, advanceId, advanceDeductionAmount, cashDenominations, carryForwardOnly, salarySnapshot } = req.body;
+    const { employeeId, employeeType, month, year, paymentMode, paymentReference, paidAmount, deductAdvance, advanceId, advanceDeductionAmount, cashDenominations, carryForwardOnly, salarySnapshot, paymentDate } = req.body;
 
     if (!employeeId || !month || !year) {
       return res.status(400).json({ success: false, message: 'employeeId, month, year required' });
@@ -2400,6 +2398,8 @@ export const markSalaryPaid = async (req, res) => {
 
     // Find existing slip first (avoids 6 unnecessary queries from generateSlip)
     let slip = await SalarySlip.findOne({ employeeId, month: m, year: y });
+    console.log('[DEBUG markSalaryPaid] Request:', { employeeId, month: m, year: y, paidAmount });
+    console.log('[DEBUG markSalaryPaid] Found slip:', slip ? { _id: slip._id, month: slip.month, year: slip.year, paidAmount: slip.paidAmount, paymentStatus: slip.paymentStatus, remarks: slip.remarks } : null);
     
     if (!slip) {
       if (salarySnapshot && Number(salarySnapshot.netSalary || 0) > 0) {
@@ -2412,6 +2412,8 @@ export const markSalaryPaid = async (req, res) => {
           snapshot: salarySnapshot
         });
         await slip.save();
+        console.log('[DEBUG markSalaryPaid] Created new slip:', { _id: slip._id, month: slip.month, year: slip.year });
+
       } else {
         // Fallback for flows that don't send settlement data
         const employee = empType === 'Loader'
@@ -2550,47 +2552,8 @@ export const markSalaryPaid = async (req, res) => {
       userId: req.user?._id || req.user?.id
     });
 
-    // Allocate payment across previous unpaid months + current month
-    const previousUnpaidSlips = await SalarySlip.find({
-      employeeId,
-      employeeType: empType,
-      $or: [
-        { year: { $lt: y } },
-        { year: y, month: { $lt: m } }
-      ],
-      paymentStatus: { $ne: 'Paid' },
-      remarks: CARRY_FORWARD_REMARK
-    }).sort({ year: 1, month: 1 });
-
-    const slipsToSettle = [...previousUnpaidSlips, slip];
-    let remainingPayment = amount;
-    const paymentAllocations = [];
-
-    for (const targetSlip of slipsToSettle) {
-      if (remainingPayment <= 0) break;
-
-      const alreadyPaid = targetSlip.paidAmount || 0;
-      // Cash due for this slip = netSalary minus advance already deducted from it
-      const advanceOnSlip = Number(targetSlip.deductions?.advanceDeduction || 0);
-      const cashDue = Math.max(0, (targetSlip.netSalary || 0) - advanceOnSlip);
-      const pendingForSlip = Math.max(0, cashDue - alreadyPaid);
-      if (pendingForSlip <= 0) continue;
-
-      const payForThisSlip = Math.min(remainingPayment, pendingForSlip);
-      if (alreadyPaid + payForThisSlip >= cashDue) {
-        targetSlip.remarks = undefined;
-      }
-      await targetSlip.markAsPaid(paymentMode || 'Cash', paymentReference || '', payForThisSlip);
-
-      paymentAllocations.push({
-        salarySlipId: targetSlip._id,
-        month: targetSlip.month,
-        year: targetSlip.year,
-        amount: payForThisSlip
-      });
-
-      remainingPayment -= payForThisSlip;
-    }
+    // Directly mark current slip as paid — each call adds one entry to paymentHistory
+    await slip.markAsPaid(paymentMode || 'Cash', paymentReference || '', amount, paymentDate || null);
 
     res.status(200).json({
       success: true,
@@ -2598,8 +2561,13 @@ export const markSalaryPaid = async (req, res) => {
       data: {
         slip,
         advanceDeducted,
-        paymentAllocations,
-        unallocatedAmount: remainingPayment
+        paymentAllocations: [{
+          salarySlipId: slip._id,
+          month: slip.month,
+          year: slip.year,
+          amount
+        }],
+        unallocatedAmount: 0
       }
     });
   } catch (error) {

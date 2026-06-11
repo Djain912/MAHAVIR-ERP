@@ -1,7 +1,7 @@
 /**
  * Salary Management — Redesigned
  * Auto-calculates ALL employee salaries, admin only marks paid/unpaid
- * Tabs: Salary Overview | Advance Payments
+ * Tabs: Salary Overview | Settlement & Logs
  */
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
@@ -11,7 +11,7 @@ import {
   FaFilter, FaRupeeSign, FaExclamationTriangle, FaHandHoldingUsd,
   FaInfoCircle, FaSort, FaSortUp, FaSortDown, FaEye, FaFileAlt, FaTrash
 } from 'react-icons/fa';
-import { calculateAllSalaries, markSalaryPaid, createAdvance, getAllAdvances, getAllSalarySlips, approveAdvance, rejectAdvance, deleteAdvance, returnAdvance, resetSalaryPayment, deleteAdvanceReturn } from '../services/salaryService';
+import { calculateAllSalaries, markSalaryPaid, getAllSalarySlips, resetSalaryPayment } from '../services/salaryService';
 import { getAvailableDenominations } from '../services/expenseService';
 
 const DENOMINATION_FIELDS = [
@@ -35,16 +35,7 @@ const EMPTY_CASH_DENOMINATIONS = {
   coins: 0
 };
 
-const isAdvanceApplicableForPeriod = (advance, month, year) => {
-  if (!advance?.advanceDate) return true;
 
-  const advanceDate = new Date(advance.advanceDate);
-  if (Number.isNaN(advanceDate.getTime())) return true;
-
-  if (advanceDate.getFullYear() < year) return true;
-  if (advanceDate.getFullYear() > year) return false;
-  return (advanceDate.getMonth() + 1) <= month;
-};
 
 const SalaryManagement = () => {
   const now = new Date();
@@ -58,36 +49,18 @@ const SalaryManagement = () => {
   const [expandedRow, setExpandedRow] = useState(null);
   const [sortConfig, setSortConfig] = useState({ key: null, direction: 'asc' });
 
-  // Advance state
-  const [advances, setAdvances] = useState([]);
-  const [allAdvancesHistory, setAllAdvancesHistory] = useState([]);
-  const [advLoading, setAdvLoading] = useState(false);
+  // Salary history state
   const [ledgerLoading, setLedgerLoading] = useState(false);
   const [salarySlipsHistory, setSalarySlipsHistory] = useState([]);
-  const [advanceOutstandingByEmployee, setAdvanceOutstandingByEmployee] = useState({});
   const [carryForwardSalaryByEmployee, setCarryForwardSalaryByEmployee] = useState({});
-  const [showAdvanceForm, setShowAdvanceForm] = useState(false);
-  const [advanceForm, setAdvanceForm] = useState({ employeeId: '', employeeType: 'Driver', amount: '', reason: '', paymentMethod: 'Cash', paymentReference: '', advanceDate: new Date().toLocaleDateString('en-CA') });
-  const [advanceCashDenominations, setAdvanceCashDenominations] = useState(EMPTY_CASH_DENOMINATIONS);
-  const [returnAdvanceModal, setReturnAdvanceModal] = useState(null);
-  const [returnAdvanceForm, setReturnAdvanceForm] = useState({
-    amount: '',
-    reason: '',
-    paymentMode: 'Cash',
-    paymentReference: '',
-    returnDate: new Date().toLocaleDateString('en-CA')
-  });
-  const [returnAdvanceCashDenominations, setReturnAdvanceCashDenominations] = useState(EMPTY_CASH_DENOMINATIONS);
 
   // Pay modal
   const [payModal, setPayModal] = useState(null);
-  const [payForm, setPayForm] = useState({ paymentMode: 'Cash', paymentReference: '', deductAdvance: false, advanceDeductionAmount: 0, payDate: new Date().toLocaleDateString('en-CA'), partialAmount: '' });
+  const [payForm, setPayForm] = useState({ paymentMode: 'Cash', paymentReference: '', payDate: new Date().toLocaleDateString('en-CA'), partialAmount: '' });
   const [salaryCashDenominations, setSalaryCashDenominations] = useState(EMPTY_CASH_DENOMINATIONS);
   const [availableSalaryCash, setAvailableSalaryCash] = useState(EMPTY_CASH_DENOMINATIONS);
   const [cashAvailabilityLoading, setCashAvailabilityLoading] = useState(false);
-  const [showPaymentModal, setShowPaymentModal] = useState(false);
-  const [showSlipModal, setShowSlipModal] = useState(false);
-  const [advSubTab, setAdvSubTab] = useState('settlement'); // 'settlement' | 'advances' | 'payment-log'
+  const [advSubTab, setAdvSubTab] = useState('settlement'); // 'settlement' | 'payment-log'
   const [logMonthFilter, setLogMonthFilter] = useState('Default');
   const [logEmployeeFilter, setLogEmployeeFilter] = useState('All');
   // Employee summary modal
@@ -111,65 +84,20 @@ const SalaryManagement = () => {
     }
   }, [month, year]);
 
-  // Load advances
-  const loadAdvances = useCallback(async () => {
-    setAdvLoading(true);
-    try {
-      const data = await getAllAdvances({ month, year });
-      setAdvances(Array.isArray(data) ? data : data?.advances || []);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setAdvLoading(false);
-    }
-  }, [month, year]);
-
-  const loadAdvanceLedgerData = useCallback(async () => {
+  const loadLedgerData = useCallback(async () => {
     setLedgerLoading(true);
     try {
-      const [allAdvancesData, allSlipsData] = await Promise.all([
-        getAllAdvances({}),
-        getAllSalarySlips({})
-      ]);
-
-      const allAdvancesList = Array.isArray(allAdvancesData) ? allAdvancesData : allAdvancesData?.advances || [];
+      const allSlipsData = await getAllSalarySlips({});
       const allSlipsList = Array.isArray(allSlipsData) ? allSlipsData : allSlipsData?.slips || [];
       setSalarySlipsHistory(allSlipsList);
-      setAllAdvancesHistory(allAdvancesList);
-
-      const pendingAdvanceMap = {};
-      allAdvancesList.forEach((advance) => {
-        if (!isAdvanceApplicableForPeriod(advance, month, year)) return;
-        const remainingAmount = Number(advance?.recovery?.remainingAmount ?? advance?.amount ?? 0);
-        if (remainingAmount <= 0) return;
-        if (!['Approved', 'Recovering'].includes(advance?.status)) return;
-
-        const employeeId = String(advance?.employeeId?._id || advance?.employeeId || '');
-        if (!employeeId) return;
-
-        if (!pendingAdvanceMap[employeeId]) {
-          pendingAdvanceMap[employeeId] = {
-            total: 0,
-            firstAdvanceId: advance?._id,
-            latestReason: advance?.reason || '',
-            latestDate: advance?.advanceDate || null
-          };
-        }
-        pendingAdvanceMap[employeeId].total += remainingAmount;
-      });
-      setAdvanceOutstandingByEmployee(pendingAdvanceMap);
 
       // Carry-forward: ONLY slips from the IMMEDIATELY preceding month
       // that were explicitly carry-forwarded (remarks === '__CARRY_FORWARD__').
-      // Partially-paid slips that are NOT explicitly carry-forwarded must NOT
-      // bleed into the next month's carry-forward column.
-      const prevMonth = month === 1 ? 12 : month - 1;
-      const prevYear = month === 1 ? year - 1 : year;
       const carryForwardMap = {};
       allSlipsList.forEach((slip) => {
         const slipMonth = Number(slip?.month || 0);
         const slipYear = Number(slip?.year || 0);
-        if (slipMonth !== prevMonth || slipYear !== prevYear) return;
+        if (slipYear > year || (slipYear === year && slipMonth >= month)) return;
         if (slip?.remarks !== '__CARRY_FORWARD__') return;
 
         const pendingForSlip = Math.max(0, Number(slip?.netSalary || 0) - Number(slip?.paidAmount || 0));
@@ -189,12 +117,9 @@ const SalaryManagement = () => {
   }, [month, year]);
 
   useEffect(() => {
-    if (activeTab === 'salary') {
-      loadSalaries();
-    } else {
-      loadSalaries();
-      loadAdvances();
-      loadAdvanceLedgerData();
+    loadSalaries();
+    if (activeTab === 'advances') {
+      loadLedgerData();
     }
   }, [activeTab, month, year]);
 
@@ -258,13 +183,10 @@ const SalaryManagement = () => {
     return filteredEmployees.map((emp) => {
       const employeeId = String(emp.employeeId);
       // carryForwardSalary: take max of what backend computed and what ledger computed
-      // (they should now agree since both only look at prev-month carry-forward slips)
       const carryForwardSalary = Math.max(
         Number(emp.carryForwardSalary || 0),
         Number(carryForwardSalaryByEmployee[employeeId] || 0)
       );
-      const pendingAdvanceMeta = advanceOutstandingByEmployee[employeeId] || null;
-      const pendingAdvanceAmount = Number(pendingAdvanceMeta?.total || 0);
       const currentMonthAmount = Number(getDisplayNet(emp) || 0);
       // Settlement base = carry-forward from last month + this month's net salary
       const settlementBaseAmount = carryForwardSalary + currentMonthAmount;
@@ -275,21 +197,16 @@ const SalaryManagement = () => {
         Number(s.year) === year
       );
       // isCarriedForward: the CURRENT month's slip was carry-forwarded
-      // (i.e. admin clicked 'Carry Forward' for this month's slip)
       const isCarriedForward = currentSlip?.remarks === '__CARRY_FORWARD__';
       // How much of the current-month slip is already carry-forwarded (pending, not paid)
-      // This amount is NOT yet paid so should NOT be in totalPayable for this month
       const currentSlipCarriedAmt = isCarriedForward
         ? Math.max(0, Number(currentSlip.netSalary || 0) - Number(currentSlip.paidAmount || 0))
         : 0;
-      // Advance recovered this month from current slip
-      const advancePaidThisMonth = Number(currentSlip?.deductions?.advanceDeduction || 0);
-      // totalPayable = base - advance pending - advance already deducted from this slip - already paid this month - carry-forwarded portion
-      // advancePaidThisMonth: the advance already recovered from this slip must reduce payable (it is no longer in pendingAdvanceAmount
-      // because the advance record was decremented, but no cash was actually paid — so paidAmount doesn't cover it either)
-      const totalPayable = settlementBaseAmount - pendingAdvanceAmount - advancePaidThisMonth - Number(emp.paidAmount || 0) - currentSlipCarriedAmt;
-      
-      const salaryPending = Math.max(0, settlementBaseAmount - advancePaidThisMonth - Number(emp.paidAmount || 0) - currentSlipCarriedAmt);
+      // totalPayable = base - already paid this month - carry-forwarded portion
+      // Can go negative if overpaid (credit for next period)
+      const totalPayable = settlementBaseAmount - Number(emp.paidAmount || 0) - currentSlipCarriedAmt;
+      const salaryPaid = Number(emp.paidAmount || 0);
+      const salaryPending = Math.max(0, totalPayable);
 
       return {
         ...emp,
@@ -297,19 +214,13 @@ const SalaryManagement = () => {
         currentMonthNet: currentMonthAmount,
         settlementBaseAmount,
         totalPayable,
+        salaryPaid,
         salaryPending,
         carryForwarded: isCarriedForward,
         carriedForwardAmount: currentSlipCarriedAmt,
-        advancePaidThisMonth,
-        pendingAdvance: pendingAdvanceAmount > 0 ? {
-          _id: pendingAdvanceMeta?.firstAdvanceId,
-          remainingAmount: pendingAdvanceAmount,
-          reason: pendingAdvanceMeta?.latestReason,
-          advanceDate: pendingAdvanceMeta?.latestDate
-        } : null
       };
     });
-  }, [filteredEmployees, carryForwardSalaryByEmployee, advanceOutstandingByEmployee, salarySlipsHistory, month, year]);
+  }, [filteredEmployees, carryForwardSalaryByEmployee, salarySlipsHistory, month, year]);
 
   const getSalaryCashDenominationTotal = (denominations) => {
     const notesTotal = DENOMINATION_FIELDS.reduce((sum, field) => {
@@ -329,8 +240,6 @@ const SalaryManagement = () => {
     setPayForm({
       paymentMode: 'Cash',
       paymentReference: '',
-      deductAdvance: Boolean(row.pendingAdvance?.remainingAmount),
-      advanceDeductionAmount: Number(row.pendingAdvance?.remainingAmount || 0),
       payDate: todayStr,
       partialAmount: '' // empty = pay full amount
     });
@@ -344,13 +253,8 @@ const SalaryManagement = () => {
     const empSlips = salarySlipsHistory
       .filter(s => String(s.employeeId?._id || s.employeeId) === empId)
       .sort((a, b) => (a.year !== b.year ? a.year - b.year : a.month - b.month));
-    // All advances for this employee
-    const empAdvances = allAdvancesHistory.filter(a => {
-      const aId = String(a.employeeId?._id || a.employeeId);
-      return aId === empId;
-    });
     setEmpSummaryMonthFilter('all');
-    setEmployeeSummaryModal({ row, empSlips, empAdvances });
+    setEmployeeSummaryModal({ row, empSlips });
   };
 
   const loadSalaryCashAvailability = useCallback(async (date = null) => {
@@ -374,31 +278,20 @@ const SalaryManagement = () => {
     }
   }, []);
 
-  useEffect(() => {
-    if (showAdvanceForm && advanceForm.paymentMethod === 'Cash') {
-      loadSalaryCashAvailability();
-    }
-  }, [showAdvanceForm, advanceForm.paymentMethod, loadSalaryCashAvailability]);
 
-  // Mark as paid
+
+  // Mark as paid — supports any amount (overpayment = negative future payable)
   const handleMarkPaid = async (emp) => {
     try {
       const settlementBaseAmount = Number(emp.settlementBaseAmount ?? getDisplayNet(emp) ?? 0);
-      const advanceDeductionAmount = payForm.deductAdvance && emp.pendingAdvance
-        ? Math.min(
-            settlementBaseAmount,
-            Number(emp.pendingAdvance.remainingAmount || 0),
-            Math.max(0, Number(payForm.advanceDeductionAmount || 0)) || Number(emp.pendingAdvance.remainingAmount || 0)
-          )
-        : 0;
+      const alreadyPaid = Number(emp.paidAmount || 0);
+      const alreadyCarried = Number(emp.carriedForwardAmount || 0);
+      const remaining = settlementBaseAmount - alreadyPaid - alreadyCarried;
 
-      const netAfterAdvance = payForm.deductAdvance && emp.pendingAdvance
-        ? Math.max(0, settlementBaseAmount - advanceDeductionAmount - Number(emp.paidAmount || 0) - Number(emp.carriedForwardAmount || 0))
-        : Math.max(0, settlementBaseAmount - Number(emp.paidAmount || 0) - Number(emp.carriedForwardAmount || 0));
-
-      // Partial payment: if admin typed a custom amount, use it; otherwise pay the full net
+      // Partial payment: if admin typed a custom amount, use it; otherwise pay the full remaining
       const partialAmt = parseFloat(payForm.partialAmount || 0);
-      const finalPayAmount = partialAmt > 0 && partialAmt < netAfterAdvance ? partialAmt : netAfterAdvance;
+      // Allow any positive amount (even > remaining — it becomes an overpayment / credit)
+      const finalPayAmount = partialAmt > 0 ? partialAmt : Math.max(0, remaining);
 
       if (finalPayAmount <= 0) {
         showToast('Payment amount must be greater than 0', 'error');
@@ -434,18 +327,14 @@ const SalaryManagement = () => {
         paymentReference: payForm.paymentReference,
         paymentDate: payForm.payDate,
         paidAmount: finalPayAmount,
-        advanceDeductionAmount,
         cashDenominations: payForm.paymentMode === 'Cash' ? salaryCashDenominations : undefined,
-        deductAdvance: payForm.deductAdvance,
-        advanceId: payForm.deductAdvance ? emp.pendingAdvance?._id : undefined
       });
       showToast(`${emp.employeeName} — ${fmt(finalPayAmount)} marked as paid`);
       setPayModal(null);
-      setPayForm({ paymentMode: 'Cash', paymentReference: '', deductAdvance: false, advanceDeductionAmount: 0, payDate: new Date().toLocaleDateString('en-CA'), partialAmount: '' });
+      setPayForm({ paymentMode: 'Cash', paymentReference: '', payDate: new Date().toLocaleDateString('en-CA'), partialAmount: '' });
       setSalaryCashDenominations(EMPTY_CASH_DENOMINATIONS);
       loadSalaries();
-      loadAdvances();
-      loadAdvanceLedgerData();
+      loadLedgerData();
     } catch (err) {
       showToast(err.message || 'Failed to mark as paid', 'error');
     }
@@ -456,21 +345,10 @@ const SalaryManagement = () => {
     if (!window.confirm(confirmMsg)) return;
 
     try {
-      if (entry.type === 'salary') {
-        await resetSalaryPayment(entry.id);
-        showToast('Salary payment deleted and reverted successfully');
-      } else if (entry.type === 'advance') {
-        await deleteAdvance(entry.id);
-        showToast('Advance deleted and reverted successfully');
-      } else if (entry.type === 'return') {
-        await deleteAdvanceReturn(entry.advanceId, entry.id);
-        showToast('Advance return transaction deleted and reverted successfully');
-      }
-      
-      // Reload everything
+      await resetSalaryPayment(entry.id);
+      showToast('Salary payment deleted and reverted successfully');
       loadSalaries();
-      loadAdvances();
-      loadAdvanceLedgerData();
+      loadLedgerData();
     } catch (err) {
       console.error(err);
       showToast(err.response?.data?.message || err.message || 'Failed to delete payment entry', 'error');
@@ -479,15 +357,6 @@ const SalaryManagement = () => {
 
   const handleCarryForward = async (emp) => {
     try {
-      const settlementBaseAmount = Number(emp.settlementBaseAmount ?? getDisplayNet(emp) ?? 0);
-      const advanceDeductionAmount = payForm.deductAdvance && emp.pendingAdvance
-        ? Math.min(
-            settlementBaseAmount,
-            Number(emp.pendingAdvance.remainingAmount || 0),
-            Math.max(0, Number(payForm.advanceDeductionAmount || 0)) || Number(emp.pendingAdvance.remainingAmount || 0)
-          )
-        : 0;
-
       await markSalaryPaid({
         employeeId: emp.employeeId,
         employeeType: emp.employeeType,
@@ -506,224 +375,106 @@ const SalaryManagement = () => {
           totalDeductions: emp.totalDeductions,
           netSalary: getDisplayNet(emp)
         },
-        deductAdvance: payForm.deductAdvance,
-        advanceId: payForm.deductAdvance ? emp.pendingAdvance?._id : undefined,
-        advanceDeductionAmount,
         carryForwardOnly: true
       });
 
       showToast(`${emp.employeeName} salary moved to carry forward`);
       setPayModal(null);
-      setPayForm({ paymentMode: 'Cash', paymentReference: '', deductAdvance: false, advanceDeductionAmount: 0, payDate: new Date().toLocaleDateString('en-CA'), partialAmount: '' });
+      setPayForm({ paymentMode: 'Cash', paymentReference: '', payDate: new Date().toLocaleDateString('en-CA'), partialAmount: '' });
       setSalaryCashDenominations(EMPTY_CASH_DENOMINATIONS);
       loadSalaries();
-      loadAdvances();
-      loadAdvanceLedgerData();
+      loadLedgerData();
     } catch (err) {
       showToast(err.message || 'Failed to carry forward salary', 'error');
     }
   };
 
-  // Create advance
-  const handleCreateAdvance = async () => {
-    try {
-      if (!advanceForm.employeeId || !advanceForm.amount || !advanceForm.reason) {
-        showToast('Fill all required fields', 'error');
-        return;
-      }
-
-      const amountValue = Math.max(0, parseFloat(advanceForm.amount) || 0);
-      if (amountValue <= 0) {
-        showToast('Enter a valid amount', 'error');
-        return;
-      }
-
-      if (advanceForm.paymentMethod === 'Cash') {
-        const denominationTotal = getSalaryCashDenominationTotal(advanceCashDenominations);
-        if (Math.round(denominationTotal) !== Math.round(amountValue)) {
-          showToast(`Cash denominations total ${fmt(denominationTotal)} must match advance amount ${fmt(amountValue)}`, 'error');
-          return;
-        }
-      }
-
-      await createAdvance({
-        employeeId: advanceForm.employeeId,
-        employeeType: advanceForm.employeeType,
-        amount: amountValue,
-        reason: advanceForm.reason,
-        paymentMethod: advanceForm.paymentMethod,
-        paymentReference: advanceForm.paymentReference,
-        cashDenominations: advanceForm.paymentMethod === 'Cash' ? advanceCashDenominations : undefined,
-        disburseNow: true,
-        advanceDate: advanceForm.advanceDate ? new Date(advanceForm.advanceDate) : new Date()
-      });
-      showToast('Advance created');
-      setShowAdvanceForm(false);
-      setAdvanceForm({ employeeId: '', employeeType: 'Driver', amount: '', reason: '', paymentMethod: 'Cash', paymentReference: '', advanceDate: new Date().toLocaleDateString('en-CA') });
-      setAdvanceCashDenominations(EMPTY_CASH_DENOMINATIONS);
-      loadAdvances();
-    } catch (err) {
-      showToast(err.message || 'Failed to create advance', 'error');
-    }
-  };
-
-  const openReturnAdvanceModal = (advance) => {
-    const remainingAmount = Number(advance?.recovery?.remainingAmount ?? advance?.amount ?? 0);
-    if (remainingAmount <= 0) {
-      showToast('This advance is already recovered', 'error');
-      return;
-    }
-
-    setReturnAdvanceModal(advance);
-    setReturnAdvanceForm({
-      amount: String(Math.round(remainingAmount)),
-      reason: '',
-      paymentMode: 'Cash',
-      paymentReference: '',
-      returnDate: new Date().toLocaleDateString('en-CA')
-    });
-    setReturnAdvanceCashDenominations(EMPTY_CASH_DENOMINATIONS);
-  };
-
-  const handleSubmitAdvanceReturn = async () => {
-    try {
-      if (!returnAdvanceModal?._id) {
-        showToast('No advance selected', 'error');
-        return;
-      }
-
-      const remainingAmount = Number(returnAdvanceModal?.recovery?.remainingAmount ?? returnAdvanceModal?.amount ?? 0);
-      const amountValue = Math.max(0, Number(returnAdvanceForm.amount || 0));
-
-      if (amountValue <= 0) {
-        showToast('Enter a valid return amount', 'error');
-        return;
-      }
-
-      if (amountValue > remainingAmount) {
-        showToast(`Return amount cannot exceed remaining ${fmt(remainingAmount)}`, 'error');
-        return;
-      }
-
-      if (!returnAdvanceForm.reason?.trim()) {
-        showToast('Reason is required', 'error');
-        return;
-      }
-
-      if (returnAdvanceForm.paymentMode === 'Cash') {
-        const denominationTotal = getSalaryCashDenominationTotal(returnAdvanceCashDenominations);
-        if (Math.round(denominationTotal) !== Math.round(amountValue)) {
-          showToast(`Cash denominations total ${fmt(denominationTotal)} must match return amount ${fmt(amountValue)}`, 'error');
-          return;
-        }
-      }
-
-      await returnAdvance(returnAdvanceModal._id, {
-        amount: amountValue,
-        reason: returnAdvanceForm.reason.trim(),
-        paymentMode: returnAdvanceForm.paymentMode,
-        paymentReference: returnAdvanceForm.paymentReference,
-        returnDate: returnAdvanceForm.returnDate,
-        cashDenominations: returnAdvanceForm.paymentMode === 'Cash' ? returnAdvanceCashDenominations : undefined
-      });
-
-      showToast('Advance return recorded');
-      setReturnAdvanceModal(null);
-      setReturnAdvanceForm({ amount: '', reason: '', paymentMode: 'Cash', paymentReference: '', returnDate: new Date().toLocaleDateString('en-CA') });
-      setReturnAdvanceCashDenominations(EMPTY_CASH_DENOMINATIONS);
-      loadAdvances();
-      loadAdvanceLedgerData();
-    } catch (err) {
-      showToast(err.response?.data?.message || err.message || 'Failed to return advance', 'error');
-    }
-  };
-
   const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-  // Unified payment log: salary payments + advances given + advance returns (entire history, filtered dynamically in UI)
+  // Payment log: EACH entry in slip.paymentHistory = ONE separate log row (with its own timestamp)
   const paymentLogEntries = useMemo(() => {
     const entries = [];
 
-    // Salary slip payments
     (salarySlipsHistory || []).forEach(slip => {
-      if (Number(slip.paidAmount || 0) <= 0) return;
       const slipM = Number(slip?.month);
       const slipY = Number(slip?.year);
-      const advDeducted = Number(slip.deductions?.advanceDeduction || 0);
-      const remainingPending = Math.max(0, slip.netSalary - slip.paidAmount);
-      entries.push({
-        type: 'salary',
-        label: 'Salary Paid',
-        date: slip.paymentDate || slip.updatedAt || slip.createdAt,
-        employeeName: slip.employeeName || slip.employeeId?.name || String(slip.employeeId || '-'),
-        employeeType: slip.employeeType,
-        amount: Number(slip.paidAmount),
-        mode: slip.paymentMode || '-',
-        reference: slip.paymentReference || '-',
-        settlementMonth: slipM,
-        settlementYear: slipY,
-        settlementPeriod: `${monthNames[slipM - 1]} ${slipY}`,
-        description: `${monthNames[slipM - 1]} ${slipY} salary`,
-        details: `Net Salary: ${fmt(slip.netSalary + advDeducted)} | Adv. Deducted: ${fmt(advDeducted)} | Paid: ${fmt(slip.paidAmount)} | Pending: ${fmt(remainingPending)}`,
-        color: 'green',
-        id: String(slip._id)
-      });
-    });
+      const slipPeriod = `${monthNames[slipM - 1]} ${slipY}`;
+      const empName = slip.employeeName || slip.employeeId?.name || String(slip.employeeId || '-');
 
-    // Advances given + their returns
-    (allAdvancesHistory || []).forEach(adv => {
-      const advDate = new Date(adv.advanceDate);
-      const advM = advDate.getMonth() + 1;
-      const advY = advDate.getFullYear();
-
-      entries.push({
-        type: 'advance',
-        label: 'Advance Given',
-        date: adv.advanceDate,
-        employeeName: adv.employeeId?.name || 'Unknown',
-        employeeType: adv.employeeType,
-        amount: Number(adv.amount || 0),
-        mode: adv.paymentMethod || '-',
-        reference: adv.paymentReference || '-',
-        settlementMonth: advM,
-        settlementYear: advY,
-        settlementPeriod: `${monthNames[advM - 1]} ${advY}`,
-        description: adv.reason || 'Advance',
-        details: `Total: ${fmt(adv.amount)} | Recovered: ${fmt(adv.recovery?.totalRecovered || 0)} | Outstanding: ${fmt(adv.recovery?.remainingAmount || 0)}`,
-        color: 'blue',
-        id: String(adv._id)
-      });
-
-      // Advance returns (recovery transactions)
-      const recoveryTxns = adv.recovery?.recoveredMonths || adv.recovery?.transactions || adv.recovery?.history || adv.recoveries || [];
-      recoveryTxns.forEach((tx, txIdx) => {
-        if (!tx.returnDate && !tx.date && !tx.recoveredAt) return;
-        const txDate = new Date(tx.returnDate || tx.date || tx.recoveredAt);
-        const txM = txDate.getMonth() + 1;
-        const txY = txDate.getFullYear();
-        entries.push({
-          type: 'return',
-          label: 'Advance Returned',
-          date: tx.returnDate || tx.date || tx.recoveredAt,
-          employeeName: adv.employeeId?.name || 'Unknown',
-          employeeType: adv.employeeType,
-          amount: Number(tx.amount || 0),
-          mode: tx.paymentMode || '-',
-          reference: tx.paymentReference || tx.reason || '-',
-          settlementMonth: txM,
-          settlementYear: txY,
-          settlementPeriod: `${monthNames[txM - 1]} ${txY}`,
-          description: tx.reason || `Advance return`,
-          details: `Amount Returned: ${fmt(tx.amount)} | Outstanding Advance: ${fmt(adv.recovery?.remainingAmount || 0)}`,
-          color: 'amber',
-          id: String(tx._id || `${adv._id}-ret-${txIdx}`),
-          advanceId: String(adv._id)
+      // If slip has paymentHistory, use those individual entries
+      const history = Array.isArray(slip.paymentHistory) ? slip.paymentHistory : [];
+      if (history.length > 0) {
+        history.forEach((ph, idx) => {
+          entries.push({
+            type: 'salary',
+            label: 'Salary Paid',
+            date: ph.paymentDate || ph.createdAt || slip.updatedAt,
+            employeeName: empName,
+            employeeType: slip.employeeType,
+            amount: Number(ph.amount),
+            mode: ph.paymentMode || '-',
+            reference: ph.paymentReference || '-',
+            note: ph.note || '',
+            settlementMonth: slipM,
+            settlementYear: slipY,
+            settlementPeriod: slipPeriod,
+            description: `${slipPeriod} salary`,
+            details: `Net Salary: ${fmt(slip.netSalary)} | This Payment: ${fmt(ph.amount)} | Total Paid: ${fmt(slip.paidAmount)} | Remaining: ${fmt(Math.max(0, (slip.netSalary||0) - (slip.paidAmount||0)))}`,
+            color: 'green',
+            id: `${slip._id}-${idx}`
+          });
         });
-      });
+      } else if (Number(slip.paidAmount || 0) > 0) {
+        // Legacy slip with no paymentHistory — show as single entry
+        const remainingPending = Math.max(0, (slip.netSalary || 0) - (slip.paidAmount || 0));
+        entries.push({
+          type: 'salary',
+          label: 'Salary Paid',
+          date: slip.paymentDate || slip.updatedAt || slip.createdAt,
+          employeeName: empName,
+          employeeType: slip.employeeType,
+          amount: Number(slip.paidAmount),
+          mode: slip.paymentMode || '-',
+          reference: slip.paymentReference || '-',
+          note: '',
+          settlementMonth: slipM,
+          settlementYear: slipY,
+          settlementPeriod: slipPeriod,
+          description: `${slipPeriod} salary`,
+          details: `Net Salary: ${fmt(slip.netSalary)} | Paid: ${fmt(slip.paidAmount)} | Pending: ${fmt(remainingPending)}`,
+          color: 'green',
+          id: String(slip._id)
+        });
+      }
+
+      // Carry Forward row
+      if (slip.remarks === '__CARRY_FORWARD__') {
+        const pending = Math.max(0, Number(slip.netSalary || 0) - Number(slip.paidAmount || 0));
+        if (pending > 0) {
+          entries.push({
+            type: 'carry_forward',
+            label: 'Carry Forward',
+            date: slip.updatedAt || slip.createdAt,
+            employeeName: empName,
+            employeeType: slip.employeeType,
+            amount: pending,
+            mode: '—',
+            reference: '—',
+            note: 'Pending carried to next month',
+            settlementMonth: slipM,
+            settlementYear: slipY,
+            settlementPeriod: slipPeriod,
+            description: `${slipPeriod} carry forward`,
+            details: `Net: ${fmt(slip.netSalary)} | Paid: ${fmt(slip.paidAmount)} | Pending CF: ${fmt(pending)}`,
+            color: 'amber',
+            id: `${slip._id}-cf`
+          });
+        }
+      }
     });
 
     return entries.sort((a, b) => new Date(b.date) - new Date(a.date));
-  }, [salarySlipsHistory, allAdvancesHistory]);
+  }, [salarySlipsHistory]);
 
   // Unique settlement months present in logs
   const uniqueLogMonths = useMemo(() => {
@@ -774,6 +525,7 @@ const SalaryManagement = () => {
     });
   }, [paymentLogEntries, logMonthFilter, logEmployeeFilter, month, year, searchText]);
 
+
   // ============ RENDER ============
   if (loading && !salaryData) {
     return (
@@ -806,9 +558,9 @@ const SalaryManagement = () => {
             className={`px-3 py-1.5 text-xs font-bold border transition-colors rounded-lg ${activeTab === 'salary' ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'}`}>
             <FaRupeeSign className="inline mr-1" /> Salary
           </button>
-          <button onClick={() => setActiveTab('advances')}
+          <button onClick={() => { setActiveTab('advances'); loadLedgerData(); }}
             className={`px-3 py-1.5 text-xs font-bold border transition-colors rounded-lg ${activeTab === 'advances' ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'}`}>
-            <FaHandHoldingUsd className="inline mr-1" /> Advances
+            <FaUsers className="inline mr-1" /> Settlement
           </button>
         </div>
       </div>
@@ -843,16 +595,13 @@ const SalaryManagement = () => {
         )}
         <div className="ml-auto">
           <button onClick={() => {
-            if (activeTab === 'salary') {
-              loadSalaries();
-            } else {
-              loadSalaries();
-              loadAdvances();
-              loadAdvanceLedgerData();
+            loadSalaries();
+            if (activeTab === 'advances') {
+              loadLedgerData();
             }
           }}
             className="px-3 py-1 bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 rounded-lg shadow-sm flex items-center gap-1">
-            <FaSync className={`text-xs ${loading || advLoading ? 'animate-spin' : ''}`} /> Refresh
+            <FaSync className={`text-xs ${loading || ledgerLoading ? 'animate-spin' : ''}`} /> Refresh
           </button>
         </div>
       </div>
@@ -1005,7 +754,7 @@ const SalaryManagement = () => {
         </>
       )}
 
-      {/* ========== ADVANCES TAB ========== */}
+      {/* ========== SETTLEMENT TAB ========== */}
       {activeTab === 'advances' && (
         <div className="space-y-3">
 
@@ -1014,10 +763,6 @@ const SalaryManagement = () => {
             <button onClick={() => setAdvSubTab('settlement')}
               className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors flex items-center gap-1 ${advSubTab === 'settlement' ? 'bg-indigo-600 text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>
               <FaUsers className="text-[9px]" /> Salary Settlement
-            </button>
-            <button onClick={() => setAdvSubTab('advances')}
-              className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors flex items-center gap-1 ${advSubTab === 'advances' ? 'bg-indigo-600 text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>
-              <FaHandHoldingUsd className="text-[9px]" /> Advance Requests
             </button>
             <button onClick={() => setAdvSubTab('payment-log')}
               className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors flex items-center gap-1 ${advSubTab === 'payment-log' ? 'bg-indigo-600 text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>
@@ -1047,8 +792,6 @@ const SalaryManagement = () => {
                         <th className="px-2 py-2 text-right text-[10px] font-semibold text-slate-500 uppercase">Current Month</th>
                         <th className="px-2 py-2 text-right text-[10px] font-semibold text-emerald-600 uppercase">Salary Paid</th>
                         <th className="px-2 py-2 text-right text-[10px] font-semibold text-amber-600 uppercase">Salary Pending</th>
-                        <th className="px-2 py-2 text-right text-[10px] font-semibold text-slate-500 uppercase">Advance Pending</th>
-                        <th className="px-2 py-2 text-right text-[10px] font-semibold text-teal-600 uppercase">Advance Paid</th>
                         <th className="px-2 py-2 text-right text-[10px] font-semibold text-indigo-600 uppercase">Payable Now</th>
                         <th className="px-2 py-2 text-center text-[10px] font-semibold text-slate-500 uppercase">Action</th>
                       </tr>
@@ -1060,16 +803,16 @@ const SalaryManagement = () => {
                           <td className="px-2 py-2 text-right text-amber-700 font-bold">{fmt(row.carryForwardSalary)}</td>
                           <td className="px-2 py-2 text-right text-slate-700 font-bold">{fmt(row.currentMonthNet)}</td>
                           <td className="px-2 py-2 text-right text-emerald-600 font-bold">
-                            {row.paidAmount > 0 ? fmt(row.paidAmount) : <span className="text-slate-300">—</span>}
+                            {row.salaryPaid > 0 ? fmt(row.salaryPaid) : <span className="text-slate-300">—</span>}
                           </td>
                           <td className="px-2 py-2 text-right text-amber-600 font-bold">
                             {row.salaryPending > 0 ? fmt(row.salaryPending) : <span className="text-slate-300">—</span>}
                           </td>
-                          <td className="px-2 py-2 text-right text-orange-600 font-bold">{fmt(row.pendingAdvance?.remainingAmount || 0)}</td>
-                          <td className="px-2 py-2 text-right text-teal-600 font-bold">
-                            {row.advancePaidThisMonth > 0 ? fmt(row.advancePaidThisMonth) : <span className="text-slate-300">—</span>}
+                          <td className="px-2 py-2 text-right font-bold">
+                            <span className={row.totalPayable < 0 ? 'text-red-600' : 'text-indigo-700'}>
+                              {fmt(row.totalPayable)}
+                            </span>
                           </td>
-                          <td className="px-2 py-2 text-right text-indigo-700 font-bold">{fmt(row.totalPayable)}</td>
                           <td className="px-2 py-2 text-center">
                             <div className="flex items-center justify-center gap-2 flex-wrap">
                               {row.paymentStatus === 'Paid' && (
@@ -1078,14 +821,14 @@ const SalaryManagement = () => {
                               {row.carryForwarded && (
                                 <span className="inline-flex px-2 py-1 bg-amber-100 text-amber-700 text-[10px] font-bold rounded-lg">Carried Fwd</span>
                               )}
-                              {/* Pay button shows when there's something payable or when the salary is not fully paid yet,
-                                  so that admin has the choice to pay salary without deducting outstanding advance. */}
-                              {(row.totalPayable > 0 || row.paymentStatus !== 'Paid') && (
-                                <button onClick={() => openPayModal(row)}
-                                  className="px-2 py-1 bg-green-600 text-white text-[10px] font-bold rounded-lg hover:bg-green-700 shadow-sm">
-                                  Pay Salary
-                                </button>
+                              {row.totalPayable < 0 && (
+                                <span className="inline-flex px-2 py-1 bg-red-100 text-red-700 text-[10px] font-bold rounded-lg" title="Overpaid — credit for next month">Credit</span>
                               )}
+                              {/* Pay button always shown so admin can pay any additional amount */}
+                              <button onClick={() => openPayModal(row)}
+                                className="px-2 py-1 bg-green-600 text-white text-[10px] font-bold rounded-lg hover:bg-green-700 shadow-sm">
+                                Pay Salary
+                              </button>
                               <button
                                 onClick={() => openEmployeeSummary(row)}
                                 title="View Full Statement"
@@ -1106,209 +849,7 @@ const SalaryManagement = () => {
             </div>
           )}
 
-          {/* —— Advance Requests —— */}
-          {advSubTab === 'advances' && (
-            <div className="bg-white border border-slate-200 rounded-lg shadow-sm">
-              <div className="bg-gradient-to-r from-slate-50 to-slate-100 border-b-2 border-slate-200 px-4 py-2 flex items-center justify-between rounded-t-lg">
-                <div className="flex items-center gap-2">
-                  <FaHandHoldingUsd className="text-slate-700 text-xs" />
-                  <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Advance Requests</span>
-                </div>
-                <button onClick={() => setShowAdvanceForm(!showAdvanceForm)}
-                  className="px-3 py-1 bg-indigo-600 text-white text-xs font-bold rounded-lg hover:bg-indigo-700 flex items-center gap-1">
-                  <FaPlus className="text-[8px]" /> Give Advance
-                </button>
-              </div>
 
-              {showAdvanceForm && (
-                <div className="p-4 bg-indigo-50 border-b border-indigo-200">
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-3">
-                    <div>
-                      <label className="text-[10px] font-bold text-slate-600 uppercase block mb-1">Employee Type</label>
-                      <select value={advanceForm.employeeType} onChange={e => setAdvanceForm(f => ({ ...f, employeeType: e.target.value }))}
-                        className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs">
-                        <option value="Driver">Driver</option>
-                        <option value="Loader">Loader</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="text-[10px] font-bold text-slate-600 uppercase block mb-1">Employee</label>
-                      <select value={advanceForm.employeeId} onChange={e => setAdvanceForm(f => ({ ...f, employeeId: e.target.value }))}
-                        className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs">
-                        <option value="">Select...</option>
-                        {salaryData?.employees?.filter(e => e.employeeType === advanceForm.employeeType).map(e => (
-                          <option key={e.employeeId} value={e.employeeId}>{e.employeeName}</option>
-                        ))}
-                      </select>
-                    </div>
-                    <div>
-                      <label className="text-[10px] font-bold text-slate-600 uppercase block mb-1">Amount (₹)</label>
-                      <input type="number" value={advanceForm.amount} onChange={e => setAdvanceForm(f => ({ ...f, amount: e.target.value }))}
-                        className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs" placeholder="Amount" />
-                    </div>
-                    <div>
-                      <label className="text-[10px] font-bold text-slate-600 uppercase block mb-1">Advance Date</label>
-                      <input type="date" value={advanceForm.advanceDate}
-                        onChange={async e => {
-                          const d = e.target.value;
-                          setAdvanceForm(f => ({ ...f, advanceDate: d }));
-                          if (advanceForm.paymentMethod === 'Cash') await loadSalaryCashAvailability(d);
-                        }}
-                        className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs" />
-                    </div>
-                    <div>
-                      <label className="text-[10px] font-bold text-slate-600 uppercase block mb-1">Reason</label>
-                      <input type="text" value={advanceForm.reason} onChange={e => setAdvanceForm(f => ({ ...f, reason: e.target.value }))}
-                        className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs" placeholder="Reason" />
-                    </div>
-                    <div>
-                      <label className="text-[10px] font-bold text-slate-600 uppercase block mb-1">Payment Mode</label>
-                      <select value={advanceForm.paymentMethod}
-                        onChange={async (e) => {
-                          const value = e.target.value;
-                          setAdvanceForm(f => ({ ...f, paymentMethod: value }));
-                          if (value === 'Cash') await loadSalaryCashAvailability(advanceForm.advanceDate);
-                        }}
-                        className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs">
-                        <option value="Cash">Cash</option>
-                        <option value="UPI">UPI</option>
-                        <option value="Bank Transfer">Bank Transfer</option>
-                        <option value="Cheque">Cheque</option>
-                        <option value="Other">Other</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="text-[10px] font-bold text-slate-600 uppercase block mb-1">Reference</label>
-                      <input type="text" value={advanceForm.paymentReference}
-                        onChange={e => setAdvanceForm(f => ({ ...f, paymentReference: e.target.value }))}
-                        className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs" placeholder="Txn/Cheque Ref" />
-                    </div>
-                    <div className="flex items-end gap-2">
-                      <button onClick={handleCreateAdvance}
-                        className="px-4 py-1.5 bg-indigo-600 text-white text-xs font-bold rounded-lg hover:bg-indigo-700">Save</button>
-                      <button onClick={() => {
-                        setShowAdvanceForm(false);
-                        setAdvanceCashDenominations(EMPTY_CASH_DENOMINATIONS);
-                        setAdvanceForm({ employeeId: '', employeeType: 'Driver', amount: '', reason: '', paymentMethod: 'Cash', paymentReference: '', advanceDate: new Date().toLocaleDateString('en-CA') });
-                      }}
-                        className="px-4 py-1.5 bg-slate-200 text-slate-700 text-xs font-bold rounded-lg hover:bg-slate-300">Cancel</button>
-                    </div>
-                  </div>
-
-                  {advanceForm.paymentMethod === 'Cash' && (
-                    <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="text-[10px] font-bold text-amber-700 uppercase">Cash Denominations — {advanceForm.advanceDate || 'Today'}</span>
-                        <button type="button" onClick={() => loadSalaryCashAvailability(advanceForm.advanceDate)}
-                          className="px-2 py-0.5 bg-amber-100 text-amber-700 text-[9px] font-bold rounded hover:bg-amber-200">
-                          Refresh Available
-                        </button>
-                      </div>
-                      <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-                        {DENOMINATION_FIELDS.map((field) => (
-                          <div key={`advance-${field.key}`} className="bg-white border border-amber-200 rounded p-2">
-                            <div className="flex items-center justify-between mb-1">
-                              <span className="text-[10px] font-bold text-slate-700">{field.label}</span>
-                              <span className="text-[9px] text-amber-700">Avail: {cashAvailabilityLoading ? '...' : (availableSalaryCash[field.key] || 0)}</span>
-                            </div>
-                            <input type="number" min="0" value={advanceCashDenominations[field.key] || ''}
-                              onChange={(e) => { const value = Math.max(0, parseInt(e.target.value, 10) || 0); setAdvanceCashDenominations((prev) => ({ ...prev, [field.key]: value })); }}
-                              className="w-full px-2 py-1 border border-slate-200 rounded text-xs" placeholder="0" />
-                          </div>
-                        ))}
-                      </div>
-                      <div className="bg-white border border-amber-200 rounded p-2">
-                        <div className="flex items-center justify-between mb-1">
-                          <span className="text-[10px] font-bold text-slate-700">Coins (₹ total)</span>
-                          <span className="text-[9px] text-amber-700">Avail: ₹{cashAvailabilityLoading ? '...' : (availableSalaryCash.coins || 0)}</span>
-                        </div>
-                        <input type="number" min="0" value={advanceCashDenominations.coins || ''}
-                          onChange={(e) => { const value = Math.max(0, parseFloat(e.target.value) || 0); setAdvanceCashDenominations((prev) => ({ ...prev, coins: value })); }}
-                          className="w-full px-2 py-1 border border-slate-200 rounded text-xs" placeholder="0" />
-                      </div>
-                      <div className="text-[11px] font-bold text-slate-700 bg-white border border-amber-200 rounded p-2 flex justify-between">
-                        <span>Denomination Total</span>
-                        <span>{fmt(getSalaryCashDenominationTotal(advanceCashDenominations))}</span>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {advLoading ? (
-                <div className="p-8 text-center text-slate-500">Loading advances...</div>
-              ) : advances.length > 0 ? (
-                <div className="overflow-x-auto">
-                  <table className="min-w-full text-xs border-collapse">
-                    <thead>
-                      <tr className="bg-gradient-to-r from-slate-50 to-slate-100 border-b-2 border-slate-200">
-                        <th className="px-3 py-2 text-left text-[10px] font-semibold text-slate-500 uppercase">Employee</th>
-                        <th className="px-2 py-2 text-right text-[10px] font-semibold text-slate-500 uppercase">Amount</th>
-                        <th className="px-2 py-2 text-right text-[10px] font-semibold text-slate-500 uppercase">Remaining</th>
-                        <th className="px-2 py-2 text-center text-[10px] font-semibold text-slate-500 uppercase">Return Advance</th>
-                        <th className="px-2 py-2 text-left text-[10px] font-semibold text-slate-500 uppercase">Reason</th>
-                        <th className="px-2 py-2 text-left text-[10px] font-semibold text-slate-500 uppercase">Date</th>
-                        <th className="px-2 py-2 text-center text-[10px] font-semibold text-slate-500 uppercase">Status</th>
-                        <th className="px-2 py-2 text-center text-[10px] font-semibold text-slate-500 uppercase">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {advances
-                        .filter(adv => {
-                          if (typeFilter === 'Driver' && adv.employeeType !== 'Driver') return false;
-                          if ((typeFilter === 'loader-shift1' || typeFilter === 'loader-shift2') && adv.employeeType !== 'Loader') return false;
-                          if (searchText) {
-                            const s = searchText.toLowerCase();
-                            const name = String(adv.employeeId?.name || '').toLowerCase();
-                            if (!name.includes(s)) return false;
-                          }
-                          return true;
-                        })
-                        .map(adv => (
-                          <tr key={adv._id} className="hover:bg-indigo-50/40">
-                            <td className="px-3 py-2 font-bold text-slate-800">{adv.employeeId?.name || 'Unknown'}</td>
-                            <td className="px-2 py-2 text-right font-bold">{fmt(adv.amount)}</td>
-                            <td className="px-2 py-2 text-right font-bold text-orange-600">{fmt(adv.recovery?.remainingAmount ?? adv.amount)}</td>
-                            <td className="px-2 py-2 text-center">
-                              <button type="button" onClick={() => openReturnAdvanceModal(adv)}
-                                disabled={!(adv.status === 'Approved' || adv.status === 'Recovering') || Number(adv.recovery?.remainingAmount ?? adv.amount ?? 0) <= 0}
-                                className="px-2 py-0.5 bg-indigo-600 text-white text-[9px] font-bold rounded hover:bg-indigo-700 disabled:opacity-40">
-                                Return
-                              </button>
-                            </td>
-                            <td className="px-2 py-2 text-slate-600 max-w-[200px] truncate">{adv.reason}</td>
-                            <td className="px-2 py-2 text-slate-600">{new Date(adv.advanceDate).toLocaleDateString('en-IN')}</td>
-                            <td className="px-2 py-2 text-center">
-                              <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${adv.status === 'Recovered' ? 'bg-green-100 text-green-700' : adv.status === 'Approved' || adv.status === 'Recovering' ? 'bg-blue-100 text-blue-700' : adv.status === 'Pending' ? 'bg-amber-100 text-amber-700' : 'bg-red-100 text-red-700'}`}>{adv.status}</span>
-                            </td>
-                            <td className="px-2 py-2 text-center">
-                              {adv.status === 'Pending' && (
-                                <div className="flex items-center justify-center gap-1">
-                                  <button onClick={async () => { try { await approveAdvance(adv._id); showToast('Advance approved'); loadAdvances(); loadAdvanceLedgerData(); } catch (e) { showToast('Failed', 'error'); } }}
-                                    className="px-2 py-0.5 bg-green-600 text-white text-[9px] font-bold rounded hover:bg-green-700">Approve</button>
-                                  <button onClick={async () => { try { await rejectAdvance(adv._id, 'Rejected by admin'); showToast('Advance rejected'); loadAdvances(); loadAdvanceLedgerData(); } catch (e) { showToast('Failed', 'error'); } }}
-                                    className="px-2 py-0.5 bg-red-600 text-white text-[9px] font-bold rounded hover:bg-red-700">Reject</button>
-                                </div>
-                              )}
-                              {(adv.status === 'Pending' || adv.status === 'Rejected') && (
-                                <button onClick={async () => { try { await deleteAdvance(adv._id); showToast('Advance deleted'); loadAdvances(); loadAdvanceLedgerData(); } catch (e) { showToast('Failed', 'error'); } }}
-                                  className="px-2 py-0.5 bg-slate-200 text-slate-700 text-[9px] font-bold rounded hover:bg-slate-300 mt-1">Delete</button>
-                              )}
-                            </td>
-                          </tr>
-                        ))}
-                    </tbody>
-                  </table>
-                </div>
-              ) : (
-                <div className="text-center py-8 text-slate-500">
-                  <FaHandHoldingUsd className="mx-auto text-2xl mb-2 text-slate-400" />
-                  <p className="font-bold text-sm">No advances found</p>
-                  <p className="text-xs mt-1">Click "Give Advance" to create one</p>
-                </div>
-              )}
-            </div>
-          )}
 
           {/* —— Payment Log —— */}
           {advSubTab === 'payment-log' && (
@@ -1355,17 +896,18 @@ const SalaryManagement = () => {
                 </div>
               </div>
 
-              {(loading || ledgerLoading || advLoading) ? (
+              {(loading || ledgerLoading) ? (
                 <div className="p-8 text-center text-slate-500 text-xs">Loading payment log...</div>
               ) : filteredLogEntries.length > 0 ? (
                 <div className="overflow-x-auto">
                   <table className="min-w-full text-xs border-collapse">
                     <thead>
                       <tr className="bg-gradient-to-r from-slate-50 to-slate-100 border-b-2 border-slate-200">
-                        <th className="px-3 py-2 text-left text-[10px] font-semibold text-slate-500 uppercase">Date</th>
+                        <th className="px-3 py-2 text-left text-[10px] font-semibold text-slate-500 uppercase">Date & Time</th>
                         <th className="px-3 py-2 text-left text-[10px] font-semibold text-slate-500 uppercase">Employee</th>
                         <th className="px-2 py-2 text-left text-[10px] font-semibold text-slate-500 uppercase">Type</th>
                         <th className="px-2 py-2 text-left text-[10px] font-semibold text-slate-500 uppercase">Description</th>
+                        <th className="px-2 py-2 text-left text-[10px] font-semibold text-slate-500 uppercase">Note</th>
                         <th className="px-2 py-2 text-left text-[10px] font-semibold text-slate-500 uppercase">Details</th>
                         <th className="px-2 py-2 text-right text-[10px] font-semibold text-slate-500 uppercase">Amount</th>
                         <th className="px-2 py-2 text-left text-[10px] font-semibold text-slate-500 uppercase">Mode</th>
@@ -1375,35 +917,53 @@ const SalaryManagement = () => {
                     </thead>
                     <tbody className="divide-y divide-slate-100">
                       {filteredLogEntries.map((entry, idx) => (
-                        <tr key={`${entry.id}-${idx}`} className={`hover:bg-slate-50 ${idx % 2 === 0 ? '' : 'bg-slate-50/40'}`}>
+                        <tr key={`${entry.id}-${idx}`} className={`hover:bg-slate-50 ${entry.type === 'carry_forward' ? 'bg-amber-50/40' : idx % 2 === 0 ? '' : 'bg-slate-50/40'}`}>
                           <td className="px-3 py-2 text-slate-600 font-mono text-[10px] whitespace-nowrap">
-                            {entry.date ? new Date(entry.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'}
+                            {entry.date ? (
+                              <>
+                                <div>{new Date(entry.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</div>
+                                <div className="text-[9px] text-slate-400">{new Date(entry.date).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true })}</div>
+                              </>
+                            ) : '—'}
                           </td>
                           <td className="px-3 py-2 font-bold text-slate-800">{entry.employeeName || '—'}</td>
                           <td className="px-2 py-2">
-                            <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${entry.color === 'green' ? 'bg-green-100 text-green-700' : entry.color === 'blue' ? 'bg-blue-100 text-blue-700' : 'bg-amber-100 text-amber-700'}`}>
+                            <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
+                              entry.type === 'carry_forward' ? 'bg-amber-100 text-amber-700' :
+                              entry.color === 'green' ? 'bg-green-100 text-green-700' :
+                              entry.color === 'blue' ? 'bg-blue-100 text-blue-700' : 'bg-slate-100 text-slate-600'
+                            }`}>
                               {entry.label}
                             </span>
                           </td>
-                          <td className="px-2 py-2 text-slate-600 max-w-[150px] truncate">{entry.description || '—'}</td>
-                          <td className="px-2 py-2 text-slate-500 font-mono text-[9px] max-w-[250px] truncate" title={entry.details}>
+                          <td className="px-2 py-2 text-slate-600 max-w-[130px] truncate">{entry.description || '—'}</td>
+                          <td className="px-2 py-2">
+                            {entry.note && <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
+                              entry.note === 'Overpayment' ? 'bg-red-100 text-red-700' :
+                              entry.note === 'Partial' ? 'bg-blue-100 text-blue-600' :
+                              'bg-amber-100 text-amber-700'
+                            }`}>{entry.note}</span>}
+                          </td>
+                          <td className="px-2 py-2 text-slate-500 font-mono text-[9px] max-w-[200px] truncate" title={entry.details}>
                             {entry.details || '—'}
                           </td>
                           <td className="px-2 py-2 text-right font-bold">
-                            <span className={entry.color === 'green' ? 'text-green-700' : entry.color === 'blue' ? 'text-red-600' : 'text-amber-700'}>
-                              {entry.color === 'blue' ? '−' : '+'}{fmt(entry.amount)}
+                            <span className={entry.type === 'carry_forward' ? 'text-amber-700' : entry.color === 'green' ? 'text-green-700' : entry.color === 'blue' ? 'text-red-600' : 'text-amber-700'}>
+                              {fmt(entry.amount)}
                             </span>
                           </td>
                           <td className="px-2 py-2 text-slate-600 capitalize">{entry.mode}</td>
-                          <td className="px-2 py-2 text-slate-500 max-w-[120px] truncate">{entry.reference || '—'}</td>
+                          <td className="px-2 py-2 text-slate-500 max-w-[100px] truncate">{entry.reference || '—'}</td>
                           <td className="px-2 py-2 text-center">
-                            <button
-                              onClick={() => handleDeletePaymentLogEntry(entry)}
-                              title="Delete Payment Entry"
-                              className="p-1 bg-red-50 text-red-600 border border-red-100 rounded hover:bg-red-100 hover:text-red-800 transition-colors shadow-sm"
-                            >
-                              <FaTrash className="text-[9px]" />
-                            </button>
+                            {entry.type !== 'carry_forward' && (
+                              <button
+                                onClick={() => handleDeletePaymentLogEntry(entry)}
+                                title="Delete Payment Entry"
+                                className="p-1 bg-red-50 text-red-600 border border-red-100 rounded hover:bg-red-100 hover:text-red-800 transition-colors shadow-sm"
+                              >
+                                <FaTrash className="text-[9px]" />
+                              </button>
+                            )}
                           </td>
                         </tr>
                       ))}
@@ -1423,143 +983,6 @@ const SalaryManagement = () => {
         </div>
       )}
 
-      {/* ========== RETURN ADVANCE MODAL ========== */}
-
-      {returnAdvanceModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4" onClick={() => setReturnAdvanceModal(null)}>
-          <div className="bg-white rounded-xl shadow-2xl w-full max-w-sm mx-auto max-h-[90vh] flex flex-col" onClick={e => e.stopPropagation()}>
-            {/* Header */}
-            <div className="px-4 py-2.5 border-b border-slate-200 flex items-center justify-between flex-shrink-0">
-              <h3 className="font-bold text-slate-800 text-sm">Return Advance</h3>
-              <button onClick={() => setReturnAdvanceModal(null)} className="text-slate-400 hover:text-slate-600"><FaTimes /></button>
-            </div>
-            {/* Scrollable body */}
-            <div className="p-3 space-y-2.5 overflow-y-auto flex-1">
-              {/* Summary strip */}
-              <div className="bg-slate-50 rounded-lg px-3 py-2 text-xs flex gap-4">
-                <div><span className="text-slate-400 mr-1">Employee:</span><span className="font-bold">{returnAdvanceModal.employeeId?.name || 'Unknown'}</span></div>
-                <div><span className="text-slate-400 mr-1">Total:</span><span className="font-bold">{fmt(returnAdvanceModal.amount)}</span></div>
-                <div><span className="text-slate-400 mr-1">Remaining:</span><span className="font-bold text-orange-600">{fmt(returnAdvanceModal.recovery?.remainingAmount ?? returnAdvanceModal.amount)}</span></div>
-              </div>
-
-              {/* Row 1: Return Amount + Reason */}
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="text-[10px] font-bold text-slate-600 uppercase block mb-1">Return Amount</label>
-                  <input
-                    type="number" min="0"
-                    max={Number(returnAdvanceModal?.recovery?.remainingAmount ?? returnAdvanceModal?.amount ?? 0)}
-                    value={returnAdvanceForm.amount}
-                    onChange={(e) => setReturnAdvanceForm((prev) => ({ ...prev, amount: e.target.value }))}
-                    className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="text-[10px] font-bold text-slate-600 uppercase block mb-1">Reason</label>
-                  <input
-                    type="text"
-                    value={returnAdvanceForm.reason}
-                    onChange={(e) => setReturnAdvanceForm((prev) => ({ ...prev, reason: e.target.value }))}
-                    className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs"
-                    placeholder="Why employee returned"
-                  />
-                </div>
-              </div>
-
-              {/* Row 2: Mode + Date + Reference */}
-              <div className="grid grid-cols-3 gap-2">
-                <div>
-                  <label className="text-[10px] font-bold text-slate-600 uppercase block mb-1">Mode</label>
-                  <select
-                    value={returnAdvanceForm.paymentMode}
-                    onChange={(e) => {
-                      const mode = e.target.value;
-                      setReturnAdvanceForm((prev) => ({ ...prev, paymentMode: mode }));
-                      if (mode !== 'Cash') setReturnAdvanceCashDenominations(EMPTY_CASH_DENOMINATIONS);
-                    }}
-                    className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs"
-                  >
-                    <option value="Cash">Cash</option>
-                    <option value="Bank Transfer">Bank</option>
-                    <option value="UPI">UPI</option>
-                    <option value="Cheque">Cheque</option>
-                    <option value="Other">Other</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="text-[10px] font-bold text-slate-600 uppercase block mb-1">Date</label>
-                  <input
-                    type="date"
-                    value={returnAdvanceForm.returnDate}
-                    onChange={(e) => setReturnAdvanceForm((prev) => ({ ...prev, returnDate: e.target.value }))}
-                    className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="text-[10px] font-bold text-slate-600 uppercase block mb-1">Reference</label>
-                  <input
-                    type="text"
-                    value={returnAdvanceForm.paymentReference}
-                    onChange={(e) => setReturnAdvanceForm((prev) => ({ ...prev, paymentReference: e.target.value }))}
-                    className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs"
-                    placeholder="Txn / Ref"
-                  />
-                </div>
-              </div>
-
-              {/* Cash denominations — compact 4-col grid */}
-              {returnAdvanceForm.paymentMode === 'Cash' && (
-                <div className="bg-amber-50 border border-amber-200 rounded-lg p-2.5 space-y-2">
-                  <div className="text-[10px] font-bold text-amber-700 uppercase">Cash Denominations</div>
-                  <div className="grid grid-cols-4 gap-1.5">
-                    {DENOMINATION_FIELDS.map((field) => (
-                      <div key={field.key} className="bg-white border border-amber-200 rounded p-1.5">
-                        <div className="text-[10px] font-bold text-slate-700 mb-1 text-center">{field.label}</div>
-                        <input
-                          type="number" min="0"
-                          value={returnAdvanceCashDenominations[field.key] || ''}
-                          onChange={(e) => {
-                            const value = Math.max(0, parseInt(e.target.value, 10) || 0);
-                            setReturnAdvanceCashDenominations((prev) => ({ ...prev, [field.key]: value }));
-                          }}
-                          className="w-full px-1.5 py-1 border border-slate-200 rounded text-xs text-center"
-                          placeholder="0"
-                        />
-                      </div>
-                    ))}
-                  </div>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <div className="bg-white border border-amber-200 rounded p-1.5">
-                      <div className="text-[10px] font-bold text-slate-700 mb-1">Coins (₹)</div>
-                      <input
-                        type="number" min="0"
-                        value={returnAdvanceCashDenominations.coins || ''}
-                        onChange={(e) => {
-                          const value = Math.max(0, parseFloat(e.target.value) || 0);
-                          setReturnAdvanceCashDenominations((prev) => ({ ...prev, coins: value }));
-                        }}
-                        className="w-full px-1.5 py-1 border border-slate-200 rounded text-xs"
-                        placeholder="0"
-                      />
-                    </div>
-                    <div className="bg-white border border-amber-200 rounded p-1.5 flex flex-col justify-center">
-                      <div className="text-[10px] text-slate-500">Total</div>
-                      <div className="text-xs font-bold text-slate-800">{fmt(getSalaryCashDenominationTotal(returnAdvanceCashDenominations))}</div>
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-            {/* Footer */}
-            <div className="px-4 py-2.5 border-t border-slate-200 flex justify-end gap-2 flex-shrink-0">
-              <button onClick={() => setReturnAdvanceModal(null)} className="px-4 py-1.5 bg-slate-200 text-slate-700 text-xs font-bold rounded-lg">Cancel</button>
-              <button onClick={handleSubmitAdvanceReturn} className="px-4 py-1.5 bg-indigo-600 text-white text-xs font-bold rounded-lg hover:bg-indigo-700">
-                Save Return
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* ========== PAY MODAL ========== */}
       {payModal && (
@@ -1586,62 +1009,30 @@ const SalaryManagement = () => {
                 <div className="flex justify-between border-t pt-1"><span className="text-indigo-700 font-bold">Total Payable:</span><span className="font-bold text-indigo-700">{fmt(payModal.totalPayable)}</span></div>
               </div>
 
-              {/* Advance Deduction */}
-              {payModal.pendingAdvance && (
-                <div className="bg-orange-50 border border-orange-200 rounded-lg p-3">
-                  <label className="flex items-center gap-2 cursor-pointer">
-                    <input type="checkbox" checked={payForm.deductAdvance}
-                      onChange={e => setPayForm(f => ({ ...f, deductAdvance: e.target.checked, advanceDeductionAmount: e.target.checked ? Number(payModal.pendingAdvance.remainingAmount || 0) : 0 }))}
-                      className="w-4 h-4 text-indigo-600 rounded" />
-                    <div>
-                      <div className="text-xs font-bold text-orange-700">Deduct Advance ({fmt(payModal.pendingAdvance.remainingAmount)})</div>
-                      <div className="text-[9px] text-orange-600">{payModal.pendingAdvance.reason} — {new Date(payModal.pendingAdvance.advanceDate).toLocaleDateString('en-IN')}</div>
-                    </div>
-                  </label>
-                  {payForm.deductAdvance && (
-                    <div className="mt-2">
-                      <label className="text-[10px] font-bold text-orange-700 uppercase block mb-1">Advance Deduction Amount</label>
-                      <input type="number" min="0"
-                        max={Math.min(payModal.settlementBaseAmount, Number(payModal.pendingAdvance.remainingAmount || 0))}
-                        value={payForm.advanceDeductionAmount}
-                        onChange={e => setPayForm(f => ({ ...f, advanceDeductionAmount: Math.max(0, parseFloat(e.target.value) || 0) }))}
-                        className="w-full px-2 py-1.5 border border-orange-200 rounded-lg text-xs" placeholder="Enter amount to deduct" />
-                    </div>
-                  )}
-                  {payForm.deductAdvance && (
-                    <div className="mt-2 text-xs font-bold text-orange-800 bg-orange-100 rounded p-1.5 text-center">
-                      After Advance Deduction: {fmt(Math.max(0, payModal.settlementBaseAmount - Math.min(Number(payModal.pendingAdvance.remainingAmount || 0), Math.max(0, Number(payForm.advanceDeductionAmount || 0)) || Number(payModal.pendingAdvance.remainingAmount || 0))))}
-                    </div>
-                  )}
-                </div>
-              )}
 
-              {/* —— Amount to Pay (partial payment support) —— */}
+              {/* —— Amount to Pay (supports any amount; overpayment = credit) —— */}
               {(() => {
-                const netAfterAdvBase = payForm.deductAdvance && payModal.pendingAdvance
-                  ? Math.max(0, payModal.settlementBaseAmount - Math.min(Number(payModal.pendingAdvance.remainingAmount || 0), Math.max(0, Number(payForm.advanceDeductionAmount || 0)) || Number(payModal.pendingAdvance.remainingAmount || 0)))
-                  : payModal.settlementBaseAmount;
-                // Also subtract advance already recovered from the slip in a prior session
-                const alreadyRecoveredOnSlip = Number(payModal.advancePaidThisMonth || 0);
-                const netAfterAdv = Math.max(0, netAfterAdvBase - alreadyRecoveredOnSlip - Number(payModal.paidAmount || 0) - Number(payModal.carriedForwardAmount || 0));
+                const remaining = Math.max(0, payModal.settlementBaseAmount - Number(payModal.paidAmount || 0) - Number(payModal.carriedForwardAmount || 0));
                 const partialAmt = parseFloat(payForm.partialAmount || 0);
-                const paying = partialAmt > 0 && partialAmt < netAfterAdv ? partialAmt : netAfterAdv;
-                const remaining = netAfterAdv - paying;
+                const paying = partialAmt > 0 ? partialAmt : remaining;
+                const overpaid = paying > remaining;
                 return (
                   <div className="bg-indigo-50 border border-indigo-200 rounded-lg p-3 space-y-2">
                     <label className="text-[10px] font-bold text-indigo-700 uppercase block">Amount to Pay Now</label>
                     <input
-                      type="number" min="1" max={netAfterAdv} step="1"
+                      type="number" min="1" step="1"
                       value={payForm.partialAmount}
                       onChange={e => setPayForm(f => ({ ...f, partialAmount: e.target.value }))}
-                      placeholder={`Full: ₹${Math.round(netAfterAdv)}`}
+                      placeholder={`Full: ₹${Math.round(remaining)}`}
                       className="w-full px-2 py-1.5 border border-indigo-300 rounded-lg text-xs font-bold"
                     />
                     <div className="flex justify-between text-[10px]">
                       <span className="text-indigo-700 font-bold">Paying now: {fmt(paying)}</span>
-                      {remaining > 0.5
-                        ? <span className="text-amber-600 font-bold">Remaining unpaid: {fmt(remaining)}</span>
-                        : <span className="text-green-600 font-bold">Full payment ✓</span>}
+                      {overpaid
+                        ? <span className="text-red-600 font-bold">⚠ Overpayment — credit of {fmt(paying - remaining)} next month</span>
+                        : remaining - paying > 0.5
+                          ? <span className="text-amber-600 font-bold">Remaining unpaid: {fmt(remaining - paying)}</span>
+                          : <span className="text-green-600 font-bold">Full payment ✓</span>}
                     </div>
                   </div>
                 );
@@ -1738,16 +1129,15 @@ const SalaryManagement = () => {
 
       {/* ════════ Employee Summary / Transaction Statement Modal ════════ */}
       {employeeSummaryModal && (() => {
-        const { row, empSlips, empAdvances } = employeeSummaryModal;
-        const mnNames = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+        const { row, empSlips } = employeeSummaryModal;
         const mnShort = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 
-        // Build list of distinct months available across slips & advances
+        // Build list of distinct months from slips
         const monthOptions = [];
         const seen = new Set();
-        [...empSlips, ...empAdvances].forEach(item => {
-          const m = item.month ?? (item.advanceDate ? new Date(item.advanceDate).getMonth() + 1 : null);
-          const y = item.year ?? (item.advanceDate ? new Date(item.advanceDate).getFullYear() : null);
+        empSlips.forEach(item => {
+          const m = item.month;
+          const y = item.year;
           if (m && y) {
             const k = `${y}-${m}`;
             if (!seen.has(k)) { seen.add(k); monthOptions.push({ label: `${mnShort[m-1]} ${y}`, value: k, m: Number(m), y: Number(y) }); }
@@ -1760,118 +1150,93 @@ const SalaryManagement = () => {
           ? empSlips
           : empSlips.filter(s => `${s.year}-${s.month}` === empSummaryMonthFilter);
 
-        // Build transaction log
+        // Build transaction log — individual payment entries + earned + carry-forward
         const txns = [];
-
-        // From salary slips
         filteredSlips.forEach(slip => {
           const slipPeriod = `${mnShort[Number(slip.month)-1]} ${slip.year}`;
-          const advDeducted = Number(slip.deductions?.advanceDeduction || 0);
           // Salary earned entry
           txns.push({
             date: slip.createdAt,
             type: 'earned',
-            label: `Salary Earned`,
+            label: 'Salary Earned',
             period: slipPeriod,
-            amount: Number(slip.netSalary || 0) + advDeducted,
+            amount: Number(slip.netSalary || 0),
             mode: '—',
             reference: '',
-            note: slip.remarks === '__CARRY_FORWARD__' ? 'Carried Forward' : ''
+            note: slip.remarks === '__CARRY_FORWARD__' ? 'Carry Forward' : ''
           });
-          // Advance deduction from this slip
-          if (Number(slip.deductions?.advanceDeduction || 0) > 0) {
-            txns.push({
-              date: slip.paymentDate || slip.updatedAt || slip.createdAt,
-              type: 'advance_deducted',
-              label: `Advance Deducted from Salary`,
-              period: slipPeriod,
-              amount: Number(slip.deductions.advanceDeduction),
-              mode: '—',
-              reference: '',
-              note: ''
-            });
+
+          // Carry forward (unpaid portion carried to next month)
+          if (slip.remarks === '__CARRY_FORWARD__') {
+            const cfAmt = Math.max(0, Number(slip.netSalary || 0) - Number(slip.paidAmount || 0));
+            if (cfAmt > 0) {
+              txns.push({
+                date: slip.updatedAt || slip.createdAt,
+                type: 'carry_forward',
+                label: 'Carry Forward',
+                period: slipPeriod,
+                amount: cfAmt,
+                mode: '—',
+                reference: '',
+                note: 'Pending → Next Month'
+              });
+            }
           }
-          // Salary paid from this slip
-          if (Number(slip.paidAmount || 0) > 0) {
+
+          // Individual payment entries from paymentHistory (each = one payment action)
+          const history = Array.isArray(slip.paymentHistory) ? slip.paymentHistory : [];
+          if (history.length > 0) {
+            history.forEach(ph => {
+              txns.push({
+                date: ph.paymentDate || ph.createdAt || slip.updatedAt,
+                type: 'salary_paid',
+                label: 'Salary Paid',
+                period: slipPeriod,
+                amount: Number(ph.amount),
+                mode: ph.paymentMode || '—',
+                reference: ph.paymentReference || '',
+                note: ph.note || ''
+              });
+            });
+          } else if (Number(slip.paidAmount || 0) > 0) {
+            // Legacy slip with no paymentHistory
             txns.push({
               date: slip.paymentDate || slip.updatedAt || slip.createdAt,
               type: 'salary_paid',
-              label: `Salary Paid`,
+              label: 'Salary Paid',
               period: slipPeriod,
               amount: Number(slip.paidAmount),
               mode: slip.paymentMode || '—',
               reference: slip.paymentReference || '',
-              note: ''
+              note: Number(slip.paidAmount) > Number(slip.netSalary) ? 'Overpayment' : ''
             });
           }
         });
-
-        // Advances given
-        const filteredAdvances = empSummaryMonthFilter === 'all'
-          ? empAdvances
-          : empAdvances.filter(a => {
-              const ad = new Date(a.advanceDate);
-              return `${ad.getFullYear()}-${ad.getMonth()+1}` === empSummaryMonthFilter;
-            });
-
-        filteredAdvances.forEach(adv => {
-          const ad = new Date(adv.advanceDate);
-          const advPeriod = `${mnShort[ad.getMonth()]} ${ad.getFullYear()}`;
-          txns.push({
-            date: adv.advanceDate,
-            type: 'advance_given',
-            label: `Advance Given`,
-            period: advPeriod,
-            amount: Number(adv.amount || 0),
-            mode: adv.paymentMethod || '—',
-            reference: adv.paymentReference || adv.reason || '',
-            note: adv.status
-          });
-          // Recovery transactions
-          const recoveries = adv.recovery?.recoveredMonths || adv.recovery?.transactions || adv.recovery?.history || adv.recoveries || [];
-          recoveries.forEach((tx, i) => {
-            const rxDate = new Date(tx.returnDate || tx.date || tx.recoveredAt);
-            const rxPeriod = `${mnShort[rxDate.getMonth()]} ${rxDate.getFullYear()}`;
-            const rKey = `${rxDate.getFullYear()}-${rxDate.getMonth()+1}`;
-            if (empSummaryMonthFilter !== 'all' && rKey !== empSummaryMonthFilter) return;
-            txns.push({
-              date: tx.returnDate || tx.date || tx.recoveredAt,
-              type: 'advance_returned',
-              label: `Advance Returned`,
-              period: rxPeriod,
-              amount: Number(tx.amount || 0),
-              mode: tx.paymentMode || '—',
-              reference: tx.paymentReference || tx.reason || '',
-              note: ''
-            });
-          });
-        });
-
         txns.sort((a, b) => new Date(a.date) - new Date(b.date));
 
-        // Summary stats across filtered slips
-        const totalEarned = filteredSlips.reduce((s, sl) => s + Number(sl.netSalary || 0) + Number(sl.deductions?.advanceDeduction || 0), 0);
+        // Summary stats
+        const totalEarned = filteredSlips.reduce((s, sl) => s + Number(sl.netSalary || 0), 0);
         const totalPaid = filteredSlips.reduce((s, sl) => s + Number(sl.paidAmount || 0), 0);
-        const totalAdvDeducted = filteredSlips.reduce((s, sl) => s + Number(sl.deductions?.advanceDeduction || 0), 0);
-        const totalAdvGiven = filteredAdvances.reduce((s, a) => s + Number(a.amount || 0), 0);
-        const totalAdvReturned = filteredAdvances.reduce((s, a) => {
-          const rxs = a.recovery?.recoveredMonths || a.recovery?.transactions || a.recovery?.history || a.recoveries || [];
-          return s + rxs.reduce((rs, tx) => rs + Number(tx.amount || 0), 0);
+        const totalCarryForward = filteredSlips.reduce((s, sl) => {
+          if (sl.remarks === '__CARRY_FORWARD__') return s + Math.max(0, Number(sl.netSalary || 0) - Number(sl.paidAmount || 0));
+          return s;
         }, 0);
+        const balancePending = totalEarned - totalPaid;
 
         const typeStyle = {
           earned: { bg: 'bg-blue-50', border: 'border-blue-200', text: 'text-blue-700', dot: 'bg-blue-500', sign: '+', amtCol: 'text-blue-700' },
           salary_paid: { bg: 'bg-green-50', border: 'border-green-200', text: 'text-green-700', dot: 'bg-green-500', sign: '−', amtCol: 'text-green-700' },
-          advance_given: { bg: 'bg-red-50', border: 'border-red-200', text: 'text-red-700', dot: 'bg-red-500', sign: '−', amtCol: 'text-red-700' },
-          advance_returned: { bg: 'bg-amber-50', border: 'border-amber-200', text: 'text-amber-700', dot: 'bg-amber-500', sign: '+', amtCol: 'text-amber-700' },
-          advance_deducted: { bg: 'bg-purple-50', border: 'border-purple-200', text: 'text-purple-700', dot: 'bg-purple-500', sign: '−', amtCol: 'text-purple-700' },
+          carry_forward: { bg: 'bg-amber-50', border: 'border-amber-200', text: 'text-amber-700', dot: 'bg-amber-400', sign: '→', amtCol: 'text-amber-700' },
         };
 
         const fmtDate = (d) => {
           if (!d) return '—';
           const dt = new Date(d);
-          return isNaN(dt.getTime()) ? '—' : dt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+          if (isNaN(dt.getTime())) return '—';
+          return dt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+            + ' ' + dt.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
         };
+
 
         return (
           <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-2" onClick={() => setEmployeeSummaryModal(null)}>
@@ -1905,14 +1270,12 @@ const SalaryManagement = () => {
               </div>
 
               {/* Summary Cards */}
-              <div className="px-5 py-3 grid grid-cols-2 sm:grid-cols-3 gap-2 flex-shrink-0 border-b border-slate-200">
+              <div className="px-5 py-3 grid grid-cols-2 sm:grid-cols-4 gap-2 flex-shrink-0 border-b border-slate-200">
                 {[
                   { label: 'Total Earned', value: totalEarned, color: 'text-blue-700', bg: 'bg-blue-50' },
                   { label: 'Total Salary Paid', value: totalPaid, color: 'text-green-700', bg: 'bg-green-50' },
-                  { label: 'Advance Deducted', value: totalAdvDeducted, color: 'text-purple-700', bg: 'bg-purple-50' },
-                  { label: 'Advance Given', value: totalAdvGiven, color: 'text-red-700', bg: 'bg-red-50' },
-                  { label: 'Advance Returned', value: totalAdvReturned, color: 'text-amber-700', bg: 'bg-amber-50' },
-                  { label: 'Balance Pending', value: totalEarned - totalPaid - totalAdvDeducted, color: 'text-indigo-700', bg: 'bg-indigo-50' },
+                  { label: 'Carry Forward', value: totalCarryForward, color: 'text-amber-700', bg: 'bg-amber-50' },
+                  { label: 'Balance Pending', value: balancePending, color: balancePending < 0 ? 'text-red-600' : 'text-indigo-700', bg: balancePending < 0 ? 'bg-red-50' : 'bg-indigo-50' },
                 ].map(c => (
                   <div key={c.label} className={`${c.bg} rounded-xl px-3 py-2`}>
                     <div className="text-[9px] font-bold text-slate-500 uppercase">{c.label}</div>
@@ -1933,7 +1296,6 @@ const SalaryManagement = () => {
                           <th className="px-2 py-1 text-right font-bold text-slate-600">Days</th>
                           <th className="px-2 py-1 text-right font-bold text-slate-600">Rate/Day</th>
                           <th className="px-2 py-1 text-right font-bold text-slate-600">Gross</th>
-                          <th className="px-2 py-1 text-right font-bold text-slate-600">Adv.Ded.</th>
                           <th className="px-2 py-1 text-right font-bold text-slate-600">Net Earned</th>
                           <th className="px-2 py-1 text-right font-bold text-slate-600">Paid</th>
                           <th className="px-2 py-1 text-right font-bold text-slate-600">Pending</th>
@@ -1942,10 +1304,9 @@ const SalaryManagement = () => {
                       </thead>
                       <tbody>
                         {filteredSlips.map((slip, i) => {
-                          const advDed = Number(slip.deductions?.advanceDeduction || 0);
-                          const earned = Number(slip.netSalary || 0) + advDed;
+                          const earned = Number(slip.netSalary || 0);
                           const paid = Number(slip.paidAmount || 0);
-                          const pending = Math.max(0, earned - paid - advDed);
+                          const pending = Math.max(0, earned - paid);
                           const daysWorked = slip.attendance?.presentDays ?? slip.daysWorked ?? '—';
                           const ratePerDay = slip.ratePerDay ?? slip.salaryPerDay ?? (slip.monthlySalary ? Math.round(slip.monthlySalary / 26) : '—');
                           const gross = slip.grossSalary || earned;
@@ -1955,7 +1316,6 @@ const SalaryManagement = () => {
                               <td className="px-2 py-1.5 text-right text-slate-600">{typeof daysWorked === 'number' ? Number(daysWorked).toLocaleString('en-IN', { maximumFractionDigits: 1 }) : daysWorked}</td>
                               <td className="px-2 py-1.5 text-right text-slate-600">{typeof ratePerDay === 'number' ? fmt(ratePerDay) : ratePerDay}</td>
                               <td className="px-2 py-1.5 text-right text-slate-600">{fmt(gross)}</td>
-                              <td className="px-2 py-1.5 text-right text-purple-700">{advDed > 0 ? fmt(advDed) : '—'}</td>
                               <td className="px-2 py-1.5 text-right font-bold text-blue-700">{fmt(earned)}</td>
                               <td className="px-2 py-1.5 text-right text-green-700 font-bold">{paid > 0 ? fmt(paid) : '—'}</td>
                               <td className="px-2 py-1.5 text-right text-red-600 font-bold">{pending > 0 ? fmt(pending) : <span className="text-green-600">✓</span>}</td>
