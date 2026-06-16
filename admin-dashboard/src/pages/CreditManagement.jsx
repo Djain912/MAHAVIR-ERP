@@ -1282,15 +1282,14 @@ const CreditManagement = () => {
           const recDate = inv.creditReceivedDate
             ? new Date(inv.creditReceivedDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: '2-digit' })
             : '-';
-
           tableData.push([
             idx === 0 ? `${partyName}\n(${inv.customerType || ''})` : '',
             inv.invoiceNumber || '-',
             invDate,
-            `₹${Math.round(inv.invoiceAmount || 0).toLocaleString('en-IN')}`,
-            `₹${Math.round(inv.creditReceivedAmount || 0).toLocaleString('en-IN')}`,
+            `Rs. ${Math.round(inv.invoiceAmount || 0).toLocaleString('en-IN')}`,
+            `Rs. ${Math.round(inv.creditReceivedAmount || 0).toLocaleString('en-IN')}`,
             recDate,
-            `₹${Math.round(inv.balanceAmount || 0).toLocaleString('en-IN')}`,
+            `Rs. ${Math.round(inv.balanceAmount || 0).toLocaleString('en-IN')}`,
             statusLabel,
             inv.salesmanName || '-'
           ]);
@@ -1304,11 +1303,11 @@ const CreditManagement = () => {
             styles: { fontStyle: 'bold', fillColor: [254, 243, 199], textColor: [120, 53, 15] } 
           },
           { 
-            content: `₹${Math.round(partyInvAmt).toLocaleString('en-IN')}`, 
+            content: `Rs. ${Math.round(partyInvAmt).toLocaleString('en-IN')}`, 
             styles: { fontStyle: 'bold', fillColor: [254, 243, 199], textColor: [120, 53, 15] } 
           },
           { 
-            content: `₹${Math.round(partyRec).toLocaleString('en-IN')}`, 
+            content: `Rs. ${Math.round(partyRec).toLocaleString('en-IN')}`, 
             styles: { fontStyle: 'bold', fillColor: [254, 243, 199], textColor: [120, 53, 15] } 
           },
           { 
@@ -1316,7 +1315,7 @@ const CreditManagement = () => {
             styles: { fillColor: [254, 243, 199] } 
           },
           { 
-            content: `₹${Math.round(partyBalance).toLocaleString('en-IN')}`, 
+            content: `Rs. ${Math.round(partyBalance).toLocaleString('en-IN')}`, 
             styles: { fontStyle: 'bold', fillColor: [254, 243, 199], textColor: [220, 38, 38] } 
           },
           { 
@@ -1349,9 +1348,9 @@ const CreditManagement = () => {
       doc.text('Summary:', 18, 31);
       doc.setFont('helvetica', 'normal');
       doc.text(`Bills: ${invoiceCount}`, 45, 31);
-      doc.text(`Invoice Amount: ₹${Math.round(grandInvoice).toLocaleString('en-IN')}`, 85, 31);
-      doc.text(`Credit Received: ₹${Math.round(grandReceived).toLocaleString('en-IN')}`, 145, 31);
-      doc.text(`Balance Outstanding: ₹${Math.round(grandBalance).toLocaleString('en-IN')}`, 210, 31);
+      doc.text(`Invoice Amount: Rs. ${Math.round(grandInvoice).toLocaleString('en-IN')}`, 85, 31);
+      doc.text(`Credit Received: Rs. ${Math.round(grandReceived).toLocaleString('en-IN')}`, 145, 31);
+      doc.text(`Balance Outstanding: Rs. ${Math.round(grandBalance).toLocaleString('en-IN')}`, 210, 31);
 
       autoTable(doc, {
         startY: 38,
@@ -1412,9 +1411,9 @@ const CreditManagement = () => {
         doc.setFontSize(10);
         doc.setTextColor(30, 41, 59);
         doc.text(`Grand Total — ${partyCount} parties, ${invoiceCount} invoices`, 14, 20);
-        doc.text(`Total Invoice: ₹${Math.round(grandInvoice).toLocaleString('en-IN')}`, 14, 26);
-        doc.text(`Total Received: ₹${Math.round(grandReceived).toLocaleString('en-IN')}`, 90, 26);
-        doc.text(`Total Balance: ₹${Math.round(grandBalance).toLocaleString('en-IN')}`, 160, 26);
+        doc.text(`Total Invoice: Rs. ${Math.round(grandInvoice).toLocaleString('en-IN')}`, 14, 26);
+        doc.text(`Total Received: Rs. ${Math.round(grandReceived).toLocaleString('en-IN')}`, 90, 26);
+        doc.text(`Total Balance: Rs. ${Math.round(grandBalance).toLocaleString('en-IN')}`, 160, 26);
       } else {
         doc.setLineWidth(0.3);
         doc.setDrawColor(30, 41, 59);
@@ -1424,9 +1423,9 @@ const CreditManagement = () => {
         doc.setFontSize(9);
         doc.setTextColor(30, 41, 59);
         doc.text(`Grand Total — ${partyCount} parties, ${invoiceCount} invoices`, 14, finalY + 3);
-        doc.text(`Total Invoice: ₹${Math.round(grandInvoice).toLocaleString('en-IN')}`, 14, finalY + 8);
-        doc.text(`Total Received: ₹${Math.round(grandReceived).toLocaleString('en-IN')}`, 90, finalY + 8);
-        doc.text(`Total Balance: ₹${Math.round(grandBalance).toLocaleString('en-IN')}`, 160, finalY + 8);
+        doc.text(`Total Invoice: Rs. ${Math.round(grandInvoice).toLocaleString('en-IN')}`, 14, finalY + 8);
+        doc.text(`Total Received: Rs. ${Math.round(grandReceived).toLocaleString('en-IN')}`, 90, finalY + 8);
+        doc.text(`Total Balance: Rs. ${Math.round(grandBalance).toLocaleString('en-IN')}`, 160, finalY + 8);
       }
 
       doc.save(`invoice-report-${new Date().toISOString().split('T')[0]}.pdf`);

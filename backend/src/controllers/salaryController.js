@@ -817,12 +817,7 @@ export const markSalaryAsPaid = async (req, res) => {
       });
     }
 
-    if (salarySlip.paymentStatus === 'Paid' || salarySlip.status === 'Paid') {
-      return res.status(400).json({
-        success: false,
-        message: 'Salary is already marked as paid'
-      });
-    }
+
     
     const amount = parseFloat(paidAmount);
     let normalizedCashDenominations = null;
@@ -2426,15 +2421,7 @@ export const markSalaryPaid = async (req, res) => {
       }
     }
 
-    if (slip.paymentStatus === 'Paid') {
-      const incomingNet = salarySnapshot ? Number(salarySnapshot.netSalary || 0) : slip.netSalary;
-      if (slip.paidAmount >= incomingNet) {
-        return res.status(400).json({
-          success: false,
-          message: 'Salary is already fully marked as paid'
-        });
-      }
-    }
+
 
     if (salarySnapshot) {
       applySettlementSnapshotToSlip(slip, salarySnapshot);
