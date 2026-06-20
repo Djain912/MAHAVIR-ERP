@@ -62,9 +62,14 @@ const isAdvanceApplicableForPeriod = (advance, month, year) => {
   const advanceDate = new Date(advance.advanceDate);
   if (Number.isNaN(advanceDate.getTime())) return true;
 
-  if (advanceDate.getFullYear() < year) return true;
-  if (advanceDate.getFullYear() > year) return false;
-  return (advanceDate.getMonth() + 1) <= month;
+  // Shift to IST (UTC + 5:30)
+  const istDate = new Date(advanceDate.getTime() + (5.5 * 60 * 60 * 1000));
+  const istYear = istDate.getUTCFullYear();
+  const istMonth = istDate.getUTCMonth() + 1;
+
+  if (istYear < year) return true;
+  if (istYear > year) return false;
+  return istMonth <= month;
 };
 
 const buildCashManagementDenominations = (denominations = {}) => {
@@ -2135,17 +2140,19 @@ export const calculateAllSalaries = async (req, res) => {
       // Group by date to count unique days
       const dateMap = {};
       empAttendance.forEach(a => {
+        // Convert to IST calendar date (shift UTC by 5.5 hours)
         const d = new Date(a.date);
-        const dateKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        const istTime = new Date(d.getTime() + (5.5 * 60 * 60 * 1000));
+        const dateKey = `${istTime.getUTCFullYear()}-${String(istTime.getUTCMonth() + 1).padStart(2, '0')}-${String(istTime.getUTCDate()).padStart(2, '0')}`;
         if (!dateMap[dateKey]) dateMap[dateKey] = [];
         dateMap[dateKey].push(a);
       });
 
       // Count statuses — combine shifts per day using correct logic
       Object.entries(dateMap).forEach(([dateStr, shifts]) => {
-        // Check if this is a Sunday
+        // Check if this is a Sunday (dateStr is YYYY-MM-DD, parse as UTC)
         const d = new Date(dateStr);
-        const isSunday = d.getDay() === 0;
+        const isSunday = d.getUTCDay() === 0;
         
         // If Sunday and this employee doesn't work Sundays, skip counting
         if (isSunday && !sundayWorking) return;
@@ -2294,7 +2301,7 @@ export const calculateAllSalaries = async (req, res) => {
         if (!sundayWorking) {
           let sundaysInMonth = 0;
           for (let d = 1; d <= daysInMonth; d++) {
-            if (new Date(y, m - 1, d).getDay() === 0) sundaysInMonth++;
+            if (new Date(Date.UTC(y, m - 1, d)).getUTCDay() === 0) sundaysInMonth++;
           }
           totalWorkableDays = daysInMonth - sundaysInMonth;
         }
