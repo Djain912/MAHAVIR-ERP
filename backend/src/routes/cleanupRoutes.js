@@ -9,7 +9,13 @@ import express from 'express';
 const router = express.Router();
 
 router.get('/', (req, res) => {
-  res.json({ success: true, message: 'Cleanup route is available' });
+  res.json({ 
+    success: true, 
+    message: 'Cleanup route is available',
+    buildTime: '2026-06-20T11:27:00 IST',
+    hasSalaryFix: true
+  });
 });
 
 export default router;
+
