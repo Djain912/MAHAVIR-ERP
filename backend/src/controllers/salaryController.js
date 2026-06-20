@@ -2117,10 +2117,19 @@ export const calculateAllSalaries = async (req, res) => {
     });
 
     // Build attendance map: { employeeId: { present, absent, halfDay, leave, holiday } }
-    const buildAttendanceSummary = (empId, empType, sundayWorking = true) => {
-      const empAttendance = allAttendance.filter(a =>
+    // shiftCount=1 → only Shift-1 records are used (drivers, loader-shift1)
+    // shiftCount=2 → both shifts are combined per day (loader-shift2 only)
+    const buildAttendanceSummary = (empId, empType, sundayWorking = true, shiftCount = 1) => {
+      let empAttendance = allAttendance.filter(a =>
         a.employeeId.toString() === empId.toString() && a.employeeType === empType
       );
+
+      // For single-shift employees, ONLY consider Shift-1 records.
+      // This prevents stale/extra Shift-2 records from being combined and
+      // incorrectly producing Half-Day status for drivers / loader-shift1.
+      if (shiftCount === 1) {
+        empAttendance = empAttendance.filter(a => a.shift === 'Shift-1');
+      }
 
       let present = 0, absent = 0, halfDay = 0, leave = 0, holiday = 0;
       // Group by date to count unique days
@@ -2155,7 +2164,7 @@ export const calculateAllSalaries = async (req, res) => {
         else if (allHoliday) holiday++;
         else if (allLeave)   leave++;
         else if (allHalfDay) halfDay++;
-        else if (hasPresent && hasAbsent) halfDay++;  // mixed shift day = half-day
+        else if (hasPresent && hasAbsent) halfDay++;  // mixed shift day = half-day (only for shiftCount=2)
         else if (hasPresent) present++;
         else                 absent++;
       });
@@ -2191,7 +2200,8 @@ export const calculateAllSalaries = async (req, res) => {
     // Process DRIVERS
     for (const driver of drivers) {
       const empId = driver._id.toString();
-      const summary = buildAttendanceSummary(empId, 'Driver', true); // Drivers always work Sundays
+      // Drivers are always single-shift (shiftCount=1) — only use Shift-1 records
+      const summary = buildAttendanceSummary(empId, 'Driver', true, 1);
       const { details: leaveDetails, unpaidDays } = getLeaveDetails(empId);
       const paidLeaveDays = leaveDetails.sickLeave + leaveDetails.casualLeave + leaveDetails.paidLeave;
       const workingDays = summary.present + (summary.halfDay * 0.5) + paidLeaveDays;
@@ -2262,7 +2272,10 @@ export const calculateAllSalaries = async (req, res) => {
     for (const loader of loaders) {
       const empId = loader._id.toString();
       const sundayWorking = loader.sundayWorking !== false;
-      const summary = buildAttendanceSummary(empId, 'Loader', sundayWorking);
+      const loaderShiftCount = loader.shiftCount || 2; // default 2 for backward compat
+      // shiftCount=1 → only Shift-1 records used (no half-day from cross-shift mixing)
+      // shiftCount=2 → both shifts combined per day (half-day logic applies)
+      const summary = buildAttendanceSummary(empId, 'Loader', sundayWorking, loaderShiftCount);
       const { details: leaveDetails, unpaidDays } = getLeaveDetails(empId);
       const paidLeaveDays = leaveDetails.sickLeave + leaveDetails.casualLeave + leaveDetails.paidLeave;
       const workingDays = summary.present + (summary.halfDay * 0.5) + paidLeaveDays;
