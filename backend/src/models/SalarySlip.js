@@ -147,7 +147,9 @@ const salarySlipSchema = new mongoose.Schema({
     paymentReference: { type: String },
     paymentDate: { type: Date },
     createdAt: { type: Date, default: Date.now },
-    note: { type: String }   // e.g. 'Carry Forward', 'Partial', 'Overpayment'
+    note: { type: String },   // e.g. 'Carry Forward', 'Partial', 'Overpayment'
+    overpaymentAmount: { type: Number, default: 0 },
+    expenseId: { type: mongoose.Schema.Types.ObjectId, ref: 'Expense', default: null }
   }],
 
   // Remarks
@@ -448,7 +450,7 @@ salarySlipSchema.statics.getMonthlyReport = async function(month, year) {
 
 // Instance method to mark as paid
 // Each call creates a SEPARATE entry in paymentHistory — no clubbing.
-salarySlipSchema.methods.markAsPaid = async function(paymentMode, paymentReference, paidAmount, paymentDate) {
+salarySlipSchema.methods.markAsPaid = async function(paymentMode, paymentReference, paidAmount, paymentDate, expenseId) {
   // Net amount employee actually needs to receive in cash = netSalary minus any advance already deducted from this slip
   const advanceAlreadyDeducted = Number(this.deductions?.advanceDeduction || 0);
   const cashNetDue = Math.max(0, this.netSalary - advanceAlreadyDeducted);
@@ -456,8 +458,13 @@ salarySlipSchema.methods.markAsPaid = async function(paymentMode, paymentReferen
 
   // Determine note for this payment entry
   let note = '';
-  if (newTotalPaid > cashNetDue) note = 'Overpayment';
-  else if (newTotalPaid < cashNetDue) note = 'Partial';
+  let overpaymentAmount = 0;
+  if (newTotalPaid > cashNetDue) {
+    note = 'Overpayment';
+    overpaymentAmount = newTotalPaid - cashNetDue;
+  } else if (newTotalPaid < cashNetDue) {
+    note = 'Partial';
+  }
 
   // Push individual payment record — each call = one row in history
   if (!this.paymentHistory) this.paymentHistory = [];
@@ -467,7 +474,9 @@ salarySlipSchema.methods.markAsPaid = async function(paymentMode, paymentReferen
     paymentReference: paymentReference || '',
     paymentDate: paymentDate ? new Date(paymentDate) : new Date(),
     createdAt: new Date(),
-    note
+    note,
+    overpaymentAmount,
+    expenseId: expenseId || null
   });
 
   this.paymentStatus = newTotalPaid >= cashNetDue ? 'Paid' : 'Partially-Paid';

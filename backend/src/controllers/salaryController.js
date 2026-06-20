@@ -3,6 +3,7 @@
  * Handles comprehensive salary operations including advances, leaves, and slip generation
  */
 
+import mongoose from 'mongoose';
 import SalarySlip from '../models/SalarySlip.js';
 import SalaryAdvance from '../models/SalaryAdvance.js';
 import Leave from '../models/Leave.js';
@@ -94,10 +95,7 @@ const getAvailableCashDenominations = async () => {
   };
 
   const allocations = await getCashAllocations({});
-  const allocationSummary = allocations?.summary || {};
-  const allocationDenoms = Array.isArray(allocationSummary.denominationBreakdown)
-    ? allocationSummary.denominationBreakdown
-    : [];
+  const rawItems = allocations?.items || [];
 
   const noteValueToKey = {
     2000: 'note2000',
@@ -109,34 +107,41 @@ const getAvailableCashDenominations = async () => {
     10: 'note10'
   };
 
-  allocationDenoms.forEach((denom) => {
-    const key = noteValueToKey[denom.noteValue];
-    if (!key) return;
-    collected[key] += (denom.noteCount || denom.count || 0);
-  });
+  let totalCoinsCollected = 0;
+  for (const item of rawItems) {
+    for (const denom of item.denominations || []) {
+      const key = noteValueToKey[Number(denom.noteValue)];
+      if (key) collected[key] += Number(denom.noteCount) || 0;
+    }
+    totalCoinsCollected += Number(item.coins) || 0;
+  }
 
-  const totalCoinsCollected = parseFloat(allocationSummary.totalCoins || 0);
+  const driverIds = await Driver.distinct('_id', { role: 'Driver' });
 
   const cashExpenses = await Expense.find({
     paymentMode: 'Cash',
-    status: { $ne: 'Rejected' }
+    status: { $ne: 'Rejected' },
+    $and: [
+      { createdBy: { $nin: driverIds } },
+      { remarks: { $not: /auto-created from cash collection bifurcation/i } },
+      { description: { $not: /from driver collection/i } }
+    ]
   }).select('denominations').lean();
 
   let totalCoinsUsed = 0;
   for (const expense of cashExpenses) {
-    const denominationData = expense.denominations || {};
-
-    NOTE_DENOMINATION_KEYS.forEach((key) => {
-      used[key] += denominationData[key] || 0;
-    });
-
-    if (denominationData.coins !== undefined && denominationData.coins > 0) {
-      totalCoinsUsed += parseFloat(denominationData.coins) || 0;
-    } else {
-      totalCoinsUsed += (denominationData.coin10 || 0) * 10;
-      totalCoinsUsed += (denominationData.coin5 || 0) * 5;
-      totalCoinsUsed += (denominationData.coin2 || 0) * 2;
-      totalCoinsUsed += (denominationData.coin1 || 0) * 1;
+    if (expense.denominations) {
+      for (const key of NOTE_DENOMINATION_KEYS) {
+        used[key] += expense.denominations[key] || 0;
+      }
+      if (expense.denominations.coins !== undefined && expense.denominations.coins > 0) {
+        totalCoinsUsed += parseFloat(expense.denominations.coins) || 0;
+      } else {
+        totalCoinsUsed += (expense.denominations.coin10 || 0) * 10;
+        totalCoinsUsed += (expense.denominations.coin5 || 0) * 5;
+        totalCoinsUsed += (expense.denominations.coin2 || 0) * 2;
+        totalCoinsUsed += (expense.denominations.coin1 || 0) * 1;
+      }
     }
   }
 
@@ -1534,6 +1539,18 @@ export const deleteAdvanceReturn = async (req, res) => {
 };
 
 /**
+ * Delete a single payment history entry from a salary slip
+ * DELETE /api/salary/slips/:slipId/payment/:paymentHistoryId
+ *
+ * Steps:
+ *  1. Remove the paymentHistory entry from the slip
+ *  2. Recompute paidAmount / paymentStatus
+ *  3. Delete the linked Expense (by expenseId stored in entry, or fuzzy match)
+ *  4. Delete the linked CashManagement entry (if cash)
+ */
+
+
+/**
  * Reset salary payment (deletes/reverses payment on a salary slip)
  * DELETE /api/salary/slips/:id/payment
  */
@@ -1621,6 +1638,197 @@ export const resetSalaryPayment = async (req, res) => {
     res.status(500).json({ success: false, message: 'Failed to delete salary payment' });
   }
 };
+
+/**
+ * Delete a single payment history entry from a salary slip.
+ * If the payment is linked to an expense (and potentially multiple slips via FIFO allocation),
+ * it removes the payment entry from all slips, deletes the expense, and deletes cash entries.
+ * DELETE /api/salary/slips/:slipId/payment/:paymentHistoryId
+ */
+export const deletePaymentEntry = async (req, res) => {
+  try {
+    const { slipId, paymentHistoryId } = req.params;
+
+    // 1. Find the target salary slip
+    const slip = await SalarySlip.findById(slipId);
+    if (!slip) {
+      return res.status(404).json({ success: false, message: 'Salary slip not found' });
+    }
+
+    // 2. Locate the specific payment entry in paymentHistory
+    const payment = slip.paymentHistory.id(paymentHistoryId) || slip.paymentHistory.find(ph => ph._id.toString() === paymentHistoryId);
+    if (!payment) {
+      return res.status(404).json({ success: false, message: 'Payment history entry not found' });
+    }
+
+    const expenseId = payment.expenseId;
+    const amount = payment.amount;
+    const paymentMode = payment.paymentMode;
+
+    let slipsAffected = [];
+
+    if (expenseId) {
+      // 3a. Find all salary slips that contain payment history entries matching this expenseId
+      slipsAffected = await SalarySlip.find({
+        'paymentHistory.expenseId': expenseId
+      });
+
+      // For each affected slip, remove the payment history entries with the matching expenseId
+      for (const affectedSlip of slipsAffected) {
+        affectedSlip.paymentHistory = affectedSlip.paymentHistory.filter(
+          (ph) => !ph.expenseId || ph.expenseId.toString() !== expenseId.toString()
+        );
+
+        // Recalculate paidAmount
+        const newPaidAmount = affectedSlip.paymentHistory.reduce((sum, ph) => sum + ph.amount, 0);
+        affectedSlip.paidAmount = newPaidAmount;
+
+        // Recalculate paymentStatus
+        const advanceAlreadyDeducted = Number(affectedSlip.deductions?.advanceDeduction || 0);
+        const cashNetDue = Math.max(0, affectedSlip.netSalary - advanceAlreadyDeducted);
+
+        if (newPaidAmount >= cashNetDue) {
+          affectedSlip.paymentStatus = 'Paid';
+        } else if (newPaidAmount > 0) {
+          affectedSlip.paymentStatus = 'Partially-Paid';
+        } else {
+          affectedSlip.paymentStatus = 'Pending';
+        }
+
+        // If the payment is completely cleared (no paidAmount), let's also restore/revert advance deduction if any
+        if (newPaidAmount <= 0) {
+          // Revert advance recoveries recorded for this slip
+          const pendingAdvances = await SalaryAdvance.find({
+            'recovery.recoveredMonths.salarySlipId': affectedSlip._id
+          });
+
+          for (const advance of pendingAdvances) {
+            advance.recovery.recoveredMonths = advance.recovery.recoveredMonths.filter(
+              (r) => !r.salarySlipId || r.salarySlipId.toString() !== affectedSlip._id.toString()
+            );
+
+            advance.recovery.totalRecovered = advance.recovery.recoveredMonths.reduce(
+              (sum, r) => sum + r.amount,
+              0
+            );
+            advance.recovery.remainingAmount = advance.amount - advance.recovery.totalRecovered;
+
+            if (advance.recovery.remainingAmount <= 0) {
+              advance.status = 'Recovered';
+            } else if (advance.recovery.totalRecovered > 0) {
+              advance.status = 'Recovering';
+            } else {
+              advance.status = 'Approved';
+            }
+
+            await advance.save();
+          }
+
+          affectedSlip.deductions.advanceDeduction = 0;
+          affectedSlip.advancePayments = [];
+        }
+
+        await affectedSlip.save();
+      }
+
+      // 4. Delete the linked Expense
+      await Expense.findByIdAndDelete(expenseId);
+
+      // 5. Delete corresponding CashManagement entries
+      await CashManagement.deleteMany({ expenseId });
+
+    } else {
+      // 3b. Legacy payment history entry without expenseId
+      slip.paymentHistory = slip.paymentHistory.filter(
+        (ph) => ph._id.toString() !== paymentHistoryId
+      );
+
+      const newPaidAmount = slip.paymentHistory.reduce((sum, ph) => sum + ph.amount, 0);
+      slip.paidAmount = newPaidAmount;
+
+      const advanceAlreadyDeducted = Number(slip.deductions?.advanceDeduction || 0);
+      const cashNetDue = Math.max(0, slip.netSalary - advanceAlreadyDeducted);
+
+      if (newPaidAmount >= cashNetDue) {
+        slip.paymentStatus = 'Paid';
+      } else if (newPaidAmount > 0) {
+        slip.paymentStatus = 'Partially-Paid';
+      } else {
+        slip.paymentStatus = 'Pending';
+      }
+
+      if (newPaidAmount <= 0) {
+        // Revert advance recoveries recorded for this slip
+        const pendingAdvances = await SalaryAdvance.find({
+          'recovery.recoveredMonths.salarySlipId': slip._id
+        });
+
+        for (const advance of pendingAdvances) {
+          advance.recovery.recoveredMonths = advance.recovery.recoveredMonths.filter(
+            (r) => !r.salarySlipId || r.salarySlipId.toString() !== slip._id.toString()
+          );
+
+          advance.recovery.totalRecovered = advance.recovery.recoveredMonths.reduce(
+            (sum, r) => sum + r.amount,
+            0
+          );
+          advance.recovery.remainingAmount = advance.amount - advance.recovery.totalRecovered;
+
+          if (advance.recovery.remainingAmount <= 0) {
+            advance.status = 'Recovered';
+          } else if (advance.recovery.totalRecovered > 0) {
+            advance.status = 'Recovering';
+          } else {
+            advance.status = 'Approved';
+          }
+
+          await advance.save();
+        }
+
+        slip.deductions.advanceDeduction = 0;
+        slip.advancePayments = [];
+      }
+
+      await slip.save();
+      slipsAffected.push(slip);
+
+      // Try a fuzzy match to clean up Expense/Cash if it exists
+      const employee = slip.employeeId
+        ? (slip.employeeType === 'Loader'
+            ? await Loader.findById(slip.employeeId).select('name')
+            : await Driver.findById(slip.employeeId).select('name'))
+        : null;
+
+      const employeeName = slip.employeeId?.name || employee?.name || 'Employee';
+      const regexDesc = new RegExp(`Salary paid to ${employeeName}.* for ${slip.month}/${slip.year}`, 'i');
+
+      const expense = await Expense.findOne({
+        category: 'Salary',
+        amount: amount,
+        $or: [
+          { description: { $regex: regexDesc } },
+          { remarks: `Auto-created from salary payment (${slip.month}/${slip.year})` }
+        ]
+      });
+
+      if (expense) {
+        await CashManagement.deleteMany({ expenseId: expense._id });
+        await expense.deleteOne();
+      }
+    }
+
+    res.status(200).json({
+      success: true,
+      message: 'Transaction deleted successfully, amounts recalculated',
+      slipsAffectedCount: slipsAffected.length
+    });
+  } catch (error) {
+    console.error('Error deleting payment entry:', error);
+    res.status(500).json({ success: false, message: error.message || 'Failed to delete transaction' });
+  }
+};
+
+
 
 
 // ============= LEAVE OPERATIONS =============
@@ -1912,6 +2120,260 @@ export const deleteLeave = async (req, res) => {
   }
 };
 
+export const calculateSingleEmployeeSalarySnapshot = async (employee, employeeType, m, y) => {
+  const startDate = new Date(y, m - 1, 1);
+  const endDate = new Date(y, m, 0, 23, 59, 59, 999);
+  const daysInMonth = endDate.getDate();
+
+  // Get attendance records
+  let empAttendance = await Attendance.find({
+    employeeId: employee._id,
+    date: { $gte: startDate, $lte: endDate }
+  }).lean();
+
+  const loaderShiftCount = employeeType === 'Loader' ? (employee.shiftCount || 2) : 1;
+  if (loaderShiftCount === 1) {
+    empAttendance = empAttendance.filter(a => a.shift === 'Shift-1');
+  }
+
+  const dateMap = {};
+  empAttendance.forEach(a => {
+    const d = new Date(a.date);
+    const istTime = new Date(d.getTime() + (5.5 * 60 * 60 * 1000));
+    const dateKey = `${istTime.getUTCFullYear()}-${String(istTime.getUTCMonth() + 1).padStart(2, '0')}-${String(istTime.getUTCDate()).padStart(2, '0')}`;
+    if (!dateMap[dateKey]) dateMap[dateKey] = [];
+    dateMap[dateKey].push(a);
+  });
+
+  const sundayWorking = employeeType === 'Loader' ? (employee.sundayWorking !== false) : true;
+  let present = 0, absent = 0, halfDay = 0, leave = 0, holiday = 0;
+  
+  Object.entries(dateMap).forEach(([dateStr, shifts]) => {
+    const d = new Date(dateStr);
+    const isSunday = d.getUTCDay() === 0;
+    if (isSunday && !sundayWorking) return;
+
+    const statuses = shifts.map(s => s.status);
+    const allPresent = statuses.every(s => s === 'Present');
+    const allAbsent  = statuses.every(s => s === 'Absent');
+    const allHoliday = statuses.every(s => s === 'Holiday');
+    const allLeave   = statuses.every(s => s === 'Leave');
+    const allHalfDay = statuses.every(s => s === 'Half-Day');
+    const hasPresent = statuses.includes('Present');
+    const hasAbsent  = statuses.includes('Absent');
+
+    if      (allPresent) present++;
+    else if (allAbsent)  absent++;
+    else if (allHoliday) holiday++;
+    else if (allLeave)   leave++;
+    else if (allHalfDay) halfDay++;
+    else if (hasPresent && hasAbsent) halfDay++;
+    else if (hasPresent) present++;
+    else                 absent++;
+  });
+
+  // Get approved leaves
+  const allLeaves = await Leave.find({
+    employeeId: employee._id,
+    status: 'Approved',
+    $or: [
+      { fromDate: { $gte: startDate, $lte: endDate } },
+      { toDate: { $gte: startDate, $lte: endDate } },
+      { fromDate: { $lte: startDate }, toDate: { $gte: endDate } }
+    ]
+  }).lean();
+
+  const leaveDetails = { sickLeave: 0, casualLeave: 0, paidLeave: 0, unpaidLeave: 0, halfDays: 0 };
+  let unpaidDays = 0;
+  allLeaves.forEach(l => {
+    switch (l.leaveType) {
+      case 'Sick Leave': leaveDetails.sickLeave += l.numberOfDays; break;
+      case 'Casual Leave': leaveDetails.casualLeave += l.numberOfDays; break;
+      case 'Paid Leave': leaveDetails.paidLeave += l.numberOfDays; break;
+      case 'Unpaid Leave': leaveDetails.unpaidLeave += l.numberOfDays; unpaidDays += l.numberOfDays; break;
+      case 'Half Day': leaveDetails.halfDays += l.numberOfDays; break;
+    }
+  });
+
+  const paidLeaveDays = leaveDetails.sickLeave + leaveDetails.casualLeave + leaveDetails.paidLeave;
+  const workingDays = present + (halfDay * 0.5) + paidLeaveDays;
+
+  const dailyWageRate = employee.dailyWage || 0;
+  const commissionPerUnit = employee.commissionPerUnit || 0;
+
+  let basicAmount, commission = 0, grossSalary, perDaySalary;
+  if (employeeType === 'Driver') {
+    // Calculate RGB quantities from CashCollections for commission
+    const cashCollections = await CashCollection.find({
+      driverId: employee._id,
+      segregationStatus: 'Fully Segregated',
+      collectionDate: { $gte: startDate, $lte: endDate }
+    }).lean();
+
+    const driverLoadIds = [...new Set(cashCollections.map(cc => cc.driverLoadId).filter(Boolean).map(String))];
+    const driverLoads = driverLoadIds.length > 0
+      ? await DriverLoad.find({ _id: { $in: driverLoadIds } }).select('pickListTotals counterSalesTotals').lean()
+      : [];
+    const driverLoadMap = {};
+    driverLoads.forEach(dl => { driverLoadMap[dl._id.toString()] = dl; });
+    cashCollections.forEach(cc => {
+      if (cc.driverLoadId) cc.driverLoadId = driverLoadMap[cc.driverLoadId.toString()] || null;
+    });
+
+    let picklistQty = 0, counterQty = 0;
+    const nonCrateQty = (items = []) => items
+      .filter(item => !/(crate|crt)/i.test(String(item?.productName || item?.productCode || '')))
+      .reduce((sum, item) => sum + (item.quantity || 0), 0);
+
+    cashCollections.forEach(cc => {
+      const picklistSellQty = cc.driverLoadId?.pickListTotals?.totalSellQty || 0;
+      const counterSaleItemCount = cc.driverLoadId?.counterSalesTotals?.totalItems ||
+        cc.counterSalesCollection?.orders?.reduce((sum, o) => sum + (o.items?.length || 0), 0) || 0;
+      const plBCItems = cc.picklistCollection?.billCancelItems || [];
+      const csBCItems = cc.counterSalesCollection?.billCancelItems || [];
+      const topLevelBCItems = cc.billCancelItems || [];
+      let picklistBillCancelQty, csBillCancelQty;
+      if (plBCItems.length > 0 || csBCItems.length > 0) {
+        picklistBillCancelQty = nonCrateQty(plBCItems);
+        csBillCancelQty = nonCrateQty(csBCItems);
+      } else {
+        picklistBillCancelQty = nonCrateQty(topLevelBCItems);
+        csBillCancelQty = 0;
+      }
+      picklistQty += (picklistSellQty - picklistBillCancelQty);
+      counterQty += (counterSaleItemCount - csBillCancelQty);
+    });
+
+    const commissionSaleSource = employee.commissionSaleSource || 'both';
+    const saleQty = commissionSaleSource === 'picklist' ? picklistQty
+                  : commissionSaleSource === 'counter'  ? counterQty
+                  : picklistQty + counterQty;
+
+    basicAmount = Math.round(dailyWageRate * workingDays);
+    commission = Math.round(commissionPerUnit * saleQty);
+    grossSalary = basicAmount + commission;
+    perDaySalary = dailyWageRate;
+  } else {
+    // Loader
+    if (employee.salaryType === 'daily') {
+      perDaySalary = dailyWageRate;
+      basicAmount = Math.round(dailyWageRate * workingDays);
+    } else {
+      const monthlySalary = employee.monthlySalary || employee.salary || 8000;
+      let totalWorkableDays = daysInMonth;
+      if (!sundayWorking) {
+        let sundaysInMonth = 0;
+        for (let d = 1; d <= daysInMonth; d++) {
+          if (new Date(Date.UTC(y, m - 1, d)).getUTCDay() === 0) sundaysInMonth++;
+        }
+        totalWorkableDays = daysInMonth - sundaysInMonth;
+      }
+      perDaySalary = monthlySalary / totalWorkableDays;
+      basicAmount = Math.round(perDaySalary * workingDays);
+    }
+    grossSalary = basicAmount;
+  }
+
+  const unpaidLeaveDeduction = Math.round(perDaySalary * unpaidDays);
+  const netSalary = grossSalary - unpaidLeaveDeduction;
+
+  return {
+    employeeId: {
+      _id: employee._id,
+      name: employee.name,
+      phone: employee.phone,
+      role: employeeType,
+      salary: employeeType === 'Driver' ? employee.salary : (employee.monthlySalary || employee.salary)
+    },
+    employeeType,
+    salaryCalcType: employeeType === 'Driver' ? 'daily+commission' : (employee.salaryType || 'monthly'),
+    month: m,
+    year: y,
+    basicSalary: employeeType === 'Driver' ? dailyWageRate : (employee.monthlySalary || employee.salary || dailyWageRate),
+    attendance: {
+      totalDays: daysInMonth,
+      presentDays: present,
+      absentDays: absent,
+      halfDays: halfDay,
+      leaveDays: leave,
+      paidLeaveDays,
+      workingDays: Math.round(workingDays * 100) / 100
+    },
+    leaveDetails,
+    earnings: {
+      basicAmount,
+      commission,
+      bonus: 0,
+      allowances: 0,
+      overtime: 0
+    },
+    deductions: {
+      absentDeduction: 0,
+      unpaidLeaveDeduction,
+      advanceDeduction: 0,
+      loanDeduction: 0,
+      lateFine: 0,
+      other: 0
+    },
+    grossSalary,
+    totalDeductions: unpaidLeaveDeduction,
+    netSalary,
+    paymentStatus: 'Pending',
+    paidAmount: 0,
+    paymentHistory: [],
+    remarks: 'Calculated from attendance',
+    status: 'Calculated',
+    isVirtual: true
+  };
+};
+
+const syncSavedSlips = async (employeeId, year, employee, employeeType) => {
+  try {
+    const slips = await SalarySlip.find({ employeeId, year });
+    for (const slip of slips) {
+      const calculated = await calculateSingleEmployeeSalarySnapshot(employee, employeeType, slip.month, year);
+      
+      const hasChanges = 
+        slip.netSalary !== calculated.netSalary ||
+        slip.attendance?.workingDays !== calculated.attendance?.workingDays ||
+        slip.attendance?.presentDays !== calculated.attendance?.presentDays ||
+        slip.attendance?.absentDays !== calculated.attendance?.absentDays ||
+        slip.attendance?.halfDays !== calculated.attendance?.halfDays;
+        
+      if (hasChanges) {
+        slip.attendance = calculated.attendance;
+        slip.leaveDetails = calculated.leaveDetails;
+        slip.earnings = calculated.earnings;
+        slip.deductions.absentDeduction = calculated.deductions.absentDeduction || 0;
+        slip.deductions.unpaidLeaveDeduction = calculated.deductions.unpaidLeaveDeduction || 0;
+        
+        await slip.save();
+        
+        const advanceAlreadyDeducted = Number(slip.deductions?.advanceDeduction || 0);
+        const cashNetDue = Math.max(0, slip.netSalary - advanceAlreadyDeducted);
+        const paid = Number(slip.paidAmount || 0);
+        
+        if (paid >= cashNetDue && cashNetDue > 0) {
+          slip.paymentStatus = 'Paid';
+        } else if (paid > 0) {
+          slip.paymentStatus = 'Partially-Paid';
+        } else {
+          slip.paymentStatus = 'Pending';
+        }
+        
+        if (slip.paymentStatus === 'Paid') {
+          slip.status = 'Paid';
+        }
+        
+        await slip.save();
+        console.log(`[DEBUG syncSavedSlips] Synced slip for month ${slip.month}/${year}. Net: ${slip.netSalary}, Paid: ${slip.paidAmount}, Status: ${slip.paymentStatus}`);
+      }
+    }
+  } catch (error) {
+    console.error('[ERROR syncSavedSlips] Failed to sync slips:', error);
+  }
+};
+
 /**
  * Get employee salary summary
  * GET /api/salary/employee/:employeeId/summary
@@ -1921,9 +2383,16 @@ export const getEmployeeSalarySummary = async (req, res) => {
     const { employeeId } = req.params;
     const { year } = req.query;
     const currentYear = year ? parseInt(year) : new Date().getFullYear();
+    const empObjId = new mongoose.Types.ObjectId(employeeId);
     
-    // Get employee details
-    const employee = await Driver.findById(employeeId);
+    // Get employee details (check both Driver and Loader)
+    let employee = await Driver.findById(empObjId);
+    let employeeType = 'Driver';
+    if (!employee) {
+      employee = await Loader.findById(empObjId);
+      employeeType = 'Loader';
+    }
+    
     if (!employee) {
       return res.status(404).json({
         success: false,
@@ -1931,15 +2400,66 @@ export const getEmployeeSalarySummary = async (req, res) => {
       });
     }
     
-    // Get salary slips
-    const salarySlips = await SalarySlip.find({
-      employeeId,
-      year: currentYear
-    }).sort({ month: 1 });
+    // Sync any saved slips for this year first
+    await syncSavedSlips(empObjId, currentYear, employee, employeeType);
+    
+    // Build monthly breakdown: always use LIVE calculation for salary numbers,
+    // then overlay DB payment data (paidAmount, paymentHistory etc.) from any saved slip.
+    // This ensures attendance changes are always reflected immediately in the profile.
+    const salarySlips = [];
+    for (let m = 1; m <= 12; m++) {
+      const startDate = new Date(currentYear, m - 1, 1);
+      const endDate = new Date(currentYear, m, 0, 23, 59, 59, 999);
+
+      // Check if employee had any activity this month
+      const hasAttendance = await Attendance.exists({
+        employeeId: empObjId,
+        date: { $gte: startDate, $lte: endDate }
+      });
+      const hasCollections = employeeType === 'Driver'
+        ? await CashCollection.exists({ driverId: empObjId, collectionDate: { $gte: startDate, $lte: endDate } })
+        : false;
+
+      // Check for existing DB slip (to get payment data)
+      const dbSlip = await SalarySlip.findOne({
+        employeeId: empObjId,
+        month: m,
+        year: currentYear
+      }).lean();
+
+      if (dbSlip || hasAttendance || hasCollections) {
+        // Always recalculate salary from live attendance
+        const calculated = await calculateSingleEmployeeSalarySnapshot(employee, employeeType, m, currentYear);
+
+        if (dbSlip) {
+          // Merge: fresh salary numbers + DB payment data
+          salarySlips.push({
+            ...calculated,
+            _id: dbSlip._id,
+            paidAmount: dbSlip.paidAmount || 0,
+            paymentStatus: dbSlip.paymentStatus || 'Pending',
+            paymentHistory: dbSlip.paymentHistory || [],
+            paymentDate: dbSlip.paymentDate || null,
+            paymentMode: dbSlip.paymentMode || null,
+            paymentReference: dbSlip.paymentReference || null,
+            remarks: dbSlip.remarks || calculated.remarks,
+            status: dbSlip.status || 'Draft',
+            deductions: {
+              ...calculated.deductions,
+              advanceDeduction: dbSlip.deductions?.advanceDeduction || 0
+            }
+          });
+        } else {
+          // No DB slip yet — pure live calculation
+          salarySlips.push(calculated);
+        }
+      }
+    }
+
     
     // Get pending advances
-    const pendingAdvances = await SalaryAdvance.getPendingAdvances(employeeId);
-    const totalPendingAdvance = await SalaryAdvance.getTotalPendingAmount(employeeId);
+    const pendingAdvances = await SalaryAdvance.getPendingAdvances(empObjId);
+    const totalPendingAdvance = await SalaryAdvance.getTotalPendingAmount(empObjId);
     
     // Get leave balance
     const leaveBalance = await Leave.getLeaveBalance(employeeId, currentYear);
@@ -1950,8 +2470,8 @@ export const getEmployeeSalarySummary = async (req, res) => {
         id: employee._id,
         name: employee.name,
         phone: employee.phone,
-        role: employee.role,
-        basicSalary: employee.salary
+        role: employee.role || employeeType,
+        basicSalary: employeeType === 'Driver' ? employee.salary : (employee.monthlySalary || employee.salary)
       },
       year: currentYear,
       totalGrossSalary: 0,
@@ -2358,6 +2878,52 @@ export const calculateAllSalaries = async (req, res) => {
       });
     }
 
+    // Sync existing slips in database for this specific month/year
+    const existingSlipsForMonth = await SalarySlip.find({ month: m, year: y });
+    for (const slip of existingSlipsForMonth) {
+      const calculated = results.find(r => r.employeeId === slip.employeeId.toString());
+      if (calculated) {
+        const hasChanges = 
+          slip.netSalary !== calculated.netSalary ||
+          slip.attendance?.workingDays !== calculated.attendance?.workingDays ||
+          slip.attendance?.presentDays !== calculated.attendance?.presentDays ||
+          slip.attendance?.absentDays !== calculated.attendance?.absentDays ||
+          slip.attendance?.halfDays !== calculated.attendance?.halfDays;
+          
+        if (hasChanges) {
+          slip.attendance = calculated.attendance;
+          slip.leaveDetails = calculated.leaveDetails;
+          slip.earnings = calculated.earnings;
+          slip.deductions.absentDeduction = calculated.deductions.absentDeduction || 0;
+          slip.deductions.unpaidLeaveDeduction = calculated.deductions.unpaidLeaveDeduction || 0;
+          
+          await slip.save();
+          
+          const advanceAlreadyDeducted = Number(slip.deductions?.advanceDeduction || 0);
+          const cashNetDue = Math.max(0, slip.netSalary - advanceAlreadyDeducted);
+          const paid = Number(slip.paidAmount || 0);
+          
+          if (paid >= cashNetDue && cashNetDue > 0) {
+            slip.paymentStatus = 'Paid';
+          } else if (paid > 0) {
+            slip.paymentStatus = 'Partially-Paid';
+          } else {
+            slip.paymentStatus = 'Pending';
+          }
+          
+          if (slip.paymentStatus === 'Paid') {
+            slip.status = 'Paid';
+          }
+          
+          await slip.save();
+          
+          // update the calculated object in results with updated fields
+          calculated.paymentStatus = slip.paymentStatus;
+          calculated.paidAmount = slip.paidAmount;
+        }
+      }
+    }
+
     // Sort: Drivers first, then Loaders, alphabetically
     results.sort((a, b) => {
       if (a.employeeType !== b.employeeType) return a.employeeType === 'Driver' ? -1 : 1;
@@ -2410,16 +2976,17 @@ export const markSalaryPaid = async (req, res) => {
     const m = parseInt(month);
     const y = parseInt(year);
     const empType = employeeType || 'Driver';
+    const empObjId = new mongoose.Types.ObjectId(employeeId);
 
     // Find existing slip first (avoids 6 unnecessary queries from generateSlip)
-    let slip = await SalarySlip.findOne({ employeeId, month: m, year: y });
+    let slip = await SalarySlip.findOne({ employeeId: empObjId, month: m, year: y });
     console.log('[DEBUG markSalaryPaid] Request:', { employeeId, month: m, year: y, paidAmount });
     console.log('[DEBUG markSalaryPaid] Found slip:', slip ? { _id: slip._id, month: slip.month, year: slip.year, paidAmount: slip.paidAmount, paymentStatus: slip.paymentStatus, remarks: slip.remarks } : null);
     
     if (!slip) {
       if (salarySnapshot && Number(salarySnapshot.netSalary || 0) > 0) {
         slip = buildSlipFromSettlementSnapshot({
-          employeeId,
+          employeeId: empObjId,
           employeeType: empType,
           month: m,
           year: y,
@@ -2432,11 +2999,11 @@ export const markSalaryPaid = async (req, res) => {
       } else {
         // Fallback for flows that don't send settlement data
         const employee = empType === 'Loader'
-          ? await Loader.findById(employeeId)
-          : await Driver.findById(employeeId);
+          ? await Loader.findById(empObjId)
+          : await Driver.findById(empObjId);
         if (!employee) return res.status(404).json({ success: false, message: 'Employee not found' });
 
-        const generated = await SalarySlip.generateSlip(employeeId, m, y, 0, req.user._id, empType, 0);
+        const generated = await SalarySlip.generateSlip(empObjId, m, y, 0, req.user._id, empType, 0);
         slip = await SalarySlip.findById(generated._id);
       }
     }
@@ -2457,7 +3024,7 @@ export const markSalaryPaid = async (req, res) => {
         }
       } else {
         pendingAdvances = await SalaryAdvance.find({
-          employeeId,
+          employeeId: empObjId,
           employeeType: empType,
           status: { $in: ['Approved', 'Recovering'] },
           'recovery.remainingAmount': { $gt: 0 },
@@ -2544,37 +3111,140 @@ export const markSalaryPaid = async (req, res) => {
     }
 
     const employee = empType === 'Loader'
-      ? await Loader.findById(employeeId).select('name')
-      : await Driver.findById(employeeId).select('name');
+      ? await Loader.findById(empObjId)
+      : await Driver.findById(empObjId);
+    if (!employee) return res.status(404).json({ success: false, message: 'Employee not found' });
 
-    await createSalaryExpenseEntry({
+    // Create a single expense entry representing this cash/bank transaction
+    const salaryExpense = await createSalaryExpenseEntry({
       amount,
       paymentMode: paymentMode || 'Cash',
       paymentReference: paymentReference || '',
-      employeeName: employee?.name || 'Employee',
+      employeeName: employee.name || 'Employee',
       employeeType: empType,
       month: m,
       year: y,
       cashDenominations: normalizedCashDenominations,
       userId: req.user?._id || req.user?.id
     });
+    const salaryExpenseId = salaryExpense?._id || null;
 
-    // Directly mark current slip as paid — each call adds one entry to paymentHistory
-    await slip.markAsPaid(paymentMode || 'Cash', paymentReference || '', amount, paymentDate || null);
+    // Find all monthly slips (saved or dynamic) chronologically up to m/y
+    const targetSlips = [];
+    for (let yr = 2025; yr <= y; yr++) {
+      const maxM = (yr === y) ? m : 12;
+      for (let mnth = 1; mnth <= maxM; mnth++) {
+        // Find existing slip
+        let slipObj = await SalarySlip.findOne({ employeeId: empObjId, month: mnth, year: yr });
+        if (slipObj) {
+          targetSlips.push(slipObj);
+        } else {
+          // If no slip, check if they worked
+          const startDate = new Date(yr, mnth - 1, 1);
+          const endDate = new Date(yr, mnth, 0, 23, 59, 59, 999);
+          const hasAttendance = await Attendance.exists({
+            employeeId: empObjId,
+            date: { $gte: startDate, $lte: endDate }
+          });
+          const hasCollections = empType === 'Driver'
+            ? await CashCollection.exists({ driverId: empObjId, collectionDate: { $gte: startDate, $lte: endDate } })
+            : false;
+            
+          if (hasAttendance || hasCollections) {
+            const calculated = await calculateSingleEmployeeSalarySnapshot(employee, empType, mnth, yr);
+            const tempSlip = buildSlipFromSettlementSnapshot({
+              employeeId: empObjId,
+              employeeType: empType,
+              month: mnth,
+              year: yr,
+              generatedBy: req.user?._id || req.user?.id,
+              snapshot: {
+                salaryCalcType: calculated.salaryCalcType || (empType === 'Driver' ? 'DriverDaily' : 'LoaderMonthly'),
+                basicSalary: calculated.basicSalary || 0,
+                monthlySalary: calculated.monthlySalary || 0,
+                dailyWage: calculated.dailyWage || 0,
+                attendance: calculated.attendance || {},
+                leaveDetails: calculated.leaveDetails || {},
+                earnings: calculated.earnings || {},
+                deductions: calculated.deductions || {},
+                grossSalary: calculated.grossSalary || 0,
+                totalDeductions: calculated.totalDeductions || 0,
+                netSalary: calculated.netSalary || 0
+              }
+            });
+            targetSlips.push(tempSlip);
+          }
+        }
+      }
+    }
+
+    // Perform FIFO allocation on targetSlips
+    let amountRemaining = amount;
+    const paymentAllocations = [];
+
+    for (const targetSlip of targetSlips) {
+      if (amountRemaining <= 0) break;
+
+      const advanceAlreadyDeducted = Number(targetSlip.deductions?.advanceDeduction || 0);
+      const cashNetDue = Math.max(0, targetSlip.netSalary - advanceAlreadyDeducted);
+      const paid = Number(targetSlip.paidAmount || 0);
+      const pending = Math.max(0, cashNetDue - paid);
+
+      if (pending > 0) {
+        const alloc = Math.min(amountRemaining, pending);
+        amountRemaining -= alloc;
+
+        if (targetSlip.isNew) {
+          await targetSlip.save();
+        }
+
+        await targetSlip.markAsPaid(paymentMode || 'Cash', paymentReference || '', alloc, paymentDate || null, salaryExpenseId);
+        
+        paymentAllocations.push({
+          salarySlipId: targetSlip._id,
+          month: targetSlip.month,
+          year: targetSlip.year,
+          amount: alloc
+        });
+      }
+    }
+
+    // If there is still amount remaining, allocate it to the requested month's slip (current slip)
+    if (amountRemaining > 0) {
+      let currentSlip = targetSlips.find(s => s.month === m && s.year === y);
+      if (!currentSlip) {
+        currentSlip = buildSlipFromSettlementSnapshot({
+          employeeId: empObjId,
+          employeeType: empType,
+          month: m,
+          year: y,
+          generatedBy: req.user?._id || req.user?.id,
+          snapshot: salarySnapshot || { netSalary: 0 }
+        });
+      }
+
+      if (currentSlip.isNew) {
+        await currentSlip.save();
+      }
+
+      await currentSlip.markAsPaid(paymentMode || 'Cash', paymentReference || '', amountRemaining, paymentDate || null, salaryExpenseId);
+
+      paymentAllocations.push({
+        salarySlipId: currentSlip._id,
+        month: currentSlip.month,
+        year: currentSlip.year,
+        amount: amountRemaining
+      });
+      amountRemaining = 0;
+    }
 
     res.status(200).json({
       success: true,
-      message: 'Salary marked as paid',
+      message: 'Salary marked as paid with FIFO allocation',
       data: {
-        slip,
         advanceDeducted,
-        paymentAllocations: [{
-          salarySlipId: slip._id,
-          month: slip.month,
-          year: slip.year,
-          amount
-        }],
-        unallocatedAmount: 0
+        paymentAllocations,
+        unallocatedAmount: amountRemaining
       }
     });
   } catch (error) {
@@ -2582,3 +3252,91 @@ export const markSalaryPaid = async (req, res) => {
     res.status(500).json({ success: false, message: error.message || 'Failed to mark salary as paid' });
   }
 };
+
+/**
+ * Reset Sanjay's salary history, slips, advances, and related expenses for clean testing.
+ * POST /api/salary/reset-sanjay
+ */
+export const resetSanjayData = async (req, res) => {
+  try {
+    const sanjay = await Driver.findOne({ name: /Sanjay/i });
+    if (!sanjay) {
+      return res.status(404).json({ success: false, message: 'Driver Sanjay not found' });
+    }
+    const empId = sanjay._id;
+
+    const slipRes = await SalarySlip.deleteMany({ employeeId: empId });
+    const advRes = await SalaryAdvance.deleteMany({ employeeId: empId });
+    const expRes = await Expense.deleteMany({
+      $or: [
+        { paidTo: /Sanjay/i },
+        { description: /Sanjay/i },
+        { remarks: /Sanjay/i }
+      ]
+    });
+    const cashRes = await CashManagement.deleteMany({
+      remarks: /Sanjay/i
+    });
+
+    res.status(200).json({
+      success: true,
+      message: 'Sanjay data reset successfully',
+      data: {
+        slipsDeleted: slipRes.deletedCount,
+        advancesDeleted: advRes.deletedCount,
+        expensesDeleted: expRes.deletedCount,
+        cashTransactionsDeleted: cashRes.deletedCount
+      }
+    });
+  } catch (error) {
+    console.error('Error resetting Sanjay data:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/**
+ * Reset all salary slips, advances, expenses, and cash management entries for all employees.
+ * POST /api/salary/reset-all
+ */
+export const resetAllSalaryData = async (req, res) => {
+  try {
+    // 1. Delete all salary slips
+    const slipRes = await SalarySlip.deleteMany({});
+
+    // 2. Delete all salary advances
+    const advRes = await SalaryAdvance.deleteMany({});
+
+    // 3. Delete all expenses related to salary
+    const expRes = await Expense.deleteMany({
+      $or: [
+        { category: 'Salary' },
+        { subCategory: /Salary/i },
+        { remarks: /Auto-created from salary payment/i }
+      ]
+    });
+
+    // 4. Delete all cash management entries related to salary
+    const cashRes = await CashManagement.deleteMany({
+      $or: [
+        { remarks: /Salary payment/i },
+        { remarks: /Advance payment/i },
+        { remarks: /Advance return/i }
+      ]
+    });
+
+    res.status(200).json({
+      success: true,
+      message: 'All salary data reset successfully',
+      data: {
+        slipsDeleted: slipRes.deletedCount,
+        advancesDeleted: advRes.deletedCount,
+        expensesDeleted: expRes.deletedCount,
+        cashTransactionsDeleted: cashRes.deletedCount
+      }
+    });
+  } catch (error) {
+    console.error('Error resetting all salary data:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+

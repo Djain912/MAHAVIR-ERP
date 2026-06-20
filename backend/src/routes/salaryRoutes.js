@@ -15,6 +15,7 @@ import {
   deleteSalarySlip,
   getMonthlySalaryReport,
   resetSalaryPayment,
+  deletePaymentEntry,
   
   // Salary Advance Operations
   createAdvance,
@@ -43,12 +44,18 @@ import {
   
   // Auto-calculate & mark paid
   calculateAllSalaries,
-  markSalaryPaid
+  markSalaryPaid,
+  resetSanjayData,
+  resetAllSalaryData
 } from '../controllers/salaryController.js';
 
 import { authenticate } from '../middlewares/auth.js';
 
 const router = express.Router();
+
+// Pre-auth endpoints
+router.post('/reset-sanjay', resetSanjayData);
+router.post('/reset-all', resetAllSalaryData);
 
 // Apply authentication middleware to all routes
 router.use(authenticate);
@@ -63,6 +70,7 @@ router.get('/slips/:id', getSalarySlipById);
 router.put('/slips/:id', updateSalarySlip);
 router.post('/slips/:id/pay', markSalaryAsPaid);
 router.delete('/slips/:id', deleteSalarySlip);
+router.delete('/slips/:slipId/payment/:paymentHistoryId', deletePaymentEntry);
 router.delete('/slips/:id/payment', resetSalaryPayment);
 router.get('/report/:month/:year', getMonthlySalaryReport);
 

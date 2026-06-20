@@ -27,7 +27,7 @@ export const generateAllSalarySlips = async (month, year) => {
  * Get all salary slips with filters
  */
 export const getAllSalarySlips = async (filters = {}) => {
-  const response = await api.get('/salary/slips', { params: filters });
+  const response = await api.get('/salary/slips', { params: { ...filters, _t: Date.now() } });
   return response.data.data || response.data;
 };
 
@@ -72,6 +72,15 @@ export const resetSalaryPayment = async (id) => {
 };
 
 /**
+ * Delete a single payment history entry from a salary slip
+ */
+export const deletePaymentEntry = async (slipId, paymentHistoryId) => {
+  const response = await api.delete(`/salary/slips/${slipId}/payment/${paymentHistoryId}`);
+  return response.data;
+};
+
+
+/**
  * Get monthly salary report
  */
 export const getMonthlySalaryReport = async (month, year) => {
@@ -93,7 +102,7 @@ export const createAdvance = async (data) => {
  * Get all advances with filters
  */
 export const getAllAdvances = async (filters = {}) => {
-  const response = await api.get('/salary/advances', { params: filters });
+  const response = await api.get('/salary/advances', { params: { ...filters, _t: Date.now() } });
   return response.data.data || response.data;
 };
 
@@ -236,7 +245,7 @@ export const deleteLeave = async (id) => {
  */
 export const getEmployeeSalarySummary = async (employeeId, year) => {
   const response = await api.get(`/salary/employee/${employeeId}/summary`, {
-    params: { year }
+    params: { year, _t: Date.now() } // cache-bust: prevents 304 Not Modified
   });
   return response.data.data || response.data;
 };
@@ -247,7 +256,9 @@ export const getEmployeeSalarySummary = async (employeeId, year) => {
  * Calculate all salaries for a month (no save)
  */
 export const calculateAllSalaries = async (month, year) => {
-  const response = await api.get('/salary/calculate-all', { params: { month, year } });
+  const response = await api.get('/salary/calculate-all', {
+    params: { month, year, _t: Date.now() } // cache-bust: prevents 304 Not Modified
+  });
   return response.data.data || response.data;
 };
 

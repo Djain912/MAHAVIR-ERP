@@ -282,7 +282,7 @@ salaryAdvanceSchema.statics.getTotalPendingAmount = async function(employeeId) {
   const result = await this.aggregate([
     {
       $match: {
-        employeeId: mongoose.Types.ObjectId(employeeId),
+        employeeId: new mongoose.Types.ObjectId(employeeId),
         status: { $in: ['Approved', 'Recovering'] },
         'recovery.remainingAmount': { $gt: 0 }
       }
