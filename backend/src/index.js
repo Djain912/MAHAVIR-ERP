@@ -103,7 +103,7 @@ const ALLOWED_ORIGINS = [
   'https://countererp1.netlify.app',
   'https://countererp2.netlify.app',
   // Render backend (self, for health checks)
-  'https://mahvirbackend.onrender.com',
+  'https://mahavir-erp.onrender.com',
 ];
 
 const EXTRA_ALLOWED_ORIGINS = (process.env.CORS_ALLOWED_ORIGINS || '')

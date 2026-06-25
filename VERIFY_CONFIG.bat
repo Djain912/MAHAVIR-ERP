@@ -60,7 +60,7 @@ echo ========================================
 echo   Configuration Summary
 echo ========================================
 echo.
-echo Backend URL: https://mahvirbackend.onrender.com
+echo Backend URL: https://mahavir-erp.onrender.com
 echo.
 echo Local Testing:
 echo   - npm run dev → Uses .env (local IP)

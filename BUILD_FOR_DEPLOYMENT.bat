@@ -8,7 +8,7 @@ echo ========================================
 echo   MAHAVIR ERP - DEPLOYMENT BUILD
 echo ========================================
 echo.
-echo Backend URL: https://mahvirbackend.onrender.com
+echo Backend URL: https://mahavir-erp.onrender.com
 echo.
 echo This will build:
 echo   1. Admin Dashboard
