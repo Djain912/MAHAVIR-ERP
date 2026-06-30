@@ -1231,7 +1231,7 @@ const CreditManagement = () => {
 
     try {
       const doc = new jsPDF({
-        orientation: 'landscape',
+        orientation: 'portrait',
         unit: 'mm',
         format: 'a4'
       });
@@ -1340,17 +1340,17 @@ const CreditManagement = () => {
       // Summary Bar
       doc.setFillColor(241, 245, 249);
       doc.setDrawColor(203, 213, 225);
-      doc.rect(14, 24, 269, 11, 'FD');
+      doc.rect(14, 24, 182, 11, 'FD');
 
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(9);
       doc.setTextColor(30, 41, 59);
       doc.text('Summary:', 18, 31);
       doc.setFont('helvetica', 'normal');
-      doc.text(`Bills: ${invoiceCount}`, 45, 31);
-      doc.text(`Invoice Amount: Rs. ${Math.round(grandInvoice).toLocaleString('en-IN')}`, 85, 31);
-      doc.text(`Credit Received: Rs. ${Math.round(grandReceived).toLocaleString('en-IN')}`, 145, 31);
-      doc.text(`Balance Outstanding: Rs. ${Math.round(grandBalance).toLocaleString('en-IN')}`, 210, 31);
+      doc.text(`Bills: ${invoiceCount}`, 38, 31);
+      doc.text(`Invoice Amount: Rs. ${Math.round(grandInvoice).toLocaleString('en-IN')}`, 55, 31);
+      doc.text(`Credit Received: Rs. ${Math.round(grandReceived).toLocaleString('en-IN')}`, 100, 31);
+      doc.text(`Balance Outstanding: Rs. ${Math.round(grandBalance).toLocaleString('en-IN')}`, 140, 31);
 
       autoTable(doc, {
         startY: 38,
@@ -1370,23 +1370,19 @@ const CreditManagement = () => {
         headStyles: {
           fillColor: [30, 41, 59],
           textColor: [255, 255, 255],
-          fontSize: 8,
-          cellPadding: 1.5
+          fontSize: 7.5,
+          cellPadding: 1.2
         },
         columnStyles: {
-          0: { cellWidth: 50 },
-          1: { cellWidth: 28 },
-          2: { cellWidth: 20 },
-          3: { cellWidth: 25, halign: 'right' },
-          4: { cellWidth: 25, halign: 'right' },
-          5: { cellWidth: 20, halign: 'center' },
-          6: { cellWidth: 25, halign: 'right', fontStyle: 'bold' },
-          7: { cellWidth: 22, halign: 'center' },
-          8: { cellWidth: 40 }
+          3: { halign: 'right' },
+          4: { halign: 'right' },
+          5: { halign: 'center' },
+          6: { halign: 'right', fontStyle: 'bold' },
+          7: { halign: 'center' }
         },
         styles: {
-          fontSize: 8,
-          cellPadding: 1.5,
+          fontSize: 7.5,
+          cellPadding: 1.2,
           valign: 'middle'
         },
         didDrawPage: (data) => {
@@ -1412,20 +1408,20 @@ const CreditManagement = () => {
         doc.setTextColor(30, 41, 59);
         doc.text(`Grand Total — ${partyCount} parties, ${invoiceCount} invoices`, 14, 20);
         doc.text(`Total Invoice: Rs. ${Math.round(grandInvoice).toLocaleString('en-IN')}`, 14, 26);
-        doc.text(`Total Received: Rs. ${Math.round(grandReceived).toLocaleString('en-IN')}`, 90, 26);
-        doc.text(`Total Balance: Rs. ${Math.round(grandBalance).toLocaleString('en-IN')}`, 160, 26);
+        doc.text(`Total Received: Rs. ${Math.round(grandReceived).toLocaleString('en-IN')}`, 75, 26);
+        doc.text(`Total Balance: Rs. ${Math.round(grandBalance).toLocaleString('en-IN')}`, 135, 26);
       } else {
         doc.setLineWidth(0.3);
         doc.setDrawColor(30, 41, 59);
-        doc.line(14, finalY - 2, 283, finalY - 2);
+        doc.line(14, finalY - 2, 196, finalY - 2);
 
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(9);
         doc.setTextColor(30, 41, 59);
         doc.text(`Grand Total — ${partyCount} parties, ${invoiceCount} invoices`, 14, finalY + 3);
         doc.text(`Total Invoice: Rs. ${Math.round(grandInvoice).toLocaleString('en-IN')}`, 14, finalY + 8);
-        doc.text(`Total Received: Rs. ${Math.round(grandReceived).toLocaleString('en-IN')}`, 90, finalY + 8);
-        doc.text(`Total Balance: Rs. ${Math.round(grandBalance).toLocaleString('en-IN')}`, 160, finalY + 8);
+        doc.text(`Total Received: Rs. ${Math.round(grandReceived).toLocaleString('en-IN')}`, 75, finalY + 8);
+        doc.text(`Total Balance: Rs. ${Math.round(grandBalance).toLocaleString('en-IN')}`, 135, finalY + 8);
       }
 
       doc.save(`invoice-report-${new Date().toISOString().split('T')[0]}.pdf`);

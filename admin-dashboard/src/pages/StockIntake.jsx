@@ -40,6 +40,7 @@ const StockIntake = () => {
   const [addQuantity, setAddQuantity] = useState('');
   const [addRate, setAddRate] = useState('');
   const dropdownRef = useRef(null);
+  const [activeDropdownIndex, setActiveDropdownIndex] = useState(-1);
 
   // Expanded bill
   const [expandedBillId, setExpandedBillId] = useState(null);
@@ -160,14 +161,36 @@ const StockIntake = () => {
   const handleProductSearch = (value) => {
     setSearchQuery(value);
     setShowProductDropdown(value.length > 0);
+    setActiveDropdownIndex(-1);
   };
 
   const handleSelectProduct = (product) => {
     setSelectedProduct(product);
     setSearchQuery(product.brandFullName || product.name);
     setShowProductDropdown(false);
+    setActiveDropdownIndex(-1);
     // Auto-fill purchase rate
     setAddRate(product.purchaseRate || product.pricePerUnit || product.mrp || '');
+  };
+
+  const handleSearchKeyDown = (e) => {
+    if (!showProductDropdown || filteredProducts.length === 0) return;
+
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setActiveDropdownIndex(prev => (prev < filteredProducts.length - 1 ? prev + 1 : prev));
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setActiveDropdownIndex(prev => (prev > 0 ? prev - 1 : prev));
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (activeDropdownIndex >= 0 && activeDropdownIndex < filteredProducts.length) {
+        handleSelectProduct(filteredProducts[activeDropdownIndex]);
+      }
+    } else if (e.key === 'Escape') {
+      setShowProductDropdown(false);
+      setActiveDropdownIndex(-1);
+    }
   };
 
   const handleAddToBill = () => {
@@ -610,16 +633,20 @@ const StockIntake = () => {
                   value={searchQuery}
                   onChange={(e) => handleProductSearch(e.target.value)}
                   onFocus={() => searchQuery && setShowProductDropdown(true)}
+                  onKeyDown={handleSearchKeyDown}
                   placeholder="Search by name or code..."
                   className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                 />
                 {showProductDropdown && filteredProducts.length > 0 && (
                   <div className="absolute z-50 w-full mt-1 bg-white border border-slate-200 rounded-lg shadow-lg max-h-60 overflow-y-auto">
-                    {filteredProducts.map((product) => (
+                    {filteredProducts.map((product, idx) => (
                       <div
                         key={product._id}
                         onClick={() => handleSelectProduct(product)}
-                        className="px-3 py-2 hover:bg-indigo-50/40 cursor-pointer border-b border-slate-100 last:border-0"
+                        onMouseEnter={() => setActiveDropdownIndex(idx)}
+                        className={`px-3 py-2 cursor-pointer border-b border-slate-100 last:border-0 ${
+                          activeDropdownIndex === idx ? 'bg-indigo-50 text-indigo-900 font-medium' : 'hover:bg-indigo-50/40'
+                        }`}
                       >
                         <div className="text-xs font-bold text-slate-800">{product.brandFullName || product.name}</div>
                         <div className="text-[10px] text-slate-500">

@@ -225,8 +225,8 @@ const DriverPerformanceReport = () => {
                   <th className="border-r border-slate-200 px-2 py-1.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-center">Check in</th>
                   <th className="border-r border-slate-200 px-2 py-1.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-center">Sale</th>
                   <th className="border-r border-slate-200 px-2 py-1.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-center">Fill Ra %</th>
-                  <th className="border-r border-slate-200 px-2 py-1.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-center">CS ITEM</th>
-                  <th className="px-2 py-1.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-center">SALE VALUE</th>
+                  <th className="border-r border-slate-200 px-2 py-1.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-center">SALE VALUE</th>
+                  <th className="px-2 py-1.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-center">CS ITEM</th>
                 </tr>
               </thead>
 
@@ -256,8 +256,8 @@ const DriverPerformanceReport = () => {
                       <td className="border-r border-slate-200 px-2 py-1 text-[10px] text-right font-medium">{row.checkIn}</td>
                       <td className="border-r border-slate-200 px-2 py-1 text-[10px] text-right font-medium">{row.sale}</td>
                       <td className="border-r border-slate-200 px-2 py-1 text-[10px] text-center font-bold">{row.fillRate}%</td>
-                      <td className="border-r border-slate-200 px-2 py-1 text-[10px] text-right font-medium">{row.csItem || '0.00'}</td>
-                      <td className="px-2 py-1 text-[10px] text-right font-bold">{parseFloat(row.saleValue).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                      <td className="border-r border-slate-200 px-2 py-1 text-[10px] text-right font-bold">{parseFloat(row.saleValue).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                      <td className="px-2 py-1 text-[10px] text-right font-medium">{row.csItem || '0.00'}</td>
                     </tr>
                   ))
                 )}
@@ -273,10 +273,10 @@ const DriverPerformanceReport = () => {
                     <td className="border-r border-indigo-500 px-2 py-1.5 text-[10px] text-right font-bold text-white">{reportData.summary.totalCheckIn}</td>
                     <td className="border-r border-indigo-500 px-2 py-1.5 text-[10px] text-right font-bold text-white">{reportData.summary.totalSale}</td>
                     <td className="border-r border-indigo-500 px-2 py-1.5 text-[10px] text-center font-bold text-indigo-200">{reportData.summary.avgFillRate}%</td>
-                    <td className="border-r border-indigo-500 px-2 py-1.5 text-[10px] text-right font-bold text-white">{reportData.summary.totalCsItem || '0.00'}</td>
-                    <td className="px-2 py-1.5 text-right font-bold text-indigo-200 text-sm">
+                    <td className="border-r border-indigo-500 px-2 py-1.5 text-[10px] text-right font-bold text-indigo-200 text-sm">
                       {parseFloat(reportData.summary.totalSaleValue).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
                     </td>
+                    <td className="px-2 py-1.5 text-right font-bold text-white text-[10px]">{reportData.summary.totalCsItem || '0.00'}</td>
                   </tr>
                 </tfoot>
               )}

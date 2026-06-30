@@ -55,21 +55,34 @@ export default function DriverCollectionsManagement() {
 
   const [deletingId, setDeletingId] = useState(null);
 
+  const [appliedFilters, setAppliedFilters] = useState(filters);
+
   useEffect(() => {
-    loadCollections(filters);
+    loadCollections(appliedFilters);
     loadRetailers();
   }, []);
 
   // Re-fetch from server when date range changes
   useEffect(() => {
-    loadCollections(filters);
-  }, [filters.startDate, filters.endDate]);
+    loadCollections(appliedFilters);
+  }, [appliedFilters.startDate, appliedFilters.endDate]);
 
   useEffect(() => {
     applyFilters();
-  }, [collections, filters]);
+  }, [collections, appliedFilters]);
 
-  const loadCollections = async (activeFilters = filters) => {
+  const handleApplyFilters = (e) => {
+    if (e) e.preventDefault();
+    setAppliedFilters(filters);
+  };
+
+  const handleClearFilters = () => {
+    const cleared = { driverId: '', status: '', startDate: '', endDate: '', searchTerm: '' };
+    setFilters(cleared);
+    setAppliedFilters(cleared);
+  };
+
+  const loadCollections = async (activeFilters = appliedFilters) => {
     try {
       setLoading(true);
       const response = await getCashCollections({
@@ -154,32 +167,32 @@ export default function DriverCollectionsManagement() {
     filtered = filtered.filter(c => c.isCounterSaleCollection !== true);
 
     // Driver filter
-    if (filters.driverId) {
-      filtered = filtered.filter(c => c.driverId?._id === filters.driverId);
+    if (appliedFilters.driverId) {
+      filtered = filtered.filter(c => c.driverId?._id === appliedFilters.driverId);
     }
 
     // Status filter
-    if (filters.status) {
-      filtered = filtered.filter(c => c.status === filters.status);
+    if (appliedFilters.status) {
+      filtered = filtered.filter(c => c.status === appliedFilters.status);
     }
 
     // Date range filter
-    if (filters.startDate) {
-      const startDate = new Date(filters.startDate);
+    if (appliedFilters.startDate) {
+      const startDate = new Date(appliedFilters.startDate);
       startDate.setHours(0, 0, 0, 0);
       filtered = filtered.filter(c => new Date(c.collectionDate) >= startDate);
     }
-    if (filters.endDate) {
-      const endDate = new Date(filters.endDate);
+    if (appliedFilters.endDate) {
+      const endDate = new Date(appliedFilters.endDate);
       endDate.setHours(23, 59, 59, 999);
       filtered = filtered.filter(c => new Date(c.collectionDate) <= endDate);
     }
 
     // Search term (driver name or ID)
-    if (filters.searchTerm) {
+    if (appliedFilters.searchTerm) {
       filtered = filtered.filter(c => 
-        c.driverId?.name?.toLowerCase().includes(filters.searchTerm.toLowerCase()) ||
-        c.driverId?.phone?.includes(filters.searchTerm)
+        c.driverId?.name?.toLowerCase().includes(appliedFilters.searchTerm.toLowerCase()) ||
+        c.driverId?.phone?.includes(appliedFilters.searchTerm)
       );
     }
 
@@ -403,8 +416,8 @@ export default function DriverCollectionsManagement() {
           </div>
         </div>
 {/* Filters */}
-        <div className="bg-white border border-slate-200 rounded-lg p-3.5 mb-4 shadow-sm">
-          <div className="grid grid-cols-1 md:grid-cols-5 gap-3 items-end">
+        <form onSubmit={handleApplyFilters} className="bg-white border border-slate-200 rounded-lg p-3.5 mb-4 shadow-sm">
+          <div className="grid grid-cols-1 md:grid-cols-6 gap-3 items-end">
             <div>
               <label className="block text-[11px] font-semibold text-slate-500 mb-1.5 uppercase tracking-wider">Search Driver</label>
               <input
@@ -447,16 +460,26 @@ export default function DriverCollectionsManagement() {
               />
             </div>
             <div>
+              <label className="block text-[11px] font-semibold text-slate-500 mb-1.5 invisible">Apply</label>
+              <button
+                type="submit"
+                className="w-full px-3 py-2 bg-indigo-600 text-white rounded-lg text-xs font-semibold hover:bg-indigo-700 transition-all shadow-sm"
+              >
+                Enter ↵
+              </button>
+            </div>
+            <div>
               <label className="block text-[11px] font-semibold text-slate-500 mb-1.5 invisible">Action</label>
               <button
-                onClick={() => setFilters({ driverId: '', status: '', startDate: '', endDate: '', searchTerm: '' })}
+                type="button"
+                onClick={handleClearFilters}
                 className="w-full px-3 py-2 bg-slate-600 text-white rounded-lg text-xs font-semibold hover:bg-slate-700 transition-all"
               >
                 Clear Filters
               </button>
             </div>
           </div>
-        </div>
+        </form>
         {/* Collections Table */}
         <div className="bg-white border border-slate-200 rounded-lg overflow-hidden shadow-sm">
           <div className="overflow-x-auto">
@@ -471,7 +494,8 @@ export default function DriverCollectionsManagement() {
                   <th className="px-3 py-2.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Credit</th>
                   <th className="px-3 py-2.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Cancelled</th>
                   <th className="px-3 py-2.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Expense</th>
-                  <th className="px-3 py-2.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider">RGB</th>
+                  <th className="px-3 py-2.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider">CS Collection</th>
+                  <th className="px-3 py-2.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Short/More</th>
                   <th className="px-3 py-2.5 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Actions</th>
                   {/* <th className="px-3 py-2.5 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Status</th> */}
                 </tr>
@@ -578,8 +602,17 @@ export default function DriverCollectionsManagement() {
                           <span className="text-slate-300 text-right block">—</span>
                         )}
                       </td>
-                      <td className="px-3 py-2.5 whitespace-nowrap text-[13px] text-indigo-600 text-right font-medium tabular-nums">
-                        {collection.emptyBottlesReceived || 0}
+                      <td className="px-3 py-2.5 whitespace-nowrap text-[13px] text-right font-medium tabular-nums text-indigo-600">
+                        {(() => {
+                          const csTotal = collection.commonCollection?.totalCounterSales || 
+                            ((collection.commonCollection?.counterSalesCash || 0) + (collection.commonCollection?.counterSalesCheque || 0));
+                          return csTotal > 0 ? `₹${csTotal.toLocaleString()}` : <span className="text-slate-300">—</span>;
+                        })()}
+                      </td>
+                      <td className="px-3 py-2.5 whitespace-nowrap text-[13px] text-right font-medium tabular-nums text-slate-700">
+                        {collection.rgbCalculation?.dayWiseShort !== undefined && collection.rgbCalculation?.dayWiseShort !== null
+                          ? collection.rgbCalculation.dayWiseShort.toFixed(2)
+                          : '0.00'}
                       </td>
                       <td className="px-3 py-2.5 whitespace-nowrap text-center">
                         {(() => {

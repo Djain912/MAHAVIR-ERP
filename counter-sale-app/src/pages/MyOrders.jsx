@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
 
 const MyOrders = ({ user, onLogout }) => {
   const navigate = useNavigate();
@@ -55,9 +57,170 @@ const MyOrders = ({ user, onLogout }) => {
 
   const totalStats = {
     total: orders.length,
+    totalAmount: orders.reduce((sum, o) => sum + (o.totalAmount || 0), 0),
     pending: orders.filter(o => o.status === 'Pending').length,
+    pendingAmount: orders.filter(o => o.status === 'Pending').reduce((sum, o) => sum + (o.totalAmount || 0), 0),
     toPay: orders.filter(o => o.status === 'Approved' && o.paymentStatus !== 'Paid').length,
-    paid: orders.filter(o => o.paymentStatus === 'Paid').length
+    toPayAmount: orders.filter(o => o.status === 'Approved' && o.paymentStatus !== 'Paid').reduce((sum, o) => sum + (o.totalAmount || 0), 0),
+    paid: orders.filter(o => o.paymentStatus === 'Paid').length,
+    paidAmount: orders.filter(o => o.paymentStatus === 'Paid').reduce((sum, o) => sum + (o.totalAmount || 0), 0)
+  };
+
+  const handleDownloadPDF = (order) => {
+    try {
+      const doc = new jsPDF({
+        orientation: 'portrait',
+        unit: 'mm',
+        format: 'a4'
+      });
+
+      const today = new Date().toLocaleString('en-IN', {
+        day: '2-digit', month: '2-digit', year: 'numeric',
+        hour: '2-digit', minute: '2-digit', second: '2-digit',
+        hour12: true
+      });
+
+      const orderDateTime = new Date(order.createdAt).toLocaleString('en-IN', {
+        day: '2-digit', month: '2-digit', year: 'numeric',
+        hour: '2-digit', minute: '2-digit',
+        hour12: true
+      });
+
+      // Header Info
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(16);
+      doc.setTextColor(30, 41, 59);
+      doc.text('MAHAVIR ENTERPRISE', 14, 15);
+
+      doc.setFontSize(9);
+      doc.setFont('helvetica', 'normal');
+      doc.setTextColor(100, 116, 139);
+      doc.text('Your Trusted Coca-Cola Distributor', 14, 20);
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(11);
+      doc.setTextColor(30, 41, 59);
+      doc.text('COUNTER SALE INVOICE', 14, 26);
+
+      // Metadata Box
+      doc.setFillColor(248, 250, 252);
+      doc.setDrawColor(226, 232, 240);
+      doc.rect(14, 30, 182, 16, 'FD');
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8.5);
+      doc.setTextColor(30, 41, 59);
+      doc.text(`Invoice No: ${order.orderNumber || '-'}`, 18, 35);
+      doc.text(`Date & Time: ${orderDateTime}`, 75, 35);
+      doc.text(`Type: ${order.customerType || 'Customer'}`, 140, 35);
+
+      doc.text(`BILL TO: ${order.customerName || '-'}`, 18, 41);
+      doc.text(`Phone: ${order.customerPhone || '-'}`, 140, 41);
+
+      const tableData = order.items.map((item, idx) => {
+        const qty = parseFloat(item.quantity) || 0;
+        const price = item.pricePerUnit || 0;
+        const packSz = item.packSize || 12;
+        const boxes = Math.floor(qty);
+        const pieces = Math.round((qty - boxes) * 100);
+        const amount = price > 0 ? (boxes * price + pieces * (price / packSz)) : 0;
+
+        const qtyDisplay = qty % 1 === 0 ? String(qty) : qty.toFixed(2);
+
+        return [
+          idx + 1,
+          item.productCode || '-',
+          item.productName || 'Product',
+          qtyDisplay,
+          `Rs. ${Math.round(price).toLocaleString('en-IN')}`,
+          `Rs. ${Math.round(amount).toLocaleString('en-IN')}`
+        ];
+      });
+
+      autoTable(doc, {
+        startY: 50,
+        head: [['#', 'Code', 'Product Name', 'Qty', 'Price', 'Amount']],
+        body: tableData,
+        theme: 'striped',
+        headStyles: {
+          fillColor: [30, 41, 59],
+          textColor: [255, 255, 255],
+          fontSize: 8.5,
+          cellPadding: 2
+        },
+        columnStyles: {
+          0: { cellWidth: 10, halign: 'center' },
+          1: { cellWidth: 25 },
+          2: { cellWidth: 77 },
+          3: { cellWidth: 15, halign: 'center' },
+          4: { cellWidth: 25, halign: 'right' },
+          5: { cellWidth: 30, halign: 'right' }
+        },
+        styles: {
+          fontSize: 8.5,
+          cellPadding: 2,
+          valign: 'middle'
+        }
+      });
+
+      const finalY = doc.lastAutoTable.finalY + 8;
+      const totalItems = order.items.length;
+      const totalQty = order.items.reduce((sum, item) => sum + (parseFloat(item.quantity) || 0), 0);
+      const totalQtyDisplay = totalQty % 1 === 0 ? String(totalQty) : totalQty.toFixed(2);
+      const grandTotal = order.totalAmount || 0;
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9);
+      doc.setTextColor(71, 85, 105);
+      doc.text(`Total Items: ${totalItems}   |   Total Qty: ${totalQtyDisplay}`, 14, finalY);
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(10.5);
+      doc.setTextColor(30, 41, 59);
+      doc.text(`GRAND TOTAL: Rs. ${Math.round(grandTotal).toLocaleString('en-IN')}`, 14, finalY + 6);
+
+      let statusLabel = 'CREDIT - UNPAID';
+      let statusColor = [220, 38, 38]; // Red
+      if (order.paymentStatus === 'Paid') {
+        statusLabel = 'PAID - COMPLETED';
+        statusColor = [16, 185, 129]; // Green
+      } else if (order.status === 'Approved') {
+        statusLabel = 'CREDIT - UNPAID';
+        statusColor = [220, 38, 38]; // Unpaid
+      } else if (order.status === 'Pending') {
+        statusLabel = 'PENDING - UNPAID';
+        statusColor = [100, 116, 139]; // Slate
+      }
+
+      doc.setFillColor(...statusColor);
+      doc.rect(14, finalY + 10, 45, 6, 'F');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8);
+      doc.setTextColor(255, 255, 255);
+      doc.text(statusLabel, 18, finalY + 14);
+
+      if (order.description) {
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(9);
+        doc.setTextColor(71, 85, 105);
+        doc.text(`Note: ${order.description}`, 14, finalY + 22);
+      }
+
+      const footerY = doc.internal.pageSize.getHeight() - 12;
+      doc.setLineWidth(0.2);
+      doc.setDrawColor(226, 232, 240);
+      doc.line(14, footerY - 4, 196, footerY - 4);
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7.5);
+      doc.setTextColor(148, 163, 184);
+      doc.text(`Thank you for your business!  |  Generated: ${today}`, 14, footerY);
+
+      doc.save(`Counter_Sale_Invoice_${order.orderNumber || order._id}.pdf`);
+    } catch (err) {
+      console.error('Failed to generate invoice PDF:', err);
+      alert('Failed to generate PDF');
+    }
   };
 
   return (
@@ -92,10 +255,10 @@ const MyOrders = ({ user, onLogout }) => {
         <div className="px-4 pb-3">
           <div className="flex gap-2 overflow-x-auto hide-scrollbar -mx-4 px-4">
             {[
-              { key: 'all', label: 'All', count: totalStats.total },
-              { key: 'pending', label: 'Pending', count: totalStats.pending },
-              { key: 'approved', label: 'To Pay', count: totalStats.toPay, highlight: totalStats.toPay > 0 },
-              { key: 'paid', label: 'Completed', count: totalStats.paid },
+              { key: 'all', label: 'All', count: totalStats.total, amount: totalStats.totalAmount },
+              { key: 'pending', label: 'Pending', count: totalStats.pending, amount: totalStats.pendingAmount },
+              { key: 'approved', label: 'To Pay', count: totalStats.toPay, amount: totalStats.toPayAmount, highlight: totalStats.toPay > 0 },
+              { key: 'paid', label: 'Completed', count: totalStats.paid, amount: totalStats.paidAmount },
             ].map(item => (
               <button
                 key={item.key}
@@ -108,7 +271,7 @@ const MyOrders = ({ user, onLogout }) => {
                     : 'bg-gray-100 text-gray-600'
                 }`}
               >
-                {item.label} ({item.count})
+                {item.label} ({item.count}) - ₹{Math.round(item.amount).toLocaleString('en-IN')}
               </button>
             ))}
           </div>
@@ -268,6 +431,19 @@ const MyOrders = ({ user, onLogout }) => {
                             <span className="text-emerald-600 text-xs font-medium">Payment Complete</span>
                           </div>
                         )}
+
+                        {/* Download PDF Button */}
+                        <div className="mt-3 pt-3 border-t border-gray-100">
+                          <button
+                            onClick={(e) => { e.stopPropagation(); handleDownloadPDF(order); }}
+                            className="w-full py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors border border-indigo-100"
+                          >
+                            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                            </svg>
+                            Download Bill PDF
+                          </button>
+                        </div>
                       </div>
                     </div>
                   )}

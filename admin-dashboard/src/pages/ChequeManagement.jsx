@@ -59,7 +59,7 @@ const ChequeManagement = () => {
     page: 1,
     limit: 10000
   });
-  const [debouncedFilters, setDebouncedFilters] = useState(filters);
+  const [appliedFilters, setAppliedFilters] = useState(filters);
 
   // Selection
   const [selectedCheques, setSelectedCheques] = useState(new Set());
@@ -161,17 +161,39 @@ const ChequeManagement = () => {
   }, []);
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      setDebouncedFilters(filters);
-    }, 500);
+    loadCheques(appliedFilters);
+    loadSummary(appliedFilters);
+  }, [appliedFilters]);
 
-    return () => clearTimeout(timer);
-  }, [filters]);
+  const handleApplyFilters = (e) => {
+    if (e) e.preventDefault();
+    setAppliedFilters(filters);
+  };
 
-  useEffect(() => {
-    loadCheques(debouncedFilters);
-    loadSummary(debouncedFilters);
-  }, [debouncedFilters]);
+  const handleClearFilters = () => {
+    const cleared = {
+      startDate: '',
+      endDate: '',
+      submitStartDate: '',
+      submitEndDate: '',
+      status: '',
+      statusDateFrom: '',
+      statusDateTo: '',
+      depositedDateFrom: '',
+      depositedDateTo: '',
+      bankName: '',
+      customerName: '',
+      driverId: '',
+      chequeNumber: '',
+      amount: '',
+      amountMin: '',
+      amountMax: '',
+      page: 1,
+      limit: 10000
+    };
+    setFilters(cleared);
+    setAppliedFilters(cleared);
+  };
   
   // Reload bounced cheques when switching to bounced tab
   useEffect(() => {
@@ -261,7 +283,7 @@ const ChequeManagement = () => {
     setExpandedBouncedRows(newExpanded);
   };
 
-  const loadCheques = async (activeFilters = filters) => {
+  const loadCheques = async (activeFilters = appliedFilters) => {
     try {
       setLoading(true);
       const data = await chequeService.getAllCheques({ ...activeFilters, excludeBounced: 'true', sortBy: 'createdAt', sortOrder: 'desc' });
@@ -297,7 +319,7 @@ const ChequeManagement = () => {
     }
   };
 
-  const loadSummary = async (activeFilters = filters) => {
+  const loadSummary = async (activeFilters = appliedFilters) => {
     try {
       const data = await chequeService.getChequeSummary(
         activeFilters.startDate,
@@ -918,7 +940,7 @@ const ChequeManagement = () => {
 
       {/* Show filters only for list view */}
       {viewMode === 'list' && (
-      <div className="bg-white border border-slate-200 rounded-lg shadow-sm p-1.5 mb-2">
+      <form onSubmit={handleApplyFilters} className="bg-white border border-slate-200 rounded-lg shadow-sm p-1.5 mb-2">
         <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8 gap-1.5">
           <div>
             <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Cheque Date From</label>
@@ -1075,33 +1097,24 @@ const ChequeManagement = () => {
           
           <div className="self-end">
             <button
-              onClick={() => setFilters({
-                startDate: '',
-                endDate: '',
-                submitStartDate: '',
-                submitEndDate: '',
-                status: '',
-                statusDateFrom: '',
-                statusDateTo: '',
-                depositedDateFrom: '',
-                depositedDateTo: '',
-                bankName: '',
-                customerName: '',
-                driverId: '',
-                chequeNumber: '',
-                amount: '',
-                amountMin: '',
-                amountMax: '',
-                page: 1,
-                limit: 10000
-              })}
-              className="w-full px-1.5 py-0.5 border border-slate-200 rounded-lg text-[11px] text-slate-700 hover:bg-slate-50 bg-white"
+              type="submit"
+              className="w-full px-1.5 py-0.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-[11px] font-semibold shadow-sm animate-pulse-once"
+            >
+              Enter ↵
+            </button>
+          </div>
+
+          <div className="self-end">
+            <button
+              type="button"
+              onClick={handleClearFilters}
+              className="w-full px-1.5 py-0.5 border border-slate-200 rounded-lg text-[11px] text-slate-700 hover:bg-slate-50 bg-white font-semibold animate-pulse-once"
             >
               Clear Filters
             </button>
           </div>
         </div>
-      </div>
+      </form>
       )}
 
       {/* Bulk Actions - Only show for list view */}
