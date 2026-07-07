@@ -2249,10 +2249,38 @@ export const calculateSingleEmployeeSalarySnapshot = async (employee, employeeTy
                   : commissionSaleSource === 'counter'  ? counterQty
                   : picklistQty + counterQty;
 
-    basicAmount = Math.round(dailyWageRate * workingDays);
+    // ── Locked-Rate Logic for Employee Profile View ──
+    // Retrieve any existing slip for this month to determine if we should lock the wage
+    const dbSlip = await SalarySlip.findOne({ employeeId: employee._id, month: m, year: y }).lean();
+    let dailyWageForMonth;
+    if (dbSlip && Number(dbSlip.basicSalary) > 0) {
+      dailyWageForMonth = Number(dbSlip.basicSalary);
+    } else {
+      // Find the rate that was active at start of this month using history
+      const monthStartStr = `${y}-${String(m).padStart(2,'0')}-01`;
+      
+      // Inline wage logic similar to calculateAllSalaries
+      const getWageForDateInline = (driver, dateStr) => {
+        const history = (driver.salaryHistory || []).slice().sort(
+          (a, b) => new Date(b.effectiveDate) - new Date(a.effectiveDate)
+        );
+        for (const entry of history) {
+          const changeDate = new Date(entry.effectiveDate);
+          const changeDateStr = `${changeDate.getUTCFullYear()}-${String(changeDate.getUTCMonth()+1).padStart(2,'0')}-${String(changeDate.getUTCDate()).padStart(2,'0')}`;
+          if (dateStr < changeDateStr) {
+            return { dailyWage: entry.dailyWage || 0 };
+          }
+        }
+        return { dailyWage: driver.dailyWage || 0 };
+      };
+      
+      dailyWageForMonth = getWageForDateInline(employee, monthStartStr).dailyWage;
+    }
+
+    basicAmount = Math.round(dailyWageForMonth * workingDays);
     commission = Math.round(commissionPerUnit * saleQty);
     grossSalary = basicAmount + commission;
-    perDaySalary = dailyWageRate;
+    perDaySalary = dailyWageForMonth;
   } else {
     // Loader
     if (employee.salaryType === 'daily') {
@@ -2289,7 +2317,7 @@ export const calculateSingleEmployeeSalarySnapshot = async (employee, employeeTy
     salaryCalcType: employeeType === 'Driver' ? 'daily+commission' : (employee.salaryType || 'monthly'),
     month: m,
     year: y,
-    basicSalary: employeeType === 'Driver' ? dailyWageRate : (employee.monthlySalary || employee.salary || dailyWageRate),
+    basicSalary: employeeType === 'Driver' ? perDaySalary : (employee.monthlySalary || employee.salary || dailyWageRate),
     attendance: {
       totalDays: daysInMonth,
       presentDays: present,
@@ -2471,7 +2499,19 @@ export const getEmployeeSalarySummary = async (req, res) => {
         name: employee.name,
         phone: employee.phone,
         role: employee.role || employeeType,
-        basicSalary: employeeType === 'Driver' ? employee.salary : (employee.monthlySalary || employee.salary)
+        employeeType, // 'Driver' or 'Loader'
+        basicSalary: employeeType === 'Driver' ? employee.salary : (employee.monthlySalary || employee.salary),
+        // Pass these so the Profile modal card displays them
+        dailyWage: employee.dailyWage || 0,
+        currentDailyWage: employee.dailyWage || 0,
+        commissionPerUnit: employee.commissionPerUnit || 0,
+        commissionSaleSource: employee.commissionSaleSource || 'both',
+        salaryHistory: (employee.salaryHistory || [])
+          .slice()
+          .sort((a, b) => new Date(b.effectiveDate) - new Date(a.effectiveDate)),
+        currentRateEffectiveSince: employee.salaryHistory?.length > 0
+          ? employee.salaryHistory.slice().sort((a, b) => new Date(b.effectiveDate) - new Date(a.effectiveDate))[0].effectiveDate
+          : employee.createdAt
       },
       year: currentYear,
       totalGrossSalary: 0,
@@ -2527,9 +2567,9 @@ export const calculateAllSalaries = async (req, res) => {
     const endDate = new Date(y, m, 0, 23, 59, 59, 999);
     const daysInMonth = endDate.getDate();
 
-    // Get all active employees
+    // Get all active employees — include salaryHistory for day-accurate wage calculation
     const [drivers, loaders] = await Promise.all([
-      Driver.find({ active: true, role: 'Driver' }).lean(),
+      Driver.find({ active: true, role: 'Driver' }).select('+salaryHistory').lean(),
       Loader.find({ active: true }).lean()
     ]);
 
@@ -2699,6 +2739,54 @@ export const calculateAllSalaries = async (req, res) => {
       return { present, absent, halfDay, leave, holiday };
     };
 
+    /**
+     * Given a driver's salaryHistory (sorted newest-first) and a calendar date (YYYY-MM-DD string),
+     * returns the dailyWage and commissionPerUnit that were in effect on that date.
+     *
+     * salaryHistory entries record the OLD rate that was in effect BEFORE the change.
+     * The "current" rate (driver.dailyWage / driver.commissionPerUnit) is in effect from
+     * the most-recent history entry's effectiveDate onward.
+     *
+     * Timeline example:
+     *   History[0] = { effectiveDate: Jul 5, dailyWage: 500 }  (rate changed ON Jul 5, so ₹500 was rate UP TO Jul 4)
+     *   History[1] = { effectiveDate: Jan 1, dailyWage: 400 }  (rate changed ON Jan 1, so ₹400 was rate up to Dec 31)
+     *   Current driver.dailyWage = 600                          (currently ₹600, in effect from Jul 5 onward)
+     *
+     *   For Jul 4  → effectiveDate Jul 5 > Jul 4, so History[0] rate (₹500) applies
+     *   For Jul 5  → effectiveDate Jul 5 <= Jul 5, so current rate (₹600) applies
+     *   For Jul 10 → current rate (₹600) applies
+     */
+    const getWageForDate = (driver, dateStr) => {
+      const date = new Date(dateStr); // dateStr is YYYY-MM-DD, parsed as UTC
+      const history = (driver.salaryHistory || []).slice().sort(
+        (a, b) => new Date(b.effectiveDate) - new Date(a.effectiveDate)
+      );
+
+      // The history entries record when the rate CHANGED (and capture the OLD rate).
+      // If the attendance date is BEFORE the history entry's effectiveDate,
+      // that entry's rates were in effect.
+      // Start from the most recent change and walk backward.
+      for (const entry of history) {
+        const changeDate = new Date(entry.effectiveDate);
+        // Normalize both to date-only for comparison
+        const changeDateStr = `${changeDate.getUTCFullYear()}-${String(changeDate.getUTCMonth()+1).padStart(2,'0')}-${String(changeDate.getUTCDate()).padStart(2,'0')}`;
+        if (dateStr < changeDateStr) {
+          // Attendance date is before this change → the OLD rates (stored in history) apply
+          return {
+            dailyWage: entry.dailyWage || 0,
+            commissionPerUnit: entry.commissionPerUnit || 0,
+            commissionSaleSource: entry.commissionSaleSource || 'both'
+          };
+        }
+      }
+      // No history entry found (date is >= all change dates) → current driver rate applies
+      return {
+        dailyWage: driver.dailyWage || 0,
+        commissionPerUnit: driver.commissionPerUnit || 0,
+        commissionSaleSource: driver.commissionSaleSource || 'both'
+      };
+    };
+
     // Calculate leave details for an employee
     const getLeaveDetails = (empId) => {
       const empLeaves = allLeaves.filter(l => l.employeeId.toString() === empId.toString());
@@ -2724,7 +2812,6 @@ export const calculateAllSalaries = async (req, res) => {
 
     const results = [];
 
-    // Process DRIVERS
     for (const driver of drivers) {
       const empId = driver._id.toString();
       // Drivers are always single-shift (shiftCount=1) — only use Shift-1 records
@@ -2733,22 +2820,44 @@ export const calculateAllSalaries = async (req, res) => {
       const paidLeaveDays = leaveDetails.sickLeave + leaveDetails.casualLeave + leaveDetails.paidLeave;
       const workingDays = summary.present + (summary.halfDay * 0.5) + paidLeaveDays;
 
-      const dailyWageRate = driver.dailyWage || 0;
-      const commissionPerUnit = driver.commissionPerUnit || 0;
-      // Pick correct qty based on driver's commissionSaleSource setting
-      const commissionSaleSource = driver.commissionSaleSource || 'both';
+      const currentDailyWage    = driver.dailyWage            || 0;
+      const currentCommission   = driver.commissionPerUnit     || 0;
+      const currentSaleSource   = driver.commissionSaleSource  || 'both';
+
+      // ── Locked-Rate Approach (prevents retroactive salary changes) ──
+      // If a salary slip already exists for this month, use the daily wage that was
+      // recorded IN that slip (basicSalary). This means updating the driver's wage
+      // will NOT change past months that already have a calculated slip.
+      //
+      // For months with no existing slip yet: look up which rate was in effect at the
+      // START of this month via salary history. If history is empty, current rate is used.
+      const existingSlip  = slipMap[empId];
+      let dailyWageForMonth;
+
+      if (existingSlip && Number(existingSlip.basicSalary) > 0) {
+        // Past month — locked to the rate stored in the existing slip
+        dailyWageForMonth = Number(existingSlip.basicSalary);
+      } else {
+        // No existing slip yet — find the rate that was active at start of this month
+        const monthStartStr = `${y}-${String(m).padStart(2,'0')}-01`;
+        dailyWageForMonth = getWageForDate(driver, monthStartStr).dailyWage;
+      }
+
+      const commissionPerUnit   = currentCommission;
+      const commissionSaleSource = currentSaleSource;
+
+      const basicAmount          = Math.round(dailyWageForMonth * workingDays);
+      const unpaidLeaveDeduction = Math.round(dailyWageForMonth * unpaidDays);
+
       const picklistQty = driverPicklistQtyMap[empId] || 0;
-      const counterQty = driverCounterQtyMap[empId] || 0;
-      const saleQty = commissionSaleSource === 'picklist' ? picklistQty
-                    : commissionSaleSource === 'counter'  ? counterQty
-                    : picklistQty + counterQty; // 'both'
-      const basicAmount = Math.round(dailyWageRate * workingDays);
-      const commission = Math.round(commissionPerUnit * saleQty);
-      const grossSalary = basicAmount + commission;
-      const unpaidLeaveDeduction = Math.round(dailyWageRate * unpaidDays);
+      const counterQty  = driverCounterQtyMap[empId]  || 0;
+      const saleQty     = commissionSaleSource === 'picklist' ? picklistQty
+                        : commissionSaleSource === 'counter'  ? counterQty
+                        : picklistQty + counterQty; // 'both'
+      const commission    = Math.round(commissionPerUnit * saleQty);
+      const grossSalary   = basicAmount + commission;
 
       const latestAdvance = getLatestAdvance(empId);
-      const existingSlip = slipMap[empId];
 
       results.push({
         employeeId: empId,
@@ -2756,12 +2865,13 @@ export const calculateAllSalaries = async (req, res) => {
         employeePhone: driver.phone,
         employeeType: 'Driver',
         salaryCalcType: 'daily+commission',
-        dailyWage: dailyWageRate,
+        dailyWage: dailyWageForMonth,        // rate used for this month (may differ from current)
+        currentDailyWage,                    // current driver rate (for display in profile)
         commissionPerUnit,
         commissionSaleSource,
-        saleQty: Math.round(saleQty * 100) / 100,
+        saleQty:        Math.round(saleQty * 100) / 100,
         picklistSaleQty: Math.round(picklistQty * 100) / 100,
-        counterSaleQty: Math.round(counterQty * 100) / 100,
+        counterSaleQty:  Math.round(counterQty * 100) / 100,
         attendance: {
           totalDays: daysInMonth,
           presentDays: summary.present,
@@ -2791,11 +2901,17 @@ export const calculateAllSalaries = async (req, res) => {
         paidAmount: existingSlip?.paidAmount || 0,
         advanceDeductionOnSlip: Number(existingSlip?.deductions?.advanceDeduction || 0),
         paymentDate: existingSlip?.paymentDate || null,
-        slipId: existingSlip?._id || null
+        slipId: existingSlip?._id || null,
+        // Salary rate history for Employee Profile "Salary Structure" card
+        salaryHistory: (driver.salaryHistory || [])
+          .slice()
+          .sort((a, b) => new Date(b.effectiveDate) - new Date(a.effectiveDate)),
+        currentRateEffectiveSince: driver.salaryHistory?.length > 0
+          ? driver.salaryHistory.slice().sort((a, b) => new Date(b.effectiveDate) - new Date(a.effectiveDate))[0].effectiveDate
+          : driver.createdAt
       });
     }
 
-    // Process LOADERS
     for (const loader of loaders) {
       const empId = loader._id.toString();
       const sundayWorking = loader.sundayWorking !== false;

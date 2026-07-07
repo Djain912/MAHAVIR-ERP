@@ -41,3 +41,12 @@ export const getDriverStats = async () => {
   const response = await api.get('/drivers/stats');
   return response.data.data || response.data;
 };
+
+/**
+ * Get salary rate history for a driver.
+ * Returns { current: {...}, history: [...] }
+ */
+export const getDriverSalaryHistory = async (id) => {
+  const response = await api.get(`/drivers/${id}/salary-history`);
+  return response.data.data || response.data;
+};

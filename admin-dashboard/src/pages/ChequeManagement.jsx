@@ -719,7 +719,7 @@ const ChequeManagement = () => {
   const handleDeleteCheque = async (cheque) => {
     const pwd = window.prompt('Enter password to delete this cheque:');
     if (pwd === null) return;
-    if (pwd !== 'xx') {
+    if (pwd !== 'merp') {
       alert('Incorrect password');
       return;
     }
@@ -751,7 +751,7 @@ const ChequeManagement = () => {
   const openChequeEditModal = (cheque) => {
     const pwd = window.prompt('Enter password to edit this cheque:');
     if (pwd === null) return;
-    if (pwd !== 'xx') { alert('Incorrect password'); return; }
+    if (pwd !== 'merp') { alert('Incorrect password'); return; }
     setChequeEditModal({
       cheque,
       form: {
@@ -1278,7 +1278,6 @@ const ChequeManagement = () => {
                               Bounce
                             </button>
                           ) : null}
-                          {/* RECOVER BUTTON HIDDEN - Functionality commented out
                           {cheque.status === 'Bounced' && outstandingAmount > 0 && (
                             <button
                               onClick={() => handleRecordRecovery(cheque)}
@@ -1287,7 +1286,6 @@ const ChequeManagement = () => {
                               Recover
                             </button>
                           )}
-                          */}
                           <button
                             onClick={() => openChequeEditModal(cheque)}
                             title="Edit cheque details"
@@ -1378,15 +1376,12 @@ const ChequeManagement = () => {
                                 Bounce
                               </button>
                             ) : recovery.bounceRecoveryMethod === 'Cheque' && recovery.status === 'Bounced' && recoveryOutstanding > 0 ? (
-                              /* RECOVER BUTTON HIDDEN - Functionality commented out
                               <button
                                 onClick={() => handleRecordRecovery(recovery)}
                                 className="px-2 py-0.5 text-[10px] font-bold bg-green-50 text-green-600 border border-green-200 rounded hover:bg-green-100"
                               >
                                 Recover
                               </button>
-                              */
-                              <></>
                             ) : (
                               <span className="text-[10px] text-slate-400">{recovery.remarks || '-'}</span>
                             )}
@@ -1632,7 +1627,6 @@ const ChequeManagement = () => {
                                   PENDING
                                 </span>
                               )}
-                              {/* RECOVER BUTTON HIDDEN - Functionality commented out
                               {!isFullyRecovered && outstanding > 0 && (
                                 <button
                                   onClick={() => handleRecordRecovery(cheque)}
@@ -1641,7 +1635,6 @@ const ChequeManagement = () => {
                                   Recover
                                 </button>
                               )}
-                              */}
                             </div>
                           </td>
                           <td className="px-3 py-2 text-sm text-slate-700">
@@ -1853,16 +1846,14 @@ const ChequeManagement = () => {
                                         Bounce
                                       </button>
                                     )}
-                                    {/* RECOVER BUTTON HIDDEN - Functionality commented out
                                     {subRecovery.bounceRecoveryMethod === 'Cheque' && subRecovery.status === 'Bounced' && (
                                       <button
                                         onClick={() => handleRecordRecovery(subRecovery)}
-                                        className="px-1 py-0.5 text-[8px] font-bold bg-green-50 text-green-600 border border-green-200 rounded hover:bg-green-100"
+                                        className="px-1.5 py-0.5 text-[8px] font-bold bg-green-50 text-green-600 border border-green-200 rounded hover:bg-green-100"
                                       >
                                         Recover
                                       </button>
                                     )}
-                                    */}
                                   </div>
                                 </td>
                                 <td className="px-3 py-1 text-[10px] text-slate-700">
@@ -2003,7 +1994,6 @@ const ChequeManagement = () => {
                           {cheque.status === 'Bounced' && outstandingAmount > 0 && (
                             <div className="text-sm font-bold text-rose-600">Outstanding: ₹{outstandingAmount.toLocaleString()}</div>
                           )}
-                          {/* RECOVER BUTTON HIDDEN - Functionality commented out
                           {cheque.status === 'Bounced' && outstandingAmount > 0 && (
                             <button
                               onClick={() => handleRecordRecovery(cheque)}
@@ -2012,7 +2002,6 @@ const ChequeManagement = () => {
                               Record Recovery
                             </button>
                           )}
-                          */}
                         </div>
                       </div>
                       
@@ -2070,7 +2059,6 @@ const ChequeManagement = () => {
                                         Bounce
                                       </button>
                                     )}
-                                    {/* RECOVER BUTTON HIDDEN - Functionality commented out
                                     {recovery.bounceRecoveryMethod === 'Cheque' && recovery.status === 'Bounced' && recoveryOutstanding > 0 && (
                                       <button
                                         onClick={() => handleRecordRecovery(recovery)}
@@ -2079,7 +2067,6 @@ const ChequeManagement = () => {
                                         Recover
                                       </button>
                                     )}
-                                    */}
                                   </div>
                                 </div>
                               </div>

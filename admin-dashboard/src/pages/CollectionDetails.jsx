@@ -3809,7 +3809,7 @@ const CollectionDetails = () => {
                   onChange={e => { setUnlockPassword(e.target.value); setUnlockError(''); }}
                   onKeyDown={async e => {
                     if (e.key === 'Enter') {
-                      if (unlockPassword !== '1234') { setUnlockError('Incorrect password. Please try again.'); return; }
+                      if (unlockPassword !== '7282') { setUnlockError('Incorrect password. Please try again.'); return; }
                       setUnlockLoading(true);
                       try {
                         await unlockCollection(collectionId);
@@ -3841,7 +3841,7 @@ const CollectionDetails = () => {
               <button
                 disabled={unlockLoading}
                 onClick={async () => {
-                  if (unlockPassword !== '1234') { setUnlockError('Incorrect password. Please try again.'); return; }
+                  if (unlockPassword !== '7282') { setUnlockError('Incorrect password. Please try again.'); return; }
                   setUnlockLoading(true);
                   try {
                     await unlockCollection(collectionId);

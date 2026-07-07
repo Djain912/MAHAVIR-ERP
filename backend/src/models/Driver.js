@@ -82,6 +82,43 @@ const driverSchema = new mongoose.Schema({
   lastBottleUpdate: {
     type: Date
   },
+
+  // Salary Rate History — records every change to salary-related fields
+  // Each entry is a snapshot of the rates at a given effective date.
+  // Used by salary calculation to apply the correct rate for each attendance day.
+  salaryHistory: [{
+    effectiveDate: {
+      type: Date,
+      required: true
+    },
+    dailyWage: {
+      type: Number,
+      default: 0
+    },
+    salary: {
+      type: Number,
+      default: 0
+    },
+    commissionPerUnit: {
+      type: Number,
+      default: 0
+    },
+    commissionSaleSource: {
+      type: String,
+      enum: ['both', 'picklist', 'counter'],
+      default: 'both'
+    },
+    note: {
+      type: String,
+      default: ''
+    },
+    changedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Driver',
+      default: null
+    }
+  }],
+
   createdAt: {
     type: Date,
     default: Date.now

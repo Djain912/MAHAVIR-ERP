@@ -345,6 +345,13 @@ export default function ExpenseTracking() {
   };
 
   const handleDelete = async (id) => {
+    const password = prompt('Enter Admin Password to delete expense:');
+    if (password === null) return; // user cancelled
+    if (password !== 'mahavir') {
+      alert('Incorrect password. Deletion denied.');
+      return;
+    }
+    
     if (!window.confirm('Delete this expense?')) return;
     
     try {
@@ -577,8 +584,8 @@ export default function ExpenseTracking() {
           <table className="w-full">
             <thead className="bg-gradient-to-r from-slate-50 to-slate-100 border-b-2 border-slate-200">
               <tr>
-                <th className="px-2 py-1.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Date</th>
                 <th className="px-2 py-1.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Driver</th>
+                <th className="px-2 py-1.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Date</th>
                 <th className="px-2 py-1.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Category</th>
                 <th className="px-2 py-1.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Description</th>
                 <th className="px-2 py-1.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Amount</th>
@@ -597,11 +604,11 @@ export default function ExpenseTracking() {
               ) : (
                 expenses.map((expense, index) => (
                   <tr key={expense._id} className={`border-b border-slate-200 hover:bg-indigo-50/40 ${index % 2 === 0 ? 'bg-white' : 'bg-slate-50/50'}`}>
-                    <td className="px-2 py-1.5 whitespace-nowrap text-[11px] text-slate-700">
-                      {new Date(expense.date).toLocaleDateString()}
-                    </td>
                     <td className="px-2 py-1.5 whitespace-nowrap text-[11px] text-slate-700 font-medium">
                       {expense.createdBy?.name || expense.createdByName || 'Admin'}
+                    </td>
+                    <td className="px-2 py-1.5 whitespace-nowrap text-[11px] text-slate-700">
+                      {new Date(expense.date).toLocaleDateString()}
                     </td>
                     <td className="px-2 py-1.5 whitespace-nowrap">
                       <span className="text-[11px] font-bold text-slate-800">{expense.category}</span>

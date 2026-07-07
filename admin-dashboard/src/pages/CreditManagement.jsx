@@ -45,6 +45,7 @@ const ALL_MGR_OPTIONS = [
   'RS-Jayanti-Ready Stock',
   'MGR-SURENDAR YADAV-CST',
   'Rajesh',
+  '-',
 ];
 
 /** Given an MGR/route name, return the mapped salesman name (or empty string). */
@@ -250,7 +251,7 @@ const CreditManagement = () => {
   
   // Bank payment password state
   const [bankPassword, setBankPassword] = useState('');
-  const BANK_PASSWORD = 'xx';  // Simple password check
+  const BANK_PASSWORD = 'merp';  // Simple password check
   
   // Bank payment date state (for ICICI/UNION - allows recording payment with specific date)
   const [bankPaymentDate, setBankPaymentDate] = useState(new Date().toISOString().split('T')[0]);
@@ -708,7 +709,7 @@ const CreditManagement = () => {
   // Handle delete ledger entry
   const handleDeleteLedgerEntry = async (entry) => {
     const pass = window.prompt(`Enter password to delete:\n${entry.customerName} • ${entry.transactionType} • ₹${Math.abs(entry.amount).toLocaleString('en-IN')}`);
-    if (pass !== 'xx') {
+    if (pass !== 'merp') {
       if (pass !== null) toast.error('Incorrect password');
       return;
     }
@@ -1031,7 +1032,12 @@ const CreditManagement = () => {
           .map(m => m.trim().toLowerCase())
           .filter(Boolean);
         const invMgr = (inv.managerName || '').trim().toLowerCase();
-        const match = selectedManagers.some(m => invMgr === m || invMgr.includes(m));
+        const match = selectedManagers.some(m => {
+          if (m === '-') {
+            return !invMgr || invMgr === '-';
+          }
+          return invMgr === m || invMgr.includes(m);
+        });
         if (!match) return false;
       }
 
@@ -1438,7 +1444,7 @@ const CreditManagement = () => {
     e.stopPropagation();
     const pwd = window.prompt('Enter password to edit invoice:');
     if (pwd === null) return;
-    if (pwd !== 'xx') { toast.error('Incorrect password'); return; }
+    if (pwd !== 'merp') { toast.error('Incorrect password'); return; }
     // Reset autocomplete state
     setCustSearchQuery(inv.customerName || '');
     setCustSearchResults([]);
@@ -1517,7 +1523,7 @@ const CreditManagement = () => {
     const confirmed = window.confirm(`Delete payment of ${groupLabel}?\nThis will reverse all bill allocations from this payment.`);
     if (!confirmed) return;
     const pass = window.prompt('Enter password to confirm:');
-    if (pass !== 'xx') { if (pass !== null) toast.error('Incorrect password'); return; }
+    if (pass !== 'merp') { if (pass !== null) toast.error('Incorrect password'); return; }
     try {
       setPaymentGroupWorking(collectionId);
       const result = await deletePaymentGroup(collectionId);
@@ -1540,7 +1546,7 @@ const CreditManagement = () => {
     const confirmed = window.confirm(`Edit payment of ₹${group.totalPaid.toLocaleString('en-IN')}?\nThe existing payment will be deleted so you can re-enter the corrected amount.`);
     if (!confirmed) return;
     const pass = window.prompt('Enter password to confirm:');
-    if (pass !== 'xx') { if (pass !== null) toast.error('Incorrect password'); return; }
+    if (pass !== 'merp') { if (pass !== null) toast.error('Incorrect password'); return; }
     try {
       setPaymentGroupWorking(collectionId);
       const result = await deletePaymentGroup(collectionId);
@@ -1593,7 +1599,7 @@ const CreditManagement = () => {
     e.stopPropagation();
     const pwd = window.prompt('Enter password to edit party:');
     if (pwd === null) return;
-    if (pwd !== 'xx') { toast.error('Incorrect password'); return; }
+    if (pwd !== 'merp') { toast.error('Incorrect password'); return; }
     setPartyEditModal({
       record,
       form: {
@@ -1637,7 +1643,7 @@ const CreditManagement = () => {
 
     const pwd = window.prompt('Enter password to merge party:');
     if (pwd === null) return;
-    if (pwd !== 'xx') {
+    if (pwd !== 'merp') {
       toast.error('Incorrect password');
       return;
     }

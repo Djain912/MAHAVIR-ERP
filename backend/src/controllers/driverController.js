@@ -108,3 +108,38 @@ export const getDriverStats = async (req, res, next) => {
     next(error);
   }
 };
+
+/**
+ * Get driver salary history
+ * GET /api/drivers/:id/salary-history
+ * Returns the list of all historical salary rate snapshots for this driver,
+ * plus the current active rates.
+ */
+export const getDriverSalaryHistory = async (req, res, next) => {
+  try {
+    const driver = await driverService.getDriverById(req.params.id);
+    
+    // Build a clean history array — entries are snapshots of PAST rates
+    // sorted newest-first. The "current" rate is whatever is on the driver doc now.
+    const rawHistory = (driver.salaryHistory || [])
+      .slice()
+      .sort((a, b) => new Date(b.effectiveDate) - new Date(a.effectiveDate));
+
+    return successResponse(res, 200, 'Salary history retrieved successfully', {
+      driverId: driver._id,
+      driverName: driver.name,
+      current: {
+        dailyWage: driver.dailyWage || 0,
+        salary: driver.salary || 0,
+        commissionPerUnit: driver.commissionPerUnit || 0,
+        commissionSaleSource: driver.commissionSaleSource || 'both',
+        // "Current" has been in effect since the most recent history entry date
+        // (or the driver's createdAt if no history)
+        effectiveSince: rawHistory.length > 0 ? rawHistory[0].effectiveDate : driver.createdAt
+      },
+      history: rawHistory
+    });
+  } catch (error) {
+    next(error);
+  }
+};

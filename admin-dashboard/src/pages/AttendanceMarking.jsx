@@ -12,7 +12,7 @@ import * as attendanceService from '../services/attendanceService';
 import { FaCalendarAlt, FaUser, FaChartBar, FaCheckCircle, FaTimesCircle, FaCalendarCheck, FaTruck, FaBoxes, FaLock, FaUnlock, FaEdit, FaShieldAlt, FaTimes } from 'react-icons/fa';
 
 // ─── Change this to your desired attendance password ───────────────────────
-const ATTENDANCE_PASSWORD = 'xx';
+const ATTENDANCE_PASSWORD = 'merp';
 // ────────────────────────────────────────────────────────────────────────────
 
 const AttendanceMarking = () => {

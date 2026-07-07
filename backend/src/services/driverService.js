@@ -58,7 +58,7 @@ export const getAllDrivers = async (filters = {}, page = 1, limit = 50) => {
  * Get driver by ID
  */
 export const getDriverById = async (driverId) => {
-  const driver = await Driver.findById(driverId).select('-password').lean();
+  const driver = await Driver.findById(driverId).select('-password +salaryHistory').lean();
   
   if (!driver) {
     throw new Error('Driver not found');
@@ -69,14 +69,28 @@ export const getDriverById = async (driverId) => {
 
 /**
  * Update driver
+ * Automatically appends a salaryHistory entry whenever salary-related
+ * fields change (dailyWage, salary, commissionPerUnit, commissionSaleSource).
  */
 export const updateDriver = async (driverId, updateData) => {
   const { password, ...rest } = updateData;
 
+  // Salary-related fields that trigger a history entry
+  const SALARY_FIELDS = ['dailyWage', 'salary', 'commissionPerUnit', 'commissionSaleSource'];
+
+  const salaryFieldsChanged = SALARY_FIELDS.some(
+    f => rest[f] !== undefined
+  );
+
   // If password is being changed, use .save() to trigger bcrypt pre-save hook
   if (password) {
-    const driver = await Driver.findById(driverId);
+    const driver = await Driver.findById(driverId).select('+salaryHistory');
     if (!driver) throw new Error('Driver not found');
+
+    // Log salary history BEFORE applying the new values
+    if (salaryFieldsChanged) {
+      appendSalaryHistory(driver, rest);
+    }
 
     Object.assign(driver, { ...rest, updatedAt: Date.now() });
     driver.password = password; // will be hashed by pre-save hook
@@ -84,7 +98,20 @@ export const updateDriver = async (driverId, updateData) => {
     return driver.toSafeObject();
   }
 
-  // No password change — safe to use findByIdAndUpdate
+  // No password change — check if we need to log salary history
+  if (salaryFieldsChanged) {
+    const driver = await Driver.findById(driverId).select('+salaryHistory');
+    if (!driver) throw new Error('Driver not found');
+
+    // Log the history entry (old values → effective now)
+    appendSalaryHistory(driver, rest);
+
+    Object.assign(driver, { ...rest, updatedAt: Date.now() });
+    await driver.save();
+    return driver.toSafeObject();
+  }
+
+  // Safe to use findByIdAndUpdate for non-salary changes
   const driver = await Driver.findByIdAndUpdate(
     driverId,
     { ...rest, updatedAt: Date.now() },
@@ -97,6 +124,58 @@ export const updateDriver = async (driverId, updateData) => {
 
   return driver;
 };
+
+/**
+ * Helper: append a salaryHistory entry capturing current rates
+ * before the update is applied.
+ * @param {Document} driver - The mongoose Driver document (not yet updated)
+ * @param {Object}   newData - The incoming update payload
+ */
+function appendSalaryHistory(driver, newData) {
+  console.log('[DEBUG appendSalaryHistory] Old Values:', {
+    dailyWage: driver.dailyWage,
+    salary: driver.salary,
+    commissionPerUnit: driver.commissionPerUnit,
+    commissionSaleSource: driver.commissionSaleSource
+  });
+  console.log('[DEBUG appendSalaryHistory] New Data:', newData);
+
+  const numericChanged = ['dailyWage', 'salary', 'commissionPerUnit'].some(f => {
+    if (newData[f] === undefined) return false;
+    const oldVal = Number(driver[f]) || 0;
+    const newVal = Number(newData[f]) || 0;
+    console.log(`[DEBUG appendSalaryHistory] Field ${f}: old=${oldVal}, new=${newVal}, changed=${oldVal !== newVal}`);
+    return oldVal !== newVal;
+  });
+
+  const sourceChanged =
+    newData.commissionSaleSource !== undefined &&
+    newData.commissionSaleSource !== (driver.commissionSaleSource || 'both');
+
+  console.log('[DEBUG appendSalaryHistory] Change flags:', { numericChanged, sourceChanged });
+
+  if (!numericChanged && !sourceChanged) {
+    console.log('[DEBUG appendSalaryHistory] No change detected. Skipping history push.');
+    return;
+  }
+
+  if (!Array.isArray(driver.salaryHistory)) {
+    driver.salaryHistory = [];
+  }
+
+  const historyEntry = {
+    effectiveDate: new Date(),
+    dailyWage:            Number(driver.dailyWage)            || 0,
+    salary:               Number(driver.salary)               || 0,
+    commissionPerUnit:    Number(driver.commissionPerUnit)     || 0,
+    commissionSaleSource: driver.commissionSaleSource         || 'both',
+    note: `Changed to ₹${newData.dailyWage !== undefined ? newData.dailyWage : driver.dailyWage}/day`
+  };
+
+  driver.salaryHistory.push(historyEntry);
+  driver.markModified('salaryHistory');
+  console.log('[DEBUG appendSalaryHistory] History entry pushed successfully:', historyEntry);
+}
 
 /**
  * Delete (deactivate) driver

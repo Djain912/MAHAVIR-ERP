@@ -221,6 +221,14 @@ const CashCollections = () => {
 
   const handleDeleteCashEntry = async (cash) => {
     if (!cash?.canDelete || !cash?.editableType) return;
+    
+    const password = prompt('Enter Admin Password to delete collection entry:');
+    if (password === null) return; // user cancelled
+    if (password !== 'mahavir') {
+      alert('Incorrect password. Deletion denied.');
+      return;
+    }
+
     const confirmed = window.confirm('Delete this cash entry? This action cannot be undone.');
     if (!confirmed) return;
 
@@ -989,13 +997,13 @@ const CashCollections = () => {
       <div className="bg-white border border-slate-200 rounded-lg shadow-sm">
         <div className="bg-gradient-to-r from-slate-50 to-slate-100 border-b-2 border-slate-200 rounded-t-lg">
           <div className="grid grid-cols-12 gap-2 px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-            <div className="col-span-1 flex items-center gap-1">
+            <div className="col-span-2">TYPE</div>
+            <div className="col-span-2">PL NO / LOAD</div>
+            <div className="col-span-2 flex items-center gap-1">
               <span>DATE</span>
               <button onClick={() => handleSort('date')}><SortIcon columnKey="date" /></button>
             </div>
-            <div className="col-span-2">PL NO / LOAD</div>
-            <div className="col-span-2">TYPE</div>
-            <div className="col-span-3 flex items-center gap-1">
+            <div className="col-span-2 flex items-center gap-1">
               <span>CUSTOMER / DRIVER</span>
               <button onClick={() => handleSort('customerName')}><SortIcon columnKey="customerName" /></button>
             </div>
@@ -1022,14 +1030,6 @@ const CashCollections = () => {
                 className="grid grid-cols-12 gap-2 px-4 py-2 hover:bg-indigo-50/40 cursor-pointer text-xs"
                 onClick={() => handleViewDetails(cash)}
               >
-                <div className="col-span-1 text-slate-600 self-center">{formatDate(cash.date || cash.collectionDate)}</div>
-                <div className="col-span-2 self-center">
-                  {(cash.billNumber || cash.pickListNumber) ? (
-                    <div className="font-medium text-slate-800 truncate" title={cash.billNumber || cash.pickListNumber}>{cash.billNumber || cash.pickListNumber}</div>
-                  ) : null}
-                  {cash.loadNumber && <div className="text-[10px] text-slate-500 truncate" title={cash.loadNumber}>Load: {cash.loadNumber}</div>}
-                  {!cash.billNumber && !cash.pickListNumber && !cash.loadNumber && <span className="text-slate-400">-</span>}
-                </div>
                 <div className="col-span-2 self-center">
                   <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
                     cash.source === 'Picklist' ? 'bg-blue-50 text-blue-700 border border-blue-200' :
@@ -1040,7 +1040,15 @@ const CashCollections = () => {
                     'bg-slate-50 text-slate-600 border border-slate-200'
                   }`}>{cash.customerType || cash.source || '-'}</span>
                 </div>
-                <div className="col-span-3 self-center">
+                <div className="col-span-2 self-center">
+                  {(cash.billNumber || cash.pickListNumber) ? (
+                    <div className="font-medium text-slate-800 truncate" title={cash.billNumber || cash.pickListNumber}>{cash.billNumber || cash.pickListNumber}</div>
+                  ) : null}
+                  {cash.loadNumber && <div className="text-[10px] text-slate-500 truncate" title={cash.loadNumber}>Load: {cash.loadNumber}</div>}
+                  {!cash.billNumber && !cash.pickListNumber && !cash.loadNumber && <span className="text-slate-400">-</span>}
+                </div>
+                <div className="col-span-2 text-slate-600 self-center">{formatDate(cash.date || cash.collectionDate)}</div>
+                <div className="col-span-2 self-center">
                   <div className="font-medium text-slate-800">{cash.customerName || cash.shopName || '-'}</div>
                   {cash.driverName && <div className="text-[10px] text-indigo-600 font-semibold">Driver: {cash.driverName}</div>}
                   {cash.customerPhone && <div className="text-[10px] text-slate-500">{cash.customerPhone}</div>}

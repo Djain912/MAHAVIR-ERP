@@ -488,7 +488,6 @@ export default function DriverCollectionsManagement() {
                 <tr className="bg-gradient-to-r from-slate-50 to-slate-100 border-b-2 border-slate-200">
                   <th className="px-3 py-2.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Date</th>
                   <th className="px-3 py-2.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Driver</th>
-                  <th className="px-3 py-2.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Expected</th>
                   <th className="px-3 py-2.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Cash</th>
                   <th className="px-3 py-2.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Cheque</th>
                   <th className="px-3 py-2.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Credit</th>
@@ -496,6 +495,7 @@ export default function DriverCollectionsManagement() {
                   <th className="px-3 py-2.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Expense</th>
                   <th className="px-3 py-2.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider">CS Collection</th>
                   <th className="px-3 py-2.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Short/More</th>
+                  <th className="px-3 py-2.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Cash Short/More</th>
                   <th className="px-3 py-2.5 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Actions</th>
                   {/* <th className="px-3 py-2.5 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Status</th> */}
                 </tr>
@@ -519,9 +519,6 @@ export default function DriverCollectionsManagement() {
                       <td className="px-3 py-2.5 whitespace-nowrap">
                         <div className="text-[13px] font-semibold text-slate-800">{collection.driverId?.name}</div>
                         <div className="text-[11px] text-slate-400">{collection.driverId?.phone}</div>
-                      </td>
-                      <td className="px-3 py-2.5 whitespace-nowrap text-[13px] text-slate-700 text-right font-medium tabular-nums">
-                        ₹{(collection.picklistCollection?.expectedAmount || 0).toLocaleString()}
                       </td>
                       <td className="px-3 py-2.5 whitespace-nowrap text-[13px] text-emerald-600 text-right font-semibold tabular-nums">
                         ₹{(collection.picklistCollection?.cashCollection?.totalCash || 0).toLocaleString()}
@@ -613,6 +610,27 @@ export default function DriverCollectionsManagement() {
                         {collection.rgbCalculation?.dayWiseShort !== undefined && collection.rgbCalculation?.dayWiseShort !== null
                           ? collection.rgbCalculation.dayWiseShort.toFixed(2)
                           : '0.00'}
+                      </td>
+                      <td className="px-3 py-2.5 whitespace-nowrap text-[13px] text-right font-bold tabular-nums">
+                        {(() => {
+                          const plExp = collection.picklistCollection?.expectedAmount || 0;
+                          const plCash = collection.picklistCollection?.cashCollection?.totalCash || 0;
+                          const plCheque = collection.picklistCollection?.chequeAmount || 0;
+                          const plCredit = collection.picklistCollection?.creditAmount || 0;
+                          const plBCamt = collection.picklistCollection?.totalBillCancelAmount || collection.picklistCollection?.billCancelAmount || 0;
+                          const plExpense = collection.commonCollection?.dailyExpenseAmount || collection.dailyExpenseAmount || 0;
+                          const cashSM = plExp - (plBCamt + plCash + plCheque + plCredit + plExpense);
+                          
+                          // Format cashShortMore similar to the request: e.g. -₹0.45 or ₹0.00
+                          const formattedVal = Math.abs(cashSM).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                          const isNegative = cashSM > 0; // expected > collections = short (negative for cash balance)
+                          // Note: In our metrics, cashShortMore = plExp - sum(collections).
+                          // If cashSM > 0, it means expected was greater than collected, which is a SHORT (negative).
+                          // If cashSM < 0, it means collected was greater than expected, which is MORE (positive).
+                          const sign = isNegative ? '-' : '';
+                          const color = cashSM === 0 ? 'text-slate-600' : (isNegative ? 'text-rose-600' : 'text-emerald-600');
+                          return <span className={color}>{sign}₹{formattedVal}</span>;
+                        })()}
                       </td>
                       <td className="px-3 py-2.5 whitespace-nowrap text-center">
                         {(() => {

@@ -79,7 +79,7 @@ const SalaryManagement = () => {
   const [deleteTxModal, setDeleteTxModal] = useState(null); // { slipId, paymentHistoryId, amount, date, mode }
   const [deleteTxPassword, setDeleteTxPassword] = useState('');
   const [deleteTxLoading, setDeleteTxLoading] = useState(false);
-  const DELETE_PASSWORD = 'xx';
+  const DELETE_PASSWORD = 'merp';
 
   // Load salary data
   const loadSalaries = useCallback(async () => {
@@ -1482,22 +1482,44 @@ const SalaryManagement = () => {
         );
       })()}
 
-      {/* â•â•â•â•â•â•â•â• EMPLOYEE PROFILE MODAL â•â•â•â•â•â•â•â• */}
+      {/* ═════════ EMPLOYEE PROFILE MODAL ═════════ */}
       {employeeProfileModal && (() => {
         const emp = employeeProfileModal;
+        // Merge the live profile summary data if we fetched it (stored in profileSlipsHistory metadata or via refetch)
+        // Let's find the driver from salaryData.employees or fallback
+        const empId = String(emp.employeeId || emp._id);
+        const liveEmpData = salaryData?.employees?.find(e => String(e.employeeId || e._id) === empId);
+
+        // Enriched fields
+        const dailyWage = liveEmpData?.dailyWage ?? emp.dailyWage ?? 0;
+        const currentDailyWage = liveEmpData?.currentDailyWage ?? emp.currentDailyWage ?? dailyWage;
+        const salaryHistory = liveEmpData?.salaryHistory ?? emp.salaryHistory ?? [];
+        const currentRateEffectiveSince = liveEmpData?.currentRateEffectiveSince ?? emp.currentRateEffectiveSince;
+        const commissionPerUnit = liveEmpData?.commissionPerUnit ?? emp.commissionPerUnit ?? 0;
+        const commissionSaleSource = liveEmpData?.commissionSaleSource ?? emp.commissionSaleSource ?? 'both';
+
+        // Override emp values for rendering the card
+        const mergedEmp = {
+          ...emp,
+          dailyWage,
+          currentDailyWage,
+          salaryHistory,
+          currentRateEffectiveSince,
+          commissionPerUnit,
+          commissionSaleSource
+        };
+
         const mn = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 
-        const empId = String(emp.employeeId);
-
         // Attendance & Earnings (All time)
-        const workingDays   = Number(emp.attendance?.workingDays ?? 0);
-        const dailyRate     = Number(emp.dailyWage || 0);
-        const salesCases    = Number(emp.saleQty ?? emp.totalSalesCases ?? emp.totalSales ?? 0);
-        const commPerCase   = Number(emp.commissionPerUnit || 0);
-        const baseSalary    = emp.earnings?.basicAmount ?? Math.round(workingDays * dailyRate);
-        const commAmount    = emp.earnings?.commission  ?? Math.round(salesCases * commPerCase);
-        const additions     = Number(emp.earnings?.additions ?? 0);
-        const totalEarned   = Number(emp.grossSalary ?? (baseSalary + commAmount + additions));
+        const workingDays   = Number(mergedEmp.attendance?.workingDays ?? 0);
+        const dailyRate     = Number(mergedEmp.dailyWage || 0);
+        const salesCases    = Number(mergedEmp.saleQty ?? mergedEmp.totalSalesCases ?? mergedEmp.totalSales ?? 0);
+        const commPerCase   = Number(mergedEmp.commissionPerUnit || 0);
+        const baseSalary    = mergedEmp.earnings?.basicAmount ?? Math.round(workingDays * dailyRate);
+        const commAmount    = mergedEmp.earnings?.commission  ?? Math.round(salesCases * commPerCase);
+        const additions     = Number(mergedEmp.earnings?.additions ?? 0);
+        const totalEarned   = Number(mergedEmp.grossSalary ?? (baseSalary + commAmount + additions));
 
         // Get All Slips for this Employee
         const allEmpSlips = profileSlipsHistory.length > 0 ? profileSlipsHistory : salarySlipsHistory
@@ -1757,6 +1779,96 @@ const SalaryManagement = () => {
                     </div>
                   ))}
                 </div>
+
+                {/* ── 💰 SALARY STRUCTURE & HISTORY (Drivers only) ── */}
+                {mergedEmp.employeeType === 'Driver' && (() => {
+                  const salaryHist = mergedEmp.salaryHistory || [];
+                  const effectiveSince = mergedEmp.currentRateEffectiveSince;
+
+                  const fmtDate = (d) => {
+                    if (!d) return '—';
+                    const dt = new Date(d);
+                    return isNaN(dt.getTime()) ? '—' : dt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+                  };
+                  const srcLabel = (s) => s === 'picklist' ? 'Picklist Only' : s === 'counter' ? 'Counter Only' : 'Both';
+
+                  return (
+                    <div className="bg-white border border-indigo-100 rounded-xl overflow-hidden shadow-sm">
+                      <div className="bg-gradient-to-r from-indigo-50 to-purple-50 border-b border-indigo-100 px-4 py-2.5 flex items-center justify-between">
+                        <div className="text-xs font-bold text-indigo-800">💰 Salary Structure</div>
+                        <div className="text-[10px] text-indigo-400">Rate history &amp; current rates</div>
+                      </div>
+                      <div className="p-4 space-y-3">
+
+                        {/* Current Rates Row */}
+                        <div className="rounded-lg bg-indigo-50 border border-indigo-100 p-3">
+                          <div className="flex items-center justify-between mb-2">
+                            <span className="text-[10px] font-bold text-indigo-700 uppercase tracking-wider">Current Active Rates</span>
+                            {effectiveSince && (
+                              <span className="text-[9px] bg-indigo-100 text-indigo-600 font-semibold px-2 py-0.5 rounded-full">
+                                Effective since {fmtDate(effectiveSince)}
+                              </span>
+                            )}
+                          </div>
+                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                            {[
+                              { label: 'Daily Wage', value: `₹${(mergedEmp.currentDailyWage ?? mergedEmp.dailyWage ?? 0).toLocaleString('en-IN')}/day` },
+                              { label: 'Commission', value: `₹${(mergedEmp.commissionPerUnit || 0).toLocaleString('en-IN')}/case` },
+                              { label: 'Commission Source', value: srcLabel(mergedEmp.commissionSaleSource || 'both') },
+                              { label: 'This Month Rate', value: `₹${(mergedEmp.dailyWage || 0).toLocaleString('en-IN')}/day`, note: mergedEmp.currentDailyWage && mergedEmp.currentDailyWage !== mergedEmp.dailyWage ? '(locked from slip)' : '(current)' },
+                            ].map(item => (
+                              <div key={item.label}>
+                                <div className="text-[9px] text-indigo-500 font-semibold uppercase tracking-wider">{item.label}</div>
+                                <div className="text-xs font-bold text-indigo-900 mt-0.5">{item.value}</div>
+                                {item.note && <div className="text-[8px] text-indigo-400 mt-0.5">{item.note}</div>}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+
+                        {/* History Table */}
+                        {salaryHist.length > 0 ? (
+                          <div>
+                            <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1.5 px-1">Change History</div>
+                            <div className="overflow-x-auto rounded-lg border border-slate-100">
+                              <table className="w-full text-xs">
+                                <thead>
+                                  <tr className="bg-slate-50 border-b border-slate-100 text-slate-400 text-[9px] font-bold uppercase tracking-wider">
+                                    <th className="px-3 py-2 text-left">Changed On</th>
+                                    <th className="px-3 py-2 text-right">Daily Wage (was)</th>
+                                    <th className="px-3 py-2 text-right">Base Salary (was)</th>
+                                    <th className="px-3 py-2 text-right">Commission/Case (was)</th>
+                                    <th className="px-3 py-2 text-center">Source (was)</th>
+                                  </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-50">
+                                  {salaryHist.map((h, idx) => (
+                                    <tr key={idx} className="hover:bg-amber-50/40 transition-colors">
+                                      <td className="px-3 py-2 text-slate-600 font-semibold text-[10px]">{fmtDate(h.effectiveDate)}</td>
+                                      <td className="px-3 py-2 text-right">
+                                        <span className="text-amber-700 font-bold">₹{(h.dailyWage || 0).toLocaleString('en-IN')}</span>
+                                        <span className="text-slate-400 text-[9px] ml-1">/day</span>
+                                      </td>
+                                      <td className="px-3 py-2 text-right text-slate-600 text-[10px]">₹{(h.salary || 0).toLocaleString('en-IN')}</td>
+                                      <td className="px-3 py-2 text-right text-slate-600 text-[10px]">₹{(h.commissionPerUnit || 0).toLocaleString('en-IN')}</td>
+                                      <td className="px-3 py-2 text-center">
+                                        <span className="text-[9px] bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded font-medium">{srcLabel(h.commissionSaleSource || 'both')}</span>
+                                      </td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="text-[10px] text-slate-400 text-center py-3">
+                            No salary changes recorded yet. Changes will appear here when salary is updated.
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {/* ── EXCEL-LIKE SALARY LEDGER (Main Table) ── */}
                 <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm">

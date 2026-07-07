@@ -5,6 +5,7 @@
 
 import express from 'express';
 import * as driverController from '../controllers/driverController.js';
+import { getDriverSalaryHistory } from '../controllers/driverController.js';
 import * as bottleTrackingController from '../controllers/bottleTrackingController.js';
 import { authenticate, authorize } from '../middlewares/auth.js';
 import { validate, validateObjectId } from '../middlewares/validation.js';
@@ -63,6 +64,13 @@ router.put('/:id/password', authorize('Admin'), validateObjectId(), validate(dri
  * @access  Private (Admin only)
  */
 router.delete('/:id', authorize('Admin'), validateObjectId(), driverController.deleteDriver);
+
+/**
+ * @route   GET /api/drivers/:id/salary-history
+ * @desc    Get salary rate history for a driver
+ * @access  Private (Admin, Supervisor)
+ */
+router.get('/:id/salary-history', authorize('Admin', 'Supervisor'), validateObjectId(), getDriverSalaryHistory);
 
 // ========== BOTTLE TRACKING ROUTES ==========
 
