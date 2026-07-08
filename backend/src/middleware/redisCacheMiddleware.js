@@ -283,7 +283,7 @@ const INVALIDATION_TRIGGERS = {
   '/api/picklists': ['load', 'stock'],
   '/api/picklists-extracted': ['load', 'stock'],
   '/api/dispatches': ['load', 'stock'],
-  '/api/attendance': ['driver'],
+  '/api/attendance': ['attendance', 'driver'],
   '/api/salary': ['driver'],
   '/api/purchase-bills': ['stock', 'product']
 };
