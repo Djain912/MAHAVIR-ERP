@@ -113,11 +113,9 @@ attendanceSchema.statics.markAttendance = async function(employeeId, date, statu
     throw new Error('Shift is required (Shift-1 or Shift-2)');
   }
   
-  const startOfDay = new Date(date);
-  startOfDay.setHours(0, 0, 0, 0);
-  
-  const endOfDay = new Date(date);
-  endOfDay.setHours(23, 59, 59, 999);
+  const dateStr = typeof date === 'string' ? date.split('T')[0] : new Date(date).toISOString().split('T')[0];
+  const startOfDay = new Date(`${dateStr}T00:00:00.000Z`);
+  const endOfDay = new Date(`${dateStr}T23:59:59.999Z`);
   
   const attendance = await this.findOneAndUpdate(
     { employeeId, date: { $gte: startOfDay, $lte: endOfDay }, shift },
@@ -137,9 +135,14 @@ attendanceSchema.statics.markAttendance = async function(employeeId, date, statu
 
 // Static method to get attendance summary for employee
 attendanceSchema.statics.getEmployeeSummary = async function(employeeId, startDate, endDate) {
+  const startStr = typeof startDate === 'string' ? startDate.split('T')[0] : new Date(startDate).toISOString().split('T')[0];
+  const endStr = typeof endDate === 'string' ? endDate.split('T')[0] : new Date(endDate).toISOString().split('T')[0];
+  const start = new Date(`${startStr}T00:00:00.000Z`);
+  const end = new Date(`${endStr}T23:59:59.999Z`);
+  
   const attendance = await this.find({
     employeeId,
-    date: { $gte: new Date(startDate), $lte: new Date(endDate) }
+    date: { $gte: start, $lte: end }
   }).sort({ date: 1 });
   
   const summary = {
@@ -210,8 +213,8 @@ attendanceSchema.statics.getEmployeeSummary = async function(employeeId, startDa
 
 // Static method to get monthly attendance report (multi-type support)
 attendanceSchema.statics.getMonthlyReport = async function(year, month) {
-  const startDate = new Date(year, month - 1, 1);
-  const endDate = new Date(year, month, 0, 23, 59, 59, 999);
+  const startDate = new Date(Date.UTC(year, month - 1, 1, 0, 0, 0, 0));
+  const endDate = new Date(Date.UTC(year, month, 0, 23, 59, 59, 999));
   
   const attendance = await this.find({
     date: { $gte: startDate, $lte: endDate }

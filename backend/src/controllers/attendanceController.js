@@ -81,11 +81,10 @@ export const bulkMarkAttendance = async (req, res) => {
       return res.json({ results: errorResults });
     }
 
-    // Build date boundaries once
-    const startOfDay = new Date(date);
-    startOfDay.setHours(0, 0, 0, 0);
-    const endOfDay = new Date(date);
-    endOfDay.setHours(23, 59, 59, 999);
+    // Build date boundaries once (normalized to UTC to avoid server timezone offset conflicts)
+    const dateStr = typeof date === 'string' ? date.split('T')[0] : new Date(date).toISOString().split('T')[0];
+    const startOfDay = new Date(`${dateStr}T00:00:00.000Z`);
+    const endOfDay = new Date(`${dateStr}T23:59:59.999Z`);
 
     // Single bulkWrite instead of N sequential findOneAndUpdate calls
     const bulkOps = validRecords.map(record => ({
@@ -139,11 +138,10 @@ export const getDailyAttendance = async (req, res) => {
   try {
     const { date, type } = req.query;
     
-    const startOfDay = new Date(date);
-    startOfDay.setHours(0, 0, 0, 0);
-    
-    const endOfDay = new Date(date);
-    endOfDay.setHours(23, 59, 59, 999);
+    // Normalize to UTC to avoid server timezone offset conflicts
+    const dateStr = typeof date === 'string' ? date.split('T')[0] : new Date(date).toISOString().split('T')[0];
+    const startOfDay = new Date(`${dateStr}T00:00:00.000Z`);
+    const endOfDay = new Date(`${dateStr}T23:59:59.999Z`);
     
     // Build query based on type filter
     const attendanceQuery = { date: { $gte: startOfDay, $lte: endOfDay } };
