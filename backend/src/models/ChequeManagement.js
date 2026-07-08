@@ -149,7 +149,7 @@ const chequeManagementSchema = new mongoose.Schema({
   },
   bounceRecoveryMethod: {
     type: String,
-    enum: ['Cash', 'Cheque', 'Online', 'Credit Adjustment'],
+    enum: ['Cash', 'Cheque', 'Online', 'Credit Adjustment', 'Other'],
     trim: true
   },
   recoveryAmount: {

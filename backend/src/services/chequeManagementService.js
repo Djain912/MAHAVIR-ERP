@@ -1537,7 +1537,7 @@ export const recordBounceRecovery = async (parentChequeId, recoveryData, userId)
         chequeNumber: `CASH-${Date.now().toString().slice(-6)}`, // Unique identifier for cash recovery
         amount: recoveryAmount,
         depositDate: new Date(),
-        bankName: recoveryMethod === 'Cash' ? 'CASH RECOVERY' : (recoveryMethod === 'Online' ? 'ONLINE RECOVERY' : 'CREDIT ADJUSTMENT'),
+        bankName: recoveryMethod === 'Cash' ? 'CASH RECOVERY' : (recoveryMethod === 'Online' ? 'ONLINE RECOVERY' : (recoveryMethod === 'Other' ? 'OTHER RECOVERY' : 'CREDIT ADJUSTMENT')),
         status: 'Cleared', // Cash is immediately cleared
         retailerId: parentCheque.retailerId,
         wholesalerId: parentCheque.wholesalerId,

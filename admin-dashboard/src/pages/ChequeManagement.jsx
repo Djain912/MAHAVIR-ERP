@@ -89,7 +89,7 @@ const ChequeManagement = () => {
   const [showRecoveryModal, setShowRecoveryModal] = useState(false);
   const [selectedChequeForRecovery, setSelectedChequeForRecovery] = useState(null);
   const [recoveryData, setRecoveryData] = useState({
-    recoveryMethod: 'Cash',
+    recoveryMethod: 'Online',
     recoveryAmount: '',
     recoveryDate: new Date().toISOString().split('T')[0],
     chequeNumber: '',
@@ -2023,6 +2023,7 @@ const ChequeManagement = () => {
                                         {recovery.bounceRecoveryMethod === 'Online' && '📱 '}
                                         {recovery.bounceRecoveryMethod === 'Cheque' && '📝 '}
                                         {recovery.bounceRecoveryMethod === 'Credit Adjustment' && '📋 '}
+                                        {recovery.bounceRecoveryMethod === 'Other' && '⚙️ '}
                                         Recovery {recovery.bounceRecoveryMethod}
                                       </span>
                                       <span className={`px-2 py-0.5 text-xs font-bold ${getStatusColor(recovery.status)}`}>
@@ -2267,10 +2268,8 @@ const ChequeManagement = () => {
                   value={recoveryData.recoveryMethod}
                   onChange={(e) => setRecoveryData({...recoveryData, recoveryMethod: e.target.value})}
                   options={[
-                    { value: 'Cash', label: 'Cash' },
-                    { value: 'Cheque', label: 'Cheque' },
-                    { value: 'Online', label: 'Online Transfer' },
-                    { value: 'Credit Adjustment', label: 'Credit Adjustment' }
+                    { value: 'Online', label: 'Online' },
+                    { value: 'Other', label: 'Other' }
                   ]}
                 />
                 
