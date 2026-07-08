@@ -75,21 +75,23 @@ const AttendanceMarking = () => {
       // Initialize attendance data with shift support based on employee type
       const initialData = {};
       allEmps.forEach(emp => {
-        const empAttendance = data.attendanceByEmployee?.find(a => 
-          (a.employee?._id || a.employee) === emp._id
-        );
+        const empIdStr = emp._id?.toString();
+        const empAttendance = data.attendanceByEmployee?.find(a => {
+          const aEmpId = (a.employee?._id || a.employee)?.toString();
+          return aEmpId === empIdStr;
+        });
         const shift1Data = empAttendance?.shifts?.find(s => s.shift === 'Shift-1');
         const shift2Data = empAttendance?.shifts?.find(s => s.shift === 'Shift-2');
         
         initialData[emp._id] = {
           shift1: {
-            status: shift1Data?.status || 'Present',
+            status: shift1Data?.status || 'Absent',
             remarks: shift1Data?.remarks || '',
             _id: shift1Data?._id
           },
           // Only initialize shift2 for employees who support it (Loaders with shiftCount >= 2)
           shift2: (emp.shiftCount >= 2) ? {
-            status: shift2Data?.status || 'Present',
+            status: shift2Data?.status || 'Absent',
             remarks: shift2Data?.remarks || '',
             _id: shift2Data?._id
           } : null
@@ -247,7 +249,7 @@ const AttendanceMarking = () => {
         attendanceRecords.push({
           employeeId: emp._id,
           employeeType: emp.employeeType || 'Driver',
-          status: empData?.shift1?.status || 'Present',
+          status: empData?.shift1?.status || 'Absent',
           remarks: empData?.shift1?.remarks || '',
           shift: 'Shift-1'
         });
@@ -257,7 +259,7 @@ const AttendanceMarking = () => {
           attendanceRecords.push({
             employeeId: emp._id,
             employeeType: emp.employeeType || 'Driver',
-            status: empData?.shift2?.status || 'Present',
+            status: empData?.shift2?.status || 'Absent',
             remarks: empData?.shift2?.remarks || '',
             shift: 'Shift-2'
           });
