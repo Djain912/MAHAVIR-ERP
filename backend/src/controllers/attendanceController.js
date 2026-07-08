@@ -6,6 +6,7 @@
 import Attendance from '../models/Attendance.js';
 import Driver from '../models/Driver.js';
 import Loader from '../models/Loader.js';
+import mongoose from 'mongoose';
 
 /**
  * Mark daily attendance
@@ -87,26 +88,31 @@ export const bulkMarkAttendance = async (req, res) => {
     const endOfDay = new Date(`${dateStr}T23:59:59.999Z`);
 
     // Single bulkWrite instead of N sequential findOneAndUpdate calls
-    const bulkOps = validRecords.map(record => ({
-      updateOne: {
-        filter: {
-          employeeId: record.employeeId,
-          date: { $gte: startOfDay, $lte: endOfDay },
-          shift: record.shift
-        },
-        update: {
-          $set: {
-            status: record.status,
-            markedBy,
-            remarks: record.remarks || '',
-            date: startOfDay,
-            shift: record.shift,
-            employeeType: record.employeeType || 'Driver'
-          }
-        },
-        upsert: true
-      }
-    }));
+    const bulkOps = validRecords.map(record => {
+      const empId = new mongoose.Types.ObjectId(record.employeeId);
+      const markedByObj = markedBy ? new mongoose.Types.ObjectId(markedBy) : null;
+      return {
+        updateOne: {
+          filter: {
+            employeeId: empId,
+            date: { $gte: startOfDay, $lte: endOfDay },
+            shift: record.shift
+          },
+          update: {
+            $set: {
+              status: record.status,
+              markedBy: markedByObj,
+              remarks: record.remarks || '',
+              date: startOfDay,
+              shift: record.shift,
+              employeeType: record.employeeType || 'Driver',
+              employeeId: empId
+            }
+          },
+          upsert: true
+        }
+      };
+    });
 
     const bulkResult = await Attendance.bulkWrite(bulkOps, { ordered: false });
 
