@@ -415,14 +415,14 @@ const applySettlementSnapshotToSlip = (slip, snapshot = {}) => {
 export const generateSalarySlip = async (req, res) => {
   try {
     const { employeeId, month, year, commission, employeeType, saleQty } = req.body;
-    
+
     if (!employeeId || !month || !year) {
       return res.status(400).json({
         success: false,
         message: 'Employee ID, month, and year are required'
       });
     }
-    
+
     const salarySlip = await SalarySlip.generateSlip(
       employeeId,
       parseInt(month),
@@ -432,7 +432,7 @@ export const generateSalarySlip = async (req, res) => {
       employeeType || 'Driver',
       parseFloat(saleQty) || 0
     );
-    
+
     res.status(201).json({
       success: true,
       message: 'Salary slip generated successfully',
@@ -455,7 +455,7 @@ export const generateSalarySlip = async (req, res) => {
 export const generateAllSalarySlips = async (req, res) => {
   try {
     const { month, year } = req.body;
-    
+
     if (!month || !year) {
       return res.status(400).json({
         success: false,
@@ -469,11 +469,11 @@ export const generateAllSalarySlips = async (req, res) => {
     const endDate = new Date(y, m, 0, 23, 59, 59, 999);
     const daysInMonth = endDate.getDate();
     const generatedBy = req.user._id;
-    
+
     // ── Batch-fetch ALL data upfront (6 parallel queries instead of 6N sequential) ──
     const [drivers, loaders, allAttendance, allLeaves, allAdvances] = await Promise.all([
-      Driver.find({ active: true }).lean(),
-      Loader.find({ active: true }).lean(),
+      Driver.find({}).lean(),
+      Loader.find({}).lean(),
       Attendance.find({ date: { $gte: startDate, $lte: endDate } }).lean(),
       Leave.find({
         status: 'Approved',
@@ -678,7 +678,7 @@ export const generateAllSalarySlips = async (req, res) => {
     if (bulkOps.length > 0) {
       await SalarySlip.bulkWrite(bulkOps, { ordered: false });
     }
-    
+
     res.status(201).json({
       success: true,
       message: `Generated ${results.length} salary slips`,
@@ -703,19 +703,19 @@ export const generateAllSalarySlips = async (req, res) => {
 export const getAllSalarySlips = async (req, res) => {
   try {
     const { month, year, employeeId, status } = req.query;
-    
+
     const filter = {};
     if (month) filter.month = parseInt(month);
     if (year) filter.year = parseInt(year);
     if (employeeId) filter.employeeId = employeeId;
     if (status) filter.status = status;
-    
+
     const salarySlips = await SalarySlip.find(filter)
       .populate('employeeId', 'name phone role salary')
       .populate('generatedBy', 'name')
       .sort({ year: -1, month: -1, createdAt: -1 })
       .lean();  // OPTIMIZATION: Use lean() for read-only queries
-    
+
     res.status(200).json({
       success: true,
       count: salarySlips.length,
@@ -740,14 +740,14 @@ export const getSalarySlipById = async (req, res) => {
       .populate('employeeId', 'name phone role salary')
       .populate('generatedBy', 'name')
       .populate('advancePayments.advanceId');
-    
+
     if (!salarySlip) {
       return res.status(404).json({
         success: false,
         message: 'Salary slip not found'
       });
     }
-    
+
     res.status(200).json({
       success: true,
       data: salarySlip
@@ -768,26 +768,26 @@ export const getSalarySlipById = async (req, res) => {
 export const updateSalarySlip = async (req, res) => {
   try {
     const updates = req.body;
-    
+
     // Don't allow changing core fields
     delete updates.employeeId;
     delete updates.month;
     delete updates.year;
     delete updates.generatedBy;
-    
+
     const salarySlip = await SalarySlip.findByIdAndUpdate(
       req.params.id,
       updates,
       { new: true, runValidators: true }
     ).populate('employeeId', 'name phone role salary');
-    
+
     if (!salarySlip) {
       return res.status(404).json({
         success: false,
         message: 'Salary slip not found'
       });
     }
-    
+
     res.status(200).json({
       success: true,
       message: 'Salary slip updated successfully',
@@ -809,17 +809,17 @@ export const updateSalarySlip = async (req, res) => {
 export const markSalaryAsPaid = async (req, res) => {
   try {
     const { paymentMode, paymentReference, paidAmount, cashDenominations, paymentDate } = req.body;
-    
+
     if (!paymentMode || !paidAmount) {
       return res.status(400).json({
         success: false,
         message: 'Payment mode and amount are required'
       });
     }
-    
+
     const salarySlip = await SalarySlip.findById(req.params.id)
       .populate('employeeId', 'name phone role salary');
-    
+
     if (!salarySlip) {
       return res.status(404).json({
         success: false,
@@ -828,7 +828,7 @@ export const markSalaryAsPaid = async (req, res) => {
     }
 
 
-    
+
     const amount = parseFloat(paidAmount);
     let normalizedCashDenominations = null;
 
@@ -852,7 +852,7 @@ export const markSalaryAsPaid = async (req, res) => {
     });
 
     await salarySlip.markAsPaid(paymentMode, paymentReference, amount, paymentDate || null);
-    
+
     // Update advance recovery records
     if (salarySlip.advancePayments && salarySlip.advancePayments.length > 0) {
       for (const payment of salarySlip.advancePayments) {
@@ -867,7 +867,7 @@ export const markSalaryAsPaid = async (req, res) => {
         }
       }
     }
-    
+
     res.status(200).json({
       success: true,
       message: 'Salary marked as paid successfully',
@@ -889,14 +889,14 @@ export const markSalaryAsPaid = async (req, res) => {
 export const deleteSalarySlip = async (req, res) => {
   try {
     const salarySlip = await SalarySlip.findById(req.params.id);
-    
+
     if (!salarySlip) {
       return res.status(404).json({
         success: false,
         message: 'Salary slip not found'
       });
     }
-    
+
     // Only allow deleting draft slips
     if (salarySlip.status !== 'Draft') {
       return res.status(400).json({
@@ -904,9 +904,9 @@ export const deleteSalarySlip = async (req, res) => {
         message: 'Only draft salary slips can be deleted'
       });
     }
-    
+
     await salarySlip.deleteOne();
-    
+
     res.status(200).json({
       success: true,
       message: 'Salary slip deleted successfully'
@@ -927,12 +927,12 @@ export const deleteSalarySlip = async (req, res) => {
 export const getMonthlySalaryReport = async (req, res) => {
   try {
     const { month, year } = req.params;
-    
+
     const salarySlips = await SalarySlip.getMonthlyReport(
       parseInt(month),
       parseInt(year)
     );
-    
+
     const summary = {
       totalEmployees: salarySlips.length,
       totalGrossSalary: 0,
@@ -946,7 +946,7 @@ export const getMonthlySalaryReport = async (req, res) => {
         paid: 0
       }
     };
-    
+
     salarySlips.forEach(slip => {
       summary.totalGrossSalary += slip.grossSalary;
       summary.totalDeductions += slip.totalDeductions;
@@ -955,7 +955,7 @@ export const getMonthlySalaryReport = async (req, res) => {
       summary.totalPending += (slip.netSalary - (slip.paidAmount || 0));
       summary.statusBreakdown[slip.status.toLowerCase()]++;
     });
-    
+
     res.status(200).json({
       success: true,
       data: {
@@ -1054,11 +1054,11 @@ export const createAdvance = async (req, res) => {
         advanceId: advance._id
       });
     }
-    
+
     const populatedAdvance = await SalaryAdvance.findById(advance._id)
       .populate('employeeId', 'name phone role salary')
       .populate('createdBy', 'name');
-    
+
     res.status(201).json({
       success: true,
       message: shouldDisburseNow ? 'Advance created and disbursed successfully' : 'Advance request created successfully',
@@ -1080,24 +1080,24 @@ export const createAdvance = async (req, res) => {
 export const getAllAdvances = async (req, res) => {
   try {
     const { employeeId, status, month, year } = req.query;
-    
+
     const filter = {};
     if (employeeId) filter.employeeId = employeeId;
     if (status) filter.status = status;
-    
+
     if (month && year) {
       const startDate = new Date(parseInt(year), parseInt(month) - 1, 1);
       const endDate = new Date(parseInt(year), parseInt(month), 0, 23, 59, 59, 999);
       filter.advanceDate = { $gte: startDate, $lte: endDate };
     }
-    
+
     const advances = await SalaryAdvance.find(filter)
       .populate('employeeId', 'name phone role salary')
       .populate('createdBy', 'name')
       .populate('approvedBy', 'name')
       .populate('recovery.recoveredMonths.salarySlipId')
       .sort({ advanceDate: -1 });
-    
+
     res.status(200).json({
       success: true,
       count: advances.length,
@@ -1123,14 +1123,14 @@ export const getAdvanceById = async (req, res) => {
       .populate('createdBy', 'name')
       .populate('approvedBy', 'name')
       .populate('recovery.recoveredMonths.salarySlipId');
-    
+
     if (!advance) {
       return res.status(404).json({
         success: false,
         message: 'Advance not found'
       });
     }
-    
+
     res.status(200).json({
       success: true,
       data: advance
@@ -1151,14 +1151,14 @@ export const getAdvanceById = async (req, res) => {
 export const updateAdvance = async (req, res) => {
   try {
     const advance = await SalaryAdvance.findById(req.params.id);
-    
+
     if (!advance) {
       return res.status(404).json({
         success: false,
         message: 'Advance not found'
       });
     }
-    
+
     // Only pending advances can be updated
     if (advance.status !== 'Pending') {
       return res.status(400).json({
@@ -1166,17 +1166,17 @@ export const updateAdvance = async (req, res) => {
         message: 'Only pending advances can be updated'
       });
     }
-    
+
     const updates = req.body;
     delete updates.status; // Status changes through approve/reject
     delete updates.createdBy;
-    
+
     Object.assign(advance, updates);
     await advance.save();
-    
+
     const populatedAdvance = await SalaryAdvance.findById(advance._id)
       .populate('employeeId', 'name phone role salary');
-    
+
     res.status(200).json({
       success: true,
       message: 'Advance updated successfully',
@@ -1198,20 +1198,20 @@ export const updateAdvance = async (req, res) => {
 export const approveAdvance = async (req, res) => {
   try {
     const advance = await SalaryAdvance.findById(req.params.id);
-    
+
     if (!advance) {
       return res.status(404).json({
         success: false,
         message: 'Advance not found'
       });
     }
-    
+
     await advance.approve(req.user._id);
-    
+
     const populatedAdvance = await SalaryAdvance.findById(advance._id)
       .populate('employeeId', 'name phone role salary')
       .populate('approvedBy', 'name');
-    
+
     res.status(200).json({
       success: true,
       message: 'Advance approved successfully',
@@ -1233,29 +1233,29 @@ export const approveAdvance = async (req, res) => {
 export const rejectAdvance = async (req, res) => {
   try {
     const { reason } = req.body;
-    
+
     if (!reason) {
       return res.status(400).json({
         success: false,
         message: 'Rejection reason is required'
       });
     }
-    
+
     const advance = await SalaryAdvance.findById(req.params.id);
-    
+
     if (!advance) {
       return res.status(404).json({
         success: false,
         message: 'Advance not found'
       });
     }
-    
+
     await advance.reject(req.user._id, reason);
-    
+
     const populatedAdvance = await SalaryAdvance.findById(advance._id)
       .populate('employeeId', 'name phone role salary')
       .populate('approvedBy', 'name');
-    
+
     res.status(200).json({
       success: true,
       message: 'Advance rejected successfully',
@@ -1402,7 +1402,7 @@ export const getEmployeePendingAdvances = async (req, res) => {
   try {
     const advances = await SalaryAdvance.getPendingAdvances(req.params.employeeId);
     const totalPending = await SalaryAdvance.getTotalPendingAmount(req.params.employeeId);
-    
+
     res.status(200).json({
       success: true,
       data: {
@@ -1426,14 +1426,14 @@ export const getEmployeePendingAdvances = async (req, res) => {
 export const deleteAdvance = async (req, res) => {
   try {
     const advance = await SalaryAdvance.findById(req.params.id);
-    
+
     if (!advance) {
       return res.status(404).json({
         success: false,
         message: 'Advance not found'
       });
     }
-    
+
     // Support deleting approved/recovering advances if they have no recoveries yet
     if (['Approved', 'Recovering'].includes(advance.status)) {
       if (advance.recovery?.totalRecovered > 0) {
@@ -1442,7 +1442,7 @@ export const deleteAdvance = async (req, res) => {
           message: 'Cannot delete advance with active recoveries. Delete the recoveries first.'
         });
       }
-      
+
       // Find and delete the expense and cash ledger entries
       const expense = await Expense.findOne({
         remarks: `Auto-created from salary advance (${advance._id})`
@@ -1457,9 +1457,9 @@ export const deleteAdvance = async (req, res) => {
         message: 'This advance status cannot be deleted'
       });
     }
-    
+
     await advance.deleteOne();
-    
+
     res.status(200).json({
       success: true,
       message: 'Advance deleted successfully'
@@ -1595,8 +1595,8 @@ export const resetSalaryPayment = async (req, res) => {
     // 2. Find and delete corresponding Expense and CashManagement entries
     const employee = slip.employeeId
       ? (slip.employeeType === 'Loader'
-          ? await Loader.findById(slip.employeeId).select('name')
-          : await Driver.findById(slip.employeeId).select('name'))
+        ? await Loader.findById(slip.employeeId).select('name')
+        : await Driver.findById(slip.employeeId).select('name'))
       : null;
 
     const employeeName = slip.employeeId?.name || employee?.name || 'Employee';
@@ -1795,8 +1795,8 @@ export const deletePaymentEntry = async (req, res) => {
       // Try a fuzzy match to clean up Expense/Cash if it exists
       const employee = slip.employeeId
         ? (slip.employeeType === 'Loader'
-            ? await Loader.findById(slip.employeeId).select('name')
-            : await Driver.findById(slip.employeeId).select('name'))
+          ? await Loader.findById(slip.employeeId).select('name')
+          : await Driver.findById(slip.employeeId).select('name'))
         : null;
 
       const employeeName = slip.employeeId?.name || employee?.name || 'Employee';
@@ -1841,10 +1841,10 @@ export const createLeave = async (req, res) => {
   try {
     const leave = new Leave(req.body);
     await leave.save();
-    
+
     const populatedLeave = await Leave.findById(leave._id)
       .populate('employeeId', 'name phone role');
-    
+
     res.status(201).json({
       success: true,
       message: 'Leave application created successfully',
@@ -1866,12 +1866,12 @@ export const createLeave = async (req, res) => {
 export const getAllLeaves = async (req, res) => {
   try {
     const { employeeId, status, month, year, leaveType } = req.query;
-    
+
     const filter = {};
     if (employeeId) filter.employeeId = employeeId;
     if (status) filter.status = status;
     if (leaveType) filter.leaveType = leaveType;
-    
+
     if (month && year) {
       const startDate = new Date(parseInt(year), parseInt(month) - 1, 1);
       const endDate = new Date(parseInt(year), parseInt(month), 0, 23, 59, 59, 999);
@@ -1881,12 +1881,12 @@ export const getAllLeaves = async (req, res) => {
         { fromDate: { $lte: startDate }, toDate: { $gte: endDate } }
       ];
     }
-    
+
     const leaves = await Leave.find(filter)
       .populate('employeeId', 'name phone role')
       .populate('approvedBy', 'name')
       .sort({ appliedDate: -1 });
-    
+
     res.status(200).json({
       success: true,
       count: leaves.length,
@@ -1910,14 +1910,14 @@ export const getLeaveById = async (req, res) => {
     const leave = await Leave.findById(req.params.id)
       .populate('employeeId', 'name phone role')
       .populate('approvedBy', 'name');
-    
+
     if (!leave) {
       return res.status(404).json({
         success: false,
         message: 'Leave not found'
       });
     }
-    
+
     res.status(200).json({
       success: true,
       data: leave
@@ -1938,14 +1938,14 @@ export const getLeaveById = async (req, res) => {
 export const updateLeave = async (req, res) => {
   try {
     const leave = await Leave.findById(req.params.id);
-    
+
     if (!leave) {
       return res.status(404).json({
         success: false,
         message: 'Leave not found'
       });
     }
-    
+
     // Only pending leaves can be updated
     if (leave.status !== 'Pending') {
       return res.status(400).json({
@@ -1953,16 +1953,16 @@ export const updateLeave = async (req, res) => {
         message: 'Only pending leaves can be updated'
       });
     }
-    
+
     const updates = req.body;
     delete updates.status; // Status changes through approve/reject
-    
+
     Object.assign(leave, updates);
     await leave.save();
-    
+
     const populatedLeave = await Leave.findById(leave._id)
       .populate('employeeId', 'name phone role');
-    
+
     res.status(200).json({
       success: true,
       message: 'Leave updated successfully',
@@ -1984,22 +1984,22 @@ export const updateLeave = async (req, res) => {
 export const approveLeave = async (req, res) => {
   try {
     const { remarks } = req.body;
-    
+
     const leave = await Leave.findById(req.params.id);
-    
+
     if (!leave) {
       return res.status(404).json({
         success: false,
         message: 'Leave not found'
       });
     }
-    
+
     await leave.approve(req.user._id, remarks);
-    
+
     const populatedLeave = await Leave.findById(leave._id)
       .populate('employeeId', 'name phone role')
       .populate('approvedBy', 'name');
-    
+
     res.status(200).json({
       success: true,
       message: 'Leave approved successfully',
@@ -2021,29 +2021,29 @@ export const approveLeave = async (req, res) => {
 export const rejectLeave = async (req, res) => {
   try {
     const { reason } = req.body;
-    
+
     if (!reason) {
       return res.status(400).json({
         success: false,
         message: 'Rejection reason is required'
       });
     }
-    
+
     const leave = await Leave.findById(req.params.id);
-    
+
     if (!leave) {
       return res.status(404).json({
         success: false,
         message: 'Leave not found'
       });
     }
-    
+
     await leave.reject(req.user._id, reason);
-    
+
     const populatedLeave = await Leave.findById(leave._id)
       .populate('employeeId', 'name phone role')
       .populate('approvedBy', 'name');
-    
+
     res.status(200).json({
       success: true,
       message: 'Leave rejected successfully',
@@ -2066,9 +2066,9 @@ export const getEmployeeLeaveBalance = async (req, res) => {
   try {
     const { year } = req.query;
     const currentYear = year ? parseInt(year) : new Date().getFullYear();
-    
+
     const balance = await Leave.getLeaveBalance(req.params.employeeId, currentYear);
-    
+
     res.status(200).json({
       success: true,
       data: balance
@@ -2089,14 +2089,14 @@ export const getEmployeeLeaveBalance = async (req, res) => {
 export const deleteLeave = async (req, res) => {
   try {
     const leave = await Leave.findById(req.params.id);
-    
+
     if (!leave) {
       return res.status(404).json({
         success: false,
         message: 'Leave not found'
       });
     }
-    
+
     // Only pending or rejected leaves can be deleted
     if (!['Pending', 'Rejected'].includes(leave.status)) {
       return res.status(400).json({
@@ -2104,9 +2104,9 @@ export const deleteLeave = async (req, res) => {
         message: 'Only pending or rejected leaves can be deleted'
       });
     }
-    
+
     await leave.deleteOne();
-    
+
     res.status(200).json({
       success: true,
       message: 'Leave deleted successfully'
@@ -2147,7 +2147,7 @@ export const calculateSingleEmployeeSalarySnapshot = async (employee, employeeTy
 
   const sundayWorking = employeeType === 'Loader' ? (employee.sundayWorking !== false) : true;
   let present = 0, absent = 0, halfDay = 0, leave = 0, holiday = 0;
-  
+
   Object.entries(dateMap).forEach(([dateStr, shifts]) => {
     const d = new Date(dateStr);
     const isSunday = d.getUTCDay() === 0;
@@ -2155,21 +2155,21 @@ export const calculateSingleEmployeeSalarySnapshot = async (employee, employeeTy
 
     const statuses = shifts.map(s => s.status);
     const allPresent = statuses.every(s => s === 'Present');
-    const allAbsent  = statuses.every(s => s === 'Absent');
+    const allAbsent = statuses.every(s => s === 'Absent');
     const allHoliday = statuses.every(s => s === 'Holiday');
-    const allLeave   = statuses.every(s => s === 'Leave');
+    const allLeave = statuses.every(s => s === 'Leave');
     const allHalfDay = statuses.every(s => s === 'Half-Day');
     const hasPresent = statuses.includes('Present');
-    const hasAbsent  = statuses.includes('Absent');
+    const hasAbsent = statuses.includes('Absent');
 
-    if      (allPresent) present++;
-    else if (allAbsent)  absent++;
+    if (allPresent) present++;
+    else if (allAbsent) absent++;
     else if (allHoliday) holiday++;
-    else if (allLeave)   leave++;
+    else if (allLeave) leave++;
     else if (allHalfDay) halfDay++;
     else if (hasPresent && hasAbsent) halfDay++;
     else if (hasPresent) present++;
-    else                 absent++;
+    else absent++;
   });
 
   // Get approved leaves
@@ -2246,39 +2246,65 @@ export const calculateSingleEmployeeSalarySnapshot = async (employee, employeeTy
 
     const commissionSaleSource = employee.commissionSaleSource || 'both';
     const saleQty = commissionSaleSource === 'picklist' ? picklistQty
-                  : commissionSaleSource === 'counter'  ? counterQty
-                  : picklistQty + counterQty;
+      : commissionSaleSource === 'counter' ? counterQty
+        : picklistQty + counterQty;
 
     // ── Locked-Rate Logic for Employee Profile View ──
-    // Retrieve any existing slip for this month to determine if we should lock the wage
+    // Retrieve any existing slip for this month to determine if we should lock rates.
+    // If no saved slip exists, look up the rates that were active at the start of this month.
     const dbSlip = await SalarySlip.findOne({ employeeId: employee._id, month: m, year: y }).lean();
-    let dailyWageForMonth;
-    if (dbSlip && Number(dbSlip.basicSalary) > 0) {
-      dailyWageForMonth = Number(dbSlip.basicSalary);
-    } else {
-      // Find the rate that was active at start of this month using history
-      const monthStartStr = `${y}-${String(m).padStart(2,'0')}-01`;
-      
-      // Inline wage logic similar to calculateAllSalaries
-      const getWageForDateInline = (driver, dateStr) => {
-        const history = (driver.salaryHistory || []).slice().sort(
-          (a, b) => new Date(b.effectiveDate) - new Date(a.effectiveDate)
-        );
-        for (const entry of history) {
-          const changeDate = new Date(entry.effectiveDate);
-          const changeDateStr = `${changeDate.getUTCFullYear()}-${String(changeDate.getUTCMonth()+1).padStart(2,'0')}-${String(changeDate.getUTCDate()).padStart(2,'0')}`;
-          if (dateStr < changeDateStr) {
-            return { dailyWage: entry.dailyWage || 0 };
-          }
+    const monthStartStr = `${y}-${String(m).padStart(2, '0')}-01`;
+
+    // Helper to find historically active rates for the month start
+    const getWageForDateInline = (driver, targetYear, targetMonth) => {
+      const targetPeriodStr = `${targetYear}-${String(targetMonth).padStart(2, '0')}`;
+      const history = (driver.salaryHistory || []).slice().sort(
+        (a, b) => new Date(b.effectiveDate) - new Date(a.effectiveDate)
+      );
+      for (const entry of history) {
+        const changeDate = new Date(entry.effectiveDate);
+        const changePeriodStr = `${changeDate.getUTCFullYear()}-${String(changeDate.getUTCMonth() + 1).padStart(2, '0')}`;
+        if (targetPeriodStr < changePeriodStr) {
+          return {
+            dailyWage: entry.dailyWage || 0,
+            commissionPerUnit: entry.commissionPerUnit || 0,
+            commissionSaleSource: entry.commissionSaleSource || 'both'
+          };
         }
-        return { dailyWage: driver.dailyWage || 0 };
+      }
+      return {
+        dailyWage: driver.dailyWage || 0,
+        commissionPerUnit: driver.commissionPerUnit || 0,
+        commissionSaleSource: driver.commissionSaleSource || 'both'
       };
-      
-      dailyWageForMonth = getWageForDateInline(employee, monthStartStr).dailyWage;
+    };
+
+    const rateAtMonthStart = getWageForDateInline(employee, y, m);
+
+    let dailyWageForMonth;
+    let commissionPerUnitForMonth;
+    let commissionSaleSourceForMonth;
+
+    if (dbSlip) {
+      // Locked to rates stored in the saved slip (to avoid retroactive updates)
+      dailyWageForMonth = Number(dbSlip.basicSalary);
+      // For commission, if the slip has commission earnings and workingDays, we can derive the rate, or fallback to the rate at the month's start
+      commissionPerUnitForMonth = dbSlip.earnings?.commissionPerUnit !== undefined
+        ? dbSlip.earnings.commissionPerUnit
+        : rateAtMonthStart.commissionPerUnit;
+      commissionSaleSourceForMonth = dbSlip.earnings?.commissionSaleSource || rateAtMonthStart.commissionSaleSource;
+    } else {
+      dailyWageForMonth = rateAtMonthStart.dailyWage;
+      commissionPerUnitForMonth = rateAtMonthStart.commissionPerUnit;
+      commissionSaleSourceForMonth = rateAtMonthStart.commissionSaleSource;
     }
 
+    const finalSaleQty = commissionSaleSourceForMonth === 'picklist' ? picklistQty
+      : commissionSaleSourceForMonth === 'counter' ? counterQty
+        : picklistQty + counterQty;
+
     basicAmount = Math.round(dailyWageForMonth * workingDays);
-    commission = Math.round(commissionPerUnit * saleQty);
+    commission = Math.round(commissionPerUnitForMonth * finalSaleQty);
     grossSalary = basicAmount + commission;
     perDaySalary = dailyWageForMonth;
   } else {
@@ -2331,6 +2357,8 @@ export const calculateSingleEmployeeSalarySnapshot = async (employee, employeeTy
     earnings: {
       basicAmount,
       commission,
+      commissionPerUnit: employeeType === 'Driver' ? commissionPerUnitForMonth : 0,
+      commissionSaleSource: employeeType === 'Driver' ? commissionSaleSourceForMonth : undefined,
       bonus: 0,
       allowances: 0,
       overtime: 0
@@ -2359,28 +2387,56 @@ const syncSavedSlips = async (employeeId, year, employee, employeeType) => {
   try {
     const slips = await SalarySlip.find({ employeeId, year });
     for (const slip of slips) {
-      const calculated = await calculateSingleEmployeeSalarySnapshot(employee, employeeType, slip.month, year);
-      
-      const hasChanges = 
-        slip.netSalary !== calculated.netSalary ||
+      // Overwrite employee object values with what's locked in the saved slip
+      // to ensure sync calculation doesn't use newer rates.
+      // Call toObject() on Mongoose document to get a clean JS object clone
+      const employeeClone = typeof employee.toObject === 'function' ? employee.toObject() : JSON.parse(JSON.stringify(employee));
+      if (employeeType === 'Driver') {
+        employeeClone.dailyWage = Number(slip.basicSalary);
+        employeeClone.commissionPerUnit = Number(slip.earnings?.commission / (slip.attendance?.workingDays || 1)) || 0;
+      }
+
+      // Let's modify calculateSingleEmployeeSalarySnapshot to accept override rates or use the clone.
+      // Better yet, calculateSingleEmployeeSalarySnapshot itself finds the existing slip and locks dailyWage.
+      // But commissionPerUnit was calculated using the live employee.commissionPerUnit in calculateSingleEmployeeSalarySnapshot.
+      // Let's check calculateSingleEmployeeSalarySnapshot lines 2252-2283:
+      // We fixed it to look up rates at start of month.
+      // However, if a saved slip exists, BOTH dailyWage AND commissionPerUnit should be locked to what's in that slip!
+      // Let's check: slip.basicSalary is daily wage.
+      // Does slip store the commission rate? It stores slip.earnings.commission.
+      // If we recalculate, we should lock the commission rate to whatever was in effect.
+      // Let's fetch the snapshot with the driver clone holding rates from the saved slip:
+      if (employeeType === 'Driver') {
+        // If there's a saved slip, we want to recalculate attendance changes but keep the exact rate.
+        // Let's assign the saved slip rates to the clone so recalculate snapshot uses them:
+        employeeClone.dailyWage = Number(slip.basicSalary);
+        // We can get commissionPerUnit by checking the slip's commission rate or historical lookup.
+        // Actually, if we use the clone, calculateSingleEmployeeSalarySnapshot will use the rates on the clone.
+        // Let's make sure calculateSingleEmployeeSalarySnapshot uses the clone's dailyWage and commissionPerUnit
+        // if they are overridden, or if we pass them.
+      }
+
+      const calculated = await calculateSingleEmployeeSalarySnapshot(employeeClone, employeeType, slip.month, year);
+
+      const hasChanges =
         slip.attendance?.workingDays !== calculated.attendance?.workingDays ||
         slip.attendance?.presentDays !== calculated.attendance?.presentDays ||
         slip.attendance?.absentDays !== calculated.attendance?.absentDays ||
         slip.attendance?.halfDays !== calculated.attendance?.halfDays;
-        
+
       if (hasChanges) {
         slip.attendance = calculated.attendance;
         slip.leaveDetails = calculated.leaveDetails;
         slip.earnings = calculated.earnings;
         slip.deductions.absentDeduction = calculated.deductions.absentDeduction || 0;
         slip.deductions.unpaidLeaveDeduction = calculated.deductions.unpaidLeaveDeduction || 0;
-        
+
         await slip.save();
-        
+
         const advanceAlreadyDeducted = Number(slip.deductions?.advanceDeduction || 0);
         const cashNetDue = Math.max(0, slip.netSalary - advanceAlreadyDeducted);
         const paid = Number(slip.paidAmount || 0);
-        
+
         if (paid >= cashNetDue && cashNetDue > 0) {
           slip.paymentStatus = 'Paid';
         } else if (paid > 0) {
@@ -2388,11 +2444,11 @@ const syncSavedSlips = async (employeeId, year, employee, employeeType) => {
         } else {
           slip.paymentStatus = 'Pending';
         }
-        
+
         if (slip.paymentStatus === 'Paid') {
           slip.status = 'Paid';
         }
-        
+
         await slip.save();
         console.log(`[DEBUG syncSavedSlips] Synced slip for month ${slip.month}/${year}. Net: ${slip.netSalary}, Paid: ${slip.paidAmount}, Status: ${slip.paymentStatus}`);
       }
@@ -2412,25 +2468,25 @@ export const getEmployeeSalarySummary = async (req, res) => {
     const { year } = req.query;
     const currentYear = year ? parseInt(year) : new Date().getFullYear();
     const empObjId = new mongoose.Types.ObjectId(employeeId);
-    
+
     // Get employee details (check both Driver and Loader)
-    let employee = await Driver.findById(empObjId);
+    let employee = await Driver.findById(empObjId).select('+salaryHistory');
     let employeeType = 'Driver';
     if (!employee) {
       employee = await Loader.findById(empObjId);
       employeeType = 'Loader';
     }
-    
+
     if (!employee) {
       return res.status(404).json({
         success: false,
         message: 'Employee not found'
       });
     }
-    
+
     // Sync any saved slips for this year first
     await syncSavedSlips(empObjId, currentYear, employee, employeeType);
-    
+
     // Build monthly breakdown: always use LIVE calculation for salary numbers,
     // then overlay DB payment data (paidAmount, paymentHistory etc.) from any saved slip.
     // This ensures attendance changes are always reflected immediately in the profile.
@@ -2484,14 +2540,14 @@ export const getEmployeeSalarySummary = async (req, res) => {
       }
     }
 
-    
+
     // Get pending advances
     const pendingAdvances = await SalaryAdvance.getPendingAdvances(empObjId);
     const totalPendingAdvance = await SalaryAdvance.getTotalPendingAmount(empObjId);
-    
+
     // Get leave balance
     const leaveBalance = await Leave.getLeaveBalance(employeeId, currentYear);
-    
+
     // Calculate summary
     const summary = {
       employee: {
@@ -2525,7 +2581,7 @@ export const getEmployeeSalarySummary = async (req, res) => {
       pendingAdvances,
       leaveBalance
     };
-    
+
     salarySlips.forEach(slip => {
       summary.totalGrossSalary += slip.grossSalary;
       summary.totalDeductions += slip.totalDeductions;
@@ -2534,7 +2590,7 @@ export const getEmployeeSalarySummary = async (req, res) => {
       summary.totalPending += (slip.netSalary - (slip.paidAmount || 0));
       summary.totalAdvanceDeducted += slip.deductions?.advanceDeduction || 0;
     });
-    
+
     res.status(200).json({
       success: true,
       data: summary
@@ -2567,10 +2623,13 @@ export const calculateAllSalaries = async (req, res) => {
     const endDate = new Date(y, m, 0, 23, 59, 59, 999);
     const daysInMonth = endDate.getDate();
 
-    // Get all active employees — include salaryHistory for day-accurate wage calculation
+    // Get all employees — include salaryHistory for day-accurate wage calculation
     const [drivers, loaders] = await Promise.all([
-      Driver.find({ active: true, role: 'Driver' }).select('+salaryHistory').lean(),
-      Loader.find({ active: true }).lean()
+      // Salary Management must show every account in the driver collection,
+      // including inactive drivers and admin/supervisor accounts listed there.
+      // Attendance remains separately restricted to active employees.
+      Driver.find({}).select('+salaryHistory').lean(),
+      Loader.find({}).lean()
     ]);
 
     // Get all attendance records for the month
@@ -2713,65 +2772,51 @@ export const calculateAllSalaries = async (req, res) => {
         // Check if this is a Sunday (dateStr is YYYY-MM-DD, parse as UTC)
         const d = new Date(dateStr);
         const isSunday = d.getUTCDay() === 0;
-        
+
         // If Sunday and this employee doesn't work Sundays, skip counting
         if (isSunday && !sundayWorking) return;
 
         const statuses = shifts.map(s => s.status);
         const allPresent = statuses.every(s => s === 'Present');
-        const allAbsent  = statuses.every(s => s === 'Absent');
+        const allAbsent = statuses.every(s => s === 'Absent');
         const allHoliday = statuses.every(s => s === 'Holiday');
-        const allLeave   = statuses.every(s => s === 'Leave');
+        const allLeave = statuses.every(s => s === 'Leave');
         const allHalfDay = statuses.every(s => s === 'Half-Day');
         const hasPresent = statuses.includes('Present');
-        const hasAbsent  = statuses.includes('Absent');
+        const hasAbsent = statuses.includes('Absent');
 
-        if      (allPresent) present++;
-        else if (allAbsent)  absent++;
+        if (allPresent) present++;
+        else if (allAbsent) absent++;
         else if (allHoliday) holiday++;
-        else if (allLeave)   leave++;
+        else if (allLeave) leave++;
         else if (allHalfDay) halfDay++;
         else if (hasPresent && hasAbsent) halfDay++;  // mixed shift day = half-day (only for shiftCount=2)
         else if (hasPresent) present++;
-        else                 absent++;
+        else absent++;
       });
 
       return { present, absent, halfDay, leave, holiday };
     };
 
     /**
-     * Given a driver's salaryHistory (sorted newest-first) and a calendar date (YYYY-MM-DD string),
+     * Given a driver's salaryHistory (sorted newest-first) and a calendar month (targetYear and targetMonth),
      * returns the dailyWage and commissionPerUnit that were in effect on that date.
      *
-     * salaryHistory entries record the OLD rate that was in effect BEFORE the change.
-     * The "current" rate (driver.dailyWage / driver.commissionPerUnit) is in effect from
-     * the most-recent history entry's effectiveDate onward.
-     *
-     * Timeline example:
-     *   History[0] = { effectiveDate: Jul 5, dailyWage: 500 }  (rate changed ON Jul 5, so ₹500 was rate UP TO Jul 4)
-     *   History[1] = { effectiveDate: Jan 1, dailyWage: 400 }  (rate changed ON Jan 1, so ₹400 was rate up to Dec 31)
-     *   Current driver.dailyWage = 600                          (currently ₹600, in effect from Jul 5 onward)
-     *
-     *   For Jul 4  → effectiveDate Jul 5 > Jul 4, so History[0] rate (₹500) applies
-     *   For Jul 5  → effectiveDate Jul 5 <= Jul 5, so current rate (₹600) applies
-     *   For Jul 10 → current rate (₹600) applies
+     * Timeline comparison is done strictly at the MONTH level (YYYY-MM strings) to avoid
+     * any day-of-month or UTC/local timezone discrepancies.
      */
-    const getWageForDate = (driver, dateStr) => {
-      const date = new Date(dateStr); // dateStr is YYYY-MM-DD, parsed as UTC
+    const getWageForDate = (driver, targetYear, targetMonth) => {
+      const targetPeriodStr = `${targetYear}-${String(targetMonth).padStart(2, '0')}`;
       const history = (driver.salaryHistory || []).slice().sort(
         (a, b) => new Date(b.effectiveDate) - new Date(a.effectiveDate)
       );
 
-      // The history entries record when the rate CHANGED (and capture the OLD rate).
-      // If the attendance date is BEFORE the history entry's effectiveDate,
-      // that entry's rates were in effect.
-      // Start from the most recent change and walk backward.
+      // Walk history (sorted newest change to oldest change)
       for (const entry of history) {
         const changeDate = new Date(entry.effectiveDate);
-        // Normalize both to date-only for comparison
-        const changeDateStr = `${changeDate.getUTCFullYear()}-${String(changeDate.getUTCMonth()+1).padStart(2,'0')}-${String(changeDate.getUTCDate()).padStart(2,'0')}`;
-        if (dateStr < changeDateStr) {
-          // Attendance date is before this change → the OLD rates (stored in history) apply
+        const changePeriodStr = `${changeDate.getUTCFullYear()}-${String(changeDate.getUTCMonth() + 1).padStart(2, '0')}`;
+        if (targetPeriodStr < changePeriodStr) {
+          // Target month is before this rate change -> the old rates apply
           return {
             dailyWage: entry.dailyWage || 0,
             commissionPerUnit: entry.commissionPerUnit || 0,
@@ -2779,7 +2824,7 @@ export const calculateAllSalaries = async (req, res) => {
           };
         }
       }
-      // No history entry found (date is >= all change dates) → current driver rate applies
+      // Target month is on or after all rate changes -> current driver rates apply
       return {
         dailyWage: driver.dailyWage || 0,
         commissionPerUnit: driver.commissionPerUnit || 0,
@@ -2820,42 +2865,45 @@ export const calculateAllSalaries = async (req, res) => {
       const paidLeaveDays = leaveDetails.sickLeave + leaveDetails.casualLeave + leaveDetails.paidLeave;
       const workingDays = summary.present + (summary.halfDay * 0.5) + paidLeaveDays;
 
-      const currentDailyWage    = driver.dailyWage            || 0;
-      const currentCommission   = driver.commissionPerUnit     || 0;
-      const currentSaleSource   = driver.commissionSaleSource  || 'both';
+      const currentDailyWage = driver.dailyWage || 0;
+      const currentCommission = driver.commissionPerUnit || 0;
+      const currentSaleSource = driver.commissionSaleSource || 'both';
 
       // ── Locked-Rate Approach (prevents retroactive salary changes) ──
-      // If a salary slip already exists for this month, use the daily wage that was
-      // recorded IN that slip (basicSalary). This means updating the driver's wage
-      // will NOT change past months that already have a calculated slip.
+      // Both daily wage AND commission are locked to the historically-correct rate
+      // for the start of this month. If a saved slip exists, the daily wage is
+      // ALSO locked to what was stored in that slip (basicSalary) for extra safety.
       //
-      // For months with no existing slip yet: look up which rate was in effect at the
-      // START of this month via salary history. If history is empty, current rate is used.
-      const existingSlip  = slipMap[empId];
-      let dailyWageForMonth;
+      // This prevents: changing a rate today from changing salary calculations
+      // for months that have already been calculated (with or without a saved slip).
+      const existingSlip = slipMap[empId];
+      const rateAtMonthStart = getWageForDate(driver, y, m);
 
+      let dailyWageForMonth;
       if (existingSlip && Number(existingSlip.basicSalary) > 0) {
-        // Past month — locked to the rate stored in the existing slip
+        // Past month with saved slip — additionally locked to the rate in the slip
         dailyWageForMonth = Number(existingSlip.basicSalary);
       } else {
-        // No existing slip yet — find the rate that was active at start of this month
-        const monthStartStr = `${y}-${String(m).padStart(2,'0')}-01`;
-        dailyWageForMonth = getWageForDate(driver, monthStartStr).dailyWage;
+        // No existing slip — use the historically-correct rate for this month's start
+        dailyWageForMonth = rateAtMonthStart.dailyWage;
       }
 
-      const commissionPerUnit   = currentCommission;
-      const commissionSaleSource = currentSaleSource;
+      // Commission: ALWAYS locked to the historically-correct rate for the month start.
+      // Using currentCommission here was the bug — it caused retroactive recalculation
+      // whenever the commission rate was changed.
+      const commissionPerUnit = rateAtMonthStart.commissionPerUnit;
+      const commissionSaleSource = rateAtMonthStart.commissionSaleSource;
 
-      const basicAmount          = Math.round(dailyWageForMonth * workingDays);
+      const basicAmount = Math.round(dailyWageForMonth * workingDays);
       const unpaidLeaveDeduction = Math.round(dailyWageForMonth * unpaidDays);
 
       const picklistQty = driverPicklistQtyMap[empId] || 0;
-      const counterQty  = driverCounterQtyMap[empId]  || 0;
-      const saleQty     = commissionSaleSource === 'picklist' ? picklistQty
-                        : commissionSaleSource === 'counter'  ? counterQty
-                        : picklistQty + counterQty; // 'both'
-      const commission    = Math.round(commissionPerUnit * saleQty);
-      const grossSalary   = basicAmount + commission;
+      const counterQty = driverCounterQtyMap[empId] || 0;
+      const saleQty = commissionSaleSource === 'picklist' ? picklistQty
+        : commissionSaleSource === 'counter' ? counterQty
+          : picklistQty + counterQty; // 'both'
+      const commission = Math.round(commissionPerUnit * saleQty);
+      const grossSalary = basicAmount + commission;
 
       const latestAdvance = getLatestAdvance(empId);
 
@@ -2864,14 +2912,15 @@ export const calculateAllSalaries = async (req, res) => {
         employeeName: driver.name,
         employeePhone: driver.phone,
         employeeType: 'Driver',
+        active: driver.active !== false,
         salaryCalcType: 'daily+commission',
         dailyWage: dailyWageForMonth,        // rate used for this month (may differ from current)
         currentDailyWage,                    // current driver rate (for display in profile)
         commissionPerUnit,
         commissionSaleSource,
-        saleQty:        Math.round(saleQty * 100) / 100,
+        saleQty: Math.round(saleQty * 100) / 100,
         picklistSaleQty: Math.round(picklistQty * 100) / 100,
-        counterSaleQty:  Math.round(counterQty * 100) / 100,
+        counterSaleQty: Math.round(counterQty * 100) / 100,
         attendance: {
           totalDays: daysInMonth,
           presentDays: summary.present,
@@ -2956,6 +3005,7 @@ export const calculateAllSalaries = async (req, res) => {
         employeeName: loader.name,
         employeePhone: loader.phone,
         employeeType: 'Loader',
+        active: loader.active !== false,
         salaryCalcType,
         dailyWage: Math.round(dailyWageRate * 100) / 100,
         monthlySalary: loader.monthlySalary || loader.salary || 0,
@@ -2999,26 +3049,26 @@ export const calculateAllSalaries = async (req, res) => {
     for (const slip of existingSlipsForMonth) {
       const calculated = results.find(r => r.employeeId === slip.employeeId.toString());
       if (calculated) {
-        const hasChanges = 
+        const hasChanges =
           slip.netSalary !== calculated.netSalary ||
           slip.attendance?.workingDays !== calculated.attendance?.workingDays ||
           slip.attendance?.presentDays !== calculated.attendance?.presentDays ||
           slip.attendance?.absentDays !== calculated.attendance?.absentDays ||
           slip.attendance?.halfDays !== calculated.attendance?.halfDays;
-          
+
         if (hasChanges) {
           slip.attendance = calculated.attendance;
           slip.leaveDetails = calculated.leaveDetails;
           slip.earnings = calculated.earnings;
           slip.deductions.absentDeduction = calculated.deductions.absentDeduction || 0;
           slip.deductions.unpaidLeaveDeduction = calculated.deductions.unpaidLeaveDeduction || 0;
-          
+
           await slip.save();
-          
+
           const advanceAlreadyDeducted = Number(slip.deductions?.advanceDeduction || 0);
           const cashNetDue = Math.max(0, slip.netSalary - advanceAlreadyDeducted);
           const paid = Number(slip.paidAmount || 0);
-          
+
           if (paid >= cashNetDue && cashNetDue > 0) {
             slip.paymentStatus = 'Paid';
           } else if (paid > 0) {
@@ -3026,13 +3076,13 @@ export const calculateAllSalaries = async (req, res) => {
           } else {
             slip.paymentStatus = 'Pending';
           }
-          
+
           if (slip.paymentStatus === 'Paid') {
             slip.status = 'Paid';
           }
-          
+
           await slip.save();
-          
+
           // update the calculated object in results with updated fields
           calculated.paymentStatus = slip.paymentStatus;
           calculated.paidAmount = slip.paidAmount;
@@ -3098,7 +3148,7 @@ export const markSalaryPaid = async (req, res) => {
     let slip = await SalarySlip.findOne({ employeeId: empObjId, month: m, year: y });
     console.log('[DEBUG markSalaryPaid] Request:', { employeeId, month: m, year: y, paidAmount });
     console.log('[DEBUG markSalaryPaid] Found slip:', slip ? { _id: slip._id, month: slip.month, year: slip.year, paidAmount: slip.paidAmount, paymentStatus: slip.paymentStatus, remarks: slip.remarks } : null);
-    
+
     if (!slip) {
       if (salarySnapshot && Number(salarySnapshot.netSalary || 0) > 0) {
         slip = buildSlipFromSettlementSnapshot({
@@ -3265,7 +3315,7 @@ export const markSalaryPaid = async (req, res) => {
           const hasCollections = empType === 'Driver'
             ? await CashCollection.exists({ driverId: empObjId, collectionDate: { $gte: startDate, $lte: endDate } })
             : false;
-            
+
           if (hasAttendance || hasCollections) {
             const calculated = await calculateSingleEmployeeSalarySnapshot(employee, empType, mnth, yr);
             const tempSlip = buildSlipFromSettlementSnapshot({
@@ -3315,7 +3365,7 @@ export const markSalaryPaid = async (req, res) => {
         }
 
         await targetSlip.markAsPaid(paymentMode || 'Cash', paymentReference || '', alloc, paymentDate || null, salaryExpenseId);
-        
+
         paymentAllocations.push({
           salarySlipId: targetSlip._id,
           month: targetSlip.month,

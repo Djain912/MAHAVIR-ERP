@@ -41,8 +41,8 @@ export const bulkGenerateSalarySlips = async (req, res) => {
     
     const generatedBy = req.user.id;
     
-    // Get all active employees
-    const employees = await Driver.find({ active: true });
+    // Get all employees
+    const employees = await Driver.find({});
     
     const results = [];
     

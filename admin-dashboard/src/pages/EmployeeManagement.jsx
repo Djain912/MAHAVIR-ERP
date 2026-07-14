@@ -189,8 +189,11 @@ const EmployeeManagement = () => {
         if (editingEmployee && !payload.password) delete payload.password; // don't send empty password
 
         if (editingEmployee) {
-          const updated = await driverService.updateDriver(editingEmployee._id, payload);
-          setDrivers(prev => prev.map(d => d._id === editingEmployee._id ? { ...d, ...payload, ...updated } : d));
+          // Salary data is intentionally excluded from user-management edits.
+          // It can only be changed by selecting an effective month in Salary Management.
+          const { salary, dailyWage, commissionPerUnit, commissionSaleSource, ...profilePayload } = payload;
+          const updated = await driverService.updateDriver(editingEmployee._id, profilePayload);
+          setDrivers(prev => prev.map(d => d._id === editingEmployee._id ? { ...d, ...profilePayload, ...updated } : d));
         } else {
           const created = await driverService.createDriver(payload);
           setDrivers(prev => [...prev, created]);
@@ -715,6 +718,8 @@ const EmployeeManagement = () => {
                   </div>
 
                   {/* Salary fields */}
+                  {!editingEmployee && (
+                    <>
                   <div className="grid grid-cols-3 gap-3">
                     <div>
                       <label className="block text-[10px] font-semibold text-gray-600 uppercase mb-1">Salary (₹/mo)</label>
@@ -761,6 +766,15 @@ const EmployeeManagement = () => {
                     </div>
                   </div>
 
+                    </>
+                  )}
+
+                  {editingEmployee && (
+                    <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-[10px] text-amber-800">
+                      Salary rates are locked here. Change them from Salary Management → Employee Profile, where you select the month the new rate starts.
+                    </div>
+                  )}
+
                   {/* Credit Limit */}
                   <div>
                     <label className="block text-[10px] font-semibold text-red-600 uppercase mb-1">Credit Limit (₹) — 0 = Unlimited</label>
@@ -777,10 +791,12 @@ const EmployeeManagement = () => {
                   </div>
 
                   {/* Info box */}
+                  {!editingEmployee && (
                   <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 text-[10px] text-blue-700">
                     <strong>Driver Salary Formula:</strong> Daily Wage × Days Present + Commission/Unit × Sale Qty
                     <span className="ml-1 text-blue-500">(Sale Qty source: {driverForm.commissionSaleSource === 'picklist' ? 'Picklist only' : driverForm.commissionSaleSource === 'counter' ? 'Counter sale only' : 'Picklist + Counter'})</span>
                   </div>
+                  )}
                 </>
               )}
             </div>

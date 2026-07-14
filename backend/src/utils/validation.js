@@ -27,12 +27,19 @@ export const driverValidation = {
     role: Joi.string().valid('Admin', 'Supervisor', 'Driver'),
     mgr: Joi.string().max(100).allow(''),
     active: Joi.boolean(),
-    salary: Joi.number().min(0),
-    dailyWage: Joi.number().min(0),
-    commissionPerUnit: Joi.number().min(0),
-    commissionSaleSource: Joi.string().valid('both', 'picklist', 'counter'),
     creditLimit: Joi.number().min(0)
   }).min(1),
+
+  // Salary changes are never accepted by the ordinary user-management update.
+  // A complete set of values and an effective payroll month are required.
+  updateSalaryRates: Joi.object({
+    effectiveMonth: Joi.number().integer().min(1).max(12).required(),
+    effectiveYear: Joi.number().integer().min(2000).required(),
+    salary: Joi.number().min(0).required(),
+    dailyWage: Joi.number().min(0).required(),
+    commissionPerUnit: Joi.number().min(0).required(),
+    commissionSaleSource: Joi.string().valid('both', 'picklist', 'counter').required()
+  }),
   
   updatePassword: Joi.object({
     newPassword: Joi.string().min(6).required()

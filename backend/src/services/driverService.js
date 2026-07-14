@@ -5,12 +5,25 @@
 
 import Driver from '../models/Driver.js';
 import { generateToken } from '../utils/jwtUtils.js';
+import {
+  getInitialRateEffectiveMonth,
+  getLatestDriverRate,
+  getMonthlyRateSchedule,
+  normaliseDriverRate,
+  toMonthKey
+} from '../utils/salaryRateSchedule.js';
 
 /**
- * Create a new driver
+ * Create a new driver. The salary values entered here become the first
+ * month-based rate and cannot later be edited through user management.
  */
 export const createDriver = async (driverData) => {
   const driver = new Driver(driverData);
+  driver.salaryRateHistory = [{
+    ...getInitialRateEffectiveMonth(driver),
+    ...normaliseDriverRate(driverData),
+    changedAt: new Date()
+  }];
   await driver.save();
   return driver.toSafeObject();
 };
@@ -20,18 +33,11 @@ export const createDriver = async (driverData) => {
  */
 export const getAllDrivers = async (filters = {}, page = 1, limit = 50) => {
   const query = {};
-  
-  if (filters.role) {
-    query.role = filters.role;
-  }
-  
-  if (filters.active !== undefined) {
-    query.active = filters.active;
-  }
-  
+
+  if (filters.role) query.role = filters.role;
+  if (filters.active !== undefined) query.active = filters.active;
+
   const skip = (page - 1) * limit;
-  
-  // Execute query with pagination
   const [drivers, total] = await Promise.all([
     Driver.find(query)
       .select('-password')
@@ -41,7 +47,7 @@ export const getAllDrivers = async (filters = {}, page = 1, limit = 50) => {
       .lean(),
     Driver.countDocuments(query)
   ]);
-  
+
   return {
     drivers,
     pagination: {
@@ -58,124 +64,109 @@ export const getAllDrivers = async (filters = {}, page = 1, limit = 50) => {
  * Get driver by ID
  */
 export const getDriverById = async (driverId) => {
-  const driver = await Driver.findById(driverId).select('-password +salaryHistory').lean();
-  
-  if (!driver) {
-    throw new Error('Driver not found');
-  }
-  
+  const driver = await Driver.findById(driverId).select('-password').lean();
+  if (!driver) throw new Error('Driver not found');
   return driver;
 };
 
 /**
- * Update driver
- * Automatically appends a salaryHistory entry whenever salary-related
- * fields change (dailyWage, salary, commissionPerUnit, commissionSaleSource).
+ * Update non-salary driver details. A salary change is rejected here so every
+ * rate change is tied to an explicit payroll month.
  */
 export const updateDriver = async (driverId, updateData) => {
   const { password, ...rest } = updateData;
+  const salaryFields = ['dailyWage', 'salary', 'commissionPerUnit', 'commissionSaleSource'];
+  if (salaryFields.some(field => rest[field] !== undefined)) {
+    const error = new Error('Salary rates can only be changed from the employee salary profile with an effective month.');
+    error.statusCode = 400;
+    throw error;
+  }
 
-  // Salary-related fields that trigger a history entry
-  const SALARY_FIELDS = ['dailyWage', 'salary', 'commissionPerUnit', 'commissionSaleSource'];
-
-  const salaryFieldsChanged = SALARY_FIELDS.some(
-    f => rest[f] !== undefined
-  );
-
-  // If password is being changed, use .save() to trigger bcrypt pre-save hook
   if (password) {
-    const driver = await Driver.findById(driverId).select('+salaryHistory');
+    const driver = await Driver.findById(driverId);
     if (!driver) throw new Error('Driver not found');
-
-    // Log salary history BEFORE applying the new values
-    if (salaryFieldsChanged) {
-      appendSalaryHistory(driver, rest);
-    }
-
     Object.assign(driver, { ...rest, updatedAt: Date.now() });
-    driver.password = password; // will be hashed by pre-save hook
+    driver.password = password;
     await driver.save();
     return driver.toSafeObject();
   }
 
-  // No password change — check if we need to log salary history
-  if (salaryFieldsChanged) {
-    const driver = await Driver.findById(driverId).select('+salaryHistory');
-    if (!driver) throw new Error('Driver not found');
-
-    // Log the history entry (old values → effective now)
-    appendSalaryHistory(driver, rest);
-
-    Object.assign(driver, { ...rest, updatedAt: Date.now() });
-    await driver.save();
-    return driver.toSafeObject();
-  }
-
-  // Safe to use findByIdAndUpdate for non-salary changes
   const driver = await Driver.findByIdAndUpdate(
     driverId,
     { ...rest, updatedAt: Date.now() },
     { new: true, runValidators: true }
   ).select('-password').lean();
 
-  if (!driver) {
-    throw new Error('Driver not found');
-  }
-
+  if (!driver) throw new Error('Driver not found');
   return driver;
 };
 
+const previousMonth = (month, year) => (
+  month === 1
+    ? { effectiveMonth: 12, effectiveYear: year - 1 }
+    : { effectiveMonth: month - 1, effectiveYear: year }
+);
+
 /**
- * Helper: append a salaryHistory entry capturing current rates
- * before the update is applied.
- * @param {Document} driver - The mongoose Driver document (not yet updated)
- * @param {Object}   newData - The incoming update payload
+ * Add or replace the driver's complete rate for one calendar month.
+ * That rate remains active only until the next scheduled month, so previous
+ * months never recalculate using a new commission or daily wage.
  */
-function appendSalaryHistory(driver, newData) {
-  console.log('[DEBUG appendSalaryHistory] Old Values:', {
-    dailyWage: driver.dailyWage,
-    salary: driver.salary,
-    commissionPerUnit: driver.commissionPerUnit,
-    commissionSaleSource: driver.commissionSaleSource
-  });
-  console.log('[DEBUG appendSalaryHistory] New Data:', newData);
+export const updateDriverSalaryRates = async (driverId, rateData, changedBy = null) => {
+  const driver = await Driver.findById(driverId);
+  if (!driver) throw new Error('Driver not found');
 
-  const numericChanged = ['dailyWage', 'salary', 'commissionPerUnit'].some(f => {
-    if (newData[f] === undefined) return false;
-    const oldVal = Number(driver[f]) || 0;
-    const newVal = Number(newData[f]) || 0;
-    console.log(`[DEBUG appendSalaryHistory] Field ${f}: old=${oldVal}, new=${newVal}, changed=${oldVal !== newVal}`);
-    return oldVal !== newVal;
-  });
-
-  const sourceChanged =
-    newData.commissionSaleSource !== undefined &&
-    newData.commissionSaleSource !== (driver.commissionSaleSource || 'both');
-
-  console.log('[DEBUG appendSalaryHistory] Change flags:', { numericChanged, sourceChanged });
-
-  if (!numericChanged && !sourceChanged) {
-    console.log('[DEBUG appendSalaryHistory] No change detected. Skipping history push.');
-    return;
+  const effectiveMonth = Number(rateData.effectiveMonth);
+  const effectiveYear = Number(rateData.effectiveYear);
+  if (!Number.isInteger(effectiveMonth) || effectiveMonth < 1 || effectiveMonth > 12 || !Number.isInteger(effectiveYear) || effectiveYear < 2000) {
+    const error = new Error('A valid effective month and year are required.');
+    error.statusCode = 400;
+    throw error;
   }
 
-  if (!Array.isArray(driver.salaryHistory)) {
-    driver.salaryHistory = [];
+  const requestedKey = toMonthKey(effectiveYear, effectiveMonth);
+  let schedule = getMonthlyRateSchedule(driver).map(entry => ({
+    effectiveMonth: Number(entry.effectiveMonth),
+    effectiveYear: Number(entry.effectiveYear),
+    ...normaliseDriverRate(entry),
+    changedAt: entry.changedAt,
+    changedBy: entry.changedBy || null
+  }));
+
+  // Drivers created before this feature have only date-based audit records.
+  // Preserve their current rate as a base rate before the selected month the
+  // first time they use the new schedule.
+  if (schedule.length === 0) {
+    let basePeriod = getInitialRateEffectiveMonth(driver);
+    if (toMonthKey(basePeriod.effectiveYear, basePeriod.effectiveMonth) >= requestedKey) {
+      basePeriod = previousMonth(effectiveMonth, effectiveYear);
+    }
+    schedule.push({
+      ...basePeriod,
+      ...normaliseDriverRate(driver),
+      changedAt: driver.updatedAt || driver.createdAt || new Date(),
+      changedBy: null
+    });
   }
 
-  const historyEntry = {
-    effectiveDate: new Date(),
-    dailyWage:            Number(driver.dailyWage)            || 0,
-    salary:               Number(driver.salary)               || 0,
-    commissionPerUnit:    Number(driver.commissionPerUnit)     || 0,
-    commissionSaleSource: driver.commissionSaleSource         || 'both',
-    note: `Changed to ₹${newData.dailyWage !== undefined ? newData.dailyWage : driver.dailyWage}/day`
-  };
+  schedule = schedule.filter(entry => toMonthKey(entry.effectiveYear, entry.effectiveMonth) !== requestedKey);
+  schedule.push({
+    effectiveMonth,
+    effectiveYear,
+    ...normaliseDriverRate(rateData),
+    changedAt: new Date(),
+    changedBy: changedBy || null
+  });
+  schedule.sort((a, b) => toMonthKey(a.effectiveYear, a.effectiveMonth) - toMonthKey(b.effectiveYear, b.effectiveMonth));
 
-  driver.salaryHistory.push(historyEntry);
-  driver.markModified('salaryHistory');
-  console.log('[DEBUG appendSalaryHistory] History entry pushed successfully:', historyEntry);
-}
+  driver.salaryRateHistory = schedule;
+  // Keep the existing top-level fields aligned with the latest scheduled rate
+  // for existing consumers that still read them outside payroll.
+  Object.assign(driver, getLatestDriverRate({ salaryRateHistory: schedule }), { updatedAt: Date.now() });
+  driver.markModified('salaryRateHistory');
+  await driver.save();
+  return driver.toSafeObject();
+};
 
 /**
  * Delete (deactivate) driver
@@ -186,11 +177,8 @@ export const deleteDriver = async (driverId) => {
     { active: false, updatedAt: Date.now() },
     { new: true }
   ).select('-password').lean();
-  
-  if (!driver) {
-    throw new Error('Driver not found');
-  }
-  
+
+  if (!driver) throw new Error('Driver not found');
   return driver;
 };
 
@@ -199,14 +187,10 @@ export const deleteDriver = async (driverId) => {
  */
 export const updateDriverPassword = async (driverId, newPassword) => {
   const driver = await Driver.findById(driverId);
-  
-  if (!driver) {
-    throw new Error('Driver not found');
-  }
-  
+  if (!driver) throw new Error('Driver not found');
+
   driver.password = newPassword;
   await driver.save();
-  
   return driver.toSafeObject();
 };
 
@@ -214,39 +198,27 @@ export const updateDriverPassword = async (driverId, newPassword) => {
  * Authenticate driver (login)
  */
 export const authenticateDriver = async (phone, password) => {
-  // Find driver by phone and include password field
   const driver = await Driver.findOne({ phone }).select('+password');
-  
   if (!driver) {
     const error = new Error('Invalid phone number or password');
     error.statusCode = 401;
     throw error;
   }
-  
   if (!driver.active) {
     const error = new Error('Account is deactivated. Contact administrator.');
     error.statusCode = 403;
     throw error;
   }
-  
-  // Check password
+
   const isPasswordValid = await driver.comparePassword(password);
-  
   if (!isPasswordValid) {
     const error = new Error('Invalid phone number or password');
     error.statusCode = 401;
     throw error;
   }
-  
-  // Generate JWT token
-  const token = generateToken({
-    id: driver._id,
-    phone: driver.phone,
-    role: driver.role
-  });
-  
+
   return {
-    token,
+    token: generateToken({ id: driver._id, phone: driver.phone, role: driver.role }),
     user: driver.toSafeObject()
   };
 };
@@ -260,15 +232,11 @@ export const getDriverStats = async () => {
   const adminCount = await Driver.countDocuments({ role: 'Admin' });
   const supervisorCount = await Driver.countDocuments({ role: 'Supervisor' });
   const driverCount = await Driver.countDocuments({ role: 'Driver' });
-  
+
   return {
     totalDrivers,
     activeDrivers,
     inactiveDrivers: totalDrivers - activeDrivers,
-    roleDistribution: {
-      admins: adminCount,
-      supervisors: supervisorCount,
-      drivers: driverCount
-    }
+    roleDistribution: { admins: adminCount, supervisors: supervisorCount, drivers: driverCount }
   };
 };

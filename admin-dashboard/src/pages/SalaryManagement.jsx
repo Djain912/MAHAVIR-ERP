@@ -178,7 +178,9 @@ const SalaryManagement = () => {
   const filteredEmployees = useMemo(() => {
     if (!salaryData?.employees) return [];
     let list = salaryData.employees;
-    if (typeFilter === 'Driver') {
+    if (typeFilter === 'inactive') {
+      list = list.filter(e => e.active === false);
+    } else if (typeFilter === 'Driver') {
       list = list.filter(e => e.employeeType === 'Driver');
     } else if (typeFilter === 'loader-shift1') {
       list = list.filter(e => e.employeeType === 'Loader' && (e.shiftCount || 2) === 1);
@@ -189,14 +191,22 @@ const SalaryManagement = () => {
       const s = searchText.toLowerCase();
       list = list.filter(e => e.employeeName?.toLowerCase().includes(s) || e.employeePhone?.includes(s));
     }
-    if (sortConfig.key) {
-      list = [...list].sort((a, b) => {
+    // Sort logic: active first, inactive at the bottom
+    list = [...list].sort((a, b) => {
+      const aActive = a.active !== false;
+      const bActive = b.active !== false;
+      if (aActive !== bActive) {
+        return aActive ? -1 : 1;
+      }
+      if (sortConfig.key) {
         let av = a[sortConfig.key] ?? a.attendance?.[sortConfig.key] ?? 0;
         let bv = b[sortConfig.key] ?? b.attendance?.[sortConfig.key] ?? 0;
         if (typeof av === 'string') return sortConfig.direction === 'asc' ? av.localeCompare(bv) : bv.localeCompare(av);
         return sortConfig.direction === 'asc' ? av - bv : bv - av;
-      });
-    }
+      }
+      return (a.employeeName || '').localeCompare(b.employeeName || '');
+    });
+    
     return list;
   }, [salaryData, typeFilter, searchText, sortConfig]);
 
@@ -316,7 +326,7 @@ const SalaryManagement = () => {
     try {
       const allAdv = await getAllAdvances({ employeeId: empId });
       setEmployeeAdvances(Array.isArray(allAdv) ? allAdv : []);
-      
+
       const summary = await getEmployeeSalarySummary(empId, year);
       if (summary && summary.monthlyBreakdown) {
         setProfileSlipsHistory(summary.monthlyBreakdown);
@@ -349,6 +359,8 @@ const SalaryManagement = () => {
       setCashAvailabilityLoading(false);
     }
   }, []);
+
+  const showInactiveView = typeFilter === 'inactive';
 
 
 
@@ -491,7 +503,7 @@ const SalaryManagement = () => {
             settlementYear: slipY,
             settlementPeriod: slipPeriod,
             description: `${slipPeriod} salary`,
-            details: `Net Salary: ${fmt(slip.netSalary)} | This Payment: ${fmt(ph.amount)} | Total Paid: ${fmt(slip.paidAmount)} | Remaining: ${fmt(Math.max(0, (slip.netSalary||0) - (slip.paidAmount||0)))}`,
+            details: `Net Salary: ${fmt(slip.netSalary)} | This Payment: ${fmt(ph.amount)} | Total Paid: ${fmt(slip.paidAmount)} | Remaining: ${fmt(Math.max(0, (slip.netSalary || 0) - (slip.paidAmount || 0)))}`,
             color: 'green',
             id: `${slip._id}-${idx}`
           });
@@ -659,6 +671,7 @@ const SalaryManagement = () => {
               <option value="Driver">Driver</option>
               <option value="loader-shift1">Loader Shift 1</option>
               <option value="loader-shift2">Loader Shift 2</option>
+              <option value="inactive">Inactive</option>
             </select>
             <div className="relative flex-1 max-w-[180px]">
               <FaSearch className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-400 text-xs" />
@@ -731,9 +744,22 @@ const SalaryManagement = () => {
                 <table className="min-w-full text-xs border-collapse">
                   <thead>
                     <tr className="bg-gradient-to-r from-slate-50 to-slate-100 border-b-2 border-slate-200">
-                      {typeFilter === 'Driver' ? (
+                      {showInactiveView ? (
                         <>
                           <th className="px-3 py-2 text-left text-[10px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200 min-w-[150px]">Name</th>
+                          <th className="px-2 py-2 text-left text-[10px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200">Type</th>
+                          <th className="px-2 py-2 text-center text-[10px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200">Status</th>
+                          <th className="px-2 py-2 text-right text-[10px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200">Present</th>
+                          <th className="px-2 py-2 text-right text-[10px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200">Rate/Day</th>
+                          <th className="px-2 py-2 text-right text-[10px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200">Salary / Basic</th>
+                          <th className="px-2 py-2 text-right text-[10px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200">Sales</th>
+                          <th className="px-2 py-2 text-right text-[10px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200">Commission Amount</th>
+                          <th className="px-2 py-2 text-right text-[10px] font-semibold text-indigo-600 uppercase tracking-wider">Net</th>
+                        </>
+                      ) : typeFilter === 'Driver' ? (
+                        <>
+                          <th className="px-3 py-2 text-left text-[10px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200 min-w-[150px]">Name</th>
+                          <th className="px-2 py-2 text-center text-[10px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200">Status</th>
                           <th className="px-2 py-2 text-right text-[10px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200">Present</th>
                           <th className="px-2 py-2 text-right text-[10px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200">Rate/Day</th>
                           <th className="px-2 py-2 text-right text-[10px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200">Base Salary</th>
@@ -745,6 +771,7 @@ const SalaryManagement = () => {
                       ) : typeFilter === 'loader-shift1' ? (
                         <>
                           <th className="px-3 py-2 text-left text-[10px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200 min-w-[150px]">Name</th>
+                          <th className="px-2 py-2 text-center text-[10px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200">Status</th>
                           <th className="px-2 py-2 text-right text-[10px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200">Present</th>
                           <th className="px-2 py-2 text-right text-[10px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200">Rate/Day</th>
                           <th className="px-2 py-2 text-right text-[10px] font-semibold text-indigo-600 uppercase tracking-wider">Net</th>
@@ -752,6 +779,7 @@ const SalaryManagement = () => {
                       ) : (
                         <>
                           <th className="px-3 py-2 text-left text-[10px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200 min-w-[150px]">Name</th>
+                          <th className="px-2 py-2 text-center text-[10px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200">Status</th>
                           <th className="px-2 py-2 text-right text-[10px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200">Salary</th>
                           <th className="px-2 py-2 text-right text-[10px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200">Rate/Day</th>
                           <th className="px-2 py-2 text-right text-[10px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200">Present</th>
@@ -763,6 +791,10 @@ const SalaryManagement = () => {
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {filteredEmployees.map((emp) => {
+                      // Salary history includes inactive employees. Older API
+                      // responses may omit active, so only an explicit false
+                      // is treated as inactive.
+                      const employeeIsActive = emp.active !== false;
                       const presentDays = Number(emp.attendance?.presentDays || 0);
                       const halfDays = Number(emp.attendance?.halfDays || 0);
                       const absentDays = Number(emp.attendance?.absentDays || 0);
@@ -780,16 +812,58 @@ const SalaryManagement = () => {
 
                       const loaderS1Net = emp.netSalary ?? Math.round(workingDays * dailyRate);
                       const loaderS2Net = emp.netSalary ?? Math.round(dailyRate * workingDays);
+                      const roleLabel = emp.employeeType || 'Employee';
+                      const salaryBaseAmount = emp.employeeType === 'Driver'
+                        ? driverBaseSalary
+                        : (emp.salaryCalcType === 'monthly'
+                            ? monthlySalary
+                            : Math.round(dailyRate * workingDays));
+                      const netAmount = Number(emp.netSalary ?? (
+                        emp.employeeType === 'Driver'
+                          ? driverNet
+                          : emp.salaryCalcType === 'monthly'
+                            ? loaderS2Net
+                            : loaderS1Net
+                      ));
+                      const salesValue = emp.employeeType === 'Driver' ? fmtQty(salesCases) : '—';
+                      const commissionRateValue = emp.employeeType === 'Driver' ? fmtRate(commissionPerCase) : '—';
+                      const commissionAmountValue = emp.employeeType === 'Driver' ? fmt(driverCommissionAmount) : '—';
 
                       return (
                         <tr key={emp.employeeId} className="hover:bg-indigo-50/30">
-                          {typeFilter === 'Driver' ? (
+                          {showInactiveView ? (
                             <>
                               <td className="px-3 py-2 border-r border-slate-200">
                                 <button
                                   onClick={() => openEmployeeProfile(emp)}
                                   className="font-bold text-indigo-700 hover:text-indigo-900 hover:underline text-left"
                                 >{emp.employeeName}</button>
+                              </td>
+                              <td className="px-2 py-2 border-r border-slate-200 text-slate-700 font-semibold">{roleLabel}</td>
+                              <td className="px-2 py-2 text-center border-r border-slate-200">
+                                <span className={`px-1.5 py-0.5 text-[9px] font-bold rounded-lg ${employeeIsActive ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
+                                  {employeeIsActive ? 'Active' : 'Inactive'}
+                                </span>
+                              </td>
+                              <td className="px-2 py-2 text-right border-r border-slate-200 text-green-700 font-bold">{fmtQty(workingDays)}</td>
+                              <td className="px-2 py-2 text-right border-r border-slate-200">{fmt(dailyRate)}</td>
+                              <td className="px-2 py-2 text-right border-r border-slate-200">{fmt(salaryBaseAmount)}</td>
+                              <td className="px-2 py-2 text-right border-r border-slate-200">{salesValue}</td>
+                              <td className="px-2 py-2 text-right border-r border-slate-200">{commissionAmountValue}</td>
+                              <td className="px-2 py-2 text-right font-bold text-indigo-700">{fmt(netAmount)}</td>
+                            </>
+                          ) : typeFilter === 'Driver' ? (
+                            <>
+                              <td className="px-3 py-2 border-r border-slate-200">
+                                <button
+                                  onClick={() => openEmployeeProfile(emp)}
+                                  className="font-bold text-indigo-700 hover:text-indigo-900 hover:underline text-left"
+                                >{emp.employeeName}</button>
+                              </td>
+                              <td className="px-2 py-2 text-center border-r border-slate-200">
+                                <span className={`px-1.5 py-0.5 text-[9px] font-bold rounded-lg ${employeeIsActive ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
+                                  {employeeIsActive ? 'Active' : 'Inactive'}
+                                </span>
                               </td>
                               <td className="px-2 py-2 text-right border-r border-slate-200 text-green-700 font-bold">{fmtQty(workingDays)}</td>
                               <td className="px-2 py-2 text-right border-r border-slate-200">{fmt(dailyRate)}</td>
@@ -807,6 +881,11 @@ const SalaryManagement = () => {
                                   className="font-bold text-indigo-700 hover:text-indigo-900 hover:underline text-left"
                                 >{emp.employeeName}</button>
                               </td>
+                              <td className="px-2 py-2 text-center border-r border-slate-200">
+                                <span className={`px-1.5 py-0.5 text-[9px] font-bold rounded-lg ${employeeIsActive ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
+                                  {employeeIsActive ? 'Active' : 'Inactive'}
+                                </span>
+                              </td>
                               <td className="px-2 py-2 text-right border-r border-slate-200 text-green-700 font-bold">{fmtQty(workingDays)}</td>
                               <td className="px-2 py-2 text-right border-r border-slate-200">{fmt(dailyRate)}</td>
                               <td className="px-2 py-2 text-right font-bold text-indigo-700">{fmt(loaderS1Net)}</td>
@@ -818,6 +897,11 @@ const SalaryManagement = () => {
                                   onClick={() => openEmployeeProfile(emp)}
                                   className="font-bold text-indigo-700 hover:text-indigo-900 hover:underline text-left"
                                 >{emp.employeeName}</button>
+                              </td>
+                              <td className="px-2 py-2 text-center border-r border-slate-200">
+                                <span className={`px-1.5 py-0.5 text-[9px] font-bold rounded-lg ${employeeIsActive ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
+                                  {employeeIsActive ? 'Active' : 'Inactive'}
+                                </span>
                               </td>
                               <td className="px-2 py-2 text-right border-r border-slate-200">{fmt(monthlySalary)}</td>
                               <td className="px-2 py-2 text-right border-r border-slate-200">{fmt(dailyRate)}</td>
@@ -1017,21 +1101,19 @@ const SalaryManagement = () => {
                           </td>
                           <td className="px-3 py-2 font-bold text-slate-800">{entry.employeeName || '—'}</td>
                           <td className="px-2 py-2">
-                            <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
-                              entry.type === 'carry_forward' ? 'bg-amber-100 text-amber-700' :
-                              entry.color === 'green' ? 'bg-green-100 text-green-700' :
-                              entry.color === 'blue' ? 'bg-blue-100 text-blue-700' : 'bg-slate-100 text-slate-600'
-                            }`}>
+                            <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${entry.type === 'carry_forward' ? 'bg-amber-100 text-amber-700' :
+                                entry.color === 'green' ? 'bg-green-100 text-green-700' :
+                                  entry.color === 'blue' ? 'bg-blue-100 text-blue-700' : 'bg-slate-100 text-slate-600'
+                              }`}>
                               {entry.label}
                             </span>
                           </td>
                           <td className="px-2 py-2 text-slate-600 max-w-[130px] truncate">{entry.description || '—'}</td>
                           <td className="px-2 py-2">
-                            {entry.note && <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
-                              entry.note === 'Overpayment' ? 'bg-red-100 text-red-700' :
-                              entry.note === 'Partial' ? 'bg-blue-100 text-blue-600' :
-                              'bg-amber-100 text-amber-700'
-                            }`}>{entry.note}</span>}
+                            {entry.note && <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${entry.note === 'Overpayment' ? 'bg-red-100 text-red-700' :
+                                entry.note === 'Partial' ? 'bg-blue-100 text-blue-600' :
+                                  'bg-amber-100 text-amber-700'
+                              }`}>{entry.note}</span>}
                           </td>
                           <td className="px-2 py-2 text-slate-500 font-mono text-[9px] max-w-[200px] truncate" title={entry.details}>
                             {entry.details || '—'}
@@ -1215,7 +1297,7 @@ const SalaryManagement = () => {
       {/* â•â•â•â•â•â•â•â• Employee Summary / Transaction Statement Modal â•â•â•â•â•â•â•â• */}
       {employeeSummaryModal && (() => {
         const { row, empSlips } = employeeSummaryModal;
-        const mnShort = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+        const mnShort = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
         // Build list of distinct months from slips
         const monthOptions = [];
@@ -1225,7 +1307,7 @@ const SalaryManagement = () => {
           const y = item.year;
           if (m && y) {
             const k = `${y}-${m}`;
-            if (!seen.has(k)) { seen.add(k); monthOptions.push({ label: `${mnShort[m-1]} ${y}`, value: k, m: Number(m), y: Number(y) }); }
+            if (!seen.has(k)) { seen.add(k); monthOptions.push({ label: `${mnShort[m - 1]} ${y}`, value: k, m: Number(m), y: Number(y) }); }
           }
         });
         monthOptions.sort((a, b) => a.y !== b.y ? a.y - b.y : a.m - b.m);
@@ -1239,7 +1321,7 @@ const SalaryManagement = () => {
         const txns = [];
         const rawPayments = [];
         filteredSlips.forEach(slip => {
-          const slipPeriod = `${mnShort[Number(slip.month)-1]} ${slip.year}`;
+          const slipPeriod = `${mnShort[Number(slip.month) - 1]} ${slip.year}`;
           // Salary earned entry
           txns.push({
             date: slip.createdAt,
@@ -1414,7 +1496,7 @@ const SalaryManagement = () => {
                           const gross = slip.grossSalary || earned;
                           return (
                             <tr key={i} className="border-t border-slate-100 hover:bg-slate-50">
-                              <td className="px-2 py-1.5 font-semibold text-slate-700">{mnShort[Number(slip.month)-1]} {slip.year}</td>
+                              <td className="px-2 py-1.5 font-semibold text-slate-700">{mnShort[Number(slip.month) - 1]} {slip.year}</td>
                               <td className="px-2 py-1.5 text-right text-slate-600">{typeof daysWorked === 'number' ? Number(daysWorked).toLocaleString('en-IN', { maximumFractionDigits: 1 }) : daysWorked}</td>
                               <td className="px-2 py-1.5 text-right text-slate-600">{typeof ratePerDay === 'number' ? fmt(ratePerDay) : ratePerDay}</td>
                               <td className="px-2 py-1.5 text-right text-slate-600">{fmt(gross)}</td>
@@ -1452,7 +1534,7 @@ const SalaryManagement = () => {
                               <span className={`text-[10px] font-bold ${st.text}`}>{tx.label}</span>
                               <span className="text-[9px] text-slate-400">Â·</span>
                               <span className="text-[9px] text-slate-500 font-medium">{tx.period}</span>
-                              {tx.note && <span className="text-[9px] bg-white/70 border border-current px-1 rounded font-bold" style={{color:'inherit'}}>{tx.note}</span>}
+                              {tx.note && <span className="text-[9px] bg-white/70 border border-current px-1 rounded font-bold" style={{ color: 'inherit' }}>{tx.note}</span>}
                             </div>
                             <div className="flex items-center gap-2 mt-0.5 flex-wrap">
                               <span className="text-[9px] text-slate-500">{fmtDate(tx.date)}</span>
@@ -1509,17 +1591,17 @@ const SalaryManagement = () => {
           commissionSaleSource
         };
 
-        const mn = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+        const mn = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
         // Attendance & Earnings (All time)
-        const workingDays   = Number(mergedEmp.attendance?.workingDays ?? 0);
-        const dailyRate     = Number(mergedEmp.dailyWage || 0);
-        const salesCases    = Number(mergedEmp.saleQty ?? mergedEmp.totalSalesCases ?? mergedEmp.totalSales ?? 0);
-        const commPerCase   = Number(mergedEmp.commissionPerUnit || 0);
-        const baseSalary    = mergedEmp.earnings?.basicAmount ?? Math.round(workingDays * dailyRate);
-        const commAmount    = mergedEmp.earnings?.commission  ?? Math.round(salesCases * commPerCase);
-        const additions     = Number(mergedEmp.earnings?.additions ?? 0);
-        const totalEarned   = Number(mergedEmp.grossSalary ?? (baseSalary + commAmount + additions));
+        const workingDays = Number(mergedEmp.attendance?.workingDays ?? 0);
+        const dailyRate = Number(mergedEmp.dailyWage || 0);
+        const salesCases = Number(mergedEmp.saleQty ?? mergedEmp.totalSalesCases ?? mergedEmp.totalSales ?? 0);
+        const commPerCase = Number(mergedEmp.commissionPerUnit || 0);
+        const baseSalary = mergedEmp.earnings?.basicAmount ?? Math.round(workingDays * dailyRate);
+        const commAmount = mergedEmp.earnings?.commission ?? Math.round(salesCases * commPerCase);
+        const additions = Number(mergedEmp.earnings?.additions ?? 0);
+        const totalEarned = Number(mergedEmp.grossSalary ?? (baseSalary + commAmount + additions));
 
         // Get All Slips for this Employee
         const allEmpSlips = profileSlipsHistory.length > 0 ? profileSlipsHistory : salarySlipsHistory
@@ -1533,13 +1615,13 @@ const SalaryManagement = () => {
 
         // Sort ascending (oldest first) to calculate running balance
         const sortedSlipsAsc = [...allEmpSlips].sort((a, b) => a.year !== b.year ? a.year - b.year : a.month - b.month);
-        
+
         let runningBalance = 0;
         const runningBalancesMap = {};
         const carryForwardsMap = {};
         const overpaymentsMap = {};
         sortedSlipsAsc.forEach((sl) => {
-          const slipNet  = Number(sl.netSalary || 0);
+          const slipNet = Number(sl.netSalary || 0);
           const slipPaid = Number(sl.paidAmount || 0);
           const prevBalance = runningBalance;
           carryForwardsMap[`${sl.year}-${sl.month}`] = runningBalance;
@@ -1558,24 +1640,24 @@ const SalaryManagement = () => {
           .slice(0, 6);
 
         const monthlyLedger = empHistory.map((sl) => {
-          const slipNet  = Number(sl.netSalary || 0);
+          const slipNet = Number(sl.netSalary || 0);
           const slipPaid = Number(sl.paidAmount || 0);
           const bal = runningBalancesMap[`${sl.year}-${sl.month}`] ?? 0;
           const carry = carryForwardsMap[`${sl.year}-${sl.month}`] ?? 0;
-          
+
           let status = '', statusClass = '';
-          if (bal > 0)       { status = 'Pending'; statusClass = 'bg-amber-50 text-amber-700 border-amber-200'; }
-          else if (bal < 0)  { status = 'Advance'; statusClass = 'bg-blue-50 text-blue-700 border-blue-200'; }
-          else                { status = '\u2713 Paid';  statusClass = 'bg-emerald-50 text-emerald-700 border-emerald-200'; }
-          
-          return { 
-            month: `${mn[Number(sl.month) - 1]} ${sl.year}`, 
-            salary: slipNet, 
-            paid: slipPaid, 
+          if (bal > 0) { status = 'Pending'; statusClass = 'bg-amber-50 text-amber-700 border-amber-200'; }
+          else if (bal < 0) { status = 'Advance'; statusClass = 'bg-blue-50 text-blue-700 border-blue-200'; }
+          else { status = '\u2713 Paid'; statusClass = 'bg-emerald-50 text-emerald-700 border-emerald-200'; }
+
+          return {
+            month: `${mn[Number(sl.month) - 1]} ${sl.year}`,
+            salary: slipNet,
+            paid: slipPaid,
             carryForward: carry,
-            balance: bal, 
-            status, 
-            statusClass 
+            balance: bal,
+            status,
+            statusClass
           };
         });
 
@@ -1646,7 +1728,7 @@ const SalaryManagement = () => {
 
         allTransactions.sort((a, b) => new Date(b.date) - new Date(a.date));
         allSalaryPayments.sort((a, b) => new Date(b.date) - new Date(a.date));
-// Advances
+        // Advances
         const mergedAdvances = [];
         employeeAdvances.filter(a => ['Pending', 'Approved', 'Recovering', 'Recovered'].includes(a.status)).forEach(a => {
           mergedAdvances.push({
@@ -1663,7 +1745,7 @@ const SalaryManagement = () => {
         const slipsAscForOver = [...allEmpSlips].sort((a, b) =>
           a.year !== b.year ? a.year - b.year : a.month - b.month
         );
-        
+
         slipsAscForOver.forEach(s => {
           const history = Array.isArray(s.paymentHistory) ? s.paymentHistory : [];
           history.forEach((ph, idx) => {
@@ -1714,7 +1796,7 @@ const SalaryManagement = () => {
         const grandTotalBalance = overallBalance - totalDbAdvancesPending;
 
         const initials = (emp.employeeName || '?').split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2);
-        const avatarPalette = [['#4f46e5','#312e81'],['#0891b2','#083344'],['#059669','#022c22'],['#d97706','#451a03'],['#dc2626','#450a0a'],['#7c3aed','#2e1065']];
+        const avatarPalette = [['#4f46e5', '#312e81'], ['#0891b2', '#083344'], ['#059669', '#022c22'], ['#d97706', '#451a03'], ['#dc2626', '#450a0a'], ['#7c3aed', '#2e1065']];
         const [av1, av2] = avatarPalette[(emp.employeeName || '').charCodeAt(0) % avatarPalette.length];
 
         const handleProfilePay = () => {
@@ -2186,11 +2268,10 @@ const SalaryManagement = () => {
                     setDeleteTxLoading(false);
                   }
                 }}
-                className={`flex-1 px-4 py-2 text-xs font-bold rounded-lg transition-all ${
-                  deleteTxPassword === DELETE_PASSWORD && !deleteTxLoading
+                className={`flex-1 px-4 py-2 text-xs font-bold rounded-lg transition-all ${deleteTxPassword === DELETE_PASSWORD && !deleteTxLoading
                     ? 'bg-red-600 text-white hover:bg-red-700 shadow-sm'
                     : 'bg-slate-100 text-slate-400 cursor-not-allowed'
-                }`}
+                  }`}
               >
                 {deleteTxLoading ? 'Deleting…' : '🗑 Delete Transaction'}
               </button>

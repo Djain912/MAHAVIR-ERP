@@ -119,6 +119,52 @@ const driverSchema = new mongoose.Schema({
     }
   }],
 
+  // Month-based salary rate schedule. Each entry applies from the selected
+  // month through the month before the next entry. This is kept separate from
+  // salaryHistory so old date-based audit records remain untouched.
+  salaryRateHistory: [{
+    effectiveMonth: {
+      type: Number,
+      required: true,
+      min: 1,
+      max: 12
+    },
+    effectiveYear: {
+      type: Number,
+      required: true,
+      min: 2000
+    },
+    salary: {
+      type: Number,
+      default: 0,
+      min: 0
+    },
+    dailyWage: {
+      type: Number,
+      default: 0,
+      min: 0
+    },
+    commissionPerUnit: {
+      type: Number,
+      default: 0,
+      min: 0
+    },
+    commissionSaleSource: {
+      type: String,
+      enum: ['both', 'picklist', 'counter'],
+      default: 'both'
+    },
+    changedAt: {
+      type: Date,
+      default: Date.now
+    },
+    changedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Driver',
+      default: null
+    }
+  }],
+
   createdAt: {
     type: Date,
     default: Date.now

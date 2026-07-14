@@ -29,15 +29,15 @@ export const getAllDrivers = async (req, res, next) => {
       role: req.query.role,
       active: req.query.active ? req.query.active === 'true' : undefined
     };
-    
+
     const page = parseInt(req.query.page) || 1;
     const limit = parseInt(req.query.limit) || 50;
-    
+
     const result = await driverService.getAllDrivers(filters, page, limit);
-    
+
     // For backward compatibility, return just drivers array if pagination not requested
     const data = req.query.page ? result : result.drivers;
-    
+
     return successResponse(res, 200, 'Drivers retrieved successfully', data);
   } catch (error) {
     next(error);
@@ -118,7 +118,7 @@ export const getDriverStats = async (req, res, next) => {
 export const getDriverSalaryHistory = async (req, res, next) => {
   try {
     const driver = await driverService.getDriverById(req.params.id);
-    
+
     // Build a clean history array — entries are snapshots of PAST rates
     // sorted newest-first. The "current" rate is whatever is on the driver doc now.
     const rawHistory = (driver.salaryHistory || [])
