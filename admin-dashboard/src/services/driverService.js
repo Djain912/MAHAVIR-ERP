@@ -27,6 +27,11 @@ export const updateDriver = async (id, driverData) => {
   return response.data.data || response.data;
 };
 
+export const updateDriverSalaryRates = async (id, rateData) => {
+  const response = await api.put(`/drivers/${id}/salary-rates`, rateData);
+  return response.data.data || response.data;
+};
+
 export const deleteDriver = async (id) => {
   const response = await api.delete(`/drivers/${id}`);
   return response.data.data || response.data;

@@ -7,6 +7,7 @@ import Driver from '../models/Driver.js';
 import { generateToken } from '../utils/jwtUtils.js';
 import {
   getInitialRateEffectiveMonth,
+  getDriverRateForMonth,
   getLatestDriverRate,
   getMonthlyRateSchedule,
   normaliseDriverRate,
@@ -141,9 +142,10 @@ export const updateDriverSalaryRates = async (driverId, rateData, changedBy = nu
     if (toMonthKey(basePeriod.effectiveYear, basePeriod.effectiveMonth) >= requestedKey) {
       basePeriod = previousMonth(effectiveMonth, effectiveYear);
     }
+    const baseRate = getDriverRateForMonth(driver, basePeriod.effectiveMonth, basePeriod.effectiveYear);
     schedule.push({
       ...basePeriod,
-      ...normaliseDriverRate(driver),
+      ...baseRate,
       changedAt: driver.updatedAt || driver.createdAt || new Date(),
       changedBy: null
     });

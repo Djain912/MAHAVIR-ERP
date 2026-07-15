@@ -70,6 +70,16 @@ export const updateDriver = async (req, res, next) => {
   }
 };
 
+export const updateDriverSalaryRates = async (req, res, next) => {
+  try {
+    const changedBy = req.user?._id || req.user?.id || null;
+    const driver = await driverService.updateDriverSalaryRates(req.params.id, req.body, changedBy);
+    return successResponse(res, 200, 'Salary rates updated successfully', driver);
+  } catch (error) {
+    next(error);
+  }
+};
+
 /**
  * Delete (deactivate) driver
  * DELETE /api/drivers/:id
@@ -121,21 +131,23 @@ export const getDriverSalaryHistory = async (req, res, next) => {
 
     // Build a clean history array — entries are snapshots of PAST rates
     // sorted newest-first. The "current" rate is whatever is on the driver doc now.
-    const rawHistory = (driver.salaryHistory || [])
+    const rawHistory = (driver.salaryRateHistory || [])
       .slice()
-      .sort((a, b) => new Date(b.effectiveDate) - new Date(a.effectiveDate));
+      .sort((a, b) => (b.effectiveYear * 100 + b.effectiveMonth) - (a.effectiveYear * 100 + a.effectiveMonth));
+    const latest = rawHistory[0] || driver;
 
     return successResponse(res, 200, 'Salary history retrieved successfully', {
       driverId: driver._id,
       driverName: driver.name,
       current: {
-        dailyWage: driver.dailyWage || 0,
-        salary: driver.salary || 0,
-        commissionPerUnit: driver.commissionPerUnit || 0,
-        commissionSaleSource: driver.commissionSaleSource || 'both',
+        dailyWage: latest.dailyWage || 0,
+        salary: latest.salary || 0,
+        commissionPerUnit: latest.commissionPerUnit || 0,
+        commissionSaleSource: latest.commissionSaleSource || 'both',
         // "Current" has been in effect since the most recent history entry date
         // (or the driver's createdAt if no history)
-        effectiveSince: rawHistory.length > 0 ? rawHistory[0].effectiveDate : driver.createdAt
+        effectiveMonth: latest.effectiveMonth || (new Date(driver.createdAt).getMonth() + 1),
+        effectiveYear: latest.effectiveYear || new Date(driver.createdAt).getFullYear()
       },
       history: rawHistory
     });

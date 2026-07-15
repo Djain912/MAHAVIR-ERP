@@ -16,6 +16,12 @@ import Expense from '../models/Expense.js';
 import CashManagement from '../models/CashManagement.js';
 import ManualCashEntry from '../models/ManualCashEntry.js';
 import { getCashAllocations } from '../services/cashCollectionService.js';
+import {
+  getDriverRateForMonth,
+  getLatestDriverRate,
+  getLatestRateEffectiveMonth,
+  getMonthlyRateSchedule
+} from '../utils/salaryRateSchedule.js';
 
 const NOTE_DENOMINATION_KEYS = ['note2000', 'note500', 'note200', 'note100', 'note50', 'note20', 'note10'];
 const CARRY_FORWARD_REMARK = '__CARRY_FORWARD__';
@@ -611,10 +617,11 @@ export const generateAllSalarySlips = async (req, res) => {
           }
           commissionPerUnit = 0;
         } else {
+          const monthlyRate = getDriverRateForMonth(employee, m, y);
           salaryCalcType = 'daily+commission';
-          basicSalary = employee.salary || 0;
-          dailyWageRate = employee.dailyWage || 0;
-          commissionPerUnit = employee.commissionPerUnit || 0;
+          basicSalary = monthlyRate.salary;
+          dailyWageRate = monthlyRate.dailyWage;
+          commissionPerUnit = monthlyRate.commissionPerUnit;
           perDaySalary = dailyWageRate;
         }
 
@@ -2199,8 +2206,8 @@ export const calculateSingleEmployeeSalarySnapshot = async (employee, employeeTy
   const workingDays = present + (halfDay * 0.5) + paidLeaveDays;
 
   const dailyWageRate = employee.dailyWage || 0;
-  const commissionPerUnit = employee.commissionPerUnit || 0;
-
+  let commissionPerUnitForMonth = 0;
+  let commissionSaleSourceForMonth;
   let basicAmount, commission = 0, grossSalary, perDaySalary;
   if (employeeType === 'Driver') {
     // Calculate RGB quantities from CashCollections for commission
@@ -2252,52 +2259,10 @@ export const calculateSingleEmployeeSalarySnapshot = async (employee, employeeTy
     // ── Locked-Rate Logic for Employee Profile View ──
     // Retrieve any existing slip for this month to determine if we should lock rates.
     // If no saved slip exists, look up the rates that were active at the start of this month.
-    const dbSlip = await SalarySlip.findOne({ employeeId: employee._id, month: m, year: y }).lean();
-    const monthStartStr = `${y}-${String(m).padStart(2, '0')}-01`;
-
-    // Helper to find historically active rates for the month start
-    const getWageForDateInline = (driver, targetYear, targetMonth) => {
-      const targetPeriodStr = `${targetYear}-${String(targetMonth).padStart(2, '0')}`;
-      const history = (driver.salaryHistory || []).slice().sort(
-        (a, b) => new Date(b.effectiveDate) - new Date(a.effectiveDate)
-      );
-      for (const entry of history) {
-        const changeDate = new Date(entry.effectiveDate);
-        const changePeriodStr = `${changeDate.getUTCFullYear()}-${String(changeDate.getUTCMonth() + 1).padStart(2, '0')}`;
-        if (targetPeriodStr < changePeriodStr) {
-          return {
-            dailyWage: entry.dailyWage || 0,
-            commissionPerUnit: entry.commissionPerUnit || 0,
-            commissionSaleSource: entry.commissionSaleSource || 'both'
-          };
-        }
-      }
-      return {
-        dailyWage: driver.dailyWage || 0,
-        commissionPerUnit: driver.commissionPerUnit || 0,
-        commissionSaleSource: driver.commissionSaleSource || 'both'
-      };
-    };
-
-    const rateAtMonthStart = getWageForDateInline(employee, y, m);
-
-    let dailyWageForMonth;
-    let commissionPerUnitForMonth;
-    let commissionSaleSourceForMonth;
-
-    if (dbSlip) {
-      // Locked to rates stored in the saved slip (to avoid retroactive updates)
-      dailyWageForMonth = Number(dbSlip.basicSalary);
-      // For commission, if the slip has commission earnings and workingDays, we can derive the rate, or fallback to the rate at the month's start
-      commissionPerUnitForMonth = dbSlip.earnings?.commissionPerUnit !== undefined
-        ? dbSlip.earnings.commissionPerUnit
-        : rateAtMonthStart.commissionPerUnit;
-      commissionSaleSourceForMonth = dbSlip.earnings?.commissionSaleSource || rateAtMonthStart.commissionSaleSource;
-    } else {
-      dailyWageForMonth = rateAtMonthStart.dailyWage;
-      commissionPerUnitForMonth = rateAtMonthStart.commissionPerUnit;
-      commissionSaleSourceForMonth = rateAtMonthStart.commissionSaleSource;
-    }
+    const monthlyRate = getDriverRateForMonth(employee, m, y);
+    const dailyWageForMonth = monthlyRate.dailyWage;
+    commissionPerUnitForMonth = monthlyRate.commissionPerUnit;
+    commissionSaleSourceForMonth = monthlyRate.commissionSaleSource;
 
     const finalSaleQty = commissionSaleSourceForMonth === 'picklist' ? picklistQty
       : commissionSaleSourceForMonth === 'counter' ? counterQty
@@ -2422,9 +2387,14 @@ const syncSavedSlips = async (employeeId, year, employee, employeeType) => {
         slip.attendance?.workingDays !== calculated.attendance?.workingDays ||
         slip.attendance?.presentDays !== calculated.attendance?.presentDays ||
         slip.attendance?.absentDays !== calculated.attendance?.absentDays ||
-        slip.attendance?.halfDays !== calculated.attendance?.halfDays;
+        slip.attendance?.halfDays !== calculated.attendance?.halfDays ||
+        Number(slip.basicSalary || 0) !== Number(calculated.basicSalary || 0) ||
+        Number(slip.earnings?.basicAmount || 0) !== Number(calculated.earnings?.basicAmount || 0) ||
+        Number(slip.earnings?.commission || 0) !== Number(calculated.earnings?.commission || 0);
 
       if (hasChanges) {
+        slip.salaryCalcType = calculated.salaryCalcType;
+        slip.basicSalary = calculated.basicSalary;
         slip.attendance = calculated.attendance;
         slip.leaveDetails = calculated.leaveDetails;
         slip.earnings = calculated.earnings;
@@ -2470,7 +2440,7 @@ export const getEmployeeSalarySummary = async (req, res) => {
     const empObjId = new mongoose.Types.ObjectId(employeeId);
 
     // Get employee details (check both Driver and Loader)
-    let employee = await Driver.findById(empObjId).select('+salaryHistory');
+    let employee = await Driver.findById(empObjId);
     let employeeType = 'Driver';
     if (!employee) {
       employee = await Loader.findById(empObjId);
@@ -2556,18 +2526,14 @@ export const getEmployeeSalarySummary = async (req, res) => {
         phone: employee.phone,
         role: employee.role || employeeType,
         employeeType, // 'Driver' or 'Loader'
-        basicSalary: employeeType === 'Driver' ? employee.salary : (employee.monthlySalary || employee.salary),
+        basicSalary: employeeType === 'Driver' ? getLatestDriverRate(employee).salary : (employee.monthlySalary || employee.salary),
         // Pass these so the Profile modal card displays them
         dailyWage: employee.dailyWage || 0,
-        currentDailyWage: employee.dailyWage || 0,
-        commissionPerUnit: employee.commissionPerUnit || 0,
-        commissionSaleSource: employee.commissionSaleSource || 'both',
-        salaryHistory: (employee.salaryHistory || [])
-          .slice()
-          .sort((a, b) => new Date(b.effectiveDate) - new Date(a.effectiveDate)),
-        currentRateEffectiveSince: employee.salaryHistory?.length > 0
-          ? employee.salaryHistory.slice().sort((a, b) => new Date(b.effectiveDate) - new Date(a.effectiveDate))[0].effectiveDate
-          : employee.createdAt
+        currentDailyWage: employeeType === 'Driver' ? getLatestDriverRate(employee).dailyWage : (employee.dailyWage || 0),
+        commissionPerUnit: employeeType === 'Driver' ? getLatestDriverRate(employee).commissionPerUnit : 0,
+        commissionSaleSource: employeeType === 'Driver' ? getLatestDriverRate(employee).commissionSaleSource : 'both',
+        salaryRateHistory: employeeType === 'Driver' ? getMonthlyRateSchedule(employee).slice().reverse() : [],
+        currentRateEffectiveMonth: employeeType === 'Driver' ? getLatestRateEffectiveMonth(employee) : null
       },
       year: currentYear,
       totalGrossSalary: 0,
@@ -2628,7 +2594,7 @@ export const calculateAllSalaries = async (req, res) => {
       // Salary Management must show every account in the driver collection,
       // including inactive drivers and admin/supervisor accounts listed there.
       // Attendance remains separately restricted to active employees.
-      Driver.find({}).select('+salaryHistory').lean(),
+      Driver.find({}).lean(),
       Loader.find({}).lean()
     ]);
 
@@ -2798,40 +2764,6 @@ export const calculateAllSalaries = async (req, res) => {
       return { present, absent, halfDay, leave, holiday };
     };
 
-    /**
-     * Given a driver's salaryHistory (sorted newest-first) and a calendar month (targetYear and targetMonth),
-     * returns the dailyWage and commissionPerUnit that were in effect on that date.
-     *
-     * Timeline comparison is done strictly at the MONTH level (YYYY-MM strings) to avoid
-     * any day-of-month or UTC/local timezone discrepancies.
-     */
-    const getWageForDate = (driver, targetYear, targetMonth) => {
-      const targetPeriodStr = `${targetYear}-${String(targetMonth).padStart(2, '0')}`;
-      const history = (driver.salaryHistory || []).slice().sort(
-        (a, b) => new Date(b.effectiveDate) - new Date(a.effectiveDate)
-      );
-
-      // Walk history (sorted newest change to oldest change)
-      for (const entry of history) {
-        const changeDate = new Date(entry.effectiveDate);
-        const changePeriodStr = `${changeDate.getUTCFullYear()}-${String(changeDate.getUTCMonth() + 1).padStart(2, '0')}`;
-        if (targetPeriodStr < changePeriodStr) {
-          // Target month is before this rate change -> the old rates apply
-          return {
-            dailyWage: entry.dailyWage || 0,
-            commissionPerUnit: entry.commissionPerUnit || 0,
-            commissionSaleSource: entry.commissionSaleSource || 'both'
-          };
-        }
-      }
-      // Target month is on or after all rate changes -> current driver rates apply
-      return {
-        dailyWage: driver.dailyWage || 0,
-        commissionPerUnit: driver.commissionPerUnit || 0,
-        commissionSaleSource: driver.commissionSaleSource || 'both'
-      };
-    };
-
     // Calculate leave details for an employee
     const getLeaveDetails = (empId) => {
       const empLeaves = allLeaves.filter(l => l.employeeId.toString() === empId.toString());
@@ -2865,9 +2797,9 @@ export const calculateAllSalaries = async (req, res) => {
       const paidLeaveDays = leaveDetails.sickLeave + leaveDetails.casualLeave + leaveDetails.paidLeave;
       const workingDays = summary.present + (summary.halfDay * 0.5) + paidLeaveDays;
 
-      const currentDailyWage = driver.dailyWage || 0;
-      const currentCommission = driver.commissionPerUnit || 0;
-      const currentSaleSource = driver.commissionSaleSource || 'both';
+      const latestRate = getLatestDriverRate(driver);
+      const latestEffectiveMonth = getLatestRateEffectiveMonth(driver);
+      const currentDailyWage = latestRate.dailyWage;
 
       // ── Locked-Rate Approach (prevents retroactive salary changes) ──
       // Both daily wage AND commission are locked to the historically-correct rate
@@ -2877,7 +2809,7 @@ export const calculateAllSalaries = async (req, res) => {
       // This prevents: changing a rate today from changing salary calculations
       // for months that have already been calculated (with or without a saved slip).
       const existingSlip = slipMap[empId];
-      const rateAtMonthStart = getWageForDate(driver, y, m);
+      const rateAtMonthStart = getDriverRateForMonth(driver, m, y);
 
       let dailyWageForMonth;
       if (existingSlip && Number(existingSlip.basicSalary) > 0) {
@@ -2891,6 +2823,9 @@ export const calculateAllSalaries = async (req, res) => {
       // Commission: ALWAYS locked to the historically-correct rate for the month start.
       // Using currentCommission here was the bug — it caused retroactive recalculation
       // whenever the commission rate was changed.
+      // The effective-month schedule is authoritative even when this month's
+      // slip was already saved; only earlier months remain on earlier rates.
+      dailyWageForMonth = rateAtMonthStart.dailyWage;
       const commissionPerUnit = rateAtMonthStart.commissionPerUnit;
       const commissionSaleSource = rateAtMonthStart.commissionSaleSource;
 
@@ -2915,7 +2850,11 @@ export const calculateAllSalaries = async (req, res) => {
         active: driver.active !== false,
         salaryCalcType: 'daily+commission',
         dailyWage: dailyWageForMonth,        // rate used for this month (may differ from current)
+        monthlyBaseSalary: rateAtMonthStart.salary,
         currentDailyWage,                    // current driver rate (for display in profile)
+        currentSalary: latestRate.salary,
+        currentCommissionPerUnit: latestRate.commissionPerUnit,
+        currentCommissionSaleSource: latestRate.commissionSaleSource,
         commissionPerUnit,
         commissionSaleSource,
         saleQty: Math.round(saleQty * 100) / 100,
@@ -2952,12 +2891,8 @@ export const calculateAllSalaries = async (req, res) => {
         paymentDate: existingSlip?.paymentDate || null,
         slipId: existingSlip?._id || null,
         // Salary rate history for Employee Profile "Salary Structure" card
-        salaryHistory: (driver.salaryHistory || [])
-          .slice()
-          .sort((a, b) => new Date(b.effectiveDate) - new Date(a.effectiveDate)),
-        currentRateEffectiveSince: driver.salaryHistory?.length > 0
-          ? driver.salaryHistory.slice().sort((a, b) => new Date(b.effectiveDate) - new Date(a.effectiveDate))[0].effectiveDate
-          : driver.createdAt
+        salaryRateHistory: getMonthlyRateSchedule(driver).slice().reverse(),
+        currentRateEffectiveMonth: latestEffectiveMonth
       });
     }
 
@@ -3505,4 +3440,3 @@ export const resetAllSalaryData = async (req, res) => {
     res.status(500).json({ success: false, message: error.message });
   }
 };
-

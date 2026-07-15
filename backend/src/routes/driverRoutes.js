@@ -50,6 +50,7 @@ router.get('/:id', authorize('Admin', 'Supervisor'), validateObjectId(), driverC
  * @access  Private (Admin only)
  */
 router.put('/:id', authorize('Admin'), validateObjectId(), validate(driverValidation.update), driverController.updateDriver);
+router.put('/:id/salary-rates', authorize('Admin'), validateObjectId(), validate(driverValidation.updateSalaryRates), driverController.updateDriverSalaryRates);
 
 /**
  * @route   PUT /api/drivers/:id/password

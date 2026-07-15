@@ -14,6 +14,7 @@ import {
 } from 'react-icons/fa';
 import { calculateAllSalaries, markSalaryPaid, getAllSalarySlips, resetSalaryPayment, getAllAdvances, getEmployeeSalarySummary, deletePaymentEntry } from '../services/salaryService';
 import { getAvailableDenominations } from '../services/expenseService';
+import { updateDriverSalaryRates } from '../services/driverService';
 
 const DENOMINATION_FIELDS = [
   { key: 'note2000', label: '₹2000', value: 2000 },
@@ -72,6 +73,15 @@ const SalaryManagement = () => {
   const [empSummaryMonthFilter, setEmpSummaryMonthFilter] = useState('all'); // 'all' | 'YYYY-M'
   // Employee Profile Modal (salary tab name click)
   const [employeeProfileModal, setEmployeeProfileModal] = useState(null); // emp object
+  const [editingSalaryRates, setEditingSalaryRates] = useState(false);
+  const [savingSalaryRates, setSavingSalaryRates] = useState(false);
+  const [salaryRateForm, setSalaryRateForm] = useState({
+    effectivePeriod: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`,
+    salary: 0,
+    dailyWage: 0,
+    commissionPerUnit: 0,
+    commissionSaleSource: 'both'
+  });
   // Toast
   const [toast, setToast] = useState(null);
   const showToast = (msg, type = 'success') => { setToast({ msg, type }); setTimeout(() => setToast(null), 3000); };
@@ -336,6 +346,45 @@ const SalaryManagement = () => {
     } finally {
       setProfileLoading(false);
       setEmployeeProfileModal(emp);
+    }
+  };
+
+  const openSalaryRateEditor = (emp) => {
+    setSalaryRateForm({
+      effectivePeriod: `${year}-${String(month).padStart(2, '0')}`,
+      salary: Number(emp.monthlyBaseSalary ?? emp.currentSalary ?? emp.basicSalary ?? 0),
+      dailyWage: Number(emp.dailyWage ?? emp.currentDailyWage ?? 0),
+      commissionPerUnit: Number(emp.commissionPerUnit ?? emp.currentCommissionPerUnit ?? 0),
+      commissionSaleSource: emp.commissionSaleSource ?? emp.currentCommissionSaleSource ?? 'both'
+    });
+    setEditingSalaryRates(true);
+  };
+
+  const saveSalaryRateChange = async (emp) => {
+    const [effectiveYear, effectiveMonth] = String(salaryRateForm.effectivePeriod).split('-').map(Number);
+    if (!effectiveYear || !effectiveMonth) {
+      showToast('Select the month the new salary starts', 'error');
+      return;
+    }
+
+    try {
+      setSavingSalaryRates(true);
+      await updateDriverSalaryRates(emp.employeeId || emp._id, {
+        effectiveMonth,
+        effectiveYear,
+        salary: Number(salaryRateForm.salary) || 0,
+        dailyWage: Number(salaryRateForm.dailyWage) || 0,
+        commissionPerUnit: Number(salaryRateForm.commissionPerUnit) || 0,
+        commissionSaleSource: salaryRateForm.commissionSaleSource
+      });
+      setEditingSalaryRates(false);
+      showToast(`Salary updated from ${monthNames[effectiveMonth - 1]} ${effectiveYear}`);
+      await loadSalaries();
+      await loadLedgerData();
+    } catch (err) {
+      showToast(err?.response?.data?.message || err?.response?.data?.error || err.message || 'Failed to update salary', 'error');
+    } finally {
+      setSavingSalaryRates(false);
     }
   };
 
@@ -1575,20 +1624,26 @@ const SalaryManagement = () => {
         // Enriched fields
         const dailyWage = liveEmpData?.dailyWage ?? emp.dailyWage ?? 0;
         const currentDailyWage = liveEmpData?.currentDailyWage ?? emp.currentDailyWage ?? dailyWage;
-        const salaryHistory = liveEmpData?.salaryHistory ?? emp.salaryHistory ?? [];
-        const currentRateEffectiveSince = liveEmpData?.currentRateEffectiveSince ?? emp.currentRateEffectiveSince;
+        const salaryRateHistory = liveEmpData?.salaryRateHistory ?? emp.salaryRateHistory ?? [];
+        const currentRateEffectiveMonth = liveEmpData?.currentRateEffectiveMonth ?? emp.currentRateEffectiveMonth;
         const commissionPerUnit = liveEmpData?.commissionPerUnit ?? emp.commissionPerUnit ?? 0;
         const commissionSaleSource = liveEmpData?.commissionSaleSource ?? emp.commissionSaleSource ?? 'both';
+        const currentSalary = liveEmpData?.currentSalary ?? emp.currentSalary ?? emp.basicSalary ?? 0;
+        const currentCommissionPerUnit = liveEmpData?.currentCommissionPerUnit ?? emp.currentCommissionPerUnit ?? commissionPerUnit;
+        const currentCommissionSaleSource = liveEmpData?.currentCommissionSaleSource ?? emp.currentCommissionSaleSource ?? commissionSaleSource;
 
         // Override emp values for rendering the card
         const mergedEmp = {
           ...emp,
           dailyWage,
           currentDailyWage,
-          salaryHistory,
-          currentRateEffectiveSince,
+          salaryRateHistory,
+          currentRateEffectiveMonth,
           commissionPerUnit,
-          commissionSaleSource
+          commissionSaleSource,
+          currentSalary,
+          currentCommissionPerUnit,
+          currentCommissionSaleSource
         };
 
         const mn = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -1864,8 +1919,8 @@ const SalaryManagement = () => {
 
                 {/* ── 💰 SALARY STRUCTURE & HISTORY (Drivers only) ── */}
                 {mergedEmp.employeeType === 'Driver' && (() => {
-                  const salaryHist = mergedEmp.salaryHistory || [];
-                  const effectiveSince = mergedEmp.currentRateEffectiveSince;
+                  const salaryHist = mergedEmp.salaryRateHistory || [];
+                  const effectiveMonth = mergedEmp.currentRateEffectiveMonth;
 
                   const fmtDate = (d) => {
                     if (!d) return '—';
@@ -1873,12 +1928,15 @@ const SalaryManagement = () => {
                     return isNaN(dt.getTime()) ? '—' : dt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
                   };
                   const srcLabel = (s) => s === 'picklist' ? 'Picklist Only' : s === 'counter' ? 'Counter Only' : 'Both';
+                  const fmtMonth = (entry) => entry?.effectiveMonth && entry?.effectiveYear
+                    ? `${monthNames[Number(entry.effectiveMonth) - 1]} ${entry.effectiveYear}`
+                    : '—';
 
                   return (
                     <div className="bg-white border border-indigo-100 rounded-xl overflow-hidden shadow-sm">
                       <div className="bg-gradient-to-r from-indigo-50 to-purple-50 border-b border-indigo-100 px-4 py-2.5 flex items-center justify-between">
                         <div className="text-xs font-bold text-indigo-800">💰 Salary Structure</div>
-                        <div className="text-[10px] text-indigo-400">Rate history &amp; current rates</div>
+                        <button onClick={() => openSalaryRateEditor(mergedEmp)} className="px-3 py-1.5 bg-indigo-600 text-white text-[10px] font-bold rounded-lg hover:bg-indigo-700">Edit Salary</button>
                       </div>
                       <div className="p-4 space-y-3">
 
@@ -1886,18 +1944,18 @@ const SalaryManagement = () => {
                         <div className="rounded-lg bg-indigo-50 border border-indigo-100 p-3">
                           <div className="flex items-center justify-between mb-2">
                             <span className="text-[10px] font-bold text-indigo-700 uppercase tracking-wider">Current Active Rates</span>
-                            {effectiveSince && (
+                            {effectiveMonth && (
                               <span className="text-[9px] bg-indigo-100 text-indigo-600 font-semibold px-2 py-0.5 rounded-full">
-                                Effective since {fmtDate(effectiveSince)}
+                                Effective from {fmtMonth(effectiveMonth)}
                               </span>
                             )}
                           </div>
                           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                             {[
                               { label: 'Daily Wage', value: `₹${(mergedEmp.currentDailyWage ?? mergedEmp.dailyWage ?? 0).toLocaleString('en-IN')}/day` },
-                              { label: 'Commission', value: `₹${(mergedEmp.commissionPerUnit || 0).toLocaleString('en-IN')}/case` },
-                              { label: 'Commission Source', value: srcLabel(mergedEmp.commissionSaleSource || 'both') },
-                              { label: 'This Month Rate', value: `₹${(mergedEmp.dailyWage || 0).toLocaleString('en-IN')}/day`, note: mergedEmp.currentDailyWage && mergedEmp.currentDailyWage !== mergedEmp.dailyWage ? '(locked from slip)' : '(current)' },
+                              { label: 'Base Salary', value: `₹${(mergedEmp.currentSalary || 0).toLocaleString('en-IN')}/month` },
+                              { label: 'Commission', value: `₹${(mergedEmp.currentCommissionPerUnit || 0).toLocaleString('en-IN')}/case` },
+                              { label: 'Commission Source', value: srcLabel(mergedEmp.currentCommissionSaleSource || 'both') },
                             ].map(item => (
                               <div key={item.label}>
                                 <div className="text-[9px] text-indigo-500 font-semibold uppercase tracking-wider">{item.label}</div>
@@ -1908,6 +1966,45 @@ const SalaryManagement = () => {
                           </div>
                         </div>
 
+                        {editingSalaryRates && (
+                          <div className="rounded-lg border border-indigo-200 bg-white p-3 space-y-3">
+                            <div>
+                              <div className="text-xs font-bold text-indigo-800">Edit Salary by Month</div>
+                              <div className="text-[9px] text-slate-500 mt-0.5">The new rate applies to the selected month and all following months. Earlier months stay unchanged.</div>
+                            </div>
+                            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                              <label className="text-[9px] font-bold text-slate-500 uppercase">
+                                Effective Month
+                                <input type="month" value={salaryRateForm.effectivePeriod} onChange={e => setSalaryRateForm(f => ({ ...f, effectivePeriod: e.target.value }))} className="mt-1 w-full border border-slate-300 rounded-lg px-2 py-2 text-xs font-normal text-slate-800" />
+                              </label>
+                              <label className="text-[9px] font-bold text-slate-500 uppercase">
+                                Base Salary
+                                <input type="number" min="0" value={salaryRateForm.salary} onChange={e => setSalaryRateForm(f => ({ ...f, salary: e.target.value }))} className="mt-1 w-full border border-slate-300 rounded-lg px-2 py-2 text-xs font-normal text-slate-800" />
+                              </label>
+                              <label className="text-[9px] font-bold text-slate-500 uppercase">
+                                Daily Wage
+                                <input type="number" min="0" value={salaryRateForm.dailyWage} onChange={e => setSalaryRateForm(f => ({ ...f, dailyWage: e.target.value }))} className="mt-1 w-full border border-slate-300 rounded-lg px-2 py-2 text-xs font-normal text-slate-800" />
+                              </label>
+                              <label className="text-[9px] font-bold text-slate-500 uppercase">
+                                Commission/Case
+                                <input type="number" min="0" step="0.01" value={salaryRateForm.commissionPerUnit} onChange={e => setSalaryRateForm(f => ({ ...f, commissionPerUnit: e.target.value }))} className="mt-1 w-full border border-slate-300 rounded-lg px-2 py-2 text-xs font-normal text-slate-800" />
+                              </label>
+                              <label className="text-[9px] font-bold text-slate-500 uppercase">
+                                Commission Source
+                                <select value={salaryRateForm.commissionSaleSource} onChange={e => setSalaryRateForm(f => ({ ...f, commissionSaleSource: e.target.value }))} className="mt-1 w-full border border-slate-300 rounded-lg px-2 py-2 text-xs font-normal text-slate-800">
+                                  <option value="both">Both</option>
+                                  <option value="picklist">Picklist Only</option>
+                                  <option value="counter">Counter Only</option>
+                                </select>
+                              </label>
+                            </div>
+                            <div className="flex justify-end gap-2">
+                              <button disabled={savingSalaryRates} onClick={() => setEditingSalaryRates(false)} className="px-3 py-1.5 text-[10px] font-bold border border-slate-200 rounded-lg text-slate-600">Cancel</button>
+                              <button disabled={savingSalaryRates} onClick={() => saveSalaryRateChange(mergedEmp)} className="px-3 py-1.5 text-[10px] font-bold bg-indigo-600 text-white rounded-lg disabled:opacity-50">{savingSalaryRates ? 'Saving…' : 'Save Monthly Rate'}</button>
+                            </div>
+                          </div>
+                        )}
+
                         {/* History Table */}
                         {salaryHist.length > 0 ? (
                           <div>
@@ -1916,17 +2013,17 @@ const SalaryManagement = () => {
                               <table className="w-full text-xs">
                                 <thead>
                                   <tr className="bg-slate-50 border-b border-slate-100 text-slate-400 text-[9px] font-bold uppercase tracking-wider">
-                                    <th className="px-3 py-2 text-left">Changed On</th>
-                                    <th className="px-3 py-2 text-right">Daily Wage (was)</th>
-                                    <th className="px-3 py-2 text-right">Base Salary (was)</th>
-                                    <th className="px-3 py-2 text-right">Commission/Case (was)</th>
-                                    <th className="px-3 py-2 text-center">Source (was)</th>
+                                    <th className="px-3 py-2 text-left">Effective Month</th>
+                                    <th className="px-3 py-2 text-right">Daily Wage</th>
+                                    <th className="px-3 py-2 text-right">Base Salary</th>
+                                    <th className="px-3 py-2 text-right">Commission/Case</th>
+                                    <th className="px-3 py-2 text-center">Source</th>
                                   </tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-50">
                                   {salaryHist.map((h, idx) => (
                                     <tr key={idx} className="hover:bg-amber-50/40 transition-colors">
-                                      <td className="px-3 py-2 text-slate-600 font-semibold text-[10px]">{fmtDate(h.effectiveDate)}</td>
+                                      <td className="px-3 py-2 text-slate-600 font-semibold text-[10px]">{fmtMonth(h)}</td>
                                       <td className="px-3 py-2 text-right">
                                         <span className="text-amber-700 font-bold">₹{(h.dailyWage || 0).toLocaleString('en-IN')}</span>
                                         <span className="text-slate-400 text-[9px] ml-1">/day</span>

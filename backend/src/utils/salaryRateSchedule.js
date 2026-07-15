@@ -35,6 +35,26 @@ export const getMonthlyRateSchedule = (driver = {}) => (
     .sort((a, b) => toMonthKey(a.effectiveYear, a.effectiveMonth) - toMonthKey(b.effectiveYear, b.effectiveMonth))
 );
 
+const getLegacyRateForMonth = (driver, month, year) => {
+  const requestedKey = toMonthKey(year, month);
+  const changes = (driver.salaryHistory || [])
+    .filter(entry => entry?.effectiveDate && !Number.isNaN(new Date(entry.effectiveDate).getTime()))
+    .slice()
+    .sort((a, b) => new Date(a.effectiveDate) - new Date(b.effectiveDate));
+
+  // A legacy entry stores the values that existed immediately before that
+  // change. The first change after the requested month therefore preserves the
+  // correct older rate. Changes inside the requested month are intentionally
+  // ignored because the new payroll rule is month-based, not day-based.
+  for (const entry of changes) {
+    const changedAt = new Date(entry.effectiveDate);
+    const changedKey = toMonthKey(changedAt.getUTCFullYear(), changedAt.getUTCMonth() + 1);
+    if (requestedKey < changedKey) return normaliseDriverRate(entry);
+  }
+
+  return normaliseDriverRate(driver);
+};
+
 /**
  * Resolve exactly one rate for a payroll month.
  * Legacy drivers without a monthly schedule continue to use their existing
@@ -42,6 +62,7 @@ export const getMonthlyRateSchedule = (driver = {}) => (
  */
 export const getDriverRateForMonth = (driver, month, year) => {
   const schedule = getMonthlyRateSchedule(driver);
+  if (schedule.length === 0) return getLegacyRateForMonth(driver, month, year);
   const requestedKey = toMonthKey(year, month);
   let selected = null;
 
@@ -57,7 +78,7 @@ export const getDriverRateForMonth = (driver, month, year) => {
   // future rate. The first entry is the preserved legacy/base rate.
   if (!selected && schedule.length > 0) selected = schedule[0];
 
-  return normaliseDriverRate(selected || driver);
+  return normaliseDriverRate(selected);
 };
 
 export const getLatestDriverRate = (driver) => {
