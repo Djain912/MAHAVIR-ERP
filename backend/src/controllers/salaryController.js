@@ -212,10 +212,13 @@ const createSalaryExpenseEntry = async ({
   month,
   year,
   cashDenominations,
-  userId
+  userId,
+  paymentDate
 }) => {
+  // Use the user-specified payment date (backdate support); fall back to now
+  const expenseDate = paymentDate ? new Date(paymentDate) : new Date();
   const expense = await Expense.create({
-    date: new Date(),
+    date: expenseDate,
     category: 'Salary',
     subCategory: `${employeeType || 'Employee'} Salary`,
     description: `Salary paid to ${employeeName || 'Employee'} for ${month}/${year}`,
@@ -234,7 +237,7 @@ const createSalaryExpenseEntry = async ({
       expenseId: expense._id,
       transactionType: 'Expense',
       amount,
-      collectionDate: new Date(),
+      collectionDate: expenseDate,
       source: 'Expense Deduction',
       reconciliationStatus: 'Verified',
       denominations: buildCashManagementDenominations(cashDenominations),
@@ -855,7 +858,8 @@ export const markSalaryAsPaid = async (req, res) => {
       month: salarySlip.month,
       year: salarySlip.year,
       cashDenominations: normalizedCashDenominations,
-      userId: req.user?._id || req.user?.id
+      userId: req.user?._id || req.user?.id,
+      paymentDate: paymentDate || null
     });
 
     await salarySlip.markAsPaid(paymentMode, paymentReference, amount, paymentDate || null);
@@ -3226,7 +3230,8 @@ export const markSalaryPaid = async (req, res) => {
       month: m,
       year: y,
       cashDenominations: normalizedCashDenominations,
-      userId: req.user?._id || req.user?.id
+      userId: req.user?._id || req.user?.id,
+      paymentDate: paymentDate || null
     });
     const salaryExpenseId = salaryExpense?._id || null;
 

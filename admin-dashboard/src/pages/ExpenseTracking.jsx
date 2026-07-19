@@ -116,6 +116,7 @@ export default function ExpenseTracking() {
   const [filterStatus, setFilterStatus] = useState('All');
   const [filterCategory, setFilterCategory] = useState('All');
   const [filterDriver, setFilterDriver] = useState('All');
+  const [filterPaymentMode, setFilterPaymentMode] = useState('All');
   const [drivers, setDrivers] = useState([]);
   const [availableDenoms, setAvailableDenoms] = useState(null);
   const [loadingDenoms, setLoadingDenoms] = useState(false);
@@ -140,7 +141,7 @@ export default function ExpenseTracking() {
 
   useEffect(() => {
     fetchExpenses();
-  }, [fromDate, toDate, filterStatus, filterCategory, filterDriver]);
+  }, [fromDate, toDate, filterStatus, filterCategory, filterDriver, filterPaymentMode]);
 
   // Fetch drivers list on mount
   useEffect(() => {
@@ -194,6 +195,7 @@ export default function ExpenseTracking() {
       if (filterStatus !== 'All') filters.status = filterStatus;
       if (filterCategory !== 'All') filters.category = filterCategory;
       if (filterDriver !== 'All') filters.createdBy = filterDriver;
+      if (filterPaymentMode !== 'All') filters.paymentMode = filterPaymentMode;
       
       const data = await getAllExpenses(filters);
       console.log('Expenses data:', data);
@@ -347,7 +349,7 @@ export default function ExpenseTracking() {
   const handleDelete = async (id) => {
     const password = prompt('Enter Admin Password to delete expense:');
     if (password === null) return; // user cancelled
-    if (password !== 'mahavir') {
+    if (password !== 'merp') {
       alert('Incorrect password. Deletion denied.');
       return;
     }
@@ -550,20 +552,7 @@ export default function ExpenseTracking() {
             </select>
           </div>
           <div>
-            <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Status</label>
-            <select
-              value={filterStatus}
-              onChange={(e) => setFilterStatus(e.target.value)}
-              className="w-full border border-slate-200 rounded-lg px-2 py-1 text-[11px] focus:outline-none bg-white"
-            >
-              <option value="All">All Status</option>
-              <option value="Pending">Pending</option>
-              <option value="Approved">Approved</option>
-              <option value="Rejected">Rejected</option>
-            </select>
-          </div>
-          <div>
-            <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Category</label>
+            <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Category*</label>
             <select
               value={filterCategory}
               onChange={(e) => setFilterCategory(e.target.value)}
@@ -572,6 +561,19 @@ export default function ExpenseTracking() {
               <option value="All">All Categories</option>
               {EXPENSE_CATEGORIES.map(cat => (
                 <option key={cat} value={cat}>{cat}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Payment Mode</label>
+            <select
+              value={filterPaymentMode}
+              onChange={(e) => setFilterPaymentMode(e.target.value)}
+              className="w-full border border-slate-200 rounded-lg px-2 py-1 text-[11px] focus:outline-none bg-white"
+            >
+              <option value="All">All Modes</option>
+              {PAYMENT_MODES.map(mode => (
+                <option key={mode} value={mode}>{mode}</option>
               ))}
             </select>
           </div>

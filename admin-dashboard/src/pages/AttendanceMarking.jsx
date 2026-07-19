@@ -19,6 +19,7 @@ const AttendanceMarking = () => {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
+  const [dateInputVal, setDateInputVal] = useState(selectedDate);
   const [employees, setEmployees] = useState([]); // Combined drivers + loaders
   const [attendanceData, setAttendanceData] = useState({}); // Format: { employeeId: { shift1: {...}, shift2: {...} } }
   const [markedAttendance, setMarkedAttendance] = useState([]);
@@ -44,6 +45,12 @@ const AttendanceMarking = () => {
   const [monthlyReport, setMonthlyReport] = useState(null);
   const [monthlyRegisterFilter, setMonthlyRegisterFilter] = useState('driver');
   const [loadingEmployee, setLoadingEmployee] = useState(false);
+
+  const handleDateSearch = () => {
+    if (dateInputVal) {
+      setSelectedDate(dateInputVal);
+    }
+  };
 
   useEffect(() => {
     if (selectedDate) {
@@ -478,13 +485,26 @@ const AttendanceMarking = () => {
       {activeTab === 'daily' && (
         <>
           <div className="mb-4 p-3 border border-gray-200 rounded-lg bg-slate-50 flex items-center gap-3 flex-wrap">
-            <input
-              type="date"
-              value={selectedDate}
-              onChange={(e) => setSelectedDate(e.target.value)}
-              className="border border-gray-300 rounded-lg px-2.5 py-2 text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-blue-500"
-              max={new Date().toISOString().split('T')[0]}
-            />
+            <div className="flex items-center gap-2">
+              <input
+                type="date"
+                value={dateInputVal}
+                onChange={(e) => setDateInputVal(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    handleDateSearch();
+                  }
+                }}
+                className="border border-gray-300 rounded-lg px-2.5 py-2 text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-blue-500"
+                max={new Date().toISOString().split('T')[0]}
+              />
+              <button
+                onClick={handleDateSearch}
+                className="px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold transition-colors shadow-sm"
+              >
+                Search
+              </button>
+            </div>
             <div className="text-xs font-semibold text-gray-700 bg-white px-3 py-2 rounded-lg border border-blue-200">{new Date(selectedDate).toLocaleDateString('en-IN')}</div>
             <div className="flex items-center gap-2 text-[11px] ml-auto flex-wrap">
               <span className="px-2.5 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 font-bold flex items-center gap-1">

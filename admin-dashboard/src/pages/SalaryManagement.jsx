@@ -109,7 +109,7 @@ const SalaryManagement = () => {
     setLedgerLoading(true);
     try {
       const allSlipsData = await getAllSalarySlips({});
-      const allSlipsList = Array.isArray(allSlipsData) ? allSlipsData : allSlipsData?.slips || [];
+      const allSlipsList = Array.isArray(allSlipsData) ? allSlipsData : (allSlipsData?.data || allSlipsData?.slips || []);
       setSalarySlipsHistory(allSlipsList);
 
       // Carry-forward: ONLY slips from the IMMEDIATELY preceding month
@@ -191,11 +191,11 @@ const SalaryManagement = () => {
     if (typeFilter === 'inactive') {
       list = list.filter(e => e.active === false);
     } else if (typeFilter === 'Driver') {
-      list = list.filter(e => e.employeeType === 'Driver');
+      list = list.filter(e => e.employeeType === 'Driver' && e.active !== false);
     } else if (typeFilter === 'loader-shift1') {
-      list = list.filter(e => e.employeeType === 'Loader' && (e.shiftCount || 2) === 1);
+      list = list.filter(e => e.employeeType === 'Loader' && (e.shiftCount || 2) === 1 && e.active !== false);
     } else if (typeFilter === 'loader-shift2') {
-      list = list.filter(e => e.employeeType === 'Loader' && (e.shiftCount || 2) === 2);
+      list = list.filter(e => e.employeeType === 'Loader' && (e.shiftCount || 2) === 2 && e.active !== false);
     }
     if (searchText) {
       const s = searchText.toLowerCase();
@@ -803,7 +803,8 @@ const SalaryManagement = () => {
                           <th className="px-2 py-2 text-right text-[10px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200">Salary / Basic</th>
                           <th className="px-2 py-2 text-right text-[10px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200">Sales</th>
                           <th className="px-2 py-2 text-right text-[10px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200">Commission Amount</th>
-                          <th className="px-2 py-2 text-right text-[10px] font-semibold text-indigo-600 uppercase tracking-wider">Net</th>
+                          <th className="px-2 py-2 text-right text-[10px] font-semibold text-indigo-600 uppercase tracking-wider border-r border-slate-200">Net</th>
+                          <th className="px-2 py-2 text-right text-[10px] font-semibold text-amber-600 uppercase tracking-wider">Salary Balance</th>
                         </>
                       ) : typeFilter === 'Driver' ? (
                         <>
@@ -815,7 +816,8 @@ const SalaryManagement = () => {
                           <th className="px-2 py-2 text-right text-[10px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200">Sales</th>
                           <th className="px-2 py-2 text-right text-[10px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200">Commission/Case</th>
                           <th className="px-2 py-2 text-right text-[10px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200">Commission Amount</th>
-                          <th className="px-2 py-2 text-right text-[10px] font-semibold text-indigo-600 uppercase tracking-wider">Net</th>
+                          <th className="px-2 py-2 text-right text-[10px] font-semibold text-indigo-600 uppercase tracking-wider border-r border-slate-200">Net</th>
+                          <th className="px-2 py-2 text-right text-[10px] font-semibold text-amber-600 uppercase tracking-wider">Salary Balance</th>
                         </>
                       ) : typeFilter === 'loader-shift1' ? (
                         <>
@@ -823,7 +825,8 @@ const SalaryManagement = () => {
                           <th className="px-2 py-2 text-center text-[10px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200">Status</th>
                           <th className="px-2 py-2 text-right text-[10px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200">Present</th>
                           <th className="px-2 py-2 text-right text-[10px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200">Rate/Day</th>
-                          <th className="px-2 py-2 text-right text-[10px] font-semibold text-indigo-600 uppercase tracking-wider">Net</th>
+                          <th className="px-2 py-2 text-right text-[10px] font-semibold text-indigo-600 uppercase tracking-wider border-r border-slate-200">Net</th>
+                          <th className="px-2 py-2 text-right text-[10px] font-semibold text-amber-600 uppercase tracking-wider">Salary Balance</th>
                         </>
                       ) : (
                         <>
@@ -833,7 +836,8 @@ const SalaryManagement = () => {
                           <th className="px-2 py-2 text-right text-[10px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200">Rate/Day</th>
                           <th className="px-2 py-2 text-right text-[10px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200">Present</th>
                           <th className="px-2 py-2 text-right text-[10px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200">Absent</th>
-                          <th className="px-2 py-2 text-right text-[10px] font-semibold text-indigo-600 uppercase tracking-wider">Net</th>
+                          <th className="px-2 py-2 text-right text-[10px] font-semibold text-indigo-600 uppercase tracking-wider border-r border-slate-200">Net</th>
+                          <th className="px-2 py-2 text-right text-[10px] font-semibold text-amber-600 uppercase tracking-wider">Salary Balance</th>
                         </>
                       )}
                     </tr>
@@ -878,6 +882,41 @@ const SalaryManagement = () => {
                       const commissionRateValue = emp.employeeType === 'Driver' ? fmtRate(commissionPerCase) : '—';
                       const commissionAmountValue = emp.employeeType === 'Driver' ? fmt(driverCommissionAmount) : '—';
 
+                      const salaryBalance = (() => {
+                        const empId = String(emp.employeeId);
+                        const empSlips = salarySlipsHistory.filter(s => String(s.employeeId?._id || s.employeeId) === empId);
+                        // Sum ALL historical slips (all months up to & including current)
+                        let totalEarned = 0;
+                        let totalPaid = 0;
+                        empSlips.forEach(s => {
+                          const sM = Number(s.month);
+                          const sY = Number(s.year);
+                          if (sY < year || (sY === year && sM <= month)) {
+                            totalEarned += Number(s.netSalary || 0);
+                            totalPaid += Number(s.paidAmount || 0);
+                          }
+                        });
+                        if (emp.employeeName?.includes('Choudhary')) {
+                          console.log('DEBUG Choudhary Balance:', {
+                            employeeName: emp.employeeName,
+                            empId,
+                            empSlipsCount: empSlips.length,
+                            totalEarned,
+                            totalPaid,
+                            selectedYear: year,
+                            selectedMonth: month,
+                            allSlips: empSlips.map(s => ({ m: s.month, y: s.year, net: s.netSalary, paid: s.paidAmount }))
+                          });
+                        }
+                        // If no slip yet for current month, add the live-calculated net from the API
+                        const hasCurrentSlip = empSlips.some(s => Number(s.month) === month && Number(s.year) === year);
+                        if (!hasCurrentSlip) {
+                          totalEarned += Number(getDisplayNet(emp) || 0);
+                          totalPaid += Number(emp.paidAmount || 0);
+                        }
+                        return totalEarned - totalPaid;
+                      })();
+
                       return (
                         <tr key={emp.employeeId} className="hover:bg-indigo-50/30">
                           {showInactiveView ? (
@@ -899,7 +938,10 @@ const SalaryManagement = () => {
                               <td className="px-2 py-2 text-right border-r border-slate-200">{fmt(salaryBaseAmount)}</td>
                               <td className="px-2 py-2 text-right border-r border-slate-200">{salesValue}</td>
                               <td className="px-2 py-2 text-right border-r border-slate-200">{commissionAmountValue}</td>
-                              <td className="px-2 py-2 text-right font-bold text-indigo-700">{fmt(netAmount)}</td>
+                              <td className="px-2 py-2 text-right font-bold text-indigo-700 border-r border-slate-200">{fmt(netAmount)}</td>
+                              <td className={`px-2 py-2 text-right font-bold ${salaryBalance > 0 ? 'text-amber-600' : salaryBalance < 0 ? 'text-blue-600' : 'text-slate-400'}`}>
+                                {fmt(salaryBalance)}
+                              </td>
                             </>
                           ) : typeFilter === 'Driver' ? (
                             <>
@@ -920,7 +962,10 @@ const SalaryManagement = () => {
                               <td className="px-2 py-2 text-right border-r border-slate-200">{fmtQty(salesCases)}</td>
                               <td className="px-2 py-2 text-right border-r border-slate-200">{fmtRate(commissionPerCase)}</td>
                               <td className="px-2 py-2 text-right border-r border-slate-200">{fmt(driverCommissionAmount)}</td>
-                              <td className="px-2 py-2 text-right font-bold text-indigo-700">{fmt(driverNet)}</td>
+                              <td className="px-2 py-2 text-right font-bold text-indigo-700 border-r border-slate-200">{fmt(driverNet)}</td>
+                              <td className={`px-2 py-2 text-right font-bold ${salaryBalance > 0 ? 'text-amber-600' : salaryBalance < 0 ? 'text-blue-600' : 'text-slate-400'}`}>
+                                {fmt(salaryBalance)}
+                              </td>
                             </>
                           ) : typeFilter === 'loader-shift1' ? (
                             <>
@@ -937,7 +982,10 @@ const SalaryManagement = () => {
                               </td>
                               <td className="px-2 py-2 text-right border-r border-slate-200 text-green-700 font-bold">{fmtQty(workingDays)}</td>
                               <td className="px-2 py-2 text-right border-r border-slate-200">{fmt(dailyRate)}</td>
-                              <td className="px-2 py-2 text-right font-bold text-indigo-700">{fmt(loaderS1Net)}</td>
+                              <td className="px-2 py-2 text-right font-bold text-indigo-700 border-r border-slate-200">{fmt(loaderS1Net)}</td>
+                              <td className={`px-2 py-2 text-right font-bold ${salaryBalance > 0 ? 'text-amber-600' : salaryBalance < 0 ? 'text-blue-600' : 'text-slate-400'}`}>
+                                {fmt(salaryBalance)}
+                              </td>
                             </>
                           ) : (
                             <>
@@ -956,7 +1004,10 @@ const SalaryManagement = () => {
                               <td className="px-2 py-2 text-right border-r border-slate-200">{fmt(dailyRate)}</td>
                               <td className="px-2 py-2 text-right border-r border-slate-200 text-green-700 font-bold">{fmtQty(workingDays)}</td>
                               <td className="px-2 py-2 text-right border-r border-slate-200 text-red-600 font-bold">{fmtQty(absentDays)}</td>
-                              <td className="px-2 py-2 text-right font-bold text-indigo-700">{fmt(loaderS2Net)}</td>
+                              <td className="px-2 py-2 text-right font-bold text-indigo-700 border-r border-slate-200">{fmt(loaderS2Net)}</td>
+                              <td className={`px-2 py-2 text-right font-bold ${salaryBalance > 0 ? 'text-amber-600' : salaryBalance < 0 ? 'text-blue-600' : 'text-slate-400'}`}>
+                                {fmt(salaryBalance)}
+                              </td>
                             </>
                           )}
                         </tr>
@@ -2072,7 +2123,7 @@ const SalaryManagement = () => {
                           {monthlyLedger.map((row, i) => (
                             <tr key={i} className="hover:bg-slate-50/80 transition-colors">
                               <td className="py-2.5 px-2 text-slate-700 font-bold">{row.month}</td>
-                              <td className={`py-2.5 px-2 text-right font-medium ${row.carryForward > 0 ? 'text-amber-600' : row.carryForward < 0 ? 'text-blue-600' : 'text-slate-400'}`}>
+                              <td className={`py-2.5 px-2 text-right font-medium ${row.carryForward !== 0 ? 'text-slate-600' : 'text-slate-400'}`}>
                                 {row.carryForward === 0 ? '—' : row.carryForward > 0 ? `\u20B9${row.carryForward.toLocaleString('en-IN')}` : `-\u20B9${Math.abs(row.carryForward).toLocaleString('en-IN')}`}
                               </td>
                               <td className="py-2.5 px-2 text-right text-slate-600 font-medium">{"\u20B9"}{row.salary.toLocaleString('en-IN')}</td>

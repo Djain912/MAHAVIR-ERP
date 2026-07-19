@@ -104,7 +104,7 @@ export const createExpense = async (req, res) => {
  */
 export const getAllExpenses = async (req, res) => {
   try {
-    const { startDate, endDate, category, status, createdBy, page = 1, limit = 50 } = req.query;
+    const { startDate, endDate, category, status, createdBy, paymentMode, page = 1, limit = 50 } = req.query;
     
     const filter = {};
     
@@ -127,6 +127,7 @@ export const getAllExpenses = async (req, res) => {
     if (category) filter.category = category;
     if (status) filter.status = status;
     if (createdBy) filter.createdBy = createdBy;
+    if (paymentMode) filter.paymentMode = paymentMode;
     
     const skip = (parseInt(page) - 1) * parseInt(limit);
     

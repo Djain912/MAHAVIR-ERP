@@ -1475,7 +1475,7 @@ const CreditManagement = () => {
 
       // Update amount if changed
       if (newAmount !== parseFloat(inv.invoiceAmount)) {
-        tasks.push(api.patch('/credit-ledger/update-invoice-amount', { invoiceNumber: inv.invoiceNumber, newAmount, password: 'xx' }));
+        tasks.push(api.patch('/credit-ledger/update-invoice-amount', { invoiceNumber: inv.invoiceNumber, newAmount, password: 'merp' }));
       }
 
       // Customer reassignment — if a known customer was selected, or name was typed manually
@@ -1490,7 +1490,7 @@ const CreditManagement = () => {
           newCustomerName: effectiveName,
           newCustomerId: custSearchSelected ? custSearchSelected.id : undefined,
           newCustomerType: effectiveType || undefined,
-          password: 'xx',
+          password: 'merp',
         }));
       } else {
         // Update other non-customer fields individually
@@ -1500,7 +1500,7 @@ const CreditManagement = () => {
           if (!value) continue;
           const origMap = { createdAt: inv.createdAt ? new Date(inv.createdAt).toLocaleDateString('en-CA') : '', driverName: inv.salesmanName || inv.driverName || '', managerName: inv.managerName, customerType: inv.customerType };
           if (value !== String(origMap[apiField] || '').trim()) {
-            tasks.push(api.patch('/credit-ledger/update-invoice-field', { invoiceNumber: inv.invoiceNumber, field: apiField, value, password: 'xx' }));
+            tasks.push(api.patch('/credit-ledger/update-invoice-field', { invoiceNumber: inv.invoiceNumber, field: apiField, value, password: 'merp' }));
           }
         }
       }
