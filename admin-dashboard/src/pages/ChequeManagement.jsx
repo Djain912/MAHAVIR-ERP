@@ -575,6 +575,13 @@ const ChequeManagement = () => {
   };
 
   const handleRecordRecovery = (cheque) => {
+    const pwd = window.prompt('Enter password to record recovery:');
+    if (pwd === null) return;
+    if (pwd !== 'merp') {
+      alert('Incorrect password');
+      return;
+    }
+
     setSelectedChequeForRecovery(cheque);
     setRecoveryData({
       recoveryMethod: 'Cash',

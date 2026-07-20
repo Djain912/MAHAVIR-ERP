@@ -1635,6 +1635,7 @@ export const resetSalaryPayment = async (req, res) => {
     slip.paymentReference = undefined;
     slip.deductions.advanceDeduction = 0;
     slip.advancePayments = [];
+    slip.paymentHistory = [];
     slip.remarks = undefined;
 
     await slip.save();
@@ -1706,6 +1707,22 @@ export const deletePaymentEntry = async (req, res) => {
           affectedSlip.paymentStatus = 'Pending';
         }
 
+        // Recalculate notes and overpaymentAmounts for the remaining payment history entries chronologically
+        let runningTotalPaid = 0;
+        affectedSlip.paymentHistory.forEach((ph) => {
+          runningTotalPaid += ph.amount;
+          if (runningTotalPaid > cashNetDue) {
+            ph.note = 'Overpayment';
+            ph.overpaymentAmount = runningTotalPaid - cashNetDue;
+          } else if (runningTotalPaid < cashNetDue) {
+            ph.note = 'Partial';
+            ph.overpaymentAmount = 0;
+          } else {
+            ph.note = '';
+            ph.overpaymentAmount = 0;
+          }
+        });
+
         // If the payment is completely cleared (no paidAmount), let's also restore/revert advance deduction if any
         if (newPaidAmount <= 0) {
           // Revert advance recoveries recorded for this slip
@@ -1767,6 +1784,22 @@ export const deletePaymentEntry = async (req, res) => {
       } else {
         slip.paymentStatus = 'Pending';
       }
+
+      // Recalculate notes and overpaymentAmounts for the remaining payment history entries chronologically
+      let runningTotalPaid = 0;
+      slip.paymentHistory.forEach((ph) => {
+        runningTotalPaid += ph.amount;
+        if (runningTotalPaid > cashNetDue) {
+          ph.note = 'Overpayment';
+          ph.overpaymentAmount = runningTotalPaid - cashNetDue;
+        } else if (runningTotalPaid < cashNetDue) {
+          ph.note = 'Partial';
+          ph.overpaymentAmount = 0;
+        } else {
+          ph.note = '';
+          ph.overpaymentAmount = 0;
+        }
+      });
 
       if (newPaidAmount <= 0) {
         // Revert advance recoveries recorded for this slip

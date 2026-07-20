@@ -38,7 +38,7 @@ const EXPENSE_CATEGORIES = [
   
 ];
 
-const PAYMENT_MODES = ['Cash', 'Bank Transfer', 'UPI', 'Cheque', 'Card'];
+const PAYMENT_MODES = ['Cash', 'Bank Transfer', 'UPI', 'Cheque', 'Card', 'Other'];
 
 // Note denominations only - coins handled separately as total amount
 const NOTE_DENOMINATION_FIELDS = [

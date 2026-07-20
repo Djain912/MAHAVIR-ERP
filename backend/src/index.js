@@ -1,7 +1,7 @@
 /**
  * Express Server Entry Point
  * Main application file for Coca-Cola Distributor ERP Backend
- * Triggered reload
+ * Triggered reload 2
  */
 
 // IMPORTANT: Load environment variables FIRST before any other imports
@@ -170,6 +170,7 @@ app.post('/api/cache/clear', async (req, res) => {
   await cacheService.flushAll();
   res.json({ success: true, message: 'All cache cleared' });
 });
+
 
 // Health check route with cache status
 app.get('/health', async (req, res) => {
