@@ -187,6 +187,10 @@ const DriverMonthlyView = () => {
                       Total
                       <div className="text-[9px] font-normal text-slate-400 normal-case">(Month)</div>
                     </th>
+                    <th className="px-2 py-2 text-center text-[10px] font-bold text-indigo-700 uppercase border-r border-slate-300 min-w-[72px] bg-indigo-50">
+                      Sales Total
+                      <div className="text-[9px] font-normal text-indigo-400 normal-case">(Signed Qty)</div>
+                    </th>
                     {dayHeaders.map(d => (
                       <th key={d} className="px-1 py-2 text-center text-[10px] font-bold text-slate-500 border-r border-slate-200 min-w-[38px]">
                         {String(d).padStart(2, '0')}-{MONTHS[selectedMonth - 1]}
@@ -213,6 +217,9 @@ const DriverMonthlyView = () => {
                       <td className={`px-2 py-1.5 text-center border-r border-slate-200 bg-blue-50 font-semibold ${rgbCellClass(driver.monthlyRGBTotal)}`}>
                         {formatRGB(driver.monthlyRGBTotal)}
                       </td>
+                      <td className={`px-2 py-1.5 text-center border-r border-slate-200 bg-indigo-50 font-semibold ${rgbCellClass(driver.monthlySalesTotal)}`}>
+                        {formatRGB(driver.monthlySalesTotal)}
+                      </td>
                       {/* Daily values */}
                       {dayHeaders.map(d => {
                         const val = driver.days[d]?.rgb || 0;
@@ -237,6 +244,9 @@ const DriverMonthlyView = () => {
                     </td>
                     <td className="px-2 py-2 text-center text-[10px] text-blue-300 border-r border-slate-600 bg-slate-800">
                       {formatRGB(drivers.reduce((s, d) => s + d.monthlyRGBTotal, 0))}
+                    </td>
+                    <td className="px-2 py-2 text-center text-[10px] text-indigo-300 border-r border-slate-600 bg-slate-800">
+                      {formatRGB(drivers.reduce((s, d) => s + (d.monthlySalesTotal || 0), 0))}
                     </td>
                     {dayHeaders.map(d => {
                       const tot = rgbDayTotals[d] || 0;

@@ -6,6 +6,7 @@
 import React, { useState, useEffect } from 'react';
 import { toast } from 'react-toastify';
 import * as XLSX from 'xlsx';
+import { formatDateDMY } from '../utils/excelDate';
 import Card from '../components/Card';
 import Button from '../components/Button';
 import Input from '../components/Input';
@@ -276,9 +277,7 @@ const ProductManagement = () => {
       const wb = XLSX.utils.book_new();
 
       // ── Sheet 1: Stock Report ─────────────────────────────────────
-      const reportDate = new Date().toLocaleDateString('en-IN', {
-        day: '2-digit', month: '2-digit', year: 'numeric'
-      });
+      const reportDate = formatDateDMY(new Date());
 
       // Header rows
       const headerRows = [

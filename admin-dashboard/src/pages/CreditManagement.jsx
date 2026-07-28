@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom';
 import api from '../services/api';
 import * as XLSX from 'xlsx';
+import { formatDateDMY } from '../utils/excelDate';
 import { toast } from 'react-toastify';
 import { getCustomerLedger, getOutstandingInvoices, getPaidInvoices, getCustomerOutstandingInvoices, allocatePaymentToInvoices, getDayWiseInvoiceReport, getInvoiceDetails, getAllLedgerEntries, downloadAllLedgerPDF, deleteLedgerEntry, deletePaymentGroup, previewBankStatementImport, confirmBankStatementImport, downloadCustomerOutstandingPDF } from '../services/creditLedgerService';
 import { mergeParties as mergePartiesApi } from '../services/creditManagementService';
@@ -681,7 +682,7 @@ const CreditManagement = () => {
         const invDate = inv.invoiceDate || inv.createdAt;
         return {
           'S.No': idx + 1,
-          'Date': invDate ? new Date(invDate).toLocaleDateString('en-IN') : '-',
+          'Date': formatDateDMY(invDate, '-'),
           'Invoice #': inv.invoiceNumber || '-',
           'Driver / Salesman': inv.driverName || inv.salesmanName || '-',
           'Total Amount (₹)': parseFloat(inv.totalAmount ?? inv.invoiceAmount ?? 0) || 0,
@@ -1110,12 +1111,12 @@ const CreditManagement = () => {
       const paymentStatus = getInvoicePaymentStatus(inv);
       return {
         'S.No': idx + 1,
-        'Date': inv.date ? new Date(inv.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '-',
+        'Date': formatDateDMY(inv.date, '-'),
         'Invoice #': inv.invoiceNumber,
         'Customer Name': inv.customerName,
         'Invoice Amount': invoiceAmt,
         'Credit Received': receivedAmt,
-        'Received Date': inv.creditReceivedDate ? new Date(inv.creditReceivedDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '-',
+        'Received Date': formatDateDMY(inv.creditReceivedDate, '-'),
         'Balance': parseFloat(inv.balanceAmount) || 0,
         'Status': getInvoicePaymentStatusLabel(paymentStatus),
         'Salesman': inv.salesmanName || '-',

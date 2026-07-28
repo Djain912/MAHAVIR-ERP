@@ -210,8 +210,9 @@ const RGBReconciliation = () => {
   };
   const formatQty = (qty) => {
     if (qty === 0 || qty === null || qty === undefined) return '0';
-    const n = Math.abs(Number(qty) || 0);
-    return n.toLocaleString('en-IN', { maximumFractionDigits: 2 });
+    const n = Number(qty) || 0;
+    const formatted = Math.abs(n).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+    return n < 0 ? `-${formatted}` : formatted;
   };
 
   if (loading) {

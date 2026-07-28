@@ -15,7 +15,7 @@ import DriverLoad from '../models/DriverLoad.js';
 import Expense from '../models/Expense.js';
 import CashManagement from '../models/CashManagement.js';
 import ManualCashEntry from '../models/ManualCashEntry.js';
-import { getCashAllocations } from '../services/cashCollectionService.js';
+import { getCashAllocations, getDriverMonthlyStats } from '../services/cashCollectionService.js';
 import {
   getDriverRateForMonth,
   getLatestDriverRate,
@@ -2743,6 +2743,19 @@ export const calculateAllSalaries = async (req, res) => {
       driverCounterQtyMap[dId] += netCounterQty;
     });
 
+    // Use the exact signed monthly sales totals from Driver Short/More.
+    // This keeps Salary Management aligned with salesQtyOverrides, bill-cancel
+    // exclusions, and the selected Picklist/Counter commission source.
+    const monthlyDriverStats = await getDriverMonthlyStats(y, m);
+    const monthlySalesMap = {};
+    (monthlyDriverStats?.drivers || []).forEach((driverStats) => {
+      monthlySalesMap[driverStats.driverId] = {
+        picklist: Number(driverStats.monthlyPicklistSalesTotal || 0),
+        counter: Number(driverStats.monthlyCounterSalesTotal || 0),
+        total: Number(driverStats.monthlySalesTotal || 0)
+      };
+    });
+
     // Build attendance map: { employeeId: { present, absent, halfDay, leave, holiday } }
     // shiftCount=1 → only Shift-1 records are used (drivers, loader-shift1)
     // shiftCount=2 → both shifts are combined per day (loader-shift2 only)
@@ -2869,8 +2882,9 @@ export const calculateAllSalaries = async (req, res) => {
       const basicAmount = Math.round(dailyWageForMonth * workingDays);
       const unpaidLeaveDeduction = Math.round(dailyWageForMonth * unpaidDays);
 
-      const picklistQty = driverPicklistQtyMap[empId] || 0;
-      const counterQty = driverCounterQtyMap[empId] || 0;
+      const monthlySales = monthlySalesMap[empId];
+      const picklistQty = monthlySales ? monthlySales.picklist : (driverPicklistQtyMap[empId] || 0);
+      const counterQty = monthlySales ? monthlySales.counter : (driverCounterQtyMap[empId] || 0);
       const saleQty = commissionSaleSource === 'picklist' ? picklistQty
         : commissionSaleSource === 'counter' ? counterQty
           : picklistQty + counterQty; // 'both'

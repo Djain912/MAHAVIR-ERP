@@ -1335,13 +1335,10 @@ export const updateCashCollection = async (collectionId, updateData) => {
       collection.picklistCollection.billCancelItems = picklistCollection.billCancelItems;
       console.log('📝 Set picklistCollection.billCancelItems:', collection.picklistCollection.billCancelItems?.length || 0, 'items');
 
-      const incomingHasBillCancelTotal =
-        picklistCollection.totalBillCancelAmount !== undefined ||
-        picklistCollection.billCancelAmount !== undefined;
-
-      if (!incomingHasBillCancelTotal) {
+      // Item rows are authoritative, including negative crate/RGB adjustments.
+      if (picklistCollection.billCancelItems !== undefined) {
         const derivedPicklistBillCancel = (picklistCollection.billCancelItems || []).reduce(
-          (sum, item) => sum + (item.total || ((item.quantity || 0) * (item.price || 0))),
+          (sum, item) => sum + (Number(item?.total ?? ((item?.quantity || 0) * (item?.price || 0))) || 0),
           0
         );
         collection.picklistCollection.totalBillCancelAmount = derivedPicklistBillCancel;
@@ -6600,6 +6597,52 @@ export const getDriverMonthlyStats = async (year, month) => {
       : -totalPiecesToBoxesPieces(Math.abs(diffPieces), 24);
   };
 
+  // Keep monthly sales totals aligned with the signed Sale column in the
+  // driver-wise report. Sales overrides are authoritative when present.
+  const getSalesQtyTotal = (collection) => {
+    const overrides = collection.salesQtyOverrides || {};
+    const hasOverride = ['picklistSold', 'picklistBillCancel', 'counterSold', 'counterBillCancel']
+      .some((key) => overrides[key] !== undefined && overrides[key] !== null);
+    const nonCrateQty = (items = []) => (items || [])
+      .filter(item => !/(crate|crt)|\bepc\b|rgb.*bot/i.test(String(item?.productName || item?.productCode || '')))
+      .reduce((sum, item) => sum + (Number(item?.quantity) || 0), 0);
+
+    const picklistSoldSource = Number(collection.driverLoadId?.pickListTotals?.totalSellQty || 0);
+    const counterSoldSource = Number(
+      collection.driverLoadId?.counterSalesTotals?.totalItems ??
+      collection.counterSalesCollection?.orders?.reduce((sum, order) => sum + (order?.items?.length || 0), 0) ??
+      0
+    );
+    const picklistBillCancelItems = collection.picklistCollection?.billCancelItems || [];
+    const counterBillCancelItems = collection.counterSalesCollection?.billCancelItems || [];
+    const topLevelBillCancelItems = collection.billCancelItems || [];
+    const picklistBillCancelSource = (picklistBillCancelItems.length > 0 || counterBillCancelItems.length > 0)
+      ? nonCrateQty(picklistBillCancelItems)
+      : nonCrateQty(topLevelBillCancelItems);
+    const counterBillCancelSource = (picklistBillCancelItems.length > 0 || counterBillCancelItems.length > 0)
+      ? nonCrateQty(counterBillCancelItems)
+      : 0;
+
+    const picklistSold = picklistSoldSource > 0
+      ? picklistSoldSource
+      : (hasOverride ? Number(overrides.picklistSold) || 0 : picklistSoldSource);
+    const counterSold = counterSoldSource > 0
+      ? counterSoldSource
+      : (hasOverride ? Number(overrides.counterSold) || 0 : counterSoldSource);
+    const picklistBillCancel = hasOverride
+      ? Number(overrides.picklistBillCancel) || 0
+      : picklistBillCancelSource;
+    const counterBillCancel = hasOverride
+      ? Number(overrides.counterBillCancel) || 0
+      : counterBillCancelSource;
+
+    return {
+      picklist: picklistSold - picklistBillCancel,
+      counter: counterSold - counterBillCancel,
+      total: (picklistSold - picklistBillCancel) + (counterSold - counterBillCancel)
+    };
+  };
+
   const getCashShortMore = (collection) => {
     const plExp = collection.picklistCollection?.expectedAmount || 0;
     const plCash = collection.picklistCollection?.cashCollection?.totalCash || 0;
@@ -6616,6 +6659,7 @@ export const getDriverMonthlyStats = async (year, month) => {
     collectionDate: { $gte: monthStart, $lte: monthEnd }
   })
     .populate('driverId', 'name phone')
+    .populate('driverLoadId', 'pickListTotals counterSalesTotals')
     .sort({ collectionDate: 1 })
     .lean();
 
@@ -6711,12 +6755,16 @@ export const getDriverMonthlyStats = async (year, month) => {
 
     // If multiple collections on same day, sum them
     if (!entry.days[dayNum]) {
-      entry.days[dayNum] = { rgb: 0, cash: 0 };
+      entry.days[dayNum] = { rgb: 0, cash: 0, sales: 0, salesPicklist: 0, salesCounter: 0 };
     }
     entry.days[dayNum].rgb = fromSignedPieces(
       toSignedPieces(entry.days[dayNum].rgb) + toSignedPieces(dayWiseShort)
     );
     entry.days[dayNum].cash += cashShortMore;
+    const salesQty = getSalesQtyTotal(col);
+    entry.days[dayNum].salesPicklist += salesQty.picklist;
+    entry.days[dayNum].salesCounter += salesQty.counter;
+    entry.days[dayNum].sales += salesQty.total;
   }
 
   // Build final driver array with monthly totals and cumulative
@@ -6726,9 +6774,15 @@ export const getDriverMonthlyStats = async (year, month) => {
 
     let monthlyRGBPieces = 0;
     let monthlyCashTotal = 0;
+    let monthlyPicklistSalesTotal = 0;
+    let monthlyCounterSalesTotal = 0;
+    let monthlySalesTotal = 0;
     for (const day of Object.values(data.days)) {
       monthlyRGBPieces += toSignedPieces(day.rgb);
       monthlyCashTotal += day.cash;
+      monthlyPicklistSalesTotal += day.salesPicklist || 0;
+      monthlyCounterSalesTotal += day.salesCounter || 0;
+      monthlySalesTotal += day.sales || 0;
     }
     const monthlyRGBTotal = fromSignedPieces(monthlyRGBPieces);
 
@@ -6746,6 +6800,9 @@ export const getDriverMonthlyStats = async (year, month) => {
       closingCashCumulative: opening.cumulativeCash + monthlyCashTotal,
       monthlyRGBTotal,
       monthlyCashTotal,
+      monthlyPicklistSalesTotal,
+      monthlyCounterSalesTotal,
+      monthlySalesTotal,
       days: data.days,
     });
   }

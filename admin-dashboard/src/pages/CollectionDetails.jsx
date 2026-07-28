@@ -1387,7 +1387,9 @@ const CollectionDetails = () => {
 
     // Filter out items that belong to counter sales orders or are explicitly marked as counter-sale sourced.
     const picklistItemsTotal = (collection?.picklistCollection?.billCancelItems || [])
-      .filter(item => !isCounterSalesBillCancel(item) && !isCounterSaleSignature(item) && !isRodgodBillCancel(item))
+      // Every item submitted in the Picklist Bill Cancel list is part of
+      // Bill Cancel, including positive/negative crate and RGB adjustments.
+      .filter(item => !isCounterSalesBillCancel(item) && !isCounterSaleSignature(item))
       .reduce(
         (sum, item) => sum + (item.total || ((item.quantity || 0) * (item.price || 0))),
         0
@@ -1397,7 +1399,7 @@ const CollectionDetails = () => {
     // Legacy fallback for old records where items were kept only at root.
     // Also filter out counter sales items
     const legacyTopLevelTotal = (collection?.billCancelItems || [])
-      .filter(item => !isCounterSalesBillCancel(item) && !isCounterSaleSignature(item) && !isRodgodBillCancel(item))
+      .filter(item => !isCounterSalesBillCancel(item) && !isCounterSaleSignature(item))
       .reduce(
         (sum, item) => sum + (item.total || ((item.quantity || 0) * (item.price || 0))),
         0
@@ -1406,6 +1408,10 @@ const CollectionDetails = () => {
   };
 
   const getPicklistRodgodAmount = () => {
+    // Picklist bill-cancel rows are now accounted for directly as Bill Cancel
+    // so they must not be counted a second time as RODGOD.
+    return 0;
+
     const counterSaleSignatures = new Set([
       ...((collection?.counterSalesCollection?.billCancelItems || []) || []),
       ...((collection?.billCancelledAllocations || []) || [])
@@ -1434,7 +1440,8 @@ const CollectionDetails = () => {
         ''
       ).trim().toLowerCase();
 
-      return /crate\s*epc|crate\b|rgb\s*bottle|crate\s*bottle|rgb\b/.test(text);
+      const amount = Number(item?.total ?? ((item?.quantity || 0) * (item?.price || 0))) || 0;
+      return amount >= 0 && /crate\s*epc|crate\b|rgb\s*bottle|crate\s*bottle|rgb\b/.test(text);
     };
 
     const picklistItemsTotal = (collection?.picklistCollection?.billCancelItems || [])
@@ -4142,6 +4149,20 @@ const CollectionDetails = () => {
                 <div className="text-[10px] text-slate-500 font-bold mt-1">
                   Total: ₹{(collection.picklistCollection.cashCollection.denominations.reduce((sum, d) => sum + ((d.noteValue || 0) * (d.noteCount || 0)), 0) + (collection.picklistCollection.cashCollection.coins || 0)).toLocaleString()}
                 </div>
+                {(() => {
+                  const picklistCash = collection.picklistCollection.cashCollection;
+                  const picklistDenomTotal = picklistCash.denominations.reduce(
+                    (sum, d) => sum + ((d.noteValue || 0) * (d.noteCount || 0)), 0
+                  ) + (picklistCash.coins || 0);
+                  const cashTotal = collection.grandTotals?.totalCashCollected ?? collection.totalCashCollected ?? 0;
+                  const picklistDiff = picklistDenomTotal - cashTotal;
+
+                  return (
+                    <div className={`text-[10px] mt-0.5 font-bold ${Math.abs(picklistDiff) > 0.5 ? 'text-red-500' : 'text-slate-400'}`}>
+                      CASH total: ₹{Number(cashTotal).toLocaleString()} | Diff: ₹{picklistDiff.toLocaleString()}
+                    </div>
+                  );
+                })()}
               </div>
             )}
 

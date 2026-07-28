@@ -5,6 +5,7 @@
 
 import businessAnalyticsService from '../services/businessAnalyticsService.js';
 import ExcelJS from 'exceljs';
+import { EXCEL_DATE_FORMAT, toExcelDate } from '../utils/excelDate.js';
 
 /**
  * Get comprehensive business analytics
@@ -96,7 +97,7 @@ export const exportAnalytics = async (req, res) => {
         ];
         data.forEach(item => {
           sheet.addRow({
-            date: new Date(item.collectionDate).toLocaleDateString('en-IN'),
+            date: toExcelDate(item.collectionDate),
             driver: item.driverId?.name || item.driverName || 'Unknown',
             expected: item.expectedCash || 0,
             cash: item.totalCashCollected || 0,
@@ -122,7 +123,7 @@ export const exportAnalytics = async (req, res) => {
         ];
         data.forEach(item => {
           sheet.addRow({
-            date: new Date(item.scheduledDate).toLocaleDateString('en-IN'),
+            date: toExcelDate(item.scheduledDate),
             loadNumber: item.loadNumber || 'N/A',
             driver: item.driverName || 'Unknown',
             picklistValue: item.pickListTotals?.totalCollected || item.pickListTotals?.totalMrpValue || 0,
@@ -147,7 +148,7 @@ export const exportAnalytics = async (req, res) => {
         ];
         data.forEach(item => {
           sheet.addRow({
-            date: new Date(item.createdAt).toLocaleDateString('en-IN'),
+            date: toExcelDate(item.createdAt),
             orderNumber: item.orderNumber || 'N/A',
             customer: item.customerName || 'Unknown',
             customerType: item.customerType || 'N/A',
@@ -171,7 +172,7 @@ export const exportAnalytics = async (req, res) => {
         ];
         data.forEach(item => {
           sheet.addRow({
-            date: new Date(item.date).toLocaleDateString('en-IN'),
+            date: toExcelDate(item.date),
             category: item.category || 'Other',
             description: item.description || '',
             amount: item.amount || 0,
@@ -193,7 +194,7 @@ export const exportAnalytics = async (req, res) => {
         ];
         data.forEach(item => {
           sheet.addRow({
-            date: new Date(item.depositDate).toLocaleDateString('en-IN'),
+            date: toExcelDate(item.depositDate),
             chequeNumber: item.chequeNumber || 'N/A',
             bankName: item.bankName || 'N/A',
             amount: item.amount || 0,
@@ -235,6 +236,11 @@ export const exportAnalytics = async (req, res) => {
           sheet.addRow({ data: JSON.stringify(item) });
         });
     }
+
+    // Keep every date column as a real Excel date with an explicit
+    // day/month/year display format, independent of the user's locale.
+    const dateColumn = sheet.columns.find((column) => column.key === 'date');
+    if (dateColumn) dateColumn.numFmt = EXCEL_DATE_FORMAT;
 
     // Apply header styles
     const headerRow = sheet.getRow(1);

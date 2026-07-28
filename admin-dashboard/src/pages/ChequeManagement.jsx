@@ -13,6 +13,7 @@ import Loading from '../components/Loading';
 import * as chequeService from '../services/chequeService';
 import * as driverService from '../services/driverService';
 import * as retailerService from '../services/retailerService';
+import { formatDateDMY } from '../utils/excelDate';
 
 const ChequeManagement = () => {
   // State
@@ -42,9 +43,11 @@ const ChequeManagement = () => {
   const [filters, setFilters] = useState({
     startDate: '',
     endDate: '',
-    submitStartDate: new Date().toLocaleDateString('en-CA'),
-    submitEndDate: new Date().toLocaleDateString('en-CA'),
-    status: 'Pending',
+    // Start unfiltered so existing cheques remain visible after opening the tab.
+    // Users can still narrow the list with the submit-date and status filters.
+    submitStartDate: '',
+    submitEndDate: '',
+    status: '',
     statusDateFrom: '',
     statusDateTo: '',
     depositedDateFrom: '',
@@ -518,13 +521,12 @@ const ChequeManagement = () => {
       alert('Please select at least one cheque to download Excel');
       return;
     }
-    const fmt = (d) => d ? new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '';
     const rows = cheques
       .filter(c => selectedCheques.has(c._id))
       .map((c, i) => ({
         'Sr.':           i + 1,
-        'Cheque Date':   fmt(c.collectionDate || c.depositDate),
-        'Submit Date':   fmt(c.createdAt),
+        'Cheque Date':   formatDateDMY(c.collectionDate || c.depositDate),
+        'Submit Date':   formatDateDMY(c.createdAt),
         'Cheque No.':    c.chequeNumber   || '',
         'Retailer':      c.retailerName   || c.retailerId?.name || '',
         'Bank':          c.bankName       || '',
@@ -1198,7 +1200,13 @@ const ChequeManagement = () => {
               </tr>
             </thead>
             <tbody className="bg-white divide-y divide-slate-200">
-              {cheques.map(cheque => {
+              {cheques.length === 0 ? (
+                <tr>
+                  <td colSpan="10" className="px-3 py-10 text-center text-sm text-slate-500">
+                    No cheques match the current filters. Click “Clear Filters” to view all cheques.
+                  </td>
+                </tr>
+              ) : cheques.map(cheque => {
                 const recoveryCheques = getRecoveryCheques(cheque._id);
                 const hasRecoveries = recoveryCheques.length > 0;
                 const isExpanded = expandedRows.has(cheque._id);
