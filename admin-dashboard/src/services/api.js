@@ -35,6 +35,7 @@ const CACHE_ROUTES = {
 
 // Routes that should NOT use client-side cache (need real-time data)
 const NO_CACHE_ROUTES = [
+  '/executive-analytics', // Executive analytics must always reflect current source records
   '/driver-loads',     // Real-time load status
   '/picklists',        // Real-time status
   '/credit-ledger/customer/',    // Customer-specific ledger - must be fresh

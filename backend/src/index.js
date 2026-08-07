@@ -62,6 +62,7 @@ import creditLedgerRoutes from './routes/creditLedger.js';
 import driverPerformanceRoutes from './routes/driverPerformance.js';
 import analyticsRoutes from './routes/analyticsRoutes.js';
 import businessAnalyticsRoutes from './routes/businessAnalyticsRoutes.js';
+import executiveAnalyticsRoutes from './routes/executiveAnalyticsRoutes.js';
 import purchaseBillRoutes from './routes/purchaseBillRoutes.js';
 import loaderRoutes from './routes/loaderRoutes.js';
 
@@ -216,6 +217,7 @@ app.use('/api/credit-ledger', creditLedgerRoutes);
 app.use('/api/driver-performance', driverPerformanceRoutes);
 app.use('/api/analytics', analyticsRoutes);
 app.use('/api/business-analytics', businessAnalyticsRoutes);
+app.use('/api/executive-analytics', executiveAnalyticsRoutes);
 app.use('/api/purchase-bills', purchaseBillRoutes);
 app.use('/api/loaders', loaderRoutes);
 

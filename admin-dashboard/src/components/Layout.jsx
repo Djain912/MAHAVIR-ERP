@@ -6,7 +6,7 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
-import { FaHome, FaBox, FaTruck, FaUsers, FaStore, FaCubes, FaChartBar, FaBars, FaTimes, FaSignOutAlt, FaMoneyBillWave, FaWarehouse, FaFilePdf, FaMoneyCheck, FaCreditCard, FaCalendarCheck, FaFileInvoiceDollar, FaReceipt, FaCashRegister, FaClipboardList, FaRecycle, FaShippingFast, FaKeyboard, FaChevronDown, FaChevronRight, FaUsersCog, FaRupeeSign, FaIdCardAlt } from 'react-icons/fa';
+import { FaHome, FaBox, FaTruck, FaUsers, FaStore, FaCubes, FaChartBar, FaChartLine, FaBars, FaTimes, FaSignOutAlt, FaMoneyBillWave, FaWarehouse, FaFilePdf, FaMoneyCheck, FaCreditCard, FaCalendarCheck, FaFileInvoiceDollar, FaReceipt, FaCashRegister, FaClipboardList, FaRecycle, FaShippingFast, FaKeyboard, FaChevronDown, FaChevronRight, FaUsersCog, FaRupeeSign, FaIdCardAlt } from 'react-icons/fa';
 import { logout, getStoredUser } from '../services/authService';
 import { toast } from 'react-toastify';
 
@@ -30,6 +30,7 @@ const Layout = () => {
 
   const menuItems = [
     { path: '/', label: 'Dashboard', icon: FaHome, shortcut: '' },
+    { path: '/home', label: 'Home', icon: FaChartLine, shortcut: '' },
     { path: '/stock-intake', label: 'Purchase', icon: FaBox, shortcut: '' },
     { path: '/products', label: 'Floor Stock', icon: FaCubes, shortcut: '8' },
     // { path: '/driver-loads', label: 'Driver Loads', icon: FaShippingFast, shortcut: '3' },
@@ -273,7 +274,9 @@ const Layout = () => {
               
               // Regular menu item
               const Icon = item.icon;
-              const isActive = location.pathname === item.path;
+              const isActive = item.path === '/home'
+                ? location.pathname === '/home' || location.pathname.startsWith('/home/analytics/')
+                : location.pathname === item.path;
               return (
                 <Link
                   key={item.path}

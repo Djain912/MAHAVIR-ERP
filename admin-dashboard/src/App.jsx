@@ -44,6 +44,8 @@ import BusinessAnalytics from './pages/BusinessAnalyticsNew';
 import BusinessAnalyticsOld from './pages/BusinessAnalytics';
 import CustomerPricing from './pages/CustomerPricing';
 import EmployeeManagement from './pages/EmployeeManagement';
+import ExecutiveHome from './pages/ExecutiveHome';
+import ExecutiveAnalyticsDetail from './pages/ExecutiveAnalyticsDetail';
 
 // Layout
 import Layout from './components/Layout';
@@ -75,6 +77,8 @@ function App() {
           }
         >
           <Route index element={<Dashboard />} />
+          <Route path="home" element={<ExecutiveHome />} />
+          <Route path="home/analytics/:section" element={<ExecutiveAnalyticsDetail />} />
           <Route path="stock-intake" element={<StockIntake />} />
           <Route path="dispatch" element={<DriverDispatch />} />
           <Route path="users" element={<UserManagement />} />
