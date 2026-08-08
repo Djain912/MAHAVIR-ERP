@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { getAllPickLists, getPickListById, getRGBTracking, getRGBItemsForReconciliation } from '../services/pickListExtractedService';
 import api from '../services/api';
 import { FaUser, FaRecycle, FaChartBar, FaExclamationTriangle, FaSearch, FaFilter, FaSync, FaTimes, FaSort, FaSortUp, FaSortDown, FaMoneyBillWave, FaCalendarAlt } from 'react-icons/fa';
@@ -6,7 +6,7 @@ import DriverMonthlyView from '../components/DriverMonthlyView';
 
 const RGBReconciliation = () => {
   const [pickLists, setPickLists] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [selectedPickList, setSelectedPickList] = useState(null);
   const [showDetails, setShowDetails] = useState(false);
   const [rgbTracking, setRgbTracking] = useState(null);
@@ -22,16 +22,23 @@ const RGBReconciliation = () => {
   });
   const [drivers, setDrivers] = useState([]);
   const [sortConfig, setSortConfig] = useState({ key: null, direction: 'asc' });
+  const statsRequestRef = useRef(0);
 
   useEffect(() => {
-    fetchPickLists();
     fetchDrivers();
-    fetchDriverRGBStats();
   }, []);
 
   useEffect(() => {
-    fetchDriverRGBStats();
-  }, [filters.startDate, filters.endDate, filters.driverId]);
+    if (activeView !== 'drivers') return undefined;
+    const timer = setTimeout(fetchDriverRGBStats, 250);
+    return () => clearTimeout(timer);
+  }, [activeView, filters.startDate, filters.endDate, filters.driverId]);
+
+  useEffect(() => {
+    if (activeView === 'picklists' && pickLists.length === 0) {
+      fetchPickLists();
+    }
+  }, [activeView]);
 
   const fetchDrivers = async () => {
     try {
@@ -48,6 +55,7 @@ const RGBReconciliation = () => {
   };
 
   const fetchDriverRGBStats = async () => {
+    const requestId = ++statsRequestRef.current;
     try {
       const params = {};
       if (filters.startDate) params.startDate = filters.startDate;
@@ -55,10 +63,11 @@ const RGBReconciliation = () => {
       if (filters.driverId) params.driverId = filters.driverId;
       
       const response = await api.get('/cash-collections/rgb-stats/driver-wise', { params });
-      if (response.data.success) {
+      if (response.data.success && requestId === statsRequestRef.current) {
         setDriverRGBStats(response.data.data);
       }
     } catch (error) {
+      if (requestId !== statsRequestRef.current) return;
       console.error('Error fetching driver RGB stats:', error);
     }
   };
@@ -304,7 +313,7 @@ const RGBReconciliation = () => {
             className="px-2 py-1 text-xs text-slate-600 hover:text-slate-800 flex items-center gap-1">
             <FaTimes className="text-xs" /> Clear
           </button>
-          <button onClick={() => { fetchPickLists(); fetchDriverRGBStats(); }}
+          <button onClick={() => activeView === 'picklists' ? fetchPickLists() : fetchDriverRGBStats()}
             className="px-3 py-1 bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 rounded-lg shadow-sm flex items-center gap-1">
             <FaSync className="text-xs" /> Refresh
           </button>

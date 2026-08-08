@@ -159,7 +159,12 @@ export const createRateLimiter = (type = 'global') => {
     try {
       let result;
 
-      if (redisClient.isReady()) {
+      // Ordinary reads use the bounded in-process limiter by default. On the
+      // current single Render instance this avoids a remote Redis round-trip
+      // for every list and search request. Multi-instance deployments can opt
+      // back into distributed read limiting with RATE_LIMIT_REDIS_READS=true.
+      const useRedisForReads = process.env.RATE_LIMIT_REDIS_READS === 'true';
+      if (redisClient.isReady() && (type !== 'read' || useRedisForReads)) {
         result = await checkRateLimitRedis(key, config);
       } else {
         result = checkRateLimitMemory(key, config);
@@ -197,6 +202,14 @@ export const writeRateLimiter = createRateLimiter('write');
 export const reportsRateLimiter = createRateLimiter('reports');
 export const readRateLimiter = createRateLimiter('read');
 
+const limiterByType = {
+  global: globalRateLimiter,
+  auth: authRateLimiter,
+  write: writeRateLimiter,
+  reports: reportsRateLimiter,
+  read: readRateLimiter
+};
+
 /**
  * Smart rate limiter that auto-detects request type
  */
@@ -214,7 +227,7 @@ export const smartRateLimiter = async (req, res, next) => {
     type = 'read';
   }
 
-  return createRateLimiter(type)(req, res, next);
+  return limiterByType[type](req, res, next);
 };
 
 // Cleanup memory rate limits periodically

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Card from '../components/Card';
 import Button from '../components/Button';
 import Input from '../components/Input';
@@ -46,16 +46,29 @@ const WholesalerManagement = () => {
   const [billDate, setBillDate] = useState(new Date().toISOString().split('T')[0]);
   const [selectedDispatches, setSelectedDispatches] = useState([]);
   const [generatingPDF, setGeneratingPDF] = useState(false);
+  const wholesalerRequestRef = useRef(0);
+  const billRequestRef = useRef(0);
 
   useEffect(() => {
-    if (activeTab === 'wholesalers') {
-      fetchWholesalers();
-    } else if (activeTab === 'billing') {
-      fetchBillData();
+    if (activeTab !== 'wholesalers') {
+      wholesalerRequestRef.current += 1;
+      return undefined;
     }
-  }, [searchTerm, filter, pagination.page, activeTab, billFilters.startDate, billFilters.endDate]);
+    const timer = setTimeout(fetchWholesalers, 300);
+    return () => clearTimeout(timer);
+  }, [searchTerm, filter, pagination.page, activeTab]);
+
+  useEffect(() => {
+    if (activeTab !== 'billing') {
+      billRequestRef.current += 1;
+      return undefined;
+    }
+    const timer = setTimeout(fetchBillData, 250);
+    return () => clearTimeout(timer);
+  }, [activeTab, billFilters.startDate, billFilters.endDate]);
 
   const fetchWholesalers = async () => {
+    const requestId = ++wholesalerRequestRef.current;
     try {
       setLoading(true);
       const response = await wholesalerService.getAllWholesalers({
@@ -65,11 +78,10 @@ const WholesalerManagement = () => {
         limit: pagination.limit
       });
 
-      console.log('📦 Wholesalers response:', response);
-
       // Response structure: response.data = { success, message, data: [...], pagination }
       // Extract the actual wholesalers array from response.data.data
       const wholesalersArray = response.data?.data || response.data || [];
+      if (requestId !== wholesalerRequestRef.current) return;
       setWholesalers(Array.isArray(wholesalersArray) ? wholesalersArray : []);
       
       // Extract pagination from response.data.pagination
@@ -77,11 +89,14 @@ const WholesalerManagement = () => {
         setPagination(response.data.pagination);
       }
     } catch (error) {
+      if (requestId !== wholesalerRequestRef.current) return;
       console.error('Error fetching wholesalers:', error);
       alert('Failed to fetch wholesalers');
       setWholesalers([]);
     } finally {
-      setLoading(false);
+      if (requestId === wholesalerRequestRef.current) {
+        setLoading(false);
+      }
     }
   };
 
@@ -182,11 +197,11 @@ const WholesalerManagement = () => {
 
   // Billing functions
   const fetchBillData = async () => {
+    const requestId = ++billRequestRef.current;
     try {
       setLoading(true);
-      console.log('Fetching bill data with filters:', billFilters);
       const response = await wholesalerBillService.getAllWholesaleBillData(billFilters);
-      console.log('Bill data response:', response);
+      if (requestId !== billRequestRef.current) return;
       
       // Handle response structure - api.js interceptor returns response.data
       const data = response.data || response;
@@ -200,10 +215,8 @@ const WholesalerManagement = () => {
       
       setBillData(normalizedData);
     } catch (error) {
+      if (requestId !== billRequestRef.current) return;
       console.error('Error fetching bill data:', error);
-      console.error('Error type:', typeof error);
-      console.error('Error keys:', error ? Object.keys(error) : 'null');
-      
       let errorMessage = 'Failed to fetch bill data';
       if (typeof error === 'string') {
         errorMessage = error;
@@ -216,7 +229,9 @@ const WholesalerManagement = () => {
       alert(errorMessage);
       setBillData({ dispatches: [], totalAmount: 0, itemCount: 0 });
     } finally {
-      setLoading(false);
+      if (requestId === billRequestRef.current) {
+        setLoading(false);
+      }
     }
   };
 

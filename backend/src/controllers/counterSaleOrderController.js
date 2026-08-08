@@ -20,9 +20,10 @@ import { recordCounterSaleCashPayment } from '../services/cashCollectionService.
 import { subtractBoxesPieces, extractPackSize, boxesPiecesToTotalPieces, totalPiecesToBoxesPieces, restoreStockForItems } from '../services/stockService.js';
 import DriverLoad from '../models/DriverLoad.js';
 import jwt from 'jsonwebtoken';
-import PDFDocument from 'pdfkit';
 import fs from 'fs';
 import path from 'path';
+
+const escapeRegex = (value = '') => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // Ensure bills directory exists
 const billsDir = path.join(process.cwd(), 'uploads', 'counter-sale-bills');
@@ -36,6 +37,7 @@ if (!fs.existsSync(billsDir)) {
  * Expands for larger orders automatically
  */
 const generateCounterSaleBillPDF = async (order, customer, companyName = 'MAHAVIR ENTERPRISE') => {
+  const { default: PDFDocument } = await import('pdfkit');
   return new Promise((resolve, reject) => {
     try {
       // Validate input
@@ -1028,7 +1030,7 @@ export const cancelOrder = async (req, res) => {
  */
 export const getAllOrders = async (req, res) => {
   try {
-    const { status, paymentStatus, whoCreated, startDate, endDate } = req.query;
+    const { status, paymentStatus, whoCreated, startDate, endDate, search } = req.query;
     const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
     const limit = Math.max(parseInt(req.query.limit, 10) || 0, 0);
 
@@ -1045,6 +1047,54 @@ export const getAllOrders = async (req, res) => {
       matchStage.approvedAt = {};
       if (startDate) matchStage.approvedAt.$gte = new Date(startDate + 'T00:00:00.000Z');
       if (endDate) matchStage.approvedAt.$lte = new Date(endDate + 'T23:59:59.999Z');
+    }
+    const rawSearch = search?.trim() || '';
+    const searchPattern = rawSearch ? escapeRegex(rawSearch) : '';
+    if (searchPattern) {
+      const matchingCustomers = await CounterSaleCustomer.find({
+        $or: [
+          { name: { $regex: searchPattern, $options: 'i' } },
+          { phone: { $regex: searchPattern, $options: 'i' } }
+        ]
+      }).select('_id').limit(100).lean();
+
+      const numericSearch = /^\d+(\.\d+)?$/.test(rawSearch)
+        ? Number(rawSearch)
+        : null;
+      matchStage.$or = [
+        { orderNumber: { $regex: searchPattern, $options: 'i' } },
+        { invoiceNumber: { $regex: searchPattern, $options: 'i' } },
+        { customerName: { $regex: searchPattern, $options: 'i' } },
+        { customerPhone: { $regex: searchPattern, $options: 'i' } },
+        { outletName: { $regex: searchPattern, $options: 'i' } },
+        { shopName: { $regex: searchPattern, $options: 'i' } },
+        { storeName: { $regex: searchPattern, $options: 'i' } },
+        { customerId: { $in: matchingCustomers.map(customer => customer._id) } },
+        {
+          $expr: {
+            $regexMatch: {
+              input: { $toString: { $ifNull: ['$totalAmount', ''] } },
+              regex: searchPattern,
+              options: 'i'
+            }
+          }
+        },
+        ...(numericSearch !== null ? [{
+          $expr: {
+            $lte: [
+              {
+                $abs: {
+                  $subtract: [
+                    { $subtract: [{ $ifNull: ['$totalAmount', 0] }, { $ifNull: ['$paidAmount', 0] }] },
+                    numericSearch
+                  ]
+                }
+              },
+              0.5
+            ]
+          }
+        }] : [])
+      ];
     }
 
     // SINGLE AGGREGATION PIPELINE - replaces 4 separate queries
@@ -1178,8 +1228,24 @@ export const getAllOrders = async (req, res) => {
         }
       },
 
-      // 7. Sort by creation date (newest first)
-      { $sort: { createdAt: -1 } },
+      // Keep unpaid/partial orders ahead of paid orders across every page.
+      {
+        $addFields: {
+          paymentSortPriority: {
+            $switch: {
+              branches: [
+                { case: { $eq: ['$effectivePaymentStatus', 'Credited'] }, then: 0 },
+                { case: { $eq: ['$effectivePaymentStatus', 'Partial'] }, then: 1 },
+                { case: { $eq: ['$effectivePaymentStatus', 'Paid'] }, then: 2 }
+              ],
+              default: 1
+            }
+          }
+        }
+      },
+
+      // 7. Sort by payment priority, then newest first
+      { $sort: { paymentSortPriority: 1, createdAt: -1 } },
 
       // 8. Apply pagination only if limit is specified
       ...( limit > 0 ? [
@@ -1229,19 +1295,24 @@ export const getAllOrders = async (req, res) => {
       }
     ];
 
-    // Count total documents matching filter (separate lightweight query)
-    const totalCount = await CounterSaleOrder.countDocuments(matchStage);
+    // Count and page data run together so pagination does not add a full extra RTT.
+    const totalCountPromise = CounterSaleOrder.countDocuments(matchStage);
 
     // Execute optimized aggregation; if it fails in production, fall back to a safe query
     let orders = [];
+    let totalCount = 0;
     try {
       const aggregateQuery = CounterSaleOrder.aggregate(aggregationPipeline);
       if (typeof aggregateQuery.option === 'function') {
         aggregateQuery.option({ maxTimeMS: 30000, allowDiskUse: true });
       }
-      orders = await aggregateQuery.exec();
+      [orders, totalCount] = await Promise.all([
+        aggregateQuery.exec(),
+        totalCountPromise
+      ]);
     } catch (aggError) {
       console.error('getAllOrders aggregation failed, using fallback query:', aggError?.message || aggError);
+      totalCount = await totalCountPromise;
 
       let fallbackQuery = CounterSaleOrder.find(matchStage)
         .populate('customerId', 'name phone customerType')

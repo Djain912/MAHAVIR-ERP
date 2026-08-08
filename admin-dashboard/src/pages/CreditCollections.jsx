@@ -5,7 +5,7 @@
  * Shows bill-level detail linking and transaction history
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { 
@@ -44,10 +44,15 @@ const CreditCollections = () => {
   const [drivers, setDrivers] = useState([]);
   const [selectedCredit, setSelectedCredit] = useState(null);
   const [showDetailsModal, setShowDetailsModal] = useState(false);
+  const creditRequestRef = useRef(0);
 
   useEffect(() => {
     fetchDrivers();
-    fetchCreditData();
+  }, []);
+
+  useEffect(() => {
+    const timer = setTimeout(fetchCreditData, 250);
+    return () => clearTimeout(timer);
   }, [filters.driverId, filters.startDate, filters.endDate]);
 
   useEffect(() => {
@@ -66,6 +71,7 @@ const CreditCollections = () => {
   };
 
   const fetchCreditData = async () => {
+    const requestId = ++creditRequestRef.current;
     try {
       setLoading(true);
       
@@ -75,17 +81,21 @@ const CreditCollections = () => {
       if (filters.endDate) params.append('endDate', filters.endDate);
       
       const response = await api.get(`/cash-collections/credit-collections?${params}`);
+      if (requestId !== creditRequestRef.current) return;
       
       if (response.data.success) {
         const data = response.data.data;
         setCreditData(data.items || []);
-        setSummary(data.summary || summary);
+        setSummary(current => data.summary || current);
       }
     } catch (error) {
+      if (requestId !== creditRequestRef.current) return;
       console.error('Error fetching credit data:', error);
       toast.error('Failed to load credit collections');
     } finally {
-      setLoading(false);
+      if (requestId === creditRequestRef.current) {
+        setLoading(false);
+      }
     }
   };
 

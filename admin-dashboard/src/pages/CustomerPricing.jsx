@@ -4,7 +4,7 @@
  * Each customer can have different rates per product
  */
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { toast } from 'react-toastify';
 import Card from '../components/Card';
 import Button from '../components/Button';
@@ -25,49 +25,66 @@ const CustomerPricing = () => {
   const [productSearch, setProductSearch] = useState('');
   const [editedPrices, setEditedPrices] = useState({}); // { productId: newRate }
   const [filter, setFilter] = useState('all'); // 'all' | 'custom' | 'default'
+  const customerRequestRef = useRef(0);
+  const productRequestRef = useRef(0);
 
   // ── Load customers ──────────────────────────────
   const loadCustomers = useCallback(async () => {
+    const requestId = ++customerRequestRef.current;
     try {
       setLoading(true);
       const res = await api.get('/customer-pricing/customers', {
         params: { search: customerSearch }
       });
+      if (requestId !== customerRequestRef.current) return;
       setCustomers(res.data?.data || []);
     } catch (error) {
+      if (requestId !== customerRequestRef.current) return;
       toast.error('Failed to load customers');
       console.error(error);
     } finally {
-      setLoading(false);
+      if (requestId === customerRequestRef.current) {
+        setLoading(false);
+      }
     }
   }, [customerSearch]);
 
   useEffect(() => {
-    loadCustomers();
+    const timer = setTimeout(loadCustomers, 300);
+    return () => clearTimeout(timer);
   }, [loadCustomers]);
 
   // ── Load products for selected customer ─────────
   const loadCustomerProducts = useCallback(async () => {
     if (!selectedCustomer) return;
+    const requestId = ++productRequestRef.current;
     try {
       setProductsLoading(true);
       const res = await api.get(`/customer-pricing/customers/${selectedCustomer._id}/products`, {
         params: { search: productSearch }
       });
+      if (requestId !== productRequestRef.current) return;
       setProducts(res.data?.data || []);
       setEditedPrices({});
     } catch (error) {
+      if (requestId !== productRequestRef.current) return;
       toast.error('Failed to load product pricing');
       console.error(error);
     } finally {
-      setProductsLoading(false);
+      if (requestId === productRequestRef.current) {
+        setProductsLoading(false);
+      }
     }
   }, [selectedCustomer, productSearch]);
 
   useEffect(() => {
     if (selectedCustomer) {
-      loadCustomerProducts();
+      const timer = setTimeout(loadCustomerProducts, 300);
+      return () => clearTimeout(timer);
     }
+    productRequestRef.current += 1;
+    setProducts([]);
+    return undefined;
   }, [selectedCustomer, loadCustomerProducts]);
 
   // ── Handle price change ──────────────────────────

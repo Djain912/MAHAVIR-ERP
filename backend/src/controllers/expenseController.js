@@ -131,7 +131,7 @@ export const getAllExpenses = async (req, res) => {
     
     const skip = (parseInt(page) - 1) * parseInt(limit);
     
-    const [expenses, total] = await Promise.all([
+    const [expenses, byCategoryAgg] = await Promise.all([
       Expense.find(filter)
         .populate('createdBy', 'name role')
         .populate('approvedBy', 'name role')
@@ -139,27 +139,19 @@ export const getAllExpenses = async (req, res) => {
         .skip(skip)
         .limit(parseInt(limit))
         .lean(),
-      Expense.countDocuments(filter)
+      Expense.aggregate([
+        { $match: filter },
+        { $group: { _id: '$category', count: { $sum: 1 }, amount: { $sum: '$amount' } } }
+      ])
     ]);
-    
-    // Calculate summary: ensure totals are computed across the full matched set (not only the paginated page)
-    // total = Expense.countDocuments(filter) (already computed)
-    // Compute totalAmount and byCategory using aggregation to include all matching documents
-    const aggMatch = { $match: filter };
 
-    const totalAmountAgg = await Expense.aggregate([
-      aggMatch,
-      { $group: { _id: null, totalAmount: { $sum: '$amount' } } }
-    ]);
-    const totalAmountAll = (totalAmountAgg[0] && totalAmountAgg[0].totalAmount) || 0;
-
-    const byCategoryAgg = await Expense.aggregate([
-      aggMatch,
-      { $group: { _id: '$category', count: { $sum: 1 }, amount: { $sum: '$amount' } } }
-    ]);
     const byCategory = {};
+    let total = 0;
+    let totalAmountAll = 0;
     byCategoryAgg.forEach(b => {
       byCategory[b._id || 'Others'] = { count: b.count, amount: b.amount };
+      total += b.count || 0;
+      totalAmountAll += b.amount || 0;
     });
 
     const summary = {

@@ -4,12 +4,9 @@
  */
 
 import PickListExtracted from '../models/PickListExtracted.js';
-import Sale from '../models/Sale.js';
 import Driver from '../models/Driver.js';
 import CounterSaleOrder from '../models/CounterSaleOrder.js';
 import CounterSale from '../models/CounterSale.js';
-import Wholesaler from '../models/Wholesaler.js';
-import Retailer from '../models/Retailer.js';
 import mongoose from 'mongoose';
 
 const escapeRegex = (value = '') => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -82,20 +79,15 @@ export const getDriverPerformanceReport = async (filters = {}) => {
       query.route = { $regex: `^${safeRoute}$`, $options: 'i' };
     }
     
-    console.log('[getDriverPerformanceReport] Query:', JSON.stringify(query));
-    
     // Get all pick lists from PickListExtracted
     const pickLists = await PickListExtracted.find(query)
+      .select('assignedDriver assignedDriverName salesMan route loadOutDate totalLoQty totalSellQty totalCollected items.sellQty items.mrp loadoutNumber pickListNumber')
       .sort({ loadOutDate: -1 })
       .lean();
     
-    console.log(`[getDriverPerformanceReport] Found ${pickLists.length} pick lists`);
-    
     // Get driver details for assigned drivers
     const driverIds = [...new Set(pickLists.map(p => p.assignedDriver).filter(Boolean))];
-    const drivers = await Driver.find({ _id: { $in: driverIds } }).select('name').lean();
-    const driverMap = {};
-    drivers.forEach(d => { driverMap[d._id.toString()] = d.name; });
+    const driversPromise = Driver.find({ _id: { $in: driverIds } }).select('name').lean();
 
     // Build counter-sale qty map by day + driver for CS ITEM column.
     const counterSaleQtyMap = new Map();
@@ -113,18 +105,25 @@ export const getDriverPerformanceReport = async (filters = {}) => {
         const maxDate = new Date(Math.max(...loadoutDates));
         maxDate.setHours(23, 59, 59, 999);
 
-        const counterSaleOrders = await CounterSaleOrder.find({
-          status: 'Approved',
-          $or: [
-            { approvedAt: { $gte: minDate, $lte: maxDate } },
-            {
-              approvedAt: null,
-              createdAt: { $gte: minDate, $lte: maxDate }
-            }
-          ]
-        })
-          .select('approvedAt createdAt assignedDriver assignedDriverName items')
-          .lean();
+        const [counterSaleOrders, counterSales] = await Promise.all([
+          CounterSaleOrder.find({
+            status: 'Approved',
+            $or: [
+              { approvedAt: { $gte: minDate, $lte: maxDate } },
+              {
+                approvedAt: null,
+                createdAt: { $gte: minDate, $lte: maxDate }
+              }
+            ]
+          })
+            .select('approvedAt createdAt assignedDriver assignedDriverName items')
+            .lean(),
+          CounterSale.find({
+            date: { $gte: minDate, $lte: maxDate }
+          })
+            .select('date recordedBy items')
+            .lean()
+        ]);
 
         for (const order of counterSaleOrders) {
           const dayKey = getDayKey(order.approvedAt || order.createdAt);
@@ -150,12 +149,6 @@ export const getDriverPerformanceReport = async (filters = {}) => {
         }
 
         // Also include legacy/current CounterSale entries recorded directly by driver.
-        const counterSales = await CounterSale.find({
-          date: { $gte: minDate, $lte: maxDate }
-        })
-          .select('date recordedBy items')
-          .lean();
-
         const counterSaleDriverIds = [
           ...new Set(
             counterSales
@@ -197,6 +190,10 @@ export const getDriverPerformanceReport = async (filters = {}) => {
         }
       }
     }
+
+    const drivers = await driversPromise;
+    const driverMap = {};
+    drivers.forEach(d => { driverMap[d._id.toString()] = d.name; });
     
     // Build performance report
     const performanceData = [];
@@ -278,8 +275,6 @@ export const getDriverPerformanceReport = async (filters = {}) => {
       totalRecords: performanceData.length
     };
     
-    console.log('[getDriverPerformanceReport] Summary:', summary);
-    
     return {
       success: true,
       data: {
@@ -299,11 +294,23 @@ export const getDriverPerformanceReport = async (filters = {}) => {
  */
 export const getAllDrivers = async () => {
   try {
-    // Get drivers from Driver master with loose role matching for legacy data.
-    let drivers = await Driver.find({ role: { $regex: '^driver$', $options: 'i' } })
-      .select('name')
-      .sort({ name: 1 })
-      .lean();
+    // Get master drivers and legacy picklist names together.
+    const [masterDrivers, picklistNameDocs] = await Promise.all([
+      Driver.find({ role: { $regex: '^driver$', $options: 'i' } })
+        .select('name')
+        .sort({ name: 1 })
+        .lean(),
+      PickListExtracted.find({
+        $or: [
+          { assignedDriverName: { $exists: true, $ne: null } },
+          { salesMan: { $exists: true, $ne: null } }
+        ]
+      })
+        .select('assignedDriverName salesMan')
+        .lean()
+    ]);
+
+    let drivers = masterDrivers;
 
     // Fallback for any legacy rows with non-standard role casing/values.
     if (drivers.length === 0) {
@@ -312,17 +319,6 @@ export const getAllDrivers = async () => {
         .sort({ name: 1 })
         .lean();
     }
-
-    // Collect names from all picklists (no approval/active constraints) so dropdown
-    // is always populated even when status flags are inconsistent in old data.
-    const picklistNameDocs = await PickListExtracted.find({
-      $or: [
-        { assignedDriverName: { $exists: true, $ne: null } },
-        { salesMan: { $exists: true, $ne: null } }
-      ]
-    })
-      .select('assignedDriverName salesMan')
-      .lean();
 
     const driverNameMap = new Map();
 

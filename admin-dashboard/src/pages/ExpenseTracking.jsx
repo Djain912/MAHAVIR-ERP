@@ -3,7 +3,7 @@
  * Daily expense entry with cash denominations
  */
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { 
   createExpense, 
   getAllExpenses, 
@@ -120,6 +120,9 @@ export default function ExpenseTracking() {
   const [drivers, setDrivers] = useState([]);
   const [availableDenoms, setAvailableDenoms] = useState(null);
   const [loadingDenoms, setLoadingDenoms] = useState(false);
+  const [expensePage, setExpensePage] = useState(1);
+  const [expensePagination, setExpensePagination] = useState({ page: 1, limit: 100, total: 0, pages: 0 });
+  const expenseRequestRef = useRef(0);
   
   const [formData, setFormData] = useState({
     category: '',
@@ -140,7 +143,11 @@ export default function ExpenseTracking() {
   });
 
   useEffect(() => {
-    fetchExpenses();
+    const timer = setTimeout(() => {
+      setExpensePage(1);
+      fetchExpenses(1);
+    }, 300);
+    return () => clearTimeout(timer);
   }, [fromDate, toDate, filterStatus, filterCategory, filterDriver, filterPaymentMode]);
 
   // Fetch drivers list on mount
@@ -182,7 +189,8 @@ export default function ExpenseTracking() {
     }
   };
 
-  const fetchExpenses = async () => {
+  const fetchExpenses = async (page = expensePage) => {
+    const requestId = ++expenseRequestRef.current;
     try {
       setLoading(true);
       const effectiveFromDate = fromDate <= toDate ? fromDate : toDate;
@@ -190,7 +198,8 @@ export default function ExpenseTracking() {
       const filters = {
         startDate: effectiveFromDate,
         endDate: effectiveToDate,
-        limit: 10000
+        page,
+        limit: 100
       };
       if (filterStatus !== 'All') filters.status = filterStatus;
       if (filterCategory !== 'All') filters.category = filterCategory;
@@ -203,7 +212,10 @@ export default function ExpenseTracking() {
       const expenseList = Array.isArray(data) ? data :
                          Array.isArray(data?.expenses) ? data.expenses :
                          Array.isArray(data?.data) ? data.data : [];
+      if (requestId !== expenseRequestRef.current) return;
       setExpenses(expenseList);
+      setExpensePage(data?.pagination?.page || page);
+      setExpensePagination(data?.pagination || { page, limit: 100, total: expenseList.length, pages: 1 });
 
       // Prefer backend summary when available for accurate totals across the full range
       if (data && data.summary) {
@@ -218,10 +230,12 @@ export default function ExpenseTracking() {
       }
     } catch (error) {
       console.error('Error fetching expenses:', error);
-      setExpenses([]);
-      setDailySummary(buildSummaryFromExpenses([]));
+      if (requestId === expenseRequestRef.current) {
+        setExpenses([]);
+        setDailySummary(buildSummaryFromExpenses([]));
+      }
     } finally {
-      setLoading(false);
+      if (requestId === expenseRequestRef.current) setLoading(false);
     }
   };
 
@@ -645,6 +659,32 @@ export default function ExpenseTracking() {
             </tbody>
           </table>
         </div>
+        {(expensePagination.pages || 0) > 1 && (
+          <div className="flex items-center justify-between gap-3 border-t border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+            <span>
+              Showing {(expensePage - 1) * (expensePagination.limit || 100) + 1}–{Math.min(expensePage * (expensePagination.limit || 100), expensePagination.total || 0)} of {expensePagination.total || 0} expenses
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => fetchExpenses(expensePage - 1)}
+                disabled={expensePage <= 1 || loading}
+                className="rounded border border-slate-200 bg-white px-3 py-1 font-semibold disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Previous
+              </button>
+              <span>Page {expensePage} of {expensePagination.pages}</span>
+              <button
+                type="button"
+                onClick={() => fetchExpenses(expensePage + 1)}
+                disabled={expensePage >= expensePagination.pages || loading}
+                className="rounded border border-slate-200 bg-white px-3 py-1 font-semibold disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Add Expense Modal */}

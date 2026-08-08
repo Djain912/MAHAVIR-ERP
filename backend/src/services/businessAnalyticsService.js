@@ -4,7 +4,6 @@
  * Provides detailed business intelligence data with date filtering
  */
 
-import mongoose from 'mongoose';
 import CashCollection from '../models/CashCollection.js';
 import DriverLoad from '../models/DriverLoad.js';
 import CounterSaleOrder from '../models/CounterSaleOrder.js';
@@ -15,7 +14,6 @@ import Product from '../models/Product.js';
 import Driver from '../models/Driver.js';
 import Retailer from '../models/Retailer.js';
 import Wholesaler from '../models/Wholesaler.js';
-import Attendance from '../models/Attendance.js';
 
 /**
  * Get comprehensive business analytics
@@ -30,9 +28,58 @@ export const getComprehensiveAnalytics = async (startDate, endDate) => {
   const end = new Date(endDate);
   end.setHours(23, 59, 59, 999);
 
-  console.log(`📊 [BusinessAnalytics] Fetching data from ${start.toISOString()} to ${end.toISOString()}`);
+  // Load each source collection once. Several analytics cards reuse the same
+  // records, so sharing these projected datasets avoids duplicate database scans.
+  const [
+    collections,
+    loads,
+    orders,
+    expenses,
+    cheques,
+    credits,
+    drivers,
+    retailers,
+    wholesalers,
+    products
+  ] = await Promise.all([
+    CashCollection.find({ collectionDate: { $gte: start, $lte: end } })
+      .select('collectionDate driverId driverName status totalCashCollected totalChequeReceived totalCreditGiven totalOnlineReceived expectedCash variance totalBillCancelAmount picklistCollection.totalCollected picklistCollection.variance counterSalesCollection.totalCollected counterSalesCollection.totalVariance')
+      .populate('driverId', 'name phone')
+      .lean(),
+    DriverLoad.find({ scheduledDate: { $gte: start, $lte: end } })
+      .select('scheduledDate driverId driverName status grandTotals totalStockValue pickListTotals counterSalesTotals')
+      .populate('driverId', 'name phone')
+      .lean(),
+    CounterSaleOrder.find({ createdAt: { $gte: start, $lte: end } })
+      .select('createdAt status totalAmount paidAmount paymentStatus customerId customerName customerType items.productId items.productName items.productCode items.quantity items.pricePerUnit')
+      .lean(),
+    Expense.find({ date: { $gte: start, $lte: end } })
+      .select('date category amount paymentMode')
+      .lean(),
+    ChequeManagement.find({ depositDate: { $gte: start, $lte: end } })
+      .select('depositDate amount status bankName source')
+      .lean(),
+    CreditManagement.aggregate([
+      {
+        $project: {
+          outstandingBalance: 1,
+          totalCreditGiven: 1,
+          totalPaymentReceived: 1,
+          creditStatus: 1,
+          partyType: 1,
+          partyName: 1,
+          creditLimit: 1,
+          lastTransaction: { $arrayElemAt: ['$transactions', -1] }
+        }
+      }
+    ]),
+    Driver.find({ active: true }).select('name phone role bottleVariance').lean(),
+    Retailer.find({ active: true }).select('totalCreditBalance').lean(),
+    Wholesaler.find({ active: true }).select('totalCreditBalance outstandingBalance').lean(),
+    Product.find({ active: true }).select('name code quantity mrp pricePerUnit').lean()
+  ]);
 
-  // Parallel data fetching for performance
+  // Build independent views in parallel from the shared source records.
   const [
     collectionStats,
     dispatchStats,
@@ -45,16 +92,16 @@ export const getComprehensiveAnalytics = async (startDate, endDate) => {
     productStats,
     dailyTrends
   ] = await Promise.all([
-    getCollectionAnalytics(start, end),
-    getDispatchAnalytics(start, end),
-    getCounterSaleAnalytics(start, end),
-    getExpenseAnalytics(start, end),
-    getChequeAnalytics(start, end),
-    getCreditAnalytics(start, end),
-    getDriverPerformanceAnalytics(start, end),
-    getCustomerAnalytics(start, end),
-    getProductAnalytics(start, end),
-    getDailyTrends(start, end)
+    getCollectionAnalytics(start, end, collections),
+    getDispatchAnalytics(start, end, loads),
+    getCounterSaleAnalytics(start, end, orders),
+    getExpenseAnalytics(start, end, expenses),
+    getChequeAnalytics(start, end, cheques),
+    getCreditAnalytics(start, end, credits),
+    getDriverPerformanceAnalytics(start, end, { drivers, collections, loads }),
+    getCustomerAnalytics(start, end, { retailers, wholesalers, orders }),
+    getProductAnalytics(start, end, { products, orders }),
+    getDailyTrends(start, end, { collections, expenses, orders })
   ]);
 
   // Calculate summary KPIs
@@ -80,11 +127,11 @@ export const getComprehensiveAnalytics = async (startDate, endDate) => {
 /**
  * Cash Collection Analytics
  */
-const getCollectionAnalytics = async (start, end) => {
-  const collections = await CashCollection.find({
+const getCollectionAnalytics = async (start, end, preloadedCollections = null) => {
+  const collections = preloadedCollections || await CashCollection.find({
     collectionDate: { $gte: start, $lte: end }
   })
-    .select('collectionDate driverId status totalCashCollected totalChequeReceived totalCreditGiven totalOnlineReceived expectedCash variance totalBillCancelAmount picklistCollection.totalCollected picklistCollection.variance counterSalesCollection.totalCollected counterSalesCollection.variance')
+    .select('collectionDate driverId status totalCashCollected totalChequeReceived totalCreditGiven totalOnlineReceived expectedCash variance totalBillCancelAmount picklistCollection.totalCollected picklistCollection.variance counterSalesCollection.totalCollected counterSalesCollection.totalVariance')
     .populate('driverId', 'name phone')
     .lean();
 
@@ -190,8 +237,8 @@ const getCollectionAnalytics = async (start, end) => {
 /**
  * Dispatch/Driver Load Analytics
  */
-const getDispatchAnalytics = async (start, end) => {
-  const loads = await DriverLoad.find({
+const getDispatchAnalytics = async (start, end, preloadedLoads = null) => {
+  const loads = preloadedLoads || await DriverLoad.find({
     scheduledDate: { $gte: start, $lte: end }
   }).populate('driverId', 'name phone').lean();
 
@@ -248,8 +295,8 @@ const getDispatchAnalytics = async (start, end) => {
 /**
  * Counter Sale Analytics
  */
-const getCounterSaleAnalytics = async (start, end) => {
-  const orders = await CounterSaleOrder.find({
+const getCounterSaleAnalytics = async (start, end, preloadedOrders = null) => {
+  const orders = preloadedOrders || await CounterSaleOrder.find({
     createdAt: { $gte: start, $lte: end }
   }).lean();
 
@@ -320,8 +367,8 @@ const getCounterSaleAnalytics = async (start, end) => {
 /**
  * Expense Analytics
  */
-const getExpenseAnalytics = async (start, end) => {
-  const expenses = await Expense.find({
+const getExpenseAnalytics = async (start, end, preloadedExpenses = null) => {
+  const expenses = preloadedExpenses || await Expense.find({
     date: { $gte: start, $lte: end }
   }).lean();
 
@@ -372,8 +419,8 @@ const getExpenseAnalytics = async (start, end) => {
 /**
  * Cheque Analytics
  */
-const getChequeAnalytics = async (start, end) => {
-  const cheques = await ChequeManagement.find({
+const getChequeAnalytics = async (start, end, preloadedCheques = null) => {
+  const cheques = preloadedCheques || await ChequeManagement.find({
     depositDate: { $gte: start, $lte: end }
   }).lean();
 
@@ -438,8 +485,8 @@ const getChequeAnalytics = async (start, end) => {
 /**
  * Credit Analytics
  */
-const getCreditAnalytics = async (start, end) => {
-  const credits = await CreditManagement.find({})
+const getCreditAnalytics = async (start, end, preloadedCredits = null) => {
+  const credits = preloadedCredits || await CreditManagement.find({})
     .select('outstandingBalance totalCreditGiven totalPaymentReceived creditStatus partyType partyName transactions')
     .lean();
 
@@ -467,8 +514,10 @@ const getCreditAnalytics = async (start, end) => {
     byPartyType[partyType] = (byPartyType[partyType] || 0) + outstanding;
 
     // Aging (based on last transaction date)
-    if (credit.transactions && credit.transactions.length > 0 && outstanding > 0) {
-      const lastTxn = credit.transactions[credit.transactions.length - 1];
+    const lastTxn = credit.lastTransaction || (
+      credit.transactions?.length ? credit.transactions[credit.transactions.length - 1] : null
+    );
+    if (lastTxn && outstanding > 0) {
       const daysSinceTxn = Math.floor((now - new Date(lastTxn.date)) / (1000 * 60 * 60 * 24));
       
       if (daysSinceTxn <= 30) agingBuckets['0-30'] += outstanding;
@@ -504,18 +553,15 @@ const getCreditAnalytics = async (start, end) => {
 /**
  * Driver Performance Analytics
  */
-const getDriverPerformanceAnalytics = async (start, end) => {
-  const drivers = await Driver.find({ active: true }).lean();
-  
-  // Get collections for each driver
-  const collections = await CashCollection.find({
-    collectionDate: { $gte: start, $lte: end }
-  }).lean();
-
-  // Get loads for each driver
-  const loads = await DriverLoad.find({
-    scheduledDate: { $gte: start, $lte: end }
-  }).lean();
+const getDriverPerformanceAnalytics = async (start, end, preloaded = {}) => {
+  let { drivers, collections, loads } = preloaded;
+  if (!drivers || !collections || !loads) {
+    [drivers, collections, loads] = await Promise.all([
+      Driver.find({ active: true }).lean(),
+      CashCollection.find({ collectionDate: { $gte: start, $lte: end } }).lean(),
+      DriverLoad.find({ scheduledDate: { $gte: start, $lte: end } }).lean()
+    ]);
+  }
 
   const driverStats = {};
 
@@ -538,7 +584,7 @@ const getDriverPerformanceAnalytics = async (start, end) => {
 
   // Aggregate collections
   collections.forEach(c => {
-    const driverId = c.driverId?.toString();
+    const driverId = (c.driverId?._id || c.driverId)?.toString();
     if (driverStats[driverId]) {
       driverStats[driverId].totalCollected += (c.totalCashCollected || 0) + (c.totalChequeReceived || 0);
       driverStats[driverId].totalExpected += c.expectedCash || 0;
@@ -549,7 +595,7 @@ const getDriverPerformanceAnalytics = async (start, end) => {
 
   // Aggregate loads
   loads.forEach(load => {
-    const driverId = load.driverId?.toString();
+    const driverId = (load.driverId?._id || load.driverId)?.toString();
     if (driverStats[driverId]) {
       driverStats[driverId].loads++;
     }
@@ -569,16 +615,15 @@ const getDriverPerformanceAnalytics = async (start, end) => {
 /**
  * Customer Analytics
  */
-const getCustomerAnalytics = async (start, end) => {
-  const [retailers, wholesalers] = await Promise.all([
-    Retailer.find({ active: true }).lean(),
-    Wholesaler.find({ active: true }).lean()
-  ]);
-
-  // Get counter sale orders for customer analysis
-  const orders = await CounterSaleOrder.find({
-    createdAt: { $gte: start, $lte: end }
-  }).lean();
+const getCustomerAnalytics = async (start, end, preloaded = {}) => {
+  let { retailers, wholesalers, orders } = preloaded;
+  if (!retailers || !wholesalers || !orders) {
+    [retailers, wholesalers, orders] = await Promise.all([
+      Retailer.find({ active: true }).lean(),
+      Wholesaler.find({ active: true }).lean(),
+      CounterSaleOrder.find({ createdAt: { $gte: start, $lte: end } }).lean()
+    ]);
+  }
 
   const customerPurchases = {};
 
@@ -617,18 +662,19 @@ const getCustomerAnalytics = async (start, end) => {
 /**
  * Product Analytics
  */
-const getProductAnalytics = async (start, end) => {
-  const products = await Product.find({ active: true }).lean();
-
-  // Get sales from counter orders
-  const orders = await CounterSaleOrder.find({
-    createdAt: { $gte: start, $lte: end },
-    status: 'Approved'
-  }).lean();
+const getProductAnalytics = async (start, end, preloaded = {}) => {
+  let { products, orders } = preloaded;
+  if (!products || !orders) {
+    [products, orders] = await Promise.all([
+      Product.find({ active: true }).lean(),
+      CounterSaleOrder.find({ createdAt: { $gte: start, $lte: end } }).lean()
+    ]);
+  }
+  const approvedOrders = orders.filter(order => order.status === 'Approved');
 
   const productSales = {};
 
-  orders.forEach(order => {
+  approvedOrders.forEach(order => {
     if (order.items) {
       order.items.forEach(item => {
         const productId = item.productId?.toString() || 'unknown';
@@ -676,18 +722,15 @@ const getProductAnalytics = async (start, end) => {
 /**
  * Daily Trends
  */
-const getDailyTrends = async (start, end) => {
-  const collections = await CashCollection.find({
-    collectionDate: { $gte: start, $lte: end }
-  }).lean();
-
-  const expenses = await Expense.find({
-    date: { $gte: start, $lte: end }
-  }).lean();
-
-  const orders = await CounterSaleOrder.find({
-    createdAt: { $gte: start, $lte: end }
-  }).lean();
+const getDailyTrends = async (start, end, preloaded = {}) => {
+  let { collections, expenses, orders } = preloaded;
+  if (!collections || !expenses || !orders) {
+    [collections, expenses, orders] = await Promise.all([
+      CashCollection.find({ collectionDate: { $gte: start, $lte: end } }).lean(),
+      Expense.find({ date: { $gte: start, $lte: end } }).lean(),
+      CounterSaleOrder.find({ createdAt: { $gte: start, $lte: end } }).lean()
+    ]);
+  }
 
   const dailyData = {};
 

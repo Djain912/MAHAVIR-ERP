@@ -14,6 +14,8 @@ export default function DriverCollectionsManagement() {
   const [collections, setCollections] = useState([]);
   const [filteredCollections, setFilteredCollections] = useState([]);
   const [retailers, setRetailers] = useState([]);
+  const [collectionPage, setCollectionPage] = useState(1);
+  const [pagination, setPagination] = useState({ page: 1, limit: 100, total: 0, pages: 0 });
   const [loading, setLoading] = useState(true);
   const [filters, setFilters] = useState({
     driverId: '',
@@ -57,15 +59,11 @@ export default function DriverCollectionsManagement() {
 
   const [appliedFilters, setAppliedFilters] = useState(filters);
 
-  useEffect(() => {
-    loadCollections(appliedFilters);
-    loadRetailers();
-  }, []);
-
   // Re-fetch from server when date range changes
   useEffect(() => {
-    loadCollections(appliedFilters);
-  }, [appliedFilters.startDate, appliedFilters.endDate]);
+    setCollectionPage(1);
+    loadCollections(appliedFilters, 1);
+  }, [appliedFilters]);
 
   useEffect(() => {
     applyFilters();
@@ -73,6 +71,7 @@ export default function DriverCollectionsManagement() {
 
   const handleApplyFilters = (e) => {
     if (e) e.preventDefault();
+    setCollectionPage(1);
     setAppliedFilters(filters);
   };
 
@@ -82,12 +81,14 @@ export default function DriverCollectionsManagement() {
     setAppliedFilters(cleared);
   };
 
-  const loadCollections = async (activeFilters = appliedFilters) => {
+  const loadCollections = async (activeFilters = appliedFilters, page = collectionPage) => {
     try {
       setLoading(true);
       const response = await getCashCollections({
-        page: 1,
+        page,
         limit: 100,
+        driverId: activeFilters.driverId,
+        status: activeFilters.status,
         startDate: activeFilters.startDate || defaultDate,
         endDate: activeFilters.endDate || defaultDate
       });
@@ -141,8 +142,9 @@ export default function DriverCollectionsManagement() {
           return true;
         });
         
-        console.log(`✅ Filtered: ${response.data?.length || 0} total -> ${driverCollections.length} driver collections (excluded counter sale & credit payment collections)`);
         setCollections(driverCollections);
+        setCollectionPage(response.pagination?.page || page);
+        setPagination(response.pagination || { page, limit: 100, total: driverCollections.length, pages: 1 });
       }
     } catch (error) {
       console.error('Error loading collections:', error);
@@ -200,6 +202,7 @@ export default function DriverCollectionsManagement() {
   };
 
   const handleAddCheque = (collection) => {
+    if (retailers.length === 0) loadRetailers();
     setSelectedCollection(collection);
     setChequeForm({
       chequeNumber: '',
@@ -212,6 +215,7 @@ export default function DriverCollectionsManagement() {
   };
 
   const handleAddCredit = (collection) => {
+    if (retailers.length === 0) loadRetailers();
     setSelectedCollection(collection);
     setCreditForm({
       creditAmount: collection.totalCreditGiven || '',
@@ -707,6 +711,32 @@ export default function DriverCollectionsManagement() {
               </tbody>
             </table>
           </div>
+          {(pagination.pages || 0) > 1 && (
+            <div className="flex items-center justify-between gap-3 border-t border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+              <span>
+                Showing {(collectionPage - 1) * (pagination.limit || 100) + 1}–{Math.min(collectionPage * (pagination.limit || 100), pagination.total || 0)} of {pagination.total || 0} collections
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => loadCollections(appliedFilters, collectionPage - 1)}
+                  disabled={collectionPage <= 1 || loading}
+                  className="rounded border border-slate-200 bg-white px-3 py-1 font-semibold disabled:opacity-40"
+                >
+                  Previous
+                </button>
+                <span>Page {collectionPage} of {pagination.pages}</span>
+                <button
+                  type="button"
+                  onClick={() => loadCollections(appliedFilters, collectionPage + 1)}
+                  disabled={collectionPage >= pagination.pages || loading}
+                  className="rounded border border-slate-200 bg-white px-3 py-1 font-semibold disabled:opacity-40"
+                >
+                  Next
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Cheque Modal */}

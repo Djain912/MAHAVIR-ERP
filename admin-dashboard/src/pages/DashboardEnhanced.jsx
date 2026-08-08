@@ -4,7 +4,7 @@
  * Shows: Revenue, Profit/Loss, Cash Flow, Credit, Expenses, Stock Value
  */
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { 
   FaBox, FaTruck, FaUsers, FaStore, FaChartLine, FaDollarSign, 
   FaMoneyBillWave, FaCalendarAlt, FaFileInvoice, FaWarehouse,
@@ -36,6 +36,7 @@ const DashboardEnhanced = () => {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [lastUpdated, setLastUpdated] = useState(new Date());
+  const lastFetchAtRef = useRef(0);
   
   // Date filters
   const today = new Date().toISOString().split('T')[0];
@@ -293,6 +294,7 @@ const DashboardEnhanced = () => {
         todayDispatches: []
       });
 
+      lastFetchAtRef.current = Date.now();
       setLastUpdated(new Date());
     } catch (error) {
       console.error('Dashboard fetch error:', error);
@@ -305,10 +307,28 @@ const DashboardEnhanced = () => {
 
   useEffect(() => {
     fetchDashboardData();
-    
-    // Auto-refresh every 5 minutes
-    const interval = setInterval(fetchDashboardData, 5 * 60 * 1000);
-    return () => clearInterval(interval);
+
+    const refreshInterval = 5 * 60 * 1000;
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === 'visible') {
+        fetchDashboardData();
+      }
+    };
+    const handleVisibilityChange = () => {
+      if (
+        document.visibilityState === 'visible' &&
+        Date.now() - lastFetchAtRef.current >= refreshInterval
+      ) {
+        fetchDashboardData();
+      }
+    };
+
+    const interval = setInterval(refreshWhenVisible, refreshInterval);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
   }, [fetchDashboardData]);
 
   // Helper functions for chart data generation

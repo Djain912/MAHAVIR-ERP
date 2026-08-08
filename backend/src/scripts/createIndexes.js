@@ -61,6 +61,11 @@ const indexDefinitions = {
       options: { name: 'idx_segregation_date', background: true },
       reason: 'Filter by segregation status with date sort'
     },
+    {
+      fields: { segregationStatus: 1, driverId: 1, collectionDate: -1 },
+      options: { name: 'idx_segregation_driver_date', background: true },
+      reason: 'Driver monthly and cumulative settlement reports'
+    },
     // NEW: Covering index for list views (includes commonly selected fields)
     {
       fields: { collectionDate: -1, driverId: 1, status: 1, totalCashCollected: 1 },
@@ -131,6 +136,11 @@ const indexDefinitions = {
       fields: { status: 1, createdAt: -1 }, 
       options: { name: 'idx_status_date', background: true },
       reason: 'Pending orders listing'
+    },
+    {
+      fields: { status: 1, approvedAt: -1 },
+      options: { name: 'idx_status_approved_date', background: true },
+      reason: 'Approved counter-sale analytics by date'
     },
     { 
       fields: { paymentStatus: 1, status: 1 }, 

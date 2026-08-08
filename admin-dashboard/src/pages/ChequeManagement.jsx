@@ -3,7 +3,7 @@
  * Manage all cheques with filters, bulk updates, and PDF reports
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import * as XLSX from 'xlsx';
 import Card from '../components/Card';
 import Button from '../components/Button';
@@ -24,6 +24,7 @@ const ChequeManagement = () => {
   const [drivers, setDrivers] = useState([]);
   const [retailers, setRetailers] = useState([]);
   const [pagination, setPagination] = useState({});
+  const chequeRequestRef = useRef(0);
   
   // View mode: 'list' (default), 'daywise', 'bounced'
   const [viewMode, setViewMode] = useState('list');
@@ -60,7 +61,7 @@ const ChequeManagement = () => {
     amountMin: '',
     amountMax: '',
     page: 1,
-    limit: 10000
+    limit: 100
   });
   const [appliedFilters, setAppliedFilters] = useState(filters);
 
@@ -159,14 +160,15 @@ const ChequeManagement = () => {
   useEffect(() => {
     loadDrivers();
     loadRetailers();
-    // Load bounced cheques in background for faster tab switch
-    loadBouncedCheques();
   }, []);
 
   useEffect(() => {
     loadCheques(appliedFilters);
-    loadSummary(appliedFilters);
   }, [appliedFilters]);
+
+  useEffect(() => {
+    loadSummary(appliedFilters);
+  }, [appliedFilters.startDate, appliedFilters.endDate]);
 
   const handleApplyFilters = (e) => {
     if (e) e.preventDefault();
@@ -192,7 +194,7 @@ const ChequeManagement = () => {
       amountMin: '',
       amountMax: '',
       page: 1,
-      limit: 10000
+      limit: 100
     };
     setFilters(cleared);
     setAppliedFilters(cleared);
@@ -287,16 +289,12 @@ const ChequeManagement = () => {
   };
 
   const loadCheques = async (activeFilters = appliedFilters) => {
+    const requestId = ++chequeRequestRef.current;
     try {
       setLoading(true);
       const data = await chequeService.getAllCheques({ ...activeFilters, excludeBounced: 'true', sortBy: 'createdAt', sortOrder: 'desc' });
-      
-      console.log('=== CHEQUE DEBUG ===');
-      console.log('API Response:', data);
-      console.log('Has cheques property?', data && data.cheques);
-      console.log('Is array?', Array.isArray(data));
-      console.log('Cheques count:', data?.cheques?.length || 0);
-      console.log('==================');
+
+      if (requestId !== chequeRequestRef.current) return;
       
       // Handle response structure
       if (data && data.cheques) {
@@ -312,13 +310,16 @@ const ChequeManagement = () => {
         setPagination({ total: 0, page: 1, pages: 1 });
       }
     } catch (error) {
+      if (requestId !== chequeRequestRef.current) return;
       console.error('Error loading cheques:', error);
       setCheques([]);
       setPagination({ total: 0, page: 1, pages: 1 });
       alert('Failed to load cheques: ' + (error.message || 'Unknown error'));
     } finally {
-      setLoading(false);
-      setHasLoadedOnce(true);
+      if (requestId === chequeRequestRef.current) {
+        setLoading(false);
+        setHasLoadedOnce(true);
+      }
     }
   };
 
@@ -349,6 +350,15 @@ const ChequeManagement = () => {
       [field]: value,
       page: 1 // Reset to first page on filter change
     }));
+    setSelectedCheques(new Set());
+    setSelectAll(false);
+  };
+
+  const handlePageChange = (page) => {
+    if (page < 1 || page > (pagination.pages || 1) || page === pagination.page) return;
+    const nextFilters = { ...appliedFilters, page };
+    setFilters(prev => ({ ...prev, page }));
+    setAppliedFilters(nextFilters);
     setSelectedCheques(new Set());
     setSelectAll(false);
   };
@@ -1410,8 +1420,32 @@ const ChequeManagement = () => {
             </tbody>
           </table>
         </div>
-
-
+        {(pagination.pages || 0) > 1 && (
+          <div className="flex items-center justify-between gap-3 border-t border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+            <span>
+              Showing {((pagination.page || 1) - 1) * (pagination.limit || appliedFilters.limit || 100) + 1}–{Math.min((pagination.page || 1) * (pagination.limit || appliedFilters.limit || 100), pagination.total || 0)} of {pagination.total || 0} cheques
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => handlePageChange((pagination.page || 1) - 1)}
+                disabled={(pagination.page || 1) <= 1}
+                className="rounded border border-slate-200 bg-white px-3 py-1 font-semibold disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Previous
+              </button>
+              <span>Page {pagination.page || 1} of {pagination.pages}</span>
+              <button
+                type="button"
+                onClick={() => handlePageChange((pagination.page || 1) + 1)}
+                disabled={(pagination.page || 1) >= pagination.pages}
+                className="rounded border border-slate-200 bg-white px-3 py-1 font-semibold disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        )}
         </div>
       )}
 

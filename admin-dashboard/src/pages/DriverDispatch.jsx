@@ -52,9 +52,18 @@ const DriverDispatch = () => {
   const [productSearchTerm, setProductSearchTerm] = useState('');
   const [showProductDropdown, setShowProductDropdown] = useState(false);
   const productDropdownRef = useRef(null);
+  const dispatchRequestRef = useRef(0);
 
   useEffect(() => {
-    fetchData();
+    fetchReferenceData();
+  }, []);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      fetchDispatches();
+    }, 200);
+
+    return () => clearTimeout(timer);
   }, [filterStatus, filterDriver]);
 
   // Handle clicks outside product dropdown
@@ -71,67 +80,75 @@ const DriverDispatch = () => {
     };
   }, []);
 
-  const fetchData = async () => {
+  const normalizeArray = (payload) => (
+    Array.isArray(payload) ? payload : (Array.isArray(payload?.data) ? payload.data : [])
+  );
+
+  const calculateStats = (dispatchesArray) => {
+    const today = new Date().toISOString().split('T')[0];
+    setStats({
+      totalDispatches: dispatchesArray.length,
+      activeDispatches: dispatchesArray.filter(d => d.status === 'Active').length,
+      completedToday: dispatchesArray.filter(d =>
+        d.status === 'Completed' &&
+        new Date(d.date).toISOString().split('T')[0] === today
+      ).length,
+      totalStockValue: dispatchesArray
+        .filter(d => d.status === 'Active')
+        .reduce((sum, d) => sum + (d.totalStockValue || 0), 0)
+    });
+  };
+
+  const fetchDispatches = async () => {
+    const requestId = ++dispatchRequestRef.current;
     try {
       setLoading(true);
-      
-      // Fetch dispatches with filters
       const filters = {};
       if (filterStatus) filters.status = filterStatus;
       if (filterDriver) filters.driverId = filterDriver;
-      
-      const [dispatchesData, driversData, productsData, stockData] = await Promise.all([
-        getAllDispatches(filters),
+      const dispatchesData = await getAllDispatches(filters);
+      if (requestId !== dispatchRequestRef.current) return;
+
+      const dispatchesArray = normalizeArray(dispatchesData);
+      setDispatches(dispatchesArray);
+      calculateStats(dispatchesArray);
+    } catch (error) {
+      if (requestId !== dispatchRequestRef.current) return;
+      console.error('Error fetching data:', error);
+      toast.error('Failed to load dispatch data');
+      setDispatches([]);
+      calculateStats([]);
+    } finally {
+      if (requestId === dispatchRequestRef.current) {
+        setLoading(false);
+      }
+    }
+  };
+
+  const fetchReferenceData = async () => {
+    try {
+      const [driversData, productsData, stockData] = await Promise.all([
         getAllDrivers({ role: 'Driver', active: true }),
-        // Request all products (not only active) so the dropdown shows everything like StockIntake
+        // Keep inactive products visible here, matching the stock-intake workflow.
         getAllProducts(false),
         getStockSummary()
       ]);
 
-      console.log('Raw driversData:', driversData);
-      console.log('Drivers array:', driversData.data || driversData);
-
-      // Ensure all data is arrays
-      const dispatchesArray = Array.isArray(dispatchesData) ? dispatchesData : (Array.isArray(dispatchesData?.data) ? dispatchesData.data : []);
-      const driversArray = Array.isArray(driversData) ? driversData : (Array.isArray(driversData?.data) ? driversData.data : []);
-      const productsArray = Array.isArray(productsData) ? productsData : (Array.isArray(productsData?.data) ? productsData.data : []);
-      const stockArray = Array.isArray(stockData) ? stockData : (Array.isArray(stockData?.data) ? stockData.data : []);
-
-  setDispatches(dispatchesArray);
-  setDrivers(driversArray);
-  console.log('[Products] Fetched for DriverDispatch:', productsArray);
-  console.log('[Products] Count:', productsArray.length);
-  setProducts(productsArray);
-      setStockSummary(stockArray);
-
-      // Calculate stats
-      const totalDispatches = dispatchesArray.length;
-      const activeDispatches = dispatchesArray.filter(d => d.status === 'Active').length;
-      const today = new Date().toISOString().split('T')[0];
-      const completedToday = dispatchesArray.filter(d => 
-        d.status === 'Completed' && 
-        new Date(d.date).toISOString().split('T')[0] === today
-      ).length;
-      const totalStockValue = dispatchesArray
-        .filter(d => d.status === 'Active')
-        .reduce((sum, d) => sum + (d.totalStockValue || 0), 0);
-
-      setStats({
-        totalDispatches,
-        activeDispatches,
-        completedToday,
-        totalStockValue
-      });
-
+      setDrivers(normalizeArray(driversData));
+      setProducts(normalizeArray(productsData));
+      setStockSummary(normalizeArray(stockData));
     } catch (error) {
-      console.error('Error fetching data:', error);
-      toast.error('Failed to load dispatch data');
-      setDispatches([]);
-      setDrivers([]);
-      setProducts([]);
-      setStockSummary([]);
-    } finally {
-      setLoading(false);
+      console.error('Error fetching dispatch reference data:', error);
+      toast.error('Failed to load drivers, products, or stock');
+    }
+  };
+
+  const fetchStockData = async () => {
+    try {
+      const stockData = await getStockSummary();
+      setStockSummary(normalizeArray(stockData));
+    } catch (error) {
+      console.error('Error refreshing stock data:', error);
     }
   };
 
@@ -236,7 +253,7 @@ const DriverDispatch = () => {
       toast.success('Dispatch created successfully!');
       setShowCreateModal(false);
       resetForm();
-      fetchData();
+      await Promise.all([fetchDispatches(), fetchStockData()]);
       
     } catch (error) {
       console.error('Error creating dispatch:', error);
@@ -279,7 +296,7 @@ const DriverDispatch = () => {
       setLoading(true);
       await updateDispatchStatus(dispatchId, newStatus);
       toast.success(`Dispatch ${newStatus.toLowerCase()} successfully!`);
-      fetchData();
+      await Promise.all([fetchDispatches(), fetchStockData()]);
       setShowDetailsModal(false);
     } catch (error) {
       console.error('Error updating dispatch status:', error);

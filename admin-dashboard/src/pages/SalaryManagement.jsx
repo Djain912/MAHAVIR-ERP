@@ -140,7 +140,7 @@ const SalaryManagement = () => {
   useEffect(() => {
     loadSalaries();
     loadLedgerData();
-  }, [activeTab, month, year]);
+  }, [month, year]);
 
   // Keep employee profile modal in sync when salaryData refreshes (e.g. attendance changes)
   useEffect(() => {
@@ -154,11 +154,13 @@ const SalaryManagement = () => {
     const refetchProfileData = async () => {
       if (!empId) return;
       try {
-        const summary = await getEmployeeSalarySummary(empId, year);
+        const [summary, allAdv] = await Promise.all([
+          getEmployeeSalarySummary(empId, year),
+          getAllAdvances({ employeeId: empId })
+        ]);
         if (summary && summary.monthlyBreakdown) {
           setProfileSlipsHistory(summary.monthlyBreakdown);
         }
-        const allAdv = await getAllAdvances({ employeeId: empId });
         setEmployeeAdvances(Array.isArray(allAdv) ? allAdv : []);
       } catch (err) {
         console.error('Failed to refresh profile slips/advances:', err);
@@ -166,23 +168,6 @@ const SalaryManagement = () => {
     };
     refetchProfileData();
   }, [salaryData]);
-
-  const profileEmpId = employeeProfileModal ? (employeeProfileModal.employeeId || employeeProfileModal._id) : null;
-  useEffect(() => {
-    if (!profileEmpId) {
-      setEmployeeAdvances([]);
-      return;
-    }
-    const fetchAdvances = async () => {
-      try {
-        const allAdv = await getAllAdvances({ employeeId: profileEmpId });
-        setEmployeeAdvances(Array.isArray(allAdv) ? allAdv : []);
-      } catch (err) {
-        console.error("Failed to fetch employee advances:", err);
-      }
-    };
-    fetchAdvances();
-  }, [profileEmpId, month, year]);
 
   // Filter and sort employees
   const filteredEmployees = useMemo(() => {
@@ -334,10 +319,11 @@ const SalaryManagement = () => {
     setProfileSlipsHistory([]);
     const empId = emp.employeeId || emp._id;
     try {
-      const allAdv = await getAllAdvances({ employeeId: empId });
+      const [allAdv, summary] = await Promise.all([
+        getAllAdvances({ employeeId: empId }),
+        getEmployeeSalarySummary(empId, year)
+      ]);
       setEmployeeAdvances(Array.isArray(allAdv) ? allAdv : []);
-
-      const summary = await getEmployeeSalarySummary(empId, year);
       if (summary && summary.monthlyBreakdown) {
         setProfileSlipsHistory(summary.monthlyBreakdown);
       }
@@ -692,7 +678,7 @@ const SalaryManagement = () => {
             <FaRupeeSign className="inline mr-1" /> Salary
           </button>
           {/*
-          <button onClick={() => { setActiveTab('advances'); loadLedgerData(); }}
+          <button onClick={() => setActiveTab('advances')}
             className={`px-3 py-1.5 text-xs font-bold border transition-colors rounded-lg ${activeTab === 'advances' ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'}`}>
             <FaUsers className="inline mr-1" /> Settlement
           </button>

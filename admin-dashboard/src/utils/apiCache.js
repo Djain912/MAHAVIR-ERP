@@ -15,6 +15,7 @@
 
 // In-memory cache store
 const cache = new Map();
+const MAX_CACHE_ENTRIES = 150;
 
 // Default TTL values in seconds
 const TTL = {
@@ -51,9 +52,10 @@ export const getFromCache = (url, params = {}) => {
   const entry = cache.get(key);
   
   if (isValid(entry)) {
-    console.log(`🔵 API Cache HIT: ${key}`);
     return entry.data;
   }
+
+  if (entry) cache.delete(key);
   
   return null;
 };
@@ -63,12 +65,14 @@ export const getFromCache = (url, params = {}) => {
  */
 export const setInCache = (url, params = {}, data, ttlSeconds = TTL.MEDIUM) => {
   const key = generateKey(url, params);
+  if (!cache.has(key) && cache.size >= MAX_CACHE_ENTRIES) {
+    cache.delete(cache.keys().next().value);
+  }
   cache.set(key, {
     data,
     expiry: Date.now() + (ttlSeconds * 1000),
     timestamp: Date.now(),
   });
-  console.log(`🟢 API Cache SET: ${key} (TTL: ${ttlSeconds}s)`);
 };
 
 /**
@@ -114,7 +118,7 @@ export const invalidateCache = (prefix) => {
     }
   }
   
-  console.log(`🔴 API Cache INVALIDATED: ${prefix} (${invalidated} entries)`);
+  return invalidated;
 };
 
 /**
@@ -122,7 +126,6 @@ export const invalidateCache = (prefix) => {
  */
 export const clearCache = () => {
   cache.clear();
-  console.log('🔴 API Cache CLEARED');
 };
 
 /**
@@ -159,8 +162,6 @@ export const preloadCache = async (api) => {
     { url: '/products', ttl: TTL.VERY_LONG },
   ];
   
-  console.log('🚀 Preloading API cache...');
-  
   for (const route of preloadRoutes) {
     try {
       const response = await api.get(`/api${route.url}`);
@@ -170,7 +171,6 @@ export const preloadCache = async (api) => {
     }
   }
   
-  console.log('✅ API cache preloaded');
 };
 
 // Export TTL constants for easy use

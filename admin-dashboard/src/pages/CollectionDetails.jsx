@@ -115,6 +115,7 @@ const CollectionDetails = () => {
   const [productSearchTerm, setProductSearchTerm] = useState('');
   const [showProductDropdown, setShowProductDropdown] = useState(null); // 'picklist' or 'counter'
   const [filteredProducts, setFilteredProducts] = useState([]);
+  const productsLoadRef = useRef(null);
   
   // Shop search
   const [shops, setShops] = useState([]);
@@ -123,6 +124,7 @@ const CollectionDetails = () => {
   const [filteredShops, setFilteredShops] = useState([]);
   const [selectedShopIndex, setSelectedShopIndex] = useState(0);
   const shopDropdownRef = useRef(null);
+  const shopsLoadRef = useRef(null);
 
   // Prevent mouse-wheel from changing focused number inputs inside modals.
   const preventNumberInputScroll = useCallback((e) => {
@@ -274,8 +276,9 @@ const CollectionDetails = () => {
   const [showCounterSaleBillDropdown, setShowCounterSaleBillDropdown] = useState(false);
   const [selectedCounterSaleBill, setSelectedCounterSaleBill] = useState(null);
   const [selectedCounterSaleBillIndex, setSelectedCounterSaleBillIndex] = useState(0);
-  const [allCounterSaleOrders, setAllCounterSaleOrders] = useState([]);
-  const [counterSaleOrdersLoaded, setCounterSaleOrdersLoaded] = useState(false);
+  const counterSaleSearchTimerRef = useRef(null);
+  const counterSaleSearchRequestRef = useRef(0);
+  useEffect(() => () => clearTimeout(counterSaleSearchTimerRef.current), []);
   // Toggle for Counter Sale Bill search in Credit Received / Bounce Received
   const [useCounterSaleBillSearch, setUseCounterSaleBillSearch] = useState(false);
 
@@ -512,17 +515,23 @@ const CollectionDetails = () => {
     // Reset the guard when collection changes so auto-save waits for fresh data load
     initialLoadCompleteRef.current = false;
     fetchCollectionDetails();
-    fetchShops();
-    fetchProducts();
   }, [collectionId]);
   
   // Fetch all products for bill cancel item search
   const fetchProducts = async () => {
+    if (allProducts.length > 0) return allProducts;
+    if (productsLoadRef.current) return productsLoadRef.current;
+
+    productsLoadRef.current = getAllProducts(true);
     try {
-      const products = await getAllProducts(true);
+      const products = await productsLoadRef.current;
       setAllProducts(Array.isArray(products) ? products : []);
+      return products;
     } catch (error) {
       console.error('Failed to fetch products:', error);
+      return [];
+    } finally {
+      productsLoadRef.current = null;
     }
   };
   
@@ -671,7 +680,6 @@ const CollectionDetails = () => {
         const result = await saveBifurcationDraft(collectionId, draftData);
         if (result.success) {
           setLastAutoSave(new Date());
-          console.log('[ServerDraft] Auto-saved to server at', new Date().toLocaleTimeString());
           // Also save to localStorage as fallback
           try {
             localStorage.setItem(`bifurcation-draft-${collectionId}`, JSON.stringify({ ...draftData, savedAt: new Date().toISOString() }));
@@ -690,7 +698,6 @@ const CollectionDetails = () => {
           await deleteBifurcationDraft(collectionId);
           localStorage.removeItem(`bifurcation-draft-${collectionId}`);
           setLastAutoSave(null);
-          console.log('[ServerDraft] All entries removed — draft deleted from server');
         } catch (e) {
           // non-fatal
         }
@@ -732,7 +739,6 @@ const CollectionDetails = () => {
       localStorage.removeItem(`bifurcation-draft-${collectionId}`);
     } catch (e) { /* non-fatal */ }
     setLastAutoSave(null);
-    console.log('[ServerDraft] Draft deleted after successful save');
   };
 
   // Start adding new entry based on current tab
@@ -868,20 +874,18 @@ const CollectionDetails = () => {
     try {
       setLoading(true);
       const response = await getCashCollectionById(collectionId);
-      console.log('Collection response:', response);
       
       if (response.success) {
         const collectionData = response.data;
-        console.log('Bill Cancel Items:', collectionData.billCancelItems);
-        console.log('Total Bill Cancel Amount:', collectionData.totalBillCancelAmount);
         setCollection(collectionData);
-        await fetchSettlementDriverStats(collectionData);
+        // Driver stats are a legacy fallback for old settlements; do not block
+        // the editable collection while the cumulative report is calculated.
+        fetchSettlementDriverStats(collectionData);
         
         // Fetch driver credit limit info for non-premium store enforcement
         const drvId = collectionData.driverId?._id || collectionData.driverId;
         if (drvId) {
           getDriverAvailableCredit(drvId).then(info => {
-            console.log('[CreditLimit] Driver credit info:', info);
             setDriverCreditInfo(info);
           }).catch(err => console.error('[CreditLimit] Error:', err));
         }
@@ -900,16 +904,10 @@ const CollectionDetails = () => {
           setPreviousCredits(collectionData.previousCredits.map((item, idx) => ({ ...item, id: Date.now() + idx })));
         }
         if (collectionData.creditReceivedAllocations) {
-          console.log('[Load] Credit Received Allocations:', collectionData.creditReceivedAllocations);
           setCreditReceivedAllocations(collectionData.creditReceivedAllocations.map((item, idx) => ({ ...item, id: Date.now() + idx })));
-        } else {
-          console.log('[Load] No Credit Received Allocations found');
         }
         if (collectionData.bounceReceivedAllocations) {
-          console.log('[Load] Bounce Received Allocations:', collectionData.bounceReceivedAllocations);
           setBounceReceivedAllocations(collectionData.bounceReceivedAllocations.map((item, idx) => ({ ...item, id: Date.now() + idx })));
-        } else {
-          console.log('[Load] No Bounce Received Allocations found');
         }
         
         // ============================================
@@ -938,7 +936,6 @@ const CollectionDetails = () => {
               if (localDraft) {
                 draftData = JSON.parse(localDraft);
                 draftSource = 'localStorage';
-                console.log('[ServerDraft] No server draft, using localStorage fallback');
               }
             } catch (e) {
               console.error('[ServerDraft] Error reading localStorage draft:', e);
@@ -959,7 +956,6 @@ const CollectionDetails = () => {
             
             // Only restore drafts less than 24 hours old
             if (hasAllocations && ageInMinutes < 1440) {
-              console.log(`[ServerDraft] Restoring draft from ${draftSource} - saved`, savedAt.toLocaleString());
               if (draftData.cashAllocations?.length > 0) setCashAllocations(draftData.cashAllocations);
               if (draftData.chequeAllocations?.length > 0) setChequeAllocations(draftData.chequeAllocations);
               if (draftData.creditAllocations?.length > 0) setCreditAllocations(draftData.creditAllocations);
@@ -976,7 +972,6 @@ const CollectionDetails = () => {
                 ? `${Math.round(ageInMinutes)} minutes ago`
                 : `${Math.round(ageInMinutes / 60)} hours ago`;
               toast.success(`✓ Recovered unsaved work from ${ageText} (${draftSource})`, { autoClose: 4000 });
-              console.log(`[ServerDraft] Draft restored successfully from ${draftSource}`);
             }
           }
         }
@@ -993,14 +988,15 @@ const CollectionDetails = () => {
   };
 
   const fetchShops = async () => {
+    if (shops.length > 0) return shops;
+    if (shopsLoadRef.current) return shopsLoadRef.current;
+
     try {
-      const [retailersResponse, wholesalersResponse] = await Promise.all([
+      shopsLoadRef.current = Promise.all([
         getAllRetailers({ limit: 1000 }),
         getAllWholesalers({ limit: 1000 })
       ]);
-      
-      console.log('Retailers response:', retailersResponse);
-      console.log('Wholesalers response:', wholesalersResponse);
+      const [retailersResponse, wholesalersResponse] = await shopsLoadRef.current;
       
       // Handle retailers - response is directly an array
       const retailers = (Array.isArray(retailersResponse) ? retailersResponse : []).map(r => ({
@@ -1027,14 +1023,26 @@ const CollectionDetails = () => {
         displayName: `${w.name} (${w.phone}) - Wholesaler`
       }));
       
-      console.log('Processed retailers:', retailers.length);
-      console.log('Processed wholesalers:', wholesalers.length);
-      
-      setShops([...retailers, ...wholesalers]);
+      const loadedShops = [...retailers, ...wholesalers];
+      setShops(loadedShops);
+      return loadedShops;
     } catch (error) {
       console.error('Error fetching shops:', error);
       toast.error('Failed to load shops');
+      return [];
+    } finally {
+      shopsLoadRef.current = null;
     }
+  };
+
+  const handleShopInputFocus = () => {
+    fetchShops();
+    if (shopSearchTerm) setShowShopDropdown(true);
+  };
+
+  const handleProductSearchFocus = (section) => {
+    fetchProducts();
+    setShowProductDropdown(section);
   };
 
   // Helper function to get shop payment history
@@ -2270,8 +2278,23 @@ const CollectionDetails = () => {
     return total - getTotalBillCancelled();
   };
 
-  // Counter Sales Bill Search handler - Searches ALL counter sale orders from database
-  const handleCounterSaleBillSearch = async (searchTerm, options = {}) => {
+  // Debounce bill lookup so typing never downloads or scans the full order table.
+  const handleCounterSaleBillSearch = (searchTerm, options = {}) => {
+    clearTimeout(counterSaleSearchTimerRef.current);
+    const requestId = ++counterSaleSearchRequestRef.current;
+
+    if (!searchTerm || searchTerm.trim().length < 2) {
+      setCounterSaleBills([]);
+      setShowCounterSaleBillDropdown(false);
+      return;
+    }
+
+    counterSaleSearchTimerRef.current = setTimeout(() => {
+      performCounterSaleBillSearch(searchTerm.trim(), options, requestId);
+    }, 250);
+  };
+
+  const performCounterSaleBillSearch = async (searchTerm, options = {}, requestId) => {
     const { excludeSettled = false } = options;
     if (!searchTerm || searchTerm.length < 2) {
       setCounterSaleBills([]);
@@ -2280,18 +2303,8 @@ const CollectionDetails = () => {
     }
 
     try {
-      // Fetch all counter sale orders once, then filter locally for fast searches.
-      console.log('[BillCancel Debug] Searching ALL counter sale orders for:', searchTerm);
-
-      let allOrders = allCounterSaleOrders;
-      if (!counterSaleOrdersLoaded) {
-        const response = await getCounterSaleOrders({ limit: 0 });
-        allOrders = response.orders || response.data || response || [];
-        setAllCounterSaleOrders(allOrders);
-        setCounterSaleOrdersLoaded(true);
-      }
-      
-      console.log('[BillCancel Debug] API returned orders:', allOrders.length);
+      const response = await getCounterSaleOrders({ search: searchTerm, page: 1, limit: 100 });
+      const allOrders = response.orders || response.data || response || [];
       
       // Filter by search term — order number, customer name, or amount
       const numericTerm = parseFloat(searchTerm);
@@ -2330,11 +2343,6 @@ const CollectionDetails = () => {
         const orderAmt = parseFloat(order.totalAmount || order.grandTotal || 0);
         const paidAmt = parseFloat(order.paidAmount || 0);
         const outstandingAmt = Math.max(orderAmt - paidAmt, 0);
-        console.log('[BillCancel Debug] Mapping order:', {
-          _id: order._id,
-          orderNumber: order.orderNumber,
-          customerName: order.customerName
-        });
         return {
           _id: order._id,
           counterSaleOrderId: order._id,
@@ -2350,18 +2358,20 @@ const CollectionDetails = () => {
         };
       });
 
-      console.log('[BillCancel Debug] Filtered results:', filtered.length);
-      setCounterSaleBills(filtered);
-      setShowCounterSaleBillDropdown(true);
+      if (requestId === counterSaleSearchRequestRef.current) {
+        setCounterSaleBills(filtered);
+        setShowCounterSaleBillDropdown(true);
+      }
     } catch (error) {
       console.error('Error searching counter sale bills:', error);
-      toast.error('Failed to search counter sale bills');
+      if (requestId === counterSaleSearchRequestRef.current) {
+        toast.error('Failed to search counter sale bills');
+      }
     }
   };
 
   // Handle selecting a counter sale bill
   const handleSelectCounterSaleBill = (bill, formType) => {
-    console.log('[BillCancel Debug] Selected bill:', bill, 'formType:', formType);
     
     setSelectedCounterSaleBill(bill);
     setCounterSaleBillSearch(bill.orderNumber);
@@ -2369,7 +2379,6 @@ const CollectionDetails = () => {
 
     // Use counterSaleOrderId if available, otherwise fall back to _id
     const orderId = bill.counterSaleOrderId || bill._id;
-    console.log('[BillCancel Debug] Using orderId:', orderId);
 
     if (formType === 'billCancelled') {
       setBillCancelledForm({
@@ -2429,11 +2438,9 @@ const CollectionDetails = () => {
     }
 
     try {
-      console.log('[InvoiceSearch] Searching for:', searchTerm);
       const response = await searchInvoices(searchTerm, null, 20);
       
       if (response.success && response.data) {
-        console.log('[InvoiceSearch] Found:', response.data.length, 'invoices');
         const normalizedSearch = searchTerm.trim().toLowerCase();
         const isNumericSearch = /^\d+(\.\d+)?$/.test(normalizedSearch);
 
@@ -2460,7 +2467,6 @@ const CollectionDetails = () => {
 
   // Handle selecting an invoice for Credit Received
   const handleSelectInvoice = (invoice) => {
-    console.log('[SelectInvoice] Selected:', invoice);
     setSelectedInvoice(invoice);
     setInvoiceSearch(invoice.invoiceNumber);
     setShowInvoiceDropdown(false);
@@ -2506,9 +2512,6 @@ const CollectionDetails = () => {
 
   // Bill Cancelled handlers
   const handleAddBillCancelled = () => {
-    console.log('[BillCancel Debug] handleAddBillCancelled called');
-    console.log('[BillCancel Debug] selectedCounterSaleBill:', selectedCounterSaleBill);
-    console.log('[BillCancel Debug] billCancelledForm:', billCancelledForm);
     
     if (!selectedCounterSaleBill) {
       toast.error('Please select a Counter Sales bill');
@@ -2540,7 +2543,6 @@ const CollectionDetails = () => {
       createdAt: new Date().toISOString()
     };
 
-    console.log('[BillCancel Debug] Creating allocation:', newAllocation);
     setBillCancelledAllocations(prev => [...prev, newAllocation]);
     toast.success(`Bill cancellation of ₹${cancelledAmount.toLocaleString()} allocated to ${billCancelledForm.orderNumber}`);
 
@@ -2786,9 +2788,7 @@ const CollectionDetails = () => {
       id: Date.now() 
     };
     
-    console.log('[Add] Credit Received Allocation:', newAllocation);
     const updatedAllocations = [...creditReceivedAllocations, newAllocation];
-    console.log('[Add] Total Credit Received Allocations after add:', updatedAllocations.length);
     setCreditReceivedAllocations(updatedAllocations);
     
     setCreditReceivedForm({
@@ -2931,9 +2931,7 @@ const CollectionDetails = () => {
       }
     };
 
-    console.log('[Add] Bounce Recovery Allocation (local):', newAllocation);
     const updatedAllocations = [...bounceReceivedAllocations, newAllocation];
-    console.log('[Add] Total Bounce Recovery Allocations after add:', updatedAllocations.length);
     setBounceReceivedAllocations(updatedAllocations);
 
     // Reset form
@@ -3378,14 +3376,10 @@ const CollectionDetails = () => {
       };
       
       if (customerType === 'Retailer') {
-        console.log('[Customer] Creating new Retailer:', customerData);
         const newRetailer = await createRetailer(customerData);
-        console.log('[OK] Retailer created:', newRetailer._id);
         return newRetailer._id;
       } else {
-        console.log('[Customer] Creating new Wholesaler:', customerData);
         const newWholesaler = await createWholesaler(customerData);
-        console.log('[OK] Wholesaler created:', newWholesaler._id);
         return newWholesaler._id;
       }
     } catch (error) {
@@ -3448,14 +3442,6 @@ const CollectionDetails = () => {
         return;
       }
       
-      console.log('[Save] Current State Before Save:');
-      console.log('  Cash Allocations:', cashAllocations.length);
-      console.log('  Cheque Allocations:', chequeAllocations.length);
-      console.log('  Credit Allocations:', creditAllocations.length);
-      console.log('  Previous Credits:', previousCredits.length);
-      console.log('  Credit Received Allocations:', creditReceivedAllocations.length, creditReceivedAllocations);
-      console.log('  Bounce Received Allocations:', bounceReceivedAllocations.length, bounceReceivedAllocations);
-      
       // VALIDATION: Check if all amounts are fully bifurcated
       const remainingCheque = getRemainingCheque();
       const remainingCredit = getRemainingCredit();
@@ -3506,8 +3492,6 @@ const CollectionDetails = () => {
       // The driver selects specific bills and items to cancel, which is sent to backend
       // Backend processes: stock restoration, order amount update, credit ledger update
       // No bifurcation needed here anymore
-      console.log('[Save] Bill Cancel processing skipped - handled by driver app');
-      
       const data = {
         cashAllocations,
         chequeAllocations,
@@ -3519,15 +3503,6 @@ const CollectionDetails = () => {
         // Backend processes: stock restoration, order amount update, credit ledger update
         // directly from counterSalesCollection.billCancelItems submitted by driver
       };
-      
-      console.log('[Save] Saving allocations:', data);
-      console.log('[Save] Credit Received Count:', creditReceivedAllocations.length);
-      console.log('[Save] Bounce Received Count:', bounceReceivedAllocations.length);
-      console.log('[Save] Main Cheque Allocations Count:', chequeAllocations.length);
-      console.log('[Save] Bill Cancelled - Handled by driver app, not sending from admin');
-      console.log('[Save] Credit Received Data:', JSON.stringify(creditReceivedAllocations, null, 2));
-      console.log('[Save] Bounce Received Data:', JSON.stringify(bounceReceivedAllocations, null, 2));
-      console.log('[Save] Main Cheque Allocations Data:', JSON.stringify(chequeAllocations, null, 2));
       
       const response = await updateCollectionDetails(collectionId, data);
       
@@ -3548,25 +3523,22 @@ const CollectionDetails = () => {
         // STEP 1: Record Bounce Recovery entries to ChequeManagement
         // ============================================
         if (bounceReceivedAllocations.length > 0) {
-          console.log('[BounceRecovery] Processing bounce recovery API calls...');
           for (const allocation of bounceReceivedAllocations) {
             if (allocation.bouncedChequeId && allocation.recoveryData) {
               try {
-                const result = await recordBounceRecovery(
+                await recordBounceRecovery(
                   allocation.bouncedChequeId, 
                   {
                     ...allocation.recoveryData,
                     collectionId: collectionId
                   }
                 );
-                console.log(`[BounceRecovery] Recorded recovery for cheque ${allocation.bouncedChequeNumber}:`, result);
               } catch (recoveryError) {
                 console.error(`[BounceRecovery] Failed to record recovery for cheque ${allocation.bouncedChequeNumber}:`, recoveryError);
                 toast.error(`⚠️ Bounce recovery failed for cheque ${allocation.bouncedChequeNumber}: ${recoveryError.message || 'Unknown error'}`, { duration: 8000 });
               }
             }
           }
-          console.log('[BounceRecovery] All bounce recovery API calls completed');
         }
 
         // ============================================
@@ -3575,16 +3547,7 @@ const CollectionDetails = () => {
         const allCheques = [];
         
         // 1. Cheque Allocations (from main cheque collection)
-        console.log(`[Cheque] Processing ${chequeAllocations.length} main cheque allocations`);
-        chequeAllocations.forEach((cheque, index) => {
-          console.log(`[Cheque] Main Cheque Allocation ${index}:`, {
-            chequeNumber: cheque.chequeNumber,
-            amount: cheque.amount,
-            bankName: cheque.bankName,
-            chequeDate: cheque.chequeDate,
-            shopName: cheque.shopName
-          });
-          
+        chequeAllocations.forEach((cheque) => {
           allCheques.push({
             collectionId: collectionId,
             driverId: collection.driverId._id || collection.driverId,
@@ -3600,21 +3563,11 @@ const CollectionDetails = () => {
             remarks: cheque.remarks || '',
             source: 'Direct Collection'
           });
-          console.log(`[OK] Added main cheque ${cheque.chequeNumber} to creation queue`);
         });
         
         // 2. Credit Received Allocations (cheques from credit recovery)
-        creditReceivedAllocations.forEach((allocation, index) => {
-          console.log(`[Cheque] Credit Allocation ${index}:`, {
-            chequeAmount: allocation.chequeAmount,
-            chequeNumber: allocation.chequeNumber,
-            hasAmount: allocation.chequeAmount > 0,
-            hasChequeNumber: !!allocation.chequeNumber,
-            willCreate: allocation.chequeAmount > 0 && allocation.chequeNumber
-          });
-          
+        creditReceivedAllocations.forEach((allocation) => {
           if (allocation.chequeAmount > 0 && allocation.chequeNumber) {
-            console.log(`[OK] Creating credit cheque for: ${allocation.chequeNumber}`);
             allCheques.push({
               collectionId: collectionId,
               driverId: collection.driverId._id || collection.driverId,
@@ -3630,10 +3583,6 @@ const CollectionDetails = () => {
               remarks: `Credit Received - ${allocation.remarks || ''}`,
               source: 'Credit Recovery'
             });
-          } else {
-            console.log(`[Skip] Skipping credit allocation ${index}:`, {
-              reason: !allocation.chequeAmount ? 'No cheque amount' : 'No cheque number'
-            });
           }
         });
         
@@ -3644,20 +3593,10 @@ const CollectionDetails = () => {
         // - isRecoveryCheque: true
         // - bounceRecoveryMethod: 'Cash' or 'Cheque'
         // Creating another cheque here would result in duplicates!
-        console.log(`[Cheque] Bounce Received Allocations: ${bounceReceivedAllocations.length} - SKIPPED (already handled by recordBounceRecovery API)`);
-        
-        console.log('[Cheque] Total cheques to create:', allCheques.length);
-        console.log('[Cheque] Breakdown:');
-        console.log('  - Main Cheque Allocations:', chequeAllocations.length);
-        console.log('  - Credit Received Cheques:', creditReceivedAllocations.filter(a => a.chequeAmount > 0 && a.chequeNumber).length);
-        console.log('  - Bounce Received Cheques: 0 (handled by recordBounceRecovery)');
-        console.log('[Cheque] All Cheques Details:', JSON.stringify(allCheques, null, 2));
-        
         // Cheque creation is now handled ENTIRELY by the backend's autoCreateChequesFromAllocations
         // which runs inside updateCollectionDetails. This prevents the dual-creation duplicate bug
         // where both frontend and backend tried to create the same cheques.
         if (allCheques.length > 0) {
-          console.log(`[Cheque] ${allCheques.length} cheques will be auto-created by backend (no frontend creation needed)`);
           toast.success(`All allocations saved successfully! ${allCheques.length} cheque(s) auto-synced to Cheque Management.`);
         } else {
           toast.success('All allocations saved successfully!');
@@ -3665,15 +3604,11 @@ const CollectionDetails = () => {
 
         // NOTE: Expense entries are now created by the backend in updateCollectionDetails
         // This avoids duplicate entries. The backend auto-creates expense when dailyExpenseAmount > 0
-        console.log('[Expense] Expense entries handled by backend to avoid duplicates');
-        
         // NOTE: Credit Ledger entries are now created by the backend in updateCollectionDetails
         // This avoids duplicate entries. The backend handles:
         // - CREDIT_GIVEN entries for credit allocations
         // - CREDIT_RECEIVED entries for cheque allocations
         // - Credit recovery entries
-        console.log('[Ledger] Ledger entries handled by backend to avoid duplicates');
-
         // Calculate RGB (Bottle) data — using PCS format (boxes.pieces, pack=24)
         // Note: driver app sends emptyBottlesReceived at ROOT level (not inside commonCollection),
         // so always fall back to collection.emptyBottlesReceived to support negative values.
@@ -3690,20 +3625,10 @@ const CollectionDetails = () => {
             calculated: true
           });
           
-          console.log('[RGB] Bottle calculation (pcs format):', {
-            received: bottlesReceived,
-            returned: bottlesReturned,
-            net: netBottles,
-            receivedPieces: pcsToTotalPieces(bottlesReceived),
-            returnedPieces: pcsToTotalPieces(bottlesReturned)
-          });
         }
 
         // Clear server draft after successful save
         clearDraftFromStorage();
-        
-        // Show confirmation that draft was cleared
-        console.log('[ServerDraft] All data saved and draft cleared - ready for new settlement');
         
         // Navigate back preserving the original collection date so the list filter stays on the right day
         const originalDate = collection.collectionDate
@@ -4981,7 +4906,7 @@ const CollectionDetails = () => {
                         setChequeForm({ ...chequeForm, shopName: value });
                         setSelectedShopIndex(0);
                       }}
-                      onFocus={() => shopSearchTerm && setShowShopDropdown(true)}
+                      onFocus={handleShopInputFocus}
                       onKeyDown={(e) => handleShopSearchKeyDown(e, 'cheque')}
                       className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                       placeholder="Shop name (type to search)"
@@ -5300,7 +5225,7 @@ const CollectionDetails = () => {
                         setCreditForm({ ...creditForm, shopName: value });
                         setSelectedShopIndex(0);
                       }}
-                      onFocus={() => shopSearchTerm && setShowShopDropdown(true)}
+                      onFocus={handleShopInputFocus}
                       onKeyDown={(e) => handleShopSearchKeyDown(e, 'credit')}
                       className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                       placeholder="Type to search shop..."
@@ -6546,7 +6471,6 @@ const CollectionDetails = () => {
                 sellQty = totalPiecesToPcs(totalSellPieces);
                 const totalLoadPieces = rgbItems.reduce((sum, item) => sum + pcsToTotalPieces(item.loQty || 0), 0);
                 rgbLoaded = totalPiecesToPcs(totalLoadPieces);
-                console.log('RGB Fallback (pcs):', { sellQty, rgbLoaded, itemCount: rgbItems.length });
               }
               
               // Also check pickListTotals
@@ -6872,7 +6796,7 @@ const CollectionDetails = () => {
                       setShopSearchTerm(value);
                       setChequeForm({ ...chequeForm, shopName: value });
                     }}
-                    onFocus={() => shopSearchTerm && setShowShopDropdown(true)}
+                    onFocus={handleShopInputFocus}
                     className="w-full border border-slate-200 rounded-lg pl-8 pr-2 py-1.5 text-xs"
                     placeholder="Search or type customer name..."
                   />
@@ -7067,7 +6991,7 @@ const CollectionDetails = () => {
                       setShopSearchTerm(value);
                       setCreditForm({ ...creditForm, shopName: value });
                     }}
-                    onFocus={() => shopSearchTerm && setShowShopDropdown(true)}
+                    onFocus={handleShopInputFocus}
                     className="w-full border border-slate-200 rounded-lg pl-8 pr-2 py-1.5 text-xs"
                     placeholder="Search or type outlet name..."
                   />
@@ -7217,7 +7141,7 @@ const CollectionDetails = () => {
                       setShopSearchTerm(value);
                       setCreditReceivedForm({ ...creditReceivedForm, shopName: value });
                     }}
-                    onFocus={() => shopSearchTerm && setShowShopDropdown(true)}
+                    onFocus={handleShopInputFocus}
                     className="w-full border border-slate-200 rounded-lg pl-8 pr-2 py-1.5 text-xs"
                     placeholder="Search shop..."
                   />
@@ -7405,7 +7329,7 @@ const CollectionDetails = () => {
                       setShopSearchTerm(value);
                       setBounceReceivedForm({ ...bounceReceivedForm, shopName: value });
                     }}
-                    onFocus={() => shopSearchTerm && setShowShopDropdown(true)}
+                    onFocus={handleShopInputFocus}
                     className="w-full border border-slate-200 rounded-lg pl-8 pr-2 py-1.5 text-xs"
                     placeholder="Search shop..."
                   />
@@ -7882,7 +7806,7 @@ const CollectionDetails = () => {
                           setProductSearchTerm(e.target.value);
                           setShowProductDropdown('picklist');
                         }}
-                        onFocus={() => setShowProductDropdown('picklist')}
+                        onFocus={() => handleProductSearchFocus('picklist')}
                         placeholder="🔍 Search product to add..."
                         className="flex-1 border border-slate-200 rounded-lg px-2 py-1 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                       />
@@ -8123,7 +8047,7 @@ const CollectionDetails = () => {
                           setProductSearchTerm(e.target.value);
                           setShowProductDropdown('counter');
                         }}
-                        onFocus={() => setShowProductDropdown('counter')}
+                        onFocus={() => handleProductSearchFocus('counter')}
                         placeholder="🔍 Search product to add..."
                         className="flex-1 border border-slate-200 rounded-lg px-2 py-1 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                       />

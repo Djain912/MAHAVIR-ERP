@@ -8,7 +8,7 @@
  * - Driver assignment after approval
  */
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import Card from '../components/Card';
 import Button from '../components/Button';
 import Input from '../components/Input';
@@ -45,26 +45,29 @@ export default function PickListExtraction() {
   const [selectedDriverId, setSelectedDriverId] = useState('');
   const [assigningDriver, setAssigningDriver] = useState(false);
   const [useQuickAssign, setUseQuickAssign] = useState(true); // Use fast combined API
+  const listRequestRef = useRef(0);
 
   useEffect(() => {
-    fetchPickLists();
     fetchStats();
     fetchDrivers();
+  }, []);
+
+  useEffect(() => {
+    const timer = setTimeout(fetchPickLists, 300);
+    return () => clearTimeout(timer);
   }, [searchTerm, activeTab, pagination.page]);
 
   const fetchDrivers = async () => {
     try {
-      console.log('Fetching drivers for assignment...');
       const response = await driverLoadService.getDriversForAssignment();
-      console.log('Drivers response:', response);
       setDrivers(response.drivers || response.data?.drivers || []);
     } catch (error) {
       console.error('Error fetching drivers:', error);
-      console.error('Error response:', error.response?.data);
     }
   };
 
   const fetchPickLists = async () => {
+    const requestId = ++listRequestRef.current;
     try {
       setLoading(true);
       const params = {
@@ -79,6 +82,7 @@ export default function PickListExtraction() {
       }
 
       const response = await pickListService.getAllPickLists(params);
+      if (requestId !== listRequestRef.current) return;
       const pickListsArray = Array.isArray(response.data) ? response.data : 
                              Array.isArray(response) ? response : [];
       setPickLists(pickListsArray);
@@ -87,10 +91,13 @@ export default function PickListExtraction() {
         setPagination(response.pagination);
       }
     } catch (error) {
+      if (requestId !== listRequestRef.current) return;
       console.error('Error fetching pick lists:', error);
       setPickLists([]);
     } finally {
-      setLoading(false);
+      if (requestId === listRequestRef.current) {
+        setLoading(false);
+      }
     }
   };
 

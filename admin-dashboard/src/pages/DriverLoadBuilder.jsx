@@ -8,7 +8,7 @@
  * All in one seamless workflow
  */
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { toast } from 'react-toastify';
 import Card from '../components/Card';
 import Button from '../components/Button';
@@ -93,6 +93,14 @@ export default function DriverLoadBuilder() {
   const [loadingAssignedLoads, setLoadingAssignedLoads] = useState(false);
   const [assignedLoadsFilter, setAssignedLoadsFilter] = useState('today'); // 'today', 'active', 'completed', 'all'
   const [assignedLoadsSearch, setAssignedLoadsSearch] = useState('');
+  const [assignedLoadsPage, setAssignedLoadsPage] = useState(1);
+  const [assignedLoadsPagination, setAssignedLoadsPagination] = useState({
+    page: 1,
+    pages: 1,
+    total: 0,
+    limit: 50
+  });
+  const assignedLoadsRequestRef = useRef(0);
   const [showLoadDetails, setShowLoadDetails] = useState(false);
   const [selectedViewLoad, setSelectedViewLoad] = useState(null);
   
@@ -147,12 +155,12 @@ export default function DriverLoadBuilder() {
     fetchApprovedPickLists();
     fetchDrivers();
     fetchAvailableCounterSales();
-    fetchAssignedLoads();
   }, []);
 
   // Fetch assigned loads when filter changes
   useEffect(() => {
-    fetchAssignedLoads();
+    setAssignedLoadsPage(1);
+    fetchAssignedLoads(1);
   }, [assignedLoadsFilter]);
 
   // Save state to localStorage when driver load changes
@@ -247,10 +255,15 @@ export default function DriverLoadBuilder() {
   };
 
   // Fetch assigned driver loads
-  const fetchAssignedLoads = async () => {
+  const fetchAssignedLoads = async (requestedPage = assignedLoadsPage) => {
+    const requestId = ++assignedLoadsRequestRef.current;
     try {
       setLoadingAssignedLoads(true);
-      const params = { search: assignedLoadsSearch };
+      const params = {
+        search: assignedLoadsSearch.trim(),
+        page: requestedPage,
+        limit: 50
+      };
       
       if (assignedLoadsFilter === 'today') {
         // Today's loads - default (based on scheduledDate)
@@ -264,12 +277,24 @@ export default function DriverLoadBuilder() {
       }
       
       const response = await driverLoadService.getDriverLoads(params);
+      if (requestId !== assignedLoadsRequestRef.current) return;
+
       setAssignedLoads(response.loads || []);
+      setAssignedLoadsPage(response.pagination?.page || requestedPage);
+      setAssignedLoadsPagination(response.pagination || {
+        page: requestedPage,
+        pages: 1,
+        total: response.loads?.length || 0,
+        limit: 50
+      });
     } catch (error) {
+      if (requestId !== assignedLoadsRequestRef.current) return;
       console.error('Error fetching assigned loads:', error);
       setAssignedLoads([]);
     } finally {
-      setLoadingAssignedLoads(false);
+      if (requestId === assignedLoadsRequestRef.current) {
+        setLoadingAssignedLoads(false);
+      }
     }
   };
 
@@ -1682,7 +1707,7 @@ export default function DriverLoadBuilder() {
             <p className="text-sm text-slate-500 mt-1">View and manage all driver loads</p>
           </div>
           <button 
-            onClick={fetchAssignedLoads}
+            onClick={() => fetchAssignedLoads(assignedLoadsPage)}
             className="px-3 py-2 text-sm bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg shadow-sm transition-colors"
           >
             Refresh
@@ -1722,7 +1747,12 @@ export default function DriverLoadBuilder() {
                 placeholder="Search driver or load..."
                 value={assignedLoadsSearch}
                 onChange={(e) => setAssignedLoadsSearch(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && fetchAssignedLoads()}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    setAssignedLoadsPage(1);
+                    fetchAssignedLoads(1);
+                  }
+                }}
                 className="w-full md:w-64 px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
               />
             </div>
@@ -1739,8 +1769,9 @@ export default function DriverLoadBuilder() {
               <p className="text-sm">No loads found for selected filter</p>
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-slate-200">
+            <>
+              <div className="overflow-x-auto">
+                <table className="min-w-full divide-y divide-slate-200">
                 <thead className="bg-gradient-to-r from-slate-50 to-slate-100 border-b-2 border-slate-200">
                   <tr>
                     <th className="px-4 py-3 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Load #</th>
@@ -1836,8 +1867,34 @@ export default function DriverLoadBuilder() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
-            </div>
+                </table>
+              </div>
+              {assignedLoadsPagination.pages > 1 && (
+                <div className="flex flex-col sm:flex-row items-center justify-between gap-3 border-t border-slate-200 px-4 py-3 text-sm">
+                  <span className="text-slate-500">
+                    Page {assignedLoadsPagination.page} of {assignedLoadsPagination.pages} · {assignedLoadsPagination.total} loads
+                  </span>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      disabled={assignedLoadsPage <= 1 || loadingAssignedLoads}
+                      onClick={() => fetchAssignedLoads(assignedLoadsPage - 1)}
+                      className="rounded-lg border border-slate-200 px-3 py-1.5 text-slate-700 disabled:cursor-not-allowed disabled:opacity-40 hover:bg-slate-50"
+                    >
+                      Previous
+                    </button>
+                    <button
+                      type="button"
+                      disabled={assignedLoadsPage >= assignedLoadsPagination.pages || loadingAssignedLoads}
+                      onClick={() => fetchAssignedLoads(assignedLoadsPage + 1)}
+                      className="rounded-lg border border-slate-200 px-3 py-1.5 text-slate-700 disabled:cursor-not-allowed disabled:opacity-40 hover:bg-slate-50"
+                    >
+                      Next
+                    </button>
+                  </div>
+                </div>
+              )}
+            </>
           )}
         </Card>
       </div>

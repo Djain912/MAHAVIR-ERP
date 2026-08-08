@@ -70,13 +70,10 @@ const ProductManagement = () => {
   const loadProducts = async () => {
     try {
       setLoading(true);
-      console.log('📦 Loading products...');
       const data = await productService.getAllProducts(!showInactive);
-      console.log('📦 Products data received:', data);
       
       // Handle nested response structure
       const productsArray = data?.data || data;
-      console.log('📦 Extracted products array:', productsArray);
       
       setProducts(Array.isArray(productsArray) ? productsArray : []);
       // toast.success(`Loaded ${Array.isArray(productsArray) ? productsArray.length : 0} products`);

@@ -582,6 +582,8 @@ export const addCreditTransaction = async (partyType, partyId, transactionData, 
  */
 export const getAllCreditRecords = async (filters = {}) => {
   const query = {};
+  const searchPattern = filters.search ? escapeRegex(filters.search.trim()) : '';
+  let matchingPartyIds = [];
   
   // If filtering by partyType and it's Counter Sale, we need different logic
   const includeCounterSales = !filters.partyType || filters.partyType === 'Counter Sale';
@@ -595,26 +597,26 @@ export const getAllCreditRecords = async (filters = {}) => {
     query.creditStatus = filters.creditStatus;
   }
   
-  if (filters.search) {
+  if (searchPattern && includeRetailersWholesalers) {
     // Find all retailers/wholesalers that match the search by name or businessName
     const [matchingRetailers, matchingWholesalers] = await Promise.all([
-      Retailer.find({ name: { $regex: filters.search, $options: 'i' } }).select('_id').lean(),
+      Retailer.find({ name: { $regex: searchPattern, $options: 'i' } }).select('_id').lean(),
       Wholesaler.find({
         $or: [
-          { name: { $regex: filters.search, $options: 'i' } },
-          { businessName: { $regex: filters.search, $options: 'i' } }
+          { name: { $regex: searchPattern, $options: 'i' } },
+          { businessName: { $regex: searchPattern, $options: 'i' } }
         ]
       }).select('_id').lean()
     ]);
 
-    const matchingPartyIds = [
+    matchingPartyIds = [
       ...matchingRetailers.map(r => r._id),
       ...matchingWholesalers.map(w => w._id)
     ];
 
     query.$or = [
-      { partyName: { $regex: filters.search, $options: 'i' } },
-      { partyCode: { $regex: filters.search, $options: 'i' } },
+      { partyName: { $regex: searchPattern, $options: 'i' } },
+      { partyCode: { $regex: searchPattern, $options: 'i' } },
       { partyId: { $in: matchingPartyIds } }
     ];
   }
@@ -636,20 +638,15 @@ export const getAllCreditRecords = async (filters = {}) => {
   // Get Retailer/Wholesaler records from CreditManagement
   // This should include BOTH Retailers AND Wholesalers
   if (includeRetailersWholesalers && filters.partyType !== 'Counter Sale') {
-    console.log('[CreditMgmt] Fetching Retailers/Wholesalers with query:', query);
-    const [records, total] = await Promise.all([
-      CreditManagement.find(query)
-        .populate('partyId', 'name shopName businessName phone route address active counterSaleCustomerId')
-        .sort({ [sortBy]: sortOrder })
-        .lean(),
-      CreditManagement.countDocuments(query)
-    ]);
-    console.log(`[CreditMgmt] Found ${records.length} Retailer/Wholesaler records`);
-    // Log party types found
-    const partyTypes = [...new Set(records.map(r => r.partyType))];
-    console.log(`[CreditMgmt] Party types found:`, partyTypes);
+    const records = await CreditManagement.find(query)
+      // The party list never uses embedded transactions. Ledger data is loaded
+      // separately on demand, so excluding it avoids multi-megabyte responses.
+      .select('-transactions')
+      .populate('partyId', 'name shopName businessName phone route address active counterSaleCustomerId')
+      .sort({ [sortBy]: sortOrder })
+      .lean();
     allRecords = [...records];
-    totalCount = total;
+    totalCount = records.length;
 
     // Live-reconcile CreditManagement totals from CreditLedger
     // CreditManagement model stores stale cached totals — override with live aggregation
@@ -710,7 +707,6 @@ export const getAllCreditRecords = async (filters = {}) => {
           rec.creditStatus = rec.outstandingBalance > 0 ? 'Active' : 'Clear';
         }
       }
-      console.log(`[CreditMgmt] Live-reconciled ${Object.keys(liveMap).length} party totals from CreditLedger`);
     }
   }
   
@@ -718,8 +714,8 @@ export const getAllCreditRecords = async (filters = {}) => {
   if (includeCounterSales) {
     const counterSaleQuery = { customerType: 'Counter Sale' };
     
-    if (filters.search) {
-      counterSaleQuery.customerName = { $regex: filters.search, $options: 'i' };
+    if (searchPattern) {
+      counterSaleQuery.customerName = { $regex: searchPattern, $options: 'i' };
     }
     
     // Aggregate Counter Sale customers with their totals
@@ -821,7 +817,6 @@ export const getAllCreditRecords = async (filters = {}) => {
       { $sort: { [sortBy]: sortOrder } }
     ]);
     
-    console.log(`[CreditMgmt] Found ${counterSaleRecords.length} Counter Sale records from CreditLedger`);
     
     // MERGE counter sale records into their original Retailer/Wholesaler records
     // instead of showing them as separate "Counter Sale" entries
@@ -831,7 +826,7 @@ export const getAllCreditRecords = async (filters = {}) => {
     if (counterCustomerIds.length > 0) {
       const counterCustomers = await CounterSaleCustomer.find(
         { _id: { $in: counterCustomerIds } }
-      ).lean();
+      ).select('_id originalCustomerId originalCustomerType customerType name phone').lean();
 
       // Separate those with direct links and those needing phone fallback
       const withLink = counterCustomers.filter(cc => cc.originalCustomerId);
@@ -850,38 +845,26 @@ export const getAllCreditRecords = async (filters = {}) => {
       if (needPhone.length > 0) {
         const phones = [...new Set(needPhone.map(cc => cc.phone))];
         const [retByPhones, whlByPhones] = await Promise.all([
-          Retailer.find({ phone: { $in: phones } }).lean(),
-          Wholesaler.find({ phone: { $in: phones } }).lean()
+          Retailer.find({ phone: { $in: phones } }).select('_id phone').lean(),
+          Wholesaler.find({ phone: { $in: phones } }).select('_id phone').lean()
         ]);
         const retPhoneMap = new Map(retByPhones.map(r => [r.phone, r]));
         const whlPhoneMap = new Map(whlByPhones.map(w => [w.phone, w]));
 
-        // Fix backlinks in parallel for all found matches
-        const backlinkOps = [];
+        // Resolve legacy phone-only links in memory. Persistent repairs belong
+        // to the explicit sync/merge flows; a GET must remain read-only.
         for (const cc of needPhone) {
           const ret = retPhoneMap.get(cc.phone);
           if (ret) {
             counterToOriginalMap[cc._id.toString()] = { originalId: ret._id.toString(), originalType: 'Retailer', originalName: cc.name };
-            backlinkOps.push(
-              CounterSaleCustomer.findByIdAndUpdate(cc._id, { originalCustomerId: ret._id, originalCustomerType: 'Retailer' }),
-              Retailer.findByIdAndUpdate(ret._id, { counterSaleCustomerId: cc._id })
-            );
-            console.log(`[CreditMgmt] Phone fallback: linked ${cc.name} → Retailer ${ret._id}`);
             continue;
           }
           const whl = whlPhoneMap.get(cc.phone);
           if (whl) {
             counterToOriginalMap[cc._id.toString()] = { originalId: whl._id.toString(), originalType: 'Wholesaler', originalName: cc.name };
-            backlinkOps.push(
-              CounterSaleCustomer.findByIdAndUpdate(cc._id, { originalCustomerId: whl._id, originalCustomerType: 'Wholesaler' }),
-              Wholesaler.findByIdAndUpdate(whl._id, { counterSaleCustomerId: cc._id })
-            );
-            console.log(`[CreditMgmt] Phone fallback: linked ${cc.name} → Wholesaler ${whl._id}`);
           }
         }
-        if (backlinkOps.length > 0) await Promise.all(backlinkOps); // fire-and-forget style, parallel
       }
-      console.log(`[CreditMgmt] Found ${Object.keys(counterToOriginalMap).length} counter-sale → original customer mappings`);
     }
     
     for (const csRecord of counterSaleRecords) {
@@ -900,7 +883,6 @@ export const getAllCreditRecords = async (filters = {}) => {
           // calls during bifurcation processing. Merging CreditLedger counter-sale amounts here
           // would double-count every transaction (CreditManagement model + CreditLedger aggregate
           // both include the same amounts). Trust the stored CreditManagement totals.
-          console.log(`[CreditMgmt] CreditManagement record exists for ${mapping.originalType} "${mapping.originalName}" — skipping CreditLedger counter-sale merge (already included in CreditManagement totals)`);
           // Don't add as separate entry, don't increment totalCount
         } else {
           // Original customer doesn't have a CreditManagement record yet
@@ -927,21 +909,10 @@ export const getAllCreditRecords = async (filters = {}) => {
     
     const ledgerQuery = { customerType: { $in: ledgerCustomerTypes } };
     
-    if (filters.search) {
-      const [matchingRetIds, matchingWhlIds] = await Promise.all([
-        Retailer.find({ name: { $regex: filters.search, $options: 'i' } }).select('_id').lean(),
-        Wholesaler.find({
-          $or: [
-            { name: { $regex: filters.search, $options: 'i' } },
-            { businessName: { $regex: filters.search, $options: 'i' } }
-          ]
-        }).select('_id').lean()
-      ]);
-      const matchedIds = [...matchingRetIds.map(r => r._id), ...matchingWhlIds.map(w => w._id)];
-
+    if (searchPattern) {
       ledgerQuery.$or = [
-        { customerName: { $regex: filters.search, $options: 'i' } },
-        { customerId: { $in: matchedIds } }
+        { customerName: { $regex: searchPattern, $options: 'i' } },
+        { customerId: { $in: matchingPartyIds } }
       ];
     }
     
@@ -956,7 +927,7 @@ export const getAllCreditRecords = async (filters = {}) => {
       originalCustomerId: { $in: existingPartyIds.map(id => {
         try { return new mongoose.Types.ObjectId(id); } catch(e) { return id; }
       }) }
-    }).lean();
+    }).select('_id originalCustomerId').lean();
     const linkedCounterSaleIds = allCounterSaleLinks.map(cc => cc._id.toString());
     // Merge: existingPartyIds now contains both original IDs and their linked CounterSaleCustomer IDs
     const allExistingIds = new Set([...existingPartyIds, ...linkedCounterSaleIds]);
@@ -1067,7 +1038,7 @@ export const getAllCreditRecords = async (filters = {}) => {
     if (unknownLedgerIds.length > 0) {
       const csMatches = await CounterSaleCustomer.find({
         _id: { $in: unknownLedgerIds.map(id => { try { return new mongoose.Types.ObjectId(id); } catch(e) { return null; } }).filter(Boolean) }
-      }).lean();
+      }).select('_id originalCustomerId').lean();
       for (const cs of csMatches) {
         if (cs.originalCustomerId) csLookupMap.set(cs._id.toString(), cs.originalCustomerId.toString());
       }
@@ -1102,7 +1073,6 @@ export const getAllCreditRecords = async (filters = {}) => {
       newLedgerRecords.push(r);
     }
     
-    console.log(`[CreditMgmt] Found ${newLedgerRecords.length} additional Retailer/Wholesaler records from CreditLedger`);
     
     allRecords = [...allRecords, ...newLedgerRecords];
     totalCount += newLedgerRecords.length;
@@ -1115,7 +1085,7 @@ export const getAllCreditRecords = async (filters = {}) => {
     .filter(Boolean);
   const batchCsLinks = await CounterSaleCustomer.find({
     _id: { $in: allRecordPartyIds.map(id => { try { return new mongoose.Types.ObjectId(id); } catch(e) { return null; } }).filter(Boolean) }
-  }).lean();
+  }).select('_id originalCustomerId').lean();
   const batchCsMap = new Map(); // csId → originalCustomerId string
   for (const cs of batchCsLinks) {
     if (cs.originalCustomerId) batchCsMap.set(cs._id.toString(), cs.originalCustomerId.toString());
@@ -1123,10 +1093,24 @@ export const getAllCreditRecords = async (filters = {}) => {
 
   const deduped = [];
   const seenOriginalIds = new Map(); // originalId -> index in deduped
+  // Normalised party name -> indices in `deduped`, in insertion order. This
+  // replaces a `findIndex` scan of the whole array per record (O(n^2), and it
+  // re-allocated two lowercase strings on every comparison). Candidate lists are
+  // keyed by exact normalised name, so the first entry whose party type matches
+  // is the same one the linear scan used to return.
+  const nameIndex = new Map();
+  const normalizeName = (name) => name.trim().toLowerCase();
 
   for (const rec of allRecords) {
     const recPartyIdStr = rec.partyId?._id?.toString() || rec.partyId?.toString();
     if (!recPartyIdStr) {
+      // These are still visible to the name match below, so they must be indexed.
+      if (rec.partyName) {
+        const key = normalizeName(rec.partyName);
+        const bucket = nameIndex.get(key);
+        if (bucket) bucket.push(deduped.length);
+        else nameIndex.set(key, [deduped.length]);
+      }
       deduped.push(rec);
       continue;
     }
@@ -1141,14 +1125,21 @@ export const getAllCreditRecords = async (filters = {}) => {
       deduped[existingIdx].totalPaymentReceived = (deduped[existingIdx].totalPaymentReceived || 0) + (rec.totalPaymentReceived || 0);
       deduped[existingIdx].outstandingBalance = deduped[existingIdx].totalCreditGiven - deduped[existingIdx].totalPaymentReceived;
       deduped[existingIdx].creditStatus = deduped[existingIdx].outstandingBalance > 0 ? 'Active' : 'Clear';
-      console.log(`[CreditMgmt] Final dedup merged "${rec.partyName}" (${rec.partyType}) into "${deduped[existingIdx].partyName}" (${deduped[existingIdx].partyType})`);
     } else {
       // Also try to match by name + same party type (catches orphan counter sale records with matching names)
-      const nameMatch = deduped.findIndex(d =>
-        d.partyName && rec.partyName &&
-        d.partyName.trim().toLowerCase() === rec.partyName.trim().toLowerCase() &&
-        (d.partyType === rec.partyType || d.partyType === 'Counter Sale' || rec.partyType === 'Counter Sale')
-      );
+      const recNameKey = rec.partyName ? normalizeName(rec.partyName) : null;
+      let nameMatch = -1;
+      if (recNameKey) {
+        // Party type is read live off `deduped` because a merge below can
+        // rewrite it, exactly as the original scan did.
+        for (const idx of nameIndex.get(recNameKey) || []) {
+          const d = deduped[idx];
+          if (d.partyType === rec.partyType || d.partyType === 'Counter Sale' || rec.partyType === 'Counter Sale') {
+            nameMatch = idx;
+            break;
+          }
+        }
+      }
       if (nameMatch >= 0) {
         const ni = nameMatch;
         deduped[ni].totalCreditGiven = (deduped[ni].totalCreditGiven || 0) + (rec.totalCreditGiven || 0);
@@ -1159,13 +1150,17 @@ export const getAllCreditRecords = async (filters = {}) => {
         if (deduped[ni].partyType === 'Counter Sale' && rec.partyType !== 'Counter Sale') {
           deduped[ni].partyType = rec.partyType;
         }
-        console.log(`[CreditMgmt] Final dedup (name match) merged "${rec.partyName}" into existing record`);
         // Map the resolved original ID to this slot
         seenOriginalIds.set(resolvedOriginalId, ni);
         seenOriginalIds.set(recPartyIdStr, ni);
       } else {
         seenOriginalIds.set(resolvedOriginalId, deduped.length);
         if (resolvedOriginalId !== recPartyIdStr) seenOriginalIds.set(recPartyIdStr, deduped.length);
+        if (recNameKey) {
+          const bucket = nameIndex.get(recNameKey);
+          if (bucket) bucket.push(deduped.length);
+          else nameIndex.set(recNameKey, [deduped.length]);
+        }
         deduped.push(rec);
       }
     }
@@ -1173,12 +1168,15 @@ export const getAllCreditRecords = async (filters = {}) => {
 
   allRecords = deduped;
   totalCount = allRecords.length;
-  console.log(`[CreditMgmt] After final dedup: ${allRecords.length} records`);
 
   // Fetch active Retailers and Wholesalers to ensure ALL active parties are shown
   const [activeRetailers, activeWholesalers] = await Promise.all([
-    Retailer.find({ active: true }).lean(),
-    Wholesaler.find({ active: true }).lean()
+    Retailer.find({ active: true })
+      .select('_id name code retailerCode phone contactNumber address creditLimit')
+      .lean(),
+    Wholesaler.find({ active: true })
+      .select('_id name businessName code wholesalerCode phone address creditLimit')
+      .lean()
   ]);
 
   const existingPartyIds = new Set(allRecords.map(r => (r.partyId?._id || r.partyId)?.toString()).filter(Boolean));
@@ -1252,7 +1250,6 @@ export const getAllCreditRecords = async (filters = {}) => {
 
   allRecords = [...allRecords, ...filteredAdditional];
   totalCount = allRecords.length;
-  console.log(`[CreditMgmt] Added ${filteredAdditional.length} missing active parties from DB. Total: ${allRecords.length} records`);
 
   // Sort combined records
   if (sortBy === 'outstandingBalance') {
@@ -1260,8 +1257,6 @@ export const getAllCreditRecords = async (filters = {}) => {
   } else if (sortBy === 'partyName') {
     allRecords.sort((a, b) => sortOrder * a.partyName.localeCompare(b.partyName));
   }
-  
-  console.log(`[CreditMgmt] Total records after combining: ${allRecords.length}`);
   
   // Apply pagination to combined results
   const skip = (page - 1) * limit;

@@ -609,14 +609,15 @@ export const getAllDriverLoads = async (req, res) => {
       filter.loadDate = { $gte: startDate, $lt: endDate };
     }
 
-    const driverLoads = await DriverLoad.find(filter)
-      .populate('driverId', 'name phone')
-      .sort({ loadDate: -1, createdAt: -1 })
-      .skip((page - 1) * limit)
-      .limit(parseInt(limit))
-      .lean();  // OPTIMIZATION: Use lean() for read-only queries
-
-    const total = await DriverLoad.countDocuments(filter);
+    const [driverLoads, total] = await Promise.all([
+      DriverLoad.find(filter)
+        .populate('driverId', 'name phone')
+        .sort({ loadDate: -1, createdAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(parseInt(limit))
+        .lean(),
+      DriverLoad.countDocuments(filter)
+    ]);
 
     res.json({
       success: true,
@@ -1402,20 +1403,25 @@ export const getDriverLoads = async (req, res) => {
     }
 
     if (search) {
+      const safeSearch = String(search).replace(/[|\\{}()[\]^$+*?.-]/g, '\\$&');
       filter.$or = [
-        { loadNumber: { $regex: search, $options: 'i' } },
-        { driverName: { $regex: search, $options: 'i' } },
-        { vehicleNumber: { $regex: search, $options: 'i' } }
+        { loadNumber: { $regex: safeSearch, $options: 'i' } },
+        { driverName: { $regex: safeSearch, $options: 'i' } },
+        { vehicleNumber: { $regex: safeSearch, $options: 'i' } }
       ];
     }
 
-    const loads = await DriverLoad.find(filter)
-      .populate('driverId', 'name phone')
-      .populate('pickListId', 'pickListNumber loadoutNumber')
-      .sort({ scheduledDate: -1, createdAt: -1 })
-      .skip((page - 1) * limit)
-      .limit(parseInt(limit))
-      .lean();
+    const [loads, total] = await Promise.all([
+      DriverLoad.find(filter)
+        .select('loadNumber driverId driverName scheduledDate loadDate status vehicleNumber pickListId pickListItems pickListTotals manualProducts counterSaleOrders collectionId collectionStatus')
+        .populate('driverId', 'name phone')
+        .populate('pickListId', 'pickListNumber loadoutNumber')
+        .sort({ scheduledDate: -1, createdAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(parseInt(limit))
+        .lean(),
+      DriverLoad.countDocuments(filter)
+    ]);
 
     // Get all load IDs to check for existing settlements
     const loadIds = loads.map(l => l._id);
@@ -1457,8 +1463,6 @@ export const getDriverLoads = async (req, res) => {
           (load.counterSaleOrders || []).reduce((sum, o) => sum + (o.totalAmount || 0), 0)
       };
     });
-
-    const total = await DriverLoad.countDocuments(filter);
 
     res.json({
       success: true,

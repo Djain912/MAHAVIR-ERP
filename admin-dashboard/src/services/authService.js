@@ -4,6 +4,7 @@
  */
 
 import api from './api';
+import { clearCache } from '../utils/apiCache';
 
 /**
  * Login user (Admin portal)
@@ -26,6 +27,7 @@ export const logout = async () => {
   try {
     await api.post('/auth/logout');
   } finally {
+    clearCache();
     localStorage.removeItem('token');
     localStorage.removeItem('user');
   }

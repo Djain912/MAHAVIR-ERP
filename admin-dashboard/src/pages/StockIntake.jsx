@@ -79,11 +79,14 @@ const StockIntake = () => {
   const [dateFilter, setDateFilter] = useState('');
   const itemsPerPage = 10;
 
-  // Load data on mount
+  // Product references and lifetime stats are independent of list pagination.
   useEffect(() => {
     loadProducts();
-    loadPurchaseBills();
     loadStats();
+  }, []);
+
+  useEffect(() => {
+    loadPurchaseBills();
   }, [currentPage, dateFilter]);
 
   // Close dropdown when clicking outside
@@ -106,7 +109,6 @@ const StockIntake = () => {
   const loadProducts = async () => {
     try {
       const data = await productService.getAllProducts(false);
-      console.log('📦 Loaded products:', data);
       setProducts(Array.isArray(data) ? data : []);
     } catch (error) {
       console.error('❌ Failed to load products:', error);

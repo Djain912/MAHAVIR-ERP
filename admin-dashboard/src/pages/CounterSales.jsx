@@ -3,7 +3,7 @@
  * On-the-spot sales to wholesalers and walk-in customers
  */
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import {
   createCounterSale,
   getAllCounterSales,
@@ -55,6 +55,9 @@ export default function CounterSales() {
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
   const [activeTab, setActiveTab] = useState('orders'); // 'orders' or 'sales'
   const [orderFilter, setOrderFilter] = useState({ status: '', paymentStatus: '', whoCreated: '', startDate: '', endDate: '', search: '' });
+  const [orderPage, setOrderPage] = useState(1);
+  const [orderPagination, setOrderPagination] = useState({ page: 1, limit: 100, total: 0, pages: 0 });
+  const orderRequestRef = useRef(0);
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [showApproveModal, setShowApproveModal] = useState(false);
   const [orderActionMode, setOrderActionMode] = useState('approve'); // 'approve' or 'edit'
@@ -107,21 +110,31 @@ export default function CounterSales() {
   });
 
   useEffect(() => {
+    if (activeTab !== 'sales') return;
     fetchSales();
     fetchDailySummary();
-    fetchProducts();
-    fetchCustomers();
-  }, [selectedDate]);
+  }, [selectedDate, activeTab]);
 
   useEffect(() => {
-    fetchOrders();
-  }, [orderFilter]);
+    if (!showModal) return;
+    if (products.length === 0) fetchProducts();
+    if (wholesalers.length === 0 && retailers.length === 0) fetchCustomers();
+  }, [showModal]);
 
-  const fetchOrders = async () => {
+  useEffect(() => {
+    if (activeTab !== 'orders') return undefined;
+    const timer = setTimeout(() => {
+      setOrderPage(1);
+      fetchOrders(1, orderFilter);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [orderFilter, activeTab]);
+
+  const fetchOrders = async (page = orderPage, filtersToUse = orderFilter) => {
+    const requestId = ++orderRequestRef.current;
     try {
       setLoading(true);
-      const data = await getCounterSaleOrders({ ...orderFilter, limit: 500 });
-      console.log('Orders data:', data);
+      const data = await getCounterSaleOrders({ ...filtersToUse, page, limit: 100 });
       // Sort: Credit/Partial (unpaid) first, then Paid at bottom
       const sorted = (data.orders || []).sort((a, b) => {
         const statusOrder = { 'Credited': 0, 'Partial': 1, 'Paid': 2 };
@@ -130,11 +143,15 @@ export default function CounterSales() {
         if (aStatus !== bStatus) return aStatus - bStatus;
         return new Date(b.createdAt) - new Date(a.createdAt);
       });
-      setOrders(sorted);
+      if (requestId === orderRequestRef.current) {
+        setOrders(sorted);
+        setOrderPage(data.pagination?.page || page);
+        setOrderPagination(data.pagination || { page, limit: 100, total: sorted.length, pages: 1 });
+      }
     } catch (error) {
       console.error('Error fetching orders:', error);
     } finally {
-      setLoading(false);
+      if (requestId === orderRequestRef.current) setLoading(false);
     }
   };
 
@@ -164,7 +181,6 @@ export default function CounterSales() {
         startDate: selectedDate,
         endDate: selectedDate
       });
-      console.log('Sales data:', data);
       setSales(data.sales || []);
     } catch (error) {
       console.error('Error fetching sales:', error);
@@ -177,7 +193,6 @@ export default function CounterSales() {
   const fetchDailySummary = async () => {
     try {
       const summary = await getDailySummary(selectedDate);
-      console.log('Daily summary:', summary);
       setDailySummary(summary);
     } catch (error) {
       console.error('Error fetching summary:', error);
@@ -392,6 +407,7 @@ export default function CounterSales() {
   };
 
   const handleOpenOrderItemsModal = async (order, mode = 'approve') => {
+    if (products.length === 0) await fetchProducts();
     setSelectedOrder(order);
     setOrderActionMode(mode);
     
@@ -968,6 +984,32 @@ export default function CounterSales() {
                 </tbody>
               </table>
             </div>
+            {(orderPagination.pages || 0) > 1 && (
+              <div className="flex items-center justify-between gap-3 border-t border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                <span>
+                  Showing {(orderPage - 1) * (orderPagination.limit || 100) + 1}–{Math.min(orderPage * (orderPagination.limit || 100), orderPagination.total || 0)} of {orderPagination.total || 0} orders
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => fetchOrders(orderPage - 1)}
+                    disabled={orderPage <= 1 || loading}
+                    className="rounded border border-slate-200 bg-white px-3 py-1 font-semibold disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    Previous
+                  </button>
+                  <span>Page {orderPage} of {orderPagination.pages}</span>
+                  <button
+                    type="button"
+                    onClick={() => fetchOrders(orderPage + 1)}
+                    disabled={orderPage >= orderPagination.pages || loading}
+                    className="rounded border border-slate-200 bg-white px-3 py-1 font-semibold disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    Next
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </>
       )}

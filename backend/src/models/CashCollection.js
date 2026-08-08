@@ -1311,6 +1311,8 @@ cashCollectionSchema.pre('save', async function(next) {
 // Only add compound indexes and non-duplicate indexes
 cashCollectionSchema.index({ driverId: 1, collectionDate: -1 }); // Compound for driver history
 cashCollectionSchema.index({ status: 1, collectionDate: -1 }); // Status filtering by date
+cashCollectionSchema.index({ segregationStatus: 1, collectionDate: -1 }); // Settlement/month reports
+cashCollectionSchema.index({ segregationStatus: 1, driverId: 1, collectionDate: -1 }); // Driver cumulative/month reports
 cashCollectionSchema.index({ collectionDate: -1 }); // Standalone date range queries (analytics)
 cashCollectionSchema.index({ dispatchId: 1 }); // Dispatch lookup
 cashCollectionSchema.index({ 'picklistCollection.pickListId': 1 }); // Nested picklist lookup
@@ -1319,8 +1321,6 @@ cashCollectionSchema.index({ createdAt: -1 }); // Recent collections
 // NEW: Critical indexes for the main list query filter ($ne: true on unindexed fields = full scan)
 cashCollectionSchema.index({ isCounterSaleCollection: 1, collectionDate: -1 });
 cashCollectionSchema.index({ isCreditPaymentCollection: 1, collectionDate: -1 });
-cashCollectionSchema.index({ driverLoadId: 1 }); // driverLoadId lookups in submit flow
-
 const CashCollection = mongoose.model('CashCollection', cashCollectionSchema);
 
 export default CashCollection;

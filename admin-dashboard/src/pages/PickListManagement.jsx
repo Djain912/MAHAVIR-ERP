@@ -3,7 +3,7 @@
  * Upload, view, and manage picklist PDFs
  */
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import * as pickListService from '../services/pickListService';
 import Button from '../components/Button';
 import Card from '../components/Card';
@@ -42,13 +42,19 @@ const PickListManagement = () => {
     total: 0,
     pages: 0
   });
+  const listRequestRef = useRef(0);
 
   useEffect(() => {
-    fetchPickLists();
     fetchStats();
+  }, []);
+
+  useEffect(() => {
+    const timer = setTimeout(fetchPickLists, 300);
+    return () => clearTimeout(timer);
   }, [searchTerm, filter, pagination.page]);
 
   const fetchPickLists = async () => {
+    const requestId = ++listRequestRef.current;
     try {
       setLoading(true);
       const response = await pickListService.getAllPickLists({
@@ -58,24 +64,23 @@ const PickListManagement = () => {
         limit: pagination.limit
       });
 
-      console.log('📋 Fetched picklists response:', response);
-      
       // Handle different response formats - response.data is the axios response data
       // Backend returns: { success, message, data: pickLists[], pagination }
       const pickListsData = response.data?.data || response.data || [];
-      console.log('📋 PickLists data:', pickListsData);
-      console.log('📋 Number of picklists:', Array.isArray(pickListsData) ? pickListsData.length : 'Not an array');
-      
+      if (requestId !== listRequestRef.current) return;
       setPickLists(Array.isArray(pickListsData) ? pickListsData : []);
       
       if (response.data?.pagination) {
         setPagination(response.data.pagination);
       }
     } catch (error) {
+      if (requestId !== listRequestRef.current) return;
       console.error('Error fetching picklists:', error);
       setPickLists([]); // Ensure it's always an array
     } finally {
-      setLoading(false);
+      if (requestId === listRequestRef.current) {
+        setLoading(false);
+      }
     }
   };
 

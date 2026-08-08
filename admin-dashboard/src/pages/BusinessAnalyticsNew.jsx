@@ -4,7 +4,7 @@
  * Features: Complete KPIs, Charts, Tables, Filters, Excel Export
  */
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { toast } from 'react-toastify';
 import { 
   BarChart, Bar, LineChart, Line, PieChart, Pie, AreaChart, Area,
@@ -63,6 +63,7 @@ const BusinessAnalyticsNew = () => {
 
   // Analytics Data from API
   const [analyticsData, setAnalyticsData] = useState(null);
+  const analyticsRequestRef = useRef(0);
 
   // Calculate date range from preset
   const applyDatePreset = (preset) => {
@@ -126,9 +127,9 @@ const BusinessAnalyticsNew = () => {
 
   // Fetch analytics data
   const fetchAnalyticsData = useCallback(async () => {
+    const requestId = ++analyticsRequestRef.current;
     try {
       setLoading(true);
-      console.log('📊 Fetching business analytics...', dateRange);
       
       const response = await api.get('/business-analytics', {
         params: {
@@ -136,18 +137,21 @@ const BusinessAnalyticsNew = () => {
           endDate: dateRange.endDate
         }
       });
+      if (requestId !== analyticsRequestRef.current) return;
 
       if (response.data?.success) {
         setAnalyticsData(response.data.data);
-        console.log('✅ Analytics loaded:', response.data.data);
       } else {
         toast.error('Failed to load analytics data');
       }
     } catch (error) {
+      if (requestId !== analyticsRequestRef.current) return;
       console.error('Analytics fetch error:', error);
       toast.error(error.message || 'Failed to load analytics data');
     } finally {
-      setLoading(false);
+      if (requestId === analyticsRequestRef.current) {
+        setLoading(false);
+      }
     }
   }, [dateRange]);
 

@@ -5,14 +5,12 @@
 
 import express from 'express';
 import multer from 'multer';
-import XLSX from 'xlsx';
 import CreditLedger from '../models/CreditLedger.js';
 import CreditManagement from '../models/CreditManagement.js';
 import CashCollection from '../models/CashCollection.js';
 import Retailer from '../models/Retailer.js';
 import Wholesaler from '../models/Wholesaler.js';
 import CounterSaleCustomer from '../models/CounterSaleCustomer.js';
-import PDFDocument from 'pdfkit';
 import { addCreditTransaction, reverseBillCancellation } from '../services/creditManagementService.js';
 import {
   createLedgerEntry,
@@ -207,7 +205,8 @@ const applyBankStatementPayment = async (entry, context, paymentMode, remarkText
   }
 };
 
-const parseStatementRows = (buffer) => {
+const parseStatementRows = async (buffer) => {
+  const { default: XLSX } = await import('xlsx');
   const workbook = XLSX.read(buffer, { type: 'buffer' });
   const firstSheetName = workbook.SheetNames[0];
   if (!firstSheetName) {
@@ -299,7 +298,7 @@ router.post('/import-bank-statement/preview', statementUpload.single('statement'
     }
 
     const remark = normalizeText(req.body.remark);
-    const parsedRows = parseStatementRows(req.file.buffer);
+    const parsedRows = await parseStatementRows(req.file.buffer);
 
     const summary = {
       totalRows: parsedRows.length,
@@ -931,6 +930,7 @@ router.get('/customer-outstanding-pdf/:customerId', async (req, res) => {
       .slice(0, 40) || 'party';
     const fileDate = new Date().toISOString().split('T')[0];
 
+    const { default: PDFDocument } = await import('pdfkit');
     const doc = new PDFDocument({
       margin: 40,
       size: 'A4',
@@ -1438,6 +1438,7 @@ router.get('/all-entries-pdf', async (req, res) => {
     });
 
     // Create PDF - Professional A4 Portrait format
+    const { default: PDFDocument } = await import('pdfkit');
     const doc = new PDFDocument({ 
       margin: 40, 
       size: 'A4',

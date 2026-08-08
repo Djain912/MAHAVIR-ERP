@@ -15,22 +15,16 @@ import { getFromCache, setInCache, invalidateCache, TTL } from '../utils/apiCach
 // Auto-switches between local and production based on build mode
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 
-console.log('🌐 Admin Dashboard API URL:', API_URL);
-
-// Cache configuration per route prefix
+// Cache only small reference lists. Transactional data deliberately remains
+// live; related mutations invalidate these reference entries below.
 const CACHE_ROUTES = {
-  '/credit-management': TTL.LONG,      // 10 minutes
-  '/credit-ledger': TTL.LONG,          // 10 minutes
-  '/retailers': TTL.VERY_LONG,          // 30 minutes
-  '/wholesalers': TTL.VERY_LONG,        // 30 minutes
-  '/drivers': TTL.VERY_LONG,            // 30 minutes
-  '/products': TTL.VERY_LONG,           // 30 minutes
-  '/stock': TTL.MEDIUM,                 // 5 minutes
-  '/cheques': TTL.MEDIUM,               // 5 minutes
-  '/expenses': TTL.MEDIUM,              // 5 minutes
-  '/cash-collections': TTL.MEDIUM,      // 5 minutes
-  '/counter-sales': TTL.MEDIUM,         // 5 minutes
-  '/attendance': TTL.MEDIUM,            // 5 minutes
+  '/retailers': TTL.SHORT,
+  '/wholesalers': TTL.SHORT,
+  '/drivers': TTL.SHORT,
+  '/products': TTL.SHORT,
+  '/counter-sales/products': TTL.SHORT,
+  '/driver-performance/drivers': TTL.SHORT,
+  '/driver-performance/managers': TTL.SHORT,
 };
 
 // Routes that should NOT use client-side cache (need real-time data)
@@ -62,24 +56,15 @@ const INVALIDATION_MAP = {
 };
 
 /**
- * Get cache TTL for a route
- * TEMPORARY: ALL CACHING DISABLED FOR DEBUGGING
+ * Get cache TTL for a route.
  */
 const getCacheTTL = (url) => {
-  return 0; // CACHING DISABLED - All routes skip cache
-  
-  // ORIGINAL CODE (commented out):
-  // // Check if route should skip cache
-  // for (const route of NO_CACHE_ROUTES) {
-  //   if (url.includes(route)) return 0;
-  // }
-  // 
-  // // Find matching cache route
-  // for (const [route, ttl] of Object.entries(CACHE_ROUTES)) {
-  //   if (url.includes(route)) return ttl;
-  // }
-  // 
-  // return 0; // No cache by default
+  const normalizedUrl = String(url || '').split('?')[0].replace(/\/+$/, '');
+  for (const route of NO_CACHE_ROUTES) {
+    if (normalizedUrl.startsWith(route)) return 0;
+  }
+
+  return CACHE_ROUTES[normalizedUrl] || 0;
 };
 
 /**
@@ -97,6 +82,7 @@ const invalidateRelatedCaches = (url) => {
 // Create axios instance
 const api = axios.create({
   baseURL: API_URL,
+  timeout: 60_000,
   headers: {
     'Content-Type': 'application/json',
   },
@@ -115,10 +101,18 @@ api.interceptors.request.use(
       const ttl = getCacheTTL(config.url);
       if (ttl > 0) {
         const cached = getFromCache(config.url, config.params || {});
-        if (cached) {
-          // Return cached data by throwing "cache hit" which we'll handle
+        if (cached !== null) {
+          // Return an Axios-compatible response without opening a connection.
           config._cachedData = cached;
           config._fromCache = true;
+          config.adapter = async () => ({
+            data: cached,
+            status: 200,
+            statusText: 'OK',
+            headers: {},
+            config,
+            request: null,
+          });
         }
       }
     }
@@ -130,11 +124,36 @@ api.interceptors.request.use(
   }
 );
 
+// Collapse identical concurrent GETs. Binary downloads and explicitly
+// cancellable requests remain independent.
+const rawGet = api.get.bind(api);
+const inFlightGets = new Map();
+const stableParams = (params = {}) => Object.keys(params)
+  .sort()
+  .map(key => `${key}=${JSON.stringify(params[key])}`)
+  .join('&');
+
+api.get = (url, config = {}) => {
+  const canDedupe = config.dedupe !== false && !config.signal && (!config.responseType || config.responseType === 'json');
+  if (!canDedupe) return rawGet(url, config);
+
+  const sessionKey = localStorage.getItem('token') || 'anonymous';
+  const key = `${sessionKey}|${url}|${stableParams(config.params)}|${config.responseType || 'json'}`;
+  const existing = inFlightGets.get(key);
+  if (existing) return existing;
+
+  const request = rawGet(url, config).finally(() => {
+    if (inFlightGets.get(key) === request) inFlightGets.delete(key);
+  });
+  inFlightGets.set(key, request);
+  return request;
+};
+
 // Response interceptor to handle caching and errors
 api.interceptors.response.use(
   (response) => {
     // Cache GET responses
-    if (response.config.method === 'get') {
+    if (response.config.method === 'get' && !response.config._fromCache) {
       const ttl = getCacheTTL(response.config.url);
       if (ttl > 0) {
         setInCache(

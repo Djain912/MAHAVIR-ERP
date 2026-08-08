@@ -1444,7 +1444,7 @@ export const getDayWiseInvoiceReport = async (filters = {}) => {
         invoiceNumber: { $exists: true, $nin: [null, ''] }
       });
       if (driverInvoiceNumbers.length === 0) {
-        return { success: true, data: { invoices: [], dayWiseReport: [], summary: { totalInvoiceAmount: 0, totalCreditReceived: 0, totalBalance: 0, totalInvoices: 0, totalDays: 0 } } };
+        return { success: true, data: { invoices: [], summary: { totalInvoiceAmount: 0, totalCreditReceived: 0, totalBalance: 0, totalInvoices: 0, totalDays: 0 } } };
       }
       query.invoiceNumber = { $in: driverInvoiceNumbers };
     }
@@ -1464,12 +1464,24 @@ export const getDayWiseInvoiceReport = async (filters = {}) => {
         });
 
         if (paymentModeInvoiceNumbers.length === 0) {
-          return { success: true, data: { invoices: [], dayWiseReport: [], summary: { totalInvoiceAmount: 0, totalCreditReceived: 0, totalBalance: 0, totalInvoices: 0, totalDays: 0 } } };
+          return { success: true, data: { invoices: [], summary: { totalInvoiceAmount: 0, totalCreditReceived: 0, totalBalance: 0, totalInvoices: 0, totalDays: 0 } } };
         }
 
-        query.invoiceNumber = query.invoiceNumber && query.invoiceNumber.$in
-          ? { $in: query.invoiceNumber.$in.filter((invoiceNumber) => paymentModeInvoiceNumbers.includes(invoiceNumber)) }
-          : { $in: paymentModeInvoiceNumbers };
+        // Intersect via a Set. `Array.includes` inside `filter` rescans the whole
+        // list per element, which is O(n*m) — with ~10k invoices on both sides
+        // that was ~100M string comparisons blocking the event loop.
+        const paymentModeInvoiceSet = new Set(paymentModeInvoiceNumbers);
+        const existingInvoiceFilter = query.invoiceNumber && query.invoiceNumber.$in;
+
+        if (existingInvoiceFilter) {
+          const intersection = existingInvoiceFilter.filter((invoiceNumber) => paymentModeInvoiceSet.has(invoiceNumber));
+          if (intersection.length === 0) {
+            return { success: true, data: { invoices: [], summary: { totalInvoiceAmount: 0, totalCreditReceived: 0, totalBalance: 0, totalInvoices: 0, totalDays: 0 } } };
+          }
+          query.invoiceNumber = { $in: intersection };
+        } else {
+          query.invoiceNumber = { $in: paymentModeInvoiceNumbers };
+        }
       }
     }
     
@@ -1484,7 +1496,7 @@ export const getDayWiseInvoiceReport = async (filters = {}) => {
     console.log(`[getDayWiseInvoiceReport] Found ${allEntries.length} credit_given entries`);
 
     if (allEntries.length === 0) {
-      return { success: true, data: { invoices: [], dayWiseReport: [], summary: { totalInvoiceAmount: 0, totalCreditReceived: 0, totalBalance: 0, totalInvoices: 0, totalDays: 0 } } };
+      return { success: true, data: { invoices: [], summary: { totalInvoiceAmount: 0, totalCreditReceived: 0, totalBalance: 0, totalInvoices: 0, totalDays: 0 } } };
     }
 
     // Collect all unique invoice numbers
@@ -1659,36 +1671,26 @@ export const getDayWiseInvoiceReport = async (filters = {}) => {
       invoices = invoices.filter(inv => bankDateSet.has(String(inv.invoiceNumber)));
     }
     
-    // Group by date
-    const dayWiseData = {};
-    for (const inv of invoices) {
-      if (!dayWiseData[inv.date]) {
-        dayWiseData[inv.date] = { date: inv.date, invoices: [], totalInvoiceAmount: 0, totalCreditReceived: 0, totalBalance: 0 };
-      }
-      dayWiseData[inv.date].invoices.push(inv);
-      dayWiseData[inv.date].totalInvoiceAmount += inv.invoiceAmount;
-      dayWiseData[inv.date].totalCreditReceived += inv.creditReceivedAmount;
-      dayWiseData[inv.date].totalBalance += inv.balanceAmount;
-    }
-    
-    const sortedDays = Object.keys(dayWiseData).sort((a, b) => new Date(b) - new Date(a));
-    const dayWiseReport = sortedDays.map(date => dayWiseData[date]);
-    
+    // The day-wise grouping is derived purely from `invoices`, so it is built on
+    // the client instead of being sent. Serialising it here duplicated every
+    // invoice in the payload and doubled both the response size and the memory
+    // needed to stringify it. Only the day count is still needed server-side.
+    const distinctDays = new Set(invoices.map(inv => inv.date));
+
     const summary = {
       totalInvoiceAmount: invoices.reduce((s, inv) => s + inv.invoiceAmount, 0),
       totalCreditReceived: invoices.reduce((s, inv) => s + inv.creditReceivedAmount, 0),
       totalBalance: invoices.reduce((s, inv) => s + inv.balanceAmount, 0),
       totalInvoices: invoices.length,
-      totalDays: dayWiseReport.length
+      totalDays: distinctDays.size
     };
-    
-    console.log(`[getDayWiseInvoiceReport] Done — ${invoices.length} invoices, ${dayWiseReport.length} days (3 DB queries, ${bankDateMap.size} ICICI/UNION bank dates applied)`);
-    
+
+    console.log(`[getDayWiseInvoiceReport] Done — ${invoices.length} invoices, ${distinctDays.size} days (3 DB queries, ${bankDateMap.size} ICICI/UNION bank dates applied)`);
+
     return {
       success: true,
       data: {
         invoices,
-        dayWiseReport,
         summary
       }
     };

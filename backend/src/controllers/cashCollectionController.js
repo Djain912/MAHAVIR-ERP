@@ -7,8 +7,6 @@ import ManualCashEntry from '../models/ManualCashEntry.js';
 export const submitCashCollection = async (req, res, next) => {
   try {
     // DEBUG: Log what controller receives from driver app
-    console.log('🎯 [CONTROLLER] commonCollection received from driver app:', JSON.stringify(req.body.commonCollection, null, 2));
-    
     const collectionData = {
       ...req.body,
       driverId: req.user.role === 'Driver' ? req.user._id : req.body.driverId

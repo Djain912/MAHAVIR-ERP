@@ -27,11 +27,13 @@ export const getAllRetailers = async (req, res, next) => {
   try {
     const filters = {
       route: req.query.route,
-      active: req.query.active ? req.query.active === 'true' : undefined
+      active: req.query.active ? req.query.active === 'true' : undefined,
+      manager: req.query.manager,
+      search: req.query.search?.trim()
     };
     
-    const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 500; // Increased from 50 to show all retailers
+    const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
+    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 500, 1), 1000);
     
     const result = await retailerService.getAllRetailers(filters, page, limit);
     

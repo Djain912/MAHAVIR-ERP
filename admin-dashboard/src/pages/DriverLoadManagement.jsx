@@ -7,7 +7,7 @@
  * - Track load history and completion
  */
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import Card from '../components/Card';
 import Button from '../components/Button';
 import Input from '../components/Input';
@@ -24,6 +24,9 @@ export default function DriverLoadManagement() {
   const [activeTab, setActiveTab] = useState('active'); // 'active', 'completed', 'all'
   const [searchTerm, setSearchTerm] = useState('');
   const [stats, setStats] = useState(null);
+  const [loadPage, setLoadPage] = useState(1);
+  const [pagination, setPagination] = useState({ page: 1, limit: 50, total: 0, pages: 0 });
+  const loadRequestRef = useRef(0);
   
   // Manual product modal
   const [showManualProductModal, setShowManualProductModal] = useState(false);
@@ -45,15 +48,25 @@ export default function DriverLoadManagement() {
   const [assigningCounterSales, setAssigningCounterSales] = useState(false);
 
   useEffect(() => {
-    fetchDriverLoads();
     fetchStats();
+  }, []);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setLoadPage(1);
+      fetchDriverLoads(1);
+    }, 300);
+    return () => clearTimeout(timer);
   }, [activeTab, searchTerm]);
 
-  const fetchDriverLoads = async () => {
+  const fetchDriverLoads = async (page = loadPage) => {
+    const requestId = ++loadRequestRef.current;
     try {
       setLoading(true);
       const params = {
-        search: searchTerm
+        search: searchTerm,
+        page,
+        limit: 50
       };
       
       if (activeTab !== 'all') {
@@ -61,12 +74,16 @@ export default function DriverLoadManagement() {
       }
 
       const response = await driverLoadService.getDriverLoads(params);
-      setDriverLoads(response.loads || []);
+      if (requestId === loadRequestRef.current) {
+        setDriverLoads(response.loads || []);
+        setLoadPage(response.pagination?.page || page);
+        setPagination(response.pagination || { page, limit: 50, total: response.loads?.length || 0, pages: 1 });
+      }
     } catch (error) {
       console.error('Error fetching driver loads:', error);
-      setDriverLoads([]);
+      if (requestId === loadRequestRef.current) setDriverLoads([]);
     } finally {
-      setLoading(false);
+      if (requestId === loadRequestRef.current) setLoading(false);
     }
   };
 
@@ -486,6 +503,20 @@ export default function DriverLoadManagement() {
                 })}
               </tbody>
             </table>
+          </div>
+        )}
+        {(pagination.pages || 0) > 1 && (
+          <div className="flex items-center justify-between gap-3 border-t border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+            <span>
+              Showing {(loadPage - 1) * (pagination.limit || 50) + 1}–{Math.min(loadPage * (pagination.limit || 50), pagination.total || 0)} of {pagination.total || 0} loads
+            </span>
+            <div className="flex items-center gap-2">
+              <button type="button" onClick={() => fetchDriverLoads(loadPage - 1)} disabled={loadPage <= 1 || loading}
+                className="rounded border border-slate-200 bg-white px-3 py-1 font-semibold disabled:opacity-40">Previous</button>
+              <span>Page {loadPage} of {pagination.pages}</span>
+              <button type="button" onClick={() => fetchDriverLoads(loadPage + 1)} disabled={loadPage >= pagination.pages || loading}
+                className="rounded border border-slate-200 bg-white px-3 py-1 font-semibold disabled:opacity-40">Next</button>
+            </div>
           </div>
         )}
       </Card>

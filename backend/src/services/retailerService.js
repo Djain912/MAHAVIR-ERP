@@ -27,6 +27,21 @@ export const getAllRetailers = async (filters = {}, page = 1, limit = 500) => {
   if (filters.active !== undefined) {
     query.active = filters.active;
   }
+
+  if (filters.manager) {
+    query.managerName = filters.manager;
+  }
+
+  if (filters.search) {
+    const escapedSearch = String(filters.search).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const searchRegex = new RegExp(escapedSearch, 'i');
+    query.$or = [
+      { name: searchRegex },
+      { managerName: searchRegex },
+      { phone: searchRegex },
+      { address: searchRegex }
+    ];
+  }
   
   const skip = (page - 1) * limit;
   
@@ -113,29 +128,19 @@ export const getAllRoutes = async () => {
  * Get retailer statistics
  */
 export const getRetailerStats = async () => {
-  const totalRetailers = await Retailer.countDocuments();
-  const activeRetailers = await Retailer.countDocuments({ active: true });
-  
-  const routeStats = await Retailer.aggregate([
-    { $match: { active: true } },
-    {
-      $group: {
-        _id: '$route',
-        count: { $sum: 1 }
-      }
-    },
-    { $sort: { _id: 1 } }
-  ]);
-
-  const managerStats = await Retailer.aggregate([
-    { $match: { active: true } },
-    {
-      $group: {
-        _id: '$managerName',
-        count: { $sum: 1 }
-      }
-    },
-    { $sort: { count: -1 } }
+  const [totalRetailers, activeRetailers, routeStats, managerStats] = await Promise.all([
+    Retailer.countDocuments(),
+    Retailer.countDocuments({ active: true }),
+    Retailer.aggregate([
+      { $match: { active: true } },
+      { $group: { _id: '$route', count: { $sum: 1 } } },
+      { $sort: { _id: 1 } }
+    ]),
+    Retailer.aggregate([
+      { $match: { active: true, managerName: { $nin: [null, ''] } } },
+      { $group: { _id: '$managerName', count: { $sum: 1 } } },
+      { $sort: { count: -1, _id: 1 } }
+    ])
   ]);
   
   return {

@@ -4,7 +4,6 @@
  */
 
 import * as chequeService from '../services/chequeManagementService.js';
-import PDFDocument from 'pdfkit';
 
 /**
  * Get all cheques with filters
@@ -297,6 +296,7 @@ export const generateChequePDF = async (req, res) => {
       : (cheques || []);
 
     // Create PDF
+    const { default: PDFDocument } = await import('pdfkit');
     const doc = new PDFDocument({ margin: 50, size: 'A4', bufferPages: true });
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename=cheque-report-${Date.now()}.pdf`);

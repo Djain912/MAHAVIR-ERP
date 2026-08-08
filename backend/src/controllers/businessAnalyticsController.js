@@ -4,8 +4,12 @@
  */
 
 import businessAnalyticsService from '../services/businessAnalyticsService.js';
-import ExcelJS from 'exceljs';
 import { EXCEL_DATE_FORMAT, toExcelDate } from '../utils/excelDate.js';
+import { createAsyncResultCache } from '../utils/asyncResultCache.js';
+
+// See executiveAnalyticsController: these builds are the heaviest allocations in
+// the process, so the reuse window covers navigation, not just concurrent hits.
+const getCachedBusinessAnalytics = createAsyncResultCache({ ttlMs: 30000, maxEntries: 2 });
 
 /**
  * Get comprehensive business analytics
@@ -23,9 +27,11 @@ export const getBusinessAnalytics = async (req, res) => {
       ? new Date(endDate) 
       : new Date();
 
-    console.log(`📊 [Analytics API] Request for ${start.toISOString()} to ${end.toISOString()}`);
-
-    const analytics = await businessAnalyticsService.getComprehensiveAnalytics(start, end);
+    const cacheKey = `${start.toISOString()}:${end.toISOString()}`;
+    const analytics = await getCachedBusinessAnalytics(
+      cacheKey,
+      () => businessAnalyticsService.getComprehensiveAnalytics(start, end)
+    );
 
     res.json({
       success: true,
@@ -56,11 +62,10 @@ export const exportAnalytics = async (req, res) => {
       ? new Date(endDate) 
       : new Date();
 
-    console.log(`📊 [Export] Generating ${reportType} report from ${start.toISOString()} to ${end.toISOString()}`);
-
     const data = await businessAnalyticsService.getExportData(start, end, reportType);
 
     // Create Excel workbook
+    const { default: ExcelJS } = await import('exceljs');
     const workbook = new ExcelJS.Workbook();
     workbook.creator = 'Mahavir ERP';
     workbook.created = new Date();

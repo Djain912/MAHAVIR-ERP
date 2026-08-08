@@ -9,7 +9,6 @@ import Wholesaler from '../models/Wholesaler.js';
 import Driver from '../models/Driver.js';
 import Product from '../models/Product.js';
 import { successResponse, errorResponse } from '../utils/response.js';
-import PDFDocument from 'pdfkit';
 
 /**
  * Get all wholesale dispatch summary for bill generation
@@ -218,6 +217,7 @@ export const generateAllWholesaleBill = async (req, res, next) => {
     const grandTotal = products.reduce((sum, p) => sum + p.totalAmount, 0);
 
     // Generate PDF
+    const { default: PDFDocument } = await import('pdfkit');
     const doc = new PDFDocument({ margin: 50, size: 'A4' });
 
     // Set response headers
@@ -390,6 +390,7 @@ export const generateWholesalerBill = async (req, res, next) => {
     const grandTotal = products.reduce((sum, p) => sum + p.totalAmount, 0);
 
     // Generate PDF
+    const { default: PDFDocument } = await import('pdfkit');
     const doc = new PDFDocument({ margin: 50, size: 'A4' });
 
     // Set response headers

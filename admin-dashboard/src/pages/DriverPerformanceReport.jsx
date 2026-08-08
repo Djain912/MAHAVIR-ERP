@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import api from '../services/api';
 import { toast } from 'react-toastify';
 import { FaTimes, FaBoxOpen, FaChevronDown, FaChevronUp } from 'react-icons/fa';
@@ -20,6 +20,7 @@ const DriverPerformanceReport = () => {
   const [detailLoading, setDetailLoading] = useState(false);
   const [picklistDetail, setPicklistDetail] = useState(null);
   const [expandedCategories, setExpandedCategories] = useState({});
+  const reportRequestRef = useRef(0);
 
   useEffect(() => {
     fetchDropdownData();
@@ -44,26 +45,31 @@ const DriverPerformanceReport = () => {
     }
   };
 
-  const fetchReport = async () => {
+  const fetchReport = async (filtersToUse = filters) => {
+    const requestId = ++reportRequestRef.current;
     try {
       setLoading(true);
       const params = new URLSearchParams();
       
-      if (filters.startDate) params.append('startDate', filters.startDate);
-      if (filters.endDate) params.append('endDate', filters.endDate);
-      if (filters.driverId) params.append('driverId', filters.driverId);
-      if (filters.managerId) params.append('managerId', filters.managerId);
+      if (filtersToUse.startDate) params.append('startDate', filtersToUse.startDate);
+      if (filtersToUse.endDate) params.append('endDate', filtersToUse.endDate);
+      if (filtersToUse.driverId) params.append('driverId', filtersToUse.driverId);
+      if (filtersToUse.managerId) params.append('managerId', filtersToUse.managerId);
 
       const response = await api.get(`/driver-performance/report?${params}`);
+      if (requestId !== reportRequestRef.current) return;
       
       if (response.data.success) {
         setReportData(response.data.data);
       }
     } catch (error) {
+      if (requestId !== reportRequestRef.current) return;
       console.error('Error fetching report:', error);
       toast.error('Failed to load performance report');
     } finally {
-      setLoading(false);
+      if (requestId === reportRequestRef.current) {
+        setLoading(false);
+      }
     }
   };
 
@@ -76,8 +82,9 @@ const DriverPerformanceReport = () => {
   };
 
   const handleClearFilters = () => {
-    setFilters({ startDate: '', endDate: '', driverId: '', managerId: '' });
-    setTimeout(fetchReport, 100);
+    const cleared = { startDate: '', endDate: '', driverId: '', managerId: '' };
+    setFilters(cleared);
+    fetchReport(cleared);
   };
 
   // Fetch picklist details when row is clicked

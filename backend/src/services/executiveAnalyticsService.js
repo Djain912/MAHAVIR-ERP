@@ -317,6 +317,35 @@ const settlementSelect = [
   'createdAt', 'updatedAt'
 ].join(' ');
 
+// The Home overview needs section totals and return-item adjustments, but not
+// the large allocation/order/product arrays carried by a full settlement.
+// Selecting nested paths keeps six-month dashboard reads compact.
+const overviewSettlementSelect = [
+  'collectionDate', 'driverLoadId', 'segregationStatus', 'grandTotals',
+  'expectedCash', 'expectedCollection', 'totalCashCollected', 'totalChequeReceived',
+  'totalOnlineReceived', 'totalCreditGiven', 'variance', 'dailyExpenseAmount',
+  'creditReceivedCash', 'creditReceivedCheque', 'bounceReceivedCash', 'bounceReceivedCheque',
+  'counterSalesCash', 'counterSalesCheque', 'billCancelItems', 'totalBillCancelAmount',
+  'updatedAt',
+  'commonCollection.creditReceivedCash', 'commonCollection.creditReceivedCheque',
+  'commonCollection.bounceReceivedCash', 'commonCollection.bounceReceivedCheque',
+  'commonCollection.counterSalesCash', 'commonCollection.counterSalesCheque',
+  'commonCollection.dailyExpenseAmount',
+  'picklistCollection.expectedAmount', 'picklistCollection.totalBillCancelAmount',
+  'picklistCollection.billCancelItems', 'picklistCollection.productsAdded',
+  'picklistCollection.totalProductsAddedAmount', 'picklistCollection.cashCollection.totalCash',
+  'picklistCollection.chequeAmount', 'picklistCollection.creditAmount',
+  'manualProductsCollection.expectedAmount', 'manualProductsCollection.totalBillCancelAmount',
+  'manualProductsCollection.billCancelItems', 'manualProductsCollection.productsAdded',
+  'manualProductsCollection.totalProductsAddedAmount', 'manualProductsCollection.cashCollection.totalCash',
+  'manualProductsCollection.chequeAmount', 'manualProductsCollection.creditAmount',
+  'counterSalesCollection.totalExpected', 'counterSalesCollection.totalBillCancelAmount',
+  'counterSalesCollection.billCancelItems', 'counterSalesCollection.orders.billCancelItems',
+  'counterSalesCollection.productsAdded', 'counterSalesCollection.totalProductsAddedAmount',
+  'counterSalesCollection.totalCashCollected', 'counterSalesCollection.totalChequeCollected',
+  'counterSalesCollection.totalCreditGiven'
+].join(' ');
+
 const loadSettlements = async (range, finalizedOnly = true, { includeLoadItems = false } = {}) => {
   const filter = {
     collectionDate: { $gte: range.start, $lte: range.end },
@@ -340,14 +369,35 @@ const loadSettlements = async (range, finalizedOnly = true, { includeLoadItems =
     .lean();
 };
 
+const loadOverviewSettlements = async (range) => CashCollection.find({
+  collectionDate: { $gte: range.start, $lte: range.end },
+  isCancelled: { $ne: true },
+  isCreditPaymentCollection: { $ne: true },
+  isCounterSaleCollection: { $ne: true }
+})
+  .select(overviewSettlementSelect)
+  .populate('driverLoadId', 'pickListTotals manualProductsTotals counterSalesTotals grandTotals')
+  .sort({ collectionDate: 1 })
+  .lean();
+
 const getOrderEventDate = (order) => order.approvedAt || order.createdAt;
 
 const loadApprovedOrders = async (range) => {
-  const orders = await CounterSaleOrder.find({ status: 'Approved' })
+  return CounterSaleOrder.find({
+    status: 'Approved',
+    $or: [
+      { approvedAt: { $gte: range.start, $lte: range.end } },
+      {
+        $and: [
+          { $or: [{ approvedAt: null }, { approvedAt: { $exists: false } }] },
+          { createdAt: { $gte: range.start, $lte: range.end } }
+        ]
+      }
+    ]
+  })
     .select('orderNumber customerId customerName customerType items totalAmount paidAmount paymentStatus paymentDetails assignedDriver assignedDriverName approvedAt createdAt deliveredAt deliveryStatus')
     .populate('assignedDriver', 'name phone')
     .lean();
-  return orders.filter(order => inRange(getOrderEventDate(order), range));
 };
 
 const buildFilledDailySeries = (range, records, dateAccessor, valueAccessor) => {
@@ -495,12 +545,12 @@ const canonicalizeCreditEntries = (entries, customerLinks, accounts) => {
     const rawId = entry.customerId?.toString() || '';
     const canonicalId = linkMap.get(rawId) || rawId;
     const account = accountByPartyId.get(canonicalId);
-    return {
-      ...entry,
-      customerId: canonicalId || null,
-      customerName: account?.partyName || entry.customerName,
-      customerType: account?.partyType || entry.customerType
-    };
+    // These are local lean read results. Canonicalize in place so a dashboard
+    // request does not duplicate the entire ledger array in memory.
+    entry.customerId = canonicalId || null;
+    entry.customerName = account?.partyName || entry.customerName;
+    entry.customerType = account?.partyType || entry.customerType;
+    return entry;
   });
 };
 
@@ -653,7 +703,7 @@ export const getOverviewAnalytics = async (asOfDate) => {
     attendance,
     allOrders
   ] = await Promise.all([
-    loadSettlements(sixMonthRange, false),
+    loadOverviewSettlements(sixMonthRange),
     Product.find({ active: true }).select('brandFullName name code type quantity packSize purchaseRate pricePerUnit mrp').lean(),
     CreditManagement.find({}).select('partyId partyName partyType outstandingBalance advanceBalance creditLimit creditStatus daysPastDue paymentTermsDays lastCreditDate lastPaymentDate').lean(),
     CreditLedger.find({}).select('customerId customerName customerType transactionType amount invoiceNumber invoiceDate transactionDate createdAt').lean(),
@@ -668,7 +718,23 @@ export const getOverviewAnalytics = async (asOfDate) => {
     }).select('scheduledDate status grandTotals').lean(),
     Driver.find({ active: true, role: 'Driver' }).select('_id name').lean(),
     Attendance.find({ date: { $gte: attendanceStart, $lte: attendanceEnd }, employeeType: 'Driver' }).select('employeeId status shift').lean(),
-    CounterSaleOrder.find({ status: { $ne: 'Deleted' } }).select('status totalAmount paidAmount paymentStatus customerType approvedAt createdAt').lean()
+    CounterSaleOrder.find({
+      $or: [
+        { status: 'Pending' },
+        {
+          status: 'Approved',
+          $or: [
+            { approvedAt: { $gte: monthRange.start, $lte: monthRange.end } },
+            {
+              $and: [
+                { $or: [{ approvedAt: null }, { approvedAt: { $exists: false } }] },
+                { createdAt: { $gte: monthRange.start, $lte: monthRange.end } }
+              ]
+            }
+          ]
+        }
+      ]
+    }).select('status totalAmount paidAmount paymentStatus customerType approvedAt createdAt').lean()
   ]);
 
   const finalized = collections.filter(collection => collection.segregationStatus === 'Fully Segregated');

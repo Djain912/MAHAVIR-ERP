@@ -287,15 +287,6 @@ export const submitCashCollection = async (collectionData) => {
     dailyExpense: commonCollection?.dailyExpenseAmount || 0
   });
 
-  // DEBUG: Log the full commonCollection object received from driver app
-  console.log('🔍 [DEBUG] Full commonCollection received:', JSON.stringify(commonCollection, null, 2));
-  
-  // DEBUG: Specifically log Credit/Bounce Received Denominations
-  console.log('💰 [DENOM DEBUG] Credit Received Cash Denominations:', JSON.stringify(commonCollection?.creditReceivedCashDenominations, null, 2));
-  console.log('💰 [DENOM DEBUG] Credit Received Cash Coins:', commonCollection?.creditReceivedCashCoins);
-  console.log('💰 [DENOM DEBUG] Bounce Received Cash Denominations:', JSON.stringify(commonCollection?.bounceReceivedCashDenominations, null, 2));
-  console.log('💰 [DENOM DEBUG] Bounce Received Cash Coins:', commonCollection?.bounceReceivedCashCoins);
-
   if (!driverId) {
     throw new Error('Driver ID is required');
   }
@@ -646,17 +637,6 @@ export const submitCashCollection = async (collectionData) => {
     rgbShort: cashCollection.rgbCalculation?.dayWiseShort || 0
   });
   
-  // DEBUG: Log the commonCollection before saving
-  console.log('💰 [SAVE DEBUG] commonCollection being saved:', JSON.stringify({
-    creditReceivedCash: cashCollection.commonCollection?.creditReceivedCash,
-    creditReceivedCashDenominations: cashCollection.commonCollection?.creditReceivedCashDenominations,
-    bounceReceivedCash: cashCollection.commonCollection?.bounceReceivedCash,
-    bounceReceivedCashDenominations: cashCollection.commonCollection?.bounceReceivedCashDenominations,
-    combinedCashDenominations: cashCollection.commonCollection?.combinedCashDenominations,
-    combinedCashCoins: cashCollection.commonCollection?.combinedCashCoins,
-    combinedCashTotal: cashCollection.commonCollection?.combinedCashTotal
-  }, null, 2));
-
   await cashCollection.save();
 
   // ========== UPDATE DRIVER LOAD WITH COLLECTION ID ==========
@@ -677,17 +657,6 @@ export const submitCashCollection = async (collectionData) => {
   // CRT stock is NO LONGER updated on driver submit. It will be updated
   // when admin saves settlement in updateCollectionDetails().
   console.log('📦 [CRT STOCK] Deferred — CRT stock will be updated on settlement save.');
-
-  // DEBUG: Verify saved data (use in-memory doc — no extra DB round-trip needed after save)
-  console.log('💰 [VERIFY SAVED] commonCollection after save:', JSON.stringify({
-    creditReceivedCash: cashCollection.commonCollection?.creditReceivedCash,
-    creditReceivedCashDenominations: cashCollection.commonCollection?.creditReceivedCashDenominations,
-    bounceReceivedCash: cashCollection.commonCollection?.bounceReceivedCash,
-    bounceReceivedCashDenominations: cashCollection.commonCollection?.bounceReceivedCashDenominations,
-    combinedCashDenominations: cashCollection.commonCollection?.combinedCashDenominations,
-    combinedCashCoins: cashCollection.commonCollection?.combinedCashCoins,
-    combinedCashTotal: cashCollection.commonCollection?.combinedCashTotal
-  }, null, 2));
 
   return await CashCollection.findById(cashCollection._id)
     .populate('driverId', 'name phone')
@@ -910,8 +879,6 @@ export const getAllCashCollections = async (filters = {}) => {
     query.isCreditPaymentCollection = { $ne: true };
   }
   
-  console.log(`📋 getAllCashCollections: includeCounterSales=${includeCounterSales}, includeCreditPayments=${includeCreditPayments}`);
-
   if (driverId) {
     query.driverId = driverId;
   }
@@ -934,14 +901,19 @@ export const getAllCashCollections = async (filters = {}) => {
 
   const skip = (page - 1) * limit;
   
-  console.log(`📋 getAllCashCollections query:`, JSON.stringify(query));
-
   const [collections, total] = await Promise.all([
     CashCollection.find(query)
+      .select([
+        'driverId', 'dispatchId', 'driverLoadId', 'collectionDate', 'status',
+        'segregationStatus', 'isCounterSaleCollection', 'isCreditPaymentCollection',
+        'creditPayments', 'picklistCollection', 'manualProductsCollection',
+        'counterSalesCollection', 'commonCollection', 'rgbCalculation',
+        'dailyExpenseAmount', 'expectedCash', 'totalCashCollected',
+        'totalChequeReceived', 'totalCreditGiven', 'variance', 'grandTotals',
+        'creditReceivedCash', 'creditReceivedCheque'
+      ].join(' '))
       .populate('driverId', 'name phone')
       .populate('dispatchId', 'driverId status pickListId collectionDate driverName') // field projection — avoid fetching entire dispatch doc
-      .populate('verifiedBy', 'name')
-      .populate('billCancelItems.productId', 'name code')
       .sort({ collectionDate: -1 })
       .skip(skip)
       .limit(limit)
@@ -949,13 +921,6 @@ export const getAllCashCollections = async (filters = {}) => {
     CashCollection.countDocuments(query)
   ]);
   
-  console.log(`📋 getAllCashCollections: Found ${total} collections (after filtering)`);
-  // Log if any counter sale collections slipped through
-  const counterSaleCollections = collections.filter(c => c.isCounterSaleCollection === true);
-  if (counterSaleCollections.length > 0) {
-    console.log(`⚠️ WARNING: ${counterSaleCollections.length} counter sale collections in results despite filter!`);
-  }
-
   return {
     collections,
     pagination: {
@@ -973,7 +938,7 @@ export const getAllCashCollections = async (filters = {}) => {
 export const getCashCollectionById = async (collectionId) => {
   const collection = await CashCollection.findById(collectionId)
     .populate('driverId', 'name phone')
-    .populate('dispatchId')
+    .populate('dispatchId', 'routeName')
     .populate('verifiedBy', 'name')
     .populate('billCancelItems.productId', 'name code')
     .populate({
@@ -1013,19 +978,6 @@ export const getCashCollectionById = async (collectionId) => {
     }
   }
   
-  // DEBUG: Log the commonCollection denominations when fetching
-  console.log('📥 [FETCH DEBUG] Collection ID:', collectionId);
-  console.log('📥 [FETCH DEBUG] commonCollection:', JSON.stringify({
-    creditReceivedCash: collection.commonCollection?.creditReceivedCash,
-    creditReceivedCashDenominations: collection.commonCollection?.creditReceivedCashDenominations,
-    bounceReceivedCash: collection.commonCollection?.bounceReceivedCash,
-    bounceReceivedCashDenominations: collection.commonCollection?.bounceReceivedCashDenominations,
-    combinedCashDenominations: collection.commonCollection?.combinedCashDenominations,
-    combinedCashCoins: collection.commonCollection?.combinedCashCoins,
-    combinedCashTotal: collection.commonCollection?.combinedCashTotal
-  }, null, 2));
-  console.log('📥 [FETCH DEBUG] Bounce Received Allocations:', JSON.stringify(collection.bounceReceivedAllocations, null, 2));
-
   // ── RGB TOTALS REPAIR ─────────────────────────────────────────────────────
   // Ensure pickListTotals.rgbTotalSellQty / rgbTotalLoQty are populated.
   // These were historically stored as 0 because PickListExtracted lacked the
@@ -1313,7 +1265,6 @@ export const updateCashCollection = async (collectionId, updateData) => {
   
   // ✅ UPDATE picklistCollection (Cash, Cheque, Credit from Picklist)
   if (picklistCollection) {
-    console.log('📝 Updating picklistCollection:', JSON.stringify(picklistCollection, null, 2));
     console.log('📝 Picklist billCancelItems received:', picklistCollection.billCancelItems?.length || 0, 'items');
     
     // CRITICAL: Set flag to skip pre-save middleware recalculation
@@ -1362,8 +1313,6 @@ export const updateCashCollection = async (collectionId, updateData) => {
   
   // ✅ UPDATE counterSalesCollection (Cash, Cheque, Credit from Counter Sales)
   if (counterSalesCollection) {
-    console.log('📝 Updating counterSalesCollection - RECEIVED:', JSON.stringify(counterSalesCollection, null, 2));
-    
     // CRITICAL: Set flag to skip pre-save middleware recalculation
     // When admin edits source details, we don't want the pre-save hook to overwrite with aggregated order values
     collection.skipCounterSalesRecalculation = true;
@@ -1801,7 +1750,6 @@ export const updateCashCollection = async (collectionId, updateData) => {
   console.log('🔴🔴🔴 BILL CANCEL STOCK RESTORATION CHECK 🔴🔴🔴');
   console.log('🔴 allBillCancelItems.length:', allBillCancelItems.length);
   console.log('🔴 billCancelStockProcessed:', collection.billCancelStockProcessed);
-  console.log('🔴 allBillCancelItems:', JSON.stringify(allBillCancelItems, null, 2));
   
   // Only process if there are bill cancel items AND stock hasn't been added back yet
   if (allBillCancelItems.length > 0 && !collection.billCancelStockProcessed) {
@@ -2028,36 +1976,8 @@ export const updateCashCollection = async (collectionId, updateData) => {
     console.log(`✅ Counter sale bill cancellations processed.`);
   }
 
-  // 🔍 DEBUG: Log billCancelItems before save
-  console.log('🔍 Before save - picklistCollection.billCancelItems:', JSON.stringify(collection.picklistCollection?.billCancelItems || [], null, 2));
-  console.log('🔍 Before save - counterSalesCollection.billCancelItems:', JSON.stringify(collection.counterSalesCollection?.billCancelItems || [], null, 2));
-
-  // 🔍 DEBUG: Log counterSalesCollection values before save
-  console.log('🟢 FINAL counterSalesCollection before save:', {
-    totalExpected: collection.counterSalesCollection?.totalExpected,
-    totalCashCollected: collection.counterSalesCollection?.totalCashCollected,
-    totalChequeCollected: collection.counterSalesCollection?.totalChequeCollected,
-    totalCreditGiven: collection.counterSalesCollection?.totalCreditGiven,
-    totalBillCancelAmount: collection.counterSalesCollection?.totalBillCancelAmount,
-    totalVariance: collection.counterSalesCollection?.totalVariance
-  });
-
   await collection.save();
   console.log('✅ Collection saved successfully');
-
-  // 🔍 DEBUG: Verify after save (use in-memory doc — already updated by Mongoose after save)
-  console.log('🔍 After save - picklistCollection.billCancelItems:', JSON.stringify(collection.picklistCollection?.billCancelItems || [], null, 2));
-  console.log('🔍 After save - counterSalesCollection.billCancelItems:', JSON.stringify(collection.counterSalesCollection?.billCancelItems || [], null, 2));
-  
-  // 🔍 DEBUG: Verify counterSalesCollection values after save
-  console.log('🟢 VERIFIED counterSalesCollection after save:', {
-    totalExpected: collection.counterSalesCollection?.totalExpected,
-    totalCashCollected: collection.counterSalesCollection?.totalCashCollected,
-    totalChequeCollected: collection.counterSalesCollection?.totalChequeCollected,
-    totalCreditGiven: collection.counterSalesCollection?.totalCreditGiven,
-    totalBillCancelAmount: collection.counterSalesCollection?.totalBillCancelAmount,
-    totalVariance: collection.counterSalesCollection?.totalVariance
-  });
 
   // ✅ SYNC TO CASH MANAGEMENT: Update denominations in all linked CashManagement records
   if (denominations || totalCash !== undefined || coins !== undefined) {
@@ -2513,12 +2433,9 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
 
   if (details.bounceReceivedAllocations !== undefined) {
     console.log(`⚠️ Saving ${details.bounceReceivedAllocations.length} bounce received allocations`);
-    console.log('⚠️ DEBUG: RAW bounce allocations from frontend:', JSON.stringify(details.bounceReceivedAllocations, null, 2));
     
     // Bounce received allocations need customer creation for credit ledger
     updateData.bounceReceivedAllocations = await processAllocationsWithCustomerCreation(details.bounceReceivedAllocations);
-    
-    console.log('⚠️ DEBUG: Bounce allocations AFTER processAllocationsWithCustomerCreation:', JSON.stringify(updateData.bounceReceivedAllocations, null, 2));
     
     // Ensure all bounce-specific fields are explicitly preserved
     updateData.bounceReceivedAllocations = updateData.bounceReceivedAllocations.map(alloc => {
@@ -2540,8 +2457,6 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
         recoveryData: alloc.recoveryData || null
       };
     });
-    
-    console.log('⚠️ DEBUG: FINAL bounce allocations to save:', JSON.stringify(updateData.bounceReceivedAllocations, null, 2));
   }
 
   // ✅ BILL CANCELLED ALLOCATIONS (Counter Sales)
@@ -2569,7 +2484,6 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
     updateData.counterSaleBillCancelProcessed = false;
     
     console.log(`🚫 Saving ${details.billCancelledAllocations.length} bill cancelled allocations`);
-    console.log(`🚫 DEBUG - billCancelItems to save:`, JSON.stringify(details.billCancelledAllocations, null, 2));
   }
 
   // ✅ SEGREGATION STATUS - Auto-calculate based on bifurcation
@@ -2690,11 +2604,6 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
   )
     .populate('driverId', 'name phone')
     .populate('dispatchId');
-
-  // 🔍 DEBUG: Verify bill cancel items were saved
-  console.log('🔍 AFTER SAVE - counterSalesCollection.billCancelItems:', JSON.stringify(updatedCollection.counterSalesCollection?.billCancelItems, null, 2));
-  console.log('🔍 AFTER SAVE - billCancelStockProcessed flag:', updatedCollection.billCancelStockProcessed);
-
 
   // ────────────────────────────────────────────────────────────────────────────
   // PRESERVE EXISTING INVOICE NUMBERS before the cleanup wipes them.
@@ -2829,7 +2738,6 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
   console.log(`   - Credit Received: ${updatedCollection.creditReceivedAllocations?.length || 0}`);
   console.log(`   - Bounce Received: ${updatedCollection.bounceReceivedAllocations?.length || 0}`);
   console.log(`   - Bill Cancelled: ${updatedCollection.billCancelledAllocations?.length || 0}`);
-  console.log('📊 DEBUG: Saved Bounce Allocations:', JSON.stringify(updatedCollection.bounceReceivedAllocations, null, 2));
   // ============================
   // AUTO-CREATE CASH MANAGEMENT ENTRIES
   // ============================
@@ -3712,7 +3620,6 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
   
   try {
     const billCancelledAllocations = details.billCancelledAllocations || [];
-    console.log(`🚫 [BILLCANCEL DEBUG] Incoming billCancelledAllocations:`, JSON.stringify(billCancelledAllocations, null, 2));
     
     if (billCancelledAllocations.length > 0) {
       console.log(`🚫 Processing ${billCancelledAllocations.length} bill cancelled allocations...`);
@@ -3720,8 +3627,6 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
       
       for (const allocation of billCancelledAllocations) {
         try {
-          console.log(`🚫 [BILLCANCEL DEBUG] Processing allocation:`, JSON.stringify(allocation, null, 2));
-          
           const cancelledAmount = parseFloat(allocation.cancelledAmount || 0);
           if (cancelledAmount <= 0) {
             console.log(`🚫 [BILLCANCEL DEBUG] Skipping - cancelledAmount is ${cancelledAmount}`);
@@ -3855,9 +3760,6 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
   // AUTO-CREATE DAILY EXPENSE RECORDS
   // ============================
   try {
-    // DEBUG: Log the full commonCollection to see what's available
-    console.log('🔍 [EXPENSE DEBUG] commonCollection:', JSON.stringify(updatedCollection.commonCollection, null, 2));
-    
     // NEW: Check for multiple expenses array (from driver app V2)
     const driverExpenses = updatedCollection.commonCollection?.expenses || [];
     const legacyExpenseAmount = updatedCollection.commonCollection?.dailyExpenseAmount || 0;
@@ -3868,7 +3770,6 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
     if (driverExpenses.length > 0) {
       // NEW FORMAT: Create expense for each item in expenses array
       console.log(`💵 Creating ${driverExpenses.length} expense records from driver expenses...`);
-      console.log('🔍 [EXPENSE DEBUG] Expenses to create:', JSON.stringify(driverExpenses, null, 2));
       
       let totalCreated = 0;
       for (const expense of driverExpenses) {
@@ -5097,6 +4998,7 @@ export const getCreditCollections = async (filters = {}) => {
 
   // Get all collections with credit allocations
   const collections = await CashCollection.find(query)
+    .select('collectionDate driverId driverLoadId pickListId loadNumber segregationStatus creditAllocations picklistCollection.pickListNumber picklistCollection.creditAmount manualProductsCollection.creditAmount totalCreditGiven')
     .populate('driverId', 'name phone')
     .populate('driverLoadId', 'loadNumber scheduledDate')
     .populate('pickListId', 'pickListNumber')
@@ -5296,12 +5198,18 @@ export const getCashAllocations = async (filters = {}) => {
   }
   
   const collections = await CashCollection.find(query)
+    .select([
+      'driverId', 'driverName', 'driverLoadId', 'loadNumber', 'collectionDate',
+      'segregationStatus', 'isCreditPaymentCollection', 'creditPayments',
+      'denominations', 'coins', 'picklistCollection', 'grandTotals',
+      'totalCashCollected', 'totalCollected', 'manualProductsCollection',
+      'counterSalesCollection', 'commonCollection', 'creditReceivedCash',
+      'counterSalesCash', 'bounceReceivedCash'
+    ].join(' '))
     .populate('driverId', 'name')
     .populate('driverLoadId', 'loadNumber pickListNumber driverName')
     .sort({ collectionDate: -1 })
     .lean();  // OPTIMIZATION: Use lean() for read-only queries
-  
-  console.log(`📊 getCashAllocations: Found ${collections.length} collections (settled + credit payment collections)`);
   
   const allCashItems = [];
   let totalCashAllocated = 0;
@@ -5380,7 +5288,6 @@ export const getCashAllocations = async (filters = {}) => {
     const rootDenoms = collection.denominations || [];
     const rootCoins = collection.coins || 0;
     
-    console.log(`📊 Collection ${collectionId} - rootDenoms:`, JSON.stringify(rootDenoms?.slice(0, 2)), 'rootCoins:', rootCoins);
 
     // ===== CREDIT PAYMENT COLLECTIONS (from Credit Management / Party-wise Ledger) =====
     // These collections are created by credit ledger payment flow and should appear in Cash Collections
@@ -5483,7 +5390,6 @@ export const getCashAllocations = async (filters = {}) => {
                           : (commonHasCoins ? 0 : rootCoins)) || 0;
     
     if (picklistCash > 0) {
-      console.log(`   [Picklist] Collection ${collectionId}: ₹${picklistCash}, denoms=${JSON.stringify(picklistDenoms)}`);
       allCashItems.push({
         id: `picklist-${collectionId}`,
         collectionId,
@@ -5519,7 +5425,6 @@ export const getCashAllocations = async (filters = {}) => {
     const manualCoins = collection.manualProductsCollection?.cashCollection?.coins || 0;
     
     if (manualCash > 0) {
-      console.log(`   [Manual] Collection ${collectionId}: ₹${manualCash}`);
       allCashItems.push({
         id: `manual-${collectionId}`,
         collectionId,
@@ -5557,7 +5462,6 @@ export const getCashAllocations = async (filters = {}) => {
         const orderCoins = order.cashCollection?.coins || 0;
         
         if (orderCash > 0) {
-          console.log(`   [Counter Sale] Order ${order.orderNumber}: ₹${orderCash}, denoms=${JSON.stringify(orderDenoms)}`);
           allCashItems.push({
             id: `cs-${order.counterSaleOrderId || order._id || collectionId}`,
             collectionId,
@@ -5641,7 +5545,6 @@ export const getCashAllocations = async (filters = {}) => {
     
     if (creditRowTotal > 0) {
       if (useCombinedForCredit) combinedDenomsUsed = true;
-      console.log(`   [Credit+Counter Received] Collection ${collectionId}: credit=₹${creditReceivedCash} counter=₹${counterSalesCashCommon} total=₹${creditRowTotal}, denoms=${JSON.stringify(creditReceivedDenoms)}, usedCombined=${useCombinedForCredit}`);
       allCashItems.push({
         id: `credit-received-${collectionId}`,
         collectionId,
@@ -5706,7 +5609,6 @@ export const getCashAllocations = async (filters = {}) => {
     
     if (bounceReceivedCash > 0) {
       if (useCombinedForBounce) combinedDenomsUsed = true;
-      console.log(`   [Bounce Received] Collection ${collectionId}: ₹${bounceReceivedCash}, denoms=${JSON.stringify(bounceReceivedDenoms)}, usedCombined=${useCombinedForBounce}`);
       allCashItems.push({
         id: `bounce-received-${collectionId}`,
         collectionId,
@@ -5749,7 +5651,9 @@ export const getCashAllocations = async (filters = {}) => {
         manualQuery.date.$lte = ed;
       }
     }
-    const manualEntries = await ManualCashEntry.find(manualQuery).lean();
+    const manualEntries = await ManualCashEntry.find(manualQuery)
+      .select('driverId driverName date customerName customerType amount denominations coins billNumber loadNumber remarks')
+      .lean();
     for (const entry of manualEntries) {
       allCashItems.push({
         id: `manual-entry-${entry._id}`,
@@ -5785,7 +5689,6 @@ export const getCashAllocations = async (filters = {}) => {
       totalCashAllocated += entry.amount;
       segregatedCount++;
     }
-    console.log(`📊 getCashAllocations: +${manualEntries.length} manual cash entries`);
   } catch (manualErr) {
     console.error('⚠️ Error fetching manual cash entries:', manualErr.message);
   }
@@ -5831,10 +5734,8 @@ export const getCashAllocations = async (filters = {}) => {
         adjQuery.adjustmentDate.$lte = endD;
       }
     }
-    const latestAdj = await DenominationAdjustment.findOne(adjQuery).sort({ createdAt: -1 });
+    const latestAdj = await DenominationAdjustment.findOne(adjQuery).sort({ createdAt: -1 }).lean();
     if (latestAdj) {
-      console.log(`📊 Applying denomination adjustment snapshot from ${latestAdj.adjustedByName} at ${latestAdj.createdAt}`);
-
       const editableNotes = [2000, 500, 200, 100, 50, 20, 10];
       const adjustmentAfterMap = new Map(
         (latestAdj.after?.denominations || []).map((d) => [Number(d.noteValue), Number(d.noteCount) || 0])
@@ -5878,8 +5779,6 @@ export const getCashAllocations = async (filters = {}) => {
     totalFromDenominations: denominationBreakdown.reduce((sum, d) => sum + d.totalAmount, 0) + totalCoins
   };
   
-  console.log(`📊 getCashAllocations RESULT: ${allCashItems.length} items, totalCash: ${totalCashAllocated}`);
-  console.log(`📊 Denominations: ${JSON.stringify(denominationBreakdown)}`);
   
   return {
     summary,
@@ -6080,8 +5979,6 @@ export const getDriverWiseRGBStats = async (startDate, endDate, driverId = null)
     }
   }
   
-  console.log('[RGB Stats] Query:', JSON.stringify(query));
-  
   // Only include collections where settlement has been saved (Fully Segregated)
   // RGB calculation is now deferred to settlement save, so unsettled collections
   // won't have rgbCalculation and should not appear in RGB stats.
@@ -6091,14 +5988,9 @@ export const getDriverWiseRGBStats = async (startDate, endDate, driverId = null)
     query.driverId = new mongoose.Types.ObjectId(driverId);
   }
   
-  // First, let's check how many total CashCollections exist
-  const totalCollections = await CashCollection.countDocuments({});
-  const settledCollections = await CashCollection.countDocuments({ segregationStatus: 'Fully Segregated' });
-  const collectionsWithRgb = await CashCollection.countDocuments({ 'rgbCalculation': { $exists: true } });
-  console.log(`[RGB Stats] Total collections: ${totalCollections}, Settled: ${settledCollections}, With rgbCalculation: ${collectionsWithRgb}`);
-  
   // Get ALL collections (not just RGB) for complete stats
   const collections = await CashCollection.find(query)
+    .select('collectionDate driverId driverLoadId rgbCalculation salesQtyOverrides emptyBottlesReceived grandTotals picklistCollection counterSalesCollection totalBillCancelAmount billCancelItems commonCollection dailyExpenseAmount totalCashCollected totalChequeReceived totalCreditGiven')
     .populate('driverId', 'name phone')
     .populate('driverLoadId', 'pickListTotals pickListItems counterSalesTotals counterSalesOrders loadNumber')
     .sort({ collectionDate: -1 })
@@ -6120,14 +6012,13 @@ export const getDriverWiseRGBStats = async (startDate, endDate, driverId = null)
     }
 
     cumulativeCollections = await CashCollection.find(cumulativeQuery)
+      .select('collectionDate driverId driverLoadId rgbCalculation salesQtyOverrides emptyBottlesReceived grandTotals picklistCollection counterSalesCollection totalBillCancelAmount billCancelItems commonCollection dailyExpenseAmount totalCashCollected totalChequeReceived totalCreditGiven')
       .populate('driverId', 'name phone')
       .populate('driverLoadId', 'pickListTotals pickListItems counterSalesTotals counterSalesOrders loadNumber')
       .sort({ collectionDate: -1 })
       .lean();
   }
   
-  console.log(`[RGB Stats] Found ${collections.length} collections`);
-
   // RGB quantities are in boxes.pieces (base-24 pieces), so signed arithmetic must be done in pieces.
   const toSignedPieces = (boxesPiecesValue) => {
     const n = Number(boxesPiecesValue || 0);
@@ -6653,27 +6544,31 @@ export const getDriverMonthlyStats = async (year, month) => {
     return plExp - (plBCamt + plCash + plCheque + plCredit + plExpense);
   };
 
-  // Fetch the month's collections
-  const collections = await CashCollection.find({
-    segregationStatus: 'Fully Segregated',
-    collectionDate: { $gte: monthStart, $lte: monthEnd }
-  })
-    .populate('driverId', 'name phone')
-    .populate('driverLoadId', 'pickListTotals counterSalesTotals')
-    .sort({ collectionDate: 1 })
-    .lean();
-
   // Include previous-month drivers too so opening totals carry forward exactly month-to-month.
   const prevMonthStart = new Date(year, month - 2, 1, 0, 0, 0, 0);
   const prevMonthEnd = new Date(year, month - 1, 0, 23, 59, 59, 999);
 
-  const prevMonthCollections = await CashCollection.find({
-    segregationStatus: 'Fully Segregated',
-    collectionDate: { $gte: prevMonthStart, $lte: prevMonthEnd }
-  })
-    .populate('driverId', 'name phone')
-    .sort({ collectionDate: 1 })
-    .lean();
+  // Current and previous month reads are independent. Run them together and
+  // hydrate only fields used by RGB/cash/sales calculations.
+  const [collections, prevMonthCollections] = await Promise.all([
+    CashCollection.find({
+      segregationStatus: 'Fully Segregated',
+      collectionDate: { $gte: monthStart, $lte: monthEnd }
+    })
+      .select('driverId driverLoadId collectionDate rgbCalculation emptyBottlesReceived salesQtyOverrides counterSalesCollection picklistCollection billCancelItems commonCollection dailyExpenseAmount')
+      .populate('driverId', 'name phone')
+      .populate('driverLoadId', 'pickListTotals counterSalesTotals')
+      .sort({ collectionDate: 1 })
+      .lean(),
+    CashCollection.find({
+      segregationStatus: 'Fully Segregated',
+      collectionDate: { $gte: prevMonthStart, $lte: prevMonthEnd }
+    })
+      .select('driverId collectionDate')
+      .populate('driverId', 'name phone')
+      .sort({ collectionDate: 1 })
+      .lean()
+  ]);
 
   const monthDriverIds = [...new Set(collections.map(c => c.driverId?._id?.toString()).filter(Boolean))];
   const prevMonthDriverIds = [...new Set(prevMonthCollections.map(c => c.driverId?._id?.toString()).filter(Boolean))];

@@ -27,7 +27,7 @@ export const generateAllSalarySlips = async (month, year) => {
  * Get all salary slips with filters
  */
 export const getAllSalarySlips = async (filters = {}) => {
-  const response = await api.get('/salary/slips', { params: { ...filters, _t: Date.now() } });
+  const response = await api.get('/salary/slips', { params: filters });
   return response.data.data || response.data;
 };
 
@@ -102,7 +102,7 @@ export const createAdvance = async (data) => {
  * Get all advances with filters
  */
 export const getAllAdvances = async (filters = {}) => {
-  const response = await api.get('/salary/advances', { params: { ...filters, _t: Date.now() } });
+  const response = await api.get('/salary/advances', { params: filters });
   return response.data.data || response.data;
 };
 
@@ -245,7 +245,7 @@ export const deleteLeave = async (id) => {
  */
 export const getEmployeeSalarySummary = async (employeeId, year) => {
   const response = await api.get(`/salary/employee/${employeeId}/summary`, {
-    params: { year, _t: Date.now() } // cache-bust: prevents 304 Not Modified
+    params: { year }
   });
   return response.data.data || response.data;
 };
@@ -257,7 +257,7 @@ export const getEmployeeSalarySummary = async (employeeId, year) => {
  */
 export const calculateAllSalaries = async (month, year) => {
   const response = await api.get('/salary/calculate-all', {
-    params: { month, year, _t: Date.now() } // cache-bust: prevents 304 Not Modified
+    params: { month, year }
   });
   return response.data.data || response.data;
 };

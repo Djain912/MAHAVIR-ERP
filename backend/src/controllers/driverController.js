@@ -5,6 +5,7 @@
 
 import * as driverService from '../services/driverService.js';
 import { successResponse, errorResponse } from '../utils/response.js';
+import { invalidateAuthUserCache } from '../middlewares/auth.js';
 
 /**
  * Create a new driver
@@ -64,6 +65,7 @@ export const getDriverById = async (req, res, next) => {
 export const updateDriver = async (req, res, next) => {
   try {
     const driver = await driverService.updateDriver(req.params.id, req.body);
+    invalidateAuthUserCache(req.params.id);
     return successResponse(res, 200, 'Driver updated successfully', driver);
   } catch (error) {
     next(error);
@@ -74,6 +76,7 @@ export const updateDriverSalaryRates = async (req, res, next) => {
   try {
     const changedBy = req.user?._id || req.user?.id || null;
     const driver = await driverService.updateDriverSalaryRates(req.params.id, req.body, changedBy);
+    invalidateAuthUserCache(req.params.id);
     return successResponse(res, 200, 'Salary rates updated successfully', driver);
   } catch (error) {
     next(error);
@@ -87,6 +90,7 @@ export const updateDriverSalaryRates = async (req, res, next) => {
 export const deleteDriver = async (req, res, next) => {
   try {
     const driver = await driverService.deleteDriver(req.params.id);
+    invalidateAuthUserCache(req.params.id);
     return successResponse(res, 200, 'Driver deactivated successfully', driver);
   } catch (error) {
     next(error);
@@ -100,6 +104,7 @@ export const deleteDriver = async (req, res, next) => {
 export const updateDriverPassword = async (req, res, next) => {
   try {
     const driver = await driverService.updateDriverPassword(req.params.id, req.body.newPassword);
+    invalidateAuthUserCache(req.params.id);
     return successResponse(res, 200, 'Password updated successfully', driver);
   } catch (error) {
     next(error);

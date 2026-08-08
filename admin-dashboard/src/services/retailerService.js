@@ -6,8 +6,14 @@
 import api from './api';
 
 export const getAllRetailers = async (filters = {}) => {
-  const params = new URLSearchParams(filters).toString();
-  const response = await api.get(`/retailers?${params}`);
+  const params = new URLSearchParams();
+  Object.entries(filters).forEach(([key, value]) => {
+    if (value !== undefined && value !== null && value !== '') {
+      params.append(key, value);
+    }
+  });
+  const query = params.toString();
+  const response = await api.get(`/retailers${query ? `?${query}` : ''}`);
   return response.data.data || response.data;
 };
 
@@ -33,5 +39,10 @@ export const deleteRetailer = async (id) => {
 
 export const getAllRoutes = async () => {
   const response = await api.get('/retailers/routes/all');
-  return response.data;
+  return response.data.data || response.data;
+};
+
+export const getRetailerStats = async () => {
+  const response = await api.get('/retailers/stats');
+  return response.data.data || response.data;
 };

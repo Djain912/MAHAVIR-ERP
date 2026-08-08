@@ -5,7 +5,6 @@
 
 import * as billGenerationService from '../services/billGenerationService.js';
 import { successResponse, errorResponse } from '../utils/response.js';
-import PDFDocument from 'pdfkit';
 
 /**
  * Get wholesalers with dispatch summary
@@ -66,6 +65,7 @@ export const generatePDFBill = async (req, res, next) => {
     );
 
     // Create PDF
+    const { default: PDFDocument } = await import('pdfkit');
     const doc = new PDFDocument({ margin: 50 });
 
     // Set response headers

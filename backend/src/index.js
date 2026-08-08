@@ -262,6 +262,19 @@ app.listen(PORT, '0.0.0.0', () => {
  */
 function startPicklistServer() {
   try {
+    // The Python helper pre-loads pdfplumber, which costs ~80-150MB of RSS in the
+    // same container as Node. On a 512MB instance that is a large share of the
+    // budget for a feature used a few times a day, so it is opt-in off-localhost.
+    // Set PICKLIST_SERVER=on to enable it; the controller already falls back to
+    // spawning Python per upload when this server is not running.
+    const picklistServerMode = process.env.PICKLIST_SERVER
+      || (process.env.NODE_ENV === 'production' ? 'off' : 'on');
+
+    if (picklistServerMode !== 'on') {
+      console.log('🐍 Picklist Python server disabled (PICKLIST_SERVER!=on) — PDF extraction uses per-upload spawn');
+      return;
+    }
+
     const __selfFilename = fileURLToPath(import.meta.url);
     const __selfDir = path.dirname(__selfFilename);
     // backend/src/index.js → go up one level to reach backend/
@@ -319,10 +332,17 @@ function startPicklistServer() {
   }
 }
 
-// Handle unhandled promise rejections
+// Handle unhandled promise rejections.
+// Previously this called process.exit(1), so one stray rejection anywhere in the
+// app took the whole API down and forced a cold start — which reads to users as
+// "the ERP froze". The rejection is logged loudly instead; the process only dies
+// on a genuinely unrecoverable uncaughtException.
 process.on('unhandledRejection', (err) => {
   console.error('❌ Unhandled Promise Rejection:', err);
-  // Close server & exit process
+});
+
+process.on('uncaughtException', (err) => {
+  console.error('❌ Uncaught Exception — shutting down:', err);
   process.exit(1);
 });
 

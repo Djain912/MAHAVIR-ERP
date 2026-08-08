@@ -4,7 +4,7 @@
  * Mirrors the Excel report layout the user shared.
  */
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import api from '../services/api';
 import { FaSync, FaChartBar, FaExclamationTriangle } from 'react-icons/fa';
 
@@ -17,23 +17,29 @@ const DriverMonthlyView = () => {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const requestRef = useRef(0);
 
   const fetchData = useCallback(async () => {
+    const requestId = ++requestRef.current;
     setLoading(true);
     setError(null);
     try {
       const res = await api.get('/cash-collections/rgb-stats/monthly', {
         params: { year: selectedYear, month: selectedMonth }
       });
+      if (requestId !== requestRef.current) return;
       if (res.data.success) {
         setData(res.data.data);
       } else {
         setError('Failed to load monthly data');
       }
     } catch (err) {
+      if (requestId !== requestRef.current) return;
       setError(err.response?.data?.message || 'Failed to load monthly data');
     } finally {
-      setLoading(false);
+      if (requestId === requestRef.current) {
+        setLoading(false);
+      }
     }
   }, [selectedYear, selectedMonth]);
 

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Card from '../components/Card';
 import Button from '../components/Button';
 import Input from '../components/Input';
@@ -15,36 +15,49 @@ const CashReconciliation = () => {
   const [selectedCollection, setSelectedCollection] = useState(null);
   const [filter, setFilter] = useState({ status: '', driverId: '' });
   const [pagination, setPagination] = useState({ page: 1, limit: 20, total: 0 });
+  const collectionRequestRef = useRef(0);
 
   const DENOMINATION_VALUES = [2000, 500, 200, 100, 50, 20, 10, 5, 2, 1];
 
   useEffect(() => {
-    fetchData();
+    loadDrivers();
+  }, []);
+
+  useEffect(() => {
+    fetchCollections();
   }, [filter, pagination.page]);
 
-  const fetchData = async () => {
+  const loadDrivers = async () => {
+    try {
+      const driversData = await driverService.getAllDrivers({ active: true });
+      setDrivers(Array.isArray(driversData) ? driversData : (driversData?.data || []));
+    } catch (error) {
+      console.error('Error fetching drivers:', error);
+      setDrivers([]);
+    }
+  };
+
+  const fetchCollections = async () => {
+    const requestId = ++collectionRequestRef.current;
     try {
       setLoading(true);
-      const [collectionsData, driversData] = await Promise.all([
-        cashCollectionService.getAllCashCollections({
-          ...filter,
-          page: pagination.page,
-          limit: pagination.limit
-        }),
-        driverService.getAllDrivers({ active: true })
-      ]);
+      const collectionsData = await cashCollectionService.getAllCashCollections({
+        ...filter,
+        page: pagination.page,
+        limit: pagination.limit
+      });
+      if (requestId !== collectionRequestRef.current) return;
 
       setCollections(collectionsData.data || []);
-      setDrivers(driversData.data || []);
-      
       if (collectionsData.pagination) {
         setPagination(collectionsData.pagination);
       }
     } catch (error) {
+      if (requestId !== collectionRequestRef.current) return;
       console.error('Error fetching data:', error);
       alert('Failed to fetch cash collections');
     } finally {
-      setLoading(false);
+      if (requestId === collectionRequestRef.current) setLoading(false);
     }
   };
 
@@ -61,7 +74,7 @@ const CashReconciliation = () => {
     try {
       await cashCollectionService.verifyCashCollection(collectionId, notes);
       alert('Cash collection verified successfully');
-      fetchData();
+      fetchCollections();
       setShowDetailsModal(false);
     } catch (error) {
       console.error('Error verifying collection:', error);
@@ -77,7 +90,7 @@ const CashReconciliation = () => {
     try {
       await cashCollectionService.reconcileCashCollection(collectionId, notes);
       alert('Cash collection reconciled successfully');
-      fetchData();
+      fetchCollections();
       setShowDetailsModal(false);
     } catch (error) {
       console.error('Error reconciling collection:', error);
@@ -124,7 +137,10 @@ const CashReconciliation = () => {
               <select
                 className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-white"
                 value={filter.driverId}
-                onChange={(e) => setFilter({ ...filter, driverId: e.target.value })}
+                onChange={(e) => {
+                  setFilter({ ...filter, driverId: e.target.value });
+                  setPagination(current => ({ ...current, page: 1 }));
+                }}
               >
                 <option value="">All Drivers</option>
                 {drivers.map(driver => (
@@ -138,7 +154,10 @@ const CashReconciliation = () => {
               <select
                 className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-white"
                 value={filter.status}
-                onChange={(e) => setFilter({ ...filter, status: e.target.value })}
+                onChange={(e) => {
+                  setFilter({ ...filter, status: e.target.value });
+                  setPagination(current => ({ ...current, page: 1 }));
+                }}
               >
                 <option value="">All Status</option>
                 <option value="Submitted">Submitted</option>

@@ -3,7 +3,7 @@
  * Root component with routing
  */
 
-import React from 'react';
+import React, { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
@@ -12,40 +12,40 @@ import 'react-toastify/dist/ReactToastify.css';
 import { isAuthenticated } from './services/authService';
 
 // Pages
-import Login from './pages/Login';
-import Dashboard from './pages/DashboardEnhanced';
-import StockIntake from './pages/StockIntake';
-import DriverDispatch from './pages/DriverDispatch';
-import UserManagement from './pages/UserManagement';
-import Reports from './pages/ReportsNew';
-import RetailerManagement from './pages/RetailerManagement';
-import ProductManagement from './pages/ProductManagement';
-import WholesalerManagement from './pages/WholesalerManagement';
-import CashReconciliation from './pages/CashReconciliation';
-import PickListExtraction from './pages/PickListExtraction';
-import PickListManagement from './pages/PickListManagement';
-import DriverLoadBuilder from './pages/DriverLoadBuilder';
-import IndependentLoadAssignment from './pages/IndependentLoadAssignment';
-import DriverLoadManagement from './pages/DriverLoadManagement';
-import RGBReconciliation from './pages/RGBReconciliation';
-import ChequeManagement from './pages/ChequeManagement';
-import CreditManagement from './pages/CreditManagement';
-import CreditCollections from './pages/CreditCollections';
-import CashCollections from './pages/CashCollections';
-import AttendanceMarking from './pages/AttendanceMarking';
-import SalaryManagement from './pages/SalaryManagement';
-import SalaryManagementNew from './pages/SalaryManagementNew';
-import ExpenseTracking from './pages/ExpenseTracking';
-import CounterSales from './pages/CounterSales';
-import DriverCollectionsManagement from './pages/DriverCollectionsManagement';
-import CollectionDetails from './pages/CollectionDetails';
-import DriverPerformanceReport from './pages/DriverPerformanceReport';
-import BusinessAnalytics from './pages/BusinessAnalyticsNew';
-import BusinessAnalyticsOld from './pages/BusinessAnalytics';
-import CustomerPricing from './pages/CustomerPricing';
-import EmployeeManagement from './pages/EmployeeManagement';
-import ExecutiveHome from './pages/ExecutiveHome';
-import ExecutiveAnalyticsDetail from './pages/ExecutiveAnalyticsDetail';
+const Login = lazy(() => import('./pages/Login'));
+const Dashboard = lazy(() => import('./pages/DashboardEnhanced'));
+const StockIntake = lazy(() => import('./pages/StockIntake'));
+const DriverDispatch = lazy(() => import('./pages/DriverDispatch'));
+const UserManagement = lazy(() => import('./pages/UserManagement'));
+const Reports = lazy(() => import('./pages/ReportsNew'));
+const RetailerManagement = lazy(() => import('./pages/RetailerManagement'));
+const ProductManagement = lazy(() => import('./pages/ProductManagement'));
+const WholesalerManagement = lazy(() => import('./pages/WholesalerManagement'));
+const CashReconciliation = lazy(() => import('./pages/CashReconciliation'));
+const PickListExtraction = lazy(() => import('./pages/PickListExtraction'));
+const PickListManagement = lazy(() => import('./pages/PickListManagement'));
+const DriverLoadBuilder = lazy(() => import('./pages/DriverLoadBuilder'));
+const IndependentLoadAssignment = lazy(() => import('./pages/IndependentLoadAssignment'));
+const DriverLoadManagement = lazy(() => import('./pages/DriverLoadManagement'));
+const RGBReconciliation = lazy(() => import('./pages/RGBReconciliation'));
+const ChequeManagement = lazy(() => import('./pages/ChequeManagement'));
+const CreditManagement = lazy(() => import('./pages/CreditManagement'));
+const CreditCollections = lazy(() => import('./pages/CreditCollections'));
+const CashCollections = lazy(() => import('./pages/CashCollections'));
+const AttendanceMarking = lazy(() => import('./pages/AttendanceMarking'));
+const SalaryManagement = lazy(() => import('./pages/SalaryManagement'));
+const SalaryManagementNew = lazy(() => import('./pages/SalaryManagementNew'));
+const ExpenseTracking = lazy(() => import('./pages/ExpenseTracking'));
+const CounterSales = lazy(() => import('./pages/CounterSales'));
+const DriverCollectionsManagement = lazy(() => import('./pages/DriverCollectionsManagement'));
+const CollectionDetails = lazy(() => import('./pages/CollectionDetails'));
+const DriverPerformanceReport = lazy(() => import('./pages/DriverPerformanceReport'));
+const BusinessAnalytics = lazy(() => import('./pages/BusinessAnalyticsNew'));
+const BusinessAnalyticsOld = lazy(() => import('./pages/BusinessAnalytics'));
+const CustomerPricing = lazy(() => import('./pages/CustomerPricing'));
+const EmployeeManagement = lazy(() => import('./pages/EmployeeManagement'));
+const ExecutiveHome = lazy(() => import('./pages/ExecutiveHome'));
+const ExecutiveAnalyticsDetail = lazy(() => import('./pages/ExecutiveAnalyticsDetail'));
 
 // Layout
 import Layout from './components/Layout';
@@ -65,6 +65,7 @@ function App() {
       <DenomCalculator />
       <MultiplyCalculator />
       <ToastContainer position="top-right" autoClose={3000} />
+      <Suspense fallback={<div className="flex min-h-[50vh] items-center justify-center text-sm font-semibold text-slate-500">Loading page...</div>}>
       <Routes>
         <Route path="/login" element={<Login />} />
         
@@ -115,6 +116,7 @@ function App() {
         
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      </Suspense>
     </BrowserRouter>
   );
 }

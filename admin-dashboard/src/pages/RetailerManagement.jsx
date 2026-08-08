@@ -3,7 +3,7 @@
  * Full CRUD for managing retail shops and routes
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { toast } from 'react-toastify';
 import Card from '../components/Card';
 import Button from '../components/Button';
@@ -20,8 +20,24 @@ const RetailerManagement = () => {
   const [showModal, setShowModal] = useState(false);
   const [editingRetailer, setEditingRetailer] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [routeFilter, setRouteFilter] = useState('');
   const [managerFilter, setManagerFilter] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pagination, setPagination] = useState({
+    currentPage: 1,
+    totalPages: 1,
+    totalRecords: 0,
+    hasNext: false,
+    hasPrev: false
+  });
+  const [retailerStats, setRetailerStats] = useState({
+    totalRetailers: 0,
+    activeRetailers: 0,
+    inactiveRetailers: 0,
+    managerDistribution: []
+  });
+  const requestIdRef = useRef(0);
   const [formData, setFormData] = useState({
     name: '',
     managerName: '',
@@ -33,20 +49,54 @@ const RetailerManagement = () => {
   const [errors, setErrors] = useState({});
 
   useEffect(() => {
-    loadRetailers();
     loadRoutes();
+    loadStats();
   }, []);
 
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchTerm.trim());
+      setCurrentPage(1);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchTerm]);
+
+  useEffect(() => {
+    loadRetailers();
+  }, [currentPage, debouncedSearch, routeFilter, managerFilter]);
+
   const loadRetailers = async () => {
+    const requestId = ++requestIdRef.current;
     try {
       setLoading(true);
-      const data = await retailerService.getAllRetailers();
-      setRetailers(data);
+      const result = await retailerService.getAllRetailers({
+        page: currentPage,
+        limit: 100,
+        search: debouncedSearch || undefined,
+        route: routeFilter || undefined,
+        manager: managerFilter || undefined
+      });
+      if (requestId !== requestIdRef.current) return;
+
+      const items = Array.isArray(result) ? result : (result?.retailers || []);
+      setRetailers(items);
+      if (result?.pagination) {
+        setPagination(result.pagination);
+      } else {
+        setPagination({
+          currentPage: 1,
+          totalPages: 1,
+          totalRecords: items.length,
+          hasNext: false,
+          hasPrev: false
+        });
+      }
     } catch (error) {
+      if (requestId !== requestIdRef.current) return;
       toast.error('Failed to load retailers');
       console.error('Error loading retailers:', error);
     } finally {
-      setLoading(false);
+      if (requestId === requestIdRef.current) setLoading(false);
     }
   };
 
@@ -57,6 +107,15 @@ const RetailerManagement = () => {
     } catch (error) {
       console.error('Error loading routes:', error);
       setRoutes([]);
+    }
+  };
+
+  const loadStats = async () => {
+    try {
+      const data = await retailerService.getRetailerStats();
+      setRetailerStats(data || {});
+    } catch (error) {
+      console.error('Error loading retailer stats:', error);
     }
   };
 
@@ -110,8 +169,11 @@ const RetailerManagement = () => {
       
       setShowModal(false);
       resetForm();
-      loadRetailers();
-      loadRoutes(); // Reload routes in case a new one was added
+      await Promise.all([
+        loadRetailers(),
+        loadRoutes(), // Reload routes in case a new one was added
+        loadStats()
+      ]);
     } catch (error) {
       toast.error(error.message || 'Operation failed');
       console.error('Error saving retailer:', error);
@@ -141,7 +203,7 @@ const RetailerManagement = () => {
     try {
       await retailerService.deleteRetailer(retailerId);
       toast.success('Retailer deactivated successfully!');
-      loadRetailers();
+      await Promise.all([loadRetailers(), loadStats()]);
     } catch (error) {
       toast.error('Failed to deactivate retailer');
       console.error('Error deleting retailer:', error);
@@ -152,7 +214,7 @@ const RetailerManagement = () => {
     try {
       await retailerService.updateRetailer(retailer._id, { active: !retailer.active });
       toast.success(`Retailer ${retailer.active ? 'deactivated' : 'activated'} successfully!`);
-      loadRetailers();
+      await Promise.all([loadRetailers(), loadStats()]);
     } catch (error) {
       toast.error('Failed to update retailer status');
       console.error('Error toggling retailer status:', error);
@@ -172,31 +234,22 @@ const RetailerManagement = () => {
     setErrors({});
   };
 
-  // Get unique managers for filter
-  const managers = [...new Set(retailers.map(r => r.managerName).filter(Boolean))].sort();
-
-  const filteredRetailers = retailers.filter(retailer => {
-    const matchesSearch = 
-      retailer.name.toLowerCase().includes(searchTerm.toLowerCase()) || 
-      (retailer.phone && retailer.phone.includes(searchTerm)) ||
-      (retailer.address && retailer.address.toLowerCase().includes(searchTerm.toLowerCase())) ||
-      (retailer.managerName && retailer.managerName.toLowerCase().includes(searchTerm.toLowerCase()));
-    const matchesRoute = !routeFilter || retailer.route === routeFilter;
-    const matchesManager = !managerFilter || retailer.managerName === managerFilter;
-    return matchesSearch && matchesRoute && matchesManager;
-  });
+  const managers = (retailerStats.managerDistribution || [])
+    .map(item => item.manager)
+    .filter(Boolean)
+    .sort();
 
   const stats = [
     {
       label: 'Total Retailers',
-      count: retailers.length,
+      count: retailerStats.totalRetailers || 0,
       icon: FaStore,
       bgColor: 'bg-white border border-slate-200 rounded-lg shadow-sm',
       textColor: 'text-slate-800'
     },
     {
       label: 'Active Retailers',
-      count: retailers.filter(r => r.active).length,
+      count: retailerStats.activeRetailers || 0,
       icon: FaStore,
       bgColor: 'bg-white border border-slate-200 rounded-lg shadow-sm',
       textColor: 'text-slate-800'
@@ -210,7 +263,7 @@ const RetailerManagement = () => {
     },
     {
       label: 'Inactive Retailers',
-      count: retailers.filter(r => !r.active).length,
+      count: retailerStats.inactiveRetailers || 0,
       icon: FaStore,
       bgColor: 'bg-rose-50 border-2 border-rose-600',
       textColor: 'text-rose-700'
@@ -270,7 +323,10 @@ const RetailerManagement = () => {
             <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Filter by Manager</label>
             <select
               value={managerFilter}
-              onChange={(e) => setManagerFilter(e.target.value)}
+              onChange={(e) => {
+                setManagerFilter(e.target.value);
+                setCurrentPage(1);
+              }}
               className="w-full px-1.5 py-1 border border-slate-200 rounded-lg text-[11px] focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-white"
             >
               <option value="">All Managers</option>
@@ -283,7 +339,10 @@ const RetailerManagement = () => {
             <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Filter by Route</label>
             <select
               value={routeFilter}
-              onChange={(e) => setRouteFilter(e.target.value)}
+              onChange={(e) => {
+                setRouteFilter(e.target.value);
+                setCurrentPage(1);
+              }}
               className="w-full px-1.5 py-1 border border-slate-200 rounded-lg text-[11px] focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-white"
             >
               <option value="">All Routes</option>
@@ -298,7 +357,7 @@ const RetailerManagement = () => {
       {/* Retailers Table */}
       <div className="border border-slate-200 rounded-lg shadow-sm bg-white">
         <div className="bg-gradient-to-r from-slate-50 to-slate-100 border-b-2 border-slate-200 px-2 py-1">
-          <h2 className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Retailers List ({filteredRetailers.length})</h2>
+          <h2 className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Retailers List ({pagination.totalRecords || 0})</h2>
         </div>
         <div className="overflow-x-auto">
           <table className="min-w-full">
@@ -334,14 +393,14 @@ const RetailerManagement = () => {
                     Loading retailers...
                   </td>
                 </tr>
-              ) : filteredRetailers.length === 0 ? (
+              ) : retailers.length === 0 ? (
                 <tr>
                   <td colSpan="6" className="px-2 py-4 text-center text-slate-500 text-[11px]">
                     No retailers found
                   </td>
                 </tr>
               ) : (
-                filteredRetailers.map((retailer, index) => (
+                retailers.map((retailer, index) => (
                   <tr key={retailer._id} className={`border-b border-slate-200 ${index % 2 === 0 ? 'bg-white' : 'bg-slate-50'} hover:bg-indigo-50/40`}>
                     <td className="px-2 py-1 whitespace-nowrap">
                       <div className="flex items-center">
@@ -374,7 +433,7 @@ const RetailerManagement = () => {
                         onClick={async () => {
                           try {
                             await retailerService.updateRetailer(retailer._id, { isPremium: !retailer.isPremium });
-                            loadRetailers();
+                            await loadRetailers();
                             toast.success(`${retailer.name} marked as ${!retailer.isPremium ? 'Premium' : 'Standard'}`);
                           } catch (err) {
                             toast.error('Failed to update');
@@ -425,6 +484,31 @@ const RetailerManagement = () => {
             </tbody>
           </table>
         </div>
+        {pagination.totalPages > 1 && (
+          <div className="flex items-center justify-between border-t border-slate-200 px-2 py-1.5 text-[11px]">
+            <span className="text-slate-500">
+              Page {pagination.currentPage} of {pagination.totalPages}
+            </span>
+            <div className="flex gap-1">
+              <button
+                type="button"
+                disabled={!pagination.hasPrev || loading}
+                onClick={() => setCurrentPage(page => Math.max(1, page - 1))}
+                className="rounded border border-slate-200 px-2 py-1 font-semibold text-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Previous
+              </button>
+              <button
+                type="button"
+                disabled={!pagination.hasNext || loading}
+                onClick={() => setCurrentPage(page => page + 1)}
+                className="rounded border border-slate-200 px-2 py-1 font-semibold text-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Add/Edit Retailer Modal */}

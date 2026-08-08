@@ -1,13 +1,22 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../services/api';
-import * as XLSX from 'xlsx';
 import { formatDateDMY } from '../utils/excelDate';
 import { toast } from 'react-toastify';
 import { getCustomerLedger, getOutstandingInvoices, getPaidInvoices, getCustomerOutstandingInvoices, allocatePaymentToInvoices, getDayWiseInvoiceReport, getInvoiceDetails, getAllLedgerEntries, downloadAllLedgerPDF, deleteLedgerEntry, deletePaymentGroup, previewBankStatementImport, confirmBankStatementImport, downloadCustomerOutstandingPDF } from '../services/creditLedgerService';
 import { mergeParties as mergePartiesApi } from '../services/creditManagementService';
-import { jsPDF } from 'jspdf';
-import autoTable from 'jspdf-autotable';
+
+// xlsx and jspdf together weigh roughly 1 MB and are only needed when the user
+// actually exports. Loading them on demand keeps them out of the page's initial
+// download; the browser caches them after the first export.
+const loadXLSX = () => import('xlsx');
+const loadPDF = async () => {
+  const [{ jsPDF }, autoTableModule] = await Promise.all([
+    import('jspdf'),
+    import('jspdf-autotable')
+  ]);
+  return { jsPDF, autoTable: autoTableModule.default };
+};
 
 // ── MGR (Route) → Salesman mapping ──────────────────────────────────────────
 // Keys are lowercase MGR/route names for case-insensitive lookup.
@@ -57,6 +66,38 @@ const getLocalISODate = (date = new Date()) => {
   const month = String(date.getMonth() + 1).padStart(2, '0');
   const day = String(date.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
+};
+
+const PARTY_PAGE_SIZE = 100;
+// Invoice lists can hold 10k+ rows. Rendering them all locks the browser for
+// minutes, so the table renders one page at a time. Totals, exports and PDFs
+// still run over the full filtered set — only the DOM is bounded.
+const INVOICE_PAGE_SIZE = 200;
+const DAYWISE_PAGE_SIZE = 15;
+
+// Building an Intl formatter is far more expensive than using one, and
+// `toLocaleString`/`toLocaleDateString` rebuild it on every single call. A big
+// table calls these tens of thousands of times per render, so each formatter is
+// constructed once here and reused.
+const NUM_IN = new Intl.NumberFormat('en-IN');
+const DATE_IN = new Intl.DateTimeFormat('en-IN');
+const DATE_IN_DMY = new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+const DATE_IN_WDMY = new Intl.DateTimeFormat('en-IN', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' });
+
+/** Same output as `Number.prototype.toLocaleString('en-IN')`, without rebuilding the formatter. */
+const fmtNum = (value) => {
+  const num = Number(value);
+  return Number.isNaN(num) ? 'NaN' : NUM_IN.format(num);
+};
+
+/**
+ * Same output as `new Date(value).toLocaleDateString('en-IN', opts)`.
+ * `Intl.DateTimeFormat.format` throws on an invalid date where
+ * `toLocaleDateString` returns 'Invalid Date', so that case is preserved here.
+ */
+const fmtDate = (value, formatter = DATE_IN) => {
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(date.getTime()) ? 'Invalid Date' : formatter.format(date);
 };
 
 const getInvoicePaymentStatus = (invoice) => {
@@ -210,6 +251,12 @@ const CreditManagement = () => {
     invoices: false,
     parties: false
   });
+  const creditRequestRef = useRef(0);
+  const invoiceRequestRef = useRef(0);
+  const allLedgerRequestRef = useRef(0);
+  const [partyPage, setPartyPage] = useState(1);
+  const [invoicePage, setInvoicePage] = useState(1);
+  const [dayWisePage, setDayWisePage] = useState(1);
   
   // NEW: Invoice Ledger Modal state
   const [showInvoiceLedgerModal, setShowInvoiceLedgerModal] = useState(false);
@@ -328,12 +375,13 @@ const CreditManagement = () => {
 
   // Re-fetch party-wise data when filters change (only if already visible or preloaded)
   useEffect(() => {
-    if (mainTab === 'parties' || preloadStatus.parties) {
-      fetchCreditRecords();
-    }
+    if (mainTab !== 'parties' || !preloadStatus.parties) return undefined;
+    const timer = setTimeout(fetchCreditRecords, 300);
+    return () => clearTimeout(timer);
   }, [filters]);
 
   const fetchCreditRecords = async () => {
+    const requestId = ++creditRequestRef.current;
     try {
       setLoading(true);
       const params = new URLSearchParams();
@@ -342,22 +390,23 @@ const CreditManagement = () => {
       if (filters.creditStatus) params.append('creditStatus', filters.creditStatus);
       if (filters.search) params.append('search', filters.search);
 
-      console.log('[Fetch] Credit records with params:', params.toString());
       const response = await api.get(`/credit-management?${params}`);
-      console.log('[Fetch] Credit records response:', response.data);
 
-      if (response.data.success) {
-        console.log('[OK] Setting credit records:', response.data.data);
+      if (response.data.success && requestId === creditRequestRef.current) {
         setCreditRecords(response.data.data || []);
-      } else {
-        console.log('[WARN] Response not successful:', response.data);
+        return true;
       }
     } catch (error) {
       console.error('[ERR] Error fetching credit records:', error);
-      toast.error('Failed to load credit records');
+      if (requestId === creditRequestRef.current) {
+        toast.error('Failed to load credit records');
+      }
     } finally {
-      setLoading(false);
+      if (requestId === creditRequestRef.current) {
+        setLoading(false);
+      }
     }
+    return false;
   };
 
   const fetchSummary = async () => {
@@ -489,23 +538,27 @@ const CreditManagement = () => {
 
   // NEW: Fetch Invoice Report — accepts optional explicit filters to avoid stale closure issues
   const fetchInvoiceReport = async (filtersToUse) => {
+    const requestId = ++invoiceRequestRef.current;
     try {
       setInvoiceReportLoading(true);
       const filters = filtersToUse || invoiceFilters;
-      console.log('[InvoiceReport] Fetching with filters:', filters);
-      
       const result = await getDayWiseInvoiceReport(filters);
-      console.log('[InvoiceReport] Result:', result);
       
-      if (result.success) {
+      if (result.success && requestId === invoiceRequestRef.current) {
         setInvoiceReportData(result.data);
+        return true;
       }
     } catch (error) {
       console.error('[InvoiceReport] Error:', error);
-      toast.error('Failed to load invoice report');
+      if (requestId === invoiceRequestRef.current) {
+        toast.error('Failed to load invoice report');
+      }
     } finally {
-      setInvoiceReportLoading(false);
+      if (requestId === invoiceRequestRef.current) {
+        setInvoiceReportLoading(false);
+      }
     }
+    return false;
   };
 
   const handlePreviewStatementImport = async () => {
@@ -595,27 +648,30 @@ const CreditManagement = () => {
 
   // NEW: Fetch All Ledger Entries
   const fetchAllLedgerEntries = async (page = 1) => {
+    const requestId = ++allLedgerRequestRef.current;
     try {
       setAllLedgerLoading(true);
-      console.log('[AllLedger] Fetching with filters:', allLedgerFilters, 'page:', page);
-      
       const result = await getAllLedgerEntries({
         ...allLedgerFilters,
         page,
         limit: 100
       });
-      console.log('[AllLedger] Result:', result);
-      
-      if (result.success) {
+      if (result.success && requestId === allLedgerRequestRef.current) {
         setAllLedgerEntries(result.data.entries || []);
         setAllLedgerPagination(result.data.pagination || { page: 1, limit: 100, total: 0, pages: 0 });
+        return true;
       }
     } catch (error) {
       console.error('[AllLedger] Error:', error);
-      toast.error('Failed to load ledger entries');
+      if (requestId === allLedgerRequestRef.current) {
+        toast.error('Failed to load ledger entries');
+      }
     } finally {
-      setAllLedgerLoading(false);
+      if (requestId === allLedgerRequestRef.current) {
+        setAllLedgerLoading(false);
+      }
     }
+    return false;
   };
 
   // Delete ledger entry state
@@ -664,13 +720,14 @@ const CreditManagement = () => {
 
   // Download outstanding invoices as Excel for selected party (uses already-fetched data)
   const [downloadingOutstandingExcel, setDownloadingOutstandingExcel] = useState(false);
-  const handleDownloadOutstandingExcel = () => {
+  const handleDownloadOutstandingExcel = async () => {
     if (!selectedRecord || !outstandingInvoices.length) {
       toast.error('No outstanding invoices to export');
       return;
     }
     try {
       setDownloadingOutstandingExcel(true);
+      const XLSX = await loadXLSX();
       const partyName = selectedRecord.partyName || 'Party';
       // Sort oldest → newest (same as mobile app format)
       const sorted = [...outstandingInvoices].sort((a, b) => {
@@ -733,46 +790,44 @@ const CreditManagement = () => {
     }
   };
 
-  // BACKGROUND PRELOAD: Load ALL tabs data on component mount (non-blocking, parallel)
-  // This ensures instant tab switching with no latency
+  // Load only the visible invoice tab and its summary on mount. The other
+  // large datasets are fetched when their tab is first opened.
   useEffect(() => {
-    console.log('[Preload] Starting background preload of all tabs...');
-    
-    // Load all three tabs in parallel for instant switching
-    const preloadAllTabs = async () => {
-      // Parallel fetch for maximum speed
-      const promises = [
-        // All Ledger (default tab)
-        fetchAllLedgerEntries(1).then(() => {
-          setPreloadStatus(prev => ({ ...prev, allLedger: true }));
-          console.log('[Preload] ✅ All Ledger ready');
-        }),
-        // Invoice Report
-        fetchInvoiceReport().then(() => {
-          setPreloadStatus(prev => ({ ...prev, invoices: true }));
-          console.log('[Preload] ✅ Invoice Report ready');
-        }),
-        // Party-wise Credit (fetchCreditRecords)
-        fetchCreditRecords().then(() => {
-          setPreloadStatus(prev => ({ ...prev, parties: true }));
-          console.log('[Preload] ✅ Party-wise Credit ready');
-        })
-      ];
-      
-      await Promise.allSettled(promises);
-      console.log('[Preload] All tabs preloaded and ready for instant switching!');
+    fetchInvoiceReport().then(loaded => {
+      if (loaded) setPreloadStatus(prev => ({ ...prev, invoices: true }));
+    });
+    fetchSummary();
+  }, []);
+
+  // Heavy tab datasets are loaded only when the user first opens that tab.
+  useEffect(() => {
+    const loadActiveTab = async () => {
+      if (mainTab === 'allLedger' && !preloadStatus.allLedger) {
+        const loaded = await fetchAllLedgerEntries(1);
+        if (loaded) setPreloadStatus(prev => ({ ...prev, allLedger: true }));
+      } else if (mainTab === 'parties' && !preloadStatus.parties) {
+        const loaded = await fetchCreditRecords();
+        if (loaded) setPreloadStatus(prev => ({ ...prev, parties: true }));
+      }
     };
-    
-    preloadAllTabs();
-    fetchSummary(); // Also load summary
-  }, []); // Only on mount
+    loadActiveTab();
+  }, [mainTab]);
 
   // Load all ledger when filters change (but don't block if already visible)
   useEffect(() => {
-    if (mainTab === 'allLedger' || preloadStatus.allLedger) {
-      fetchAllLedgerEntries(1);
-    }
-  }, [allLedgerFilters]);
+    if (mainTab !== 'allLedger' || !preloadStatus.allLedger) return undefined;
+    const timer = setTimeout(() => fetchAllLedgerEntries(1), 300);
+    return () => clearTimeout(timer);
+  }, [
+    allLedgerFilters.startDate,
+    allLedgerFilters.endDate,
+    allLedgerFilters.transactionType,
+    allLedgerFilters.paymentMode,
+    allLedgerFilters.customerType,
+    allLedgerFilters.search,
+    allLedgerFilters.bankPaymentStartDate,
+    allLedgerFilters.bankPaymentEndDate
+  ]);
 
   // Invoice report fetch is ONLY triggered by explicit Search button / Enter key.
   // No auto-trigger on any filter change — everything waits for user confirmation.
@@ -792,8 +847,6 @@ const CreditManagement = () => {
   const loadCustomerLedger = async (customerId, customerType) => {
     try {
       setLoadingLedger(true);
-      console.log('[Ledger] Loading for customer:', customerId, customerType);
-      
       if (!customerId) {
         console.error('[Ledger] No customerId provided');
         toast.error('Invalid customer ID');
@@ -806,8 +859,6 @@ const CreditManagement = () => {
         getOutstandingInvoices({ customerId, customerType }),
         getPaidInvoices({ customerId, customerType })
       ]);
-      
-      console.log('[Ledger] All results:', { ledger: result.success, invoices: invoicesResult.success, paid: paidResult.success });
       
       if (result.success) setCustomerLedger(result.data);
       if (invoicesResult.success) setOutstandingInvoices(invoicesResult.data || []);
@@ -1075,6 +1126,48 @@ const CreditManagement = () => {
     totalBalance: filteredInvoices.reduce((s, i) => s + (parseFloat(i.balanceAmount) || 0), 0),
   }), [filteredInvoices]);
 
+  // Only the rows on the current page are handed to React. Totals above and the
+  // PDF/Excel exports keep using the full `filteredInvoices` list.
+  const invoicePageCount = Math.max(1, Math.ceil(filteredInvoices.length / INVOICE_PAGE_SIZE));
+  const paginatedInvoices = useMemo(() => {
+    const start = (invoicePage - 1) * INVOICE_PAGE_SIZE;
+    return filteredInvoices.slice(start, start + INVOICE_PAGE_SIZE);
+  }, [filteredInvoices, invoicePage]);
+
+  // A new result set (or a changed filter) should always land the user on page 1.
+  useEffect(() => { setInvoicePage(1); }, [filteredInvoices]);
+
+  // Day-wise grouping is derived here rather than sent by the API — it is a pure
+  // regrouping of `invoices`, and shipping both doubled the response size.
+  // Mirrors the previous server-side grouping exactly: group by `inv.date`,
+  // newest day first, running totals per day.
+  const dayWiseReportDays = useMemo(() => {
+    const invoices = invoiceReportData?.invoices;
+    if (!invoices) return [];
+
+    const byDate = new Map();
+    for (const inv of invoices) {
+      let day = byDate.get(inv.date);
+      if (!day) {
+        day = { date: inv.date, invoices: [], totalInvoiceAmount: 0, totalCreditReceived: 0, totalBalance: 0 };
+        byDate.set(inv.date, day);
+      }
+      day.invoices.push(inv);
+      day.totalInvoiceAmount += inv.invoiceAmount;
+      day.totalCreditReceived += inv.creditReceivedAmount;
+      day.totalBalance += inv.balanceAmount;
+    }
+
+    return [...byDate.values()].sort((a, b) => new Date(b.date) - new Date(a.date));
+  }, [invoiceReportData?.invoices]);
+  const dayWisePageCount = Math.max(1, Math.ceil(dayWiseReportDays.length / DAYWISE_PAGE_SIZE));
+  const paginatedDayWiseReport = useMemo(() => {
+    const start = (dayWisePage - 1) * DAYWISE_PAGE_SIZE;
+    return dayWiseReportDays.slice(start, start + DAYWISE_PAGE_SIZE);
+  }, [dayWiseReportDays, dayWisePage]);
+
+  useEffect(() => { setDayWisePage(1); }, [dayWiseReportDays]);
+
   const filteredPartyRecords = useMemo(() => {
     return creditRecords.filter((record) => {
       if (!partyListPaymentStatusFilter) return true;
@@ -1096,8 +1189,29 @@ const CreditManagement = () => {
     });
   }, [creditRecords, partyListPaymentStatusFilter]);
 
+  const sortedPartyRecords = useMemo(
+    () => [...filteredPartyRecords].sort(
+      (a, b) => (b.outstandingBalance || 0) - (a.outstandingBalance || 0)
+    ),
+    [filteredPartyRecords]
+  );
+  const partyPageCount = Math.max(1, Math.ceil(sortedPartyRecords.length / PARTY_PAGE_SIZE));
+  const paginatedPartyRecords = useMemo(() => {
+    const start = (partyPage - 1) * PARTY_PAGE_SIZE;
+    return sortedPartyRecords.slice(start, start + PARTY_PAGE_SIZE);
+  }, [sortedPartyRecords, partyPage]);
+
+  useEffect(() => {
+    setPartyPage(1);
+  }, [creditRecords, partyListPaymentStatusFilter]);
+
+  useEffect(() => {
+    if (partyPage > partyPageCount) setPartyPage(partyPageCount);
+  }, [partyPage, partyPageCount]);
+
   // Excel download for Invoice Report
-  const handleDownloadInvoiceExcel = () => {
+  const handleDownloadInvoiceExcel = async () => {
+    const XLSX = await loadXLSX();
     // Sort invoices from old to new (ascending order by date)
     const sortedInvoices = [...filteredInvoices].sort((a, b) => {
       const dateA = new Date(a.date || a.createdAt || 0);
@@ -1230,13 +1344,14 @@ const CreditManagement = () => {
   };
 
   // ── Party-wise PDF download for Invoice Report ──────────────────────────────
-  const handleDownloadInvoicePDF = () => {
+  const handleDownloadInvoicePDF = async () => {
     if (filteredInvoices.length === 0) {
       toast.error('No invoices to download');
       return;
     }
 
     try {
+      const { jsPDF, autoTable } = await loadPDF();
       const doc = new jsPDF({
         orientation: 'portrait',
         unit: 'mm',
@@ -2256,22 +2371,22 @@ const CreditManagement = () => {
             ) : invoiceViewMode === 'daywise' ? (
               /* Day-wise View */
               <div className="overflow-x-auto">
-                {invoiceReportData?.dayWiseReport?.length === 0 ? (
+                {dayWiseReportDays.length === 0 ? (
                   <div className="p-8 text-center bg-white">
                     <p className="text-slate-500 text-sm">No invoice data found</p>
                   </div>
                 ) : (
-                  invoiceReportData?.dayWiseReport?.map((day, dayIndex) => (
+                  paginatedDayWiseReport.map((day, dayIndex) => (
                     <div key={day.date} className="border-b border-slate-200 last:border-b-0">
                       {/* Day Header */}
                       <div className="bg-gradient-to-r from-slate-50 to-slate-100 border-b border-slate-200 px-3 py-2 flex justify-between items-center">
                         <span className="text-sm font-bold text-slate-700">
-                          📅 {new Date(day.date).toLocaleDateString('en-IN', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' })}
+                          📅 {fmtDate(day.date, DATE_IN_WDMY)}
                         </span>
                         <div className="flex gap-4 text-xs">
-                          <span className="text-slate-600">Invoice: <strong>₹{Math.round(day.totalInvoiceAmount || 0).toLocaleString('en-IN')}</strong></span>
-                          <span className="text-slate-700">Received: <strong>₹{Math.round(day.totalCreditReceived || 0).toLocaleString('en-IN')}</strong></span>
-                          <span className="text-slate-500">Balance: <strong>₹{Math.round(day.totalBalance || 0).toLocaleString('en-IN')}</strong></span>
+                          <span className="text-slate-600">Invoice: <strong>₹{fmtNum(Math.round(day.totalInvoiceAmount || 0))}</strong></span>
+                          <span className="text-slate-700">Received: <strong>₹{fmtNum(Math.round(day.totalCreditReceived || 0))}</strong></span>
+                          <span className="text-slate-500">Balance: <strong>₹{fmtNum(Math.round(day.totalBalance || 0))}</strong></span>
                           <span className="text-slate-500">({day.invoices.length} invoices)</span>
                         </div>
                       </div>
@@ -2333,12 +2448,12 @@ const CreditManagement = () => {
                                 >{inv.invoiceNumber} →</button>
                               </td>
                               <td className="px-2 py-1.5 text-xs font-medium">{inv.customerName || '-'}</td>
-                              <td className="px-2 py-1.5 text-xs text-right text-slate-600 font-bold">₹{Math.round(inv.invoiceAmount || 0).toLocaleString('en-IN')}</td>
-                              <td className="px-2 py-1.5 text-xs text-right text-slate-800 font-bold">₹{Math.round(inv.creditReceivedAmount || 0).toLocaleString('en-IN')}</td>
+                              <td className="px-2 py-1.5 text-xs text-right text-slate-600 font-bold">₹{fmtNum(Math.round(inv.invoiceAmount || 0))}</td>
+                              <td className="px-2 py-1.5 text-xs text-right text-slate-800 font-bold">₹{fmtNum(Math.round(inv.creditReceivedAmount || 0))}</td>
                               <td className="px-2 py-1.5 text-xs text-center text-slate-500">
-                                {inv.creditReceivedDate ? new Date(inv.creditReceivedDate).toLocaleDateString('en-IN') : '-'}
+                                {inv.creditReceivedDate ? fmtDate(inv.creditReceivedDate) : '-'}
                               </td>
-                              <td className="px-2 py-1.5 text-xs text-right font-bold text-slate-500">₹{Math.round(inv.balanceAmount || 0).toLocaleString('en-IN')}</td>
+                              <td className="px-2 py-1.5 text-xs text-right font-bold text-slate-500">₹{fmtNum(Math.round(inv.balanceAmount || 0))}</td>
                               <td className="px-2 py-1.5 text-center">
                                 {(() => {
                                   const paymentStatus = getInvoicePaymentStatus(inv);
@@ -2380,6 +2495,32 @@ const CreditManagement = () => {
                     </div>
                   ))
                 )}
+                {dayWiseReportDays.length > DAYWISE_PAGE_SIZE && (
+                  <div className="flex items-center justify-between gap-3 border-t border-slate-200 bg-white px-3 py-2 text-xs text-slate-500">
+                    <span>
+                      Showing days {(dayWisePage - 1) * DAYWISE_PAGE_SIZE + 1}–{Math.min(dayWisePage * DAYWISE_PAGE_SIZE, dayWiseReportDays.length)} of {dayWiseReportDays.length}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setDayWisePage(page => Math.max(1, page - 1))}
+                        disabled={dayWisePage === 1}
+                        className="rounded border border-slate-200 px-3 py-1 font-semibold text-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        Previous
+                      </button>
+                      <span>Page {dayWisePage} of {dayWisePageCount}</span>
+                      <button
+                        type="button"
+                        onClick={() => setDayWisePage(page => Math.min(dayWisePageCount, page + 1))}
+                        disabled={dayWisePage === dayWisePageCount}
+                        className="rounded border border-slate-200 px-3 py-1 font-semibold text-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        Next
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             ) : (
               /* All Invoices View */
@@ -2410,14 +2551,14 @@ const CreditManagement = () => {
                         </td>
                       </tr>
                     ) : (
-                      filteredInvoices
+                      paginatedInvoices
                         .map((inv, idx) => (
-                        <tr 
-                          key={inv.invoiceNumber} 
+                        <tr
+                          key={inv.invoiceNumber}
                           className={`border-b border-slate-200 ${idx % 2 === 0 ? 'bg-white' : 'bg-slate-50'}`}
                         >
                           <td className="px-3 py-2 text-xs text-slate-600">
-                            {inv.date ? new Date(inv.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '-'}
+                            {inv.date ? fmtDate(inv.date, DATE_IN_DMY) : '-'}
                           </td>
                           <td className="px-3 py-2 text-xs font-mono font-bold text-blue-600">
                             <button
@@ -2427,12 +2568,12 @@ const CreditManagement = () => {
                             >{inv.invoiceNumber} →</button>
                           </td>
                           <td className="px-3 py-2 text-xs font-medium text-slate-700">{inv.customerName || '-'}</td>
-                          <td className="px-3 py-2 text-xs text-right font-bold text-slate-600">₹{Math.round(inv.invoiceAmount || 0).toLocaleString('en-IN')}</td>
-                          <td className="px-3 py-2 text-xs text-right font-bold text-slate-800">₹{Math.round(inv.creditReceivedAmount || 0).toLocaleString('en-IN')}</td>
+                          <td className="px-3 py-2 text-xs text-right font-bold text-slate-600">₹{fmtNum(Math.round(inv.invoiceAmount || 0))}</td>
+                          <td className="px-3 py-2 text-xs text-right font-bold text-slate-800">₹{fmtNum(Math.round(inv.creditReceivedAmount || 0))}</td>
                           <td className="px-3 py-2 text-xs text-center text-slate-500">
-                            {inv.creditReceivedDate ? new Date(inv.creditReceivedDate).toLocaleDateString('en-IN') : '-'}
+                            {inv.creditReceivedDate ? fmtDate(inv.creditReceivedDate) : '-'}
                           </td>
-                          <td className="px-3 py-2 text-xs text-right font-bold text-slate-500">₹{Math.round(inv.balanceAmount || 0).toLocaleString('en-IN')}</td>
+                          <td className="px-3 py-2 text-xs text-right font-bold text-slate-500">₹{fmtNum(Math.round(inv.balanceAmount || 0))}</td>
                           <td className="px-3 py-2 text-center">
                             {(() => {
                               const paymentStatus = getInvoicePaymentStatus(inv);
@@ -2479,15 +2620,42 @@ const CreditManagement = () => {
                         <td colSpan="3" className="px-3 py-2 text-xs font-bold text-slate-700">
                           TOTAL ({filteredSummary.totalBills} bills)
                         </td>
-                        <td className="px-3 py-2 text-xs text-right font-bold text-slate-700">₹{Math.round(filteredSummary.totalInvoiceAmount).toLocaleString('en-IN')}</td>
-                        <td className="px-3 py-2 text-xs text-right font-bold text-slate-700">₹{Math.round(filteredSummary.totalCreditReceived).toLocaleString('en-IN')}</td>
+                        <td className="px-3 py-2 text-xs text-right font-bold text-slate-700">₹{fmtNum(Math.round(filteredSummary.totalInvoiceAmount))}</td>
+                        <td className="px-3 py-2 text-xs text-right font-bold text-slate-700">₹{fmtNum(Math.round(filteredSummary.totalCreditReceived))}</td>
                         <td></td>
-                        <td className="px-3 py-2 text-xs text-right font-bold text-indigo-700">₹{Math.round(filteredSummary.totalBalance).toLocaleString('en-IN')}</td>
+                        <td className="px-3 py-2 text-xs text-right font-bold text-indigo-700">₹{fmtNum(Math.round(filteredSummary.totalBalance))}</td>
                         <td colSpan="6"></td>
                       </tr>
                     </tfoot>
                   )}
                 </table>
+                {filteredInvoices.length > INVOICE_PAGE_SIZE && (
+                  <div className="flex items-center justify-between gap-3 border-t border-slate-200 bg-white px-3 py-2 text-xs text-slate-500">
+                    <span>
+                      Showing {(invoicePage - 1) * INVOICE_PAGE_SIZE + 1}–{Math.min(invoicePage * INVOICE_PAGE_SIZE, filteredInvoices.length)} of {filteredInvoices.length} invoices
+                      <span className="ml-2 text-slate-400">(totals and downloads cover all {filteredInvoices.length})</span>
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setInvoicePage(page => Math.max(1, page - 1))}
+                        disabled={invoicePage === 1}
+                        className="rounded border border-slate-200 px-3 py-1 font-semibold text-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        Previous
+                      </button>
+                      <span>Page {invoicePage} of {invoicePageCount}</span>
+                      <button
+                        type="button"
+                        onClick={() => setInvoicePage(page => Math.min(invoicePageCount, page + 1))}
+                        disabled={invoicePage === invoicePageCount}
+                        className="rounded border border-slate-200 px-3 py-1 font-semibold text-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        Next
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -2652,7 +2820,7 @@ const CreditManagement = () => {
               </thead>
               <tbody>
                 {/* Sort by outstanding balance descending (highest first) */}
-                {[...filteredPartyRecords].sort((a, b) => (b.outstandingBalance || 0) - (a.outstandingBalance || 0)).map((record) => (
+                {paginatedPartyRecords.map((record) => (
                   <tr key={record._id} className="border-b border-slate-200 hover:bg-indigo-50 transition-colors">
                     <td className="px-3 py-2">
                       <div>
@@ -2740,6 +2908,32 @@ const CreditManagement = () => {
                 ))}
               </tbody>
             </table>
+            {sortedPartyRecords.length > PARTY_PAGE_SIZE && (
+              <div className="flex items-center justify-between gap-3 border-t border-slate-200 bg-white px-3 py-2 text-xs text-slate-500">
+                <span>
+                  Showing {(partyPage - 1) * PARTY_PAGE_SIZE + 1}–{Math.min(partyPage * PARTY_PAGE_SIZE, sortedPartyRecords.length)} of {sortedPartyRecords.length} parties
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPartyPage(page => Math.max(1, page - 1))}
+                    disabled={partyPage === 1}
+                    className="rounded border border-slate-200 px-3 py-1 font-semibold text-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    Previous
+                  </button>
+                  <span>Page {partyPage} of {partyPageCount}</span>
+                  <button
+                    type="button"
+                    onClick={() => setPartyPage(page => Math.min(partyPageCount, page + 1))}
+                    disabled={partyPage === partyPageCount}
+                    className="rounded border border-slate-200 px-3 py-1 font-semibold text-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    Next
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>

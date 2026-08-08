@@ -6,7 +6,7 @@
  * UNDO
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { 
@@ -59,6 +59,7 @@ const CashCollections = () => {
   const [denomEditSaving, setDenomEditSaving] = useState(false);
   const [denomOriginalData, setDenomOriginalData] = useState(null);
   const [denomAdjustments, setDenomAdjustments] = useState([]);
+  const filterRequestRef = useRef(0);
 
   // Add Counter Cash modal
   const DENOM_NOTES = [2000, 500, 200, 100, 50, 20, 10];
@@ -337,9 +338,19 @@ const CashCollections = () => {
 
   useEffect(() => {
     fetchDrivers();
-    fetchCashData();
-    fetchExpenseDeductions();
-    fetchDenomAdjustments();
+  }, []);
+
+  useEffect(() => {
+    const requestId = ++filterRequestRef.current;
+    const activeFilters = { ...filters };
+    const timer = setTimeout(() => {
+      Promise.allSettled([
+        fetchCashData(activeFilters, requestId),
+        fetchExpenseDeductions(activeFilters, requestId),
+        fetchDenomAdjustments(activeFilters, requestId)
+      ]);
+    }, 250);
+    return () => clearTimeout(timer);
   }, [filters.driverId, filters.startDate, filters.endDate]);
 
   useEffect(() => {
@@ -379,57 +390,60 @@ const CashCollections = () => {
     }
   };
 
-  const fetchCashData = async () => {
+  const fetchCashData = async (activeFilters = filters, requestId = null) => {
+    const activeRequestId = requestId ?? ++filterRequestRef.current;
     try {
       setLoading(true);
       
       const params = new URLSearchParams();
-      if (filters.driverId) params.append('driverId', filters.driverId);
-      if (filters.startDate) params.append('startDate', filters.startDate);
-      if (filters.endDate) params.append('endDate', filters.endDate);
+      if (activeFilters.driverId) params.append('driverId', activeFilters.driverId);
+      if (activeFilters.startDate) params.append('startDate', activeFilters.startDate);
+      if (activeFilters.endDate) params.append('endDate', activeFilters.endDate);
       
       const response = await api.get(`/cash-collections/cash-allocations?${params}`);
       
-      if (response.data.success) {
+      if (response.data.success && activeRequestId === filterRequestRef.current) {
         const data = response.data.data || {};
         const items = Array.isArray(data.items) ? data.items : 
                       Array.isArray(data) ? data : [];
         setCashData(items);
-        setSummary(data.summary || summary);
+        setSummary(current => data.summary || current);
         setFilteredData(items);
       }
     } catch (error) {
       console.error('Error fetching cash data:', error);
-      toast.error('Failed to load cash collections');
+      if (activeRequestId === filterRequestRef.current) {
+        toast.error('Failed to load cash collections');
+      }
     } finally {
-      setLoading(false);
+      if (activeRequestId === filterRequestRef.current) setLoading(false);
     }
   };
 
   // Fetch expense deductions - respects date filters when applied
-  const fetchDenomAdjustments = async () => {
+  const fetchDenomAdjustments = async (activeFilters = filters, requestId = filterRequestRef.current) => {
     try {
       const params = new URLSearchParams();
-      if (filters.startDate) params.append('startDate', filters.startDate);
-      if (filters.endDate) params.append('endDate', filters.endDate);
+      if (activeFilters.startDate) params.append('startDate', activeFilters.startDate);
+      if (activeFilters.endDate) params.append('endDate', activeFilters.endDate);
       const res = await api.get(`/cash-collections/denomination-adjustment?${params}`);
-      if (res.data.success) setDenomAdjustments(res.data.data || []);
+      if (res.data.success && requestId === filterRequestRef.current) setDenomAdjustments(res.data.data || []);
     } catch (e) {
       console.error('Error fetching denom adjustments:', e);
     }
   };
 
-  const fetchExpenseDeductions = async () => {
+  const fetchExpenseDeductions = async (activeFilters = filters, requestId = filterRequestRef.current) => {
     try {
       // Build query params to match current date filter
       const params = new URLSearchParams();
-      if (filters.driverId) params.append('driverId', filters.driverId);
-      if (filters.startDate) params.append('startDate', filters.startDate);
-      if (filters.endDate) params.append('endDate', filters.endDate);
+      if (activeFilters.driverId) params.append('driverId', activeFilters.driverId);
+      if (activeFilters.startDate) params.append('startDate', activeFilters.startDate);
+      if (activeFilters.endDate) params.append('endDate', activeFilters.endDate);
       
       const response = await api.get(`/expenses/available-denominations?${params}`);
       
-      if (response.data.success && response.data.data) {
+      if (response.data.success && response.data.data && requestId === filterRequestRef.current) {
         const data = response.data.data;
         // Convert 'used' counts to amounts for notes, and get coins total
         const denominationValues = {
@@ -459,7 +473,7 @@ const CashCollections = () => {
       }
     } catch (error) {
       console.error('Error fetching expense deductions:', error);
-      setExpenseDeductions(null);
+      if (requestId === filterRequestRef.current) setExpenseDeductions(null);
     }
   };
 
