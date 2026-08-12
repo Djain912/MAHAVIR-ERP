@@ -1401,7 +1401,20 @@ export const getCustomerOutstandingInvoices = async (customerId, customerType) =
  */
 export const getDayWiseInvoiceReport = async (filters = {}) => {
   try {
-    const { startDate, endDate, partyType, search, salesmanId, driverId, managerSearch, bankPaymentStartDate, bankPaymentEndDate, paymentMode } = filters;
+    const {
+      startDate,
+      endDate,
+      partyType,
+      search,
+      salesmanId,
+      driverId,
+      managerSearch,
+      bankPaymentStartDate,
+      bankPaymentEndDate,
+      paymentMode,
+      excludePaidInvoices = false,
+      includePartySummary = false
+    } = filters;
 
     // Use explicit IST (+05:30) timezone offset so date boundaries are always
     // computed in Indian Standard Time, regardless of the server's local timezone.
@@ -1489,6 +1502,11 @@ export const getDayWiseInvoiceReport = async (filters = {}) => {
 
     // QUERY 1: Fetch all CREDIT_GIVEN entries matching the filter
     const allEntries = await CreditLedger.find(query)
+      .select([
+        'invoiceNumber', 'customerName', 'customerType', 'customerId',
+        'amount', 'description', 'driverName', 'driverId', 'managerName',
+        'source', 'createdAt', 'updatedAt'
+      ].join(' '))
       .sort({ createdAt: -1 })
       .populate('driverId', 'name')
       .lean();
@@ -1677,6 +1695,33 @@ export const getDayWiseInvoiceReport = async (filters = {}) => {
     // needed to stringify it. Only the day count is still needed server-side.
     const distinctDays = new Set(invoices.map(inv => inv.date));
 
+    // The driver mobile report does not need individual paid invoice rows. Keep
+    // Party-wise totals from the complete filtered set, then strip settled rows
+    // from the invoice payload before it is serialised and sent over the network.
+    const partySummary = includePartySummary
+      ? Array.from(invoices.reduce((groups, invoice) => {
+          const customerName = invoice.customerName || 'Unknown';
+          const party = groups.get(customerName) || {
+            customerName,
+            customerType: invoice.customerType || '',
+            totalInvoiceAmount: 0,
+            totalReceived: 0,
+            totalBalance: 0,
+            invoiceCount: 0
+          };
+          party.totalInvoiceAmount += invoice.invoiceAmount || 0;
+          party.totalReceived += invoice.creditReceivedAmount || 0;
+          party.totalBalance += invoice.balanceAmount || 0;
+          party.invoiceCount += 1;
+          groups.set(customerName, party);
+          return groups;
+        }, new Map()).values())
+      : undefined;
+
+    if (excludePaidInvoices) {
+      invoices = invoices.filter(invoice => (invoice.balanceAmount || 0) > 0);
+    }
+
     const summary = {
       totalInvoiceAmount: invoices.reduce((s, inv) => s + inv.invoiceAmount, 0),
       totalCreditReceived: invoices.reduce((s, inv) => s + inv.creditReceivedAmount, 0),
@@ -1691,7 +1736,8 @@ export const getDayWiseInvoiceReport = async (filters = {}) => {
       success: true,
       data: {
         invoices,
-        summary
+        summary,
+        ...(partySummary ? { partySummary } : {})
       }
     };
   } catch (error) {

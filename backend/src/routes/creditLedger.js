@@ -1304,6 +1304,8 @@ router.get('/invoice-report', async (req, res) => {
       managerSearch: req.query.managerSearch,
       salesmanId: req.query.salesmanId,
       driverId: req.query.driverId,
+      excludePaidInvoices: req.query.excludePaidInvoices === 'true',
+      includePartySummary: req.query.includePartySummary === 'true',
       bankPaymentStartDate: req.query.bankPaymentStartDate,
       bankPaymentEndDate: req.query.bankPaymentEndDate
     };

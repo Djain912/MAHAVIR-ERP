@@ -11,6 +11,7 @@ import {
   TextInput,
   Platform,
   Alert,
+  NativeModules,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
@@ -27,11 +28,10 @@ import { getStoredUser } from '../services/authService';
 import api from '../services/api';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
-import * as FileSystem from 'expo-file-system/legacy';
 
 const TABS = [
   { key: 'all',    label: 'All' },
-  { key: 'paid',   label: 'Paid' },
+  // { key: 'paid', label: 'Paid' }, // Kept for future use; intentionally hidden to keep this report fast.
   { key: 'unpaid', label: 'Unpaid' },
   { key: 'party',  label: 'Party-wise' },
 ];
@@ -41,6 +41,7 @@ export default function CreditReportScreen({ navigation }) {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [invoices, setInvoices] = useState([]);
+  const [partySummary, setPartySummary] = useState([]);
   const [summary, setSummary] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeTab, setActiveTab] = useState('all');
@@ -48,7 +49,8 @@ export default function CreditReportScreen({ navigation }) {
   const [invoiceTxns, setInvoiceTxns] = useState({});
   const [txnLoading, setTxnLoading] = useState({});
   // Paid bills are hidden by default to avoid slow render — user taps "Show All" to load them
-  const [paidVisible, setPaidVisible] = useState(false);
+  // const [paidVisible, setPaidVisible] = useState(false);
+  // Paid tab state is retained but deliberately disabled with the tab.
 
   const fadeAnim = useRef(new Animated.Value(0)).current;
 
@@ -64,7 +66,7 @@ export default function CreditReportScreen({ navigation }) {
   // Reset search and paid visibility when switching tabs
   useEffect(() => {
     setSearchQuery('');
-    if (activeTab !== 'paid') setPaidVisible(false);
+    // if (activeTab !== 'paid') setPaidVisible(false);
   }, [activeTab]);
 
   const loadData = async () => {
@@ -73,10 +75,15 @@ export default function CreditReportScreen({ navigation }) {
       setUser(userData);
       if (userData) {
         const response = await api.get('/credit-ledger/invoice-report', {
-          params: { driverId: userData._id }
+          params: {
+            driverId: userData._id,
+            excludePaidInvoices: 'true',
+            includePartySummary: 'true'
+          }
         });
         if (response.data.success) {
           setInvoices(response.data.data.invoices || []);
+          setPartySummary(response.data.data.partySummary || []);
           setSummary(response.data.data.summary || null);
         }
       }
@@ -137,17 +144,19 @@ export default function CreditReportScreen({ navigation }) {
 
   // â”€â”€ Tab filtering â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const allFiltered = invoices.filter(inv =>
-    q === '' ||
-    inv.customerName?.toLowerCase().includes(q) ||
-    inv.invoiceNumber?.toLowerCase().includes(q)
+    (inv.balanceAmount || 0) > 0 &&
+    (q === '' ||
+      inv.customerName?.toLowerCase().includes(q) ||
+      inv.invoiceNumber?.toLowerCase().includes(q))
   );
 
-  // Paid: creditReceivedAmount > 0 AND balanceAmount <= 0  (fully paid, skip if nothing received)
+  /* Paid: creditReceivedAmount > 0 AND balanceAmount <= 0 (preserved but disabled)
   const paidFiltered = invoices.filter(inv =>
     (inv.creditReceivedAmount || 0) > 0 &&
     (inv.balanceAmount || 0) <= 0 &&
     (q === '' || inv.customerName?.toLowerCase().includes(q) || inv.invoiceNumber?.toLowerCase().includes(q))
   );
+  */
 
   // Unpaid: balanceAmount > 0 — sorted alphabetically by party name
   const unpaidFiltered = invoices
@@ -157,7 +166,7 @@ export default function CreditReportScreen({ navigation }) {
     )
     .sort((a, b) => (a.customerName || '').localeCompare(b.customerName || ''));
 
-  // Party-wise: group all invoices by customerName, then apply search
+  // Fall back to local grouping only while an older backend version is deployed.
   const partyMap = {};
   invoices.forEach(inv => {
     const name = inv.customerName || 'Unknown';
@@ -176,18 +185,117 @@ export default function CreditReportScreen({ navigation }) {
     partyMap[name].totalBalance       += inv.balanceAmount || 0;
     partyMap[name].invoiceCount       += 1;
   });
-  const partyList = Object.values(partyMap).filter(p =>
+  const partySource = partySummary.length > 0 ? partySummary : Object.values(partyMap);
+  const partyList = partySource.filter(p =>
     q === '' || p.customerName.toLowerCase().includes(q)
   ).sort((a, b) => b.totalBalance - a.totalBalance);
 
   // â”€â”€ Active list for current tab â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const getActiveList = () => {
-    if (activeTab === 'paid')   return paidFiltered;
+    // if (activeTab === 'paid') return paidFiltered;
     if (activeTab === 'unpaid') return unpaidFiltered;
     return allFiltered;
   };
 
   const activeList = getActiveList();
+
+  const escapeHtml = (value) => String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+
+  // Android builds with the native module save directly to Downloads/Mahavir.
+  // Older installed builds do not contain that module, so fall back to the
+  // normal Android share sheet instead of blocking the user with an update alert.
+  const saveGeneratedPdf = async (uri, filename, dialogTitle) => {
+    if (Platform.OS === 'android' && typeof NativeModules?.PdfDownload?.savePdf === 'function') {
+      try {
+        const savedPath = await NativeModules.PdfDownload.savePdf(uri, filename);
+        Alert.alert('Downloaded', `Saved to ${savedPath}`);
+        return;
+      } catch (error) {
+        console.error('Direct PDF download failed, opening share fallback:', error);
+      }
+    }
+
+    if (await Sharing.isAvailableAsync()) {
+      await Sharing.shareAsync(uri, {
+        mimeType: 'application/pdf',
+        dialogTitle,
+        UTI: 'com.adobe.pdf',
+      });
+      return;
+    }
+
+    Alert.alert('Download unavailable', 'PDF sharing is not available on this device.');
+  };
+
+  const downloadPartyWisePdf = async () => {
+    try {
+      if (partyList.length === 0) {
+        Alert.alert('No Data', 'No party-wise credit data to download.');
+        return;
+      }
+
+      const formatPdfAmount = (value) => '\u20B9' + Math.round(Math.abs(value || 0)).toLocaleString('en-IN');
+      const reportDate = new Date().toLocaleDateString('en-IN', {
+        day: '2-digit', month: 'long', year: 'numeric'
+      });
+      const totalOutstanding = partyList.reduce((sum, party) => sum + (party.totalBalance || 0), 0);
+      const totalReceived = partyList.reduce((sum, party) => sum + (party.totalReceived || 0), 0);
+      const totalInvoices = partyList.reduce((sum, party) => sum + (party.invoiceCount || 0), 0);
+      const partySections = partyList.map((party, index) => {
+        const settled = (party.totalBalance || 0) <= 0;
+        const balanceClass = settled ? 'settled' : 'due';
+        return [
+          '<section class="party-card">',
+          '<div class="party-head"><div class="party-identity">',
+          '<div class="party-number">PARTY ' + String(index + 1).padStart(2, '0') + '</div>',
+          '<h2>' + escapeHtml(party.customerName) + '</h2>',
+          '<p>' + escapeHtml(party.customerType || 'Customer') + ' &bull; ' + party.invoiceCount + ' invoice' + (party.invoiceCount === 1 ? '' : 's') + '</p>',
+          '</div><div class="party-status"><span class="status-pill ' + balanceClass + '">' + (settled ? 'SETTLED' : 'OUTSTANDING') + '</span><div class="balance ' + balanceClass + '"><span>Balance due</span><strong>' + formatPdfAmount(party.totalBalance) + '</strong></div></div></div>',
+          '<table><tbody><tr>',
+          '<td><span>Total Credit</span><strong>' + formatPdfAmount(party.totalInvoiceAmount) + '</strong></td>',
+          '<td><span>Received</span><strong class="received">' + formatPdfAmount(party.totalReceived) + '</strong></td>',
+          '<td><span>Balance</span><strong class="' + balanceClass + '">' + formatPdfAmount(party.totalBalance) + '</strong></td>',
+          '</tr></tbody></table></section>'
+        ].join('');
+      }).join('');
+      const html = [
+        '<!DOCTYPE html><html><head><meta charset="UTF-8"><style>',
+        '@page { margin: 14mm 13mm 16mm; } * { box-sizing: border-box; }',
+        'body { font-family: Arial, sans-serif; color: #172033; margin: 0; font-size: 13px; background: #ffffff; }',
+        '.report-head { border-bottom: 3px solid #b91c1c; padding-bottom: 15px; margin-bottom: 16px; }',
+        '.brand-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 18px; }',
+        '.brand { display: flex; align-items: center; gap: 9px; } .brand-mark { width: 34px; height: 34px; line-height: 34px; text-align: center; background: #b91c1c; color: #fff; font-size: 15px; font-weight: 700; } .brand-name { color: #172033; font-size: 12px; font-weight: 800; letter-spacing: 1.4px; } .brand-sub { color: #7b8798; font-size: 10px; margin-top: 2px; }',
+        '.report-meta { text-align: right; color: #7b8798; font-size: 10px; letter-spacing: .8px; } .report-meta strong { display: block; color: #b91c1c; font-size: 11px; margin-top: 4px; }',
+        'h1 { font-size: 25px; letter-spacing: -.3px; margin: 0 0 5px; color: #111827; } .subtitle { color: #526075; font-size: 12px; }',
+        '.summary-grid { display: flex; gap: 9px; margin: 0 0 22px; } .summary-card { flex: 1; background: #f8fafc; border: 1px solid #e2e8f0; border-top: 3px solid #cbd5e1; padding: 11px 12px; } .summary-card.primary { background: #fff7f7; border-color: #fecaca; border-top-color: #b91c1c; } .summary-card span { display: block; color: #64748b; font-size: 10px; text-transform: uppercase; letter-spacing: .5px; margin-bottom: 6px; } .summary-card strong { color: #172033; font-size: 16px; } .summary-card.primary strong { color: #b91c1c; font-size: 18px; }',
+        '.party-card { border: 1px solid #d9e0ea; margin: 0 0 16px; page-break-inside: avoid; }',
+        '.party-head { background: #f8fafc; border-bottom: 1px solid #d9e0ea; padding: 14px 15px; display: flex; justify-content: space-between; gap: 16px; } .party-identity { min-width: 0; }',
+        '.party-number { color: #b91c1c; font-size: 10px; font-weight: 800; letter-spacing: .8px; margin-bottom: 4px; } h2 { font-size: 18px; margin: 0 0 4px; color: #111827; } p { color: #667085; font-size: 12px; margin: 0; }',
+        '.party-status { min-width: 140px; text-align: right; } .status-pill { display: inline-block; padding: 4px 7px; font-size: 9px; font-weight: 800; letter-spacing: .6px; border-radius: 2px; margin-bottom: 7px; } .status-pill.due { color: #9a3412; background: #ffedd5; } .status-pill.settled { color: #166534; background: #dcfce7; }',
+        '.balance { text-align: right; } .balance span, td span { display: block; font-size: 10px; color: #667085; margin-bottom: 4px; text-transform: uppercase; letter-spacing: .3px; } .balance strong { font-size: 18px; }',
+        'table { width: 100%; border-collapse: collapse; } td { width: 33.333%; padding: 12px 15px; border-right: 1px solid #e4e8ef; text-align: right; } td:first-child { text-align: left; } td:last-child { border-right: 0; } td strong { color: #172033; font-size: 15px; }',
+        '.received, .settled { color: #15803d !important; } .due { color: #c2410c !important; }',
+        '.footer { border-top: 1px solid #d9e0ea; color: #8a94a6; text-align: center; font-size: 10px; margin-top: 25px; padding-top: 10px; }',
+        '</style></head><body>',
+        '<header class="report-head"><div class="brand-row"><div class="brand"><div class="brand-mark">M</div><div><div class="brand-name">MAHAVIR ERP</div><div class="brand-sub">Driver collection system</div></div></div><div class="report-meta">PARTY-WISE CREDIT REPORT<strong>' + reportDate + '</strong></div></div><h1>Credit outstanding</h1><div class="subtitle">A consolidated view of customer credit balances and collections.</div></header>',
+        '<div class="summary-grid"><div class="summary-card"><span>Parties</span><strong>' + partyList.length + '</strong></div><div class="summary-card"><span>Invoices</span><strong>' + totalInvoices + '</strong></div><div class="summary-card"><span>Received</span><strong>' + formatPdfAmount(totalReceived) + '</strong></div><div class="summary-card primary"><span>Total outstanding</span><strong>' + formatPdfAmount(totalOutstanding) + '</strong></div></div>',
+        partySections,
+        '<footer class="footer">System-generated report &bull; Mahavir ERP</footer></body></html>'
+      ].join('');
+      const { uri } = await Print.printToFileAsync({ html, base64: false });
+      const filename = 'Mahavir_Party_Wise_Credit_' + new Date().toISOString().slice(0, 10) + '.pdf';
+
+      await saveGeneratedPdf(uri, filename, 'Party-wise Credit Report');
+    } catch (error) {
+      console.error('Party-wise PDF generation error:', error);
+      Alert.alert('Error', 'Failed to generate the party-wise PDF. Please try again.');
+    }
+  };
 
   // ── Generate & share unpaid PDF ───────────────────────────────────────────
   const downloadUnpaidPdf = async () => {
@@ -210,76 +318,60 @@ export default function CreditReportScreen({ navigation }) {
       const today = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
       let tableRows = '';
       let grandTotal = 0;
-      Object.keys(partyGroups).sort((a, b) => a.localeCompare(b)).forEach(partyName => {
+      const partyNames = Object.keys(partyGroups).sort((a, b) => a.localeCompare(b));
+      partyNames.forEach(partyName => {
         const invs = partyGroups[partyName];
         const partyBalance = invs.reduce((s, i) => s + (i.balanceAmount || 0), 0);
         grandTotal += partyBalance;
-        invs.forEach((inv, idx) => {
+        tableRows += `<tr class="party-heading">
+          <td colspan="5"><strong>${escapeHtml(partyName)}</strong><span>${invs.length} invoice${invs.length === 1 ? '' : 's'} &nbsp;•&nbsp; Outstanding ${formatAmt(partyBalance)}</span></td>
+        </tr>`;
+        invs.forEach((inv) => {
           const invDate = inv.date || (inv.createdAt ? new Date(inv.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: '2-digit' }) : '-');
           tableRows += `<tr>
-            <td>${idx === 0 ? `<strong>${partyName}</strong>` : ''}</td>
-            <td style="font-family:monospace">${inv.invoiceNumber || '-'}</td>
+            <td style="font-family:monospace">${escapeHtml(inv.invoiceNumber || '-')}</td>
             <td>${invDate}</td>
             <td style="text-align:right">${formatAmt(inv.invoiceAmount)}</td>
             <td style="text-align:right;color:#16A34A">${formatAmt(inv.creditReceivedAmount)}</td>
             <td style="text-align:right;color:#DC2626">${formatAmt(inv.balanceAmount)}</td>
-            <td></td>
           </tr>`;
         });
-        tableRows += `<tr style="background:#FEF2F2;font-weight:700">
-          <td colspan="3" style="text-align:right;font-size:11px;color:#555">Total — ${partyName}</td>
-          <td></td><td></td>
+        tableRows += `<tr class="party-total">
+          <td colspan="4" style="text-align:right">Party outstanding</td>
           <td style="text-align:right;color:#DC2626">${formatAmt(partyBalance)}</td>
-          <td style="text-align:right;color:#DC2626">${formatAmt(partyBalance)}</td>
-        </tr><tr><td colspan="7" style="padding:2px;border:none"></td></tr>`;
+        </tr>`;
       });
+      const unpaidInvoiceTotal = unpaidFiltered.reduce((sum, inv) => sum + (inv.invoiceAmount || 0), 0);
+      const unpaidReceivedTotal = unpaidFiltered.reduce((sum, inv) => sum + (inv.creditReceivedAmount || 0), 0);
       const html = `<!DOCTYPE html><html><head><meta charset="UTF-8"><style>
-        body{font-family:Arial,sans-serif;margin:20px;font-size:12px;color:#000}
-        h1{font-size:17px;margin-bottom:4px}
-        .sub{font-size:11px;color:#555;margin-bottom:14px}
-        table{width:100%;border-collapse:collapse}
-        th{background:#F3F4F6;text-align:left;padding:7px 5px;font-size:10px;text-transform:uppercase;border-bottom:2px solid #000}
-        td{padding:5px;border-bottom:1px solid #E5E7EB;vertical-align:top}
-        .grand{font-size:13px;font-weight:700;text-align:right;margin-top:14px;border-top:2px solid #000;padding-top:7px}
-        .footer{margin-top:20px;font-size:10px;color:#9CA3AF;text-align:center}
+        @page{margin:14mm 12mm 16mm} *{box-sizing:border-box}
+        body{font-family:Arial,sans-serif;margin:0;font-size:13px;color:#172033}
+        .report-head{border-bottom:3px solid #b91c1c;padding-bottom:15px;margin-bottom:16px}
+        .brand-row{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:18px}
+        .brand{display:flex;align-items:center;gap:9px}.brand-mark{width:34px;height:34px;line-height:34px;text-align:center;background:#b91c1c;color:#fff;font-size:15px;font-weight:700}.brand-name{color:#172033;font-size:12px;font-weight:800;letter-spacing:1.4px}.brand-sub{color:#7b8798;font-size:10px;margin-top:2px}
+        .report-meta{text-align:right;color:#7b8798;font-size:10px;letter-spacing:.8px}.report-meta strong{display:block;color:#b91c1c;font-size:11px;margin-top:4px}
+        h1{font-size:25px;letter-spacing:-.3px;margin:0 0 5px;color:#111827}.sub{font-size:12px;color:#526075;margin:0}
+        .summary-grid{display:flex;gap:9px;margin:16px 0 22px}.summary-card{flex:1;background:#f8fafc;border:1px solid #e2e8f0;border-top:3px solid #cbd5e1;padding:11px 12px}.summary-card.primary{background:#fff7f7;border-color:#fecaca;border-top-color:#b91c1c}.summary-card span{display:block;color:#64748b;font-size:10px;text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px}.summary-card strong{color:#172033;font-size:16px}.summary-card.primary strong{color:#b91c1c;font-size:18px}
+        table{width:100%;border-collapse:collapse}thead{display:table-header-group}tr{page-break-inside:avoid}th{background:#172033;color:#fff;text-align:left;padding:10px 8px;font-size:11px;text-transform:uppercase;letter-spacing:.4px;border:0}td{padding:10px 8px;border-bottom:1px solid #E5E7EB;vertical-align:top;font-size:13px}
+        .party-heading td{padding:15px 10px 9px;background:#334155;color:#fff;border-top:12px solid #fff;border-bottom:0;font-size:16px}.party-heading span{display:block;color:#D1D5DB;font-size:11px;font-weight:400;margin-top:4px}.party-total td{padding:11px 8px;background:#FEF2F2;border-bottom:2px solid #FECACA;font-weight:700;font-size:13px}
+        .grand{display:flex;justify-content:space-between;align-items:center;background:#fff7f7;border:1px solid #fecaca;margin-top:22px;padding:13px 14px;color:#7f1d1d;font-size:13px;font-weight:700}.grand strong{color:#b91c1c;font-size:18px}
+        .footer{margin-top:25px;border-top:1px solid #d9e0ea;padding-top:10px;font-size:10px;color:#9CA3AF;text-align:center}
+        body > h1, body > .sub{display:none}
       </style></head><body>
+        <header class="report-head"><div class="brand-row"><div class="brand"><div class="brand-mark">M</div><div><div class="brand-name">MAHAVIR ERP</div><div class="brand-sub">Driver collection system</div></div></div><div class="report-meta">UNPAID CREDIT REPORT<strong>${today}</strong></div></div><h1>Unpaid invoices</h1><div class="sub">A detailed collection list grouped by customer party.</div></header>
+        <div class="summary-grid"><div class="summary-card"><span>Parties</span><strong>${partyNames.length}</strong></div><div class="summary-card"><span>Invoices</span><strong>${unpaidFiltered.length}</strong></div><div class="summary-card"><span>Invoice value</span><strong>${formatAmt(unpaidInvoiceTotal)}</strong></div><div class="summary-card primary"><span>Outstanding</span><strong>${formatAmt(grandTotal)}</strong></div></div>
         <h1>MAHAVIR — Unpaid Invoice Report</h1>
         <div class="sub">Generated: ${today} &nbsp;|&nbsp; Parties: ${Object.keys(partyGroups).length} &nbsp;|&nbsp; Invoices: ${unpaidFiltered.length}</div>
         <table><thead><tr>
-          <th>Party Name</th><th>Invoice #</th><th>Date</th>
-          <th style="text-align:right">Inv Amt</th>
-          <th style="text-align:right">Received</th>
-          <th style="text-align:right">Balance</th>
-          <th style="text-align:right">Total</th>
+          <th>Invoice #</th><th>Date</th><th style="text-align:right">Invoice amount</th>
+          <th style="text-align:right">Received</th><th style="text-align:right">Outstanding</th>
         </tr></thead><tbody>${tableRows}</tbody></table>
-        <div class="grand">Grand Total Outstanding: \u20B9${Math.round(grandTotal).toLocaleString('en-IN')}</div>
-        <div class="footer">System-generated &copy; ${new Date().getFullYear()} Mahavir</div>
+        <div class="grand"><span>Collection summary &nbsp;•&nbsp; Received ${formatAmt(unpaidReceivedTotal)}</span><strong>Outstanding ${formatAmt(grandTotal)}</strong></div>
+        <div class="footer">System-generated report &bull; Mahavir ERP &bull; ${new Date().getFullYear()}</div>
       </body></html>`;
       const { uri } = await Print.printToFileAsync({ html, base64: false });
-      if (Platform.OS === 'android') {
-        try {
-          const permissions = await FileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync();
-          if (permissions.granted) {
-            const base64 = await FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.Base64 });
-            const todayStr = new Date().toISOString().split('T')[0];
-            const filename = `Unpaid_Report_${todayStr}.pdf`;
-            const newUri = await FileSystem.StorageAccessFramework.createFileAsync(permissions.directoryUri, filename, 'application/pdf');
-            await FileSystem.writeAsStringAsync(newUri, base64, { encoding: FileSystem.EncodingType.Base64 });
-            Alert.alert('Success', 'PDF downloaded successfully!');
-          } else {
-            Alert.alert('Permission denied', 'Cannot save the file without permissions.');
-          }
-        } catch (e) {
-          console.error('Error saving PDF:', e);
-          Alert.alert('Error', 'Failed to save PDF to folder.');
-        }
-      } else {
-        if (await Sharing.isAvailableAsync()) {
-          await Sharing.shareAsync(uri, { mimeType: 'application/pdf', dialogTitle: 'Download Unpaid Report', UTI: 'com.adobe.pdf' });
-        } else {
-          Alert.alert('Sharing not available', 'Your device does not support file sharing.');
-        }
-      }
+      const todayStr = new Date().toISOString().split('T')[0];
+      await saveGeneratedPdf(uri, `Unpaid_Report_${todayStr}.pdf`, 'Download Unpaid Report');
     } catch (err) {
       console.error('PDF generation error:', err);
       Alert.alert('Error', 'Failed to generate PDF. Please try again.');
@@ -482,8 +574,12 @@ export default function CreditReportScreen({ navigation }) {
               placeholderTextColor="#9CA3AF"
             />
           </View>
-          {activeTab === 'unpaid' && (
-            <TouchableOpacity style={styles.downloadBtn} onPress={downloadUnpaidPdf} activeOpacity={0.7}>
+          {(activeTab === 'party' || activeTab === 'unpaid') && (
+            <TouchableOpacity
+              style={styles.downloadBtn}
+              onPress={activeTab === 'party' ? downloadPartyWisePdf : downloadUnpaidPdf}
+              activeOpacity={0.7}
+            >
               <Download size={14} color="#FFF" strokeWidth={2} />
               <Text style={styles.downloadBtnText}>PDF</Text>
             </TouchableOpacity>

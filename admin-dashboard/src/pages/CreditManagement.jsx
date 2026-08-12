@@ -695,6 +695,7 @@ const CreditManagement = () => {
 
   // Download outstanding invoices as PDF for selected party
   const [downloadingOutstandingPDF, setDownloadingOutstandingPDF] = useState(false);
+  const [downloadingPartyLedgerPDF, setDownloadingPartyLedgerPDF] = useState(false);
   const handleDownloadOutstandingPDF = async () => {
     if (!selectedRecord) return;
     const customerId = typeof selectedRecord.partyId === 'object' ? selectedRecord.partyId._id : selectedRecord.partyId;
@@ -715,6 +716,193 @@ const CreditManagement = () => {
       }
     } finally {
       setDownloadingOutstandingPDF(false);
+    }
+  };
+
+  // Download a professional statement for the party currently open in the
+  // transaction ledger. It intentionally uses the already-loaded ledger so
+  // the PDF and the on-screen running balance cannot disagree.
+  const handleDownloadPartyLedgerPDF = async () => {
+    if (!selectedRecord || !customerLedger?.ledger?.length) {
+      toast.error('No transaction ledger available to export');
+      return;
+    }
+
+    try {
+      setDownloadingPartyLedgerPDF(true);
+      toast.info('Generating party statement...');
+
+      const { jsPDF, autoTable } = await loadPDF();
+      const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+      const ledger = [...customerLedger.ledger].sort(
+        (a, b) => new Date(a.transactionDate || a.createdAt || 0) - new Date(b.transactionDate || b.createdAt || 0)
+      );
+      const amount = (value) => `Rs. ${Math.round(Math.abs(Number(value) || 0)).toLocaleString('en-IN')}`;
+      const signedAmount = (value) => {
+        const numericValue = Number(value) || 0;
+        return `${numericValue < 0 ? '-' : ''}Rs. ${Math.round(Math.abs(numericValue)).toLocaleString('en-IN')}`;
+      };
+      const date = (value) => fmtDate(value, DATE_IN_DMY);
+      const partyName = selectedRecord.partyName || 'Party';
+      const partyType = selectedRecord.partyType || 'Customer';
+      const generatedOn = date(new Date());
+      const statementStart = ledger.length ? date(ledger[0].transactionDate || ledger[0].createdAt) : '-';
+      const statementEnd = ledger.length ? date(ledger[ledger.length - 1].transactionDate || ledger[ledger.length - 1].createdAt) : '-';
+
+      let runningBalance = 0;
+      const rows = ledger.map((entry) => {
+        runningBalance += Number(entry.amount) || 0;
+        const isDebit = (Number(entry.amount) || 0) > 0;
+        const isAdvance = entry.transactionType === 'CREDIT_RECEIVED' && !entry.invoiceNumber;
+        const typeLabels = {
+          CREDIT_GIVEN: 'Credit Given',
+          CREDIT_RECEIVED: isAdvance ? 'Advance Received' : 'Credit Received',
+          CHEQUE_BOUNCE: 'Cheque Bounce',
+          ADVANCE_APPLIED: 'Advance Applied',
+          BILL_CANCELLED: 'Bill Cancelled',
+          ADJUSTMENT: 'Adjustment'
+        };
+        const type = typeLabels[entry.transactionType] || String(entry.transactionType || 'Transaction').replace(/_/g, ' ');
+        const details = [
+          entry.paymentMode ? `Mode: ${entry.paymentMode}` : '',
+          entry.chequeNumber ? `Cheque: ${entry.chequeNumber}` : '',
+          entry.bankName ? `Bank: ${entry.bankName}` : '',
+          entry.description || entry.source || '',
+          entry.driverName ? `Driver: ${entry.driverName}` : ''
+        ].filter(Boolean).join(' | ');
+
+        return [
+          date(entry.transactionDate || entry.createdAt),
+          type,
+          entry.invoiceNumber || (isAdvance ? 'Advance' : '-'),
+          details || '-',
+          isDebit ? amount(entry.amount) : '-',
+          !isDebit && Number(entry.amount) !== 0 ? amount(entry.amount) : '-',
+          signedAmount(runningBalance)
+        ];
+      });
+
+      const totalGiven = ledger
+        .filter((entry) => entry.transactionType === 'CREDIT_GIVEN')
+        .reduce((sum, entry) => sum + Math.abs(Number(entry.amount) || 0), 0);
+      const totalReceived = ledger
+        .filter((entry) => entry.transactionType === 'CREDIT_RECEIVED')
+        .reduce((sum, entry) => sum + Math.abs(Number(entry.amount) || 0), 0);
+
+      // Branded statement header.
+      doc.setFillColor(15, 23, 42);
+      doc.rect(0, 0, 297, 28, 'F');
+      doc.setFillColor(185, 28, 28);
+      doc.rect(0, 0, 5, 28, 'F');
+      doc.setTextColor(255, 255, 255);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(15);
+      doc.text('MAHAVIR ENTERPRISE', 14, 12);
+      doc.setFontSize(9);
+      doc.setFont('helvetica', 'normal');
+      doc.setTextColor(203, 213, 225);
+      doc.text('CREDIT ACCOUNT STATEMENT', 14, 19);
+      doc.text(`Generated: ${generatedOn}`, 282, 12, { align: 'right' });
+      doc.text(`Statement: ${statementStart} to ${statementEnd}`, 282, 19, { align: 'right' });
+
+      doc.setTextColor(15, 23, 42);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(16);
+      doc.text(partyName, 14, 40);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9);
+      doc.setTextColor(71, 85, 105);
+      doc.text(`${partyType}${selectedRecord.partyCode ? `  |  Code: ${selectedRecord.partyCode}` : ''}`, 14, 46);
+
+      // Summary cards.
+      const cards = [
+        { label: 'TOTAL CREDIT GIVEN', value: totalGiven, color: [30, 41, 59] },
+        { label: 'TOTAL RECEIVED', value: totalReceived, color: [22, 101, 52] },
+        { label: 'CURRENT BALANCE', value: runningBalance, color: runningBalance > 0 ? [185, 28, 28] : [22, 101, 52] }
+      ];
+      cards.forEach((card, index) => {
+        const x = 14 + (index * 88);
+        doc.setFillColor(248, 250, 252);
+        doc.setDrawColor(226, 232, 240);
+        doc.roundedRect(x, 52, 82, 18, 1.5, 1.5, 'FD');
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(7);
+        doc.setTextColor(100, 116, 139);
+        doc.text(card.label, x + 5, 59);
+        doc.setFontSize(12);
+        doc.setTextColor(...card.color);
+        doc.text(signedAmount(card.value), x + 5, 66);
+      });
+
+      autoTable(doc, {
+        startY: 77,
+        margin: { left: 14, right: 14, bottom: 17 },
+        head: [['Date', 'Transaction', 'Invoice / Ref', 'Details', 'Debit', 'Credit', 'Running Balance']],
+        body: rows,
+        theme: 'grid',
+        headStyles: {
+          fillColor: [30, 41, 59],
+          textColor: [255, 255, 255],
+          fontSize: 8,
+          fontStyle: 'bold',
+          cellPadding: 2.4
+        },
+        bodyStyles: {
+          fontSize: 8,
+          textColor: [51, 65, 85],
+          cellPadding: 2.2,
+          valign: 'middle'
+        },
+        alternateRowStyles: { fillColor: [248, 250, 252] },
+        columnStyles: {
+          0: { cellWidth: 27 },
+          1: { cellWidth: 34 },
+          2: { cellWidth: 32 },
+          3: { cellWidth: 104 },
+          4: { cellWidth: 27, halign: 'right', textColor: [71, 85, 105] },
+          5: { cellWidth: 27, halign: 'right', textColor: [22, 101, 52] },
+          6: { cellWidth: 32, halign: 'right', fontStyle: 'bold', textColor: [15, 23, 42] }
+        },
+        didParseCell: (data) => {
+          if (data.section === 'body' && data.column.index === 1 && data.cell.raw === 'Cheque Bounce') {
+            data.cell.styles.textColor = [185, 28, 28];
+            data.cell.styles.fontStyle = 'bold';
+          }
+        },
+        didDrawPage: (data) => {
+          const pageHeight = doc.internal.pageSize.getHeight();
+          doc.setDrawColor(226, 232, 240);
+          doc.line(14, pageHeight - 12, 283, pageHeight - 12);
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(7.5);
+          doc.setTextColor(100, 116, 139);
+          doc.text('System-generated statement | Please retain for your records', 14, pageHeight - 7);
+          doc.text(`Page ${data.pageNumber}`, 283, pageHeight - 7, { align: 'right' });
+        }
+      });
+
+      const finalY = doc.lastAutoTable?.finalY || 77;
+      const pageHeight = doc.internal.pageSize.getHeight();
+      if (finalY > pageHeight - 27) doc.addPage();
+      const summaryY = finalY > pageHeight - 27 ? 22 : finalY + 10;
+      doc.setFillColor(255, 247, 237);
+      doc.setDrawColor(253, 186, 116);
+      doc.roundedRect(14, summaryY, 269, 12, 1.5, 1.5, 'FD');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8.5);
+      doc.setTextColor(124, 45, 18);
+      doc.text('Balance interpretation:', 19, summaryY + 7.5);
+      doc.setFont('helvetica', 'normal');
+      doc.text('Debit increases the party balance; credit represents a collection received.', 55, summaryY + 7.5);
+
+      const safeName = partyName.replace(/[^a-z0-9]+/gi, '-').replace(/^-+|-+$/g, '').slice(0, 50) || 'party';
+      doc.save(`credit-statement-${safeName}-${new Date().toISOString().split('T')[0]}.pdf`);
+      toast.success('Party statement PDF downloaded');
+    } catch (error) {
+      console.error('[Party Ledger PDF] Error:', error);
+      toast.error('Failed to generate party statement PDF');
+    } finally {
+      setDownloadingPartyLedgerPDF(false);
     }
   };
 
@@ -3506,7 +3694,18 @@ const CreditManagement = () => {
                 <>
                   <h3 className="text-sm font-bold uppercase text-gray-900 mb-3 border-b border-slate-200 pb-2 flex items-center justify-between">
                     <span>Transaction Ledger</span>
-                    <span className="text-xs text-slate-500 font-normal">Running Balance System</span>
+                    <span className="flex items-center gap-2">
+                      <span className="text-xs text-slate-500 font-normal hidden sm:inline">Running Balance System</span>
+                      <button
+                        type="button"
+                        onClick={handleDownloadPartyLedgerPDF}
+                        disabled={downloadingPartyLedgerPDF || !customerLedger?.ledger?.length}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-700 bg-indigo-600 px-3 py-1.5 text-[11px] font-bold normal-case text-white shadow-sm transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+                        title="Download this party's transaction statement as PDF"
+                      >
+                        {downloadingPartyLedgerPDF ? 'Generating...' : 'Download PDF'}
+                      </button>
+                    </span>
                   </h3>
                   
                   {(!customerLedger?.ledger || customerLedger.ledger.length === 0) ? (
