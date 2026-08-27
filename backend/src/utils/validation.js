@@ -51,6 +51,16 @@ export const driverValidation = {
   })
 };
 
+export const loaderValidation = {
+  updateSalaryRates: Joi.object({
+    effectiveMonth: Joi.number().integer().min(1).max(12).required(),
+    effectiveYear: Joi.number().integer().min(2000).required(),
+    salaryType: Joi.string().valid('monthly', 'daily').required(),
+    monthlySalary: Joi.number().min(0).required(),
+    dailyWage: Joi.number().min(0).required()
+  })
+};
+
 // Retailer Validation Schemas
 export const retailerValidation = {
   create: Joi.object({

@@ -5,6 +5,7 @@
 
 import mongoose from 'mongoose';
 import { getDriverRateForMonth } from '../utils/salaryRateSchedule.js';
+import { getLoaderRateForMonth } from '../utils/loaderSalaryRateSchedule.js';
 
 const salarySlipSchema = new mongoose.Schema({
   // Employee reference (polymorphic - Driver or Loader)
@@ -231,14 +232,15 @@ salarySlipSchema.statics.generateSlip = async function(employeeId, month, year, 
   let salaryCalcType, basicSalary, dailyWageRate, commissionPerUnit;
   
   if (employeeType === 'Loader') {
-    if (employee.salaryType === 'daily') {
+    const loaderRate = getLoaderRateForMonth(employee, month, year);
+    if (loaderRate.salaryType === 'daily') {
       salaryCalcType = 'daily';
       basicSalary = 0;
-      dailyWageRate = employee.dailyWage || 0;
+      dailyWageRate = loaderRate.dailyWage;
     } else {
       // monthly
       salaryCalcType = 'monthly';
-      basicSalary = employee.monthlySalary || employee.salary || 8000;
+      basicSalary = loaderRate.monthlySalary;
       dailyWageRate = 0;
     }
     commissionPerUnit = 0;

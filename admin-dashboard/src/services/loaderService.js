@@ -26,6 +26,11 @@ export const updateLoader = async (id, loaderData) => {
   return response.data.data || response.data;
 };
 
+export const updateLoaderSalaryRates = async (id, rateData) => {
+  const response = await api.put(`/loaders/${id}/salary-rates`, rateData);
+  return response.data.data || response.data;
+};
+
 export const deleteLoader = async (id) => {
   const response = await api.delete(`/loaders/${id}`);
   return response.data.data || response.data;
@@ -36,5 +41,6 @@ export default {
   getLoaderById,
   createLoader,
   updateLoader,
+  updateLoaderSalaryRates,
   deleteLoader
 };

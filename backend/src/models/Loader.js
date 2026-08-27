@@ -55,6 +55,17 @@ const loaderSchema = new mongoose.Schema({
     default: 8000,
     min: [0, 'Salary cannot be negative']
   },
+  // Month-based salary schedule. Each entry applies from its selected month
+  // through the month before the next entry, including salary-type switches.
+  salaryRateHistory: [{
+    effectiveMonth: { type: Number, required: true, min: 1, max: 12 },
+    effectiveYear: { type: Number, required: true, min: 2000 },
+    salaryType: { type: String, enum: ['monthly', 'daily'], required: true },
+    monthlySalary: { type: Number, default: 0, min: 0 },
+    dailyWage: { type: Number, default: 0, min: 0 },
+    changedAt: { type: Date, default: Date.now },
+    changedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'Driver', default: null }
+  }],
   // Whether this loader works on Sundays (affects salary calculation)
   sundayWorking: {
     type: Boolean,

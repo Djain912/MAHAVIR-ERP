@@ -173,8 +173,11 @@ const EmployeeManagement = () => {
         }
 
         if (editingEmployee) {
-          const updated = await loaderService.updateLoader(editingEmployee._id, payload);
-          setLoaders(prev => prev.map(l => l._id === editingEmployee._id ? { ...l, ...payload, ...updated } : l));
+          // Salary mode/rates have month-effective history and can only be
+          // changed from the employee profile in Salary Management.
+          const { salaryType, monthlySalary, dailyWage, ...profilePayload } = payload;
+          const updated = await loaderService.updateLoader(editingEmployee._id, profilePayload);
+          setLoaders(prev => prev.map(l => l._id === editingEmployee._id ? { ...l, ...profilePayload, ...updated } : l));
         } else {
           const created = await loaderService.createLoader(payload);
           setLoaders(prev => [...prev, created]);
@@ -573,6 +576,11 @@ const EmployeeManagement = () => {
                     </div>
                   </div>
 
+                  {editingEmployee ? (
+                    <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                      Salary mode and rate are managed in Salary Management. Open this loader&apos;s profile and select <strong>Edit Salary</strong> to choose the effective month.
+                    </div>
+                  ) : <>
                   {/* Salary Type */}
                   <div>
                     <label className="block text-[10px] font-semibold text-gray-600 uppercase mb-1">Salary Type</label>
@@ -619,6 +627,7 @@ const EmployeeManagement = () => {
                       </div>
                     )}
                   </div>
+                  </>}
 
                   {/* Optional fields */}
                   <div className="grid grid-cols-2 gap-3">

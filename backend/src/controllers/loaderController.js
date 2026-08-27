@@ -4,6 +4,8 @@
  */
 
 import Loader from '../models/Loader.js';
+import { updateLoaderSalaryRates as updateLoaderSalaryRatesService } from '../services/loaderService.js';
+import { getInitialLoaderRateEffectiveMonth, normaliseLoaderRate } from '../utils/loaderSalaryRateSchedule.js';
 
 /**
  * Get all loaders
@@ -73,6 +75,11 @@ export const createLoader = async (req, res) => {
       emergencyContact,
       remarks
     });
+    loader.salaryRateHistory = [{
+      ...getInitialLoaderRateEffectiveMonth(loader),
+      ...normaliseLoaderRate({ salaryType, monthlySalary: monthlySalary || salary || 8000, dailyWage }),
+      changedAt: new Date()
+    }];
     
     await loader.save();
     
@@ -90,18 +97,16 @@ export const createLoader = async (req, res) => {
 export const updateLoader = async (req, res) => {
   try {
     const { name, phone, shiftCount, salary, salaryType, monthlySalary, dailyWage, sundayWorking, active, address, emergencyContact, remarks } = req.body;
+
+    if (salary !== undefined || salaryType !== undefined || monthlySalary !== undefined || dailyWage !== undefined) {
+      return res.status(400).json({
+        success: false,
+        error: 'Salary rates can only be changed from the employee salary profile with an effective month.'
+      });
+    }
     
     const updateData = { name, phone, shiftCount, active, address, emergencyContact, remarks };
     if (sundayWorking !== undefined) updateData.sundayWorking = sundayWorking;
-    if (salaryType) updateData.salaryType = salaryType;
-    if (monthlySalary !== undefined) {
-      updateData.monthlySalary = monthlySalary;
-      updateData.salary = monthlySalary;
-    } else if (salary !== undefined) {
-      updateData.salary = salary;
-      updateData.monthlySalary = salary;
-    }
-    if (dailyWage !== undefined) updateData.dailyWage = dailyWage;
     
     const loader = await Loader.findByIdAndUpdate(
       req.params.id,
@@ -117,6 +122,21 @@ export const updateLoader = async (req, res) => {
   } catch (error) {
     console.error('Error updating loader:', error);
     res.status(400).json({ success: false, error: error.message });
+  }
+};
+
+/**
+ * Update a loader's complete rate from an explicit payroll month.
+ * This is kept separate from ordinary profile updates so prior payroll months
+ * retain their original monthly/daily mode and amount.
+ */
+export const updateLoaderSalaryRates = async (req, res, next) => {
+  try {
+    const changedBy = req.user?._id || req.user?.id || null;
+    const loader = await updateLoaderSalaryRatesService(req.params.id, req.body, changedBy);
+    res.json({ success: true, message: 'Loader salary rates updated successfully', data: loader });
+  } catch (error) {
+    next(error);
   }
 };
 
@@ -148,5 +168,6 @@ export default {
   getLoaderById,
   createLoader,
   updateLoader,
+  updateLoaderSalaryRates,
   deleteLoader
 };

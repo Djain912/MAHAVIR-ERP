@@ -22,6 +22,12 @@ import {
   getLatestRateEffectiveMonth,
   getMonthlyRateSchedule
 } from '../utils/salaryRateSchedule.js';
+import {
+  getLatestLoaderRate,
+  getLatestLoaderRateEffectiveMonth,
+  getLoaderRateForMonth,
+  getMonthlyLoaderRateSchedule
+} from '../utils/loaderSalaryRateSchedule.js';
 
 const NOTE_DENOMINATION_KEYS = ['note2000', 'note500', 'note200', 'note100', 'note50', 'note20', 'note10'];
 const CARRY_FORWARD_REMARK = '__CARRY_FORWARD__';
@@ -597,14 +603,15 @@ export const generateAllSalarySlips = async (req, res) => {
 
         let salaryCalcType, basicSalary, dailyWageRate, commissionPerUnit, perDaySalary;
         if (empType === 'Loader') {
-          if (employee.salaryType === 'daily') {
+          const loaderRate = getLoaderRateForMonth(employee, m, y);
+          if (loaderRate.salaryType === 'daily') {
             salaryCalcType = 'daily';
             basicSalary = 0;
-            dailyWageRate = employee.dailyWage || 0;
+            dailyWageRate = loaderRate.dailyWage;
             perDaySalary = dailyWageRate;
           } else {
             salaryCalcType = 'monthly';
-            basicSalary = employee.monthlySalary || employee.salary || 8000;
+            basicSalary = loaderRate.monthlySalary;
             dailyWageRate = 0;
 
             const sundayWorking = employee.sundayWorking !== false;
@@ -2289,6 +2296,18 @@ export const calculateSingleEmployeeSalarySnapshot = async (employee, employeeTy
       counterQty += (counterSaleItemCount - csBillCancelQty);
     });
 
+    // Salary Management's table uses the Driver Short/More monthly totals as
+    // the authoritative commission quantity. Use that same source here so a
+    // profile never differs from the row that opened it (especially where
+    // sales overrides or split bill-cancel adjustments are present).
+    const monthlyDriverStats = await getDriverMonthlyStats(y, m);
+    const driverMonthlySales = (monthlyDriverStats?.drivers || [])
+      .find((stats) => String(stats.driverId) === String(employee._id));
+    if (driverMonthlySales) {
+      picklistQty = Number(driverMonthlySales.monthlyPicklistSalesTotal || 0);
+      counterQty = Number(driverMonthlySales.monthlyCounterSalesTotal || 0);
+    }
+
     const commissionSaleSource = employee.commissionSaleSource || 'both';
     const saleQty = commissionSaleSource === 'picklist' ? picklistQty
       : commissionSaleSource === 'counter' ? counterQty
@@ -2312,11 +2331,12 @@ export const calculateSingleEmployeeSalarySnapshot = async (employee, employeeTy
     perDaySalary = dailyWageForMonth;
   } else {
     // Loader
-    if (employee.salaryType === 'daily') {
-      perDaySalary = dailyWageRate;
-      basicAmount = Math.round(dailyWageRate * workingDays);
+    const loaderRate = getLoaderRateForMonth(employee, m, y);
+    if (loaderRate.salaryType === 'daily') {
+      perDaySalary = loaderRate.dailyWage;
+      basicAmount = Math.round(loaderRate.dailyWage * workingDays);
     } else {
-      const monthlySalary = employee.monthlySalary || employee.salary || 8000;
+      const monthlySalary = loaderRate.monthlySalary;
       let totalWorkableDays = daysInMonth;
       if (!sundayWorking) {
         let sundaysInMonth = 0;
@@ -2340,13 +2360,13 @@ export const calculateSingleEmployeeSalarySnapshot = async (employee, employeeTy
       name: employee.name,
       phone: employee.phone,
       role: employeeType,
-      salary: employeeType === 'Driver' ? employee.salary : (employee.monthlySalary || employee.salary)
+      salary: employeeType === 'Driver' ? employee.salary : getLoaderRateForMonth(employee, m, y).monthlySalary
     },
     employeeType,
-    salaryCalcType: employeeType === 'Driver' ? 'daily+commission' : (employee.salaryType || 'monthly'),
+    salaryCalcType: employeeType === 'Driver' ? 'daily+commission' : getLoaderRateForMonth(employee, m, y).salaryType,
     month: m,
     year: y,
-    basicSalary: employeeType === 'Driver' ? perDaySalary : (employee.monthlySalary || employee.salary || dailyWageRate),
+    basicSalary: employeeType === 'Driver' ? perDaySalary : (getLoaderRateForMonth(employee, m, y).salaryType === 'monthly' ? getLoaderRateForMonth(employee, m, y).monthlySalary : getLoaderRateForMonth(employee, m, y).dailyWage),
     attendance: {
       totalDays: daysInMonth,
       presentDays: present,
@@ -2564,14 +2584,16 @@ export const getEmployeeSalarySummary = async (req, res) => {
         phone: employee.phone,
         role: employee.role || employeeType,
         employeeType, // 'Driver' or 'Loader'
-        basicSalary: employeeType === 'Driver' ? getLatestDriverRate(employee).salary : (employee.monthlySalary || employee.salary),
+        basicSalary: employeeType === 'Driver' ? getLatestDriverRate(employee).salary : getLatestLoaderRate(employee).monthlySalary,
         // Pass these so the Profile modal card displays them
-        dailyWage: employee.dailyWage || 0,
-        currentDailyWage: employeeType === 'Driver' ? getLatestDriverRate(employee).dailyWage : (employee.dailyWage || 0),
+        dailyWage: employeeType === 'Driver' ? getLatestDriverRate(employee).dailyWage : getLatestLoaderRate(employee).dailyWage,
+        currentDailyWage: employeeType === 'Driver' ? getLatestDriverRate(employee).dailyWage : getLatestLoaderRate(employee).dailyWage,
         commissionPerUnit: employeeType === 'Driver' ? getLatestDriverRate(employee).commissionPerUnit : 0,
         commissionSaleSource: employeeType === 'Driver' ? getLatestDriverRate(employee).commissionSaleSource : 'both',
-        salaryRateHistory: employeeType === 'Driver' ? getMonthlyRateSchedule(employee).slice().reverse() : [],
-        currentRateEffectiveMonth: employeeType === 'Driver' ? getLatestRateEffectiveMonth(employee) : null
+        salaryType: employeeType === 'Loader' ? getLatestLoaderRate(employee).salaryType : undefined,
+        monthlySalary: employeeType === 'Loader' ? getLatestLoaderRate(employee).monthlySalary : undefined,
+        salaryRateHistory: employeeType === 'Driver' ? getMonthlyRateSchedule(employee).slice().reverse() : getMonthlyLoaderRateSchedule(employee).slice().reverse(),
+        currentRateEffectiveMonth: employeeType === 'Driver' ? getLatestRateEffectiveMonth(employee) : getLatestLoaderRateEffectiveMonth(employee)
       },
       year: currentYear,
       totalGrossSalary: 0,
@@ -2638,7 +2660,7 @@ export const calculateAllSalaries = async (req, res) => {
         .select('name phone active salary dailyWage commissionPerUnit commissionSaleSource salaryHistory salaryRateHistory createdAt')
         .lean(),
       Loader.find({})
-        .select('name phone active salary monthlySalary dailyWage salaryType sundayWorking shiftCount')
+        .select('name phone active salary monthlySalary dailyWage salaryType salaryRateHistory sundayWorking shiftCount createdAt')
         .lean(),
       Attendance.find({ date: { $gte: startDate, $lte: endDate } })
         .select('employeeId employeeType date shift status')
@@ -2948,6 +2970,8 @@ export const calculateAllSalaries = async (req, res) => {
 
     for (const loader of loaders) {
       const empId = loader._id.toString();
+      const loaderRate = getLoaderRateForMonth(loader, m, y);
+      const latestLoaderRate = getLatestLoaderRate(loader);
       const sundayWorking = loader.sundayWorking !== false;
       const loaderShiftCount = loader.shiftCount || 2; // default 2 for backward compat
       // shiftCount=1 → only Shift-1 records used (no half-day from cross-shift mixing)
@@ -2958,14 +2982,14 @@ export const calculateAllSalaries = async (req, res) => {
       const workingDays = summary.present + (summary.halfDay * 0.5) + paidLeaveDays;
 
       let salaryCalcType, dailyWageRate, basicAmount, perDaySalary;
-      if (loader.salaryType === 'daily') {
+      if (loaderRate.salaryType === 'daily') {
         salaryCalcType = 'daily';
-        dailyWageRate = loader.dailyWage || 0;
+        dailyWageRate = loaderRate.dailyWage;
         perDaySalary = dailyWageRate;
         basicAmount = Math.round(dailyWageRate * workingDays);
       } else {
         salaryCalcType = 'monthly';
-        const monthlySalary = loader.monthlySalary || loader.salary || 8000;
+        const monthlySalary = loaderRate.monthlySalary;
         // Count actual working days in month (excluding Sundays if loader doesn't work Sundays)
         let totalWorkableDays = daysInMonth;
         if (!sundayWorking) {
@@ -2993,7 +3017,13 @@ export const calculateAllSalaries = async (req, res) => {
         active: loader.active !== false,
         salaryCalcType,
         dailyWage: Math.round(dailyWageRate * 100) / 100,
-        monthlySalary: loader.monthlySalary || loader.salary || 0,
+        monthlySalary: loaderRate.monthlySalary,
+        salaryType: loaderRate.salaryType,
+        currentDailyWage: latestLoaderRate.dailyWage,
+        currentMonthlySalary: latestLoaderRate.monthlySalary,
+        currentSalaryType: latestLoaderRate.salaryType,
+        salaryRateHistory: getMonthlyLoaderRateSchedule(loader).slice().reverse(),
+        currentRateEffectiveMonth: getLatestLoaderRateEffectiveMonth(loader),
         sundayWorking,
         shiftCount: loader.shiftCount || 2,
         attendance: {
