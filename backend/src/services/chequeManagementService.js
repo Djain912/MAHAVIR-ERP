@@ -1218,7 +1218,7 @@ export const deleteCheque = async (chequeId) => {
  * @param {string} searchTerm - Search term (cheque number, customer name, bank name)
  * @param {number} limit - Max results
  */
-export const searchBouncedCheques = async (searchTerm, limit = 50) => {
+export const searchBouncedCheques = async (searchTerm, limit = 50, selectedIds = null) => {
   // Build base query - find bounced cheques EXCLUDING recovery cheques
   // Also include fully-recovered bounced cheques (status: Cleared but had bounceFine > 0)
   // Recovery cheques that bounce should appear nested under their parent, not as top-level entries
@@ -1264,6 +1264,10 @@ export const searchBouncedCheques = async (searchTerm, limit = 50) => {
   }
   
   console.log('[searchBouncedCheques] Search term:', searchTerm);
+
+  // The selection report reuses the same party/driver enrichment as the UI,
+  // but restricts the database read to exactly the requested bounce cases.
+  if (selectedIds) query = { $and: [query, { _id: { $in: selectedIds } }] };
 
   const cheques = await ChequeManagement.find(query)
     .populate('retailerId', 'name shopName phone')

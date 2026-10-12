@@ -4,6 +4,8 @@
  */
 
 import * as chequeService from '../services/chequeManagementService.js';
+import mongoose from 'mongoose';
+import ChequeManagement from '../models/ChequeManagement.js';
 
 /**
  * Get all cheques with filters
@@ -503,9 +505,61 @@ export const generateChequePDF = async (req, res) => {
 };
 
 /**
- * Search bounced cheques for recovery
- * GET /api/cheques/bounced-search
+ * Export selected bounced cheque cases with all linked recovery history.
+ * POST /api/cheques/bounced-pdf
  */
+export const generateBouncedRecoveryPDF = async (req, res) => {
+  try {
+    const requestedIds = req.body?.chequeIds;
+    if (!Array.isArray(requestedIds) || requestedIds.length === 0 || requestedIds.length > 500 ||
+      requestedIds.some((id) => typeof id !== 'string' || !mongoose.isObjectIdOrHexString(id))) {
+      return res.status(400).json({ error: 'Select between 1 and 500 valid bounced cheques to export.' });
+    }
+    const chequeIds = [...new Set(requestedIds)];
+    const { cheques } = await chequeService.searchBouncedCheques('', chequeIds.length, chequeIds);
+    if (cheques.length !== chequeIds.length) {
+      return res.status(409).json({ error: 'Some selected cheques are no longer available in Bounced & Recovery. Refresh the list and select again.' });
+    }
+    const order = new Map(chequeIds.map((id, index) => [id, index]));
+    cheques.sort((a, b) => order.get(String(a._id)) - order.get(String(b._id)));
+
+    // Fetch every recovery level in batches; new top-level re-bounce cycles
+    // remain separate selected cases even though they carry an audit parentId.
+    const recoveryMap = {};
+    const seen = new Set(chequeIds);
+    let parentIds = chequeIds;
+    while (parentIds.length) {
+      const recoveries = await ChequeManagement.find({
+        parentChequeId: { $in: parentIds },
+        $or: [{ isRecoveryCheque: true }, { source: 'Bounce Recovery' }]
+      }).populate('driverId', 'name').sort({ recoveryDate: 1, depositDate: 1, createdAt: 1, _id: 1 }).lean();
+      parentIds = [];
+      for (const recovery of recoveries) {
+        const id = String(recovery._id);
+        if (seen.has(id)) continue;
+        seen.add(id);
+        const parentId = String(recovery.parentChequeId);
+        (recoveryMap[parentId] ||= []).push(recovery);
+        parentIds.push(id);
+      }
+    }
+    const { createBouncedRecoveryPDF } = await import('../services/bouncedRecoveryReport.js');
+    const doc = createBouncedRecoveryPDF(cheques, recoveryMap);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename=bounced-recovery-report-${Date.now()}.pdf`);
+    doc.on('error', (error) => {
+      console.error('Bounced recovery PDF stream error:', error);
+      res.destroy(error);
+    });
+    doc.pipe(res);
+    doc.end();
+  } catch (error) {
+    console.error('Error exporting bounced recovery PDF:', error);
+    if (!res.headersSent) res.status(500).json({ error: 'Could not generate the bounced and recovery report.' });
+  }
+};
+
+/** Search bounced cheques for recovery: GET /api/cheques/bounced-search. */
 export const searchBouncedCheques = async (req, res) => {
   try {
     const { search, limit = 50 } = req.query;

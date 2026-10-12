@@ -36,6 +36,8 @@ const ChequeManagement = () => {
   const [expandedBouncedRows, setExpandedBouncedRows] = useState(new Set());
   const [recoveryCheques, setRecoveryCheques] = useState({}); // Map of parentId -> recovery cheques
   const [bouncedFilter, setBouncedFilter] = useState('all'); // 'all', 'pending', 'recovered'
+  const [selectedBouncedCheques, setSelectedBouncedCheques] = useState(new Set());
+  const [downloadingBouncedPDF, setDownloadingBouncedPDF] = useState(false);
   const [editingFineChequeId, setEditingFineChequeId] = useState(null);
   const [editingFineValue, setEditingFineValue] = useState('');
   const [editingFineSaving, setEditingFineSaving] = useState(false);
@@ -72,6 +74,34 @@ const ChequeManagement = () => {
   const selectedChequesTotalAmount = cheques
     .filter((cheque) => selectedCheques.has(cheque._id))
     .reduce((sum, cheque) => sum + Number(cheque.amount || 0), 0);
+
+  // Keep the selection and export scoped to the currently displayed bounce
+  // cases. Recovery entries are included with their selected parent cheque.
+  const visibleBouncedCheques = bouncedCheques.filter((cheque) => {
+    if (cheque.isRecoveryCheque || cheque.source === 'Bounce Recovery') return false;
+    const hasRebouncedRecovery = (recoveryCheques[cheque._id] || [])
+      .some((recovery) => recovery.bounceRecoveryMethod === 'Cheque' && recovery.status === 'Bounced');
+    const outstanding = cheque.outstandingAmount ??
+      (Number(cheque.amount || 0) + Number(cheque.bounceFine || 0) - Number(cheque.totalRecovered || 0));
+    const fullyRecovered = outstanding <= 0 && !hasRebouncedRecovery;
+    return bouncedFilter === 'pending' ? !fullyRecovered : bouncedFilter === 'recovered' ? fullyRecovered : true;
+  });
+  const selectedVisibleBouncedCheques = visibleBouncedCheques.filter((cheque) => selectedBouncedCheques.has(cheque._id));
+  const allVisibleBouncedSelected = visibleBouncedCheques.length > 0 &&
+    selectedVisibleBouncedCheques.length === visibleBouncedCheques.length;
+
+  const toggleBouncedSelection = (id) => {
+    setSelectedBouncedCheques((previous) => {
+      const next = new Set(previous);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleAllBouncedSelection = () => {
+    setSelectedBouncedCheques(allVisibleBouncedSelected ? new Set() : new Set(visibleBouncedCheques.map((cheque) => cheque._id)));
+  };
 
   // Bulk update modal
   const [showBulkModal, setShowBulkModal] = useState(false);
@@ -231,6 +261,7 @@ const ChequeManagement = () => {
   const loadBouncedCheques = async () => {
     try {
       setBouncedLoading(true);
+      setSelectedBouncedCheques(new Set());
       const result = await chequeService.searchBouncedCheques(bouncedSearchTerm);
       
       if (result?.cheques) {
@@ -523,6 +554,25 @@ const ChequeManagement = () => {
       alert('Failed to download PDF');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleDownloadBouncedPDF = async () => {
+    if (!selectedVisibleBouncedCheques.length || downloadingBouncedPDF) return;
+    try {
+      setDownloadingBouncedPDF(true);
+      await chequeService.downloadBouncedRecoveryPDF(selectedVisibleBouncedCheques.map((cheque) => cheque._id));
+    } catch (error) {
+      console.error('Error downloading bounced recovery PDF:', error);
+      // Blob responses may contain a JSON error instead of a PDF.
+      let message = error?.error || error?.message || 'Failed to download bounced and recovery report. Please try again.';
+      const errorBody = error instanceof Blob ? error : error.response?.data;
+      if (errorBody instanceof Blob) {
+        try { message = JSON.parse(await errorBody.text()).error || message; } catch { /* Use fallback message. */ }
+      }
+      alert(message);
+    } finally {
+      setDownloadingBouncedPDF(false);
     }
   };
 
@@ -871,12 +921,12 @@ const ChequeManagement = () => {
           <button onClick={handleImportFromSales} className="px-2 py-1 bg-indigo-600 hover:bg-indigo-700 rounded-lg shadow-sm text-[11px] font-bold text-white">
             Import from Sales
           </button>
-          <button onClick={handleDownloadExcel} className="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 rounded-lg shadow-sm text-[11px] font-bold text-white">
+          {viewMode !== 'bounced' && <button onClick={handleDownloadExcel} className="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 rounded-lg shadow-sm text-[11px] font-bold text-white">
             Download Excel
-          </button>
-          <button onClick={handleDownloadPDF} className="px-2 py-1 bg-white border border-slate-200 rounded-lg shadow-sm text-sm font-medium text-slate-700 hover:bg-slate-50">
+          </button>}
+          {viewMode !== 'bounced' && <button onClick={handleDownloadPDF} className="px-2 py-1 bg-white border border-slate-200 rounded-lg shadow-sm text-sm font-medium text-slate-700 hover:bg-slate-50">
             Download PDF
-          </button>
+          </button>}
         </div>
       </div>
 
@@ -1483,7 +1533,7 @@ const ChequeManagement = () => {
             ].map(f => (
               <button
                 key={f.key}
-                onClick={() => setBouncedFilter(f.key)}
+                onClick={() => { setBouncedFilter(f.key); setSelectedBouncedCheques(new Set()); }}
                 className={`px-3 py-1.5 text-xs font-bold rounded border transition-colors ${
                   bouncedFilter === f.key
                     ? f.color === 'red' ? 'bg-red-600 text-white border-red-600'
@@ -1496,18 +1546,25 @@ const ChequeManagement = () => {
               </button>
             ))}
           </div>
+          {selectedVisibleBouncedCheques.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-indigo-200 bg-indigo-50 p-3" role="status">
+              <div>
+                <div className="text-sm font-semibold text-slate-800">
+                  {selectedVisibleBouncedCheques.length} cheques selected · Total ₹{selectedVisibleBouncedCheques.reduce((sum, cheque) => sum + Number(cheque.amount || 0), 0).toLocaleString('en-IN')}
+                </div>
+                <div className="mt-1 text-xs text-slate-600">The PDF includes each selected cheque and its full recovery history.</div>
+              </div>
+              <div className="flex items-center gap-2">
+                <button onClick={() => setSelectedBouncedCheques(new Set())} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700">Clear Selection</button>
+                <button onClick={handleDownloadBouncedPDF} disabled={downloadingBouncedPDF || bouncedLoading} className="rounded-lg bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-50">
+                  {downloadingBouncedPDF ? 'Preparing PDF...' : 'Download Selected PDF'}
+                </button>
+              </div>
+            </div>
+          )}
           {/* Summary Cards */}
           {(() => {
-            const baseCheques = bouncedCheques.filter(c => !c.isRecoveryCheque && c.source !== 'Bounce Recovery');
-            const filteredCheques = baseCheques.filter(c => {
-              const bounceFine = c.bounceFine || 0;
-              const totalWithFine = c.amount + bounceFine;
-              const outstanding = c.outstandingAmount ?? (totalWithFine - (c.totalRecovered || 0));
-              const isFullyRecovered = outstanding <= 0;
-              if (bouncedFilter === 'pending') return !isFullyRecovered;
-              if (bouncedFilter === 'recovered') return isFullyRecovered;
-              return true; // 'all'
-            });
+            const filteredCheques = visibleBouncedCheques;
             return (
           <div className="grid grid-cols-4 gap-3">
             <div className="bg-white border border-slate-200 rounded-lg p-3.5 shadow-sm">
@@ -1542,16 +1599,20 @@ const ChequeManagement = () => {
               <div className="animate-spin h-8 w-8 border-4 border-indigo-200 border-t-indigo-600 rounded-full mx-auto mb-2"></div>
               <div className="text-slate-600">Loading bounced cheques...</div>
             </div>
-          ) : bouncedCheques.length === 0 ? (
+          ) : visibleBouncedCheques.length === 0 ? (
             <div className="bg-white border border-slate-200 rounded-lg p-8 text-center text-slate-600">
               No bounced cheques found.
             </div>
           ) : (
-            <div className="bg-white border border-slate-200 rounded-lg shadow-sm overflow-hidden">
+            <div className="bg-white border border-slate-200 rounded-lg shadow-sm overflow-x-auto">
               <table className="min-w-full border-collapse">
                 <thead className="bg-gradient-to-r from-slate-50 to-slate-100 border-b-2 border-slate-200">
                   <tr>
-                    <th className="px-3 py-2.5 text-left w-8 border-r border-slate-200"></th>
+                    <th className="px-3 py-2.5 text-left w-16 border-r border-slate-200">
+                      <input type="checkbox" aria-label="Select all visible bounced cheques" checked={allVisibleBouncedSelected}
+                        ref={(input) => { if (input) input.indeterminate = selectedVisibleBouncedCheques.length > 0 && !allVisibleBouncedSelected; }}
+                        onChange={toggleAllBouncedSelection} className="h-4 w-4 rounded border-slate-300 text-indigo-600" />
+                    </th>
                     <th className="px-3 py-2.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200">Bounce Date</th>
                     <th className="px-3 py-2.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200">Cheque No.</th>
                     <th className="px-3 py-2.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-r border-slate-200">Customer</th>
@@ -1565,18 +1626,7 @@ const ChequeManagement = () => {
                   </tr>
                 </thead>
                 <tbody className="bg-white divide-y divide-slate-200">
-                  {bouncedCheques.filter(c => {
-                    if (c.isRecoveryCheque || c.source === 'Bounce Recovery') return false;
-                    const rowRecoveries = recoveryCheques[c._id] || [];
-                    const hasRebouncedRecovery = rowRecoveries.some(r => r.bounceRecoveryMethod === 'Cheque' && r.status === 'Bounced');
-                    const bf = c.bounceFine || 0;
-                    const twf = c.amount + bf;
-                    const ost = c.outstandingAmount ?? (twf - (c.totalRecovered || 0));
-                    const fullyRecovered = ost <= 0 && !hasRebouncedRecovery;
-                    if (bouncedFilter === 'pending') return !fullyRecovered;
-                    if (bouncedFilter === 'recovered') return fullyRecovered;
-                    return true;
-                  }).map((cheque) => {
+                  {visibleBouncedCheques.map((cheque) => {
                     const isExpanded = expandedBouncedRows.has(cheque._id);
                     const recoveries = recoveryCheques[cheque._id] || [];
                     const hasRebouncedRecovery = recoveries.some(r => r.bounceRecoveryMethod === 'Cheque' && r.status === 'Bounced');
@@ -1590,14 +1640,19 @@ const ChequeManagement = () => {
                         {/* Parent Bounced Cheque Row */}
                         <tr className={`hover:bg-indigo-50/40 transition-colors ${isFullyRecovered ? 'bg-green-50/30' : ''}`}>
                           <td className="px-3 py-2 border-r border-slate-200">
+                            <div className="flex items-center gap-2">
+                            <input type="checkbox" aria-label={`Select bounced cheque ${cheque.chequeNumber}`} checked={selectedBouncedCheques.has(cheque._id)}
+                              onChange={() => toggleBouncedSelection(cheque._id)} className="h-4 w-4 rounded border-slate-300 text-indigo-600" />
                             {recoveries.length > 0 && (
                               <button
                                 onClick={() => toggleBouncedRow(cheque._id)}
+                                aria-label={`${isExpanded ? 'Collapse' : 'Expand'} recoveries for cheque ${cheque.chequeNumber}`}
                                 className="text-slate-400 hover:text-slate-700 text-xs"
                               >
                                 {isExpanded ? '▼' : '▶'}
                               </button>
                             )}
+                            </div>
                           </td>
                           <td className="px-3 py-2 text-sm text-slate-700 border-r border-slate-200">
                             {cheque.bouncedAt ? new Date(cheque.bouncedAt).toLocaleDateString('en-IN') : '-'}

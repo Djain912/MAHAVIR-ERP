@@ -23,6 +23,7 @@ router.get('/', chequeController.getAllCheques);
 router.get('/:id', chequeController.getChequeById);
 
 // POST routes
+router.post('/bounced-pdf', chequeController.generateBouncedRecoveryPDF);
 router.post('/', chequeController.createCheque);
 router.post('/import-from-sales', chequeController.importChequesFromSales);
 router.post('/:id/recovery', chequeController.recordBounceRecovery);

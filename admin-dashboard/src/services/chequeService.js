@@ -215,6 +215,20 @@ export const downloadChequePDF = async (filters = {}) => {
   return response.data;
 };
 
+/** Export selected bounce cases, including their complete recovery trees. */
+export const downloadBouncedRecoveryPDF = async (chequeIds) => {
+  const response = await api.post('/cheques/bounced-pdf', { chequeIds }, { responseType: 'blob' });
+  const url = window.URL.createObjectURL(new Blob([response.data], { type: 'application/pdf' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `bounced-recovery-report-${Date.now()}.pdf`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => window.URL.revokeObjectURL(url), 1000);
+  return response.data;
+};
+
 export default {
   getAllCheques,
   getChequeById,
@@ -229,5 +243,6 @@ export default {
   searchBouncedCheques,
   recordBounceRecovery,
   importChequesFromSales,
-  downloadChequePDF
+  downloadChequePDF,
+  downloadBouncedRecoveryPDF
 };
