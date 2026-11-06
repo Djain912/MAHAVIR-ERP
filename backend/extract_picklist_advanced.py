@@ -95,18 +95,18 @@ class PickListExtractor:
         if vehicle_match:
             self.data['vehicleNumber'] = vehicle_match.group(1).strip()
         
-        # Extract Loadout Type
-        type_match = re.search(r'Loadout Type\s*:\s*([^\n]+?)(?:Route|$)', text)
+        # Extract Loadout Type (old: "Loadout Type :", new: "LoadOut Type :")
+        type_match = re.search(r'Loadout Type\s*:\s*([^\n]+?)(?:Route|$)', text, re.I)
         if type_match:
             self.data['loadoutType'] = type_match.group(1).strip()
-        
-        # Extract Route
-        route_match = re.search(r'Route\s*:\s*([^\n]+?)(?:Sales Man|$)', text)
+
+        # Extract Route (old: "Route : X Sales Man :", new: "RouteName X Salesman :")
+        route_match = re.search(r'Route(?:Name)?\s*:?\s*([^\n]+?)(?:Sales ?[Mm]an|$)', text)
         if route_match:
             self.data['route'] = route_match.group(1).strip()
-        
-        # Extract Sales Man
-        salesman_match = re.search(r'Sales Man\s*:\s*([^\n]+)', text)
+
+        # Extract Sales Man (old: "Sales Man :", new: "Salesman :")
+        salesman_match = re.search(r'Sales ?[Mm]an\s*:\s*([^\n]+)', text)
         if salesman_match:
             self.data['salesMan'] = salesman_match.group(1).strip()
     
@@ -168,9 +168,10 @@ class PickListExtractor:
             return None, None, None
         
         original = item_str.strip()
-        # Pattern: Strip prefix like "1.00." or "8.00." from item code
-        # Examples: "1.00.DKO300" -> "DKO300", "8.00.PRE300" -> "PRE300"
-        match = re.match(r'(?:\d+\.\d+\.)?(.+)', original)
+        # Pattern: Strip serial-number prefix from item code
+        # Old PDF format: "1.00.DKO300" -> "DKO300", "8.00.PRE300" -> "PRE300"
+        # New PDF format: "1.TUP740" -> "TUP740", "14.TU2.25" -> "TU2.25"
+        match = re.match(r'(?:\d+\.00\.|\d+\.)?(.+)', original)
         if match:
             # Item code is without the numeric prefix
             item_code = match.group(1).strip()
