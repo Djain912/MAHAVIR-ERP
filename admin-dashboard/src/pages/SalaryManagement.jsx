@@ -91,7 +91,7 @@ const SalaryManagement = () => {
   const [deleteTxModal, setDeleteTxModal] = useState(null); // { slipId, paymentHistoryId, amount, date, mode }
   const [deleteTxPassword, setDeleteTxPassword] = useState('');
   const [deleteTxLoading, setDeleteTxLoading] = useState(false);
-  const DELETE_PASSWORD = 'merp';
+  const DELETE_PASSWORD = 'maha';
 
   // Load salary data
   const loadSalaries = useCallback(async () => {

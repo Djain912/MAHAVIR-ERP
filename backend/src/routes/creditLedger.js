@@ -1974,7 +1974,7 @@ router.post('/bulk-delete', async (req, res) => {
   try {
     const { ids, password } = req.body;
 
-    if (password !== 'merp') {
+    if (password !== 'maha') {
       return res.status(401).json({ success: false, message: 'Incorrect password' });
     }
 
@@ -2792,7 +2792,7 @@ router.patch('/update-invoice-field', async (req, res) => {
   try {
     const { invoiceNumber, field, value, password } = req.body;
 
-    if (password !== 'merp') {
+    if (password !== 'maha') {
       return res.status(401).json({ success: false, message: 'Incorrect password' });
     }
 
@@ -2837,7 +2837,7 @@ router.patch('/update-invoice-amount', async (req, res) => {
   try {
     const { invoiceNumber, newAmount, password } = req.body;
 
-    if (password !== 'merp') {
+    if (password !== 'maha') {
       return res.status(401).json({ success: false, message: 'Incorrect password' });
     }
     if (!invoiceNumber || !newAmount || isNaN(parseFloat(newAmount)) || parseFloat(newAmount) <= 0) {
@@ -2918,7 +2918,7 @@ router.patch('/update-invoice-customer', async (req, res) => {
   try {
     const { invoiceNumber, newCustomerName, newCustomerId, newCustomerType, password } = req.body;
 
-    if (password !== 'merp') {
+    if (password !== 'maha') {
       return res.status(401).json({ success: false, message: 'Incorrect password' });
     }
     if (!invoiceNumber || !newCustomerName) {

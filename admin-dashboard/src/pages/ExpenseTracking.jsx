@@ -363,7 +363,7 @@ export default function ExpenseTracking() {
   const handleDelete = async (id) => {
     const password = prompt('Enter Admin Password to delete expense:');
     if (password === null) return; // user cancelled
-    if (password !== 'merp') {
+    if (password !== 'maha') {
       alert('Incorrect password. Deletion denied.');
       return;
     }

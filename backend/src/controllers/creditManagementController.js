@@ -124,7 +124,7 @@ export const adminUpdateCreditRecord = async (req, res) => {
   try {
     const { field, value, password } = req.body;
 
-    if (password !== 'merp') {
+    if (password !== 'maha') {
       return res.status(401).json({ success: false, message: 'Incorrect password' });
     }
 
@@ -237,7 +237,7 @@ export const mergeParties = async (req, res) => {
   try {
     const { partyType, sourcePartyId, targetPartyId, remarks, password } = req.body;
 
-    if (password !== 'merp') {
+    if (password !== 'maha') {
       return res.status(401).json({ success: false, message: 'Incorrect password' });
     }
 

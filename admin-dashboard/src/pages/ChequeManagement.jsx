@@ -639,7 +639,7 @@ const ChequeManagement = () => {
   const handleRecordRecovery = (cheque) => {
     const pwd = window.prompt('Enter password to record recovery:');
     if (pwd === null) return;
-    if (pwd !== 'merp') {
+    if (pwd !== 'maha') {
       alert('Incorrect password');
       return;
     }
@@ -788,7 +788,7 @@ const ChequeManagement = () => {
   const handleDeleteCheque = async (cheque) => {
     const pwd = window.prompt('Enter password to delete this cheque:');
     if (pwd === null) return;
-    if (pwd !== 'merp') {
+    if (pwd !== 'maha') {
       alert('Incorrect password');
       return;
     }
@@ -820,7 +820,7 @@ const ChequeManagement = () => {
   const openChequeEditModal = (cheque) => {
     const pwd = window.prompt('Enter password to edit this cheque:');
     if (pwd === null) return;
-    if (pwd !== 'merp') { alert('Incorrect password'); return; }
+    if (pwd !== 'maha') { alert('Incorrect password'); return; }
     setChequeEditModal({
       cheque,
       form: {
