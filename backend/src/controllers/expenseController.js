@@ -197,22 +197,52 @@ export const getExpenseById = async (req, res) => {
  * PUT /api/expenses/:id
  */
 export const updateExpense = async (req, res) => {
+  const session = await Expense.startSession();
   try {
-    const expense = await Expense.findByIdAndUpdate(
-      req.params.id,
-      req.body,
-      { new: true, runValidators: true }
-    ).populate('createdBy', 'name role')
-     .populate('approvedBy', 'name role');
-    
-    if (!expense) {
-      return errorResponse(res, 404, 'Expense not found');
-    }
-    
+    if (req.user?.role !== 'Admin') return errorResponse(res, 403, 'Only admin users can edit expenses');
+    let expense;
+    await session.withTransaction(async () => {
+      expense = await Expense.findById(req.params.id).populate('createdBy', 'name role').session(session);
+      if (!expense) throw Object.assign(new Error('Expense not found'), { statusCode: 404 });
+      if (expense.createdBy?.role !== 'Admin') {
+        throw Object.assign(new Error('Edit driver expenses from their settlement'), { statusCode: 403 });
+      }
+      const fields = ['date', 'category', 'amount', 'description', 'paymentMode', 'denominations'];
+      for (const field of fields) {
+        if (req.body[field] !== undefined) expense.set(field, req.body[field]);
+      }
+      const cash = expense.paymentMode === 'Cash' && expense.status !== 'Rejected';
+      const notes = [2000, 500, 200, 100, 50, 20, 10];
+      const denominations = notes.map(note => ({
+        note, count: Number(expense.denominations?.[`note${note}`]) || 0,
+        amount: note * (Number(expense.denominations?.[`note${note}`]) || 0)
+      })).filter(denomination => denomination.count !== 0);
+      const coins = Number(expense.denominations?.coins) ||
+        (Number(expense.denominations?.coin10) || 0) * 10 + (Number(expense.denominations?.coin5) || 0) * 5
+        + (Number(expense.denominations?.coin2) || 0) * 2 + (Number(expense.denominations?.coin1) || 0);
+      if (cash && Math.abs(denominations.reduce((sum, denomination) => sum + denomination.amount, 0) + coins - expense.amount) > 0.01) {
+        throw new Error('Cash denomination total must match the expense amount');
+      }
+      await expense.save({ session });
+      if (cash && expense.amount > 0) {
+        await CashManagement.updateOne({ expenseId: expense._id }, {
+          $set: {
+            transactionType: 'Expense', amount: expense.amount, collectionDate: expense.date,
+            source: 'Expense Deduction', reconciliationStatus: 'Verified', denominations, coins,
+            remarks: `${expense.category}: ${expense.description || ''}`, modifiedBy: req.user.id
+          },
+          $setOnInsert: { createdBy: expense.createdBy._id }
+        }, { session, upsert: true });
+      } else {
+        await CashManagement.deleteMany({ expenseId: expense._id }, { session });
+      }
+    });
     return successResponse(res, 200, 'Expense updated successfully', expense);
   } catch (error) {
     console.error('Error updating expense:', error);
-    return errorResponse(res, 400, error.message);
+    return errorResponse(res, error.statusCode || 400, error.message);
+  } finally {
+    await session.endSession();
   }
 };
 
@@ -440,6 +470,7 @@ export const getAvailableDenominations = async (req, res) => {
 
     // Get cash expenses (filtered by date if provided)
     const cashExpenses = await Expense.find({
+      ...(req.query.excludeExpenseId ? { _id: { $ne: req.query.excludeExpenseId } } : {}),
       paymentMode: 'Cash',
       status: { $ne: 'Rejected' },
       ...expenseDateFilter,

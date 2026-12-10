@@ -51,8 +51,8 @@ export const approveCounterSaleOrder = async (id, data) => {
 /**
  * Update counter sale order items
  */
-export const updateCounterSaleOrderItems = async (id, data) => {
-  const response = await api.put(`/counter-sale/admin/orders/${id}/items`, data);
+export const updateCounterSaleOrderItems = async (id, data, actionPassword) => {
+  const response = await api.put(`/counter-sale/admin/orders/${id}/items`, { ...data, actionPassword });
   return response.data;
 };
 
@@ -90,16 +90,16 @@ export const getCounterSaleById = async (id) => {
 /**
  * Update counter sale
  */
-export const updateCounterSale = async (id, updateData) => {
-  const response = await api.put(`/counter-sales/${id}`, updateData);
+export const updateCounterSale = async (id, updateData, actionPassword) => {
+  const response = await api.put(`/counter-sales/${id}`, { ...updateData, actionPassword });
   return response.data.data || response.data;
 };
 
 /**
  * Delete counter sale
  */
-export const deleteCounterSale = async (id) => {
-  const response = await api.delete(`/counter-sales/${id}`);
+export const deleteCounterSale = async (id, actionPassword) => {
+  const response = await api.delete(`/counter-sales/${id}`, { data: { actionPassword } });
   return response.data.data || response.data;
 };
 
@@ -149,8 +149,8 @@ export const regenerateOrderBillPdf = async (id, companyName = 'MAHAVIR ENTERPRI
  * Delete a counter sale ORDER (with stock restore + credit reversal)
  * Only allowed when no payment and no bill cancellation
  */
-export const deleteCounterSaleOrder = async (id, reason = '') => {
-  const response = await api.delete(`/counter-sale/admin/orders/${id}/delete`, { data: { reason } });
+export const deleteCounterSaleOrder = async (id, reason = '', actionPassword) => {
+  const response = await api.delete(`/counter-sale/admin/orders/${id}/delete`, { data: { reason, actionPassword } });
   return response.data;
 };
 

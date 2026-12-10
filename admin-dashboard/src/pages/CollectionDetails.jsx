@@ -36,6 +36,7 @@ import { createLedgerEntry, searchInvoices } from '../services/creditLedgerServi
 import { getAllProducts } from '../services/productService';
 import { getCounterSaleOrders } from '../services/counterSaleService';
 import api from '../services/api';
+import { formatSalesQty, getSettlementSalesQty } from '../utils/settlementSales';
 
 // Expense Categories - must match backend CashCollection model
 const EXPENSE_CATEGORIES = [
@@ -437,75 +438,6 @@ const CollectionDetails = () => {
       console.error('Failed to fetch settlement driver stats:', error);
       setSettlementDriverStats(null);
     }
-  };
-
-  const getSalesQtyBreakdown = (collectionData = collection, statsData = settlementDriverStats) => {
-    const override = collectionData?.salesQtyOverrides || {};
-    const hasOverride = ['picklistSold', 'picklistBillCancel', 'counterSold', 'counterBillCancel']
-      .some((key) => override?.[key] !== undefined && override?.[key] !== null);
-
-    const toNum = (value) => Number(value || 0);
-    const nonCrateQty = (items = []) => (items || [])
-      .filter(item => !/(crate|crt)|\bepc\b|rgb.*bot/i.test(String(item?.productName || item?.productCode || '')))
-      .reduce((sum, item) => sum + (Number(item?.quantity) || 0), 0);
-
-    // AUTHORITATIVE per-collection source values from driverLoadId.
-    // These are always correct for THIS specific settlement/picklist.
-    // statsData (driver-wise aggregated) is ONLY used as a last-resort fallback
-    // when no per-collection data exists (e.g., very old records).
-    const perCollectionPicklist = toNum(collectionData?.driverLoadId?.pickListTotals?.totalSellQty);
-    const perCollectionCounter = toNum(
-      collectionData?.driverLoadId?.counterSalesTotals?.totalItems ??
-      collectionData?.counterSalesCollection?.orders?.reduce((sum, order) => sum + (order?.items?.length || 0), 0) ??
-      0
-    );
-
-    const picklistSoldSource = perCollectionPicklist || toNum(statsData?.totalPicklistSellQty) || 0;
-    const picklistBillCancelSource = toNum(
-      nonCrateQty(collectionData?.picklistCollection?.billCancelItems || [])
-    ) || toNum(statsData?.picklistBillCancelItems) || 0;
-    const counterSoldSource = perCollectionCounter || toNum(statsData?.totalCounterSaleItems) || 0;
-    const counterBillCancelSource = toNum(
-      nonCrateQty(collectionData?.counterSalesCollection?.billCancelItems || [])
-    ) || toNum(statsData?.csBillCancelItems) || 0;
-
-    // Show saved settlement edits back in the settlement UI and edit modal.
-    // Fall back to the source data only when no override has been stored yet.
-    const picklistSold = (override.picklistSold !== undefined && override.picklistSold !== null)
-      ? toNum(override.picklistSold)
-      : picklistSoldSource;
-    const picklistBillCancel = (override.picklistBillCancel !== undefined && override.picklistBillCancel !== null)
-      ? toNum(override.picklistBillCancel)
-      : picklistBillCancelSource;
-    const counterSold = (override.counterSold !== undefined && override.counterSold !== null)
-      ? toNum(override.counterSold)
-      : counterSoldSource;
-    const counterBillCancel = (override.counterBillCancel !== undefined && override.counterBillCancel !== null)
-      ? toNum(override.counterBillCancel)
-      : counterBillCancelSource;
-
-    const picklistNet = picklistSold - picklistBillCancel;
-    const counterNet = counterSold - counterBillCancel;
-    const totalNet = picklistNet + counterNet;
-
-    // Only flag as "override" if the override actually changed the displayed value
-    const effectiveOverride = hasOverride && (
-      (Math.abs(picklistSold - picklistSoldSource) > 0.01) ||
-      (Math.abs(picklistBillCancel - picklistBillCancelSource) > 0.01) ||
-      (Math.abs(counterSold - counterSoldSource) > 0.01) ||
-      (Math.abs(counterBillCancel - counterBillCancelSource) > 0.01)
-    );
-
-    return {
-      hasOverride: effectiveOverride,
-      picklistSold,
-      picklistBillCancel,
-      counterSold,
-      counterBillCancel,
-      picklistNet,
-      counterNet,
-      totalNet
-    };
   };
 
   // All existing useEffect hooks and business logic remain exactly the same...
@@ -3036,7 +2968,7 @@ const CollectionDetails = () => {
 
   // Initialize Edit Source Form when opening the modal
   const initializeEditSourceForm = () => {
-    const salesQty = getSalesQtyBreakdown(collection, settlementDriverStats);
+    const salesQty = getSettlementSalesQty(collection);
     const { picklistItems, counterItems } = getEditSourceBillCancelItems(collection);
     const counterItemsTotal = counterItems.reduce(
       (sum, item) => sum + (item.total || ((item.quantity || 0) * (item.price || 0))),
@@ -4727,12 +4659,7 @@ const CollectionDetails = () => {
         const dayCash = Number(stats.totalCashShortMore || 0);
         const cumulativeCash = Number(stats.cumulativeCashShortMore || 0);
 
-        const salesQty = getSalesQtyBreakdown(collection, stats);
-        const picklistSold = Number(salesQty.picklistSold || 0);
-        const picklistBillCancel = Number(salesQty.picklistBillCancel || 0);
-        const counterSold = Number(salesQty.counterSold || 0);
-        const counterBillCancel = Number(salesQty.counterBillCancel || 0);
-        const totalNet = Number(salesQty.totalNet || 0);
+        const salesQty = getSettlementSalesQty(collection);
 
         const fmtQty = (value) => Number(value || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
         const fmtCash = (value) => {
@@ -4759,11 +4686,11 @@ const CollectionDetails = () => {
                 {salesQty.hasOverride && (
                   <div className="mb-1 text-[10px] text-indigo-600 font-semibold">Edited (override)</div>
                 )}
-                <div className="flex justify-between"><span>Picklist</span><span className="font-bold">{fmtQty(picklistSold)}</span></div>
-                <div className="flex justify-between"><span>Picklist BC</span><span className="font-bold">{fmtQty(picklistBillCancel)}</span></div>
-                <div className="flex justify-between"><span>Counter</span><span className="font-bold">{fmtQty(counterSold)}</span></div>
-                <div className="flex justify-between"><span>Counter BC</span><span className="font-bold">{fmtQty(counterBillCancel)}</span></div>
-                <div className="mt-1 pt-1 border-t border-slate-200 flex justify-between"><span className="font-semibold">Net Total</span><span className="font-bold">{fmtQty(totalNet)}</span></div>
+                <div className="flex justify-between"><span>Picklist</span><span className="font-bold">{formatSalesQty(salesQty.picklistSold)}</span></div>
+                <div className="flex justify-between"><span>Picklist BC</span><span className="font-bold">{formatSalesQty(salesQty.picklistBillCancel)}</span></div>
+                <div className="flex justify-between"><span>Counter</span><span className="font-bold">{formatSalesQty(salesQty.counterSold)}</span></div>
+                <div className="flex justify-between"><span>Counter BC</span><span className="font-bold">{formatSalesQty(salesQty.counterBillCancel)}</span></div>
+                <div className="mt-1 pt-1 border-t border-slate-200 flex justify-between"><span className="font-semibold">Net Total</span><span className="font-bold">{formatSalesQty(salesQty.totalNet)}</span></div>
               </div>
             </div>
           </div>
@@ -6451,7 +6378,6 @@ const CollectionDetails = () => {
               let sellQty = collection?.rgbCalculation?.sellQty || 0;
               let rgbLoaded = collection?.rgbCalculation?.totalRGBLoaded || 0;
               const actualReturn = collection?.rgbCalculation?.actualReturn || 0;
-              const salesQty = getSalesQtyBreakdown(collection, settlementDriverStats);
 
               // ⚠️ IMPORTANT: Do NOT use sales qty override for RGB short/more calculations
               // The override is for settlement display only; RGB uses its own tracked quantities

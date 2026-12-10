@@ -35,7 +35,8 @@ export const getAllCashCollections = async (req, res, next) => {
       startDate: req.query.startDate,
       endDate: req.query.endDate,
       page: parseInt(req.query.page) || 1,
-      limit: parseInt(req.query.limit) || 20
+      limit: parseInt(req.query.limit) || 20,
+      includeSalesQty: req.query.includeSalesQty === 'true'
     };
 
     // If driver, only show their own collections

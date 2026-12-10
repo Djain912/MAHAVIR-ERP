@@ -14,6 +14,8 @@ import Product from '../models/Product.js';
 import Driver from '../models/Driver.js';
 import Retailer from '../models/Retailer.js';
 import Wholesaler from '../models/Wholesaler.js';
+import { counterSaleProductKey } from '../utils/counterSalesReport.js';
+import { businessAnalyticsDates } from '../utils/businessAnalyticsDates.js';
 
 /**
  * Get comprehensive business analytics
@@ -22,11 +24,7 @@ import Wholesaler from '../models/Wholesaler.js';
  * @returns {Object} Complete business analytics data
  */
 export const getComprehensiveAnalytics = async (startDate, endDate) => {
-  const start = new Date(startDate);
-  start.setHours(0, 0, 0, 0);
-  
-  const end = new Date(endDate);
-  end.setHours(23, 59, 59, 999);
+  const { start, end } = businessAnalyticsDates(startDate, endDate);
 
   // Load each source collection once. Several analytics cards reuse the same
   // records, so sharing these projected datasets avoids duplicate database scans.
@@ -50,8 +48,8 @@ export const getComprehensiveAnalytics = async (startDate, endDate) => {
       .select('scheduledDate driverId driverName status grandTotals totalStockValue pickListTotals counterSalesTotals')
       .populate('driverId', 'name phone')
       .lean(),
-    CounterSaleOrder.find({ createdAt: { $gte: start, $lte: end } })
-      .select('createdAt status totalAmount paidAmount paymentStatus customerId customerName customerType items.productId items.productName items.productCode items.quantity items.pricePerUnit')
+    CounterSaleOrder.find({ createdAt: { $gte: start, $lte: end }, status: { $nin: ['Cancelled', 'Deleted'] } })
+      .select('createdAt status totalAmount paidAmount paymentStatus customerId customerName customerType paymentDetails paymentMethod items.productId items.productName items.productCode items.quantity items.pricePerUnit')
       .lean(),
     Expense.find({ date: { $gte: start, $lte: end } })
       .select('date category amount paymentMode')
@@ -94,7 +92,7 @@ export const getComprehensiveAnalytics = async (startDate, endDate) => {
   ] = await Promise.all([
     getCollectionAnalytics(start, end, collections),
     getDispatchAnalytics(start, end, loads),
-    getCounterSaleAnalytics(start, end, orders),
+    getCounterSaleAnalytics(start, end, orders, products),
     getExpenseAnalytics(start, end, expenses),
     getChequeAnalytics(start, end, cheques),
     getCreditAnalytics(start, end, credits),
@@ -295,9 +293,9 @@ const getDispatchAnalytics = async (start, end, preloadedLoads = null) => {
 /**
  * Counter Sale Analytics
  */
-const getCounterSaleAnalytics = async (start, end, preloadedOrders = null) => {
+const getCounterSaleAnalytics = async (start, end, preloadedOrders = null, products = []) => {
   const orders = preloadedOrders || await CounterSaleOrder.find({
-    createdAt: { $gte: start, $lte: end }
+    createdAt: { $gte: start, $lte: end }, status: { $nin: ['Cancelled', 'Deleted'] }
   }).lean();
 
   let totalAmount = 0, paidAmount = 0, creditAmount = 0;
@@ -305,7 +303,11 @@ const getCounterSaleAnalytics = async (start, end, preloadedOrders = null) => {
   let paid = 0, partial = 0, credited = 0;
   const byCustomerType = { Retailer: 0, Wholesaler: 0 };
   const byPaymentStatus = {};
-  const topProducts = {};
+  const byPayment = {};
+  const topProducts = Object.fromEntries(products.map(product => {
+    const id = counterSaleProductKey({ productId: product._id, productCode: product.code, productName: product.name });
+    return [id, { id, sku: product.code || '', name: product.name || 'Unknown', quantity: 0, value: 0 }];
+  }));
   const byDate = {};
 
   orders.forEach(order => {
@@ -327,20 +329,31 @@ const getCounterSaleAnalytics = async (start, end, preloadedOrders = null) => {
       byCustomerType[order.customerType] = (byCustomerType[order.customerType] || 0) + (order.totalAmount || 0);
     }
 
+    if (order.paymentDetails?.length) {
+      for (const payment of order.paymentDetails) {
+        const method = payment.paymentType || 'Other';
+        byPayment[method] = (byPayment[method] || 0) + (Number(payment.amount) || 0);
+      }
+    } else if (order.paidAmount) {
+      const method = order.paymentMethod || 'Other';
+      byPayment[method] = (byPayment[method] || 0) + Number(order.paidAmount);
+    }
+
     // Products
     if (order.items) {
       order.items.forEach(item => {
         const productName = item.productName || 'Unknown';
-        if (!topProducts[productName]) {
-          topProducts[productName] = { name: productName, quantity: 0, value: 0 };
+        const productKey = counterSaleProductKey(item);
+        if (!topProducts[productKey]) {
+          topProducts[productKey] = { id: productKey, sku: item.productCode || '', name: productName, quantity: 0, value: 0 };
         }
-        topProducts[productName].quantity += item.quantity || 0;
-        topProducts[productName].value += (item.quantity || 0) * (item.pricePerUnit || 0);
+        topProducts[productKey].quantity += Number(item.quantity) || 0;
+        topProducts[productKey].value += (Number(item.quantity) || 0) * (Number(item.pricePerUnit) || 0);
       });
     }
 
     // By Date
-    const dateKey = new Date(order.createdAt).toISOString().split('T')[0];
+    const dateKey = new Date(order.createdAt).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
     if (!byDate[dateKey]) {
       byDate[dateKey] = { date: dateKey, amount: 0, count: 0 };
     }
@@ -359,7 +372,8 @@ const getCounterSaleAnalytics = async (start, end, preloadedOrders = null) => {
     statusBreakdown: { approved, pending, cancelled },
     paymentStatusBreakdown: { paid, partial, credited },
     byCustomerType,
-    topProducts: Object.values(topProducts).sort((a, b) => b.value - a.value).slice(0, 10),
+    byPayment,
+    topProducts: Object.values(topProducts).sort((a, b) => b.value - a.value || a.name.localeCompare(b.name)),
     byDate: Object.values(byDate).sort((a, b) => new Date(a.date) - new Date(b.date))
   };
 };
@@ -621,7 +635,7 @@ const getCustomerAnalytics = async (start, end, preloaded = {}) => {
     [retailers, wholesalers, orders] = await Promise.all([
       Retailer.find({ active: true }).lean(),
       Wholesaler.find({ active: true }).lean(),
-      CounterSaleOrder.find({ createdAt: { $gte: start, $lte: end } }).lean()
+      CounterSaleOrder.find({ createdAt: { $gte: start, $lte: end }, status: { $nin: ['Cancelled', 'Deleted'] } }).lean()
     ]);
   }
 
@@ -667,7 +681,7 @@ const getProductAnalytics = async (start, end, preloaded = {}) => {
   if (!products || !orders) {
     [products, orders] = await Promise.all([
       Product.find({ active: true }).lean(),
-      CounterSaleOrder.find({ createdAt: { $gte: start, $lte: end } }).lean()
+      CounterSaleOrder.find({ createdAt: { $gte: start, $lte: end }, status: { $nin: ['Cancelled', 'Deleted'] } }).lean()
     ]);
   }
   const approvedOrders = orders.filter(order => order.status === 'Approved');
@@ -728,7 +742,7 @@ const getDailyTrends = async (start, end, preloaded = {}) => {
     [collections, expenses, orders] = await Promise.all([
       CashCollection.find({ collectionDate: { $gte: start, $lte: end } }).lean(),
       Expense.find({ date: { $gte: start, $lte: end } }).lean(),
-      CounterSaleOrder.find({ createdAt: { $gte: start, $lte: end } }).lean()
+      CounterSaleOrder.find({ createdAt: { $gte: start, $lte: end }, status: { $nin: ['Cancelled', 'Deleted'] } }).lean()
     ]);
   }
 
@@ -816,11 +830,7 @@ const calculateSummaryKPIs = (collections, dispatches, counterSales, expenses) =
  * Export data to Excel format
  */
 export const getExportData = async (startDate, endDate, reportType) => {
-  const start = new Date(startDate);
-  start.setHours(0, 0, 0, 0);
-  
-  const end = new Date(endDate);
-  end.setHours(23, 59, 59, 999);
+  const { start, end } = businessAnalyticsDates(startDate, endDate);
 
   switch (reportType) {
     case 'collections':
@@ -835,8 +845,8 @@ export const getExportData = async (startDate, endDate, reportType) => {
     
     case 'counter-sales':
       return await CounterSaleOrder.find({
-        createdAt: { $gte: start, $lte: end }
-      }).lean();
+        createdAt: { $gte: start, $lte: end }, status: { $nin: ['Cancelled', 'Deleted'] }
+      }).populate('items.productId', 'code name').sort({ createdAt: 1, orderNumber: 1 }).lean();
     
     case 'expenses':
       return await Expense.find({

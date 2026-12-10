@@ -23,6 +23,7 @@ import api from '../services/api';
 // Date preset options
 const DATE_PRESETS = [
   { key: 'today', label: 'Today' },
+  { key: 'all', label: 'All Time' },
   { key: 'yesterday', label: 'Yesterday' },
   { key: 'last7', label: 'Last 7 Days' },
   { key: 'thisWeek', label: 'This Week' },
@@ -49,17 +50,18 @@ const BusinessAnalyticsNew = () => {
   const [activeTab, setActiveTab] = useState('overview');
   const [exporting, setExporting] = useState(false);
   const [showExportMenu, setShowExportMenu] = useState(false);
-  const [selectedPreset, setSelectedPreset] = useState('thisMonth');
+  const [selectedPreset, setSelectedPreset] = useState('today');
+  const [productSearch, setProductSearch] = useState('');
+  const [productSort, setProductSort] = useState('quantity-desc');
   
   // Date range
   const [dateRange, setDateRange] = useState(() => {
     const today = new Date();
-    const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
-    return {
-      startDate: monthStart.toISOString().split('T')[0],
-      endDate: today.toISOString().split('T')[0]
-    };
+    const day = today.toLocaleDateString('en-CA');
+    return { startDate: day, endDate: day };
   });
+
+  const [dateInputs, setDateInputs] = useState(dateRange);
 
   // Analytics Data from API
   const [analyticsData, setAnalyticsData] = useState(null);
@@ -68,60 +70,66 @@ const BusinessAnalyticsNew = () => {
   // Calculate date range from preset
   const applyDatePreset = (preset) => {
     const today = new Date();
-    const todayStr = today.toISOString().split('T')[0];
+    const todayStr = today.toLocaleDateString('en-CA');
     let startDate, endDate;
 
     switch (preset) {
+      case 'all':
+        setDateRange({ startDate: '', endDate: todayStr, allTime: true });
+        setSelectedPreset('all');
+        return;
       case 'today':
         startDate = endDate = todayStr;
         break;
       case 'yesterday':
         const yesterday = new Date(today);
         yesterday.setDate(yesterday.getDate() - 1);
-        startDate = endDate = yesterday.toISOString().split('T')[0];
+        startDate = endDate = yesterday.toLocaleDateString('en-CA');
         break;
       case 'last7':
         const last7 = new Date(today);
-        last7.setDate(last7.getDate() - 7);
-        startDate = last7.toISOString().split('T')[0];
+        last7.setDate(last7.getDate() - 6);
+        startDate = last7.toLocaleDateString('en-CA');
         endDate = todayStr;
         break;
       case 'thisWeek':
         const weekStart = new Date(today);
         weekStart.setDate(weekStart.getDate() - weekStart.getDay());
-        startDate = weekStart.toISOString().split('T')[0];
+        startDate = weekStart.toLocaleDateString('en-CA');
         endDate = todayStr;
         break;
       case 'last30':
         const last30 = new Date(today);
-        last30.setDate(last30.getDate() - 30);
-        startDate = last30.toISOString().split('T')[0];
+        last30.setDate(last30.getDate() - 29);
+        startDate = last30.toLocaleDateString('en-CA');
         endDate = todayStr;
         break;
       case 'thisMonth':
-        startDate = new Date(today.getFullYear(), today.getMonth(), 1).toISOString().split('T')[0];
+        startDate = new Date(today.getFullYear(), today.getMonth(), 1).toLocaleDateString('en-CA');
         endDate = todayStr;
         break;
       case 'lastMonth':
         const lastMonthStart = new Date(today.getFullYear(), today.getMonth() - 1, 1);
         const lastMonthEnd = new Date(today.getFullYear(), today.getMonth(), 0);
-        startDate = lastMonthStart.toISOString().split('T')[0];
-        endDate = lastMonthEnd.toISOString().split('T')[0];
+        startDate = lastMonthStart.toLocaleDateString('en-CA');
+        endDate = lastMonthEnd.toLocaleDateString('en-CA');
         break;
       case 'thisQuarter':
         const quarterStart = new Date(today.getFullYear(), Math.floor(today.getMonth() / 3) * 3, 1);
-        startDate = quarterStart.toISOString().split('T')[0];
+        startDate = quarterStart.toLocaleDateString('en-CA');
         endDate = todayStr;
         break;
       case 'thisYear':
-        startDate = new Date(today.getFullYear(), 0, 1).toISOString().split('T')[0];
+        startDate = new Date(today.getFullYear(), 0, 1).toLocaleDateString('en-CA');
         endDate = todayStr;
         break;
       default:
-        return; // Custom - don't change
+        setSelectedPreset('custom');
+        return;
     }
 
     setDateRange({ startDate, endDate });
+    setDateInputs({ startDate, endDate });
     setSelectedPreset(preset);
   };
 
@@ -134,7 +142,8 @@ const BusinessAnalyticsNew = () => {
       const response = await api.get('/business-analytics', {
         params: {
           startDate: dateRange.startDate,
-          endDate: dateRange.endDate
+          endDate: dateRange.endDate,
+          allTime: dateRange.allTime || undefined
         }
       });
       if (requestId !== analyticsRequestRef.current) return;
@@ -160,7 +169,7 @@ const BusinessAnalyticsNew = () => {
   }, [fetchAnalyticsData]);
 
   // Export to Excel
-  const handleExport = async (reportType) => {
+  const handleExport = async (reportType, product = null) => {
     try {
       setExporting(true);
       setShowExportMenu(false);
@@ -169,8 +178,10 @@ const BusinessAnalyticsNew = () => {
       const response = await api.get('/business-analytics/export', {
         params: {
           reportType,
+          productKey: product?.id,
           startDate: dateRange.startDate,
-          endDate: dateRange.endDate
+          endDate: dateRange.endDate,
+          allTime: dateRange.allTime || undefined
         },
         responseType: 'blob'
       });
@@ -179,7 +190,9 @@ const BusinessAnalyticsNew = () => {
       const url = window.URL.createObjectURL(new Blob([response.data]));
       const link = document.createElement('a');
       link.href = url;
-      link.setAttribute('download', `${reportType}_report_${dateRange.startDate}_to_${dateRange.endDate}.xlsx`);
+      const productLabel = product ? '_' + (product.sku || product.name).replace(/[^a-zA-Z0-9_-]/g, '_') : '';
+      const period = dateRange.allTime ? 'all-time' : `${dateRange.startDate}_to_${dateRange.endDate}`;
+      link.setAttribute('download', `${reportType}${productLabel}_report_${period}.xlsx`);
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -271,6 +284,13 @@ const BusinessAnalyticsNew = () => {
   const collections = data.collections || {};
   const dispatches = data.dispatches || {};
   const counterSales = data.counterSales || {};
+  const counterProducts = (counterSales.topProducts || [])
+    .filter(product => `${product.sku} ${product.name}`.toLowerCase().includes(productSearch.trim().toLowerCase()))
+    .sort((a, b) => {
+      if (productSort === 'name') return a.name.localeCompare(b.name);
+      const key = productSort.startsWith('quantity') ? 'quantity' : 'value';
+      return productSort.endsWith('asc') ? a[key] - b[key] : b[key] - a[key];
+    });
   const expenses = data.expenses || {};
   const cheques = data.cheques || {};
   const credits = data.credits || {};
@@ -288,13 +308,14 @@ const BusinessAnalyticsNew = () => {
               <span className="text-indigo-600 mr-1.5">■</span> Business Analytics Dashboard
             </h1>
             <p className="text-[10px] text-slate-500 mt-1">
-              Comprehensive financial & operational insights • {dateRange.startDate} to {dateRange.endDate}
+              Comprehensive financial & operational insights • {dateRange.allTime ? 'All time' : dateRange.startDate} to {dateRange.endDate}
             </p>
           </div>
           
           <div className="flex items-center gap-2 flex-wrap">
             {/* Date Preset */}
             <select
+              aria-label="Date preset"
               value={selectedPreset}
               onChange={(e) => applyDatePreset(e.target.value)}
               className="text-[10px] bg-white text-slate-800 border border-slate-200 rounded-lg px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
@@ -304,26 +325,25 @@ const BusinessAnalyticsNew = () => {
               ))}
             </select>
             
-            {/* Custom Date Range */}
-            {selectedPreset === 'custom' && (
-              <div className="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-lg px-2 py-1">
-                <FaCalendarAlt className="text-slate-400" size={10} />
-                <input
-                  type="date"
-                  value={dateRange.startDate}
-                  onChange={(e) => setDateRange(prev => ({ ...prev, startDate: e.target.value }))}
-                  className="text-[10px] bg-transparent text-slate-800 border-none focus:outline-none"
-                />
-                <span className="text-slate-500">-</span>
-                <input
-                  type="date"
-                  value={dateRange.endDate}
-                  onChange={(e) => setDateRange(prev => ({ ...prev, endDate: e.target.value }))}
-                  className="text-[10px] bg-transparent text-slate-800 border-none focus:outline-none"
-                />
-              </div>
-            )}
-            
+            <form className="flex items-end gap-2" onSubmit={event => {
+              event.preventDefault();
+              if (!dateInputs.startDate || !dateInputs.endDate || dateInputs.startDate > dateInputs.endDate) { toast.error('Choose a valid From/To date range'); return; }
+              setSelectedPreset('custom');
+              setDateRange({ ...dateInputs });
+            }}>
+              <label className="text-[10px] text-slate-500">From
+                <input type="date" aria-label="From date" required value={dateInputs.startDate}
+                  onChange={event => setDateInputs(prev => ({ ...prev, startDate: event.target.value }))}
+                  className="block border border-slate-200 rounded-lg px-2 py-1 text-slate-800" />
+              </label>
+              <label className="text-[10px] text-slate-500">To
+                <input type="date" aria-label="To date" required min={dateInputs.startDate} value={dateInputs.endDate}
+                  onChange={event => setDateInputs(prev => ({ ...prev, endDate: event.target.value }))}
+                  className="block border border-slate-200 rounded-lg px-2 py-1 text-slate-800" />
+              </label>
+              <button type="submit" className="rounded-lg bg-indigo-600 px-3 py-1.5 text-[11px] font-semibold text-white">Apply</button>
+            </form>
+
             {/* Refresh */}
             <button
               onClick={fetchAnalyticsData}
@@ -383,8 +403,8 @@ const BusinessAnalyticsNew = () => {
           />
           <KPICard
             title="Counter Sales"
-            value={formatCurrency(counterSales.totalRevenue, true)}
-            subtitle={`${counterSales.count || 0} orders`}
+            value={formatCurrency(counterSales.totalAmount, true)}
+            subtitle={`${counterSales.totalOrders || 0} orders`}
             icon={FaStore}
           />
           <KPICard
@@ -645,11 +665,11 @@ const BusinessAnalyticsNew = () => {
           {activeTab === 'counter-sales' && (
             <div className="space-y-2">
               <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
-                <KPICard title="Total Orders" value={counterSales.count || 0} icon={FaStore} />
-                <KPICard title="Total Revenue" value={formatCurrency(counterSales.totalRevenue, true)} icon={FaRupeeSign} />
+                <KPICard title="Total Orders" value={counterSales.totalOrders || 0} icon={FaStore} />
+                <KPICard title="Total Revenue" value={formatCurrency(counterSales.totalAmount, true)} icon={FaRupeeSign} />
                 <KPICard title="Cash Sales" value={formatCurrency(counterSales.byPayment?.Cash || 0, true)} icon={FaMoneyBillWave} color="green" />
-                <KPICard title="Credit Sales" value={formatCurrency(counterSales.byPayment?.Credit || 0, true)} icon={FaCreditCard} color="red" />
-                <KPICard title="Avg Order Value" value={formatCurrency(counterSales.count > 0 ? (counterSales.totalRevenue / counterSales.count) : 0)} icon={FaCalculator} />
+                <KPICard title="Credit Sales" value={formatCurrency(counterSales.creditAmount || 0, true)} icon={FaCreditCard} color="red" />
+                <KPICard title="Avg Order Value" value={formatCurrency(counterSales.totalOrders > 0 ? (counterSales.totalAmount / counterSales.totalOrders) : 0)} icon={FaCalculator} />
               </div>
 
               {/* Payment Breakdown */}
@@ -671,24 +691,53 @@ const BusinessAnalyticsNew = () => {
 
               {/* Top Counter Sale Products */}
               <div className="bg-white border border-slate-200 rounded-lg shadow-sm p-3">
-                <h3 className="text-xs font-semibold text-slate-800 mb-2 flex items-center gap-2 border-b border-slate-200 pb-2"><span className="text-indigo-600 mr-1.5">■</span> Top Selling Products (Counter Sales)</h3>
-                <div className="overflow-x-auto max-h-[300px]">
+                <h3 className="text-xs font-semibold text-slate-800 mb-2 flex items-center gap-2 border-b border-slate-200 pb-2"><span className="text-indigo-600 mr-1.5">■</span> All Products (Counter Sales)</h3>
+                <div className="mb-2 flex flex-wrap items-center gap-2">
+                  <input aria-label="Search counter-sale products" placeholder="Search SKU or product" value={productSearch} onChange={event => setProductSearch(event.target.value)} className="rounded border border-slate-200 px-2 py-1 text-xs" />
+                  <select aria-label="Sort counter-sale products" value={productSort} onChange={event => setProductSort(event.target.value)} className="rounded border border-slate-200 px-2 py-1 text-xs">
+                    <option value="quantity-desc">Quantity — High to Low</option>
+                    <option value="quantity-asc">Quantity — Low to High</option>
+                    <option value="value-desc">Revenue — High to Low</option>
+                    <option value="value-asc">Revenue — Low to High</option>
+                    <option value="name">Product Name</option>
+                  </select>
+                  <span className="text-xs text-slate-500">{counterProducts.length} of {(counterSales.topProducts || []).length} SKUs</span>
+                  <button disabled={exporting} onClick={() => handleExport('counter-sales')} className="ml-auto rounded bg-indigo-600 px-3 py-1 text-xs font-semibold text-white disabled:opacity-50">Download SKU / Party Report</button>
+                </div>
+                <div className="overflow-x-auto max-h-[500px]">
                   <table className="w-full">
                     <thead className="sticky top-0 bg-gradient-to-r from-slate-50 to-slate-100 border-b-2 border-slate-200">
                       <tr>
+                        <th className="text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider p-2 border-b">SKU</th>
                         <th className="text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider p-2 border-b">Product</th>
                         <th className="text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider p-2 border-b">Quantity</th>
                         <th className="text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider p-2 border-b">Revenue</th>
+                        <th className="p-2 text-right text-[11px] font-semibold text-slate-500">Party Report</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {(counterSales.topProducts || []).slice(0, 20).map((p, i) => (
-                        <tr key={i} className="border-b border-slate-200 hover:bg-indigo-50/40">
+                      {counterProducts.length === 0 && <tr><td colSpan={5} className="p-4 text-center text-xs text-slate-500">No matching products</td></tr>}
+                      {counterProducts.map((p, i) => (
+                        <tr key={p.id || i} className="border-b border-slate-200 hover:bg-indigo-50/40">
+                          <td className="text-[11px] p-2">{p.sku || '—'}</td>
                           <td className="text-[11px] font-bold p-2">{p.name}</td>
                           <td className="text-[11px] text-right p-2">{formatNumber(p.quantity)}</td>
-                          <td className="text-[11px] text-right p-2 font-bold">{formatCurrency(p.revenue)}</td>
+                          <td className="text-[11px] text-right p-2 font-bold">{formatCurrency(p.value)}</td>
+                          <td className="p-2 text-right"><button disabled={exporting} onClick={() => handleExport('counter-sales', p)} aria-label={`Download party report for ${p.sku || p.name}`} className="rounded border border-indigo-200 px-2 py-1 text-[11px] font-semibold text-indigo-700 disabled:opacity-50">Download</button></td>
                         </tr>
                       ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+              <div className="rounded-lg border border-slate-200 bg-white p-3">
+                <h3 className="mb-2 text-xs font-semibold text-slate-800">Day-wise Counter Sales</h3>
+                <div className="max-h-64 overflow-auto">
+                  <table className="w-full text-xs">
+                    <thead className="sticky top-0 bg-slate-50"><tr><th className="p-2 text-left">Date</th><th className="p-2 text-right">Orders</th><th className="p-2 text-right">Amount</th></tr></thead>
+                    <tbody>
+                      {(counterSales.byDate || []).map(day => <tr key={day.date} className="border-t border-slate-100"><td className="p-2">{day.date}</td><td className="p-2 text-right">{formatNumber(day.count)}</td><td className="p-2 text-right">{formatCurrency(day.amount)}</td></tr>)}
+                      {!(counterSales.byDate || []).length && <tr><td colSpan={3} className="p-3 text-center text-slate-500">No counter-sale orders in this period</td></tr>}
                     </tbody>
                   </table>
                 </div>

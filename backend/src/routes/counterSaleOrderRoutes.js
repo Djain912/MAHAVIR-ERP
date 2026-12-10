@@ -1,4 +1,5 @@
 import express from 'express';
+import { requireActionPassword } from '../middlewares/actionPassword.js';
 import {
   checkPhone,
   registerCustomer,
@@ -41,7 +42,7 @@ router.get('/admin/orders', authenticate, authorize('Admin', 'Supervisor'), getA
 router.get('/admin/orders/:id', authenticate, authorize('Admin', 'Supervisor'), getOrderById);
 router.post('/admin/orders/create', authenticate, authorize('Admin', 'Supervisor'), adminCreateOrder);
 router.post('/admin/orders/:id/approve', authenticate, authorize('Admin', 'Supervisor'), approveOrder);
-router.put('/admin/orders/:id/items', authenticate, authorize('Admin', 'Supervisor'), adminUpdateOrderItems);
+router.put('/admin/orders/:id/items', authenticate, authorize('Admin', 'Supervisor'), requireActionPassword, adminUpdateOrderItems);
 router.post('/admin/orders/:id/payment', authenticate, authorize('Admin', 'Supervisor', 'Cashier'), markOrderPaid);
 // Credit payment uses the same markOrderPaid function - it handles both initial payments and credit recovery
 router.post('/admin/orders/:id/credit-payment', authenticate, authorize('Admin', 'Supervisor', 'Cashier'), markOrderPaid);
@@ -53,6 +54,6 @@ router.get('/admin/orders/:id/bill', authenticate, authorize('Admin', 'Superviso
 router.post('/admin/orders/:id/regenerate-bill', authenticate, authorize('Admin', 'Supervisor'), regenerateBillPdf);
 
 // Delete order (soft-delete with credit reversal + stock restore)
-router.delete('/admin/orders/:id/delete', authenticate, authorize('Admin', 'Supervisor'), deleteOrder);
+router.delete('/admin/orders/:id/delete', authenticate, authorize('Admin', 'Supervisor'), requireActionPassword, deleteOrder);
 
 export default router;

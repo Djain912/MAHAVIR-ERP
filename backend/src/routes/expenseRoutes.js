@@ -3,6 +3,7 @@
  */
 
 import express from 'express';
+import { requireActionPassword } from '../middlewares/actionPassword.js';
 import {
   createExpense,
   getAllExpenses,
@@ -29,8 +30,8 @@ router.get('/summary/daily', getDailySummary);
 router.get('/summary/monthly', getMonthlySummary);
 router.get('/available-denominations', getAvailableDenominations);
 router.get('/:id', getExpenseById);
-router.put('/:id', updateExpense);
-router.delete('/:id', deleteExpense);
+router.put('/:id', requireActionPassword, updateExpense);
+router.delete('/:id', requireActionPassword, deleteExpense);
 
 // Approval routes
 router.put('/:id/approve', approveExpense);

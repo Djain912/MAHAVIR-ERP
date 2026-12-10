@@ -249,11 +249,15 @@ const AdminOrderDetail = ({ admin }) => {
 
   // Save current items list to backend (used when adding/removing products)
   const saveItemsToBackend = async (items, curPrices, curQtys) => {
+    const actionPassword = window.prompt('Enter admin password to edit this counter sale:');
+    if (actionPassword === null) return false;
+    if (actionPassword !== 'maha') { setError('Incorrect password'); return false; }
     setSavingItems(true);
     try {
       await axios.put(
         `/api/counter-sale/admin/orders/${orderId}/items`,
         {
+          actionPassword,
           items: items.map(item => ({
             productId: item.productId,
             quantity: curQtys[item.productId] ?? item.quantity,
@@ -262,9 +266,11 @@ const AdminOrderDetail = ({ admin }) => {
         },
         { headers: { Authorization: `Bearer ${admin.token}` } }
       );
+      return true;
     } catch (err) {
       setError('Failed to save product changes');
       console.error(err);
+      return false;
     } finally {
       setSavingItems(false);
     }
@@ -293,12 +299,12 @@ const AdminOrderDetail = ({ admin }) => {
     const newItems = [...order.items, newItem];
     const newPrices = { ...prices, [pid]: defaultPrice };
     const newQtys = { ...quantities, [pid]: '1' };
+    if (!await saveItemsToBackend(newItems, newPrices, newQtys)) return;
     setOrder({ ...order, items: newItems });
     setPrices(newPrices);
     setQuantities(newQtys);
     setAddSearch('');
     setShowAddDropdown(false);
-    await saveItemsToBackend(newItems, newPrices, newQtys);
   };
 
   const handleRemoveProduct = async (productId) => {
@@ -309,10 +315,10 @@ const AdminOrderDetail = ({ admin }) => {
     const newQtys = { ...quantities };
     delete newPrices[productId];
     delete newQtys[productId];
+    if (!await saveItemsToBackend(newItems, newPrices, newQtys)) return;
     setOrder({ ...order, items: newItems });
     setPrices(newPrices);
     setQuantities(newQtys);
-    await saveItemsToBackend(newItems, newPrices, newQtys);
   };
 
   const calculateTotal = () => {
@@ -562,13 +568,16 @@ const AdminOrderDetail = ({ admin }) => {
 
   // Delete Order (stock restore + credit reversal)
   const handleDeleteOrder = async () => {
+    const actionPassword = window.prompt('Enter admin password to delete this counter sale:');
+    if (actionPassword === null) return;
+    if (actionPassword !== 'maha') { setError('Incorrect password'); return; }
     try {
       setDeletingOrder(true);
       setError('');
       const response = await axios.delete(
         `/api/counter-sale/admin/orders/${orderId}/delete`,
         {
-          data: { reason: deleteReason || 'Deleted by admin' },
+          data: { reason: deleteReason || 'Deleted by admin', actionPassword },
           headers: { Authorization: `Bearer ${admin.token}` }
         }
       );

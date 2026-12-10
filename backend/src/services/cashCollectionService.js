@@ -848,6 +848,26 @@ const recordBounceRecoveriesFromAllocations = async (collection, allocations, up
   return recorded;
 };
 
+const populateCollectionOrderItems = async (collections) => {
+  const orders = collections.flatMap(collection => collection.counterSalesCollection?.orders || [])
+    .filter(order => !order.items?.length && order.counterSaleOrderId);
+  if (!orders.length) return;
+
+  try {
+    const ids = [...new Set(orders.map(order => order.counterSaleOrderId.toString()))];
+    const originals = await CounterSaleOrder.find({ _id: { $in: ids } }).select('items orderNumber').lean();
+    const ordersById = new Map(originals.map(order => [order._id.toString(), order]));
+
+    for (const order of orders) {
+      const original = ordersById.get(order.counterSaleOrderId.toString());
+      if (original?.items) order.items = original.items;
+      if (!order.orderNumber && original?.orderNumber) order.orderNumber = original.orderNumber;
+    }
+  } catch (err) {
+    console.warn('Could not batch-populate counter sale order items:', err.message);
+  }
+};
+
 /**
  * Get all cash collections with filters
  */
@@ -859,6 +879,7 @@ export const getAllCashCollections = async (filters = {}) => {
     endDate,
     page = 1,
     limit = 20,
+    includeSalesQty = false,
     includeCounterSales = false, // By default, exclude counter sale collections
     includeCreditPayments = false // By default, exclude credit payment collections
   } = filters;
@@ -910,7 +931,8 @@ export const getAllCashCollections = async (filters = {}) => {
         'counterSalesCollection', 'commonCollection', 'rgbCalculation',
         'dailyExpenseAmount', 'expectedCash', 'totalCashCollected',
         'totalChequeReceived', 'totalCreditGiven', 'variance', 'grandTotals',
-        'creditReceivedCash', 'creditReceivedCheque'
+        'creditReceivedCash', 'creditReceivedCheque',
+        ...(includeSalesQty ? ['salesQtyOverrides', 'billCancelItems'] : [])
       ].join(' '))
       .populate('driverId', 'name phone')
       .populate('dispatchId', 'driverId status pickListId collectionDate driverName') // field projection — avoid fetching entire dispatch doc
@@ -921,6 +943,23 @@ export const getAllCashCollections = async (filters = {}) => {
     CashCollection.countDocuments(query)
   ]);
   
+  if (includeSalesQty) {
+    const loadIds = [...new Set(collections.map(collection => collection.driverLoadId?.toString()).filter(Boolean))];
+    const loads = loadIds.length ? await DriverLoad.find({ _id: { $in: loadIds } })
+      .select('pickListTotals.totalSellQty counterSalesTotals.totalItems')
+      .lean() : [];
+    const loadsById = new Map(loads.map(load => [load._id.toString(), load]));
+
+    for (const collection of collections) {
+      const load = loadsById.get(collection.driverLoadId?.toString());
+      collection.salesQtySource = {
+        picklistSold: load?.pickListTotals?.totalSellQty,
+        counterSold: load?.counterSalesTotals?.totalItems
+      };
+    }
+    await populateCollectionOrderItems(collections.filter(collection => collection.salesQtySource.counterSold == null));
+  }
+
   return {
     collections,
     pagination: {
@@ -954,30 +993,8 @@ export const getCashCollectionById = async (collectionId) => {
     throw new Error('Cash collection not found');
   }
 
-  // Populate counter sale order items if not already stored — batch in ONE query instead of N sequential findById calls
-  if (collection.counterSalesCollection?.orders?.length > 0) {
-    const CounterSaleOrder = (await import('../models/CounterSaleOrder.js')).default;
-    const ordersNeedingItems = collection.counterSalesCollection.orders.filter(
-      o => (!o.items || o.items.length === 0) && o.counterSaleOrderId
-    );
-    if (ordersNeedingItems.length > 0) {
-      try {
-        const ids = ordersNeedingItems.map(o => o.counterSaleOrderId);
-        const originalOrders = await CounterSaleOrder.find({ _id: { $in: ids } })
-          .select('items orderNumber')
-          .lean();
-        const orderMap = new Map(originalOrders.map(o => [o._id.toString(), o]));
-        for (const order of ordersNeedingItems) {
-          const orig = orderMap.get(order.counterSaleOrderId?.toString());
-          if (orig?.items) order.items = orig.items;
-          if (!order.orderNumber && orig?.orderNumber) order.orderNumber = orig.orderNumber;
-        }
-      } catch (err) {
-        console.warn('Could not batch-populate counter sale order items:', err.message);
-      }
-    }
-  }
-  
+  await populateCollectionOrderItems([collection]);
+
   // ── RGB TOTALS REPAIR ─────────────────────────────────────────────────────
   // Ensure pickListTotals.rgbTotalSellQty / rgbTotalLoQty are populated.
   // These were historically stored as 0 because PickListExtracted lacked the

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { getCashCollections, updateCollectionDetails, deleteCashCollection } from '../services/cashCollectionService';
 import { createCheque } from '../services/chequeService';
@@ -6,6 +7,68 @@ import { getAllRetailers } from '../services/retailerService';
 import Modal from '../components/Modal';
 import Button from '../components/Button';
 import Input from '../components/Input';
+import { formatSalesQty, getSettlementSalesQty } from '../utils/settlementSales';
+
+function SettlementSales({ collection }) {
+  const [position, setPosition] = useState(null);
+  const { picklistSold, picklistBillCancel, counterSold, counterBillCancel, totalNet } = getSettlementSalesQty(collection);
+  const tooltipId = `settlement-sales-${collection._id}`;
+
+  const showBreakdown = ({ currentTarget }) => {
+    const rect = currentTarget.getBoundingClientRect();
+    const above = window.innerHeight - rect.bottom < 160;
+    setPosition({
+      left: Math.max(8, Math.min(rect.right - 176, window.innerWidth - 184)),
+      top: above ? rect.top - 6 : rect.bottom + 6,
+      transform: above ? 'translateY(-100%)' : undefined
+    });
+  };
+  const hideBreakdown = () => setPosition(null);
+
+  useEffect(() => {
+    if (!position) return;
+    window.addEventListener('scroll', hideBreakdown, true);
+    window.addEventListener('resize', hideBreakdown);
+    return () => {
+      window.removeEventListener('scroll', hideBreakdown, true);
+      window.removeEventListener('resize', hideBreakdown);
+    };
+  }, [position]);
+
+  if (!collection.salesQtySource) return '—';
+
+  return (
+    <>
+      <span
+        tabIndex={0}
+        aria-describedby={position ? tooltipId : undefined}
+        className="cursor-help underline decoration-dotted underline-offset-4"
+        onMouseEnter={showBreakdown}
+        onMouseLeave={hideBreakdown}
+        onFocus={showBreakdown}
+        onBlur={hideBreakdown}
+        onKeyDown={event => { if (event.key === 'Escape') hideBreakdown(); }}
+      >
+        {formatSalesQty(totalNet)}
+      </span>
+      {position && createPortal(
+        <dl
+          id={tooltipId}
+          role="tooltip"
+          style={position}
+          className="pointer-events-none fixed z-50 w-44 space-y-1 rounded-lg border border-slate-200 bg-white p-3 text-xs text-slate-700 shadow-lg"
+        >
+          <div className="flex justify-between gap-3"><dt>Picklist</dt><dd>{formatSalesQty(picklistSold)}</dd></div>
+          <div className="flex justify-between gap-3"><dt>Picklist BC</dt><dd>{formatSalesQty(picklistBillCancel)}</dd></div>
+          <div className="flex justify-between gap-3"><dt>Counter</dt><dd>{formatSalesQty(counterSold)}</dd></div>
+          <div className="flex justify-between gap-3"><dt>Counter BC</dt><dd>{formatSalesQty(counterBillCancel)}</dd></div>
+          <div className="flex justify-between gap-3 border-t border-slate-200 pt-1 font-bold"><dt>Net Total</dt><dd>{formatSalesQty(totalNet)}</dd></div>
+        </dl>,
+        document.body
+      )}
+    </>
+  );
+}
 
 export default function DriverCollectionsManagement() {
   const navigate = useNavigate();
@@ -87,6 +150,7 @@ export default function DriverCollectionsManagement() {
       const response = await getCashCollections({
         page,
         limit: 100,
+        includeSalesQty: true,
         driverId: activeFilters.driverId,
         status: activeFilters.status,
         startDate: activeFilters.startDate || defaultDate,
@@ -371,7 +435,7 @@ export default function DriverCollectionsManagement() {
           </h1>
           <p className="text-xs text-slate-500 mt-0.5 ml-[42px]">Manage and settle driver cash collections</p>
         </div>
-        <button onClick={loadCollections} className="px-4 py-2 bg-indigo-600 text-white text-xs font-semibold rounded-lg hover:bg-indigo-700 transition-all shadow-sm">
+        <button onClick={() => loadCollections()} className="px-4 py-2 bg-indigo-600 text-white text-xs font-semibold rounded-lg hover:bg-indigo-700 transition-all shadow-sm">
           ↻ Refresh
         </button>
       </div>
@@ -492,6 +556,7 @@ export default function DriverCollectionsManagement() {
                 <tr className="bg-gradient-to-r from-slate-50 to-slate-100 border-b-2 border-slate-200">
                   <th className="px-3 py-2.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Date</th>
                   <th className="px-3 py-2.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Driver</th>
+                  <th className="px-3 py-2.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider whitespace-nowrap">Sales (Qty)</th>
                   <th className="px-3 py-2.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Cash</th>
                   <th className="px-3 py-2.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Cheque</th>
                   <th className="px-3 py-2.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Credit</th>
@@ -507,7 +572,7 @@ export default function DriverCollectionsManagement() {
               <tbody className="bg-white divide-y divide-slate-100">
                 {filteredCollections.length === 0 ? (
                   <tr>
-                    <td colSpan="11" className="px-3 py-8 text-center text-slate-400 text-sm">
+                    <td colSpan="12" className="px-3 py-8 text-center text-slate-400 text-sm">
                       <div className="flex flex-col items-center gap-1">
                         <span className="text-2xl opacity-50">📭</span>
                         <span>No collections found</span>
@@ -523,6 +588,9 @@ export default function DriverCollectionsManagement() {
                       <td className="px-3 py-2.5 whitespace-nowrap">
                         <div className="text-[13px] font-semibold text-slate-800">{collection.driverId?.name}</div>
                         <div className="text-[11px] text-slate-400">{collection.driverId?.phone}</div>
+                      </td>
+                      <td className="px-3 py-2.5 whitespace-nowrap text-[13px] text-right font-semibold tabular-nums text-indigo-700">
+                        <SettlementSales collection={collection} />
                       </td>
                       <td className="px-3 py-2.5 whitespace-nowrap text-[13px] text-emerald-600 text-right font-semibold tabular-nums">
                         ₹{(collection.picklistCollection?.cashCollection?.totalCash || 0).toLocaleString()}

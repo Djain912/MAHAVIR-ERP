@@ -1,4 +1,5 @@
 import express from 'express';
+import { requireActionPassword } from '../middlewares/actionPassword.js';
 import * as cashCollectionController from '../controllers/cashCollectionController.js';
 import * as bifurcationDraftController from '../controllers/bifurcationDraftController.js';
 import { authenticate, authorize } from '../middlewares/auth.js';
@@ -59,25 +60,25 @@ router.post('/manual-cash-entry',
 // Update a manual cash entry (admin counter cash)
 router.put('/manual-cash-entry/:id',
   authorize('Admin', 'Supervisor'),
-  cashCollectionController.updateManualCashEntry
+  requireActionPassword, cashCollectionController.updateManualCashEntry
 );
 
 // Delete a manual cash entry (admin counter cash)
 router.delete('/manual-cash-entry/:id',
   authorize('Admin', 'Supervisor'),
-  cashCollectionController.deleteManualCashEntry
+  requireActionPassword, cashCollectionController.deleteManualCashEntry
 );
 
 // Update a credit payment cash entry (from invoice report payment)
 router.put('/credit-payment-entry/:collectionId/:paymentId',
   authorize('Admin', 'Supervisor'),
-  cashCollectionController.updateCreditPaymentEntry
+  requireActionPassword, cashCollectionController.updateCreditPaymentEntry
 );
 
 // Delete a credit payment cash entry (from invoice report payment)
 router.delete('/credit-payment-entry/:collectionId/:paymentId',
   authorize('Admin', 'Supervisor'),
-  cashCollectionController.deleteCreditPaymentEntry
+  requireActionPassword, cashCollectionController.deleteCreditPaymentEntry
 );
 
 // Denomination adjustment (swap notes, same total)

@@ -5,7 +5,8 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { 
-  createExpense, 
+  createExpense,
+  updateExpense,
   getAllExpenses, 
   approveExpense,
   rejectExpense,
@@ -19,6 +20,7 @@ import Input from '../components/Input';
 import Select from '../components/Select';
 import Modal from '../components/Modal';
 import Loading from '../components/Loading';
+import { requestActionPassword } from '../utils/actionPassword';
 
 const EXPENSE_CATEGORIES = [
   'Coins',
@@ -111,6 +113,8 @@ export default function ExpenseTracking() {
   const [expenses, setExpenses] = useState([]);
   const [dailySummary, setDailySummary] = useState(null);
   const [showModal, setShowModal] = useState(false);
+  const [editingExpense, setEditingExpense] = useState(null);
+  const [expenseEditPassword, setExpenseEditPassword] = useState(null);
   const [fromDate, setFromDate] = useState(today);
   const [toDate, setToDate] = useState(today);
   const [filterStatus, setFilterStatus] = useState('All');
@@ -173,12 +177,12 @@ export default function ExpenseTracking() {
     if (showModal) {
       fetchAvailableDenominations(formData.date);
     }
-  }, [showModal, formData.date]);
+  }, [showModal, formData.date, editingExpense]);
 
   const fetchAvailableDenominations = async (date = null) => {
     try {
       setLoadingDenoms(true);
-      const data = await getAvailableDenominations(date);
+      const data = await getAvailableDenominations(date, editingExpense?._id);
       console.log(`Available denominations for ${date || 'all time'}:`, data);
       setAvailableDenoms(data);
     } catch (error) {
@@ -320,14 +324,18 @@ export default function ExpenseTracking() {
           coins: coinsAmount
         }
       };
-      await createExpense(expenseData);
-      alert('Expense created successfully');
+      if (editingExpense) {
+        await updateExpense(editingExpense._id, expenseData, expenseEditPassword);
+      } else {
+        await createExpense(expenseData);
+      }
+      alert(editingExpense ? 'Expense updated successfully' : 'Expense created successfully');
       setShowModal(false);
       resetForm();
       fetchExpenses();
     } catch (error) {
-      console.error('Error creating expense:', error);
-      alert('Failed to create expense');
+      console.error('Error saving expense:', error);
+      alert(error?.response?.data?.message || 'Failed to save expense');
     } finally {
       setLoading(false);
     }
@@ -361,17 +369,13 @@ export default function ExpenseTracking() {
   };
 
   const handleDelete = async (id) => {
-    const password = prompt('Enter Admin Password to delete expense:');
-    if (password === null) return; // user cancelled
-    if (password !== 'maha') {
-      alert('Incorrect password. Deletion denied.');
-      return;
-    }
-    
+    const password = requestActionPassword('delete this expense');
+    if (!password) return;
+
     if (!window.confirm('Delete this expense?')) return;
     
     try {
-      await deleteExpense(id);
+      await deleteExpense(id, password);
       alert('Expense deleted');
       fetchExpenses();
     } catch (error) {
@@ -380,7 +384,27 @@ export default function ExpenseTracking() {
     }
   };
 
+  const handleEdit = (expense) => {
+    const password = requestActionPassword('edit this expense');
+    if (!password) return;
+    const denominations = Object.fromEntries(NOTE_DENOMINATION_FIELDS.map(field => [field.key, Number(expense.denominations?.[field.key]) || 0]));
+    const coins = Number(expense.denominations?.coins) ||
+      (Number(expense.denominations?.coin10) || 0) * 10 + (Number(expense.denominations?.coin5) || 0) * 5
+      + (Number(expense.denominations?.coin2) || 0) * 2 + (Number(expense.denominations?.coin1) || 0);
+    setEditingExpense(expense);
+    setExpenseEditPassword(password);
+    setAvailableDenoms(null);
+    setFormData({
+      category: expense.category, amount: expense.amount, description: expense.description || '',
+      paymentMode: expense.paymentMode, date: new Date(expense.date).toLocaleDateString('en-CA'),
+      denominations, totalCoins: coins
+    });
+    setShowModal(true);
+  };
+
   const resetForm = () => {
+    setEditingExpense(null);
+    setExpenseEditPassword(null);
     setFormData({
       category: '',
       amount: '',
@@ -640,12 +664,15 @@ export default function ExpenseTracking() {
                     </td>
                     <td className="px-2 py-1.5 whitespace-nowrap text-[11px] text-center">
                       {isAdminCreatedExpense(expense) ? (
+                        <div className="flex justify-center gap-1">
+                          <button onClick={() => handleEdit(expense)} className="px-2 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-[10px] font-semibold">Edit</button>
                         <button
                           onClick={() => handleDelete(expense._id)}
                           className="px-2 py-1 bg-red-600 hover:bg-red-700 text-white rounded-lg text-[10px] font-semibold"
                         >
                           Delete
                         </button>
+                        </div>
                       ) : (
                         <span className="text-slate-400">-</span>
                       )}
@@ -694,7 +721,7 @@ export default function ExpenseTracking() {
           setShowModal(false);
           resetForm();
         }}
-        title="Add New Expense"
+        title={editingExpense ? 'Edit Expense' : 'Add New Expense'}
       >
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="grid grid-cols-2 gap-4">
@@ -827,7 +854,7 @@ export default function ExpenseTracking() {
 
           <div className="flex gap-3 pt-4">
             <Button type="submit" disabled={loading}>
-              {loading ? 'Creating...' : 'Create Expense'}
+              {loading ? 'Saving...' : editingExpense ? 'Save Changes' : 'Create Expense'}
             </Button>
             <Button
               type="button"

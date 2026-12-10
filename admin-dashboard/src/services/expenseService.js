@@ -43,16 +43,16 @@ export const getExpenseById = async (id) => {
 /**
  * Update expense
  */
-export const updateExpense = async (id, updateData) => {
-  const response = await api.put(`/expenses/${id}`, updateData);
+export const updateExpense = async (id, updateData, actionPassword) => {
+  const response = await api.put(`/expenses/${id}`, { ...updateData, actionPassword });
   return response.data.data || response.data;
 };
 
 /**
  * Delete expense
  */
-export const deleteExpense = async (id) => {
-  const response = await api.delete(`/expenses/${id}`);
+export const deleteExpense = async (id, actionPassword) => {
+  const response = await api.delete(`/expenses/${id}`, { data: { actionPassword } });
   return response.data.data || response.data;
 };
 
@@ -93,11 +93,12 @@ export const rejectExpense = async (id, remarks) => {
  * Returns collected, used, and available denominations for a specific date or all time
  * @param {string} date - Optional date in YYYY-MM-DD format for date-specific snapshot
  */
-export const getAvailableDenominations = async (date = null) => {
+export const getAvailableDenominations = async (date = null, excludeExpenseId = null) => {
   let url = `/expenses/available-denominations`;
   if (date) {
     url += `?startDate=${date}&endDate=${date}`; // Query denominations for that specific date
   }
+  if (excludeExpenseId) url += (date ? '&' : '?') + 'excludeExpenseId=' + encodeURIComponent(excludeExpenseId);
   const response = await api.get(url);
   return response.data.data || response.data;
 };

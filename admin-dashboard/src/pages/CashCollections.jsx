@@ -16,6 +16,7 @@ import {
   FaSortUp, FaSortDown, FaEdit, FaPlus, FaTrash
 } from 'react-icons/fa';
 import api from '../services/api';
+import { requestActionPassword } from '../utils/actionPassword';
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
 
@@ -81,6 +82,7 @@ const CashCollections = () => {
   // Row edit/delete modal (manual entries + credit-payment admin entries)
   const [showEditCashModal, setShowEditCashModal] = useState(false);
   const [editCashTarget, setEditCashTarget] = useState(null);
+  const [editCashPassword, setEditCashPassword] = useState(null);
   const [editCashSaving, setEditCashSaving] = useState(false);
   const [editCashForm, setEditCashForm] = useState({
     customerName: '',
@@ -197,6 +199,9 @@ const CashCollections = () => {
   ) + displayTotalCoins;
 
   const openEditCashModal = (cash) => {
+    const password = requestActionPassword('edit this cash entry');
+    if (!password) return;
+    setEditCashPassword(password);
     const denoms = { 2000: 0, 500: 0, 200: 0, 100: 0, 50: 0, 20: 0, 10: 0 };
     (cash.denominations || []).forEach((d) => {
       if (denoms[d.noteValue] !== undefined) {
@@ -223,21 +228,17 @@ const CashCollections = () => {
   const handleDeleteCashEntry = async (cash) => {
     if (!cash?.canDelete || !cash?.editableType) return;
     
-    const password = prompt('Enter Admin Password to delete collection entry:');
-    if (password === null) return; // user cancelled
-    if (password !== 'mahavir') {
-      alert('Incorrect password. Deletion denied.');
-      return;
-    }
+    const password = requestActionPassword('delete this cash entry');
+    if (!password) return;
 
     const confirmed = window.confirm('Delete this cash entry? This action cannot be undone.');
     if (!confirmed) return;
 
     try {
       if (cash.editableType === 'ManualEntry' && cash.editableManualEntryId) {
-        await api.delete(`/cash-collections/manual-cash-entry/${cash.editableManualEntryId}`);
+        await api.delete(`/cash-collections/manual-cash-entry/${cash.editableManualEntryId}`, { data: { actionPassword: password } });
       } else if (cash.editableType === 'CreditPayment' && cash.editableCollectionId && cash.editablePaymentId) {
-        await api.delete(`/cash-collections/credit-payment-entry/${cash.editableCollectionId}/${cash.editablePaymentId}`);
+        await api.delete(`/cash-collections/credit-payment-entry/${cash.editableCollectionId}/${cash.editablePaymentId}`, { data: { actionPassword: password } });
       } else {
         toast.error('This entry cannot be deleted');
         return;
@@ -267,6 +268,7 @@ const CashCollections = () => {
 
       if (editCashTarget.editableType === 'ManualEntry' && editCashTarget.editableManualEntryId) {
         await api.put(`/cash-collections/manual-cash-entry/${editCashTarget.editableManualEntryId}`, {
+          actionPassword: editCashPassword,
           customerName: editCashForm.customerName.trim(),
           customerType: editCashForm.customerType,
           date: editCashForm.date,
@@ -279,6 +281,7 @@ const CashCollections = () => {
         });
       } else if (editCashTarget.editableType === 'CreditPayment' && editCashTarget.editableCollectionId && editCashTarget.editablePaymentId) {
         await api.put(`/cash-collections/credit-payment-entry/${editCashTarget.editableCollectionId}/${editCashTarget.editablePaymentId}`, {
+          actionPassword: editCashPassword,
           customerName: editCashForm.customerName.trim(),
           customerType: editCashForm.customerType,
           date: editCashForm.date,

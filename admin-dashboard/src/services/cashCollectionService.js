@@ -25,6 +25,7 @@ export const getAllCashCollections = async (filters = {}) => {
     if (filters.endDate) params.append('endDate', filters.endDate);
     if (filters.page) params.append('page', filters.page);
     if (filters.limit) params.append('limit', filters.limit);
+    if (filters.includeSalesQty) params.append('includeSalesQty', 'true');
 
     const response = await api.get(`/cash-collections?${params.toString()}`);
     return response.data;

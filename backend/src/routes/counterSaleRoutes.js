@@ -3,6 +3,7 @@
  */
 
 import express from 'express';
+import { requireActionPassword } from '../middlewares/actionPassword.js';
 import {
   createCounterSale,
   getAllCounterSales,
@@ -25,7 +26,7 @@ router.get('/', getAllCounterSales);
 router.get('/summary/daily', getDailySummary);
 router.get('/products', getAvailableProducts);
 router.get('/:id', getCounterSaleById);
-router.put('/:id', updateCounterSale);
-router.delete('/:id', deleteCounterSale);
+router.put('/:id', requireActionPassword, updateCounterSale);
+router.delete('/:id', requireActionPassword, deleteCounterSale);
 
 export default router;

@@ -6,6 +6,8 @@
 import businessAnalyticsService from '../services/businessAnalyticsService.js';
 import { EXCEL_DATE_FORMAT, toExcelDate } from '../utils/excelDate.js';
 import { createAsyncResultCache } from '../utils/asyncResultCache.js';
+import { buildCounterSalePartyReport } from '../utils/counterSalesReport.js';
+import { businessAnalyticsDates, businessCalendarDay } from '../utils/businessAnalyticsDates.js';
 
 // See executiveAnalyticsController: these builds are the heaviest allocations in
 // the process, so the reuse window covers navigation, not just concurrent hits.
@@ -19,13 +21,12 @@ export const getBusinessAnalytics = async (req, res) => {
   try {
     const { startDate, endDate } = req.query;
     
-    // Default to current month if no dates provided
-    const start = startDate 
-      ? new Date(startDate) 
-      : new Date(new Date().getFullYear(), new Date().getMonth(), 1);
-    const end = endDate 
-      ? new Date(endDate) 
-      : new Date();
+    let start, end;
+    try {
+      ({ start, end } = businessAnalyticsDates(req.query.allTime === 'true' ? new Date(0) : startDate || new Date(), endDate || new Date()));
+    } catch (error) {
+      return res.status(400).json({ success: false, message: error.message });
+    }
 
     const cacheKey = `${start.toISOString()}:${end.toISOString()}`;
     const analytics = await getCachedBusinessAnalytics(
@@ -55,12 +56,12 @@ export const exportAnalytics = async (req, res) => {
   try {
     const { startDate, endDate, reportType } = req.query;
     
-    const start = startDate 
-      ? new Date(startDate) 
-      : new Date(new Date().getFullYear(), new Date().getMonth(), 1);
-    const end = endDate 
-      ? new Date(endDate) 
-      : new Date();
+    let start, end;
+    try {
+      ({ start, end } = businessAnalyticsDates(req.query.allTime === 'true' ? new Date(0) : startDate || new Date(), endDate || new Date()));
+    } catch (error) {
+      return res.status(400).json({ success: false, message: error.message });
+    }
 
     const data = await businessAnalyticsService.getExportData(start, end, reportType);
 
@@ -70,7 +71,8 @@ export const exportAnalytics = async (req, res) => {
     workbook.creator = 'Mahavir ERP';
     workbook.created = new Date();
 
-    const sheet = workbook.addWorksheet(reportType || 'Report');
+    const productKey = reportType === 'counter-sales' ? req.query.productKey : null;
+    const sheet = workbook.addWorksheet(productKey ? 'Party Summary' : reportType || 'Report');
 
     // Style for headers
     const headerStyle = {
@@ -139,32 +141,63 @@ export const exportAnalytics = async (req, res) => {
         });
         break;
 
-      case 'counter-sales':
-        sheet.columns = [
-          { header: 'Date', key: 'date', width: 15 },
-          { header: 'Order Number', key: 'orderNumber', width: 18 },
-          { header: 'Customer', key: 'customer', width: 25 },
-          { header: 'Customer Type', key: 'customerType', width: 12 },
-          { header: 'Total Amount', key: 'totalAmount', width: 15 },
-          { header: 'Paid Amount', key: 'paidAmount', width: 15 },
-          { header: 'Balance', key: 'balance', width: 15 },
-          { header: 'Status', key: 'status', width: 12 },
-          { header: 'Payment Status', key: 'paymentStatus', width: 12 }
+      case 'counter-sales': {
+        const { lines, parties } = buildCounterSalePartyReport(data, productKey);
+        const partyColumns = [
+          { header: 'SKU', key: 'sku', width: 20 },
+          { header: 'Product', key: 'product', width: 48 },
+          { header: 'Party Name', key: 'party', width: 30 },
+          { header: 'Party Phone', key: 'phone', width: 18 },
+          { header: 'Party Type', key: 'partyType', width: 16 },
+          { header: 'Total Quantity', key: 'quantity', width: 18 },
+          { header: 'Orders', key: 'orderCount', width: 12 },
+          { header: 'Line Amount Total', key: 'lineAmount', width: 20 }
         ];
-        data.forEach(item => {
-          sheet.addRow({
-            date: toExcelDate(item.createdAt),
-            orderNumber: item.orderNumber || 'N/A',
-            customer: item.customerName || 'Unknown',
-            customerType: item.customerType || 'N/A',
-            totalAmount: item.totalAmount || 0,
-            paidAmount: item.paidAmount || 0,
-            balance: (item.totalAmount || 0) - (item.paidAmount || 0),
-            status: item.status || 'Pending',
-            paymentStatus: item.paymentStatus || 'Credited'
-          });
-        });
+        if (productKey) {
+          sheet.columns = partyColumns;
+          sheet.addRows(parties);
+        } else {
+          sheet.columns = [
+            { header: 'Date', key: 'date', width: 15 },
+            { header: 'Order Number', key: 'orderNumber', width: 18 },
+            { header: 'Customer', key: 'customer', width: 25 },
+            { header: 'Customer Type', key: 'customerType', width: 12 },
+            { header: 'Total Amount', key: 'totalAmount', width: 15 },
+            { header: 'Paid Amount', key: 'paidAmount', width: 15 },
+            { header: 'Balance', key: 'balance', width: 15 },
+            { header: 'Status', key: 'status', width: 12 },
+            { header: 'Payment Status', key: 'paymentStatus', width: 16 }
+          ];
+          for (const order of data) {
+            sheet.addRow({
+              date: toExcelDate(businessCalendarDay(order.createdAt)), orderNumber: order.orderNumber || '',
+              customer: order.customerName || 'Unknown', customerType: order.customerType || '',
+              totalAmount: order.totalAmount || 0, paidAmount: order.paidAmount || 0,
+              balance: (order.totalAmount || 0) - (order.paidAmount || 0),
+              status: order.status, paymentStatus: order.paymentStatus
+            });
+          }
+          const partySheet = workbook.addWorksheet('Party Summary');
+          partySheet.columns = partyColumns;
+          partySheet.addRows(parties);
+        }
+        const skuSheet = workbook.addWorksheet('SKU by Party');
+        skuSheet.columns = [
+          { header: 'Order Date', key: 'date', width: 15 },
+          { header: 'Order Number', key: 'orderNumber', width: 20 },
+          { header: 'Party Name', key: 'party', width: 30 },
+          { header: 'Party Phone', key: 'phone', width: 18 },
+          { header: 'Party Type', key: 'partyType', width: 16 },
+          { header: 'SKU', key: 'sku', width: 20 },
+          { header: 'Product', key: 'product', width: 48 },
+          { header: 'Quantity', key: 'quantity', width: 16 },
+          { header: 'Unit Price', key: 'unitPrice', width: 16 },
+          { header: 'Line Amount', key: 'lineAmount', width: 18 },
+          { header: 'Order Status', key: 'status', width: 16 }
+        ];
+        skuSheet.addRows(lines.map(line => ({ ...line, date: toExcelDate(businessCalendarDay(line.date)) })));
         break;
+      }
 
       case 'expenses':
         sheet.columns = [
@@ -242,42 +275,27 @@ export const exportAnalytics = async (req, res) => {
         });
     }
 
-    // Keep every date column as a real Excel date with an explicit
-    // day/month/year display format, independent of the user's locale.
-    const dateColumn = sheet.columns.find((column) => column.key === 'date');
-    if (dateColumn) dateColumn.numFmt = EXCEL_DATE_FORMAT;
-
-    // Apply header styles
-    const headerRow = sheet.getRow(1);
-    headerRow.eachCell((cell) => {
-      cell.font = headerStyle.font;
-      cell.fill = headerStyle.fill;
-      cell.alignment = headerStyle.alignment;
-      cell.border = headerStyle.border;
-    });
-    headerRow.height = 25;
-
-    // Apply number formatting to currency columns
-    sheet.eachRow((row, rowNumber) => {
-      if (rowNumber > 1) {
-        row.eachCell((cell, colNumber) => {
-          if (typeof cell.value === 'number' && cell.value > 0) {
-            cell.numFmt = '₹#,##0.00';
-          }
-        });
+    for (const worksheet of workbook.worksheets) {
+      worksheet.getRow(1).eachCell(cell => Object.assign(cell, headerStyle));
+      worksheet.getRow(1).height = 25;
+      worksheet.views = [{ state: 'frozen', ySplit: 1 }];
+      worksheet.autoFilter = { from: { row: 1, column: 1 }, to: { row: Math.max(1, worksheet.rowCount), column: worksheet.columnCount } };
+      for (const column of worksheet.columns) {
+        if (column.key === 'date') column.numFmt = EXCEL_DATE_FORMAT;
+        else if (column.key === 'quantity') column.numFmt = '#,##0.00';
+        else if (column.key === 'orderCount') column.numFmt = '0';
+        else if (['totalAmount', 'paidAmount', 'balance', 'unitPrice', 'lineAmount', 'amount', 'expected', 'cash', 'cheque', 'credit', 'total', 'variance', 'billCancel', 'picklistValue', 'counterValue', 'totalValue', 'outstanding', 'creditGiven', 'paymentReceived', 'creditLimit'].includes(column.key)) column.numFmt = '₹#,##0.00';
       }
-    });
-
-    // Add summary row
-    const lastRow = sheet.rowCount + 2;
-    sheet.getCell(`A${lastRow}`).value = `Report Generated: ${new Date().toLocaleString('en-IN')}`;
-    sheet.getCell(`A${lastRow}`).font = { italic: true, color: { argb: '666666' } };
+      const footer = worksheet.rowCount + 2;
+      worksheet.getCell(`A${footer}`).value = `Period: ${req.query.allTime === 'true' ? 'All time' : startDate || start.toLocaleDateString('en-CA')} to ${endDate || end.toLocaleDateString('en-CA')}`;
+      worksheet.getCell(`A${footer + 1}`).value = `Report Generated: ${new Date().toLocaleString('en-IN')}`;
+    }
 
     // Generate buffer
     const buffer = await workbook.xlsx.writeBuffer();
 
     // Set response headers
-    const fileName = `${reportType}_report_${start.toISOString().split('T')[0]}_to_${end.toISOString().split('T')[0]}.xlsx`;
+    const fileName = `${reportType}_report_${start.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })}_to_${end.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })}.xlsx`;
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
     res.setHeader('Content-Length', buffer.length);

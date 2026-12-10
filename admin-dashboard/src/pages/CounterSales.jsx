@@ -22,6 +22,7 @@ import {
 import { getAllWholesalers } from '../services/wholesalerService';
 import { getAllRetailers } from '../services/retailerService';
 import api from '../services/api';
+import { requestActionPassword } from '../utils/actionPassword';
 import Card from '../components/Card';
 import Button from '../components/Button';
 import Input from '../components/Input';
@@ -60,6 +61,7 @@ export default function CounterSales() {
   const orderRequestRef = useRef(0);
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [showApproveModal, setShowApproveModal] = useState(false);
+  const [orderEditPassword, setOrderEditPassword] = useState(null);
   const [orderActionMode, setOrderActionMode] = useState('approve'); // 'approve' or 'edit'
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [showDetailsModal, setShowDetailsModal] = useState(false);
@@ -365,10 +367,12 @@ export default function CounterSales() {
   };
 
   const handleDelete = async (id) => {
+    const password = requestActionPassword('delete this counter sale');
+    if (!password) return;
     if (!window.confirm('Delete this sale?')) return;
 
     try {
-      await deleteCounterSale(id);
+      await deleteCounterSale(id, password);
       alert('Sale deleted');
       fetchSales();
       fetchDailySummary();
@@ -388,11 +392,13 @@ export default function CounterSales() {
       alert('Cannot delete — a bill cancellation has already been applied.');
       return;
     }
+    const password = requestActionPassword('delete this counter sale order');
+    if (!password) return;
     const reason = window.prompt(`Delete order ${order.orderNumber}?\n\nEnter a reason (optional):`, '');
     if (reason === null) return; // user pressed Cancel
     try {
       setLoading(true);
-      const result = await deleteCounterSaleOrder(order._id, reason);
+      const result = await deleteCounterSaleOrder(order._id, reason, password);
       if (result.warnings?.length) alert(`Order deleted with warnings:\n${result.warnings.join('\n')}`);
       else alert(`Order ${order.orderNumber} deleted. Stock restored.`);
       setShowDetailsModal(false);
@@ -407,6 +413,13 @@ export default function CounterSales() {
   };
 
   const handleOpenOrderItemsModal = async (order, mode = 'approve') => {
+    if (mode === 'edit') {
+      const password = requestActionPassword('edit this counter sale');
+      if (!password) return;
+      setOrderEditPassword(password);
+    } else {
+      setOrderEditPassword(null);
+    }
     if (products.length === 0) await fetchProducts();
     setSelectedOrder(order);
     setOrderActionMode(mode);
@@ -471,7 +484,7 @@ export default function CounterSales() {
 
     try {
       setLoading(true);
-      const result = await updateCounterSaleOrderItems(selectedOrder._id, approveData);
+      const result = await updateCounterSaleOrderItems(selectedOrder._id, approveData, orderEditPassword);
       alert(result?.message || 'Order updated successfully. Bill PDF regenerated.');
       setShowApproveModal(false);
       setSelectedOrder(null);

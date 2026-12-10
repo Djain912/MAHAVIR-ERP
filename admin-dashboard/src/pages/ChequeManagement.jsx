@@ -139,8 +139,8 @@ const ChequeManagement = () => {
   const [showAddChequeModal, setShowAddChequeModal] = useState(false);
   const [addChequeForm, setAddChequeForm] = useState({
     chequeNumber: '',
-    collectionDate: new Date().toLocaleDateString('en-CA'),
-    depositDate: new Date().toLocaleDateString('en-CA'),
+    chequeDate: new Date().toLocaleDateString('en-CA'),
+    submitDate: new Date().toLocaleDateString('en-CA'),
     retailerId: '',
     retailerName: '',
     bankName: '',
@@ -156,13 +156,15 @@ const ChequeManagement = () => {
   const handleAddCounterCheque = async () => {
     if (!addChequeForm.chequeNumber.trim()) { alert('Cheque number is required'); return; }
     if (!addChequeForm.amount || Number(addChequeForm.amount) <= 0) { alert('Amount must be greater than 0'); return; }
+    if (!addChequeForm.chequeDate) { alert('Cheque date is required'); return; }
+    if (!addChequeForm.submitDate) { alert('Submit date is required'); return; }
     try {
       setAddChequeSaving(true);
       const d = drivers.find(dr => dr._id === addChequeForm.driverId);
       await chequeService.createCheque({
         chequeNumber: addChequeForm.chequeNumber.trim(),
-        collectionDate: addChequeForm.collectionDate,
-        depositDate: addChequeForm.depositDate,
+        depositDate: addChequeForm.chequeDate,
+        createdAt: addChequeForm.submitDate,
         amount: Number(addChequeForm.amount),
         bankName: addChequeForm.bankName.trim(),
         retailerId: addChequeForm.retailerId || null,
@@ -176,11 +178,11 @@ const ChequeManagement = () => {
       alert('Counter cheque entry added successfully');
       setShowAddChequeModal(false);
       setIsManualRetailerEntry(false);
-      setAddChequeForm({ chequeNumber: '', collectionDate: new Date().toLocaleDateString('en-CA'), depositDate: new Date().toLocaleDateString('en-CA'), retailerId: '', retailerName: '', bankName: '', amount: '', status: 'Pending', driverId: '', driverName: '', remarks: '' });
+      setAddChequeForm({ chequeNumber: '', chequeDate: new Date().toLocaleDateString('en-CA'), submitDate: new Date().toLocaleDateString('en-CA'), retailerId: '', retailerName: '', bankName: '', amount: '', status: 'Pending', driverId: '', driverName: '', remarks: '' });
       loadCheques();
       loadSummary();
     } catch (err) {
-      alert(err?.response?.data?.message || 'Failed to add cheque entry');
+      alert(err?.response?.data?.message || err?.response?.data?.error || 'Failed to add cheque entry');
     } finally {
       setAddChequeSaving(false);
     }
@@ -2652,14 +2654,14 @@ const ChequeManagement = () => {
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Cheque Date</label>
-                  <input type="date" value={addChequeForm.collectionDate}
-                    onChange={e => setAddChequeForm({ ...addChequeForm, collectionDate: e.target.value })}
+                  <input type="date" aria-label="Cheque Date" value={addChequeForm.chequeDate}
+                    onChange={e => setAddChequeForm({ ...addChequeForm, chequeDate: e.target.value })}
                     className="w-full border border-slate-200 rounded-lg px-2 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-green-500/20 focus:border-green-500" />
                 </div>
                 <div>
                   <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Submit Date</label>
-                  <input type="date" value={addChequeForm.depositDate}
-                    onChange={e => setAddChequeForm({ ...addChequeForm, depositDate: e.target.value })}
+                  <input type="date" aria-label="Submit Date" value={addChequeForm.submitDate}
+                    onChange={e => setAddChequeForm({ ...addChequeForm, submitDate: e.target.value })}
                     className="w-full border border-slate-200 rounded-lg px-2 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-green-500/20 focus:border-green-500" />
                 </div>
               </div>
