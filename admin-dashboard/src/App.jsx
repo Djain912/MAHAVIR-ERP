@@ -30,6 +30,7 @@ const DriverLoadManagement = lazy(() => import('./pages/DriverLoadManagement'));
 const RGBReconciliation = lazy(() => import('./pages/RGBReconciliation'));
 const ChequeManagement = lazy(() => import('./pages/ChequeManagement'));
 const CreditManagement = lazy(() => import('./pages/CreditManagement'));
+const CreditAnalytics = lazy(() => import('./pages/CreditAnalytics'));
 const CreditCollections = lazy(() => import('./pages/CreditCollections'));
 const CashCollections = lazy(() => import('./pages/CashCollections'));
 const AttendanceMarking = lazy(() => import('./pages/AttendanceMarking'));
@@ -95,6 +96,7 @@ function App() {
           <Route path="rgb-reconciliation" element={<RGBReconciliation />} />
           <Route path="cheques" element={<ChequeManagement />} />
           <Route path="credit-management" element={<CreditManagement />} />
+          <Route path="credit-analytics" element={<CreditAnalytics />} />
           <Route path="credit-collections" element={<CreditCollections />} />
           <Route path="cash-collections" element={<CashCollections />} />
           <Route path="attendance" element={<AttendanceMarking />} />

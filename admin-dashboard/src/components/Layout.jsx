@@ -37,6 +37,7 @@ const Layout = () => {
     { path: '/driver-load-builder', label: 'Upload Check-In +', icon: FaShippingFast, shortcut: '1' },
     { path: '/driver-collections', label: 'Driver Settlement', icon: FaClipboardList, shortcut: '2' },
     { path: '/credit-management', label: 'Credit Management', icon: FaCreditCard, shortcut: '3' },
+    { path: '/credit-analytics', label: 'Credit Analytics', icon: FaChartBar },
     { path: '/cheques', label: 'Cheque Management', icon: FaMoneyCheck, shortcut: 'Q' },
     { path: '/cash-collections', label: 'Cash Collections', icon: FaMoneyBillWave, shortcut: 'W' },
     { path: '/counter-sales', label: 'Counter Sales', icon: FaCashRegister, shortcut: 'E' },
