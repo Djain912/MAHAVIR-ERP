@@ -98,6 +98,7 @@ const ALLOWED_ORIGINS = [
   'http://localhost:4173',
   'http://localhost:8081',
   // Admin dashboard (Netlify)
+  'https://admin-mahveer.netlify.app',
   'https://adminmahveer1.netlify.app',
   'https://adminmahveer2.netlify.app',
   // Counter sale app (Netlify)

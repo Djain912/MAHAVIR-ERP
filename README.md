@@ -264,7 +264,7 @@ Everything accessible from phones, tablets, or computers:
 ## 📱 Access the System
 
 **Ready to use right now:**
-- 🌐 **Admin Dashboard**: https://adminmahveer.netlify.app - See everything
+- 🌐 **Admin Dashboard**: https://admin-mahveer.netlify.app - See everything
 - 🛒 **Shop Billing App**: https://countersale-mahveer.netlify.app - Quick billing
 - 🚗 **Driver App**: Scan QR or download from app store
 - 🔌 **Backend API**: Secure cloud storage

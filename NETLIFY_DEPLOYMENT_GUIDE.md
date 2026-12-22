@@ -85,15 +85,15 @@ ls counter-sale-app/dist/_redirects
 ### Issue: Environment variables not working
 **Solution:** Add environment variables in Netlify dashboard
 1. Go to Site settings → Build & deploy → Environment
-2. Add: `VITE_API_URL=https://mahvirbackend.onrender.com/api`
+2. For the admin dashboard, set `VITE_API_URL=https://mahavir-erp.onrender.com/api`.
 
 ---
 
 ## 🎯 VERIFICATION
 
 After deployment, test these URLs:
-- ✅ Homepage: `https://your-site.netlify.app/`
-- ✅ Direct route: `https://your-site.netlify.app/admin`
+- ✅ Admin dashboard: `https://admin-mahveer.netlify.app/`
+- ✅ Direct route: `https://admin-mahveer.netlify.app/credit-analytics`
 - ✅ Refresh page: Should not give 404
 - ✅ Browser back/forward: Should work correctly
 
@@ -132,11 +132,11 @@ If you need to override environment variables in Netlify:
 1. Go to: Site settings → Build & deploy → Environment
 2. Add variables:
    ```
-   VITE_API_URL=https://mahvirbackend.onrender.com/api
+   VITE_API_URL=https://mahavir-erp.onrender.com/api
    ```
 3. Redeploy site
 
-**Note:** `.env.production` is already configured, so this is optional!
+The admin dashboard's `.env.production` already points to this API. For an admin dashboard on a custom domain, append its full HTTPS origin to the Render backend's comma-separated `CORS_ALLOWED_ORIGINS` setting and redeploy that service.
 
 ---
 
