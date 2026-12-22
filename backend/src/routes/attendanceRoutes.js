@@ -4,7 +4,8 @@
 
 import express from 'express';
 import * as attendanceController from '../controllers/attendanceController.js';
-import { authenticate } from '../middlewares/auth.js';
+import { authenticate, authorize } from '../middlewares/auth.js';
+import { requireActionPassword } from '../middlewares/actionPassword.js';
 
 const router = express.Router();
 
@@ -25,6 +26,14 @@ router.get('/employee/:employeeId', attendanceController.getEmployeeAttendance);
 
 // Get monthly report
 router.get('/monthly', attendanceController.getMonthlyReport);
+
+const manageMonthly = authorize('Admin', 'Supervisor');
+router.get('/monthly-marking', manageMonthly, attendanceController.getMonthlyMarkingRoster);
+router.post('/monthly-marking/preview', manageMonthly, attendanceController.previewMonthlyAttendance);
+router.post('/monthly-marking', manageMonthly, requireActionPassword, attendanceController.saveMonthlyAttendance);
+router.get('/monthly-marking/:month/employee/:employeeId', manageMonthly, attendanceController.getMonthlyEmployeeProfile);
+router.post('/monthly-marking/:month/employee/:employeeId/remarks', manageMonthly, attendanceController.addMonthlyEmployeeRemark);
+router.delete('/monthly-marking/:month/employee/:employeeId/remarks/:remarkId', manageMonthly, attendanceController.deleteMonthlyEmployeeRemark);
 
 // Update attendance
 router.put('/:id', attendanceController.updateAttendance);

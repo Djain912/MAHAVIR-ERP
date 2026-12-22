@@ -7,6 +7,65 @@ import Attendance from '../models/Attendance.js';
 import Driver from '../models/Driver.js';
 import Loader from '../models/Loader.js';
 import mongoose from 'mongoose';
+import {
+  getMonthlyMarking, previewMonthlyMarking, saveMonthlyMarking, getMonthlyAttendanceProfile,
+  addMonthlyAttendanceRemark, deleteMonthlyAttendanceRemark
+} from '../services/monthlyAttendanceService.js';
+
+export const getMonthlyEmployeeProfile = async (req, res) => {
+  try {
+    res.json(await getMonthlyAttendanceProfile(req.params.month, req.params.employeeId));
+  } catch (error) {
+    res.status(400).json({ error: error.message });
+  }
+};
+
+export const addMonthlyEmployeeRemark = async (req, res) => {
+  try {
+    res.status(201).json(await addMonthlyAttendanceRemark(
+      req.params.month, req.params.employeeId, req.body.text, req.user._id
+    ));
+  } catch (error) {
+    res.status(400).json({ error: error.message });
+  }
+};
+
+export const deleteMonthlyEmployeeRemark = async (req, res) => {
+  try {
+    const { month, employeeId, remarkId } = req.params;
+    res.json(await deleteMonthlyAttendanceRemark(month, employeeId, remarkId));
+  } catch (error) {
+    res.status(400).json({ error: error.message });
+  }
+};
+
+export const getMonthlyMarkingRoster = async (req, res) => {
+  try {
+    res.json(await getMonthlyMarking(req.query.month));
+  } catch (error) {
+    res.status(400).json({ error: error.message });
+  }
+};
+
+export const previewMonthlyAttendance = async (req, res) => {
+  try {
+    res.json(await previewMonthlyMarking(req.body.month, req.body.entries));
+  } catch (error) {
+    res.status(400).json({ error: error.message });
+  }
+};
+
+export const saveMonthlyAttendance = async (req, res) => {
+  try {
+    const { month, entries, token } = req.body;
+    res.json(await saveMonthlyMarking(month, entries, token, req.user._id));
+  } catch (error) {
+    if (error.code === 11000) {
+      return res.status(409).json({ error: 'Attendance changed during saving. Refresh the month before trying again.' });
+    }
+    res.status(400).json({ error: error.message });
+  }
+};
 
 /**
  * Mark daily attendance

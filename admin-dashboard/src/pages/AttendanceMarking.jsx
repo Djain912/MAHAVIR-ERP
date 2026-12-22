@@ -8,6 +8,7 @@ import Card from '../components/Card';
 import Button from '../components/Button';
 import Select from '../components/Select';
 import Loading from '../components/Loading';
+import MonthlyAttendanceMarking from '../components/MonthlyAttendanceMarking';
 import * as attendanceService from '../services/attendanceService';
 import { FaCalendarAlt, FaUser, FaChartBar, FaCheckCircle, FaTimesCircle, FaCalendarCheck, FaTruck, FaBoxes, FaLock, FaUnlock, FaEdit, FaShieldAlt, FaTimes } from 'react-icons/fa';
 
@@ -36,7 +37,7 @@ const AttendanceMarking = () => {
   const pwInputRef = useRef(null);
 
   // New state for tabs and employee-wise view
-  const [activeTab, setActiveTab] = useState('daily'); // 'daily' or 'employee' or 'monthly'
+  const [activeTab, setActiveTab] = useState('monthlyMarking');
   const [selectedEmployee, setSelectedEmployee] = useState(null);
   const [selectedEmployeeType, setSelectedEmployeeType] = useState('Driver');
   const [employeeAttendance, setEmployeeAttendance] = useState(null);
@@ -53,10 +54,10 @@ const AttendanceMarking = () => {
   };
 
   useEffect(() => {
-    if (selectedDate) {
+    if (selectedDate && ['daily', 'employee'].includes(activeTab)) {
       loadDailyAttendance();
     }
-  }, [selectedDate]);
+  }, [selectedDate, activeTab]);
 
   const isLoaderShift1 = (employee) =>
     employee?.employeeType === 'Loader' && Number(employee?.shiftCount || 1) < 2;
@@ -448,6 +449,14 @@ const AttendanceMarking = () => {
         <div className="flex items-center gap-2">
           <div className="flex bg-gray-100 rounded-lg p-1">
             <button
+              onClick={() => setActiveTab('monthlyMarking')}
+              className={`px-4 py-2 text-xs font-bold rounded-lg flex items-center gap-1 ${
+                activeTab === 'monthlyMarking' ? 'bg-blue-600 text-white shadow' : 'text-gray-600 hover:bg-gray-200'
+              }`}
+            >
+              <FaCalendarCheck /> Monthly Marking
+            </button>
+            <button
               onClick={() => setActiveTab('daily')}
               className={`px-4 py-2 text-xs font-bold rounded-lg transition-colors flex items-center gap-1 ${
                 activeTab === 'daily'
@@ -480,6 +489,8 @@ const AttendanceMarking = () => {
           </div>
         </div>
       </div>
+
+      {activeTab === 'monthlyMarking' && <MonthlyAttendanceMarking />}
 
       {/* Daily Marking Tab */}
       {activeTab === 'daily' && (

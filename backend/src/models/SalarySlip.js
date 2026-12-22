@@ -4,6 +4,7 @@
  */
 
 import mongoose from 'mongoose';
+import { monthlyBasePay, monthlyPayDivisor, payrollDays, usesFixedPayrollBasis } from '../utils/payrollMonth.js';
 import { getDriverRateForMonth } from '../utils/salaryRateSchedule.js';
 import { getLoaderRateForMonth } from '../utils/loaderSalaryRateSchedule.js';
 
@@ -193,6 +194,8 @@ salarySlipSchema.index({ employeeId: 1, year: 1 });
 
 // Pre-save middleware to calculate totals
 salarySlipSchema.pre('save', function(next) {
+  if (!this.isNew && !this.isModified('earnings') && !this.isModified('deductions')) return next();
+
   // Calculate gross salary (sum of all earnings)
   this.grossSalary = Object.values(this.earnings).reduce((sum, val) => sum + val, 0);
   
@@ -207,7 +210,7 @@ salarySlipSchema.pre('save', function(next) {
 
 // Static method to generate salary slip
 // Supports:
-//   Loader (monthly): monthlySalary / daysInMonth * workingDays
+//   Loader (monthly): monthly salary prorated using the month's payroll basis
 //   Loader (daily):   dailyWage * workingDays
 //   Driver:           dailyWage * workingDays + commissionPerUnit * saleQty
 salarySlipSchema.statics.generateSlip = async function(employeeId, month, year, commissionAmount = 0, generatedBy, employeeType = 'Driver', saleQty = 0) {
@@ -227,6 +230,13 @@ salarySlipSchema.statics.generateSlip = async function(employeeId, month, year, 
   if (!employee) {
     throw new Error(`${employeeType} not found`);
   }
+  const withEmployee = slip => ({ ...slip.toObject(), employeeId: {
+    _id: employee._id, name: employee.name, phone: employee.phone, role: employee.role,
+    salary: employee.salary, monthlySalary: employee.monthlySalary, dailyWage: employee.dailyWage,
+    salaryType: employee.salaryType, shiftCount: employee.shiftCount, commissionPerUnit: employee.commissionPerUnit
+  } });
+  const saved = await this.findOne({ employeeId, month, year });
+  if (saved) return withEmployee(saved);
   
   // Determine salary calculation type and base values
   let salaryCalcType, basicSalary, dailyWageRate, commissionPerUnit;
@@ -256,7 +266,6 @@ salarySlipSchema.statics.generateSlip = async function(employeeId, month, year, 
   // Get attendance summary for the month
   const startDate = new Date(year, month - 1, 1);
   const endDate = new Date(year, month, 0, 23, 59, 59, 999);
-  const daysInMonth = endDate.getDate();
   
   const { attendance, summary } = await Attendance.getEmployeeSummary(
     employeeId,
@@ -314,18 +323,9 @@ salarySlipSchema.statics.generateSlip = async function(employeeId, month, year, 
   let perDaySalary, basicAmount, calculatedCommission;
   
   if (salaryCalcType === 'monthly') {
-    // Loader (monthly): Fixed monthly / total workable days (excluding Sundays if sundayWorking = false)
     const sundayWorking = employee.sundayWorking !== false;
-    let totalWorkableDays = daysInMonth;
-    if (!sundayWorking) {
-      let sundaysInMonth = 0;
-      for (let d = 1; d <= daysInMonth; d++) {
-        if (new Date(year, month - 1, d).getDay() === 0) sundaysInMonth++;
-      }
-      totalWorkableDays = daysInMonth - sundaysInMonth;
-    }
-    perDaySalary = basicSalary / totalWorkableDays;
-    basicAmount = perDaySalary * workingDays;
+    perDaySalary = basicSalary / monthlyPayDivisor(year, month, sundayWorking);
+    basicAmount = monthlyBasePay(basicSalary, workingDays, year, month, sundayWorking);
     calculatedCommission = 0;
   } else if (salaryCalcType === 'daily') {
     // Loader (daily): Fixed daily wage × working days
@@ -341,7 +341,9 @@ salarySlipSchema.statics.generateSlip = async function(employeeId, month, year, 
   }
   
   // Calculate deductions
-  const absentDeduction = perDaySalary * absentDays;
+  // Monthly base pay is already prorated to exclude absent days.
+  const absentDeduction = salaryCalcType === 'monthly' && usesFixedPayrollBasis(year, month)
+    ? 0 : perDaySalary * absentDays;
   const unpaidLeaveDeduction = perDaySalary * unpaidLeaveDays;
   
   // Get pending advances for recovery
@@ -365,15 +367,15 @@ salarySlipSchema.statics.generateSlip = async function(employeeId, month, year, 
     }
   }
   
-  // Create or update salary slip
+  // Create the slip if it is still missing.
   const salarySlip = await this.findOneAndUpdate(
     { employeeId, month, year },
-    {
+    { $setOnInsert: {
       employeeType,
       salaryCalcType,
       basicSalary: salaryCalcType === 'monthly' ? basicSalary : dailyWageRate,
       attendance: {
-        totalDays: daysInMonth,
+        totalDays: payrollDays(year, month),
         presentDays: summary.present,
         absentDays: summary.absent,
         halfDays: summary.halfDay,
@@ -403,22 +405,14 @@ salarySlipSchema.statics.generateSlip = async function(employeeId, month, year, 
       netSalary: (Math.round(basicAmount) + Math.round(calculatedCommission)) - (Math.round(absentDeduction) + Math.round(unpaidLeaveDeduction) + Math.round(totalAdvanceDeduction)),
       advancePayments,
       generatedBy,
-      status: 'Draft'
-    },
-    { upsert: true, new: true }
+      status: 'Draft',
+      createdAt: new Date(),
+      updatedAt: new Date()
+    } },
+    { upsert: true, new: true, timestamps: false }
   );
 
-  // Manually populate employee from correct collection
-  let populatedEmployee;
-  if (employeeType === 'Loader') {
-    populatedEmployee = await Loader.findById(employeeId).select('name phone salary monthlySalary dailyWage salaryType shiftCount');
-  } else {
-    populatedEmployee = await Driver.findById(employeeId).select('name phone role salary dailyWage commissionPerUnit');
-  }
-  const result = salarySlip.toObject();
-  result.employeeId = populatedEmployee;
-  
-  return result;
+  return withEmployee(salarySlip);
 };
 
 // Static method to get monthly salary report — BATCH OPTIMIZED

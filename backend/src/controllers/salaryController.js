@@ -10,6 +10,7 @@ import Leave from '../models/Leave.js';
 import Driver from '../models/Driver.js';
 import Loader from '../models/Loader.js';
 import Attendance from '../models/Attendance.js';
+import { monthlyBasePay, monthlyPayDivisor, payrollDays, savedSalaryFigures, usesFixedPayrollBasis } from '../utils/payrollMonth.js';
 import CashCollection from '../models/CashCollection.js';
 import DriverLoad from '../models/DriverLoad.js';
 import Expense from '../models/Expense.js';
@@ -365,62 +366,6 @@ const buildSlipFromSettlementSnapshot = ({
   });
 };
 
-const applySettlementSnapshotToSlip = (slip, snapshot = {}) => {
-  const attendance = snapshot.attendance || {};
-  const leaveDetails = snapshot.leaveDetails || {};
-  const earnings = snapshot.earnings || {};
-  const deductions = snapshot.deductions || {};
-
-  slip.salaryCalcType = snapshot.salaryCalcType || slip.salaryCalcType || 'monthly';
-  slip.basicSalary = Number(
-    snapshot.basicSalary
-    ?? snapshot.monthlySalary
-    ?? snapshot.dailyWage
-    ?? snapshot.netSalary
-    ?? slip.basicSalary
-    ?? 0
-  );
-
-  slip.attendance = {
-    totalDays: Number(attendance.totalDays || 0),
-    presentDays: Number(attendance.presentDays || 0),
-    absentDays: Number(attendance.absentDays || 0),
-    halfDays: Number(attendance.halfDays || 0),
-    leaveDays: Number(attendance.leaveDays || 0),
-    paidLeaveDays: Number(attendance.paidLeaveDays || 0),
-    workingDays: Number(attendance.workingDays || 0)
-  };
-
-  slip.leaveDetails = {
-    sickLeave: Number(leaveDetails.sickLeave || 0),
-    casualLeave: Number(leaveDetails.casualLeave || 0),
-    paidLeave: Number(leaveDetails.paidLeave || 0),
-    unpaidLeave: Number(leaveDetails.unpaidLeave || 0),
-    halfDays: Number(leaveDetails.halfDays || 0)
-  };
-
-  slip.earnings = {
-    basicAmount: Number(earnings.basicAmount || 0),
-    commission: Number(earnings.commission || 0),
-    bonus: Number(earnings.bonus || 0),
-    allowances: Number(earnings.allowances || 0),
-    overtime: Number(earnings.overtime || 0)
-  };
-
-  slip.deductions = {
-    absentDeduction: Number(deductions.absentDeduction || 0),
-    unpaidLeaveDeduction: Number(deductions.unpaidLeaveDeduction || 0),
-    advanceDeduction: Number(deductions.advanceDeduction || 0),
-    loanDeduction: Number(deductions.loanDeduction || 0),
-    lateFine: Number(deductions.lateFine || 0),
-    other: Number(deductions.other || 0)
-  };
-
-  if (!slip.paymentStatus || slip.paymentStatus === 'Partially-Paid') {
-    slip.paymentStatus = 'Pending';
-  }
-};
-
 // ============= SALARY SLIP OPERATIONS =============
 
 /**
@@ -482,7 +427,6 @@ export const generateAllSalarySlips = async (req, res) => {
     const y = parseInt(year);
     const startDate = new Date(y, m - 1, 1);
     const endDate = new Date(y, m, 0, 23, 59, 59, 999);
-    const daysInMonth = endDate.getDate();
     const generatedBy = req.user._id;
 
     // ── Batch-fetch ALL data upfront (6 parallel queries instead of 6N sequential) ──
@@ -503,6 +447,8 @@ export const generateAllSalarySlips = async (req, res) => {
         'recovery.remainingAmount': { $gt: 0 }
       }).sort({ advanceDate: 1 }).lean()
     ]);
+    const existingByEmployee = new Map((await SalarySlip.find({ month: m, year: y })
+      .select('employeeId netSalary').lean()).map(slip => [String(slip.employeeId), slip]));
 
     // ── Build lookup maps ──
     // Attendance by employeeId
@@ -596,6 +542,12 @@ export const generateAllSalarySlips = async (req, res) => {
     const processEmployee = (employee, empType) => {
       try {
         const empId = employee._id.toString();
+        const existing = existingByEmployee.get(empId);
+        if (existing) {
+          results.push({ employeeId: empId, employeeName: employee.name,
+            employeeType: empType, netSalary: existing.netSalary, preserved: true });
+          return;
+        }
         const summary = computeSummary(empId);
         const { details: leaveDetails, unpaidDays } = computeLeaveDetails(empId);
         const paidLeaveDays = leaveDetails.sickLeave + leaveDetails.casualLeave + leaveDetails.paidLeave;
@@ -614,16 +566,7 @@ export const generateAllSalarySlips = async (req, res) => {
             basicSalary = loaderRate.monthlySalary;
             dailyWageRate = 0;
 
-            const sundayWorking = employee.sundayWorking !== false;
-            let totalWorkableDays = daysInMonth;
-            if (!sundayWorking) {
-              let sundaysInMonth = 0;
-              for (let d = 1; d <= daysInMonth; d++) {
-                if (new Date(y, m - 1, d).getDay() === 0) sundaysInMonth++;
-              }
-              totalWorkableDays = daysInMonth - sundaysInMonth;
-            }
-            perDaySalary = basicSalary / totalWorkableDays;
+            perDaySalary = basicSalary / monthlyPayDivisor(y, m, employee.sundayWorking !== false);
           }
           commissionPerUnit = 0;
         } else {
@@ -635,9 +578,13 @@ export const generateAllSalarySlips = async (req, res) => {
           perDaySalary = dailyWageRate;
         }
 
-        const basicAmount = salaryCalcType === 'monthly' ? perDaySalary * workingDays : dailyWageRate * workingDays;
+        const basicAmount = salaryCalcType === 'monthly'
+          ? monthlyBasePay(basicSalary, workingDays, y, m, employee.sundayWorking !== false)
+          : dailyWageRate * workingDays;
         const calculatedCommission = salaryCalcType === 'daily+commission' ? (commissionPerUnit * 0) : 0; // saleQty=0 same as original
-        const absentDeduction = perDaySalary * summary.absent;
+        // Monthly base pay is already prorated to exclude absent days.
+        const absentDeduction = salaryCalcType === 'monthly' && usesFixedPayrollBasis(y, m)
+          ? 0 : perDaySalary * summary.absent;
         const unpaidLeaveDeduction = perDaySalary * unpaidDays;
 
         // Advance deductions
@@ -661,7 +608,7 @@ export const generateAllSalarySlips = async (req, res) => {
           salaryCalcType,
           basicSalary: salaryCalcType === 'monthly' ? basicSalary : dailyWageRate,
           attendance: {
-            totalDays: daysInMonth, presentDays: summary.present, absentDays: summary.absent,
+            totalDays: payrollDays(y, m), presentDays: summary.present, absentDays: summary.absent,
             halfDays: summary.halfDay, leaveDays: paidLeaveDays, paidLeaveDays, workingDays
           },
           leaveDetails,
@@ -671,14 +618,15 @@ export const generateAllSalarySlips = async (req, res) => {
             advanceDeduction: Math.round(totalAdvanceDeduction), loanDeduction: 0, lateFine: 0, other: 0
           },
           grossSalary, totalDeductions, netSalary: grossSalary - totalDeductions,
-          advancePayments, generatedBy, status: 'Draft'
+          advancePayments, generatedBy, status: 'Draft', createdAt: new Date(), updatedAt: new Date()
         };
 
         bulkOps.push({
           updateOne: {
             filter: { employeeId: employee._id, month: m, year: y },
-            update: { $set: slipData },
-            upsert: true
+            update: { $setOnInsert: slipData },
+            upsert: true,
+            timestamps: false
           }
         });
 
@@ -692,13 +640,12 @@ export const generateAllSalarySlips = async (req, res) => {
     loaders.forEach(l => processEmployee(l, 'Loader'));
 
     // Single bulk upsert instead of N sequential findOneAndUpdate calls
-    if (bulkOps.length > 0) {
-      await SalarySlip.bulkWrite(bulkOps, { ordered: false });
-    }
+    const writeResult = bulkOps.length > 0
+      ? await SalarySlip.bulkWrite(bulkOps, { ordered: false }) : null;
 
     res.status(201).json({
       success: true,
-      message: `Generated ${results.length} salary slips`,
+      message: `Generated ${writeResult?.upsertedCount || 0} salary slips`,
       data: {
         generated: results,
         errors: errors
@@ -2175,7 +2122,6 @@ export const deleteLeave = async (req, res) => {
 export const calculateSingleEmployeeSalarySnapshot = async (employee, employeeType, m, y) => {
   const startDate = new Date(y, m - 1, 1);
   const endDate = new Date(y, m, 0, 23, 59, 59, 999);
-  const daysInMonth = endDate.getDate();
 
   // Get attendance records
   let empAttendance = await Attendance.find({
@@ -2337,16 +2283,8 @@ export const calculateSingleEmployeeSalarySnapshot = async (employee, employeeTy
       basicAmount = Math.round(loaderRate.dailyWage * workingDays);
     } else {
       const monthlySalary = loaderRate.monthlySalary;
-      let totalWorkableDays = daysInMonth;
-      if (!sundayWorking) {
-        let sundaysInMonth = 0;
-        for (let d = 1; d <= daysInMonth; d++) {
-          if (new Date(Date.UTC(y, m - 1, d)).getUTCDay() === 0) sundaysInMonth++;
-        }
-        totalWorkableDays = daysInMonth - sundaysInMonth;
-      }
-      perDaySalary = monthlySalary / totalWorkableDays;
-      basicAmount = Math.round(perDaySalary * workingDays);
+      perDaySalary = monthlySalary / monthlyPayDivisor(y, m, sundayWorking);
+      basicAmount = Math.round(monthlyBasePay(monthlySalary, workingDays, y, m, sundayWorking));
     }
     grossSalary = basicAmount;
   }
@@ -2364,11 +2302,12 @@ export const calculateSingleEmployeeSalarySnapshot = async (employee, employeeTy
     },
     employeeType,
     salaryCalcType: employeeType === 'Driver' ? 'daily+commission' : getLoaderRateForMonth(employee, m, y).salaryType,
+    ratePerDay: perDaySalary,
     month: m,
     year: y,
     basicSalary: employeeType === 'Driver' ? perDaySalary : (getLoaderRateForMonth(employee, m, y).salaryType === 'monthly' ? getLoaderRateForMonth(employee, m, y).monthlySalary : getLoaderRateForMonth(employee, m, y).dailyWage),
     attendance: {
-      totalDays: daysInMonth,
+      totalDays: payrollDays(y, m),
       presentDays: present,
       absentDays: absent,
       halfDays: halfDay,
@@ -2406,86 +2345,6 @@ export const calculateSingleEmployeeSalarySnapshot = async (employee, employeeTy
   };
 };
 
-const syncSavedSlips = async (employeeId, year, employee, employeeType) => {
-  try {
-    const slips = await SalarySlip.find({ employeeId, year });
-    for (const slip of slips) {
-      // Overwrite employee object values with what's locked in the saved slip
-      // to ensure sync calculation doesn't use newer rates.
-      // Call toObject() on Mongoose document to get a clean JS object clone
-      const employeeClone = typeof employee.toObject === 'function' ? employee.toObject() : JSON.parse(JSON.stringify(employee));
-      if (employeeType === 'Driver') {
-        employeeClone.dailyWage = Number(slip.basicSalary);
-        employeeClone.commissionPerUnit = Number(slip.earnings?.commission / (slip.attendance?.workingDays || 1)) || 0;
-      }
-
-      // Let's modify calculateSingleEmployeeSalarySnapshot to accept override rates or use the clone.
-      // Better yet, calculateSingleEmployeeSalarySnapshot itself finds the existing slip and locks dailyWage.
-      // But commissionPerUnit was calculated using the live employee.commissionPerUnit in calculateSingleEmployeeSalarySnapshot.
-      // Let's check calculateSingleEmployeeSalarySnapshot lines 2252-2283:
-      // We fixed it to look up rates at start of month.
-      // However, if a saved slip exists, BOTH dailyWage AND commissionPerUnit should be locked to what's in that slip!
-      // Let's check: slip.basicSalary is daily wage.
-      // Does slip store the commission rate? It stores slip.earnings.commission.
-      // If we recalculate, we should lock the commission rate to whatever was in effect.
-      // Let's fetch the snapshot with the driver clone holding rates from the saved slip:
-      if (employeeType === 'Driver') {
-        // If there's a saved slip, we want to recalculate attendance changes but keep the exact rate.
-        // Let's assign the saved slip rates to the clone so recalculate snapshot uses them:
-        employeeClone.dailyWage = Number(slip.basicSalary);
-        // We can get commissionPerUnit by checking the slip's commission rate or historical lookup.
-        // Actually, if we use the clone, calculateSingleEmployeeSalarySnapshot will use the rates on the clone.
-        // Let's make sure calculateSingleEmployeeSalarySnapshot uses the clone's dailyWage and commissionPerUnit
-        // if they are overridden, or if we pass them.
-      }
-
-      const calculated = await calculateSingleEmployeeSalarySnapshot(employeeClone, employeeType, slip.month, year);
-
-      const hasChanges =
-        slip.attendance?.workingDays !== calculated.attendance?.workingDays ||
-        slip.attendance?.presentDays !== calculated.attendance?.presentDays ||
-        slip.attendance?.absentDays !== calculated.attendance?.absentDays ||
-        slip.attendance?.halfDays !== calculated.attendance?.halfDays ||
-        Number(slip.basicSalary || 0) !== Number(calculated.basicSalary || 0) ||
-        Number(slip.earnings?.basicAmount || 0) !== Number(calculated.earnings?.basicAmount || 0) ||
-        Number(slip.earnings?.commission || 0) !== Number(calculated.earnings?.commission || 0);
-
-      if (hasChanges) {
-        slip.salaryCalcType = calculated.salaryCalcType;
-        slip.basicSalary = calculated.basicSalary;
-        slip.attendance = calculated.attendance;
-        slip.leaveDetails = calculated.leaveDetails;
-        slip.earnings = calculated.earnings;
-        slip.deductions.absentDeduction = calculated.deductions.absentDeduction || 0;
-        slip.deductions.unpaidLeaveDeduction = calculated.deductions.unpaidLeaveDeduction || 0;
-
-        await slip.save();
-
-        const advanceAlreadyDeducted = Number(slip.deductions?.advanceDeduction || 0);
-        const cashNetDue = Math.max(0, slip.netSalary - advanceAlreadyDeducted);
-        const paid = Number(slip.paidAmount || 0);
-
-        if (paid >= cashNetDue && cashNetDue > 0) {
-          slip.paymentStatus = 'Paid';
-        } else if (paid > 0) {
-          slip.paymentStatus = 'Partially-Paid';
-        } else {
-          slip.paymentStatus = 'Pending';
-        }
-
-        if (slip.paymentStatus === 'Paid') {
-          slip.status = 'Paid';
-        }
-
-        await slip.save();
-        console.log(`[DEBUG syncSavedSlips] Synced slip for month ${slip.month}/${year}. Net: ${slip.netSalary}, Paid: ${slip.paidAmount}, Status: ${slip.paymentStatus}`);
-      }
-    }
-  } catch (error) {
-    console.error('[ERROR syncSavedSlips] Failed to sync slips:', error);
-  }
-};
-
 /**
  * Get employee salary summary
  * GET /api/salary/employee/:employeeId/summary
@@ -2512,14 +2371,24 @@ export const getEmployeeSalarySummary = async (req, res) => {
       });
     }
 
-    // Sync any saved slips for this year first
-    await syncSavedSlips(empObjId, currentYear, employee, employeeType);
-
-    // Build monthly breakdown: always use LIVE calculation for salary numbers,
-    // then overlay DB payment data (paidAmount, paymentHistory etc.) from any saved slip.
-    // This ensures attendance changes are always reflected immediately in the profile.
+    // Saved slips are payroll records. Only calculate months without a slip.
+    const savedSlips = await SalarySlip.find({ employeeId: empObjId, year: currentYear }).lean();
+    const savedByMonth = new Map(savedSlips.map(slip => [slip.month, slip]));
     const salarySlips = [];
     for (let m = 1; m <= 12; m++) {
+      const dbSlip = savedByMonth.get(m);
+      if (dbSlip) {
+        const ratePerDay = dbSlip.salaryCalcType === 'monthly'
+          ? dbSlip.basicSalary / monthlyPayDivisor(currentYear, m, employee.sundayWorking !== false)
+          : dbSlip.basicSalary;
+        salarySlips.push({
+          ...dbSlip,
+          employeeId: { _id: employee._id, name: employee.name, phone: employee.phone, role: employeeType, salary: dbSlip.basicSalary },
+          ratePerDay,
+          isVirtual: false
+        });
+        continue;
+      }
       const startDate = new Date(currentYear, m - 1, 1);
       const endDate = new Date(currentYear, m, 0, 23, 59, 59, 999);
 
@@ -2532,42 +2401,10 @@ export const getEmployeeSalarySummary = async (req, res) => {
         ? await CashCollection.exists({ driverId: empObjId, collectionDate: { $gte: startDate, $lte: endDate } })
         : false;
 
-      // Check for existing DB slip (to get payment data)
-      const dbSlip = await SalarySlip.findOne({
-        employeeId: empObjId,
-        month: m,
-        year: currentYear
-      }).lean();
-
-      if (dbSlip || hasAttendance || hasCollections) {
-        // Always recalculate salary from live attendance
-        const calculated = await calculateSingleEmployeeSalarySnapshot(employee, employeeType, m, currentYear);
-
-        if (dbSlip) {
-          // Merge: fresh salary numbers + DB payment data
-          salarySlips.push({
-            ...calculated,
-            _id: dbSlip._id,
-            paidAmount: dbSlip.paidAmount || 0,
-            paymentStatus: dbSlip.paymentStatus || 'Pending',
-            paymentHistory: dbSlip.paymentHistory || [],
-            paymentDate: dbSlip.paymentDate || null,
-            paymentMode: dbSlip.paymentMode || null,
-            paymentReference: dbSlip.paymentReference || null,
-            remarks: dbSlip.remarks || calculated.remarks,
-            status: dbSlip.status || 'Draft',
-            deductions: {
-              ...calculated.deductions,
-              advanceDeduction: dbSlip.deductions?.advanceDeduction || 0
-            }
-          });
-        } else {
-          // No DB slip yet — pure live calculation
-          salarySlips.push(calculated);
-        }
+      if (hasAttendance || hasCollections) {
+        salarySlips.push(await calculateSingleEmployeeSalarySnapshot(employee, employeeType, m, currentYear));
       }
     }
-
 
     // Get pending advances
     const pendingAdvances = await SalaryAdvance.getPendingAdvances(empObjId);
@@ -2647,7 +2484,6 @@ export const calculateAllSalaries = async (req, res) => {
     const y = parseInt(year);
     const startDate = new Date(y, m - 1, 1);
     const endDate = new Date(y, m, 0, 23, 59, 59, 999);
-    const daysInMonth = endDate.getDate();
 
     // Independent month datasets run together. Narrow projections avoid
     // hydrating unrelated employee fields during every payroll refresh.
@@ -2933,7 +2769,7 @@ export const calculateAllSalaries = async (req, res) => {
         picklistSaleQty: Math.round(picklistQty * 100) / 100,
         counterSaleQty: Math.round(counterQty * 100) / 100,
         attendance: {
-          totalDays: daysInMonth,
+          totalDays: payrollDays(y, m),
           presentDays: summary.present,
           absentDays: summary.absent,
           halfDays: summary.halfDay,
@@ -2990,18 +2826,9 @@ export const calculateAllSalaries = async (req, res) => {
       } else {
         salaryCalcType = 'monthly';
         const monthlySalary = loaderRate.monthlySalary;
-        // Count actual working days in month (excluding Sundays if loader doesn't work Sundays)
-        let totalWorkableDays = daysInMonth;
-        if (!sundayWorking) {
-          let sundaysInMonth = 0;
-          for (let d = 1; d <= daysInMonth; d++) {
-            if (new Date(Date.UTC(y, m - 1, d)).getUTCDay() === 0) sundaysInMonth++;
-          }
-          totalWorkableDays = daysInMonth - sundaysInMonth;
-        }
-        perDaySalary = monthlySalary / totalWorkableDays;
+        perDaySalary = monthlySalary / monthlyPayDivisor(y, m, sundayWorking);
         dailyWageRate = perDaySalary;
-        basicAmount = Math.round(perDaySalary * workingDays);
+        basicAmount = Math.round(monthlyBasePay(monthlySalary, workingDays, y, m, sundayWorking));
       }
 
       const grossSalary = basicAmount;
@@ -3027,7 +2854,7 @@ export const calculateAllSalaries = async (req, res) => {
         sundayWorking,
         shiftCount: loader.shiftCount || 2,
         attendance: {
-          totalDays: daysInMonth,
+          totalDays: payrollDays(y, m),
           presentDays: summary.present,
           absentDays: summary.absent,
           halfDays: summary.halfDay,
@@ -3059,70 +2886,9 @@ export const calculateAllSalaries = async (req, res) => {
       });
     }
 
-    // Sync changed slips in one write instead of two sequential saves per employee.
-    const calculatedByEmployee = new Map(results.map(result => [result.employeeId, result]));
-    const slipSyncOps = [];
-    for (const slip of existingSlips) {
-      const calculated = calculatedByEmployee.get(slip.employeeId.toString());
-      if (calculated) {
-        const hasChanges =
-          slip.netSalary !== calculated.netSalary ||
-          slip.attendance?.workingDays !== calculated.attendance?.workingDays ||
-          slip.attendance?.presentDays !== calculated.attendance?.presentDays ||
-          slip.attendance?.absentDays !== calculated.attendance?.absentDays ||
-          slip.attendance?.halfDays !== calculated.attendance?.halfDays;
-
-        if (hasChanges) {
-          const deductions = {
-            ...(slip.deductions || {}),
-            absentDeduction: calculated.deductions.absentDeduction || 0,
-            unpaidLeaveDeduction: calculated.deductions.unpaidLeaveDeduction || 0
-          };
-          const grossSalary = Object.values(calculated.earnings || {})
-            .reduce((sum, value) => sum + (Number(value) || 0), 0);
-          const totalDeductions = Object.values(deductions)
-            .reduce((sum, value) => sum + (Number(value) || 0), 0);
-          const netSalary = grossSalary - totalDeductions;
-          const advanceAlreadyDeducted = Number(deductions.advanceDeduction || 0);
-          const cashNetDue = Math.max(0, netSalary - advanceAlreadyDeducted);
-          const paid = Number(slip.paidAmount || 0);
-          let paymentStatus;
-
-          if (paid >= cashNetDue && cashNetDue > 0) {
-            paymentStatus = 'Paid';
-          } else if (paid > 0) {
-            paymentStatus = 'Partially-Paid';
-          } else {
-            paymentStatus = 'Pending';
-          }
-
-          slipSyncOps.push({
-            updateOne: {
-              filter: { _id: slip._id },
-              update: {
-                $set: {
-                  attendance: calculated.attendance,
-                  leaveDetails: calculated.leaveDetails,
-                  earnings: calculated.earnings,
-                  deductions,
-                  grossSalary,
-                  totalDeductions,
-                  netSalary,
-                  paymentStatus,
-                  ...(paymentStatus === 'Paid' ? { status: 'Paid' } : {})
-                }
-              }
-            }
-          });
-
-          // update the calculated object in results with updated fields
-          calculated.paymentStatus = paymentStatus;
-          calculated.paidAmount = paid;
-        }
-      }
-    }
-    if (slipSyncOps.length > 0) {
-      await SalarySlip.bulkWrite(slipSyncOps, { ordered: false });
+    for (const result of results) {
+      const saved = slipMap[result.employeeId];
+      if (saved) Object.assign(result, savedSalaryFigures(saved));
     }
 
     // Sort: Drivers first, then Loaders, alphabetically
@@ -3142,7 +2908,7 @@ export const calculateAllSalaries = async (req, res) => {
       data: {
         month: m,
         year: y,
-        daysInMonth,
+        daysInMonth: payrollDays(y, m),
         employees: results,
         summary: {
           totalEmployees: results.length,
@@ -3207,12 +2973,6 @@ export const markSalaryPaid = async (req, res) => {
         const generated = await SalarySlip.generateSlip(empObjId, m, y, 0, req.user._id, empType, 0);
         slip = await SalarySlip.findById(generated._id);
       }
-    }
-
-
-
-    if (salarySnapshot) {
-      applySettlementSnapshotToSlip(slip, salarySnapshot);
     }
 
     let advanceDeducted = null;

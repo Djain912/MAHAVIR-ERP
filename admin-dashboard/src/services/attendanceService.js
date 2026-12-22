@@ -53,6 +53,39 @@ export const getMonthlyReport = async (month, year) => {
   return response.data.data || response.data;
 };
 
+export const getMonthlyMarking = async (month, signal) => {
+  const { data } = await api.get('/attendance/monthly-marking', { params: { month }, signal });
+  return data;
+};
+
+export const previewMonthlyMarking = async (month, entries) => {
+  const { data } = await api.post('/attendance/monthly-marking/preview', { month, entries });
+  return data;
+};
+
+export const saveMonthlyMarking = async (month, entries, token, actionPassword) => {
+  const { data } = await api.post('/attendance/monthly-marking', { month, entries, token, actionPassword });
+  return data;
+};
+
+const monthlyEmployeePath = (month, employeeId) =>
+  `/attendance/monthly-marking/${encodeURIComponent(month)}/employee/${encodeURIComponent(employeeId)}`;
+
+export const getMonthlyAttendanceProfile = async (month, employeeId, signal) => {
+  const { data } = await api.get(monthlyEmployeePath(month, employeeId), { signal });
+  return data;
+};
+
+export const addMonthlyAttendanceRemark = async (month, employeeId, text) => {
+  const { data } = await api.post(`${monthlyEmployeePath(month, employeeId)}/remarks`, { text });
+  return data;
+};
+
+export const deleteMonthlyAttendanceRemark = async (month, employeeId, remarkId) => {
+  const { data } = await api.delete(`${monthlyEmployeePath(month, employeeId)}/remarks/${encodeURIComponent(remarkId)}`);
+  return data;
+};
+
 /**
  * Update attendance
  */
