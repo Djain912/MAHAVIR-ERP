@@ -19,6 +19,7 @@ import {
   FaKeyboard, FaSpinner
 } from 'react-icons/fa';
 import Card from '../components/Card';
+import SettlementShopSearch from '../components/SettlementShopSearch';
 
 // Helper: cap year to 4 digits for date inputs
 const limitDateYear = (value) => {
@@ -28,8 +29,8 @@ const limitDateYear = (value) => {
   return parts.join('-');
 };
 import { getCashCollectionById, updateCollectionDetails, updateCashCollection, saveBifurcationDraft, getBifurcationDraft, deleteBifurcationDraft, getDriverAvailableCredit, unlockCollection, surgicalUpdateAllocation } from '../services/cashCollectionService';
-import { getAllRetailers, createRetailer } from '../services/retailerService';
-import { getAllWholesalers, createWholesaler } from '../services/wholesalerService';
+import { createRetailer } from '../services/retailerService';
+import { createWholesaler } from '../services/wholesalerService';
 import { createCheque, searchBouncedCheques, recordBounceRecovery } from '../services/chequeService';
 import { createExpense } from '../services/expenseService';
 import { createLedgerEntry, searchInvoices } from '../services/creditLedgerService';
@@ -37,6 +38,7 @@ import { getAllProducts } from '../services/productService';
 import { getCounterSaleOrders } from '../services/counterSaleService';
 import api from '../services/api';
 import { formatSalesQty, getSettlementSalesQty } from '../utils/settlementSales';
+import { CREDIT_MGR_OPTIONS, getDriverCreditMgr } from '../utils/creditRoutes';
 
 // Expense Categories - must match backend CashCollection model
 const EXPENSE_CATEGORIES = [
@@ -91,6 +93,36 @@ const BANK_NAMES = [
   'YES Bank',
 ];
 
+const getSettlementShopFields = shop => ({
+  shopId: shop._id,
+  shopName: shop.name || shop.shopName || shop.businessName,
+  shopType: shop.type,
+  shopPhone: shop.phone || '',
+  isPremium: Boolean(shop.isPremium)
+});
+
+function CreditRouteFields({ driver, mgr, onChange }) {
+  const id = React.useId();
+  const fieldClass = 'w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs';
+  const labelClass = 'block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1';
+  return (
+    <>
+      <label>
+        <span className={labelClass}>Driver (Submitter)</span>
+        <input readOnly value={driver} className={`${fieldClass} bg-slate-50`} />
+      </label>
+      <div>
+        <label htmlFor={id} className={labelClass}>MGR (Route)</label>
+        <select id={id} value={mgr} onChange={event => onChange(event.target.value)} className={`${fieldClass} bg-white`}>
+          <option value="">Select MGR / Route</option>
+          {mgr && !CREDIT_MGR_OPTIONS.includes(mgr) && <option value={mgr}>{mgr}</option>}
+          {CREDIT_MGR_OPTIONS.map(name => <option key={name} value={name}>{name}</option>)}
+        </select>
+      </div>
+    </>
+  );
+}
+
 const CollectionDetails = () => {
   const { collectionId } = useParams();
   const navigate = useNavigate();
@@ -109,7 +141,6 @@ const CollectionDetails = () => {
   // Refs for keyboard focus management
   const firstInputRef = useRef(null);
   const tableContainerRef = useRef(null);
-  const shopInputRefs = useRef({});
   
   // Products for bill cancel item search
   const [allProducts, setAllProducts] = useState([]);
@@ -118,15 +149,6 @@ const CollectionDetails = () => {
   const [filteredProducts, setFilteredProducts] = useState([]);
   const productsLoadRef = useRef(null);
   
-  // Shop search
-  const [shops, setShops] = useState([]);
-  const [shopSearchTerm, setShopSearchTerm] = useState('');
-  const [showShopDropdown, setShowShopDropdown] = useState(false);
-  const [filteredShops, setFilteredShops] = useState([]);
-  const [selectedShopIndex, setSelectedShopIndex] = useState(0);
-  const shopDropdownRef = useRef(null);
-  const shopsLoadRef = useRef(null);
-
   // Prevent mouse-wheel from changing focused number inputs inside modals.
   const preventNumberInputScroll = useCallback((e) => {
     const target = e.target;
@@ -196,10 +218,15 @@ const CollectionDetails = () => {
     receivedAmount: '',
     invoiceNumber: '',
     creditDate: new Date().toISOString().split('T')[0], // Today's date auto
-    driverName: '', // Driver dropdown selection
-    mgr: '', // MGR from Route
+    mgr: null,
     remarks: ''
   });
+  const creditSubmitter = collection?.driverId?.name || collection?.driverName || collection?.driverLoadId?.driverName || '';
+  const defaultCreditMgr = getDriverCreditMgr(creditSubmitter) ||
+    collection?.driverLoadId?.route || collection?.driverLoadId?.pickListId?.route ||
+    collection?.picklistCollection?.route || collection?.dispatchId?.routeName || '';
+  const creditMgr = creditForm.mgr ?? defaultCreditMgr;
+  const changeCreditMgr = mgr => setCreditForm(form => ({ ...form, mgr }));
   
   // Previous credits (for shop-wise credit history)
   const [previousCredits, setPreviousCredits] = useState([]);
@@ -480,17 +507,6 @@ const CollectionDetails = () => {
     }
   }, [productSearchTerm, allProducts]);
 
-  useEffect(() => {
-    // Close dropdown when clicking outside
-    const handleClickOutside = (event) => {
-      if (shopDropdownRef.current && !shopDropdownRef.current.contains(event.target)) {
-        setShowShopDropdown(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
-
   // Global keyboard shortcuts
   useEffect(() => {
     const handleGlobalKeyDown = (e) => {
@@ -547,7 +563,6 @@ const CollectionDetails = () => {
         if (showKeyboardHelp) {
           setShowKeyboardHelp(false);
         }
-        setShowShopDropdown(false);
         return;
       }
     };
@@ -558,11 +573,9 @@ const CollectionDetails = () => {
 
   // Focus first input when adding new entry
   useEffect(() => {
-    if (isAddingNew && firstInputRef.current) {
-      setTimeout(() => {
-        firstInputRef.current.focus();
-      }, 50);
-    }
+    if (!isAddingNew) return;
+    const timer = setTimeout(() => firstInputRef.current?.focus(), 50);
+    return () => clearTimeout(timer);
   }, [isAddingNew]);
 
   // Ref to track debounce timer for server draft saves
@@ -690,7 +703,7 @@ const CollectionDetails = () => {
         billType: 'Picklist', counterSaleOrderId: '',
         creditAmount: '', receivedAmount: '', invoiceNumber: '',
         creditDate: new Date().toISOString().split('T')[0],
-        driverName: '', mgr: '', remarks: ''
+        mgr: null, remarks: ''
       });
     } else if (activeTab === 'creditReceived') {
       setCreditReceivedForm({
@@ -738,8 +751,6 @@ const CollectionDetails = () => {
   // Cancel adding new entry
   const cancelAddingNewEntry = () => {
     setIsAddingNew(false);
-    setShopSearchTerm('');
-    setShowShopDropdown(false);
     setCounterSaleBillSearch('');
     setShowCounterSaleBillDropdown(false);
     setSelectedCounterSaleBill(null);
@@ -756,51 +767,6 @@ const CollectionDetails = () => {
       cancelAddingNewEntry();
     }
   };
-
-  // Handle shop dropdown keyboard navigation
-  const handleShopSearchKeyDown = (e, formType) => {
-    if (showShopDropdown && filteredShops.length > 0) {
-      if (e.key === 'ArrowDown') {
-        e.preventDefault();
-        setSelectedShopIndex(prev => Math.min(prev + 1, filteredShops.length - 1));
-      } else if (e.key === 'ArrowUp') {
-        e.preventDefault();
-        setSelectedShopIndex(prev => Math.max(prev - 1, 0));
-      } else if (e.key === 'Enter') {
-        e.preventDefault();
-        if (filteredShops[selectedShopIndex]) {
-          handleSelectShop(filteredShops[selectedShopIndex], formType);
-        }
-      } else if (e.key === 'Escape') {
-        e.preventDefault();
-        setShowShopDropdown(false);
-      }
-    } else if (e.key === 'Enter' && !e.shiftKey) {
-      // Dropdown not open — submit the form directly
-      e.preventDefault();
-      if (formType === 'cheque') handleAddCheque();
-      else if (formType === 'credit') handleAddCredit();
-    } else if (e.key === 'Escape') {
-      e.preventDefault();
-      cancelAddingNewEntry();
-    }
-  };
-
-  // Memoized shop filtering - only recalculates when shops or search term changes
-  const memoizedFilteredShops = useMemo(() => {
-    if (!shopSearchTerm.trim()) return [];
-    return shops.filter(shop => 
-      shop.name.toLowerCase().includes(shopSearchTerm.toLowerCase()) ||
-      shop.phone?.toLowerCase().includes(shopSearchTerm.toLowerCase()) ||
-      shop.shopName?.toLowerCase().includes(shopSearchTerm.toLowerCase())
-    );
-  }, [shopSearchTerm, shops]);
-
-  useEffect(() => {
-    // Update filtered shops and dropdown visibility
-    setFilteredShops(memoizedFilteredShops);
-    setShowShopDropdown(memoizedFilteredShops.length > 0 && shopSearchTerm.trim().length > 0);
-  }, [memoizedFilteredShops, shopSearchTerm]);
 
   const fetchCollectionDetails = async () => {
     try {
@@ -917,59 +883,6 @@ const CollectionDetails = () => {
     } finally {
       setLoading(false);
     }
-  };
-
-  const fetchShops = async () => {
-    if (shops.length > 0) return shops;
-    if (shopsLoadRef.current) return shopsLoadRef.current;
-
-    try {
-      shopsLoadRef.current = Promise.all([
-        getAllRetailers({ limit: 1000 }),
-        getAllWholesalers({ limit: 1000 })
-      ]);
-      const [retailersResponse, wholesalersResponse] = await shopsLoadRef.current;
-      
-      // Handle retailers - response is directly an array
-      const retailers = (Array.isArray(retailersResponse) ? retailersResponse : []).map(r => ({
-        ...r,
-        type: 'Retailer',
-        displayName: `${r.shopName || r.name} (${r.phone}) - Retailer`
-      }));
-      
-      // Handle wholesalers - response has nested data structure
-      let wholesalersData = [];
-      if (wholesalersResponse) {
-        if (Array.isArray(wholesalersResponse.data)) {
-          wholesalersData = wholesalersResponse.data;
-        } else if (wholesalersResponse.data && Array.isArray(wholesalersResponse.data.data)) {
-          wholesalersData = wholesalersResponse.data.data;
-        } else if (Array.isArray(wholesalersResponse)) {
-          wholesalersData = wholesalersResponse;
-        }
-      }
-      
-      const wholesalers = wholesalersData.map(w => ({
-        ...w,
-        type: 'Wholesaler',
-        displayName: `${w.name} (${w.phone}) - Wholesaler`
-      }));
-      
-      const loadedShops = [...retailers, ...wholesalers];
-      setShops(loadedShops);
-      return loadedShops;
-    } catch (error) {
-      console.error('Error fetching shops:', error);
-      toast.error('Failed to load shops');
-      return [];
-    } finally {
-      shopsLoadRef.current = null;
-    }
-  };
-
-  const handleShopInputFocus = () => {
-    fetchShops();
-    if (shopSearchTerm) setShowShopDropdown(true);
   };
 
   const handleProductSearchFocus = (section) => {
@@ -1179,46 +1092,6 @@ const CollectionDetails = () => {
 
     return remaining;
   }, [getSectionTotals, getSectionAllocations]);
-
-  // Helper function to select shop from dropdown
-  const handleSelectShop = (shop, formType) => {
-    // Determine customer type based on billType
-    let customerType = shop.type; // Default from shop data
-    
-    // Auto-determine type based on billType if shop is new/untyped
-    if (formType === 'cash' && cashForm.billType) {
-      customerType = cashForm.billType === 'Picklist' ? 'Retailer' : 'Wholesaler';
-    } else if (formType === 'cheque' && chequeForm.billType) {
-      customerType = chequeForm.billType === 'Picklist' ? 'Retailer' : 'Wholesaler';
-    } else if (formType === 'credit' && creditForm.billType) {
-      customerType = creditForm.billType === 'Picklist' ? 'Retailer' : 'Wholesaler';
-    }
-    
-    const shopData = {
-      shopId: shop._id,
-      shopName: shop.shopName || shop.name,
-      shopType: customerType,
-      shopPhone: shop.phone,
-      isPremium: shop.isPremium || false
-    };
-    
-    if (formType === 'cash') {
-      setCashForm({ ...cashForm, ...shopData });
-    } else if (formType === 'cheque') {
-      setChequeForm({ ...chequeForm, ...shopData });
-    } else if (formType === 'credit') {
-      setCreditForm({ ...creditForm, ...shopData });
-    } else if (formType === 'previousCredit') {
-      setPreviousCreditForm({ ...previousCreditForm, ...shopData });
-    } else if (formType === 'creditReceived') {
-      setCreditReceivedForm({ ...creditReceivedForm, ...shopData });
-    } else if (formType === 'bounceReceived') {
-      setBounceReceivedForm({ ...bounceReceivedForm, ...shopData });
-    }
-    
-    setShopSearchTerm('');
-    setShowShopDropdown(false);
-  };
 
   // Handle counter sale order selection - auto-fill customer info
   const handleSelectCounterSaleOrder = (order, formType) => {
@@ -2097,7 +1970,8 @@ const CollectionDetails = () => {
 
     setCreditAllocations([...creditAllocations, { 
       ...creditForm, 
-      mgr: creditForm.mgr || collection?.driverLoadId?.route || collection?.driverLoadId?.pickListId?.route || collection?.picklistCollection?.route || collection?.dispatchId?.routeName || '',
+      driverName: creditSubmitter,
+      mgr: creditMgr,
       shopType, // Use the determined shopType
       isPremium: isShopPremium,
       creditAmount, 
@@ -2117,8 +1991,7 @@ const CollectionDetails = () => {
       receivedAmount: '', 
       invoiceNumber: '',
       creditDate: new Date().toISOString().split('T')[0],
-      driverName: '',
-      mgr: '',
+      mgr: null,
       remarks: '' 
     });
     setShowAddCreditModal(false);
@@ -4824,34 +4697,15 @@ const CollectionDetails = () => {
                   </div>
                   {/* Shop Name */}
                   <div className="col-span-3 relative">
-                    <input
-                      type="text"
-                      value={shopSearchTerm || chequeForm.shopName}
-                      onChange={(e) => {
-                        const value = e.target.value;
-                        setShopSearchTerm(value);
-                        setChequeForm({ ...chequeForm, shopName: value });
-                        setSelectedShopIndex(0);
-                      }}
-                      onFocus={handleShopInputFocus}
-                      onKeyDown={(e) => handleShopSearchKeyDown(e, 'cheque')}
-                      className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                    <SettlementShopSearch
+                      value={chequeForm.shopName}
+                      selectedId={chequeForm.shopId}
+                      onChange={shopName => setChequeForm(form => ({ ...form, shopName, shopId: '', shopType: '', shopPhone: '', isPremium: false, counterSaleOrderId: '' }))}
+                      onSelect={shop => setChequeForm(form => ({ ...form, ...getSettlementShopFields(shop), counterSaleOrderId: '' }))}
+                      onKeyDown={event => handleInlineFormKeyDown(event, handleAddCheque)}
                       placeholder="Shop name (type to search)"
+                      className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                     />
-                    {showShopDropdown && filteredShops.length > 0 && (
-                      <div className="absolute z-20 w-full bg-white border border-slate-300 rounded mt-1 max-h-32 overflow-y-auto shadow-lg">
-                        {filteredShops.map((shop, idx) => (
-                          <div
-                            key={shop._id}
-                            onClick={() => handleSelectShop(shop, 'cheque')}
-                            className={`px-2 py-1.5 cursor-pointer text-xs border-b border-slate-200 ${idx === selectedShopIndex ? 'bg-slate-100' : 'hover:bg-indigo-50/40'}`}
-                          >
-                            <div className="font-medium">{shop.shopName || shop.name}</div>
-                            <div className="text-slate-400">{shop.phone} • {shop.type}</div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
                   </div>
                   {/* Bill Type - Disabled, always Picklist */}
                   <div className="col-span-1">
@@ -5143,37 +4997,15 @@ const CollectionDetails = () => {
                   {/* Shop Name */}
                   <div className="col-span-3 relative">
                     <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Shop Name *</label>
-                    <input
-                      type="text"
-                      value={shopSearchTerm || creditForm.shopName}
-                      onChange={(e) => {
-                        const value = e.target.value;
-                        setShopSearchTerm(value);
-                        setCreditForm({ ...creditForm, shopName: value });
-                        setSelectedShopIndex(0);
-                      }}
-                      onFocus={handleShopInputFocus}
-                      onKeyDown={(e) => handleShopSearchKeyDown(e, 'credit')}
-                      className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                    <SettlementShopSearch
+                      value={creditForm.shopName}
+                      selectedId={creditForm.shopId}
+                      onChange={shopName => setCreditForm(form => ({ ...form, shopName, shopId: '', shopType: '', shopPhone: '', isPremium: false, counterSaleOrderId: '' }))}
+                      onSelect={shop => setCreditForm(form => ({ ...form, ...getSettlementShopFields(shop), counterSaleOrderId: '' }))}
+                      onKeyDown={event => handleInlineFormKeyDown(event, handleAddCredit)}
                       placeholder="Type to search shop..."
+                      className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                     />
-                    {showShopDropdown && filteredShops.length > 0 && (
-                      <div className="absolute z-20 w-full bg-white border border-slate-300 rounded mt-1 max-h-32 overflow-y-auto shadow-lg">
-                        {filteredShops.map((shop, idx) => (
-                          <div
-                            key={shop._id}
-                            onClick={() => handleSelectShop(shop, 'credit')}
-                            className={`px-2 py-1.5 cursor-pointer text-xs border-b border-slate-200 ${idx === selectedShopIndex ? 'bg-slate-100' : 'hover:bg-indigo-50/40'}`}
-                          >
-                            <div className="font-medium">
-                              {shop.shopName || shop.name}
-                              {shop.isPremium && <span className="ml-1 text-[9px] bg-amber-100 text-amber-700 px-1 rounded font-bold">⭐ Premium</span>}
-                            </div>
-                            <div className="text-slate-400">{shop.phone} • {shop.type}</div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
                   </div>
                   {/* Credit Amount */}
                   <div className="col-span-2">
@@ -5214,31 +5046,8 @@ const CollectionDetails = () => {
                 </div>
 
                 {/* Row 2: Driver, MGR */}
-                <div className="grid grid-cols-12 gap-2">
-                  {/* Driver (who submitted collection) */}
-                  <div className="col-span-3">
-                    <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Driver (Submitter)</label>
-                    <input
-                      type="text"
-                      value={creditForm.driverName || collection?.driverId?.name || collection?.driverName || ''}
-                      onChange={(e) => setCreditForm({ ...creditForm, driverName: e.target.value })}
-                      onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddCredit)}
-                      className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-slate-50"
-                      placeholder="Driver who submitted"
-                    />
-                  </div>
-                  {/* MGR (Route) */}
-                  <div className="col-span-3">
-                    <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">MGR (Route)</label>
-                    <input
-                      type="text"
-                      value={creditForm.mgr || collection?.driverLoadId?.route || collection?.driverLoadId?.pickListId?.route || collection?.picklistCollection?.route || collection?.dispatchId?.routeName || ''}
-                      onChange={(e) => setCreditForm({ ...creditForm, mgr: e.target.value })}
-                      onKeyDown={(e) => handleInlineFormKeyDown(e, handleAddCredit)}
-                      className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-slate-50"
-                      placeholder="Auto-fetch from picklist"
-                    />
-                  </div>
+                <div className="grid grid-cols-2 gap-2 sm:w-1/2">
+                  <CreditRouteFields driver={creditSubmitter} mgr={creditMgr} onChange={changeCreditMgr} />
                 </div>
               </div>
             )}
@@ -5413,7 +5222,7 @@ const CollectionDetails = () => {
                       </label>
                       <label className="flex items-center gap-1 cursor-pointer">
                         <input type="radio" name="creditReceivedSearchType" checked={useCounterSaleBillSearch}
-                          onChange={() => { setUseCounterSaleBillSearch(true); setSelectedCounterSaleBill(null); setCounterSaleBillSearch(''); setShopSearchTerm(''); setInvoiceSearch(''); setSelectedInvoice(null); }} />
+                          onChange={() => { setUseCounterSaleBillSearch(true); setSelectedCounterSaleBill(null); setCounterSaleBillSearch(''); setInvoiceSearch(''); setSelectedInvoice(null); }} />
                         <span className="text-xs">Counter Bill</span>
                       </label>
                     </div>
@@ -6712,35 +6521,15 @@ const CollectionDetails = () => {
               {/* Customer Selection */}
               <div>
                 <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Shop</label>
-                <div className="relative" ref={shopDropdownRef}>
-                  <FaSearch className="absolute left-2 top-2 text-slate-300 text-xs" />
-                  <input
-                    type="text"
-                    value={shopSearchTerm || chequeForm.shopName}
-                    onChange={(e) => {
-                      const value = e.target.value;
-                      setShopSearchTerm(value);
-                      setChequeForm({ ...chequeForm, shopName: value });
-                    }}
-                    onFocus={handleShopInputFocus}
-                    className="w-full border border-slate-200 rounded-lg pl-8 pr-2 py-1.5 text-xs"
-                    placeholder="Search or type customer name..."
-                  />
-                  {showShopDropdown && filteredShops.length > 0 && (
-                    <div className="absolute z-10 w-full bg-white border border-slate-300 rounded mt-1 max-h-40 overflow-y-auto">
-                      {filteredShops.map(shop => (
-                        <div
-                          key={shop._id}
-                          onClick={() => handleSelectShop(shop, 'cheque')}
-                          className="px-2 py-1.5 hover:bg-indigo-50/40 cursor-pointer text-xs border-b border-slate-200"
-                        >
-                          <div className="font-medium">{shop.shopName || shop.name}</div>
-                          <div className="text-slate-400">{shop.phone} • {shop.type}</div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
+                <SettlementShopSearch
+                  value={chequeForm.shopName}
+                  selectedId={chequeForm.shopId}
+                  onChange={shopName => setChequeForm(form => ({ ...form, shopName, shopId: '', shopType: '', shopPhone: '', isPremium: false, counterSaleOrderId: '' }))}
+                  onSelect={shop => setChequeForm(form => ({ ...form, ...getSettlementShopFields(shop), counterSaleOrderId: '' }))}
+                  onKeyDown={event => handleInlineFormKeyDown(event, handleAddCheque)}
+                  placeholder="Search or type customer name..."
+                  className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                />
                 <p className="text-xs text-slate-400 mt-0.5">If customer not found, it will be auto-created on save</p>
               </div>
 
@@ -6907,35 +6696,15 @@ const CollectionDetails = () => {
               {/* Outlet Name */}
               <div>
                 <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Outlet Name</label>
-                <div className="relative" ref={shopDropdownRef}>
-                  <FaSearch className="absolute left-2 top-2 text-slate-300 text-xs" />
-                  <input
-                    type="text"
-                    value={shopSearchTerm || creditForm.shopName}
-                    onChange={(e) => {
-                      const value = e.target.value;
-                      setShopSearchTerm(value);
-                      setCreditForm({ ...creditForm, shopName: value });
-                    }}
-                    onFocus={handleShopInputFocus}
-                    className="w-full border border-slate-200 rounded-lg pl-8 pr-2 py-1.5 text-xs"
-                    placeholder="Search or type outlet name..."
-                  />
-                  {showShopDropdown && filteredShops.length > 0 && (
-                    <div className="absolute z-10 w-full bg-white border border-slate-300 rounded mt-1 max-h-40 overflow-y-auto">
-                      {filteredShops.map(shop => (
-                        <div
-                          key={shop._id}
-                          onClick={() => handleSelectShop(shop, 'credit')}
-                          className="px-2 py-1.5 hover:bg-indigo-50/40 cursor-pointer text-xs border-b border-slate-200"
-                        >
-                          <div className="font-medium">{shop.shopName || shop.name}</div>
-                          <div className="text-slate-400">{shop.phone} • {shop.type}</div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
+                <SettlementShopSearch
+                  value={creditForm.shopName}
+                  selectedId={creditForm.shopId}
+                  onChange={shopName => setCreditForm(form => ({ ...form, shopName, shopId: '', shopType: '', shopPhone: '', isPremium: false, counterSaleOrderId: '' }))}
+                  onSelect={shop => setCreditForm(form => ({ ...form, ...getSettlementShopFields(shop), counterSaleOrderId: '' }))}
+                  onKeyDown={event => handleInlineFormKeyDown(event, handleAddCredit)}
+                  placeholder="Search or type outlet name..."
+                  className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                />
                 <p className="text-xs text-slate-400 mt-0.5">If outlet not found, it will be auto-created on save</p>
               </div>
 
@@ -6990,26 +6759,7 @@ const CollectionDetails = () => {
 
               {/* Driver and MGR */}
               <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Driver (Submitter)</label>
-                  <input
-                    type="text"
-                    value={creditForm.driverName || collection?.driverId?.name || collection?.driverName || ''}
-                    onChange={(e) => setCreditForm({ ...creditForm, driverName: e.target.value })}
-                    className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs bg-slate-50"
-                    placeholder="Driver/Salesman name"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">MGR (Route)</label>
-                  <input
-                    type="text"
-                    value={creditForm.mgr || collection?.driverLoadId?.route || collection?.driverLoadId?.pickListId?.route || collection?.picklistCollection?.route || collection?.dispatchId?.routeName || ''}
-                    onChange={(e) => setCreditForm({ ...creditForm, mgr: e.target.value })}
-                    className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs bg-slate-50"
-                    placeholder="MGR/Route"
-                  />
-                </div>
+                <CreditRouteFields driver={creditSubmitter} mgr={creditMgr} onChange={changeCreditMgr} />
               </div>
 
               {/* Remarks */}
@@ -7057,35 +6807,14 @@ const CollectionDetails = () => {
               {/* Shop Selection */}
               <div>
                 <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Shop</label>
-                <div className="relative" ref={shopDropdownRef}>
-                  <FaSearch className="absolute left-2 top-2 text-slate-300 text-xs" />
-                  <input
-                    type="text"
-                    value={shopSearchTerm || creditReceivedForm.shopName}
-                    onChange={(e) => {
-                      const value = e.target.value;
-                      setShopSearchTerm(value);
-                      setCreditReceivedForm({ ...creditReceivedForm, shopName: value });
-                    }}
-                    onFocus={handleShopInputFocus}
-                    className="w-full border border-slate-200 rounded-lg pl-8 pr-2 py-1.5 text-xs"
-                    placeholder="Search shop..."
-                  />
-                  {showShopDropdown && filteredShops.length > 0 && (
-                    <div className="absolute z-10 w-full bg-white border border-slate-300 rounded mt-1 max-h-40 overflow-y-auto">
-                      {filteredShops.map(shop => (
-                        <div
-                          key={shop._id}
-                          onClick={() => handleSelectShop(shop, 'creditReceived')}
-                          className="px-2 py-1.5 hover:bg-indigo-50/40 cursor-pointer text-xs border-b border-slate-200"
-                        >
-                          <div className="font-medium">{shop.shopName || shop.name}</div>
-                          <div className="text-slate-400">{shop.phone} • {shop.type}</div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
+                <SettlementShopSearch
+                  value={creditReceivedForm.shopName}
+                  selectedId={creditReceivedForm.shopId}
+                  onChange={shopName => setCreditReceivedForm(form => ({ ...form, shopName, shopId: '', shopType: '', shopPhone: '', isPremium: false, counterSaleOrderId: '' }))}
+                  onSelect={shop => setCreditReceivedForm(form => ({ ...form, ...getSettlementShopFields(shop), counterSaleOrderId: '' }))}
+                  placeholder="Search shop..."
+                  className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                />
               </div>
 
               {/* Amount Fields */}
@@ -7245,35 +6974,14 @@ const CollectionDetails = () => {
               {/* Shop Selection */}
               <div>
                 <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Shop</label>
-                <div className="relative" ref={shopDropdownRef}>
-                  <FaSearch className="absolute left-2 top-2 text-slate-300 text-xs" />
-                  <input
-                    type="text"
-                    value={shopSearchTerm || bounceReceivedForm.shopName}
-                    onChange={(e) => {
-                      const value = e.target.value;
-                      setShopSearchTerm(value);
-                      setBounceReceivedForm({ ...bounceReceivedForm, shopName: value });
-                    }}
-                    onFocus={handleShopInputFocus}
-                    className="w-full border border-slate-200 rounded-lg pl-8 pr-2 py-1.5 text-xs"
-                    placeholder="Search shop..."
-                  />
-                  {showShopDropdown && filteredShops.length > 0 && (
-                    <div className="absolute z-10 w-full bg-white border border-slate-300 rounded mt-1 max-h-40 overflow-y-auto">
-                      {filteredShops.map(shop => (
-                        <div
-                          key={shop._id}
-                          onClick={() => handleSelectShop(shop, 'bounceReceived')}
-                          className="px-2 py-1.5 hover:bg-indigo-50/40 cursor-pointer text-xs border-b border-slate-200"
-                        >
-                          <div className="font-medium">{shop.shopName || shop.name}</div>
-                          <div className="text-slate-400">{shop.phone} • {shop.type}</div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
+                <SettlementShopSearch
+                  value={bounceReceivedForm.shopName}
+                  selectedId={bounceReceivedForm.shopId}
+                  onChange={shopName => setBounceReceivedForm(form => ({ ...form, shopName, shopId: '', shopType: '', shopPhone: '', isPremium: false, counterSaleOrderId: '' }))}
+                  onSelect={shop => setBounceReceivedForm(form => ({ ...form, ...getSettlementShopFields(shop), counterSaleOrderId: '' }))}
+                  placeholder="Search shop..."
+                  className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                />
               </div>
 
               {/* Amount Fields */}

@@ -14,7 +14,7 @@ const formatDate = (value) => {
 };
 
 /** Create a PDF from the full filtered invoice set; the caller controls saving. */
-export const createInvoiceReportPDF = async (invoices, { filters = {}, generatedAt = new Date() } = {}) => {
+export const createInvoiceReportPDF = async (invoices, { filters = {}, generatedAt = new Date(), unlinkedBalance } = {}) => {
   const { jsPDF } = await import('jspdf');
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   doc.setProperties({ title: 'Mahavir Enterprise - Party-wise Invoice Report', author: 'Mahavir Enterprise' });
@@ -27,13 +27,16 @@ export const createInvoiceReportPDF = async (invoices, { filters = {}, generated
   const xs = widths.map((_, index) => margin + widths.slice(0, index).reduce((sum, value) => sum + value, 0));
   const groups = new Map();
   invoices.forEach((invoice) => {
-    const name = invoice.customerName || 'Unknown';
-    if (!groups.has(name)) groups.set(name, []);
-    groups.get(name).push(invoice);
+    const id = invoice.reportPartyId || invoice.customerId;
+    const key = id || 'name:' + (invoice.customerName || 'Unknown');
+    if (!groups.has(key)) groups.set(key, { id, name: invoice.customerName || 'Unknown', rows: [] });
+    groups.get(key).rows.push(invoice);
   });
-  const parties = [...groups.keys()].sort((a, b) => a.localeCompare(b));
+  const parties = [...groups.values()].sort((a, b) => a.name.localeCompare(b.name));
   const sum = (rows, key) => rows.reduce((total, row) => total + number(row[key]), 0);
   const totals = { invoice: sum(invoices, 'invoiceAmount'), received: sum(invoices, 'creditReceivedAmount'), balance: sum(invoices, 'balanceAmount') };
+  const showNet = Number.isFinite(unlinkedBalance);
+  const outstanding = totals.balance + (showNet ? unlinkedBalance : 0);
   const period = filters.startDate && filters.endDate ? `${formatDate(filters.startDate)} to ${formatDate(filters.endDate)}`
     : filters.startDate ? `From ${formatDate(filters.startDate)}` : filters.endDate ? `Through ${formatDate(filters.endDate)}` : 'All dates';
   const reportTitle = filters.paymentStatus === 'outstanding' ? 'Unpaid invoices' : filters.paymentStatus === 'paid' ? 'Paid invoices'
@@ -98,7 +101,7 @@ export const createInvoiceReportPDF = async (invoices, { filters = {}, generated
   y += 6;
   const gap = 3;
   const cardWidth = (width - 3 * gap) / 4;
-  [ ['PARTIES', String(parties.length)], ['INVOICES', String(invoices.length)], ['INVOICE VALUE', currency(totals.invoice)], ['OUTSTANDING', currency(totals.balance)] ]
+  [ ['PARTIES', String(parties.length)], ['INVOICES', String(invoices.length)], ['INVOICE VALUE', currency(totals.invoice)], [showNet ? 'NET OUTSTANDING' : 'INVOICE BALANCE', currency(outstanding)] ]
     .forEach(([label, value], index) => {
       const x = margin + index * (cardWidth + gap);
       doc.setDrawColor(0); doc.setLineWidth(0.25); doc.rect(x, y, cardWidth, 19);
@@ -110,11 +113,16 @@ export const createInvoiceReportPDF = async (invoices, { filters = {}, generated
       write(value, x + 3, y + 13.5, { size, bold: true });
     });
   y += 26;
+  if (showNet && unlinkedBalance) {
+    write(`Invoice balance ${currency(totals.balance)} | Unlinked entries ${currency(unlinkedBalance)}`, margin, y, { size: 9 });
+    y += 6;
+  }
   tableHeader();
 
   const invoiceCells = (invoice) => {
     const balance = number(invoice.balanceAmount);
-    const status = balance < -0.01 ? 'ADVANCE' : Math.abs(balance) <= 0.01 ? 'PAID' : 'DUE';
+    const status = invoice.partyConflict ? 'REVIEW PARTIES'
+      : Math.abs(balance) < 0.005 ? 'PAID' : balance < 0 ? 'ADVANCE' : 'DUE';
     const salesman = invoice.salesmanName || '-';
     const cells = [
       wrap(invoice.invoiceNumber || '-', widths[0] - 4, 9.5),
@@ -142,8 +150,9 @@ export const createInvoiceReportPDF = async (invoices, { filters = {}, generated
     y += boxHeight;
   };
 
-  for (const party of parties) {
-    const rows = groups.get(party).slice().sort((a, b) => new Date(a.date || a.createdAt || 0) - new Date(b.date || b.createdAt || 0));
+  for (const { id, name, rows } of parties) {
+    const party = id ? `${name} (#${String(id).slice(-6)})` : name;
+    rows.sort((a, b) => new Date(a.date || a.createdAt || 0) - new Date(b.date || b.createdAt || 0));
     const layouts = rows.map(invoiceCells);
     const headingHeight = 8 + wrap(party, width - 6, 11.5, true).length * 4.5 + 3.6;
     const subtotalHeight = 10;
@@ -176,8 +185,8 @@ export const createInvoiceReportPDF = async (invoices, { filters = {}, generated
   if (y + 25 > bottom) { continuationPage(); y += 4; }
   rule(y, 0.75);
   write(`REPORT TOTAL | ${parties.length} parties | ${invoices.length} invoices`, margin, y + 6, { size: 10, bold: true });
-  const finalLabel = ['Invoice value', 'Received', 'Outstanding'];
-  [totals.invoice, totals.received, totals.balance].forEach((value, index) => {
+  const finalLabel = ['Invoice value', 'Invoice receipts', showNet ? 'Net outstanding' : 'Invoice balance'];
+  [totals.invoice, totals.received, outstanding].forEach((value, index) => {
     const x = margin + index * (width / 3);
     write(finalLabel[index], x, y + 13, { size: 8 });
     write(currency(value), x, y + 19, { size: 11, bold: true });

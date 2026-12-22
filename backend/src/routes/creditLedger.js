@@ -6,6 +6,7 @@
 import express from 'express';
 import multer from 'multer';
 import CreditLedger from '../models/CreditLedger.js';
+import { ledgerPartyStages, creditSums, netReceived, roundMoney } from '../services/creditReporting.js';
 import CreditManagement from '../models/CreditManagement.js';
 import CashCollection from '../models/CashCollection.js';
 import Retailer from '../models/Retailer.js';
@@ -86,57 +87,25 @@ const normalizeImportPaymentMode = (value) => {
   return null;
 };
 
-const findInvoiceContext = async (invoiceNumber) => {
-  return await CreditLedger.findOne({
-    invoiceNumber,
-    transactionType: 'CREDIT_GIVEN'
-  })
-    .sort({ createdAt: 1 })
-    .lean();
+const escapeSearch = text => String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const findInvoiceContext = async invoiceNumber => {
+  const bills = await CreditLedger.find({ invoiceNumber, transactionType: 'CREDIT_GIVEN' })
+    .limit(2).lean();
+  if (bills.length > 1) return { ambiguous: true };
+  return bills[0];
 };
 
-/**
- * Batch-compute invoice financial breakdown for a list of invoice numbers.
- * Returns a Map: invoiceNumber → { invoiceAmount, alreadyPaid, remainingBalance }
- *
- * - invoiceAmount   = sum of all CREDIT_GIVEN amounts (the original full invoice value)
- * - alreadyPaid     = sum of all CREDIT_RECEIVED + BILL_CANCELLED - CHEQUE_BOUNCE amounts
- * - remainingBalance = invoiceAmount - alreadyPaid  (the current outstanding balance)
- */
-const getBatchInvoiceBalances = async (invoiceNumbers) => {
-  if (!invoiceNumbers || invoiceNumbers.length === 0) return new Map();
-
+const getBatchInvoiceBalances = async invoiceNumbers => {
+  if (!invoiceNumbers.length) return new Map();
   const agg = await CreditLedger.aggregate([
     { $match: { invoiceNumber: { $in: invoiceNumbers } } },
-    {
-      $group: {
-        _id: '$invoiceNumber',
-        totalGiven: {
-          $sum: { $cond: [{ $eq: ['$transactionType', 'CREDIT_GIVEN'] }, { $abs: '$amount' }, 0] }
-        },
-        totalReceived: {
-          $sum: { $cond: [{ $in: ['$transactionType', ['CREDIT_RECEIVED', 'BILL_CANCELLED']] }, { $abs: '$amount' }, 0] }
-        },
-        bounceReversals: {
-          $sum: { $cond: [{ $eq: ['$transactionType', 'CHEQUE_BOUNCE'] }, { $abs: '$amount' }, 0] }
-        },
-        // Debug: capture all transaction types found for this invoice
-        allTypes: { $addToSet: '$transactionType' }
-      }
-    }
+    { $group: { _id: '$invoiceNumber', ...creditSums } }
   ]);
-
-  console.log('[getBatchInvoiceBalances] invoiceNumbers:', invoiceNumbers);
-  console.log('[getBatchInvoiceBalances] agg result:', JSON.stringify(agg));
-
-  const map = new Map();
-  for (const b of agg) {
-    const invoiceAmount = b.totalGiven;
-    const alreadyPaid = Math.max(0, b.totalReceived - b.bounceReversals);
-    const remainingBalance = invoiceAmount - alreadyPaid;
-    map.set(b._id, { invoiceAmount, alreadyPaid, remainingBalance });
-  }
-  return map;
+  return new Map(agg.map(bill => {
+    const alreadyPaid = netReceived(bill);
+    return [bill._id, { invoiceAmount: bill.totalGiven, alreadyPaid, remainingBalance: bill.totalGiven - alreadyPaid }];
+  }));
 };
 
 const alreadyImportedBankStatement = async (invoiceNumber, amount, date, paymentMode) => {
@@ -331,6 +300,11 @@ router.post('/import-bank-statement/preview', statementUpload.single('statement'
       }
 
       const context = await findInvoiceContext(row.invoiceNumber);
+      if (context?.ambiguous || (context && !context.customerId)) {
+        rowMeta.push({ row, status: 'SKIPPED', reason: 'No unique invoice owner. Review the reference before importing.' });
+        summary.invalidRowsSkipped += 1;
+        continue;
+      }
       if (!context) {
         rowMeta.push({ row, status: 'NOT_FOUND', reason: 'Invoice not found in CREDIT_GIVEN ledger' });
         summary.notFound += 1;
@@ -392,6 +366,15 @@ router.post('/import-bank-statement/preview', statementUpload.single('statement'
         });
         continue;
       }
+
+      if (roundMoney(afterBalance) < 0) {
+        previewRows.push({ ...row, status: 'SKIPPED', reason: 'Amount exceeds the remaining invoice balance.',
+          mappedCustomerName: context.customerName, invoiceAmount, remainingBalance, afterBalance });
+        summary.invalidRowsSkipped += 1;
+        continue;
+      }
+      // Account for earlier rows in this file as well as posted receipts.
+      bal.alreadyPaid += Math.abs(row.amount);
 
       // PENDING → READY
       const nameMismatch = row.customerNameFromSheet && context.customerName
@@ -504,12 +487,22 @@ router.post('/import-bank-statement/confirm', async (req, res) => {
           continue;
         }
 
+        if (context.ambiguous || !context.customerId ||
+            (row.mappedCustomerId && String(context.customerId) !== String(row.mappedCustomerId))) {
+          summary.errors.push({ invoiceNumber, error: 'Invoice owner is ambiguous or has changed. Refresh the preview.' });
+          continue;
+        }
         const duplicate = await alreadyImportedBankStatement(invoiceNumber, amount, creditReceivedDate, paymentMode);
         if (duplicate) {
           summary.duplicates += 1;
           continue;
         }
 
+        const balance = (await getBatchInvoiceBalances([invoiceNumber])).get(invoiceNumber);
+        if (!balance || roundMoney(balance.remainingBalance - amount) < 0) {
+          summary.errors.push({ invoiceNumber, error: 'Amount exceeds the remaining invoice balance.' });
+          continue;
+        }
         await applyBankStatementPayment({
           invoiceNumber,
           amount,
@@ -607,7 +600,7 @@ router.get('/customer/:customerId', async (req, res) => {
 router.get('/invoice/:invoiceNumber', async (req, res) => {
   try {
     const { invoiceNumber } = req.params;
-    const invoiceDetails = await getInvoiceDetails(invoiceNumber);
+    const invoiceDetails = await getInvoiceDetails(invoiceNumber, req.query.billId);
     
     if (!invoiceDetails) {
       return res.status(404).json({
@@ -783,22 +776,20 @@ router.get('/all-entries', async (req, res) => {
     
     if (search) {
       query.$or = [
-        { customerName: { $regex: search, $options: 'i' } },
-        { invoiceNumber: { $regex: search, $options: 'i' } },
-        { description: { $regex: search, $options: 'i' } }
+        { customerName: { $regex: escapeSearch(search), $options: 'i' } },
+        { invoiceNumber: { $regex: escapeSearch(search), $options: 'i' } },
+        { description: { $regex: escapeSearch(search), $options: 'i' } }
       ];
     }
 
     const skip = (parseInt(page) - 1) * parseInt(limit);
     
-    const [entries, total] = await Promise.all([
-      CreditLedger.find(query)
-        .sort({ createdAt: -1 })
-        .skip(skip)
-        .limit(parseInt(limit))
-        .lean(),
-      CreditLedger.countDocuments(query)
+    const stages = [...await ledgerPartyStages(), { $match: query }];
+    const [entries, count] = await Promise.all([
+      CreditLedger.aggregate([...stages, { $sort: { createdAt: -1, _id: -1 } }, { $skip: skip }, { $limit: parseInt(limit) }]),
+      CreditLedger.aggregate([...stages, { $count: 'total' }])
     ]);
+    const total = count[0]?.total || 0;
 
     res.json({
       success: true,
@@ -1171,8 +1162,8 @@ router.get('/search-invoices', async (req, res) => {
 
     // Search in CreditLedger for invoices matching search term
     const orConditions = [
-      { invoiceNumber: { $regex: search, $options: 'i' } },
-      { customerName: { $regex: search, $options: 'i' } }
+      { invoiceNumber: { $regex: escapeSearch(search), $options: 'i' } },
+      { customerName: { $regex: escapeSearch(search), $options: 'i' } }
     ];
 
     // If search term is numeric, match by amount using a small tolerance range
@@ -1220,49 +1211,26 @@ router.get('/search-invoices', async (req, res) => {
     const uniqueInvoiceNums = [...uniqueInvoiceMap.keys()];
 
     // Single aggregate to compute ALL invoice balances at once (replaces N+1 getInvoiceBalance calls)
-    const balanceAgg = await CreditLedger.aggregate([
-      { $match: { invoiceNumber: { $in: uniqueInvoiceNums } } },
-      {
-        $group: {
-          _id: '$invoiceNumber',
-          totalGiven: {
-            $sum: { $cond: [{ $eq: ['$transactionType', 'CREDIT_GIVEN'] }, { $abs: '$amount' }, 0] }
-          },
-          totalReceived: {
-            $sum: { $cond: [{ $in: ['$transactionType', ['CREDIT_RECEIVED', 'BILL_CANCELLED']] }, { $abs: '$amount' }, 0] }
-          },
-          bounceReversals: {
-            $sum: { $cond: [{ $eq: ['$transactionType', 'CHEQUE_BOUNCE'] }, { $abs: '$amount' }, 0] }
-          }
-        }
-      }
-    ]);
-
-    // Build O(1) balance lookup
-    const balanceMap = new Map();
-    for (const b of balanceAgg) {
-      const paid = b.totalReceived - b.bounceReversals;
-      balanceMap.set(b._id, {
-        totalAmount: b.totalGiven,
-        paidAmount: Math.max(0, paid),
-        remainingBalance: Math.max(0, b.totalGiven - paid)
-      });
-    }
+    const balances = await getBatchInvoiceBalances(uniqueInvoiceNums);
+    const shared = new Set((await CreditLedger.aggregate([
+      { $match: { invoiceNumber: { $in: uniqueInvoiceNums }, transactionType: 'CREDIT_GIVEN' } },
+      { $group: { _id: '$invoiceNumber', count: { $sum: 1 } } },
+      { $match: { count: { $gt: 1 } } }
+    ])).map(row => row._id));
 
     // Build results using the pre-computed balances
     const results = [];
     for (const [invoiceNumber, inv] of uniqueInvoiceMap) {
-      const bal = balanceMap.get(invoiceNumber);
-      const balanceAmount = bal?.remainingBalance ?? Math.abs(inv.amount);
-      if (balanceAmount <= 0) continue;
+      const bal = balances.get(invoiceNumber);
+      if (shared.has(invoiceNumber) || !bal || roundMoney(bal.remainingBalance) <= 0) continue;
       results.push({
         invoiceNumber,
         customerName: inv.customerName,
         customerId: inv.customerId,
         customerType: inv.customerType,
-        invoiceAmount: bal?.totalAmount || Math.abs(inv.amount),
-        paidAmount: bal?.paidAmount || 0,
-        balanceAmount,
+        invoiceAmount: bal.invoiceAmount,
+        paidAmount: bal.alreadyPaid,
+        balanceAmount: bal.remainingBalance,
         driverName: inv.driverName,
         managerName: inv.managerName,
         createdAt: inv.createdAt
@@ -1386,17 +1354,17 @@ router.get('/all-entries-pdf', async (req, res) => {
     
     if (search) {
       query.$or = [
-        { customerName: { $regex: search, $options: 'i' } },
-        { invoiceNumber: { $regex: search, $options: 'i' } },
-        { description: { $regex: search, $options: 'i' } }
+        { customerName: { $regex: escapeSearch(search), $options: 'i' } },
+        { invoiceNumber: { $regex: escapeSearch(search), $options: 'i' } },
+        { description: { $regex: escapeSearch(search), $options: 'i' } }
       ];
     }
 
     // Get all matching entries (no pagination for PDF)
-    const entries = await CreditLedger.find(query)
-      .sort({ customerName: 1, createdAt: 1 })
-      .limit(5000)
-      .lean();
+    const entries = await CreditLedger.aggregate([
+      ...await ledgerPartyStages(), { $match: query },
+      { $sort: { customerName: 1, createdAt: 1 } }, { $limit: 5000 }
+    ]);
 
     // Calculate summary
     const summary = {
@@ -2796,7 +2764,8 @@ router.patch('/update-invoice-field', async (req, res) => {
       return res.status(401).json({ success: false, message: 'Incorrect password' });
     }
 
-    const ALLOWED_FIELDS = ['customerName', 'managerName', 'driverName', 'createdAt', 'customerType'];
+    // Changing the party requires a verified ID and all linked entries.
+    const ALLOWED_FIELDS = ['managerName', 'driverName', 'createdAt'];
     if (!ALLOWED_FIELDS.includes(field)) {
       return res.status(400).json({ success: false, message: `Field '${field}' is not editable` });
     }
@@ -2805,7 +2774,8 @@ router.patch('/update-invoice-field', async (req, res) => {
       return res.status(400).json({ success: false, message: 'invoiceNumber and value are required' });
     }
 
-    const entry = await CreditLedger.findOne({ invoiceNumber, transactionType: 'CREDIT_GIVEN' });
+    const [entry, extra] = await CreditLedger.find({ invoiceNumber, transactionType: 'CREDIT_GIVEN' }).limit(2);
+    if (extra) return res.status(409).json({ success: false, message: 'Multiple bills share this reference. Review before editing.' });
     if (!entry) {
       return res.status(404).json({ success: false, message: `No CREDIT_GIVEN entry found for invoice ${invoiceNumber}` });
     }
@@ -2844,11 +2814,16 @@ router.patch('/update-invoice-amount', async (req, res) => {
       return res.status(400).json({ success: false, message: 'Invalid invoiceNumber or amount' });
     }
 
-    const entry = await CreditLedger.findOne({ invoiceNumber, transactionType: 'CREDIT_GIVEN' });
+    const [entry, extra] = await CreditLedger.find({ invoiceNumber, transactionType: 'CREDIT_GIVEN' }).limit(2);
+    if (extra) return res.status(409).json({ success: false, message: 'Multiple bills share this reference. Review before editing.' });
     if (!entry) {
       return res.status(404).json({ success: false, message: `No CREDIT_GIVEN entry found for invoice ${invoiceNumber}` });
     }
 
+    const balance = (await getBatchInvoiceBalances([invoiceNumber])).get(invoiceNumber);
+    if (!balance || roundMoney(parseFloat(newAmount) - balance.alreadyPaid) < 0) {
+      return res.status(409).json({ success: false, message: 'The amount is below the payments already posted.' });
+    }
     entry.amount = parseFloat(newAmount);
     entry.runningBalance = parseFloat(newAmount); // update running balance on the entry itself
     await entry.save();
@@ -2874,7 +2849,7 @@ router.get('/customer-search', async (req, res) => {
   try {
     const q = String(req.query.q || '').trim();
     const limit = 20;
-    const regex = q ? new RegExp(q, 'i') : null;
+    const regex = q ? new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i') : null;
     const filter = regex ? { name: regex } : {};
 
     const [wholesalers, retailers] = await Promise.all([
@@ -2909,58 +2884,74 @@ router.get('/customer-search', async (req, res) => {
 
 /**
  * @route   PATCH /api/credit-ledger/update-invoice-customer
- * @desc    Reassign all CreditLedger entries for an invoice to a different customer.
- *          Also updates the CreditManagement record for the old customer.
- *          If newCustomerId is omitted, only updates customerName/customerType (text-only change).
+ * @desc    Reassign one bill and all postings referencing it as a single edit.
  * @access  Private/Admin
  */
 router.patch('/update-invoice-customer', async (req, res) => {
   try {
-    const { invoiceNumber, newCustomerName, newCustomerId, newCustomerType, password } = req.body;
+    const { invoiceNumber, newCustomerId, previousCustomerId, changes = {}, password } = req.body;
 
     if (password !== 'maha') {
       return res.status(401).json({ success: false, message: 'Incorrect password' });
     }
-    if (!invoiceNumber || !newCustomerName) {
-      return res.status(400).json({ success: false, message: 'invoiceNumber and newCustomerName are required' });
+    if (typeof invoiceNumber !== 'string' || !invoiceNumber.trim() ||
+        typeof newCustomerId !== 'string' || !/^[a-f0-9]{24}$/i.test(newCustomerId)) {
+      return res.status(400).json({ success: false, message: 'Select a party from the customer list.' });
     }
 
-    // Find ALL ledger entries for this invoice (CREDIT_GIVEN, CREDIT_RECEIVED, ADVANCE_APPLIED…)
-    const entries = await CreditLedger.find({ invoiceNumber });
-    if (!entries.length) {
-      return res.status(404).json({ success: false, message: `No ledger entries found for invoice ${invoiceNumber}` });
-    }
-
-    const updateFields = { customerName: String(newCustomerName).trim() };
-    if (newCustomerType) updateFields.customerType = String(newCustomerType).trim();
-
-    let resolvedCustomerId = null;
-
-    if (newCustomerId) {
-      // Verify the customer exists
-      const w = await Wholesaler.findById(newCustomerId).select('_id name').lean();
-      const r = w ? null : await Retailer.findById(newCustomerId).select('_id name').lean();
-      if (!w && !r) {
-        return res.status(404).json({ success: false, message: `Customer ID ${newCustomerId} not found` });
+    const billUpdate = {};
+    if (changes.amount !== undefined) {
+      if (!Number.isFinite(changes.amount) || changes.amount <= 0) {
+        return res.status(400).json({ success: false, message: 'Invalid invoice amount.' });
       }
-      resolvedCustomerId = newCustomerId;
-      updateFields.customerId = resolvedCustomerId;
-      if (!newCustomerType) updateFields.customerType = w ? 'Wholesaler' : 'Retailer';
+      billUpdate.amount = changes.amount;
+    }
+    if (changes.createdAt !== undefined) {
+      const date = new Date(changes.createdAt);
+      if (Number.isNaN(date.getTime())) {
+        return res.status(400).json({ success: false, message: 'Invalid invoice date.' });
+      }
+      billUpdate.createdAt = date;
+      billUpdate.invoiceDate = date;
+    }
+    for (const field of ['driverName', 'managerName']) {
+      if (typeof changes[field] === 'string' && changes[field].trim()) billUpdate[field] = changes[field].trim();
     }
 
-    // Update all ledger entries for this invoice
-    const updateResult = await CreditLedger.updateMany(
-      { invoiceNumber },
-      { $set: updateFields }
-    );
+    const result = await CreditLedger.db.transaction(async session => {
+      const bills = await CreditLedger.find({ invoiceNumber, transactionType: 'CREDIT_GIVEN' })
+        .select('customerId').session(session).limit(2).lean();
+      if (!bills.length) return { status: 404, message: 'Invoice not found.' };
+      if (bills.length > 1) return { status: 409, message: 'Multiple bills share this reference. Review them before reassignment.' };
+      if (previousCustomerId && String(bills[0].customerId) !== previousCustomerId) {
+        return { status: 409, message: 'The invoice party changed. Refresh the report and try again.' };
+      }
 
+      if (billUpdate.amount !== undefined) {
+        const [balance] = await CreditLedger.aggregate([
+          { $match: { invoiceNumber } }, { $group: { _id: null, ...creditSums } }
+        ]).session(session);
+        if (!balance || roundMoney(billUpdate.amount - netReceived(balance)) < 0) {
+          return { status: 409, message: 'The amount is below the payments already posted.' };
+        }
+      }
+      const retailer = await Retailer.findById(newCustomerId).select('name').session(session).lean();
+      const customer = retailer || await Wholesaler.findById(newCustomerId).select('name').session(session).lean();
+      if (!customer) return { status: 404, message: 'Customer not found.' };
+      const party = { customerId: customer._id, customerName: customer.name, customerType: retailer ? 'Retailer' : 'Wholesaler' };
+      const { modifiedCount } = await CreditLedger.updateMany({ invoiceNumber }, { $set: party }, { session });
+      if (Object.keys(billUpdate).length) {
+        await CreditLedger.updateOne({ _id: bills[0]._id }, { $set: billUpdate },
+          { session, runValidators: true, overwriteImmutable: true, timestamps: false });
+      }
+      return { modifiedCount, party };
+    });
+    if (result.status) return res.status(result.status).json({ success: false, message: result.message });
     res.json({
-      success: true,
-      message: `Reassigned ${updateResult.modifiedCount} ledger entries for invoice ${invoiceNumber} to "${newCustomerName}"`,
-      invoiceNumber,
-      modifiedCount: updateResult.modifiedCount,
-      newCustomerName,
-      newCustomerType: updateFields.customerType,
+      success: true, invoiceNumber, modifiedCount: result.modifiedCount,
+      message: 'Invoice and linked ledger entries reassigned.',
+      newCustomerName: result.party.customerName, newCustomerType: result.party.customerType,
+      newCustomerId: result.party.customerId
     });
   } catch (error) {
     console.error('Error in update-invoice-customer:', error);

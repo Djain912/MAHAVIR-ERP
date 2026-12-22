@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom';
 import api from '../services/api';
 import { formatDateDMY } from '../utils/excelDate';
+import { CREDIT_MGR_OPTIONS, getCreditMgrSearchTerms } from '../utils/creditRoutes';
 import { toast } from 'react-toastify';
 import { getCustomerLedger, getOutstandingInvoices, getPaidInvoices, getCustomerOutstandingInvoices, allocatePaymentToInvoices, getDayWiseInvoiceReport, getInvoiceDetails, getAllLedgerEntries, downloadAllLedgerPDF, deleteLedgerEntry, deletePaymentGroup, previewBankStatementImport, confirmBankStatementImport, downloadCustomerOutstandingPDF } from '../services/creditLedgerService';
 import { mergeParties as mergePartiesApi } from '../services/creditManagementService';
@@ -40,6 +41,7 @@ const ROUTE_SALESMAN_MAP = {
 
 // All known MGR/Route names for the dropdown (display-case versions)
 const ALL_MGR_OPTIONS = [
+  ...CREDIT_MGR_OPTIONS,
   'Ajay Singh - Fountain',
   'MGR Ajay-Marine Drive',
   'MGR-Vaishali-Pedder',
@@ -80,6 +82,9 @@ const DAYWISE_PAGE_SIZE = 15;
 // table calls these tens of thousands of times per render, so each formatter is
 // constructed once here and reused.
 const NUM_IN = new Intl.NumberFormat('en-IN');
+const moneyFormat = new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const money = value => moneyFormat.format(Math.abs(value) < 0.005 ? 0 : value);
+const paise = value => Math.round((Number(value) || 0) * 100);
 const DATE_IN = new Intl.DateTimeFormat('en-IN');
 const DATE_IN_DMY = new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 const DATE_IN_WDMY = new Intl.DateTimeFormat('en-IN', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' });
@@ -103,8 +108,8 @@ const fmtDate = (value, formatter = DATE_IN) => {
 const getInvoicePaymentStatus = (invoice) => {
   const balance = parseFloat(invoice?.balanceAmount);
   if (!Number.isNaN(balance)) {
-    if (balance < -0.01) return 'advance';
-    if (Math.abs(balance) <= 0.01) return 'paid';
+    if (paise(balance) < 0) return 'advance';
+    if (paise(balance) === 0) return 'paid';
     return 'outstanding';
   }
 
@@ -142,14 +147,6 @@ const CreditManagement = () => {
   const todayISO = getLocalISODate();
   const [loading, setLoading] = useState(true);
   const [creditRecords, setCreditRecords] = useState([]);
-  const [summary, setSummary] = useState({
-    totalOutstanding: 0,
-    activeAccounts: 0,
-    overdueAccounts: 0,
-    blockedAccounts: 0,
-    totalCreditGiven: 0,
-    totalPaymentReceived: 0
-  });
   const [filters, setFilters] = useState({
     partyType: '',
     creditStatus: '',
@@ -248,7 +245,6 @@ const CreditManagement = () => {
   // PRELOAD STATE: Track if tabs are preloaded for instant switching
   const [preloadStatus, setPreloadStatus] = useState({
     allLedger: false,
-    invoices: false,
     parties: false
   });
   const creditRequestRef = useRef(0);
@@ -356,22 +352,26 @@ const CreditManagement = () => {
 
   // Customer autocomplete search for invoice edit modal
   useEffect(() => {
-    if (!invoiceEditModal) return;
     const q = custSearchQuery.trim();
-    if (!q) { setCustSearchResults([]); return; }
+    setCustSearchResults([]);
+    if (!invoiceEditModal || !q || custSearchSelected) {
+      setCustSearchLoading(false);
+      return;
+    }
+    let active = true;
     setCustSearchLoading(true);
     const timer = setTimeout(async () => {
       try {
         const res = await api.get(`/credit-ledger/customer-search?q=${encodeURIComponent(q)}`);
-        setCustSearchResults(res.data.customers || []);
+        if (active) setCustSearchResults(res.data.customers || []);
       } catch {
-        setCustSearchResults([]);
+        if (active) toast.error('Customer search failed. Please try again.');
       } finally {
-        setCustSearchLoading(false);
+        if (active) setCustSearchLoading(false);
       }
     }, 200);
-    return () => clearTimeout(timer);
-  }, [custSearchQuery, invoiceEditModal]);
+    return () => { active = false; clearTimeout(timer); };
+  }, [custSearchQuery, !!invoiceEditModal, custSearchSelected]);
 
   // Re-fetch party-wise data when filters change (only if already visible or preloaded)
   useEffect(() => {
@@ -407,23 +407,6 @@ const CreditManagement = () => {
       }
     }
     return false;
-  };
-
-  const fetchSummary = async () => {
-    try {
-      console.log('[Fetch] Summary...');
-      const response = await api.get('/credit-management/summary');
-      console.log('[Fetch] Summary response:', response.data);
-
-      if (response.data.success) {
-        console.log('[OK] Setting summary:', response.data.data);
-        setSummary(response.data.data);
-      } else {
-        console.log('[WARN] Summary response not successful:', response.data);
-      }
-    } catch (error) {
-      console.error('[ERR] Error fetching summary:', error);
-    }
   };
 
   const fetchPartyComparison = async () => {
@@ -466,7 +449,6 @@ const CreditManagement = () => {
           toast.info(`All ${total} parties already synced - no new parties added`);
         }
         fetchCreditRecords();
-        fetchSummary();
       } else {
         console.log('[WARN] Sync response not successful:', response.data);
         toast.error('Sync completed but returned unsuccessful');
@@ -513,7 +495,7 @@ const CreditManagement = () => {
       setShowInvoiceLedgerModal(true);
       console.log('[InvoiceLedger] Opening for:', invoice.invoiceNumber);
       
-      const result = await getInvoiceDetails(invoice.invoiceNumber);
+      const result = await getInvoiceDetails(invoice.invoiceNumber, invoice.reportBillId);
       console.log('[InvoiceLedger] Result:', result);
       
       if (result.success) {
@@ -542,7 +524,10 @@ const CreditManagement = () => {
     try {
       setInvoiceReportLoading(true);
       const filters = filtersToUse || invoiceFilters;
-      const result = await getDayWiseInvoiceReport(filters);
+      const result = await getDayWiseInvoiceReport({
+        ...filters,
+        managerSearch: getCreditMgrSearchTerms(filters.managerSearch)
+      });
       
       if (result.success && requestId === invoiceRequestRef.current) {
         setInvoiceReportData(result.data);
@@ -612,6 +597,7 @@ const CreditManagement = () => {
         rows: readyRows.map((row) => ({
           invoiceNumber: row.invoiceNumber,
           amount: row.amount,
+          mappedCustomerId: row.mappedCustomerId,
           customerNameFromSheet: row.customerNameFromSheet,
           rowNumber: row.rowNumber
         })),
@@ -737,10 +723,10 @@ const CreditManagement = () => {
       const ledger = [...customerLedger.ledger].sort(
         (a, b) => new Date(a.transactionDate || a.createdAt || 0) - new Date(b.transactionDate || b.createdAt || 0)
       );
-      const amount = (value) => `Rs. ${Math.round(Math.abs(Number(value) || 0)).toLocaleString('en-IN')}`;
+      const amount = (value) => `Rs. ${money(Math.abs(Number(value) || 0))}`;
       const signedAmount = (value) => {
         const numericValue = Number(value) || 0;
-        return `${numericValue < 0 ? '-' : ''}Rs. ${Math.round(Math.abs(numericValue)).toLocaleString('en-IN')}`;
+        return `${paise(numericValue) < 0 ? '-' : ''}${amount(numericValue)}`;
       };
       const date = (value) => fmtDate(value, DATE_IN_DMY);
       const partyName = selectedRecord.partyName || 'Party';
@@ -782,12 +768,8 @@ const CreditManagement = () => {
         ];
       });
 
-      const totalGiven = ledger
-        .filter((entry) => entry.transactionType === 'CREDIT_GIVEN')
-        .reduce((sum, entry) => sum + Math.abs(Number(entry.amount) || 0), 0);
-      const totalReceived = ledger
-        .filter((entry) => entry.transactionType === 'CREDIT_RECEIVED')
-        .reduce((sum, entry) => sum + Math.abs(Number(entry.amount) || 0), 0);
+      const totalGiven = customerLedger.totalCreditGiven;
+      const totalReceived = customerLedger.totalCreditReceived;
 
       // Branded statement header.
       doc.setFillColor(15, 23, 42);
@@ -817,7 +799,7 @@ const CreditManagement = () => {
       // Summary cards.
       const cards = [
         { label: 'TOTAL CREDIT GIVEN', value: totalGiven, color: [30, 41, 59] },
-        { label: 'TOTAL RECEIVED', value: totalReceived, color: [22, 101, 52] },
+        { label: 'NET RECEIVED', value: totalReceived, color: [22, 101, 52] },
         { label: 'CURRENT BALANCE', value: runningBalance, color: runningBalance > 0 ? [185, 28, 28] : [22, 101, 52] }
       ];
       cards.forEach((card, index) => {
@@ -978,27 +960,19 @@ const CreditManagement = () => {
     }
   };
 
-  // Load only the visible invoice tab and its summary on mount. The other
-  // large datasets are fetched when their tab is first opened.
+  // Reload on return so imports, edits and payments in another tab are reflected.
   useEffect(() => {
-    fetchInvoiceReport().then(loaded => {
-      if (loaded) setPreloadStatus(prev => ({ ...prev, invoices: true }));
-    });
-    fetchSummary();
-  }, []);
-
-  // Heavy tab datasets are loaded only when the user first opens that tab.
-  useEffect(() => {
-    const loadActiveTab = async () => {
-      if (mainTab === 'allLedger' && !preloadStatus.allLedger) {
-        const loaded = await fetchAllLedgerEntries(1);
-        if (loaded) setPreloadStatus(prev => ({ ...prev, allLedger: true }));
-      } else if (mainTab === 'parties' && !preloadStatus.parties) {
-        const loaded = await fetchCreditRecords();
+    if (mainTab === 'invoices') fetchInvoiceReport();
+    if (mainTab === 'parties') {
+      fetchCreditRecords().then(loaded => {
         if (loaded) setPreloadStatus(prev => ({ ...prev, parties: true }));
-      }
-    };
-    loadActiveTab();
+      });
+    }
+    if (mainTab === 'allLedger' && !preloadStatus.allLedger) {
+      fetchAllLedgerEntries(1).then(loaded => {
+        if (loaded) setPreloadStatus(prev => ({ ...prev, allLedger: true }));
+      });
+    }
   }, [mainTab]);
 
   // Load all ledger when filters change (but don't block if already visible)
@@ -1268,9 +1242,7 @@ const CreditManagement = () => {
       }
 
       if (invoiceFilters.managerSearch && (Array.isArray(invoiceFilters.managerSearch) ? invoiceFilters.managerSearch.length > 0 : String(invoiceFilters.managerSearch).trim() !== '')) {
-        const selectedManagers = (Array.isArray(invoiceFilters.managerSearch) ? invoiceFilters.managerSearch : String(invoiceFilters.managerSearch).split(','))
-          .map(m => m.trim().toLowerCase())
-          .filter(Boolean);
+        const selectedManagers = getCreditMgrSearchTerms(invoiceFilters.managerSearch).map(m => m.toLowerCase());
         const invMgr = (inv.managerName || '').trim().toLowerCase();
         const match = selectedManagers.some(m => {
           if (m === '-') {
@@ -1314,6 +1286,10 @@ const CreditManagement = () => {
     totalBalance: filteredInvoices.reduce((s, i) => s + (parseFloat(i.balanceAmount) || 0), 0),
   }), [filteredInvoices]);
 
+  const unlinkedBalance = invoiceReportData?.summary?.unlinkedBalance;
+  const showNet = typeof unlinkedBalance === 'number' && !invoiceReportLoading &&
+    Object.values(invoiceFilters).every(v => Array.isArray(v) ? !v.length : !v);
+
   // Only the rows on the current page are handed to React. Totals above and the
   // PDF/Excel exports keep using the full `filteredInvoices` list.
   const invoicePageCount = Math.max(1, Math.ceil(filteredInvoices.length / INVOICE_PAGE_SIZE));
@@ -1330,8 +1306,7 @@ const CreditManagement = () => {
   // Mirrors the previous server-side grouping exactly: group by `inv.date`,
   // newest day first, running totals per day.
   const dayWiseReportDays = useMemo(() => {
-    const invoices = invoiceReportData?.invoices;
-    if (!invoices) return [];
+    const invoices = filteredInvoices;
 
     const byDate = new Map();
     for (const inv of invoices) {
@@ -1347,7 +1322,7 @@ const CreditManagement = () => {
     }
 
     return [...byDate.values()].sort((a, b) => new Date(b.date) - new Date(a.date));
-  }, [invoiceReportData?.invoices]);
+  }, [filteredInvoices]);
   const dayWisePageCount = Math.max(1, Math.ceil(dayWiseReportDays.length / DAYWISE_PAGE_SIZE));
   const paginatedDayWiseReport = useMemo(() => {
     const start = (dayWisePage - 1) * DAYWISE_PAGE_SIZE;
@@ -1364,18 +1339,37 @@ const CreditManagement = () => {
       const advance = parseFloat(record.advanceBalance) || 0;
 
       if (partyListPaymentStatusFilter === 'outstanding') {
-        return outstanding > 0.01;
+        return paise(outstanding) > 0;
       }
       if (partyListPaymentStatusFilter === 'paid') {
-        return Math.abs(outstanding) <= 0.01 && advance <= 0.01;
+        return paise(outstanding) === 0 && paise(advance) === 0 && !record.storedBalance;
       }
       if (partyListPaymentStatusFilter === 'advance') {
-        return advance > 0.01 || outstanding < -0.01;
+        return paise(advance) > 0 || paise(outstanding) < 0;
       }
 
       return true;
     });
   }, [creditRecords, partyListPaymentStatusFilter]);
+
+  // Derive the cards from exactly the displayed set, before pagination.
+  const summary = useMemo(() => {
+    const totals = { totalOutstanding: 0, totalCreditGiven: 0, totalPaymentReceived: 0,
+      grossOutstanding: 0, creditBalances: 0, activeAccounts: 0, overdueAccounts: 0, blockedAccounts: 0 };
+    for (const row of filteredPartyRecords) {
+      const balance = row.outstandingBalance || 0;
+      totals.totalOutstanding += balance;
+      totals.totalCreditGiven += row.totalCreditGiven || 0;
+      totals.totalPaymentReceived += row.totalPaymentReceived || 0;
+      totals.grossOutstanding += Math.max(0, balance);
+      totals.creditBalances += Math.max(0, -balance);
+      if (paise(balance) <= 0) continue;
+      if (row.creditStatus === 'Blocked') totals.blockedAccounts++;
+      else if (row.creditStatus === 'Overdue') totals.overdueAccounts++;
+      else totals.activeAccounts++;
+    }
+    return totals;
+  }, [filteredPartyRecords]);
 
   const sortedPartyRecords = useMemo(
     () => [...filteredPartyRecords].sort(
@@ -1420,10 +1414,12 @@ const CreditManagement = () => {
         'Credit Received': receivedAmt,
         'Received Date': formatDateDMY(inv.creditReceivedDate, '-'),
         'Balance': parseFloat(inv.balanceAmount) || 0,
-        'Status': getInvoicePaymentStatusLabel(paymentStatus),
+        'Status': inv.partyConflict ? 'REVIEW PARTIES' : getInvoicePaymentStatusLabel(paymentStatus),
+        'Reconciliation': inv.receiptInferred ? 'Matched by amount and bank date' : '',
         'Salesman': inv.salesmanName || '-',
         'MGR': inv.managerName || '-',
         'Type': inv.customerType || '-',
+        'Party ID': inv.reportPartyId || inv.customerId || '',
       };
     });
 
@@ -1443,6 +1439,12 @@ const CreditManagement = () => {
       'Type': '',
     });
 
+    if (showNet) {
+      rows.push(
+        { 'Customer Name': 'Unlinked entries (signed)', Balance: unlinkedBalance },
+        { 'Customer Name': 'NET OUTSTANDING', Balance: filteredSummary.totalBalance + unlinkedBalance }
+      );
+    }
     const ws = XLSX.utils.json_to_sheet(rows);
 
     // Set page margins: top, bottom, left, right margins in inches
@@ -1516,10 +1518,12 @@ const CreditManagement = () => {
       { wch: 16 },  // Credit Received
       { wch: 14 },  // Received Date
       { wch: 16 },  // Balance
-      { wch: 8 },   // Status
+      { wch: 20 },  // Status
+      { wch: 35 },  // Reconciliation
       { wch: 18 },  // Salesman
       { wch: 18 },  // MGR
       { wch: 12 },  // Type
+      { wch: 27 },  // Party ID
     ];
 
     const wb = XLSX.utils.book_new();
@@ -1539,7 +1543,9 @@ const CreditManagement = () => {
     }
     try {
       const { createInvoiceReportPDF } = await import('../utils/invoiceReportPDF');
-      const doc = await createInvoiceReportPDF(filteredInvoices, { filters: invoiceFilters });
+      const doc = await createInvoiceReportPDF(filteredInvoices, {
+        filters: invoiceFilters, unlinkedBalance: showNet ? unlinkedBalance : undefined
+      });
       doc.save(`invoice-report-${getLocalISODate()}.pdf`);
       toast.success('PDF downloaded successfully');
     } catch (error) {
@@ -1552,6 +1558,10 @@ const CreditManagement = () => {
   // ── Invoice Edit Modal handlers ──────────────────────────────────────────────
   const openInvoiceEditModal = (e, inv) => {
     e.stopPropagation();
+    if (inv.reportBillId || inv.partyConflict) {
+      toast.error('This invoice reference is shared by multiple bills. Review the original entries before editing.');
+      return;
+    }
     const pwd = window.prompt('Enter password to edit invoice:');
     if (pwd === null) return;
     if (pwd !== 'maha') { toast.error('Incorrect password'); return; }
@@ -1564,14 +1574,15 @@ const CreditManagement = () => {
       inv,
       form: {
         createdAt: inv.createdAt ? new Date(inv.createdAt).toLocaleDateString('en-CA') : '',
-        customerName: inv.customerName || '',
         invoiceAmount: String(inv.invoiceAmount || ''),
         driverName: inv.salesmanName || inv.driverName || '',
         managerName: inv.managerName || '',
-        customerType: inv.customerType || '',
       },
     });
   };
+
+  const needsPartySelection = invoiceEditModal && !custSearchSelected &&
+    custSearchQuery.trim() !== String(invoiceEditModal.inv.customerName || '').trim();
 
   const handleInvoiceEditSave = async () => {
     if (!invoiceEditModal) return;
@@ -1581,42 +1592,38 @@ const CreditManagement = () => {
       const newAmount = parseFloat(form.invoiceAmount);
       if (isNaN(newAmount) || newAmount <= 0) { toast.error('Invalid amount'); setInvoiceEditSaving(false); return; }
 
-      const tasks = [];
-
-      // Update amount if changed
-      if (newAmount !== parseFloat(inv.invoiceAmount)) {
-        tasks.push(api.patch('/credit-ledger/update-invoice-amount', { invoiceNumber: inv.invoiceNumber, newAmount, password: 'maha' }));
+      if (needsPartySelection) {
+        toast.error('Select the customer from the list to reassign the invoice.');
+        return;
       }
-
-      // Customer reassignment — if a known customer was selected, or name was typed manually
-      const effectiveName = (custSearchSelected ? custSearchSelected.name : form.customerName || '').trim();
-      const effectiveType = (custSearchSelected ? custSearchSelected.type : form.customerType || '').trim();
-      const origName = String(inv.customerName || '').trim();
-      const customerChanged = effectiveName && effectiveName !== origName;
-
+      const changes = {};
+      const original = {
+        createdAt: inv.createdAt ? new Date(inv.createdAt).toLocaleDateString('en-CA') : '',
+        driverName: inv.salesmanName || inv.driverName || '',
+        managerName: inv.managerName || ''
+      };
+      for (const field of Object.keys(original)) {
+        const value = String(form[field] || '').trim();
+        if (value && value !== String(original[field]).trim()) changes[field] = value;
+      }
+      const amountChanged = newAmount !== parseFloat(inv.invoiceAmount);
+      const customerChanged = custSearchSelected && (String(custSearchSelected.id) !== String(inv.customerId) ||
+        custSearchSelected.name !== inv.customerName || custSearchSelected.type !== inv.customerType || inv.invoicePartyApplied);
+      const base = { invoiceNumber: inv.invoiceNumber, password: 'maha' };
       if (customerChanged) {
-        tasks.push(api.patch('/credit-ledger/update-invoice-customer', {
-          invoiceNumber: inv.invoiceNumber,
-          newCustomerName: effectiveName,
-          newCustomerId: custSearchSelected ? custSearchSelected.id : undefined,
-          newCustomerType: effectiveType || undefined,
-          password: 'maha',
-        }));
+        await api.patch('/credit-ledger/update-invoice-customer', {
+          ...base, newCustomerId: custSearchSelected.id, previousCustomerId: inv.customerId,
+          changes: { ...changes, ...(amountChanged && { amount: newAmount }) }
+        });
       } else {
-        // Update other non-customer fields individually
-        const fieldMap = { createdAt: form.createdAt, driverName: form.driverName, managerName: form.managerName, customerType: form.customerType };
-        for (const [apiField, rawValue] of Object.entries(fieldMap)) {
-          const value = String(rawValue || '').trim();
-          if (!value) continue;
-          const origMap = { createdAt: inv.createdAt ? new Date(inv.createdAt).toLocaleDateString('en-CA') : '', driverName: inv.salesmanName || inv.driverName || '', managerName: inv.managerName, customerType: inv.customerType };
-          if (value !== String(origMap[apiField] || '').trim()) {
-            tasks.push(api.patch('/credit-ledger/update-invoice-field', { invoiceNumber: inv.invoiceNumber, field: apiField, value, password: 'maha' }));
-          }
-        }
+        const tasks = Object.entries(changes).map(([field, value]) =>
+          api.patch('/credit-ledger/update-invoice-field', { ...base, field, value }));
+        if (amountChanged) tasks.push(api.patch('/credit-ledger/update-invoice-amount', { ...base, newAmount }));
+        if (!tasks.length) { toast('No changes to save'); setInvoiceEditModal(null); return; }
+        await Promise.all(tasks);
       }
-
-      if (tasks.length === 0) { toast('No changes to save'); setInvoiceEditModal(null); setInvoiceEditSaving(false); return; }
-      await Promise.all(tasks);
+      setPreloadStatus(prev => ({ ...prev, allLedger: false }));
+      setPartyComparisonData(null);
       toast.success('Invoice updated');
       setInvoiceEditModal(null);
       // Refresh both invoice report AND party list so changes propagate everywhere
@@ -1641,7 +1648,7 @@ const CreditManagement = () => {
         toast.success(`Payment deleted: ${result.data.deletedCount} entr${result.data.deletedCount === 1 ? 'y' : 'ies'} removed`);
         // Refresh ledger
         const customerId = typeof selectedRecord.partyId === 'object' ? selectedRecord.partyId._id : selectedRecord.partyId;
-        await loadCustomerLedger(customerId, selectedRecord.partyType);
+        await Promise.all([loadCustomerLedger(customerId, selectedRecord.partyType), fetchCreditRecords()]);
       } else {
         toast.error(result.message || 'Failed to delete payment');
       }
@@ -1673,7 +1680,7 @@ const CreditManagement = () => {
 
       // Reload ledger so outstanding invoices reflect the reversal
       const customerId = typeof selectedRecord.partyId === 'object' ? selectedRecord.partyId._id : selectedRecord.partyId;
-      await loadCustomerLedger(customerId, selectedRecord.partyType);
+      await Promise.all([loadCustomerLedger(customerId, selectedRecord.partyType), fetchCreditRecords()]);
 
       // Open payment modal with old values pre-filled
       setPaymentMode(prefillMode || 'CASH');
@@ -1822,7 +1829,7 @@ const CreditManagement = () => {
       }
 
       setPartyMergeModal(null);
-      await Promise.all([fetchCreditRecords(), fetchSummary()]);
+      await fetchCreditRecords();
     } catch (err) {
       toast.error(err?.response?.data?.message || 'Failed to merge parties');
     } finally {
@@ -1970,7 +1977,6 @@ const CreditManagement = () => {
         });
         setInvoiceAllocations([]);
         fetchCreditRecords();
-        fetchSummary();
         // Also refresh invoice report if on invoices tab
         if (mainTab === 'invoices') {
           fetchInvoiceReport();
@@ -2254,21 +2260,29 @@ const CreditManagement = () => {
               </div>
               <div className="bg-white p-2 border-r border-slate-200">
                 <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Invoice Amount</div>
-                <div className="text-sm font-bold text-slate-800">₹{Math.round(filteredSummary.totalInvoiceAmount).toLocaleString('en-IN')}</div>
+                <div className="text-sm font-bold text-slate-800">₹{money(filteredSummary.totalInvoiceAmount)}</div>
               </div>
               <div className="bg-white p-2 border-r border-slate-200">
-                <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Credit Received</div>
-                <div className="text-sm font-bold text-slate-800">₹{Math.round(filteredSummary.totalCreditReceived).toLocaleString('en-IN')}</div>
+                <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Invoice Receipts</div>
+                <div className="text-sm font-bold text-slate-800">₹{money(filteredSummary.totalCreditReceived)}</div>
               </div>
               <div className="bg-white p-2 border-r border-slate-200">
-                <div className="text-[11px] font-semibold text-indigo-600 uppercase tracking-wider">Balance Amount</div>
-                <div className="text-sm font-bold text-indigo-700">₹{Math.round(filteredSummary.totalBalance).toLocaleString('en-IN')}</div>
+                <div className="text-[11px] font-semibold text-indigo-600 uppercase tracking-wider">{showNet ? 'Net Outstanding' : 'Invoice Balance'}</div>
+                <div className="text-sm font-bold text-indigo-700">₹{money(filteredSummary.totalBalance + (showNet ? unlinkedBalance : 0))}</div>
               </div>
               <div className="bg-white p-2 rounded-r-lg">
                 <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Days</div>
-                <div className="text-sm font-bold text-slate-800">{invoiceReportData.summary?.totalDays || 0}</div>
+                <div className="text-sm font-bold text-slate-800">{dayWiseReportDays.length}</div>
               </div>
             </div>
+          )}
+
+          {showNet && paise(unlinkedBalance) !== 0 && (
+            <p className="mb-2 text-xs text-slate-600">
+              Invoice balance ₹{money(filteredSummary.totalBalance)}
+              {unlinkedBalance < 0 ? ' − unallocated credit ' : ' + unlinked debit '}
+              ₹{money(Math.abs(unlinkedBalance))} = net outstanding ₹{money(filteredSummary.totalBalance + unlinkedBalance)}.
+            </p>
           )}
 
           {/* Bank Statement Import (Preview + Confirm) */}
@@ -2378,9 +2392,9 @@ const CreditManagement = () => {
                           📅 {fmtDate(day.date, DATE_IN_WDMY)}
                         </span>
                         <div className="flex gap-4 text-xs">
-                          <span className="text-slate-600">Invoice: <strong>₹{fmtNum(Math.round(day.totalInvoiceAmount || 0))}</strong></span>
-                          <span className="text-slate-700">Received: <strong>₹{fmtNum(Math.round(day.totalCreditReceived || 0))}</strong></span>
-                          <span className="text-slate-500">Balance: <strong>₹{fmtNum(Math.round(day.totalBalance || 0))}</strong></span>
+                          <span className="text-slate-600">Invoice: <strong>₹{money(day.totalInvoiceAmount || 0)}</strong></span>
+                          <span className="text-slate-700">Received: <strong>₹{money(day.totalCreditReceived || 0)}</strong></span>
+                          <span className="text-slate-500">Balance: <strong>₹{money(day.totalBalance || 0)}</strong></span>
                           <span className="text-slate-500">({day.invoices.length} invoices)</span>
                         </div>
                       </div>
@@ -2402,36 +2416,9 @@ const CreditManagement = () => {
                         </thead>
                         <tbody>
                           {day.invoices
-                            .filter(inv => {
-                              const paymentStatus = getInvoicePaymentStatus(inv);
-
-                              if (invoiceFilters.paymentStatus === 'outstanding' && paymentStatus !== 'outstanding') return false;
-                              if (invoiceFilters.paymentStatus === 'paid' && paymentStatus !== 'paid') return false;
-                              if (invoiceFilters.paymentStatus === 'advance' && paymentStatus !== 'advance') return false;
-
-                              // Amount search filter
-                              if (invoiceFilters.amountSearch) {
-                                const amtStr = invoiceFilters.amountSearch.trim();
-                                const invAmt = String(inv.invoiceAmount || '');
-                                const balAmt = String(inv.balanceAmount || '');
-                                const recAmt = String(inv.creditReceivedAmount || '');
-                                if (!invAmt.includes(amtStr) && !balAmt.includes(amtStr) && !recAmt.includes(amtStr)) return false;
-                              }
-
-                              // Salesman search filter (also checks MGR→Salesman mapping)
-                              if (invoiceFilters.salesmanSearch) {
-                                const q = invoiceFilters.salesmanSearch.toLowerCase();
-                                const hasSalesmanName = !!(inv.salesmanName || '').trim();
-                                const directMatch = (inv.salesmanName || '').toLowerCase().includes(q);
-                                const mappingMatch = !hasSalesmanName && getMappedSalesman(inv.managerName).toLowerCase().includes(q);
-                                if (!directMatch && !mappingMatch) return false;
-                              }
-
-                              return true;
-                            })
                             .map((inv, idx) => (
                             <tr 
-                              key={inv.invoiceNumber} 
+                              key={inv.reportBillId || inv.invoiceNumber}
                               className={`${idx % 2 === 0 ? 'bg-white' : 'bg-slate-50'}`}
                             >
                               <td className="px-2 py-1.5 text-xs font-mono text-blue-600">
@@ -2441,13 +2428,13 @@ const CreditManagement = () => {
                                   title="View invoice ledger"
                                 >{inv.invoiceNumber} →</button>
                               </td>
-                              <td className="px-2 py-1.5 text-xs font-medium">{inv.customerName || '-'}</td>
-                              <td className="px-2 py-1.5 text-xs text-right text-slate-600 font-bold">₹{fmtNum(Math.round(inv.invoiceAmount || 0))}</td>
-                              <td className="px-2 py-1.5 text-xs text-right text-slate-800 font-bold">₹{fmtNum(Math.round(inv.creditReceivedAmount || 0))}</td>
+                              <td className="px-2 py-1.5 text-xs font-medium">{inv.customerName || '-'}{inv.partyConflict && <span className="block text-amber-700">Multiple parties · Review ledger</span>}{inv.receiptInferred && <span className="block text-slate-500">Receipt matched by amount and bank date</span>}</td>
+                              <td className="px-2 py-1.5 text-xs text-right text-slate-600 font-bold">₹{money(inv.invoiceAmount || 0)}</td>
+                              <td className="px-2 py-1.5 text-xs text-right text-slate-800 font-bold">₹{money(inv.creditReceivedAmount || 0)}</td>
                               <td className="px-2 py-1.5 text-xs text-center text-slate-500">
                                 {inv.creditReceivedDate ? fmtDate(inv.creditReceivedDate) : '-'}
                               </td>
-                              <td className="px-2 py-1.5 text-xs text-right font-bold text-slate-500">₹{fmtNum(Math.round(inv.balanceAmount || 0))}</td>
+                              <td className="px-2 py-1.5 text-xs text-right font-bold text-slate-500">₹{money(inv.balanceAmount || 0)}</td>
                               <td className="px-2 py-1.5 text-center">
                                 {(() => {
                                   const paymentStatus = getInvoicePaymentStatus(inv);
@@ -2548,7 +2535,7 @@ const CreditManagement = () => {
                       paginatedInvoices
                         .map((inv, idx) => (
                         <tr
-                          key={inv.invoiceNumber}
+                          key={inv.reportBillId || inv.invoiceNumber}
                           className={`border-b border-slate-200 ${idx % 2 === 0 ? 'bg-white' : 'bg-slate-50'}`}
                         >
                           <td className="px-3 py-2 text-xs text-slate-600">
@@ -2561,13 +2548,13 @@ const CreditManagement = () => {
                               title="View invoice ledger"
                             >{inv.invoiceNumber} →</button>
                           </td>
-                          <td className="px-3 py-2 text-xs font-medium text-slate-700">{inv.customerName || '-'}</td>
-                          <td className="px-3 py-2 text-xs text-right font-bold text-slate-600">₹{fmtNum(Math.round(inv.invoiceAmount || 0))}</td>
-                          <td className="px-3 py-2 text-xs text-right font-bold text-slate-800">₹{fmtNum(Math.round(inv.creditReceivedAmount || 0))}</td>
+                          <td className="px-3 py-2 text-xs font-medium text-slate-700">{inv.customerName || '-'}{inv.partyConflict && <span className="block text-amber-700">Multiple parties · Review ledger</span>}{inv.receiptInferred && <span className="block text-slate-500">Receipt matched by amount and bank date</span>}</td>
+                          <td className="px-3 py-2 text-xs text-right font-bold text-slate-600">₹{money(inv.invoiceAmount || 0)}</td>
+                          <td className="px-3 py-2 text-xs text-right font-bold text-slate-800">₹{money(inv.creditReceivedAmount || 0)}</td>
                           <td className="px-3 py-2 text-xs text-center text-slate-500">
                             {inv.creditReceivedDate ? fmtDate(inv.creditReceivedDate) : '-'}
                           </td>
-                          <td className="px-3 py-2 text-xs text-right font-bold text-slate-500">₹{fmtNum(Math.round(inv.balanceAmount || 0))}</td>
+                          <td className="px-3 py-2 text-xs text-right font-bold text-slate-500">₹{money(inv.balanceAmount || 0)}</td>
                           <td className="px-3 py-2 text-center">
                             {(() => {
                               const paymentStatus = getInvoicePaymentStatus(inv);
@@ -2612,14 +2599,21 @@ const CreditManagement = () => {
                     <tfoot className="bg-slate-100 border-t-2 border-slate-200 sticky bottom-0">
                       <tr>
                         <td colSpan="3" className="px-3 py-2 text-xs font-bold text-slate-700">
-                          TOTAL ({filteredSummary.totalBills} bills)
+                          INVOICE TOTAL ({filteredSummary.totalBills} bills)
                         </td>
-                        <td className="px-3 py-2 text-xs text-right font-bold text-slate-700">₹{fmtNum(Math.round(filteredSummary.totalInvoiceAmount))}</td>
-                        <td className="px-3 py-2 text-xs text-right font-bold text-slate-700">₹{fmtNum(Math.round(filteredSummary.totalCreditReceived))}</td>
+                        <td className="px-3 py-2 text-xs text-right font-bold text-slate-700">₹{money(filteredSummary.totalInvoiceAmount || 0)}</td>
+                        <td className="px-3 py-2 text-xs text-right font-bold text-slate-700">₹{money(filteredSummary.totalCreditReceived || 0)}</td>
                         <td></td>
-                        <td className="px-3 py-2 text-xs text-right font-bold text-indigo-700">₹{fmtNum(Math.round(filteredSummary.totalBalance))}</td>
+                        <td className="px-3 py-2 text-xs text-right font-bold text-indigo-700">₹{money(filteredSummary.totalBalance || 0)}</td>
                         <td colSpan="6"></td>
                       </tr>
+                      {showNet && paise(unlinkedBalance) !== 0 && (
+                        <tr className="bg-indigo-50 text-xs font-bold text-indigo-800">
+                          <td colSpan={6} className="px-3 py-2 text-right">Net outstanding including unlinked entries</td>
+                          <td className="px-3 py-2 text-right">₹{money(filteredSummary.totalBalance + unlinkedBalance)}</td>
+                          <td colSpan={6} />
+                        </tr>
+                      )}
                     </tfoot>
                   )}
                 </table>
@@ -2682,8 +2676,9 @@ const CreditManagement = () => {
       {/* Summary Cards */}
       <div className="grid grid-cols-2 md:grid-cols-6 gap-3 mb-4">
         <div className="bg-white border border-slate-200 rounded-lg p-3.5 shadow-sm">
-          <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Total Outstanding</div>
-          <div className="text-xl font-bold text-slate-800">₹{(summary.totalOutstanding || 0).toLocaleString('en-IN')}</div>
+          <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Net Outstanding</div>
+          <div className="text-xl font-bold text-slate-800">₹{money(summary.totalOutstanding)}</div>
+          <div className="text-[11px] text-slate-600">Dues ₹{money(summary.grossOutstanding)}<br />Credits ₹{money(summary.creditBalances)}</div>
         </div>
         <div className="bg-white border border-slate-200 rounded-lg p-3.5 shadow-sm">
           <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Active</div>
@@ -2699,11 +2694,11 @@ const CreditManagement = () => {
         </div>
         <div className="bg-white border border-slate-200 rounded-lg p-3.5 shadow-sm">
           <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Credit Given</div>
-          <div className="text-xl font-bold text-slate-700">₹{(summary.totalCreditGiven || 0).toLocaleString('en-IN')}</div>
+          <div className="text-xl font-bold text-slate-700">₹{money(summary.totalCreditGiven || 0)}</div>
         </div>
         <div className="bg-white border border-slate-200 rounded-lg p-3.5 shadow-sm">
           <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Received</div>
-          <div className="text-xl font-bold text-emerald-600">₹{(summary.totalPaymentReceived || 0).toLocaleString('en-IN')}</div>
+          <div className="text-xl font-bold text-emerald-600">₹{money(summary.totalPaymentReceived || 0)}</div>
         </div>
       </div>
 
@@ -2826,7 +2821,10 @@ const CreditManagement = () => {
                         {(record.businessName || record.partyId?.businessName) && (
                           <p className="text-[10px] text-slate-400 font-medium">({record.partyName})</p>
                         )}
-                        <p className="text-xs text-slate-500">{record.partyCode}</p>
+                        <p className="text-xs text-slate-500">{record.partyCode || String(record.partyId?._id || record.partyId || '').slice(-6)}</p>
+                        {record.storedBalance && (
+                          <p className="text-xs text-amber-700">Review stored ₹{money(record.storedBalance)} · No live entries</p>
+                        )}
                       </div>
                     </td>
                     <td className="px-3 py-2">
@@ -2840,17 +2838,17 @@ const CreditManagement = () => {
                     </td>
                     {/* <td className="px-3 py-2 text-xs text-right text-gray-700">₹{(record.creditLimit || 0).toLocaleString('en-IN')}</td> */}
                     <td className="px-3 py-2 text-xs font-bold text-right text-slate-600 whitespace-nowrap">
-                      ₹{(record.totalCreditGiven || 0).toLocaleString('en-IN')}
+                      ₹{money(record.totalCreditGiven || 0)}
                     </td>
                     <td className="px-3 py-2 text-xs font-bold text-right text-slate-800 whitespace-nowrap">
-                      ₹{(record.totalPaymentReceived || 0).toLocaleString('en-IN')}
+                      ₹{money(record.totalPaymentReceived || 0)}
                     </td>
                     <td className="px-3 py-2 text-right">
                       <div className="inline-flex flex-col items-end">
                         <span className={`text-sm font-bold whitespace-nowrap ${
                           record.outstandingBalance > 0 ? 'text-red-600' : 'text-emerald-600'
                         }`}>
-                          ₹{(record.outstandingBalance || 0).toLocaleString('en-IN')}
+                          ₹{money(record.outstandingBalance || 0)}
                         </span>
                         {(record.advanceBalance || 0) > 0 && (
                           <div className="text-[10px] font-bold text-emerald-600 bg-emerald-50 border border-emerald-300 px-1 py-0.5 mt-0.5 rounded whitespace-nowrap">
@@ -2874,12 +2872,13 @@ const CreditManagement = () => {
                     <td className="px-3 py-2 text-center">
                       <div className="flex gap-1 justify-center flex-wrap">
                         <button
+                          disabled={!record.partyId}
                           onClick={() => handleViewLedger(record)}
                           className="px-2 py-1 bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 transition-colors border border-slate-200 rounded-lg shadow-sm"
                         >
                           Ledger
                         </button>
-                        {(record.outstandingBalance > 0 || (record.advanceBalance || 0) > 0) && (
+                        {record.partyId && (paise(record.outstandingBalance) > 0 || paise(record.advanceBalance) > 0) && (
                           <button
                             onClick={() => handleReceivePayment(record)}
                             className="px-2 py-1 bg-white text-slate-700 text-xs font-bold hover:bg-slate-50 transition-colors border border-slate-200 rounded-lg shadow-sm"
@@ -3146,6 +3145,7 @@ const CreditManagement = () => {
                           </td>
                           <td className="px-2 py-1.5 border-r border-slate-200">
                             <div className="font-medium text-slate-700">{entry.customerName}</div>
+                            {entry.invoicePartyApplied && <span className="text-indigo-600">Assigned by invoice</span>}
                             <div className="text-[9px] text-slate-400">{entry.customerType}</div>
                           </td>
                           <td className="px-2 py-1.5 border-r border-slate-200">
@@ -3448,39 +3448,22 @@ const CreditManagement = () => {
             {/* Summary Cards in Modal */}
             <div className="p-4 border-b border-slate-200 bg-slate-50">
               <div className="grid grid-cols-5 gap-2">
-                {(() => {
-                  // Compute live advance balance from ledger entries (reliable even if DB field is stale)
-                  const liveAdvBal = customerLedger?.ledger
-                    ? Math.max(0,
-                        customerLedger.ledger.filter(e => e.transactionType === 'CREDIT_RECEIVED' && !e.invoiceNumber).reduce((s, e) => s + Math.abs(e.amount), 0)
-                        - customerLedger.ledger.filter(e => e.transactionType === 'ADVANCE_APPLIED').reduce((s, e) => s + Math.abs(e.amount), 0)
-                      )
-                    : (selectedRecord.advanceBalance || 0);
-                  return (
-                    <div className={`${liveAdvBal > 0 ? 'bg-emerald-50 border-2 border-emerald-400' : 'bg-slate-50 border border-slate-200'} rounded-lg p-2`}>
-                      <p className="text-xs font-bold text-black">
-                        {liveAdvBal > 0 ? '↑ ADVANCE BAL' : 'Current Balance'}
-                      </p>
-                      <p className={`text-lg font-bold ${liveAdvBal > 0 ? 'text-emerald-600' : 'text-black'}`}>
-                        ₹{liveAdvBal > 0
-                          ? liveAdvBal.toLocaleString('en-IN')
-                          : ((customerLedger?.totalCreditGiven || 0) - Math.abs(customerLedger?.totalCreditReceived || 0)).toLocaleString('en-IN')
-                        }
-                      </p>
-                    </div>
-                  );
-                })()}
+                <div className="bg-slate-50 border border-slate-200 rounded-lg p-2">
+                  <p className="text-xs font-bold">Net outstanding</p>
+                  <p className="text-lg font-bold">₹{money(customerLedger?.currentBalance ?? selectedRecord.outstandingBalance ?? 0)}</p>
+                  {selectedRecord.advanceBalance > 0 && <p className="text-xs text-emerald-700">Includes ₹{money(selectedRecord.advanceBalance)} advance</p>}
+                </div>
                 <div className="bg-slate-50 border border-slate-200 rounded-lg p-2">
                   <p className="text-xs text-black font-bold">Limit</p>
                   <p className="text-sm font-bold text-black">₹{(selectedRecord.creditLimit || 0).toLocaleString('en-IN')}</p>
                 </div>
                 <div className="bg-white border border-slate-200 p-2">
                   <p className="text-xs text-slate-600 font-bold">Given</p>
-                  <p className="text-sm font-bold text-slate-600">₹{(customerLedger?.totalCreditGiven || 0).toLocaleString('en-IN')}</p>
+                  <p className="text-sm font-bold text-slate-600">₹{money(customerLedger?.totalCreditGiven || 0)}</p>
                 </div>
                 <div className="bg-slate-50 border border-slate-200 rounded-lg p-2">
                   <p className="text-xs text-black font-bold">Received</p>
-                  <p className="text-sm font-bold text-black">₹{Math.abs(customerLedger?.totalCreditReceived || 0).toLocaleString('en-IN')}</p>
+                  <p className="text-sm font-bold text-black">₹{money(customerLedger?.totalCreditReceived || 0)}</p>
                 </div>
                 <div className="bg-slate-50 border border-slate-200 p-2">
                   <p className="text-xs text-slate-600 font-bold">Transactions</p>
@@ -3623,17 +3606,21 @@ const CreditManagement = () => {
                 </>
               ) : ledgerView === 'payments' ? (
                 (() => {
-                  // Group CREDIT_RECEIVED entries by collectionId (or _id as fallback)
-                  const crEntries = customerLedger?.ledger
-                    ? [...customerLedger.ledger]
-                        .filter(e => e.transactionType === 'CREDIT_RECEIVED')
-                        .sort((a, b) => new Date(a.transactionDate || a.createdAt) - new Date(b.transactionDate || b.createdAt))
-                    : [];
+                  // Include non-payment postings in the balance at the time of each receipt.
+                  const ordered = [...(customerLedger?.ledger || [])].sort((a, b) =>
+                    new Date(a.transactionDate || a.createdAt) - new Date(b.transactionDate || b.createdAt));
+                  const balances = new Map();
+                  let running = 0;
+                  for (const entry of ordered) {
+                    const before = running;
+                    running += entry.amount || 0;
+                    if (entry.transactionType === 'CREDIT_RECEIVED') balances.set(entry, { before, after: running });
+                  }
 
                   // Group by collectionId when present (new entries, one row per submission).
                   // Old entries without collectionId → group by date + paymentMode (all same-day same-mode = 1 row).
                   const groupMap = new Map();
-                  crEntries.forEach(e => {
+                  balances.forEach((_, e) => {
                     let key;
                     if (e.collectionId) {
                       key = 'col:' + String(e.collectionId);
@@ -3647,31 +3634,26 @@ const CreditManagement = () => {
                   });
                   const groups = Array.from(groupMap.entries()); // [ [key, entries[]] ]
 
-                  // Total given = sum of all CREDIT_GIVEN
-                  const totalGiven = (customerLedger?.totalCreditGiven || 0);
-
-                  // Compute running balance per payment event (signed; can go negative for advance)
-                  let runningOutstanding = totalGiven;
                   const groupsWithBalance = groups.map(([key, entries]) => {
                     const totalPaid = entries.reduce((s, e) => s + Math.abs(e.amount || 0), 0);
-                    const beforeBalance = runningOutstanding;
-                    runningOutstanding = runningOutstanding - totalPaid;
+                    const beforeBalance = paise(balances.get(entries[0]).before) / 100;
+                    const afterBalance = paise(balances.get(entries[entries.length - 1]).after) / 100;
                     // Use earliest date in the group
                     const date = entries.reduce((min, e) => {
                       const d = new Date(e.transactionDate || e.createdAt);
                       return d < min ? d : min;
                     }, new Date(entries[0].transactionDate || entries[0].createdAt));
                     const mode = entries[0].paymentMode || 'CASH';
-                    return { key, entries, totalPaid, beforeBalance, afterBalance: runningOutstanding, date, mode };
+                    return { key, entries, totalPaid, beforeBalance, afterBalance, date, mode };
                   });
 
-                  const totalReceived = crEntries.reduce((s, e) => s + Math.abs(e.amount || 0), 0);
-                  const currentBalance = totalGiven - totalReceived;
+                  const totalReceived = customerLedger?.totalCreditReceived ?? 0;
+                  const currentBalance = customerLedger?.currentBalance ?? 0;
 
                   const groupsWithStatus = groupsWithBalance.map((group) => {
                     let paymentStatus = 'outstanding';
-                    if (group.afterBalance < -0.01) paymentStatus = 'advance';
-                    else if (Math.abs(group.afterBalance) <= 0.01) paymentStatus = 'paid';
+                    if (group.afterBalance < 0) paymentStatus = 'advance';
+                    else if (group.afterBalance === 0) paymentStatus = 'paid';
                     return { ...group, paymentStatus };
                   });
 
@@ -3699,7 +3681,7 @@ const CreditManagement = () => {
                         <div>
                           <h3 className="text-sm font-bold text-slate-800 uppercase tracking-wide">💳 Payment History</h3>
                           <p className="text-xs text-slate-500 mt-0.5">
-                            {filteredGroupsWithStatus.length} of {groups.length} payment batch{groups.length !== 1 ? 'es' : ''} · ₹{totalReceived.toLocaleString('en-IN')} total received
+                            {filteredGroupsWithStatus.length} of {groups.length} payment batch{groups.length !== 1 ? 'es' : ''} · ₹{money(totalReceived)} net received
                           </p>
                         </div>
                         <div className="flex items-center gap-2">
@@ -3715,7 +3697,7 @@ const CreditManagement = () => {
                           </select>
                           <div className="text-right bg-slate-800 text-white rounded-lg px-3 py-2">
                             <p className="text-[10px] uppercase tracking-wide opacity-70">{currentBalance < 0 ? 'Advance Balance' : 'Outstanding'}</p>
-                            <p className="text-base font-bold">₹{currentBalance.toLocaleString('en-IN')}</p>
+                            <p className="text-base font-bold">₹{money(currentBalance)}</p>
                           </div>
                         </div>
                       </div>
@@ -4506,14 +4488,13 @@ const CreditManagement = () => {
                   <input
                     type="text"
                     value={custSearchQuery}
-                    placeholder="Search or type customer name…"
+                    placeholder="Search and select a party…"
                     onFocus={() => setCustSearchOpen(true)}
                     onBlur={() => setTimeout(() => setCustSearchOpen(false), 150)}
                     onChange={e => {
                       const val = e.target.value;
                       setCustSearchQuery(val);
                       setCustSearchSelected(null);
-                      setInvoiceEditModal(prev => ({ ...prev, form: { ...prev.form, customerName: val } }));
                       if (val.trim()) setCustSearchOpen(true);
                     }}
                     className="w-full text-xs border border-slate-300 rounded-lg px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500 pr-6"
@@ -4531,45 +4512,31 @@ const CreditManagement = () => {
                           key={c.id}
                           type="button"
                           className="w-full text-left px-3 py-2 hover:bg-indigo-50 flex items-center justify-between border-b border-slate-100 last:border-0"
-                          onMouseDown={() => {
+                          onMouseDown={e => e.preventDefault()}
+                          onClick={() => {
                             setCustSearchSelected(c);
                             setCustSearchQuery(c.name);
-                            setInvoiceEditModal(prev => ({ ...prev, form: { ...prev.form, customerName: c.name, customerType: c.type } }));
                             setCustSearchOpen(false);
                           }}
                         >
-                          <span className="font-medium text-slate-800">{c.name}</span>
+                          <span className="font-medium text-slate-800">{c.name} · #{String(c.id).slice(-6)}</span>
                           <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-semibold ${c.type === 'Wholesaler' ? 'bg-blue-100 text-blue-700' : 'bg-emerald-100 text-emerald-700'}`}>{c.type}</span>
                         </button>
                       ))}
-                      {custSearchQuery.trim() && !custSearchResults.some(c => c.name.toLowerCase() === custSearchQuery.trim().toLowerCase()) && (
-                        <button
-                          type="button"
-                          className="w-full text-left px-3 py-2 text-indigo-600 hover:bg-indigo-50 italic border-t border-slate-200"
-                          onMouseDown={() => {
-                            setCustSearchSelected(null);
-                            setInvoiceEditModal(prev => ({ ...prev, form: { ...prev.form, customerName: custSearchQuery.trim() } }));
-                            setCustSearchOpen(false);
-                          }}
-                        >
-                          Use "{custSearchQuery.trim()}" as new name
-                        </button>
-                      )}
                     </div>
                   )}
                 </div>
                 {custSearchSelected && (
-                  <p className="mt-0.5 text-[10px] text-green-600">✓ Linked to {custSearchSelected.type}: <span className="font-semibold">{custSearchSelected.name}</span></p>
+                  <p className="mt-1 text-[11px] text-green-700">This bill and its linked payments will follow {custSearchSelected.name} (#{String(custSearchSelected.id).slice(-6)}).</p>
                 )}
-                {!custSearchSelected && custSearchQuery.trim() && custSearchQuery.trim() !== (invoiceEditModal?.inv?.customerName || '') && (
-                  <p className="mt-0.5 text-[10px] text-amber-600">⚠ Name-only change — no ID link. Type to search existing customers.</p>
+                {needsPartySelection && (
+                  <p className="mt-1 text-[11px] text-amber-700">Select a party from the list to update both reports.</p>
                 )}
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">Customer Type</label>
-                <input type="text" value={invoiceEditModal.form.customerType}
-                  onChange={e => setInvoiceEditModal(prev => ({ ...prev, form: { ...prev.form, customerType: e.target.value } }))}
-                  className="w-full text-xs border border-slate-300 rounded-lg px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                <input type="text" readOnly value={custSearchSelected?.type || invoiceEditModal.inv.customerType || ''}
+                  className="w-full text-xs border border-slate-300 rounded-lg px-2 py-1.5 bg-slate-50" />
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">Salesman Name</label>
@@ -4590,7 +4557,7 @@ const CreditManagement = () => {
                 className="px-3 py-1.5 text-xs font-semibold text-slate-600 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors">
                 Cancel
               </button>
-              <button onClick={handleInvoiceEditSave} disabled={invoiceEditSaving}
+              <button onClick={handleInvoiceEditSave} disabled={invoiceEditSaving || !!needsPartySelection}
                 className="px-4 py-1.5 text-xs font-bold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 transition-colors disabled:opacity-50">
                 {invoiceEditSaving ? 'Saving…' : 'Save Changes'}
               </button>
@@ -4756,7 +4723,7 @@ const CreditManagement = () => {
                   {partyComparisonData.summary.totalParties} parties &nbsp;·&nbsp;
                   <span className="text-green-300">{partyComparisonData.summary.matchCount} match</span>
                   &nbsp;·&nbsp;
-                  <span className="text-red-300">{partyComparisonData.summary.mismatchCount} mismatch</span>
+                  <span className="text-red-300">{partyComparisonData.summary.mismatchCount} to review</span>
                 </p>
               </div>
               <button onClick={() => setShowPartyComparison(false)} className="text-white/80 hover:text-white text-lg font-bold leading-none">✕</button>
@@ -4766,7 +4733,7 @@ const CreditManagement = () => {
             <div className="px-4 py-2 bg-slate-50 border-b border-slate-200 flex gap-6 text-xs text-slate-600">
               <span><span className="font-bold text-slate-700">Ledger:</span> given/received/outstanding from ALL CreditLedger entries</span>
               <span><span className="font-bold text-slate-700">Invoice:</span> given/received/balance from invoice-linked entries only</span>
-              <span className="text-amber-600 font-bold">⚠ Diff = advance payments or entries without invoice numbers</span>
+              <span className="text-amber-600 font-bold">Review split parties, unallocated credits and stored balances without live entries.</span>
             </div>
 
             {/* Table */}
@@ -4782,8 +4749,9 @@ const CreditManagement = () => {
                     <th className="px-3 py-2 text-right font-semibold text-slate-600">Ledger Rcvd</th>
                     <th className="px-3 py-2 text-right font-semibold text-slate-600">Inv Rcvd</th>
                     <th className="px-3 py-2 text-right font-semibold text-amber-700">Rcvd Diff</th>
-                    <th className="px-3 py-2 text-right font-semibold text-slate-600">Outstanding</th>
-                    <th className="px-3 py-2 text-center font-semibold text-slate-600">Match</th>
+                    <th className="px-3 py-2 text-right font-semibold text-slate-600">Ledger balance</th>
+                    <th className="px-3 py-2 text-right text-slate-600">Invoice balance</th>
+                    <th className="px-3 py-2 text-center font-semibold text-slate-600">Review</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -4793,24 +4761,28 @@ const CreditManagement = () => {
                       <td className="px-3 py-1.5 text-slate-500">{p.customerType}</td>
                       <td className="px-3 py-1.5 text-right text-slate-700">₹{(p.ledger.given || 0).toLocaleString('en-IN')}</td>
                       <td className="px-3 py-1.5 text-right text-slate-500">₹{(p.invoice.given || 0).toLocaleString('en-IN')}</td>
-                      <td className={`px-3 py-1.5 text-right font-bold ${Math.abs(p.givenDiff) > 1 ? 'text-red-600' : 'text-emerald-600'}`}>
-                        {Math.abs(p.givenDiff) > 0.01 ? (p.givenDiff > 0 ? '+' : '') + p.givenDiff.toLocaleString('en-IN') : '–'}
+                      <td className={`px-3 py-1.5 text-right font-bold ${Math.abs(p.givenDiff) > 0 ? 'text-red-600' : 'text-emerald-600'}`}>
+                        {Math.abs(p.givenDiff) > 0 ? (p.givenDiff > 0 ? '+' : '') + p.givenDiff.toLocaleString('en-IN') : '–'}
                       </td>
                       <td className="px-3 py-1.5 text-right text-slate-700">₹{(p.ledger.received || 0).toLocaleString('en-IN')}</td>
                       <td className="px-3 py-1.5 text-right text-slate-500">₹{(p.invoice.received || 0).toLocaleString('en-IN')}</td>
-                      <td className={`px-3 py-1.5 text-right font-bold ${Math.abs(p.receivedDiff) > 1 ? 'text-red-600' : 'text-emerald-600'}`}>
-                        {Math.abs(p.receivedDiff) > 0.01 ? (p.receivedDiff > 0 ? '+' : '') + p.receivedDiff.toLocaleString('en-IN') : '–'}
+                      <td className={`px-3 py-1.5 text-right font-bold ${Math.abs(p.receivedDiff) > 0 ? 'text-red-600' : 'text-emerald-600'}`}>
+                        {Math.abs(p.receivedDiff) > 0 ? (p.receivedDiff > 0 ? '+' : '') + p.receivedDiff.toLocaleString('en-IN') : '–'}
                       </td>
                       <td className={`px-3 py-1.5 text-right font-bold ${p.ledger.outstanding > 0 ? 'text-red-600' : 'text-emerald-600'}`}>
                         ₹{(p.ledger.outstanding || 0).toLocaleString('en-IN')}
                       </td>
+                      <td className="px-3 py-1.5 text-right">₹{money(p.invoice.balance)}</td>
                       <td className="px-3 py-1.5 text-center">
-                        {p.match ? <span className="text-emerald-600 font-bold">✓</span> : <span className="text-red-600 font-bold">⚠</span>}
+                        {p.storedBalance && <span className="text-amber-700">Stored ₹{money(p.storedBalance)}</span>}
+                        {p.splitReferences?.length > 0 && <span className="text-red-700">Multiple parties · {p.splitReferences.join(', ')}</span>}
+                        {p.match && <span className="text-emerald-600 font-bold">{p.inferredReferences?.length ? `Matched by amount and date · ${p.inferredReferences.join(', ')}` : '✓'}</span>}
+                        {!p.match && !p.storedBalance && !p.splitReferences?.length && <span className="text-amber-700">Check unlinked entries</span>}
                       </td>
                     </tr>
                   ))}
                   {partyComparisonData.parties.length === 0 && (
-                    <tr><td colSpan={10} className="px-4 py-6 text-center text-slate-400">No credit data found</td></tr>
+                    <tr><td colSpan={11} className="px-4 py-6 text-center text-slate-400">No credit data found</td></tr>
                   )}
                 </tbody>
               </table>
@@ -4819,7 +4791,7 @@ const CreditManagement = () => {
             {/* Footer summary */}
             <div className="px-4 py-2 border-t border-slate-200 bg-slate-50 flex justify-between items-center text-xs">
               <span className="text-slate-500">
-                Note: "Diff" &gt; 0 means advance/unlinked payments. These reduce real outstanding but don't appear in invoice report.
+                Each difference is the ledger amount minus the invoice amount. Stored balances without ledger entries are excluded.
               </span>
               <button onClick={() => setShowPartyComparison(false)} className="px-3 py-1.5 text-xs font-bold bg-slate-700 text-white rounded-lg hover:bg-slate-800">Close</button>
             </div>

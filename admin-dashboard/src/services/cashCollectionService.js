@@ -1,5 +1,10 @@
 import api from './api';
 
+export const searchSettlementShops = async (query, signal) => {
+  const response = await api.get('/cash-collections/shop-search', { params: { q: query }, signal });
+  return response.data.data;
+};
+
 /**
  * Submit cash collection
  */

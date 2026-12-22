@@ -16,6 +16,7 @@ import CreditLedger from '../models/CreditLedger.js';
 import * as cashManagementService from './cashManagementService.js';
 import * as creditManagementService from './creditManagementService.js';
 import { createLedgerEntry } from './creditLedgerService.js';
+import { invoiceOwner } from './creditReporting.js';
 import { boxesPiecesToTotalPieces, totalPiecesToBoxesPieces } from './stockService.js';
 import DenominationAdjustment from '../models/DenominationAdjustment.js';
 import ManualCashEntry from '../models/ManualCashEntry.js';
@@ -139,14 +140,16 @@ const parseInvoiceSuffixCount = (invoiceNumber) => {
   return match ? parseInt(match[2], 10) || 0 : 0;
 };
 
-const getUniqueInvoiceNumber = (baseInvoiceNum, usedInvoiceNumbers, invoiceNumCounter) => {
+const getUniqueInvoiceNumber = async (baseInvoiceNum, usedInvoiceNumbers, invoiceNumCounter) => {
   if (!baseInvoiceNum) return baseInvoiceNum;
 
   let base = baseInvoiceNum;
   let sequence = invoiceNumCounter.get(base) || 0;
   let candidate = base;
 
-  while (usedInvoiceNumbers.has(candidate)) {
+  while (usedInvoiceNumbers.has(candidate) || await CreditLedger.exists({
+    invoiceNumber: candidate
+  })) {
     sequence += 1;
     candidate = `${base}-${String(sequence).padStart(3, '0')}`;
   }
@@ -2228,6 +2231,22 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
     throw new Error('Cash collection not found');
   }
 
+  const paymentReferences = [...new Set((details.creditReceivedAllocations || [])
+    .filter(row => Number(row.cashAmount || 0) + Number(row.chequeAmount || 0) > 0)
+    .map(row => String(row.invoiceNumber || row.billReference?.billNumber || '').trim())
+    .filter(Boolean))];
+  if (paymentReferences.length) {
+    const [shared] = await CreditLedger.aggregate([
+      { $match: { invoiceNumber: { $in: paymentReferences }, transactionType: 'CREDIT_GIVEN' } },
+      { $group: { _id: '$invoiceNumber', count: { $sum: 1 } } },
+      { $match: { count: { $gt: 1 } } },
+      { $limit: 1 }
+    ]);
+    if (shared) {
+      throw new Error(`Invoice ${shared._id} is shared by multiple bills. Verify the bill reference before allocating payment.`);
+    }
+  }
+
   const computeCommonCashTotals = (doc) => {
     const common = doc?.commonCollection || {};
     const hasCombined = Array.isArray(common.combinedCashDenominations) && common.combinedCashDenominations.length > 0;
@@ -2351,8 +2370,9 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
       
       // Check if customer already exists by name (case-insensitive)
       const Model = shopType === 'Wholesaler' ? Wholesaler : Retailer;
+      const literalName = shopName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       let existingCustomer = await Model.findOne({
-        name: { $regex: new RegExp(`^${shopName}$`, 'i') }
+        name: { $regex: new RegExp(`^${literalName}$`, 'i') }
       });
       
       // Also check by phone if provided
@@ -3026,16 +3046,14 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
     if (processedCreditAllocations.length > 0) {
       console.log(`💳 Processing ${processedCreditAllocations.length} credit allocations...`);
       
-      // Track invoice number usage so we can make each entry unique.
-      // When admin types the same number for multiple allocations, we append
-      // -001, -002, etc. so the credit ledger treats them as separate invoices.
+      // Reserve previously posted numbers before generating any new number in this batch.
       const invoiceNumCounter = new Map();
-      const usedInvoiceNumbers = new Set();
+      const usedInvoiceNumbers = new Set([...preservedCreditGivenInvoices.values()].flat());
 
       // Counter to walk through the preserved invoice list per key (order matters).
       const consumedPreservedKeyCounts = new Map();
       
-      for (const allocation of processedCreditAllocations) {
+      for (const [index, allocation] of processedCreditAllocations.entries()) {
         // Skip if no shopId (customer creation failed)
         if (!allocation.shopId) {
           console.warn(`⚠️ Skipping credit transaction for ${allocation.shopName} - no shopId`);
@@ -3082,9 +3100,8 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
             console.log(`♻️ Re-using existing invoice number ${invoiceNum} for ${allocation.shopName} (re-save of unlocked settlement)`);
           } else {
             // New allocation — generate / use admin-typed number.
-            let baseInvoiceNum = allocation.invoiceNumber ||
-              allocation.billReference?.billNumber || null;
-            if (baseInvoiceNum === 'N/A') baseInvoiceNum = null;
+            let baseInvoiceNum = String(allocation.invoiceNumber || allocation.billReference?.billNumber || '').trim();
+            if (/^n\/?a$/i.test(baseInvoiceNum) || !/[a-z0-9]/i.test(baseInvoiceNum)) baseInvoiceNum = '';
 
             if (!baseInvoiceNum) {
               baseInvoiceNum = await generateAutoInvoiceNumber(autoInvBatchCounter);
@@ -3092,7 +3109,7 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
             }
 
             // Make each entry's invoice number unique so they don't merge in the ledger.
-            invoiceNum = getUniqueInvoiceNumber(baseInvoiceNum, usedInvoiceNumbers, invoiceNumCounter);
+            invoiceNum = await getUniqueInvoiceNumber(baseInvoiceNum, usedInvoiceNumbers, invoiceNumCounter);
           }
           // ──────────────────────────────────────────────────────────────
           
@@ -3112,6 +3129,14 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
             createdBy: updatedBy,
             createdAt: updatedCollection.collectionDate
           });
+          const savedAllocation = updatedCollection.creditAllocations[index];
+          if (savedAllocation && savedAllocation.invoiceNumber !== invoiceNum) {
+            await CashCollection.updateOne(
+              { _id: updatedCollection._id, 'creditAllocations._id': savedAllocation._id },
+              { $set: { 'creditAllocations.$.invoiceNumber': invoiceNum } }
+            );
+            savedAllocation.invoiceNumber = invoiceNum;
+          }
           console.log(`✅ Created ledger entry for credit given: ${allocation.shopName} - ₹${allocation.creditAmount} (Invoice: ${invoiceNum})`);
         } catch (ledgerError) {
           console.error(`❌ Failed to create ledger entry for ${allocation.shopName}:`, ledgerError.message);
@@ -3211,6 +3236,13 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
                 customerType = 'Other';
               }
 
+              // An invoice can be reassigned after the counter order was created.
+              const owner = await invoiceOwner(counterOrder.orderNumber);
+              if (owner) {
+                actualCustomerId = owner.customerId;
+                actualCustomerName = owner.customerName;
+                customerType = owner.customerType;
+              }
               console.log(`📦 Processing Counter Sale Credit Received: ${counterOrder.orderNumber}`);
 
               if (!counterOrder.paymentDetails) counterOrder.paymentDetails = [];
@@ -3301,10 +3333,11 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
             console.warn(`⚠️ allocation.shopId was a CounterSaleOrder ID (${allocation.shopId}), resolved to customer ${resolvedShopId}`);
           }
           
-          // Create CreditManagement transaction
+          const reference = allocation.invoiceNumber || allocation.billReference?.billNumber;
+          const owner = reference && reference !== 'N/A' ? await invoiceOwner(reference) : null;
           await creditManagementService.addCreditTransaction(
-            allocation.shopType || 'Retailer',
-            allocation.shopId,
+            owner?.customerType || allocation.shopType || 'Retailer',
+            owner?.customerId || resolvedShopId,
             {
               transactionType: 'Payment Received',
               amount: totalPayment,
@@ -3320,9 +3353,8 @@ export const updateCollectionDetails = async (collectionId, details, updatedBy) 
           try {
             // Use invoiceNumber if provided, or get from billReference, or auto-generate
             // NOTE: Treat 'N/A' as blank — see credit given path for details.
-            let invoiceNum = allocation.invoiceNumber || allocation.billReference?.billNumber || null;
-            if (invoiceNum === 'N/A') invoiceNum = null;
-            if (!invoiceNum) {
+            let invoiceNum = reference;
+            if (!invoiceNum || invoiceNum === 'N/A') {
               invoiceNum = await generateAutoInvoiceNumber(autoInvBatchCounter);
               console.log(`🔢 Auto-generated invoice number for credit received: ${invoiceNum}`);
             }
@@ -4239,6 +4271,22 @@ export const surgicalUpdateAllocation = async (collectionId, tab, allocationId, 
   else if (tab === 'credit') {
     const alloc = collection.creditAllocations?.find(a => a._id?.toString() === allocationId);
     if (!alloc) throw new Error('Credit allocation not found');
+
+    if (newData.invoiceNumber !== undefined && String(newData.invoiceNumber).trim() !== alloc.invoiceNumber) {
+      const nextReference = String(newData.invoiceNumber).trim();
+      if (!/[a-z0-9]/i.test(nextReference) || /^n\/?a$/i.test(nextReference)) {
+        throw new Error('Enter a valid invoice number.');
+      }
+      if (await CreditLedger.exists({ invoiceNumber: nextReference })) {
+        throw new Error(`Invoice number ${nextReference} is already in use.`);
+      }
+      if (alloc.invoiceNumber && await CreditLedger.exists({
+        invoiceNumber: alloc.invoiceNumber, transactionType: { $ne: 'CREDIT_GIVEN' }
+      })) {
+        throw new Error('This bill already has linked transactions. Review them before changing its invoice number.');
+      }
+      newData = { ...newData, invoiceNumber: nextReference };
+    }
 
     const updateFields = {};
     if (newData.creditAmount !== undefined) updateFields['creditAllocations.$.creditAmount'] = parseFloat(newData.creditAmount);

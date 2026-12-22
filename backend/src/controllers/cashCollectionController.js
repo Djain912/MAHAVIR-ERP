@@ -1,5 +1,16 @@
 import * as cashCollectionService from '../services/cashCollectionService.js';
 import ManualCashEntry from '../models/ManualCashEntry.js';
+import { searchSettlementShops } from '../services/settlementShopSearch.js';
+
+export const getSettlementShops = async (req, res, next) => {
+  try {
+    const query = typeof req.query.q === 'string' ? req.query.q : '';
+    const shops = await searchSettlementShops(query);
+    res.json({ success: true, data: shops });
+  } catch (error) {
+    next(error);
+  }
+};
 
 /**
  * Submit a new cash collection

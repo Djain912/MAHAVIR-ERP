@@ -179,6 +179,8 @@ export const getCreditSummary = async (req, res) => {
       success: true,
       data: {
         totalOutstanding: summary.totalOutstanding || 0,
+        grossOutstanding: summary.grossOutstanding || 0,
+        creditBalances: summary.creditBalances || 0,
         activeAccounts: summary.active?.count || 0,
         overdueAccounts: summary.overdue?.count || 0,
         blockedAccounts: summary.blocked?.count || 0,

@@ -37,8 +37,8 @@ export const getCustomerLedger = async (customerId, filters = {}) => {
 /**
  * Get invoice details
  */
-export const getInvoiceDetails = async (invoiceNumber) => {
-  const response = await api.get(`${CREDIT_LEDGER_API}/invoice/${encodeURIComponent(invoiceNumber)}`);
+export const getInvoiceDetails = async (invoiceNumber, billId) => {
+  const response = await api.get(`${CREDIT_LEDGER_API}/invoice/${encodeURIComponent(invoiceNumber)}`, { params: { billId } });
   return response.data;
 };
 
@@ -155,9 +155,10 @@ export const allocatePaymentToInvoices = async (paymentData) => {
  * @param {string} filters.search - Search term for customer name or invoice number
  * @param {string} filters.driverId - Filter by driver/salesman
  */
-export const getDayWiseInvoiceReport = async (filters = {}) => {
+export const getDayWiseInvoiceReport = async (filters = {}, signal) => {
   const response = await api.get(`${CREDIT_LEDGER_API}/invoice-report`, {
-    params: filters
+    params: filters,
+    signal
   });
   return response.data;
 };

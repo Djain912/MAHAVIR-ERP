@@ -216,12 +216,19 @@ creditLedgerSchema.statics.getInvoiceBalance = async function(invoiceNumber) {
   const billCancelled = entries
     .filter(e => e.transactionType === 'BILL_CANCELLED')
     .reduce((sum, e) => sum + Math.abs(e.amount), 0);
-  
+  const advanceApplied = entries
+    .filter(e => e.transactionType === 'ADVANCE_APPLIED')
+    .reduce((sum, e) => sum + Math.abs(e.amount), 0);
+  const adjustments = entries
+    .filter(e => e.transactionType === 'ADJUSTMENT')
+    .reduce((sum, e) => sum + e.amount, 0);
+  const paidAmount = totalReceived + billCancelled - bounceReversals - advanceApplied - adjustments;
+
   return {
     invoiceNumber,
     totalAmount: totalGiven,
-    paidAmount: totalReceived + billCancelled - bounceReversals,
-    remainingBalance: totalGiven - (totalReceived + billCancelled - bounceReversals),
+    paidAmount,
+    remainingBalance: totalGiven - paidAmount,
     transactions: entries
   };
 };

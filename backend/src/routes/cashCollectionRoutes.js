@@ -111,6 +111,11 @@ router.get('/available-credit/:driverId',
   cashCollectionController.getDriverAvailableCredit
 );
 
+router.get('/shop-search',
+  authorize('Admin', 'Supervisor'),
+  cashCollectionController.getSettlementShops
+);
+
 // Get cash collection by ID
 router.get('/:id',
   authorize('Admin', 'Supervisor', 'Driver'),
